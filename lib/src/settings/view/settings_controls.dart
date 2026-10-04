@@ -1898,19 +1898,19 @@ class _SettingsControlRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: spacing.m,
+              overflowSpacing: spacing.s,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
-                Expanded(
-                  child: _SettingsControlText(
-                    title: title,
-                    titleChipLabel: titleChipLabel,
-                    titleChipTone: titleChipTone,
-                    subtitle: subtitle,
-                    statusKind: statusKind,
-                  ),
+                _SettingsControlText(
+                  title: title,
+                  titleChipLabel: titleChipLabel,
+                  titleChipTone: titleChipTone,
+                  subtitle: subtitle,
+                  statusKind: statusKind,
                 ),
-                SizedBox(width: spacing.m),
                 _SettingsTrailingControl(
                   loading: state.isGlobalSettingLoading(settingId),
                   child: trailing,
@@ -1955,18 +1955,13 @@ class _SettingsControlText extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: spacing.s,
+          runSpacing: spacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small.strong,
-              ),
-            ),
+            Text(title, style: context.textTheme.small.strong),
             if (titleChipLabel != null) ...[
-              SizedBox(width: spacing.s),
               AxiStatusChip(label: titleChipLabel!, tone: titleChipTone),
             ],
           ],

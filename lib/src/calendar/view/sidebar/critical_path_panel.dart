@@ -179,51 +179,52 @@ class CriticalPathPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: context.spacing.xxs,
+            overflowSpacing: context.spacing.xxs,
             children: [
-              Expanded(
-                child: AxiPlainHeaderButton(
-                  onPressed: _handleToggleExpanded,
-                  padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
-                  backgroundColor: Colors.transparent,
-                  hoverBackgroundColor: Colors.transparent,
-                  pressedBackgroundColor: Colors.transparent,
-                  child: Row(
-                    children: [
-                      AnimatedRotation(
-                        turns: isExpanded ? 0.5 : 0,
-                        duration: baseAnimationDuration,
-                        child: Icon(
-                          Icons.expand_more,
-                          size: context.sizing.menuItemIconSize,
-                          color: colors.mutedForeground,
-                        ),
+              AxiPlainHeaderButton(
+                onPressed: _handleToggleExpanded,
+                padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
+                backgroundColor: Colors.transparent,
+                hoverBackgroundColor: Colors.transparent,
+                pressedBackgroundColor: Colors.transparent,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedRotation(
+                      turns: isExpanded ? 0.5 : 0,
+                      duration: baseAnimationDuration,
+                      child: Icon(
+                        Icons.expand_more,
+                        size: context.sizing.menuItemIconSize,
+                        color: colors.mutedForeground,
                       ),
-                      SizedBox(width: context.spacing.xxs),
-                      Flexible(
-                        child: Text(
-                          context.l10n.calendarCriticalPathsTitle.toUpperCase(),
-                          style: headerStyle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                    ),
+                    SizedBox(width: context.spacing.xxs),
+                    Flexible(
+                      child: Text(
+                        context.l10n.calendarCriticalPathsTitle.toUpperCase(),
+                        style: headerStyle,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: context.spacing.xxs,
+                runSpacing: context.spacing.xxs,
                 children: [
                   if (showingSinglePath && onCloseOrdering != null) ...[
-                    SizedBox(width: context.spacing.xxs),
                     AxiButton.ghost(
                       size: AxiButtonSize.sm,
                       onPressed: onCloseOrdering,
                       child: Text(context.l10n.calendarCriticalPathsAll),
                     ),
                   ],
-                  SizedBox(width: context.spacing.xxs),
                   AxiButton.ghost(
                     size: AxiButtonSize.sm,
                     onPressed: () => onToggleHideCompleted(!hideCompleted),
@@ -240,18 +241,19 @@ class CriticalPathPanel extends StatelessWidget {
                               : colors.mutedForeground,
                         ),
                         SizedBox(width: context.spacing.xxs),
-                        Text(
-                          l10n.calendarCriticalPathCompletedLabel,
-                          style: context.textTheme.label.strong.copyWith(
-                            color: hideCompleted
-                                ? colors.primary
-                                : colors.mutedForeground,
+                        Flexible(
+                          child: Text(
+                            l10n.calendarCriticalPathCompletedLabel,
+                            style: context.textTheme.label.strong.copyWith(
+                              color: hideCompleted
+                                  ? colors.primary
+                                  : colors.mutedForeground,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  SizedBox(width: context.spacing.xxs),
                   AxiTooltip(
                     builder: (context) => Text(
                       context.l10n.calendarCriticalPathsNew,

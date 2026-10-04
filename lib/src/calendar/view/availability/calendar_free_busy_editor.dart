@@ -164,108 +164,122 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
-    final DateTime rangeStart = widget.rangeStart;
-    final DateTime rangeEnd = widget.rangeEnd;
-    final List<DateTime> columns = _resolveColumns(rangeStart, rangeEnd);
-    if (columns.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double availableWidth = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : _fallbackWidth(columns.length, layoutTheme.timeColumnWidth);
-        final double timeColumnWidth = layoutTheme.timeColumnWidth;
-        const double minDayWidth = calendarCompactDayColumnWidth;
-        final double requiredWidth =
-            timeColumnWidth + (minDayWidth * columns.length);
-        final double resolvedWidth = math.max(requiredWidth, availableWidth);
-        final bool needsHorizontalScroll = resolvedWidth > availableWidth;
-        final double dayWidth =
-            (resolvedWidth - timeColumnWidth) / columns.length;
-        final double maxHeight = constraints.maxHeight;
-        final double viewportHeight = maxHeight.isFinite
-            ? math.min(widget.viewportHeight, maxHeight)
-            : widget.viewportHeight;
-        final double headerHeight = context.sizing.calendarWeekHeaderHeight;
-        final double bodyHeight = math.max(0, viewportHeight - headerHeight);
-        final CalendarLayoutMetrics metrics = resolveCalendarLayoutMetrics(
-          theme: layoutTheme,
-          zoomLevels: calendarZoomLevelsFromContext(context),
-          zoomIndex: _freeBusyZoomIndex,
-          isDayView: false,
-          availableHeight: bodyHeight,
+  Widget build(BuildContext context) => CalendarTimeLabelLayout(
+    child: Builder(
+      builder: (context) {
+        final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
+          context,
         );
-
-        final double contentHeight = _contentHeightForMetrics(
-          metrics,
-          layoutTheme.visibleHourRows,
-        );
-        final Widget content = _FreeBusyGridFrame(
-          width: resolvedWidth,
-          header: _FreeBusyGridHeaderRow(
-            dates: columns,
-            timeColumnWidth: timeColumnWidth,
-            dayWidth: dayWidth,
-          ),
-          body: _FreeBusyGridSurface(
-            width: resolvedWidth,
-            height: bodyHeight,
-            contentHeight: contentHeight,
-            columns: columns,
-            controller: _surfaceController,
-            verticalController: _verticalController,
-            layoutTheme: layoutTheme,
-            interactionController: _interactionController,
-            onPointerDown: _handlePointerDown,
-            onPointerMove: _handlePointerMove,
-            onPointerUp: (event) => _handlePointerUp(
-              event,
-              timeColumnWidth: timeColumnWidth,
-              dayWidth: dayWidth,
-              columns: columns,
-              metrics: metrics,
-            ),
-            onPointerCancel: _handlePointerCancel,
-            tiles: _FreeBusyTileStack(
-              columns: columns,
-              segments: _segments,
-              timeColumnWidth: timeColumnWidth,
-              dayWidth: dayWidth,
-              metrics: metrics,
-              interactionController: _interactionController,
-              isReadOnly: widget.isReadOnly,
-              activeId: _activeSegmentId,
-              onSelect: _handleSegmentSelected,
-              onEdit: _openEditSheet,
-              onToggleType: _handleToggleType,
-              onSplit: _handleSplitSegment,
-              onResizePreview: _handleResizePreview,
-              onResizeEnd: _handleResizeCommit,
-              onSuppressInsert: _markInsertSuppressed,
-              contextMenuGroupId: _contextMenuGroupId,
-              contextMenuBuilderFactory: _contextMenuBuilderFor,
-              enableContextMenuLongPress: !_shouldUseEditSheet(),
-              segmentTitleBuilder: widget.segmentTitleBuilder,
-            ),
-          ),
-        );
-
-        if (!needsHorizontalScroll) {
-          return content;
+        final DateTime rangeStart = widget.rangeStart;
+        final DateTime rangeEnd = widget.rangeEnd;
+        final List<DateTime> columns = _resolveColumns(rangeStart, rangeEnd);
+        if (columns.isEmpty) {
+          return const SizedBox.shrink();
         }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(width: resolvedWidth, child: content),
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final double availableWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : _fallbackWidth(columns.length, layoutTheme.timeColumnWidth);
+            final double timeColumnWidth = layoutTheme.timeColumnWidth;
+            const double minDayWidth = calendarCompactDayColumnWidth;
+            final double requiredWidth =
+                timeColumnWidth + (minDayWidth * columns.length);
+            final double resolvedWidth = math.max(
+              requiredWidth,
+              availableWidth,
+            );
+            final bool needsHorizontalScroll = resolvedWidth > availableWidth;
+            final double dayWidth =
+                (resolvedWidth - timeColumnWidth) / columns.length;
+            final double maxHeight = constraints.maxHeight;
+            final double viewportHeight = maxHeight.isFinite
+                ? math.min(widget.viewportHeight, maxHeight)
+                : widget.viewportHeight;
+            final double headerHeight = math.max(
+              context.sizing.calendarWeekHeaderHeight,
+              layoutTheme.minimumSlotHeight,
+            );
+            final double bodyHeight = math.max(
+              0,
+              viewportHeight - headerHeight,
+            );
+            final CalendarLayoutMetrics metrics = resolveCalendarLayoutMetrics(
+              theme: layoutTheme,
+              zoomLevels: calendarZoomLevelsFromContext(context),
+              zoomIndex: _freeBusyZoomIndex,
+              isDayView: false,
+              availableHeight: bodyHeight,
+            );
+
+            final double contentHeight = _contentHeightForMetrics(
+              metrics,
+              layoutTheme.visibleHourRows,
+            );
+            final Widget content = _FreeBusyGridFrame(
+              width: resolvedWidth,
+              header: _FreeBusyGridHeaderRow(
+                height: headerHeight,
+                dates: columns,
+                timeColumnWidth: timeColumnWidth,
+                dayWidth: dayWidth,
+              ),
+              body: _FreeBusyGridSurface(
+                width: resolvedWidth,
+                height: bodyHeight,
+                contentHeight: contentHeight,
+                columns: columns,
+                controller: _surfaceController,
+                verticalController: _verticalController,
+                layoutTheme: layoutTheme,
+                interactionController: _interactionController,
+                onPointerDown: _handlePointerDown,
+                onPointerMove: _handlePointerMove,
+                onPointerUp: (event) => _handlePointerUp(
+                  event,
+                  timeColumnWidth: timeColumnWidth,
+                  dayWidth: dayWidth,
+                  columns: columns,
+                  metrics: metrics,
+                ),
+                onPointerCancel: _handlePointerCancel,
+                tiles: _FreeBusyTileStack(
+                  columns: columns,
+                  segments: _segments,
+                  timeColumnWidth: timeColumnWidth,
+                  dayWidth: dayWidth,
+                  metrics: metrics,
+                  interactionController: _interactionController,
+                  isReadOnly: widget.isReadOnly,
+                  activeId: _activeSegmentId,
+                  onSelect: _handleSegmentSelected,
+                  onEdit: _openEditSheet,
+                  onToggleType: _handleToggleType,
+                  onSplit: _handleSplitSegment,
+                  onResizePreview: _handleResizePreview,
+                  onResizeEnd: _handleResizeCommit,
+                  onSuppressInsert: _markInsertSuppressed,
+                  contextMenuGroupId: _contextMenuGroupId,
+                  contextMenuBuilderFactory: _contextMenuBuilderFor,
+                  enableContextMenuLongPress: !_shouldUseEditSheet(),
+                  segmentTitleBuilder: widget.segmentTitleBuilder,
+                ),
+              ),
+            );
+
+            if (!needsHorizontalScroll) {
+              return content;
+            }
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(width: resolvedWidth, child: content),
+            );
+          },
         );
       },
-    );
-  }
+    ),
+  );
 
   void _handleSegmentSelected(_FreeBusySegment segment) {
     if (widget.isReadOnly) {
@@ -827,11 +841,13 @@ class _FreeBusyGridFrame extends StatelessWidget {
 
 class _FreeBusyGridHeaderRow extends StatelessWidget {
   const _FreeBusyGridHeaderRow({
+    required this.height,
     required this.dates,
     required this.timeColumnWidth,
     required this.dayWidth,
   });
 
+  final double height;
   final List<DateTime> dates;
   final double timeColumnWidth;
   final double dayWidth;
@@ -848,7 +864,7 @@ class _FreeBusyGridHeaderRow extends StatelessWidget {
     );
 
     return Container(
-      height: context.sizing.calendarWeekHeaderHeight,
+      height: height,
       decoration: BoxDecoration(
         color: calendarBackgroundColor,
         border: Border(bottom: bottom),

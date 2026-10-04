@@ -64,7 +64,8 @@ class _ChatHistoryControls extends StatelessWidget {
       requestedMessageId: null,
       unreadBoundaryMessageId: null,
     );
-    return Padding(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
       child: Wrap(
         spacing: context.spacing.xs,
@@ -103,12 +104,14 @@ class _ChatHistoryControls extends StatelessWidget {
 
 class _ChatConversationPane extends StatelessWidget {
   const _ChatConversationPane({
+    this.searchPanel,
     required this.pinnedPanel,
     required this.timelineViewport,
     required this.bottomPane,
   });
 
   final Widget pinnedPanel;
+  final Widget? searchPanel;
   final Widget timelineViewport;
   final Widget bottomPane;
 
@@ -117,6 +120,8 @@ class _ChatConversationPane extends StatelessWidget {
     return Column(
       children: [
         pinnedPanel,
+        if (searchPanel != null)
+          Flexible(child: SingleChildScrollView(child: searchPanel!)),
         Expanded(child: timelineViewport),
         bottomPane,
       ],

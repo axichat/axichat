@@ -729,8 +729,10 @@ class AxiInputState extends State<AxiInput>
                                 children: [
                                   if (textEditingValue.text.isEmpty &&
                                       widget.placeholder != null)
-                                    Positioned.fill(
+                                    IgnorePointer(
                                       child: Align(
+                                        widthFactor: 1,
+                                        heightFactor: 1,
                                         alignment:
                                             effectivePlaceholderAlignment,
                                         child: DefaultTextStyle(

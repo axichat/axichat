@@ -42,48 +42,58 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
         final drafts = <Draft>[
           for (final draftId in draftIds) ?draftsById[draftId],
         ];
-        final visibleRows = math.min(drafts.length, 3);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AxiAnimatedSize(
-              alignment: Alignment.topCenter,
-              duration: animationDuration,
-              curve: Curves.easeOutCubic,
-              child: visibleRows == 0
-                  ? const SizedBox.shrink()
-                  : SizedBox(
-                      height: context.sizing.appBarHeight * visibleRows,
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeTop: true,
-                        removeBottom: true,
-                        child: ListView.builder(
-                          key: ValueKey<int>(drafts.last.id),
-                          primary: false,
-                          reverse: true,
-                          itemCount: drafts.length,
-                          itemExtent: context.sizing.appBarHeight,
-                          itemBuilder: (context, index) {
-                            final draft = drafts[drafts.length - index - 1];
-                            return _MobileMinimizedDraftRow(
-                              key: ValueKey<int>(draft.id),
-                              draft: draft,
-                              onRestore: onRestore,
-                              onDismiss: onDismiss,
-                            );
-                          },
+        return LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AxiAnimatedSize(
+                alignment: Alignment.topCenter,
+                duration: animationDuration,
+                curve: Curves.easeOutCubic,
+                child: drafts.isEmpty
+                    ? const SizedBox.shrink()
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: math.min(
+                            context.sizing.appBarHeight * 3,
+                            math.max(
+                              0,
+                              constraints.maxHeight -
+                                  context.sizing.appBarHeight,
+                            ),
+                          ),
+                        ),
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeTop: true,
+                          removeBottom: true,
+                          child: ListView.builder(
+                            key: ValueKey<int>(drafts.last.id),
+                            primary: false,
+                            reverse: true,
+                            itemCount: drafts.length,
+                            shrinkWrap: true,
+                            itemBuilder: (context, index) {
+                              final draft = drafts[drafts.length - index - 1];
+                              return _MobileMinimizedDraftRow(
+                                key: ValueKey<int>(draft.id),
+                                draft: draft,
+                                onRestore: onRestore,
+                                onDismiss: onDismiss,
+                              );
+                            },
+                          ),
                         ),
                       ),
-                    ),
-            ),
-            Expanded(
-              child: ComposerAttachmentDragScope(
-                enabled: drafts.isNotEmpty,
-                child: child,
               ),
-            ),
-          ],
+              Expanded(
+                child: ComposerAttachmentDragScope(
+                  enabled: drafts.isNotEmpty,
+                  child: child,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -319,7 +329,7 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         ),
         duration: animationDuration,
         curve: Curves.easeOutCubic,
-        height: sizing.appBarHeight,
+        constraints: BoxConstraints(minHeight: sizing.appBarHeight),
         decoration: BoxDecoration(
           color: _hoveredPayload == null
               ? colors.card
@@ -351,6 +361,7 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
                 semanticLabel: l10n.draftRestore,
                 backgroundColor: Colors.transparent,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

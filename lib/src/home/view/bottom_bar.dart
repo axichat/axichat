@@ -8,13 +8,11 @@ class _NexusTabBar extends StatelessWidget {
     required this.tabs,
     required this.badgeCounts,
     required this.selectedIndex,
-    required this.onTabSelected,
   });
 
   final List<HomeTabEntry> tabs;
   final Map<HomeTab, int> badgeCounts;
   final int selectedIndex;
-  final ValueChanged<int> onTabSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -25,17 +23,6 @@ class _NexusTabBar extends StatelessWidget {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final motion = context.motion;
-    final shadTheme = ShadTheme.of(context);
-    const tabDecoration = ShadDecoration(
-      color: Colors.transparent,
-      border: ShadBorder.none,
-      secondaryBorder: ShadBorder.none,
-      secondaryFocusedBorder: ShadBorder.none,
-      focusedBorder: ShadBorder.none,
-      errorBorder: ShadBorder.none,
-      secondaryErrorBorder: ShadBorder.none,
-      disableSecondaryBorder: true,
-    );
     final int safeSelectedIndex = selectedIndex
         .clamp(0, tabs.length - 1)
         .toInt();
@@ -45,106 +32,87 @@ class _NexusTabBar extends StatelessWidget {
         color: colors.card,
         border: Border(bottom: context.borderSide),
       ),
-      child: SizedBox(
-        height: sizing.iconButtonSize,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final tabWidth = constraints.maxWidth / tabs.length;
-            final horizontalIndicatorInset = spacing.xs;
-            final topIndicatorInset = spacing.xs;
-            final bottomIndicatorInset = spacing.xs + context.borderSide.width;
-            final indicatorWidth = math.max(
-              0.0,
-              tabWidth - (horizontalIndicatorInset * 2),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final textPainter = TextPainter(
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          );
+          var tabWidth = constraints.maxWidth / tabs.length;
+          var tabHeight = sizing.iconButtonSize;
+          for (final tab in tabs) {
+            textPainter
+              ..text = TextSpan(
+                text: tab.label,
+                style: context.textTheme.small.strong,
+              )
+              ..layout();
+            final count = badgeCounts[tab.id] ?? 0;
+            final badgeSize = count > 0
+                ? AxiCountBadgeMetrics.resolve(
+                    context,
+                    count: count,
+                    minimumDiameter: sizing.iconButtonIconSize,
+                  ).size
+                : Size.zero;
+            final badgeFootprint = count > 0
+                ? badgeSize.width + spacing.xxs
+                : 0;
+            tabWidth = math.max(
+              tabWidth,
+              textPainter.width + spacing.xs * 2 + badgeFootprint * 2,
             );
-            return Stack(
-              children: [
-                AnimatedPositionedDirectional(
-                  duration: baseAnimationDuration,
-                  curve: Curves.decelerate,
-                  start:
-                      (tabWidth * safeSelectedIndex) + horizontalIndicatorInset,
-                  top: topIndicatorInset,
-                  bottom: bottomIndicatorInset,
-                  width: indicatorWidth,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.primary.withValues(
-                        alpha: motion.tapSplashAlpha,
-                      ),
-                      borderRadius: BorderRadius.circular(
-                        context.radii.container,
-                      ),
+            tabHeight = math.max(
+              tabHeight,
+              math.max(textPainter.height, badgeSize.height) + spacing.m,
+            );
+          }
+          textPainter.dispose();
+          final scrollable = tabWidth * tabs.length > constraints.maxWidth;
+          return TabBarTheme(
+            data: TabBarThemeData(
+              indicator: BoxDecoration(
+                color: colors.primary.withValues(alpha: motion.tapSplashAlpha),
+                borderRadius: BorderRadius.circular(context.radii.container),
+              ),
+              labelPadding: EdgeInsets.zero,
+              textScaler: MediaQuery.textScalerOf(context),
+              splashBorderRadius: context.radius,
+            ),
+            child: AxiTabBar(
+              backgroundColor: colors.card,
+              isScrollableOverride: scrollable,
+              tabAlignmentOverride: scrollable
+                  ? TabAlignment.start
+                  : TabAlignment.fill,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorWeight: context.borderSide.width,
+              indicatorPadding: EdgeInsets.fromLTRB(
+                spacing.xs,
+                spacing.xs,
+                spacing.xs,
+                spacing.xs + context.borderSide.width,
+              ),
+              labelColor: colors.foreground,
+              unselectedLabelColor: colors.foreground,
+              tabs: List<Widget>.generate(tabs.length, (index) {
+                final tab = tabs[index];
+                return Tab(
+                  height: tabHeight,
+                  child: AxiTapBounce(
+                    child: _NexusTabItem(
+                      tab: tab.id,
+                      label: tab.label,
+                      badgeCount: badgeCounts[tab.id] ?? 0,
+                      selected: index == safeSelectedIndex,
+                      width: tabWidth,
                     ),
                   ),
-                ),
-                MediaQuery.withNoTextScaling(
-                  child: ShadTheme(
-                    data: shadTheme.copyWith(
-                      tabsTheme: shadTheme.tabsTheme.copyWith(
-                        tabDecoration: tabDecoration,
-                        tabSelectedDecoration: tabDecoration,
-                        tabBackgroundColor: Colors.transparent,
-                        tabSelectedBackgroundColor: Colors.transparent,
-                        tabHoverBackgroundColor: Colors.transparent,
-                        tabSelectedHoverBackgroundColor: Colors.transparent,
-                        tabShadows: const <BoxShadow>[],
-                        tabSelectedShadows: const <BoxShadow>[],
-                      ),
-                    ),
-                    child: ShadTabs<int>(
-                      value: safeSelectedIndex,
-                      scrollable: false,
-                      tabsGap: 0,
-                      gap: 0,
-                      padding: EdgeInsets.zero,
-                      decoration: const ShadDecoration(
-                        color: Colors.transparent,
-                        border: ShadBorder.none,
-                        secondaryBorder: ShadBorder.none,
-                        secondaryFocusedBorder: ShadBorder.none,
-                        focusedBorder: ShadBorder.none,
-                        errorBorder: ShadBorder.none,
-                        secondaryErrorBorder: ShadBorder.none,
-                        disableSecondaryBorder: true,
-                      ),
-                      onChanged: (value) {
-                        if (value != safeSelectedIndex) {
-                          onTabSelected(value);
-                        }
-                      },
-                      tabs: List<ShadTab<int>>.generate(tabs.length, (index) {
-                        final tab = tabs[index];
-                        return ShadTab<int>(
-                          value: index,
-                          height: sizing.iconButtonSize,
-                          padding: EdgeInsets.zero,
-                          decoration: tabDecoration,
-                          backgroundColor: Colors.transparent,
-                          selectedBackgroundColor: Colors.transparent,
-                          hoverBackgroundColor: Colors.transparent,
-                          selectedHoverBackgroundColor: Colors.transparent,
-                          pressedBackgroundColor: Colors.transparent,
-                          shadows: const <BoxShadow>[],
-                          selectedShadows: const <BoxShadow>[],
-                          foregroundColor: colors.foreground,
-                          selectedForegroundColor: colors.foreground,
-                          child: _NexusTabItem(
-                            tab: tab.id,
-                            label: tab.label,
-                            badgeCount: badgeCounts[tab.id] ?? 0,
-                            selected: index == safeSelectedIndex,
-                            width: tabWidth,
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+                );
+              }),
+            ),
+          );
+        },
       ),
     );
   }
@@ -186,7 +154,6 @@ class _NexusTabItem extends StatelessWidget {
         centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
     return SizedBox(
       width: width,
-      height: sizing.iconButtonSize,
       child: badgeMetrics == null
           ? Center(
               child: Padding(

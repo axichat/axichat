@@ -158,7 +158,7 @@ class AxiButton extends StatefulWidget {
     required this.variant,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -181,7 +181,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -204,7 +204,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -227,7 +227,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -250,7 +250,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -273,7 +273,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -296,7 +296,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     this.size = AxiButtonSize.regular,
     this.child,
-    this.constrainChild = false,
+    this.constrainChild = true,
     this.leading,
     this.trailing,
     this.selected,
@@ -490,7 +490,7 @@ class _AxiButtonState extends State<AxiButton> {
           if (widget.leading != null && widget.child != null)
             SizedBox(width: gap),
           if (widget.child != null)
-            widget.constrainChild
+            widget.constrainChild && widget.child is! Flexible
                 ? Flexible(child: widget.child!)
                 : widget.child!,
           if (widget.trailing != null && widget.child != null)

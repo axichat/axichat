@@ -776,6 +776,65 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
     return emptyMetrics();
   }
   const root = sourceDocument.documentElement;
+  const getElementStyle = (element) => sourceWindow.getComputedStyle(element);
+  const effectiveZoom = (element) => {
+    let zoom = 1;
+    for (let current = element; current; current = current.parentElement) {
+      const value = Number.parseFloat(getElementStyle(current).zoom);
+      if (Number.isFinite(value) && value > 0) {
+        zoom *= value;
+      }
+    }
+    return zoom;
+  };
+  if (!sourceDocument.__axichatClientRectsIncludeZoom) {
+    const probe = sourceDocument.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.textContent = 'M';
+    probe.style.cssText =
+      'all: initial !important; position: fixed !important;' +
+      'display: block !important; visibility: hidden !important;' +
+      'pointer-events: none !important; left: 0 !important; top: 0 !important;' +
+      'width: 64px !important; max-width: none !important;' +
+      'height: 16px !important; padding: 0 !important; margin: 0 !important;' +
+      'border: 0 !important; font: 16px monospace !important; zoom: 1 !important;';
+    root.appendChild(probe);
+    const range = sourceDocument.createRange();
+    range.selectNodeContents(probe);
+    const elementWidth = probe.getBoundingClientRect().width;
+    const rangeWidth = range.getBoundingClientRect().width;
+    probe.style.setProperty('zoom', '2', 'important');
+    const zoomedElementWidth = probe.getBoundingClientRect().width;
+    const zoomedRangeWidth = range.getBoundingClientRect().width;
+    probe.remove();
+    if (elementWidth <= 0 || rangeWidth <= 0 ||
+        zoomedElementWidth <= 0 || zoomedRangeWidth <= 0) {
+      return emptyMetrics();
+    }
+    sourceDocument.__axichatClientRectsIncludeZoom = {
+      element: zoomedElementWidth > elementWidth * 1.5,
+      range: zoomedRangeWidth > rangeWidth * 1.5,
+    };
+  }
+  const bodyStyle = getElementStyle(body);
+  const rootStyle = getElementStyle(root);
+  const requestedTextScale = Number.parseFloat(
+    bodyStyle.getPropertyValue('--axichat-email-text-scale'),
+  ) || 1;
+  const scrollSize = (element, axis) => {
+    if (!element) {
+      return 0;
+    }
+    const quirks = sourceDocument.compatMode === 'BackCompat';
+    const overflow = axis === 'x' ? 'overflowX' : 'overflowY';
+    const propagates = (style) =>
+      style[overflow] === 'visible' || style[overflow] === 'clip';
+    const viewportMetric = (element === root && !quirks) ||
+      (element === body && quirks &&
+        (propagates(bodyStyle) || propagates(rootStyle)));
+    const value = axis === 'x' ? element.scrollWidth : element.scrollHeight;
+    return (value || 0) * (viewportMetric ? 1 : effectiveZoom(element));
+  };
   const layoutSequence = Math.ceil(
     Number(sourceDocument.__axichatEmailLayoutSequence || 0),
   );
@@ -819,22 +878,25 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
   );
   const contentWidth = Math.ceil(
     Math.max(
-      widthFitRoot ? widthFitRoot.scrollWidth || 0 : 0,
-      widthFitRoot ? widthFitRoot.offsetWidth || 0 : 0,
-      body.scrollWidth || 0,
-      body.offsetWidth || 0,
-      root ? root.scrollWidth || 0 : 0,
-      root ? root.offsetWidth || 0 : 0,
+      scrollSize(widthFitRoot, 'x'),
+      widthFitRoot ? (widthFitRoot.offsetWidth || 0) * effectiveZoom(widthFitRoot) : 0,
+      scrollSize(body, 'x'),
+      (body.offsetWidth || 0) * effectiveZoom(body),
+      scrollSize(root, 'x'),
+      root ? (root.offsetWidth || 0) * effectiveZoom(root) : 0,
     ),
   );
-  const widthScale = widthFitRoot && viewportWidth > 0 && contentWidth > viewportWidth
+  const widthScale = requestedTextScale <= 1 &&
+    widthFitRoot && viewportWidth > 0 && contentWidth > viewportWidth
     ? Math.max(viewportWidth / contentWidth, 0.01)
     : 1;
   if (widthFitRoot) {
     widthFitRoot.style.transformOrigin = 'top left';
     widthFitRoot.style.display = 'block';
     if (widthScale < 1) {
-      widthFitRoot.style.setProperty('width', contentWidth + 'px', 'important');
+      widthFitRoot.style.setProperty(
+        'width', (contentWidth / effectiveZoom(widthFitRoot)) + 'px', 'important',
+      );
       widthFitRoot.style.setProperty('max-width', 'none', 'important');
       widthFitRoot.style.transform = 'scale(' + widthScale + ')';
       widthFitRoot.style.willChange = 'transform';
@@ -883,7 +945,21 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
   const fontsReady =
     !sourceDocument.fonts || sourceDocument.fonts.status === 'loaded';
   const scrollY = sourceWindow ? sourceWindow.scrollY || 0 : 0;
-  const bodyTop = body.getBoundingClientRect().top + scrollY;
+  const documentRect = (rect, element, includesZoom) => {
+    const zoom = includesZoom ? 1 : effectiveZoom(element);
+    return {
+      top: (rect.top + scrollY) * zoom,
+      bottom: (rect.bottom + scrollY) * zoom,
+      width: rect.width * zoom,
+      height: rect.height * zoom,
+    };
+  };
+  const elementDocumentRect = (element) => documentRect(
+    element.getBoundingClientRect(),
+    element,
+    sourceDocument.__axichatClientRectsIncludeZoom.element,
+  );
+  const bodyTop = elementDocumentRect(body).top;
   const viewportHeightForCoupling = Math.ceil(
     Math.max(
       sourceWindow ? sourceWindow.innerHeight || 0 : 0,
@@ -955,10 +1031,6 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
       height: Number.isFinite(height) ? height : 0,
     };
   };
-  const getElementStyle = (element) =>
-    sourceWindow && sourceWindow.getComputedStyle
-      ? sourceWindow.getComputedStyle(element)
-      : window.getComputedStyle(element);
   const ignoresRenderedBounds = (style) =>
     style.display === 'none' ||
     style.visibility === 'hidden' ||
@@ -984,7 +1056,7 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
     if (hiddenByAncestor || !style) {
       continue;
     }
-    const rect = element.getBoundingClientRect();
+    const rect = elementDocumentRect(element);
     if (!Number.isFinite(rect.bottom) ||
         rect.width <= 0 ||
         rect.height <= 0) {
@@ -992,8 +1064,10 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
     }
     const marginBottom = Number.parseFloat(style.marginBottom || '0');
     const candidateBottom =
-      rect.bottom + scrollY - bodyTop +
-        (Number.isFinite(marginBottom) ? marginBottom * activeWidthScale : 0);
+      rect.bottom - bodyTop +
+        (Number.isFinite(marginBottom)
+          ? marginBottom * effectiveZoom(element) * activeWidthScale
+          : 0);
     if (candidateBottom > maxBottom) {
       maxBottom = candidateBottom;
       recordHeightSource('element', element, candidateBottom, rect.height);
@@ -1028,13 +1102,18 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
     }
     const range = sourceDocument.createRange();
     range.selectNodeContents(textNode);
-    for (const rect of range.getClientRects()) {
+    for (const clientRect of range.getClientRects()) {
+      const rect = documentRect(
+        clientRect,
+        textNode.parentElement,
+        sourceDocument.__axichatClientRectsIncludeZoom.range,
+      );
       if (!Number.isFinite(rect.bottom) ||
           rect.width <= 0 ||
           rect.height <= 0) {
         continue;
       }
-      const candidateBottom = rect.bottom + scrollY - bodyTop;
+      const candidateBottom = rect.bottom - bodyTop;
       if (candidateBottom > maxBottom) {
         maxBottom = candidateBottom;
         recordHeightSource(
@@ -1052,17 +1131,25 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
   if (!hasVisibleBounds) {
     const range = sourceDocument.createRange();
     range.selectNodeContents(body);
-    const rangeRect = range.getBoundingClientRect();
-    const bodyRect = body.getBoundingClientRect();
+    const rangeRect = documentRect(
+      range.getBoundingClientRect(),
+      body,
+      sourceDocument.__axichatClientRectsIncludeZoom.range,
+    );
+    const bodyRect = elementDocumentRect(body);
     fallbackHeight = Math.max(
       Number.isFinite(rangeRect.height) ? rangeRect.height : 0,
-      Number.isFinite(bodyRect.bottom) ? bodyRect.bottom + scrollY - bodyTop : 0,
+      Number.isFinite(bodyRect.bottom) ? bodyRect.bottom - bodyTop : 0,
     );
     recordHeightSource('fallback', body, fallbackHeight, fallbackHeight);
   }
 
+  const viewportElement = sourceDocument.compatMode === 'BackCompat' ? body : root;
+  const horizontalScrollbarHeight = Math.max(
+    0, sourceWindow.innerHeight - viewportElement.clientHeight,
+  );
   const measuredHeight = Math.ceil(
-    hasVisibleBounds ? maxBottom : fallbackHeight,
+    (hasVisibleBounds ? maxBottom : fallbackHeight) + horizontalScrollbarHeight,
   );
   if (frame && sourceDocument !== document && measuredHeight > 0) {
     frame.style.height = measuredHeight + 'px';
@@ -1071,10 +1158,10 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
     }
   }
   const rawScrollHeight = Math.max(
-    body.scrollHeight || 0,
-    body.offsetHeight || 0,
-    root ? root.scrollHeight || 0 : 0,
-    root ? root.offsetHeight || 0 : 0,
+    scrollSize(body, 'y'),
+    (body.offsetHeight || 0) * effectiveZoom(body),
+    scrollSize(root, 'y'),
+    root ? (root.offsetHeight || 0) * effectiveZoom(root) : 0,
   );
   const scaledScrollHeight = Math.ceil(rawScrollHeight * activeWidthScale);
   const measuredViewportHeight = Math.ceil(
@@ -1302,6 +1389,27 @@ String _emailWheelBridgeExpression() {
       return;
     }
     event.preventDefault();
+    const targetWindow = sourceWindow || window;
+    const targetBody = targetWindow.document.body;
+    const textScale = targetBody
+      ? Number.parseFloat(targetWindow.getComputedStyle(targetBody)
+          .getPropertyValue('--axichat-email-text-scale')) || 1
+      : 1;
+    if (textScale > 1) {
+      const horizontalDelta = delta.deltaX !== 0
+        ? delta.deltaX
+        : event.shiftKey ? delta.deltaY : 0;
+      if (horizontalDelta !== 0) {
+        targetWindow.scrollBy({left: horizontalDelta, top: 0, behavior: 'instant'});
+      }
+      delta.deltaX = 0;
+      if (event.shiftKey) {
+        delta.deltaY = 0;
+      }
+    }
+    if (delta.deltaX === 0 && delta.deltaY === 0) {
+      return;
+    }
     Promise.resolve(
       window.flutter_inappwebview.callHandler('$handlerName', delta),
     ).catch(() => {});
@@ -1747,11 +1855,16 @@ String _buildEmailWebViewThemeStyle({
   required Brightness brightness,
   required Color backgroundColor,
   required double baseFontSize,
+  double textScaleFactor = 1,
 }) {
   final fallbackBackgroundColor = brightness == Brightness.dark
       ? const Color(0xFFFFFFFF)
       : backgroundColor;
   final baseFontSizeCss = _emailWebViewCssPixels(baseFontSize);
+  final contentZoom = _emailWebViewCssPixels(
+    defaultTargetPlatform == TargetPlatform.android ? 1 : textScaleFactor,
+  );
+  final requestedTextScale = _emailWebViewCssPixels(textScaleFactor);
   const viewportContent =
       'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
   final layoutStyle =
@@ -1764,6 +1877,8 @@ html, body {
   text-size-adjust: 100% !important;
 }
 body {
+  --axichat-email-text-scale: $requestedTextScale !important;
+  zoom: $contentZoom !important;
   overflow-wrap: break-word !important;
   word-break: normal !important;
 }
@@ -1821,10 +1936,12 @@ String buildEmailWebViewThemeStyle({
   required Brightness brightness,
   required Color backgroundColor,
   required double baseFontSize,
+  double textScaleFactor = 1,
 }) => _buildEmailWebViewThemeStyle(
   brightness: brightness,
   backgroundColor: backgroundColor,
   baseFontSize: baseFontSize,
+  textScaleFactor: textScaleFactor,
 );
 
 @visibleForTesting
@@ -1832,10 +1949,12 @@ String buildEmailWebViewThemeStyleForTesting({
   required Brightness brightness,
   required Color backgroundColor,
   required double baseFontSize,
+  double textScaleFactor = 1,
 }) => buildEmailWebViewThemeStyle(
   brightness: brightness,
   backgroundColor: backgroundColor,
   baseFontSize: baseFontSize,
+  textScaleFactor: textScaleFactor,
 );
 
 enum _EmailHtmlWebViewMode { embedded, scrollable }
@@ -1863,6 +1982,7 @@ InAppWebViewSettings buildEmailHtmlWebViewSettings({
   required bool simplifyLayout,
   required bool allowRemoteImages,
   required EmailHtmlContentMode contentMode,
+  double textScaleFactor = 1,
 }) {
   final effectiveAllowRemoteImages = contentMode.allowsRemoteImages(
     shouldLoadSafeRemoteImages: allowRemoteImages,
@@ -1892,21 +2012,25 @@ InAppWebViewSettings buildEmailHtmlWebViewSettings({
     useWideViewPort: false,
     loadWithOverviewMode: false,
     initialScale: null,
-    textZoom: 100,
+    textZoom: defaultTargetPlatform == TargetPlatform.android
+        ? (textScaleFactor * 100).round()
+        : 100,
     minimumFontSize: 14,
     minimumLogicalFontSize: 14,
     preferredContentMode: UserPreferredContentMode.MOBILE,
     disableVerticalScroll: !usesInternalScroll,
-    disableHorizontalScroll: !usesInternalScroll,
+    disableHorizontalScroll: !usesInternalScroll && textScaleFactor <= 1,
     verticalScrollBarEnabled: usesInternalScroll,
-    horizontalScrollBarEnabled: usesInternalScroll,
+    horizontalScrollBarEnabled: usesInternalScroll || textScaleFactor > 1,
   );
 }
 
 @visibleForTesting
 Set<Factory<OneSequenceGestureRecognizer>>
-emailHtmlEmbeddedGestureRecognizersForTesting() =>
-    _EmailHtmlWebViewState._tapOnlyGestureRecognizers;
+emailHtmlEmbeddedGestureRecognizersForTesting({double textScaleFactor = 1}) =>
+    textScaleFactor > 1
+    ? _EmailHtmlWebViewState._panningGestureRecognizers
+    : _EmailHtmlWebViewState._tapOnlyGestureRecognizers;
 
 class EmailHtmlEmbeddedScrollIntentNotification extends Notification {
   const EmailHtmlEmbeddedScrollIntentNotification();
@@ -1996,6 +2120,7 @@ final class _PreparedEmailHtmlInput {
     required this.brightness,
     required this.backgroundColor,
     required this.baseFontSize,
+    required this.textScaleFactor,
   });
 
   final String html;
@@ -2006,6 +2131,7 @@ final class _PreparedEmailHtmlInput {
   final Brightness brightness;
   final Color backgroundColor;
   final double baseFontSize;
+  final double textScaleFactor;
 
   int get profileHash => Object.hash(
     html,
@@ -2016,6 +2142,7 @@ final class _PreparedEmailHtmlInput {
     brightness,
     backgroundColor.toARGB32(),
     baseFontSize,
+    textScaleFactor,
   );
 
   @override
@@ -2028,7 +2155,8 @@ final class _PreparedEmailHtmlInput {
         other.simplifyLayout == simplifyLayout &&
         other.brightness == brightness &&
         other.backgroundColor == backgroundColor &&
-        other.baseFontSize == baseFontSize;
+        other.baseFontSize == baseFontSize &&
+        other.textScaleFactor == textScaleFactor;
   }
 
   @override
@@ -2046,11 +2174,17 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
   _tapOnlyGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
     Factory<OneSequenceGestureRecognizer>(TapGestureRecognizer.new),
   };
+  static final Set<Factory<OneSequenceGestureRecognizer>>
+  _panningGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
+    ..._tapOnlyGestureRecognizers,
+    Factory<OneSequenceGestureRecognizer>(HorizontalDragGestureRecognizer.new),
+  };
   static final WebUri _emailWebViewUri = WebUri(_emailWebViewBaseUrl);
 
   InAppWebViewController? _controller;
   bool _isLoading = true;
   bool _contentFailed = false;
+  bool _contentFocused = false;
   String? _preparedHtmlData;
   _PreparedEmailHtmlInput? _preparedHtmlInputKey;
   double? _contentHeight;
@@ -2535,6 +2669,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       brightness: brightness,
       backgroundColor: widget.backgroundColor,
       baseFontSize: widget.baseFontSize,
+      textScaleFactor: _textScaleFactor,
     );
     if (_preparedHtmlInputKey == inputKey) {
       _traceMeasurement(
@@ -3904,6 +4039,51 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     position.pointerScroll(delta);
   }
 
+  KeyEventResult _handleContentKey(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus ||
+        _textScaleFactor <= 1 ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final direction = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    final controller = _controller;
+    if (direction == 0 || controller == null) {
+      return KeyEventResult.ignored;
+    }
+    unawaited(
+      _panContent(controller, direction * context.sizing.iconButtonTapTarget),
+    );
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _panContent(
+    InAppWebViewController controller,
+    double delta,
+  ) async {
+    try {
+      await controller.evaluateJavascript(
+        source:
+            '''(() => {
+  const frame = document.getElementById('axichat-original-email-frame');
+  const targetWindow = frame ? frame.contentWindow : window;
+  if (targetWindow) {
+    targetWindow.scrollBy({left: $delta, top: 0, behavior: 'instant'});
+  }
+})()''',
+      );
+    } on PlatformException catch (error) {
+      _traceMeasurement('horizontal-pan-exception', details: error.code);
+    }
+  }
+
   double _parseFiniteDouble(dynamic value) {
     final parsed = switch (value) {
       num number => number.toDouble(),
@@ -3962,8 +4142,13 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       brightness: brightness,
       backgroundColor: widget.backgroundColor,
       baseFontSize: widget.baseFontSize,
+      textScaleFactor: _textScaleFactor,
     );
   }
+
+  double get _textScaleFactor =>
+      MediaQuery.textScalerOf(context).scale(widget.baseFontSize) /
+      widget.baseFontSize;
 
   bool get _usesHeightBridge => _usesDomContentHeightMeasurement(
     contentMode: widget.contentMode,
@@ -3977,6 +4162,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       simplifyLayout: widget.simplifyLayout,
       allowRemoteImages: widget.allowRemoteImages,
       contentMode: widget.contentMode,
+      textScaleFactor: _textScaleFactor,
     );
   }
 
@@ -4016,7 +4202,9 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         : InAppWebView(
             key: webViewKey,
             gestureRecognizers: !widget._usesInternalScroll
-                ? _tapOnlyGestureRecognizers
+                ? _textScaleFactor > 1
+                      ? _panningGestureRecognizers
+                      : _tapOnlyGestureRecognizers
                 : null,
             initialData: InAppWebViewInitialData(
               data: _preparedHtmlData!,
@@ -4386,15 +4574,41 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         ? _resolvedHeight
         : widget.minHeight;
 
-    return SizedBox(
-      key: _platformViewSizeKey,
-      width: double.infinity,
-      height: !_contentFailed && loadingLayout.useFixedHeight
-          ? _resolvedHeight
+    return Semantics(
+      label: _textScaleFactor > 1
+          ? context.l10n.emailSendConfirmBodyLabel
           : null,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: preservedMinHeight),
-        child: ClipRect(child: webViewStack),
+      child: Focus(
+        canRequestFocus: _textScaleFactor > 1 && webViewVisibility.visible,
+        onKeyEvent: _handleContentKey,
+        onFocusChange: (focused) => setState(() => _contentFocused = focused),
+        child: SizedBox(
+          key: _platformViewSizeKey,
+          width: double.infinity,
+          height: !_contentFailed && loadingLayout.useFixedHeight
+              ? _resolvedHeight
+              : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: preservedMinHeight),
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: _contentFocused
+                    ? Border.fromBorderSide(
+                        context.borderSide.copyWith(
+                          color: AppTheme.focusIndicatorColor(
+                            preferred: context.colorScheme.primary,
+                            fill: widget.backgroundColor,
+                            surfaces: context.colorScheme,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              child: ClipRect(child: webViewStack),
+            ),
+          ),
+        ),
       ),
     );
   }

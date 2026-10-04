@@ -48,20 +48,14 @@ class AxiDialog extends StatelessWidget {
     final Widget? footer = actions.isEmpty
         ? null
         : AxiDialogActions(children: actions);
-    final Widget scaffold = child == null
-        ? AxiDialogScaffold(
-            header: header,
-            body: const SizedBox.shrink(),
-            footer: footer,
-          )
-        : AxiDialogScaffold.sections(
-            header: header,
-            footer: footer,
-            scrollPhysics: scrollable == false
-                ? const NeverScrollableScrollPhysics()
-                : null,
-            sections: [AxiModalSection.compact(child: child!)],
-          );
+    final Widget scaffold = AxiDialogScaffold.sections(
+      header: header,
+      footer: footer,
+      scrollPhysics: scrollable == false
+          ? const NeverScrollableScrollPhysics()
+          : null,
+      sections: [if (child != null) AxiModalSection.compact(child: child!)],
+    );
     return Dialog(
       insetPadding: dialogInsets,
       backgroundColor: Colors.transparent,

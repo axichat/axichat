@@ -223,336 +223,313 @@ class _LoginScreenState extends State<LoginScreen>
               !allowSplitView && !keyboardVisible && !showProgressBar;
           return Scaffold(
             body: SafeArea(
-              child: Column(
-                children: [
-                  AxiAppBar(
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const LanguageSelector(
-                          compact: true,
-                          labelStyle: LanguageLabelStyle.compact,
+              child: BlocProvider(
+                create: (_) => SignupAvatarCubit(),
+                child: ColoredBox(
+                  color: colors.background,
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: AxiAppBar(
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Flexible(
+                                child: LanguageSelector(
+                                  compact: true,
+                                  labelStyle: LanguageLabelStyle.compact,
+                                ),
+                              ),
+                              if (kDebugMode &&
+                                  authenticationState
+                                      is! AuthenticationCredentialStorageUnavailable) ...[
+                                SizedBox(width: spacing.s),
+                                DeleteCredentialsButton(),
+                              ],
+                            ],
+                          ),
                         ),
-                        if (kDebugMode &&
-                            authenticationState
-                                is! AuthenticationCredentialStorageUnavailable) ...[
-                          SizedBox(width: spacing.s),
-                          DeleteCredentialsButton(),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      width: double.infinity,
-                      color: colors.background,
-                      child: BlocProvider(
-                        create: (_) => SignupAvatarCubit(),
-                        child: Column(
-                          children: [
-                            AxiAnimatedSize(
-                              duration: baseAnimationDuration,
-                              curve: Curves.easeInOut,
-                              child: showGuestCalendarShortcut
-                                  ? Column(
+                      ),
+                      SliverToBoxAdapter(
+                        child: AxiAnimatedSize(
+                          duration: baseAnimationDuration,
+                          curve: Curves.easeInOut,
+                          child: showGuestCalendarShortcut
+                              ? Column(
+                                  key: const ValueKey(
+                                    'auth-guest-calendar-shortcut',
+                                  ),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(height: spacing.s),
+                                    AxiButton.outline(
                                       key: const ValueKey(
-                                        'auth-guest-calendar-shortcut',
+                                        'auth-guest-calendar-button',
                                       ),
+                                      size: AxiButtonSize.sm,
+                                      onPressed: () =>
+                                          context.go('/guest-calendar'),
+                                      child: Text(l10n.authGuestCalendarCta),
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey(
+                                    'auth-guest-calendar-shortcut-hidden',
+                                  ),
+                                ),
+                        ),
+                      ),
+                      SliverFillRemaining(
+                        hasScrollBody: true,
+                        child: AxiAdaptiveLayout(
+                          allowSplitView: allowSplitView,
+                          primaryFlex: 3,
+                          secondaryFlex: 7,
+                          secondaryPadding: EdgeInsets.zero,
+                          centerSecondary: false,
+                          secondaryAlignment: Alignment.topLeft,
+                          primaryPadding: EdgeInsets.zero,
+                          primaryChild: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return Center(
+                                child: SizedBox(
+                                  width: constraints.maxWidth,
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        SizedBox(height: spacing.s),
-                                        AxiButton.outline(
-                                          key: const ValueKey(
-                                            'auth-guest-calendar-button',
-                                          ),
-                                          size: AxiButtonSize.sm,
-                                          onPressed: () =>
-                                              context.go('/guest-calendar'),
-                                          child: Text(
-                                            l10n.authGuestCalendarCta,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : const SizedBox.shrink(
-                                      key: ValueKey(
-                                        'auth-guest-calendar-shortcut-hidden',
-                                      ),
-                                    ),
-                            ),
-                            Expanded(
-                              child: AxiAdaptiveLayout(
-                                allowSplitView: allowSplitView,
-                                primaryFlex: 3,
-                                secondaryFlex: 7,
-                                secondaryPadding: EdgeInsets.zero,
-                                centerSecondary: false,
-                                secondaryAlignment: Alignment.topLeft,
-                                primaryPadding: EdgeInsets.zero,
-                                primaryChild: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    return Center(
-                                      child: SizedBox(
-                                        width: constraints.maxWidth,
-                                        child: SingleChildScrollView(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Center(
-                                                child: ConstrainedBox(
-                                                  constraints: BoxConstraints(
-                                                    maxWidth: sizing
-                                                        .composeWindowWidth,
-                                                  ),
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .center,
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    children: [
-                                                      AxiAnimatedSize(
-                                                        duration:
-                                                            baseAnimationDuration,
-                                                        curve: Curves.easeInOut,
-                                                        child: AnimatedCrossFade(
-                                                          firstCurve:
-                                                              Curves.easeInOut,
-                                                          secondCurve:
-                                                              Curves.easeInOut,
-                                                          sizeCurve:
-                                                              Curves.easeInOut,
-                                                          duration:
-                                                              baseAnimationDuration,
-                                                          crossFadeState:
-                                                              _selectedFlow ==
-                                                                  _AuthFlow
-                                                                      .login
-                                                              ? CrossFadeState
-                                                                    .showFirst
-                                                              : CrossFadeState
-                                                                    .showSecond,
-                                                          firstChild: IgnorePointer(
-                                                            ignoring:
-                                                                formsDisabled ||
-                                                                _selectedFlow !=
-                                                                    _AuthFlow
-                                                                        .login,
-                                                            child: Padding(
-                                                              padding:
-                                                                  EdgeInsets.all(
-                                                                    spacing.m,
-                                                                  ),
-                                                              child: LoginForm(
-                                                                key:
-                                                                    _loginFormKey,
-                                                                busy:
-                                                                    showProgressBar,
-                                                                enabled:
-                                                                    !formsDisabled,
-                                                                onTargetChanged:
-                                                                    _handleLoginTargetChanged,
-                                                                onSubmitStart: () =>
-                                                                    _handleSubmissionRequested(
-                                                                      _AuthFlow
-                                                                          .login,
-                                                                    ),
+                                        Center(
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth:
+                                                  sizing.composeWindowWidth,
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.center,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                AxiAnimatedSize(
+                                                  duration:
+                                                      baseAnimationDuration,
+                                                  curve: Curves.easeInOut,
+                                                  child: AnimatedCrossFade(
+                                                    firstCurve:
+                                                        Curves.easeInOut,
+                                                    secondCurve:
+                                                        Curves.easeInOut,
+                                                    sizeCurve: Curves.easeInOut,
+                                                    duration:
+                                                        baseAnimationDuration,
+                                                    crossFadeState:
+                                                        _selectedFlow ==
+                                                            _AuthFlow.login
+                                                        ? CrossFadeState
+                                                              .showFirst
+                                                        : CrossFadeState
+                                                              .showSecond,
+                                                    firstChild: IgnorePointer(
+                                                      ignoring:
+                                                          formsDisabled ||
+                                                          _selectedFlow !=
+                                                              _AuthFlow.login,
+                                                      child: Padding(
+                                                        padding: EdgeInsets.all(
+                                                          spacing.m,
+                                                        ),
+                                                        child: LoginForm(
+                                                          key: _loginFormKey,
+                                                          busy: showProgressBar,
+                                                          enabled:
+                                                              !formsDisabled,
+                                                          onTargetChanged:
+                                                              _handleLoginTargetChanged,
+                                                          onSubmitStart: () =>
+                                                              _handleSubmissionRequested(
+                                                                _AuthFlow.login,
                                                               ),
-                                                            ),
-                                                          ),
-                                                          secondChild: IgnorePointer(
-                                                            ignoring:
-                                                                formsDisabled ||
-                                                                _selectedFlow !=
-                                                                    _AuthFlow
-                                                                        .signup,
-                                                            child: Padding(
-                                                              padding:
-                                                                  EdgeInsets.all(
-                                                                    spacing.m,
-                                                                  ),
-                                                              child: SignupForm(
-                                                                key:
-                                                                    _signupFormKey,
-                                                                visible:
-                                                                    _selectedFlow ==
-                                                                    _AuthFlow
-                                                                        .signup,
-                                                                busy:
-                                                                    showProgressBar,
-                                                                enabled:
-                                                                    !formsDisabled,
-                                                                onSubmitStart: () =>
-                                                                    _handleSubmissionRequested(
-                                                                      _AuthFlow
-                                                                          .signup,
-                                                                    ),
-                                                              ),
-                                                            ),
-                                                          ),
                                                         ),
                                                       ),
-                                                      SizedBox(
-                                                        height: spacing.m,
-                                                      ),
-                                                      BlocSelector<
-                                                        AuthenticationCubit,
-                                                        AuthenticationState,
-                                                        bool
-                                                      >(
-                                                        selector: (state) =>
-                                                            state
-                                                                .config
-                                                                .isAxiImDomain,
-                                                        builder: (context, isAxiImDomain) {
-                                                          if (showProgressBar ||
-                                                              _selectedFlow !=
-                                                                  _AuthFlow
-                                                                      .login ||
-                                                              !isAxiImDomain) {
-                                                            return const SizedBox.shrink();
-                                                          }
-                                                          return Center(
-                                                            child: AxiButton.link(
-                                                              size:
-                                                                  AxiButtonSize
-                                                                      .sm,
-                                                              onPressed:
-                                                                  formsDisabled
-                                                                  ? null
-                                                                  : () async =>
-                                                                        await _showRecoveryDialog(),
-                                                              child: Text(
-                                                                l10n.authForgotUsernameOrPassword,
+                                                    ),
+                                                    secondChild: IgnorePointer(
+                                                      ignoring:
+                                                          formsDisabled ||
+                                                          _selectedFlow !=
+                                                              _AuthFlow.signup,
+                                                      child: Padding(
+                                                        padding: EdgeInsets.all(
+                                                          spacing.m,
+                                                        ),
+                                                        child: SignupForm(
+                                                          key: _signupFormKey,
+                                                          visible:
+                                                              _selectedFlow ==
+                                                              _AuthFlow.signup,
+                                                          busy: showProgressBar,
+                                                          enabled:
+                                                              !formsDisabled,
+                                                          onSubmitStart: () =>
+                                                              _handleSubmissionRequested(
+                                                                _AuthFlow
+                                                                    .signup,
                                                               ),
-                                                            ),
-                                                          );
-                                                        },
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                SizedBox(height: spacing.m),
+                                                BlocSelector<
+                                                  AuthenticationCubit,
+                                                  AuthenticationState,
+                                                  bool
+                                                >(
+                                                  selector: (state) => state
+                                                      .config
+                                                      .isAxiImDomain,
+                                                  builder: (context, isAxiImDomain) {
+                                                    if (showProgressBar ||
+                                                        _selectedFlow !=
+                                                            _AuthFlow.login ||
+                                                        !isAxiImDomain) {
+                                                      return const SizedBox.shrink();
+                                                    }
+                                                    return Center(
+                                                      child: AxiButton.link(
+                                                        size: AxiButtonSize.sm,
+                                                        onPressed: formsDisabled
+                                                            ? null
+                                                            : () async =>
+                                                                  await _showRecoveryDialog(),
+                                                        child: Text(
+                                                          l10n.authForgotUsernameOrPassword,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        if (!showProgressBar)
+                                          SizedBox(height: spacing.s),
+                                        AnimatedSwitcher(
+                                          duration: baseAnimationDuration,
+                                          child: showProgressBar
+                                              ? Center(
+                                                  key: const ValueKey(
+                                                    'auth-progress-bar',
+                                                  ),
+                                                  child: ConstrainedBox(
+                                                    constraints: BoxConstraints(
+                                                      maxWidth: sizing
+                                                          .composeWindowWidth,
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                            horizontal:
+                                                                spacing.m,
+                                                          ),
+                                                      child: Column(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          OperationProgressBar(
+                                                            animation:
+                                                                _authProgressController
+                                                                    .animation,
+                                                            visible:
+                                                                showProgressBar,
+                                                            label:
+                                                                progress.label,
+                                                            animationDuration:
+                                                                baseAnimationDuration,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                )
+                                              : KeyedSubtree(
+                                                  key: const ValueKey(
+                                                    'auth-toggle-button',
+                                                  ),
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .stretch,
+                                                    children: [
+                                                      Center(
+                                                        child: AxiButton.link(
+                                                          size:
+                                                              AxiButtonSize.sm,
+                                                          onPressed:
+                                                              formsDisabled
+                                                              ? null
+                                                              : () {
+                                                                  final nextLogin =
+                                                                      _selectedFlow ==
+                                                                          _AuthFlow
+                                                                              .login
+                                                                      ? _AuthFlow
+                                                                            .signup
+                                                                      : _AuthFlow
+                                                                            .login;
+                                                                  _selectFlow(
+                                                                    nextLogin,
+                                                                  );
+                                                                },
+                                                          child: Text(
+                                                            _selectedFlow ==
+                                                                    _AuthFlow
+                                                                        .login
+                                                                ? l10n.authToggleSignup
+                                                                : l10n.authToggleLogin,
+                                                          ),
+                                                        ),
                                                       ),
                                                     ],
                                                   ),
                                                 ),
-                                              ),
-                                              if (!showProgressBar)
-                                                SizedBox(height: spacing.s),
-                                              AnimatedSwitcher(
-                                                duration: baseAnimationDuration,
-                                                child: showProgressBar
-                                                    ? Center(
-                                                        key: const ValueKey(
-                                                          'auth-progress-bar',
-                                                        ),
-                                                        child: ConstrainedBox(
-                                                          constraints:
-                                                              BoxConstraints(
-                                                                maxWidth: sizing
-                                                                    .composeWindowWidth,
-                                                              ),
-                                                          child: Padding(
-                                                            padding:
-                                                                EdgeInsets.symmetric(
-                                                                  horizontal:
-                                                                      spacing.m,
-                                                                ),
-                                                            child: Column(
-                                                              mainAxisSize:
-                                                                  MainAxisSize
-                                                                      .min,
-                                                              children: [
-                                                                OperationProgressBar(
-                                                                  animation:
-                                                                      _authProgressController
-                                                                          .animation,
-                                                                  visible:
-                                                                      showProgressBar,
-                                                                  label: progress
-                                                                      .label,
-                                                                  animationDuration:
-                                                                      baseAnimationDuration,
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      )
-                                                    : KeyedSubtree(
-                                                        key: const ValueKey(
-                                                          'auth-toggle-button',
-                                                        ),
-                                                        child: Column(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .stretch,
-                                                          children: [
-                                                            Center(
-                                                              child: AxiButton.link(
-                                                                size:
-                                                                    AxiButtonSize
-                                                                        .sm,
-                                                                onPressed:
-                                                                    formsDisabled
-                                                                    ? null
-                                                                    : () {
-                                                                        final nextLogin =
-                                                                            _selectedFlow ==
-                                                                                _AuthFlow.login
-                                                                            ? _AuthFlow.signup
-                                                                            : _AuthFlow.login;
-                                                                        _selectFlow(
-                                                                          nextLogin,
-                                                                        );
-                                                                      },
-                                                                child: Text(
-                                                                  _selectedFlow ==
-                                                                          _AuthFlow
-                                                                              .login
-                                                                      ? l10n.authToggleSignup
-                                                                      : l10n.authToggleLogin,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                              ),
-                                            ],
-                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                secondaryChild: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    GuestCalendarWidget(
-                                      showBackButton: false,
-                                      showPreviewOverlay: allowSplitView,
-                                    ),
-                                    IgnorePointer(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Container(
-                                          width: borderSide.width,
-                                          color: borderSide.color,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                              );
+                            },
+                          ),
+                          secondaryChild: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              GuestCalendarWidget(
+                                showBackButton: false,
+                                showPreviewOverlay: allowSplitView,
+                              ),
+                              IgnorePointer(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    width: borderSide.width,
+                                    color: borderSide.color,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           );

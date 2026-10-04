@@ -753,12 +753,6 @@ class _NexusTopTabs extends StatelessWidget {
             tabs: tabs,
             badgeCounts: badgeCounts,
             selectedIndex: controller.index,
-            onTabSelected: (index) {
-              if (index == controller.index || controller.indexIsChanging) {
-                return;
-              }
-              controller.animateTo(index);
-            },
           );
         },
       );

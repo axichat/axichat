@@ -218,24 +218,15 @@ class AxiModalScaffold extends StatelessWidget {
       );
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        Flexible(
-          fit: FlexFit.loose,
-          child: _AxiModalScrollableBody(
-            scrollPhysics: scrollPhysics,
-            footer: footer,
-            footerVisible: !footerHiddenByKeyboard,
-            keyboardInset: keyboardInset,
-            sections: sections,
-            sectionDividerBuilder: sectionDividerBuilder,
-            children: scrollChildren ?? const <Widget>[],
-          ),
-        ),
-      ],
+    return _AxiModalScrollableBody(
+      header: header,
+      scrollPhysics: scrollPhysics,
+      footer: footer,
+      footerVisible: !footerHiddenByKeyboard,
+      keyboardInset: keyboardInset,
+      sections: sections,
+      sectionDividerBuilder: sectionDividerBuilder,
+      children: scrollChildren ?? const <Widget>[],
     );
   }
 }
@@ -303,6 +294,7 @@ class AxiDialogScaffold extends StatelessWidget {
 
 class _AxiModalScrollableBody extends StatefulWidget {
   const _AxiModalScrollableBody({
+    required this.header,
     required this.children,
     required this.scrollPhysics,
     required this.footer,
@@ -312,6 +304,7 @@ class _AxiModalScrollableBody extends StatefulWidget {
     this.sections,
   });
 
+  final Widget header;
   final List<Widget> children;
   final List<AxiModalSection>? sections;
   final ScrollPhysics? scrollPhysics;
@@ -350,83 +343,77 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
       bottom: lastSection?.edgeToEdge == true ? 0 : context.spacing.s,
     );
     final Widget? footer = widget.footer;
-    final double listBottomPadding =
-        resolvedPadding.bottom +
-        (footer == null || !widget.footerVisible ? widget.keyboardInset : 0);
     final EdgeInsets listPadding = EdgeInsets.only(
       top: resolvedPadding.top,
-      bottom: listBottomPadding,
+      bottom: resolvedPadding.bottom,
     );
     final EdgeInsets horizontalPadding = EdgeInsets.only(
       left: resolvedPadding.left,
       right: resolvedPadding.right,
     );
-    final Widget list = ClipRect(
+    final bodyItems = <Widget>[];
+    if (sections == null) {
+      for (final child in widget.children) {
+        bodyItems.add(
+          AxiModalBodyItem(horizontalPadding: horizontalPadding, child: child),
+        );
+      }
+    } else {
+      for (final section in sections) {
+        if (bodyItems.isNotEmpty) {
+          bodyItems.add(
+            widget.sectionDividerBuilder?.call(context) ??
+                const AxiModalSectionDivider(),
+          );
+        }
+        bodyItems.add(
+          AxiModalBodyItem(
+            horizontalPadding: section.edgeToEdge
+                ? EdgeInsets.zero
+                : horizontalPadding,
+            child: Padding(
+              padding: _defaultSectionPadding(context, section),
+              child: section.child,
+            ),
+          ),
+        );
+      }
+    }
+    return ClipRect(
       child: ScrollNotificationObserver(
         child: Scrollbar(
           controller: _scrollController,
           thumbVisibility: true,
-          child: ListView(
+          child: SingleChildScrollView(
             controller: _scrollController,
-            padding: listPadding,
-            shrinkWrap: true,
+            padding: EdgeInsets.only(bottom: widget.keyboardInset),
             physics: widget.scrollPhysics,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-            children: _bodyItems(context, horizontalPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                widget.header,
+                Padding(
+                  padding: listPadding,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: bodyItems,
+                  ),
+                ),
+                if (footer != null)
+                  Visibility(
+                    visible: widget.footerVisible,
+                    maintainState: true,
+                    child: footer,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
-    if (footer == null) {
-      return list;
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(fit: FlexFit.loose, child: list),
-        Visibility(
-          visible: widget.footerVisible,
-          maintainState: true,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: widget.keyboardInset),
-            child: footer,
-          ),
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _bodyItems(BuildContext context, EdgeInsets horizontalPadding) {
-    final List<AxiModalSection>? sections = widget.sections;
-    if (sections == null) {
-      return [
-        for (final child in widget.children)
-          AxiModalBodyItem(horizontalPadding: horizontalPadding, child: child),
-      ];
-    }
-
-    final bodyItems = <Widget>[];
-    for (final section in sections) {
-      if (bodyItems.isNotEmpty) {
-        bodyItems.add(
-          widget.sectionDividerBuilder?.call(context) ??
-              const AxiModalSectionDivider(),
-        );
-      }
-      bodyItems.add(
-        AxiModalBodyItem(
-          horizontalPadding: section.edgeToEdge
-              ? EdgeInsets.zero
-              : horizontalPadding,
-          child: Padding(
-            padding: _defaultSectionPadding(context, section),
-            child: section.child,
-          ),
-        ),
-      );
-    }
-    return bodyItems;
   }
 
   EdgeInsetsGeometry _defaultSectionPadding(

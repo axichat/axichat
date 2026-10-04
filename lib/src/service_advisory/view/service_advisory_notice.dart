@@ -100,7 +100,7 @@ class _ServiceAdvisorySurface extends StatelessWidget {
     return AxiModalSurface(
       backgroundColor: backgroundColor,
       borderColor: accentColor,
-      child: content,
+      child: SingleChildScrollView(child: content),
     );
   }
 }

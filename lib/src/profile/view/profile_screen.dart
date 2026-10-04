@@ -620,40 +620,42 @@ class _ProfileMainView extends StatelessWidget {
           ),
           child: ColoredBox(
             color: sidebarColor,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: sidebarPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _ProfileStatusHeader(),
-                      SizedBox(height: spacing.m),
-                      card,
-                      SizedBox(height: spacing.s),
-                      const ProfileFingerprint(),
-                      SizedBox(height: spacing.s),
-                    ],
-                  ),
-                ),
-                ShadSeparator.horizontal(
-                  thickness: context.borderSide.width,
-                  color: context.colorScheme.border,
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: jumpMenuPadding,
-                    child: _SettingsJumpMenu(
-                      anchors: settingsAnchors,
-                      showImportantSection: showImportantSection,
-                      emailEnabled: emailEnabled,
-                      scrollOffsetListenable: settingsScrollOffset,
-                      textAlign: TextAlign.right,
+            child: FocusTraversalGroup(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: sidebarPadding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _ProfileStatusHeader(),
+                          SizedBox(height: spacing.m),
+                          card,
+                          SizedBox(height: spacing.s),
+                          const ProfileFingerprint(),
+                          SizedBox(height: spacing.s),
+                        ],
+                      ),
                     ),
-                  ),
+                    ShadSeparator.horizontal(
+                      thickness: context.borderSide.width,
+                      color: context.colorScheme.border,
+                    ),
+                    Padding(
+                      padding: jumpMenuPadding,
+                      child: _SettingsJumpMenu(
+                        anchors: settingsAnchors,
+                        showImportantSection: showImportantSection,
+                        emailEnabled: emailEnabled,
+                        scrollOffsetListenable: settingsScrollOffset,
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

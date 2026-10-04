@@ -10,6 +10,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -198,37 +199,58 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                 alignment: AlignmentDirectional.centerEnd,
                 child: AxiButton.secondary(
                   onPressed: () => widget.onCreateEvent(_focusedDate),
+                  constrainChild: true,
                   leading: const Icon(Icons.add),
-                  trailing: Text(
-                    MaterialLocalizations.of(
-                      context,
-                    ).formatMediumDate(_focusedDate),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: context.spacing.s,
+                    runSpacing: context.spacing.xs,
+                    children: [
+                      Text(context.l10n.calendarDayEventsAdd),
+                      Text(
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatMediumDate(_focusedDate),
+                      ),
+                    ],
                   ),
-                  child: Text(context.l10n.calendarDayEventsAdd),
                 ),
               ),
-              _WeekdayHeaderRow(colors: colors),
               Expanded(
-                child: SingleChildScrollView(
+                child: CalendarDateGridViewport(
+                  dateStyle: context.textTheme.small.strong,
+                  horizontalDatePadding:
+                      context.spacing.s * 4 + context.borderSide.width,
+                  verticalDatePadding: context.spacing.xs * 2,
+                  columnGap: 0,
                   child: Column(
-                    children: grid.weeks
-                        .map(
-                          (List<DateTime> week) => _MonthWeekRow(
-                            week: week,
-                            month: monthAnchor.month,
-                            selectedDate: widget.state.selectedDate,
-                            focusedDate: _focusedDate,
-                            focusNodes: _dateFocusNodes,
-                            onKeyEvent: _handleDateKey,
-                            onDateFocused: _focusDate,
-                            today: DateTime.now(),
-                            eventsByDate: eventsByDate,
-                            meetingsByDate: meetingsByDate,
-                            onDateSelected: widget.onDateActivated,
-                            onEditEvent: widget.onEditEvent,
+                    children: [
+                      _WeekdayHeaderRow(colors: colors),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: grid.weeks
+                                .map(
+                                  (List<DateTime> week) => _MonthWeekRow(
+                                    week: week,
+                                    month: monthAnchor.month,
+                                    selectedDate: widget.state.selectedDate,
+                                    focusedDate: _focusedDate,
+                                    focusNodes: _dateFocusNodes,
+                                    onKeyEvent: _handleDateKey,
+                                    onDateFocused: _focusDate,
+                                    today: DateTime.now(),
+                                    eventsByDate: eventsByDate,
+                                    meetingsByDate: meetingsByDate,
+                                    onDateSelected: widget.onDateActivated,
+                                    onEditEvent: widget.onEditEvent,
+                                  ),
+                                )
+                                .toList(growable: false),
                           ),
-                        )
-                        .toList(growable: false),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

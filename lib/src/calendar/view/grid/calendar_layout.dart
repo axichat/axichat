@@ -6,13 +6,19 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 
 class CalendarLayoutTheme {
   const CalendarLayoutTheme({
     this.timeColumnWidth = 44.0,
+    this.minimumSlotHeight = 0,
+    this.minimumDayColumnWidth = 0,
     this.popoverGap = 12.0,
     this.edgeScrollFastBandHeight = 60.0,
     this.edgeScrollSlowBandHeight = 44.0,
@@ -48,6 +54,8 @@ class CalendarLayoutTheme {
   });
 
   final double timeColumnWidth;
+  final double minimumSlotHeight;
+  final double minimumDayColumnWidth;
   final double popoverGap;
   final double edgeScrollFastBandHeight;
   final double edgeScrollSlowBandHeight;
@@ -85,7 +93,15 @@ class CalendarLayoutTheme {
   static CalendarLayoutTheme fromContext(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final labels = context
+        .dependOnInheritedWidgetOfExactType<_CalendarTimeLabelScope>();
     return CalendarLayoutTheme(
+      timeColumnWidth:
+          labels?.extent.timeAxis.width ?? material.timeColumnWidth,
+      minimumSlotHeight:
+          labels?.extent.timeAxis.height ?? material.minimumSlotHeight,
+      minimumDayColumnWidth:
+          labels?.extent.dayColumnWidth ?? material.minimumDayColumnWidth,
       eventHorizontalInset: spacing.s,
       eventColumnGap: 0,
       dayViewHourHeight: sizing.calendarDayViewHourHeight,
@@ -95,6 +111,245 @@ class CalendarLayoutTheme {
       zoomControlsLabelPaddingHorizontal: spacing.s,
     );
   }
+}
+
+class CalendarTimeLabelLayout extends StatelessWidget {
+  const CalendarTimeLabelLayout({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _CalendarTimeLabelBuilder(
+    hourStyle: context.textTheme.label,
+    minuteStyle: context.textTheme.labelSm,
+    dayStyle: context.textTheme.label.strong.copyWith(
+      letterSpacing: calendarDayHeaderLetterSpacing,
+    ),
+    dayTextDirection: Directionality.of(context),
+    dayLabels: [
+      for (final weekday in [
+        for (var index = 1; index <= DateTime.daysPerWeek; index++)
+          DateFormat(
+            'EEE',
+            context.l10n.localeName,
+          ).format(DateTime(2024, 1, index)).toUpperCase(),
+      ])
+        for (var day = 1; day <= 31; day++)
+          context.l10n.commonWeekdayDayLabel(weekday, day),
+    ],
+    textScaler: MediaQuery.textScalerOf(context),
+    horizontalPadding: context.spacing.xs * 2,
+    verticalPadding: context.spacing.xxs,
+    builder: (context, extent) =>
+        _CalendarTimeLabelScope(extent: extent, child: child),
+  );
+}
+
+class _CalendarTimeLabelScope extends InheritedWidget {
+  const _CalendarTimeLabelScope({required this.extent, required super.child});
+
+  final ({Size timeAxis, double dayColumnWidth}) extent;
+
+  @override
+  bool updateShouldNotify(_CalendarTimeLabelScope oldWidget) =>
+      extent != oldWidget.extent;
+}
+
+class _CalendarTimeLabelBuilder
+    extends AbstractLayoutBuilder<({Size timeAxis, double dayColumnWidth})> {
+  const _CalendarTimeLabelBuilder({
+    required this.hourStyle,
+    required this.minuteStyle,
+    required this.dayStyle,
+    required this.dayLabels,
+    required this.dayTextDirection,
+    required this.textScaler,
+    required this.horizontalPadding,
+    required this.verticalPadding,
+    required this.builder,
+  });
+
+  final TextStyle hourStyle;
+  final TextStyle minuteStyle;
+  final TextStyle dayStyle;
+  final List<String> dayLabels;
+  final TextDirection dayTextDirection;
+  final TextScaler textScaler;
+  final double horizontalPadding;
+  final double verticalPadding;
+  @override
+  final Widget Function(
+    BuildContext context,
+    ({Size timeAxis, double dayColumnWidth}) extent,
+  )
+  builder;
+
+  @override
+  _RenderCalendarTimeLabelBuilder createRenderObject(BuildContext context) =>
+      _RenderCalendarTimeLabelBuilder(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCalendarTimeLabelBuilder renderObject,
+  ) => renderObject.configuration = this;
+}
+
+class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
+    with
+        RenderObjectWithLayoutCallbackMixin,
+        RenderAbstractLayoutBuilderMixin<
+          ({Size timeAxis, double dayColumnWidth}),
+          RenderBox
+        > {
+  _RenderCalendarTimeLabelBuilder(this._configuration);
+
+  _CalendarTimeLabelBuilder _configuration;
+  ({Size timeAxis, double dayColumnWidth})? _extent;
+
+  set configuration(_CalendarTimeLabelBuilder value) {
+    if (_configuration.hourStyle != value.hourStyle ||
+        _configuration.minuteStyle != value.minuteStyle ||
+        _configuration.dayStyle != value.dayStyle ||
+        _configuration.dayTextDirection != value.dayTextDirection ||
+        !listEquals(_configuration.dayLabels, value.dayLabels) ||
+        _configuration.textScaler != value.textScaler ||
+        _configuration.horizontalPadding != value.horizontalPadding ||
+        _configuration.verticalPadding != value.verticalPadding) {
+      _extent = null;
+    }
+    _configuration = value;
+    markNeedsLayout();
+  }
+
+  @override
+  ({Size timeAxis, double dayColumnWidth}) get layoutInfo => _extent!;
+
+  @override
+  void performLayout() {
+    _extent ??= _measureLabels();
+    runLayoutCallback();
+    super.performLayout();
+  }
+
+  ({Size timeAxis, double dayColumnWidth}) _measureLabels() {
+    final configuration = _configuration;
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: configuration.textScaler,
+    );
+    double width = 0;
+    double height = 0;
+    for (var minute = 0; minute < Duration.minutesPerHour; minute++) {
+      painter
+        ..text = TextSpan(
+          text: minute.toString().padLeft(2, '0'),
+          style: configuration.minuteStyle,
+        )
+        ..layout();
+      width = math.max(width, painter.width);
+      height = math.max(height, painter.height);
+    }
+    for (var hour = 0; hour < Duration.hoursPerDay; hour++) {
+      painter
+        ..text = TextSpan(
+          text: calendarHourLabel(hour),
+          style: configuration.hourStyle,
+        )
+        ..layout();
+      width = math.max(width, painter.width);
+      height = math.max(height, painter.height);
+    }
+    final timeAxis = Size(
+      math.max(
+        CalendarLayoutTheme.material.timeColumnWidth,
+        (width + configuration.horizontalPadding).ceilToDouble(),
+      ),
+      (height + configuration.verticalPadding).ceilToDouble(),
+    );
+    double dayColumnWidth = 0;
+    painter.textDirection = configuration.dayTextDirection;
+    for (final label in configuration.dayLabels) {
+      painter
+        ..text = TextSpan(text: label, style: configuration.dayStyle)
+        ..layout();
+      dayColumnWidth = math.max(dayColumnWidth, painter.width);
+    }
+    painter.dispose();
+    return (
+      timeAxis: timeAxis,
+      dayColumnWidth: (dayColumnWidth + configuration.horizontalPadding)
+          .ceilToDouble(),
+    );
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    assert(
+      debugCannotComputeDryLayout(
+        reason: 'Time-axis layout requires building its child during layout.',
+      ),
+    );
+    return Size.zero;
+  }
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    assert(
+      debugCannotComputeDryLayout(
+        reason: 'Time-axis baseline requires building its child during layout.',
+      ),
+    );
+    return null;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    assert(_debugCheckIntrinsicDimensions());
+    return 0;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    assert(_debugCheckIntrinsicDimensions());
+    return 0;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    assert(_debugCheckIntrinsicDimensions());
+    return 0;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    assert(_debugCheckIntrinsicDimensions());
+    return 0;
+  }
+
+  bool _debugCheckIntrinsicDimensions() {
+    assert(() {
+      if (!RenderObject.debugCheckingIntrinsics) {
+        throw FlutterError(
+          'Calendar time-axis layout cannot provide intrinsic dimensions: '
+          'that would require building its child speculatively.',
+        );
+      }
+      return true;
+    }());
+    return true;
+  }
+}
+
+String calendarHourLabel(int hour) {
+  final normalized = hour % Duration.hoursPerDay;
+  if (normalized == 0) return '12 AM';
+  if (normalized < 12) return '$normalized AM';
+  if (normalized == 12) return '12 PM';
+  return '${normalized - 12} PM';
 }
 
 class CalendarZoomLevel {
@@ -220,12 +475,13 @@ CalendarLayoutMetrics resolveCalendarLayoutMetrics({
 }) {
   final CalendarZoomLevel zoom = zoomLevels[zoomIndex];
   final bool useDayViewTheme = isDayView && !allowDayViewZoom;
-  final double desiredHourHeight = useDayViewTheme
-      ? theme.dayViewHourHeight
-      : zoom.hourHeight;
   final int subdivisions = useDayViewTheme
       ? theme.dayViewSubdivisions
       : zoom.daySubdivisions;
+  final double desiredHourHeight = math.max(
+    useDayViewTheme ? theme.dayViewHourHeight : zoom.hourHeight,
+    theme.minimumSlotHeight * subdivisions,
+  );
   final double baseSlotHeight = desiredHourHeight / subdivisions;
   final int totalSlots = theme.visibleHourRows * subdivisions;
 

@@ -278,10 +278,12 @@ class DraftComposerView extends StatelessWidget {
                         onSubmitted: enabled
                             ? (_) => onSubjectSubmitted()
                             : null,
-                        leading: Text(
-                          '${l10n.chatSubjectHint}: ',
-                          style: textTheme.small.copyWith(
-                            color: colors.mutedForeground,
+                        leading: Flexible(
+                          child: Text(
+                            '${l10n.chatSubjectHint}: ',
+                            style: textTheme.small.copyWith(
+                              color: colors.mutedForeground,
+                            ),
                           ),
                         ),
                         trailing: subjectTrailing,
@@ -404,7 +406,12 @@ class DraftComposerView extends StatelessWidget {
                     children: [
                       AxiProgressIndicator(color: colors.primary),
                       SizedBox(width: smallGap),
-                      Text(l10n.draftSendingStatus, style: textTheme.muted),
+                      Expanded(
+                        child: Text(
+                          l10n.draftSendingStatus,
+                          style: textTheme.muted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -696,7 +703,9 @@ class _DraftAutosaveControl extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(l10n.draftAutosave, style: context.textTheme.muted),
+        Flexible(
+          child: Text(l10n.draftAutosave, style: context.textTheme.muted),
+        ),
         if (autosaveSaving || autosaveSaved) ...[
           SizedBox(width: spacing.xs),
           if (autosaveSaving)
@@ -1197,13 +1206,18 @@ class _DraftAttachmentsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(l10n.draftAttachmentsLabel, style: context.textTheme.p),
+            Expanded(
+              child: Text(
+                l10n.draftAttachmentsLabel,
+                style: context.textTheme.p,
+              ),
+            ),
             SizedBox(width: context.spacing.xs),
             Text(
               '${l10n.commonBulletSymbol}$attachmentCount',
               style: context.textTheme.muted,
             ),
-            const Spacer(),
+            SizedBox(width: context.spacing.xs),
             _DraftComposerIconButton(
               tooltip: l10n.draftAddAttachment,
               icon: LucideIcons.paperclip,

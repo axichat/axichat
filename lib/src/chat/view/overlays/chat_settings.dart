@@ -558,7 +558,9 @@ class _ChatSettingsRow extends StatelessWidget {
           ),
         ),
         SizedBox(width: spacing.s),
-        _ChatSettingTrailingControl(loading: loading, child: trailing),
+        Flexible(
+          child: _ChatSettingTrailingControl(loading: loading, child: trailing),
+        ),
       ],
     );
   }

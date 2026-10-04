@@ -205,14 +205,15 @@ class _CalendarAvailabilityShareViewerScreenState
     return Scaffold(
       backgroundColor: colors.background,
       body: SafeArea(
-        child: Padding(
-          padding: _availabilityViewerPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              summary,
-              const SizedBox(height: _availabilityViewerSectionSpacing),
-              Expanded(
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: _availabilityViewerPadding,
+              sliver: SliverToBoxAdapter(child: summary),
+            ),
+            SliverPadding(
+              padding: _availabilityViewerPadding,
+              sliver: SliverFillRemaining(
                 child: _AvailabilityViewerGrid(
                   share: share,
                   source: _source,
@@ -221,8 +222,8 @@ class _CalendarAvailabilityShareViewerScreenState
                   ownerLabel: ownerLabel,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

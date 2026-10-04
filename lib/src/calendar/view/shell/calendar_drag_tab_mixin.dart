@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
@@ -47,6 +48,10 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   bool _tasksTabHovering = false;
   bool _cancelBucketHovering = false;
   bool _dragChromeHovering = false;
+  final GlobalKey _scheduleTabKey = GlobalKey(
+    debugLabel: 'calendarScheduleTab',
+  );
+  final GlobalKey _tasksTabKey = GlobalKey(debugLabel: 'calendarTasksTab');
   final GlobalKey _cancelBucketKey = GlobalKey(
     debugLabel: 'calendarDragCancelBucket',
   );
@@ -262,6 +267,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
           },
           tabs: [
             GButton(
+              key: _scheduleTabKey,
               icon: LucideIcons.calendarClock,
               text: l10n.homeRailCalendar,
               leading: AxiAttentionShake(
@@ -275,6 +281,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
               iconActiveColor: colors.foreground,
             ),
             GButton(
+              key: _tasksTabKey,
               icon: LucideIcons.squareCheck,
               text: l10n.calendarFragmentTaskLabel,
               leading: AxiAttentionShake(
@@ -297,40 +304,49 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
       child: Stack(
         fit: StackFit.passthrough,
         children: [
-          navBar,
-          if (_isAnyDragActive)
-            Positioned.fill(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DragTarget<CalendarDragPayload>(
-                      hitTestBehavior: HitTestBehavior.translucent,
-                      onWillAcceptWithDetails: _handleScheduleTabDragEvent,
-                      onMove: _handleScheduleTabDragMove,
-                      onLeave: (_) => _handleScheduleTabDragLeave(),
-                      onAcceptWithDetails: (details) {
-                        _handleScheduleTabDragLeave();
-                        onDragCancelRequested(details.data);
-                      },
-                      builder: (context, _, _) => const SizedBox.expand(),
-                    ),
-                  ),
-                  Expanded(
-                    child: DragTarget<CalendarDragPayload>(
-                      hitTestBehavior: HitTestBehavior.translucent,
-                      onWillAcceptWithDetails: _handleTasksTabDragEvent,
-                      onMove: _handleTasksTabDragMove,
-                      onLeave: (_) => _handleTasksTabDragLeave(),
-                      onAcceptWithDetails: (details) {
-                        _handleTasksTabDragLeave();
-                        onDragCancelRequested(details.data);
-                      },
-                      builder: (context, _, _) => const SizedBox.expand(),
-                    ),
-                  ),
-                ],
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: navBar,
               ),
             ),
+          ),
+          if (_isAnyDragActive) ...[
+            Positioned.fill(
+              child: _CalendarTabDragHitRegion(
+                tabKey: _scheduleTabKey,
+                child: DragTarget<CalendarDragPayload>(
+                  hitTestBehavior: HitTestBehavior.translucent,
+                  onWillAcceptWithDetails: (_) => _handleScheduleTabDragEvent(),
+                  onMove: (_) => _handleScheduleTabDragEvent(),
+                  onLeave: (_) => _handleScheduleTabDragLeave(),
+                  onAcceptWithDetails: (details) {
+                    _handleScheduleTabDragLeave();
+                    onDragCancelRequested(details.data);
+                  },
+                  builder: (context, _, _) => const SizedBox.expand(),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: _CalendarTabDragHitRegion(
+                tabKey: _tasksTabKey,
+                child: DragTarget<CalendarDragPayload>(
+                  hitTestBehavior: HitTestBehavior.translucent,
+                  onWillAcceptWithDetails: (_) => _handleTasksTabDragEvent(),
+                  onMove: (_) => _handleTasksTabDragEvent(),
+                  onLeave: (_) => _handleTasksTabDragLeave(),
+                  onAcceptWithDetails: (details) {
+                    _handleTasksTabDragLeave();
+                    onDragCancelRequested(details.data);
+                  },
+                  builder: (context, _, _) => const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -474,9 +490,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     _cancelDayShiftTimer();
   }
 
-  bool _handleScheduleTabDragEvent(
-    DragTargetDetails<CalendarDragPayload> details,
-  ) {
+  bool _handleScheduleTabDragEvent() {
     _setScheduleTabHovering(true);
     final bool canSwitch = _canSwitchTo(0);
     if (!canSwitch) {
@@ -488,12 +502,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     return true;
   }
 
-  void _handleScheduleTabDragMove(
-    DragTargetDetails<CalendarDragPayload> details,
-  ) {
-    _handleScheduleTabDragEvent(details);
-  }
-
   void _handleScheduleTabDragLeave() {
     _setScheduleTabHovering(false);
     _setScheduleTabCue(false);
@@ -503,9 +511,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  bool _handleTasksTabDragEvent(
-    DragTargetDetails<CalendarDragPayload> details,
-  ) {
+  bool _handleTasksTabDragEvent() {
     _setTasksTabHovering(true);
     final bool canSwitch = _canSwitchTo(1);
     if (!canSwitch) {
@@ -515,10 +521,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     _setTasksTabCue(true);
     _scheduleSwitch(1, source: _CalendarDragSwitchSource.tabBar);
     return true;
-  }
-
-  void _handleTasksTabDragMove(DragTargetDetails<CalendarDragPayload> details) {
-    _handleTasksTabDragEvent(details);
   }
 
   void _handleTasksTabDragLeave() {
@@ -866,6 +868,39 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void onDragCancelRequested(CalendarDragPayload payload);
+}
+
+class _CalendarTabDragHitRegion extends SingleChildRenderObjectWidget {
+  const _CalendarTabDragHitRegion({required this.tabKey, required super.child});
+
+  final GlobalKey tabKey;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCalendarTabDragHitRegion(tabKey);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCalendarTabDragHitRegion renderObject,
+  ) {
+    renderObject.tabKey = tabKey;
+  }
+}
+
+class _RenderCalendarTabDragHitRegion extends RenderProxyBox {
+  _RenderCalendarTabDragHitRegion(this.tabKey);
+
+  GlobalKey tabKey;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final tab = tabKey.currentContext?.findRenderObject();
+    if (tab is! RenderBox || !tab.hasSize) return false;
+    final tabPosition = tab.globalToLocal(localToGlobal(position));
+    if (!(Offset.zero & tab.size).contains(tabPosition)) return false;
+    return super.hitTest(result, position: position);
+  }
 }
 
 class _CancelDragIntent extends Intent {

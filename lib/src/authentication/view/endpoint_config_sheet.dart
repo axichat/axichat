@@ -358,15 +358,19 @@ class EndpointSuffix extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _EndpointSuffixShine(
-      child: AxiButton.ghost(
-        size: AxiButtonSize.sm,
-        semanticLabel: context.l10n.authCustomServerOpenSettings,
-        onPressed: () async => await EndpointConfigSheet.show(context),
-        child: Text(
-          '@$server',
-          style: context.textTheme.small.copyWith(
-            color: context.colorScheme.foreground,
+    final label = '@$server';
+    return Semantics(
+      value: label,
+      child: _EndpointSuffixShine(
+        child: AxiButton.ghost(
+          size: AxiButtonSize.sm,
+          semanticLabel: context.l10n.authCustomServerOpenSettings,
+          onPressed: () async => await EndpointConfigSheet.show(context),
+          child: Text(
+            label,
+            style: context.textTheme.small.copyWith(
+              color: context.colorScheme.foreground,
+            ),
           ),
         ),
       ),
@@ -393,25 +397,28 @@ class SignupEndpointSuffix extends StatelessWidget {
             resolvedConfig.requiresCustomSignupEndpoint
         ? context.l10n.signupChooseServer
         : '@${resolvedConfig.domain}';
-    return _EndpointSuffixShine(
-      child: AxiButton.ghost(
-        size: AxiButtonSize.sm,
-        semanticLabel: context.l10n.authCustomServerOpenSettings,
-        onPressed: () async {
-          final updated = await EndpointConfigSheet.show(
-            context,
-            mode: EndpointConfigSheetMode.signup,
-            initialConfig: resolvedConfig ?? const EndpointConfig(domain: ''),
-          );
-          if (updated == null || !context.mounted) {
-            return;
-          }
-          onChanged(updated);
-        },
-        child: Text(
-          label,
-          style: context.textTheme.small.copyWith(
-            color: context.colorScheme.foreground,
+    return Semantics(
+      value: label,
+      child: _EndpointSuffixShine(
+        child: AxiButton.ghost(
+          size: AxiButtonSize.sm,
+          semanticLabel: context.l10n.authCustomServerOpenSettings,
+          onPressed: () async {
+            final updated = await EndpointConfigSheet.show(
+              context,
+              mode: EndpointConfigSheetMode.signup,
+              initialConfig: resolvedConfig ?? const EndpointConfig(domain: ''),
+            );
+            if (updated == null || !context.mounted) {
+              return;
+            }
+            onChanged(updated);
+          },
+          child: Text(
+            label,
+            style: context.textTheme.small.copyWith(
+              color: context.colorScheme.foreground,
+            ),
           ),
         ),
       ),

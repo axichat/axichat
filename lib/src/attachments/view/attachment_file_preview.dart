@@ -576,14 +576,18 @@ class AttachmentPreviewDialog extends StatelessWidget {
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: maxWidth,
-                      maxHeight: data.kind == AttachmentPreviewKind.image
+                      maxHeight:
+                          data.kind == AttachmentPreviewKind.image ||
+                              data.kind == AttachmentPreviewKind.unsupported
                           ? double.infinity
                           : previewMaxHeight,
                     ),
                     child: AttachmentPreviewContent(
                       data: data,
                       maxWidth: maxWidth,
-                      maxHeight: previewMaxHeight,
+                      maxHeight: data.kind == AttachmentPreviewKind.unsupported
+                          ? double.infinity
+                          : previewMaxHeight,
                     ),
                   ),
                   SizedBox(height: spacing.s),
@@ -1495,22 +1499,24 @@ class AttachmentUnsupportedPreviewContent extends StatelessWidget {
       child: AxiModalSurface(
         backgroundColor: colors.card,
         padding: EdgeInsets.all(spacing.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              sanitizeUnicodeControls(fileName).value,
-              style: context.textTheme.p,
-            ),
-            SizedBox(height: spacing.xs),
-            Text(
-              context.l10n.chatAttachmentUnavailable,
-              style: context.textTheme.small.copyWith(
-                color: colors.mutedForeground,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                sanitizeUnicodeControls(fileName).value,
+                style: context.textTheme.p,
               ),
-            ),
-          ],
+              SizedBox(height: spacing.xs),
+              Text(
+                context.l10n.chatAttachmentUnavailable,
+                style: context.textTheme.small.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -469,10 +469,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   .firstOrNull;
         final chatMainBody = Column(
           children: [
-            _ChatTopPanelVisibility(
-              visible: owner._chatRoute.isSearch,
-              child: const _ChatSearchPanel(),
-            ),
             const ChatAlert(),
             _UnknownSenderBanner(
               readOnly: readOnly,
@@ -1125,6 +1121,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                       );
                     }
                     return _ChatMainConversationSection(
+                      searchPanel: owner._chatRoute.isSearch
+                          ? const _ChatTopPanelVisibility(
+                              visible: true,
+                              child: _ChatSearchPanel(),
+                            )
+                          : null,
                       chatEntity: chatEntity,
                       state: state,
                       pinnedPanelVisible: owner._pinnedPanelVisible,

@@ -1048,20 +1048,10 @@ class _ContactIdentityContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          contact.displayName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.modalHeaderTextStyle,
-        ),
+        Text(contact.displayName, style: context.modalHeaderTextStyle),
         if (contact.displayName != contact.address) ...[
           SizedBox(height: spacing.xs),
-          Text(
-            contact.address,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.muted,
-          ),
+          Text(contact.address, style: context.textTheme.muted),
         ],
         if (blocked || contact.favorited || sourceItems.isNotEmpty) ...[
           SizedBox(height: spacing.m),
@@ -1698,13 +1688,9 @@ class _ContactRuleButtonLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Flexible(
-      child: Text(
-        _contactFolderRuleActionLabel(context.l10n, contact),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-      ),
+    return Text(
+      _contactFolderRuleActionLabel(context.l10n, contact),
+      textAlign: TextAlign.center,
     );
   }
 }

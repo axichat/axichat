@@ -1786,9 +1786,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       allowDayViewZoom: _shouldUseCompactZoom,
     );
     if (_shouldUseCompactZoom && _zoomIndex == 0) {
-      final double compactHourHeight = math.min(
-        metrics.hourHeight,
-        _mobileCompactHourHeight,
+      final double compactHourHeight = math.max(
+        layoutTheme.minimumSlotHeight * metrics.slotsPerHour,
+        math.min(metrics.hourHeight, _mobileCompactHourHeight),
       );
       if (compactHourHeight != metrics.hourHeight) {
         final double compactSlotHeight =
@@ -3857,46 +3857,26 @@ class _CalendarWeekView extends StatelessWidget {
                       maxWidth: viewportWidth,
                       sidebarVisible: !compact,
                     );
-                final double navControlsWidth = showHeaderNavigation
-                    ? context.sizing.iconButtonTapTarget * 2
+                final double trailingNavigationWidth = showHeaderNavigation
+                    ? context.sizing.iconButtonTapTarget
                     : 0;
-                double? compactWeekDayWidth = (compact && isWeekView)
-                    ? ResponsiveHelper.dayColumnWidth(
-                        context,
-                        fallback: calendarCompactDayColumnWidth,
-                      )
+                final double minimumDayColumnWidth = math.max(
+                  layoutTheme.minimumDayColumnWidth,
+                  context.sizing.iconButtonTapTarget,
+                );
+                final double availableForColumns = math.max(
+                  0.0,
+                  viewportWidth -
+                      horizontalPadding * 2 -
+                      timeColumnWidth -
+                      trailingNavigationWidth,
+                );
+                final bool enableHorizontalScroll =
+                    availableForColumns / headerDates.length <
+                    minimumDayColumnWidth;
+                final double? dayColumnWidth = enableHorizontalScroll
+                    ? minimumDayColumnWidth
                     : null;
-                bool enableHorizontalScroll = false;
-
-                if (compactWeekDayWidth != null && isWeekView) {
-                  final double availableForColumns = math.max(
-                    0.0,
-                    viewportWidth -
-                        (horizontalPadding * 2) -
-                        timeColumnWidth -
-                        navControlsWidth,
-                  );
-                  if (availableForColumns <= 0) {
-                    enableHorizontalScroll = true;
-                  }
-                  final double estimatedWidth = availableForColumns > 0
-                      ? availableForColumns / headerDates.length
-                      : compactWeekDayWidth;
-                  const double minColumnWidth = 48.0;
-                  final double clampedWidth =
-                      estimatedWidth.isFinite && estimatedWidth > 0
-                      ? estimatedWidth
-                            .clamp(minColumnWidth, compactWeekDayWidth)
-                            .toDouble()
-                      : compactWeekDayWidth;
-                  compactWeekDayWidth = clampedWidth;
-                  final bool needsScroll =
-                      estimatedWidth.isFinite && estimatedWidth > 0
-                      ? estimatedWidth < minColumnWidth
-                      : enableHorizontalScroll;
-                  enableHorizontalScroll =
-                      enableHorizontalScroll || needsScroll;
-                }
 
                 final Border border =
                     gridState._isChatCalendar(context) &&
@@ -3914,110 +3894,125 @@ class _CalendarWeekView extends StatelessWidget {
                     borderRadius: BorderRadius.zero,
                     border: border,
                   ),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPadding,
-                        ),
-                        child: _CalendarPeriodHeading(
-                          focusNode: gridState._focusNode,
-                          label: periodLabel,
-                          child: _CalendarDayHeaderRow(
-                            gridState: gridState,
-                            weekDates: headerDates,
-                            compact: compact,
-                            isWeekView: isWeekView,
-                            showNavigationControls: showHeaderNavigation,
-                            compactWeekDayWidth: compactWeekDayWidth,
-                            timeColumnWidth: timeColumnWidth,
-                            enableHorizontalScroll: enableHorizontalScroll,
-                            horizontalScrollController: enableHorizontalScroll
-                                ? gridState._horizontalHeaderController
-                                : null,
-                          ),
-                        ),
-                      ),
-                      if (gridState
-                              ._taskInteractionController
-                              .clipboardTemplate !=
-                          null)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                          ),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: AxiButton.outline(
-                              leading: const Icon(Icons.content_paste_outlined),
-                              onPressed: gridState._showPasteDestination,
-                              child: Text(context.l10n.calendarPasteTask),
-                            ),
-                          ),
-                        ),
-                      AnimatedSwitcher(
-                        duration: baseAnimationDuration,
-                        child: gridState._inlineErrorMessage == null
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  horizontalPadding,
-                                  context.spacing.s,
-                                  horizontalPadding,
-                                  0,
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: horizontalPadding,
+                              ),
+                              child: _CalendarPeriodHeading(
+                                focusNode: gridState._focusNode,
+                                label: periodLabel,
+                                child: _CalendarDayHeaderRow(
+                                  gridState: gridState,
+                                  weekDates: headerDates,
+                                  compact: compact,
+                                  isWeekView: isWeekView,
+                                  showNavigationControls: showHeaderNavigation,
+                                  dayColumnWidth: dayColumnWidth,
+                                  timeColumnWidth: timeColumnWidth,
+                                  enableHorizontalScroll:
+                                      enableHorizontalScroll,
+                                  horizontalScrollController:
+                                      enableHorizontalScroll
+                                      ? gridState._horizontalHeaderController
+                                      : null,
                                 ),
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: context.spacing.m,
-                                    vertical: context.spacing.s,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: calendarDangerColor.withValues(
-                                      alpha: 0.08,
+                              ),
+                            ),
+                            if (gridState
+                                    ._taskInteractionController
+                                    .clipboardTemplate !=
+                                null)
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: horizontalPadding,
+                                ),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: AxiButton.outline(
+                                    leading: const Icon(
+                                      Icons.content_paste_outlined,
                                     ),
-                                    borderRadius: BorderRadius.circular(
-                                      context.radii.container,
-                                    ),
-                                    border: Border.all(
-                                      color: calendarDangerColor.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.error_outline,
-                                        size: context.sizing.menuItemIconSize,
-                                        color: calendarDangerColor,
-                                      ),
-                                      SizedBox(width: context.spacing.s),
-                                      Expanded(
-                                        child: Text(
-                                          gridState._inlineErrorMessage!,
-                                          style: context.textTheme.small.strong
-                                              .copyWith(
-                                                color: calendarDangerColor,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
+                                    onPressed: gridState._showPasteDestination,
+                                    child: Text(context.l10n.calendarPasteTask),
                                   ),
                                 ),
                               ),
-                      ),
-                      if (!isWeekView)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                          ),
-                          child: _DayEventsHeader(
-                            onAdd: () => gridState._openDayEventEditor(
-                              date: gridState.widget.state.selectedDate,
+                            AnimatedSwitcher(
+                              duration: baseAnimationDuration,
+                              child: gridState._inlineErrorMessage == null
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        horizontalPadding,
+                                        context.spacing.s,
+                                        horizontalPadding,
+                                        0,
+                                      ),
+                                      child: Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: context.spacing.m,
+                                          vertical: context.spacing.s,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: calendarDangerColor.withValues(
+                                            alpha: 0.08,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            context.radii.container,
+                                          ),
+                                          border: Border.all(
+                                            color: calendarDangerColor
+                                                .withValues(alpha: 0.35),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.error_outline,
+                                              size: context
+                                                  .sizing
+                                                  .menuItemIconSize,
+                                              color: calendarDangerColor,
+                                            ),
+                                            SizedBox(width: context.spacing.s),
+                                            Expanded(
+                                              child: Text(
+                                                gridState._inlineErrorMessage!,
+                                                style: context
+                                                    .textTheme
+                                                    .small
+                                                    .strong
+                                                    .copyWith(
+                                                      color:
+                                                          calendarDangerColor,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                             ),
-                          ),
+                            if (!isWeekView)
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: horizontalPadding,
+                                ),
+                                child: _DayEventsHeader(
+                                  onAdd: () => gridState._openDayEventEditor(
+                                    date: gridState.widget.state.selectedDate,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      Expanded(
+                      ),
+                      SliverFillRemaining(
                         child: AxiCollectionFocus(
                           controller: gridState._scheduleFocus,
                           emptyLabel: periodLabel,
@@ -4025,91 +4020,108 @@ class _CalendarWeekView extends StatelessWidget {
                             for (final entry in schedule)
                               (entry.kind, entry.id, entry.date),
                           ],
-                          child: Column(
-                            children: [
-                              if (!isWeekView)
-                                Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    horizontalPadding,
-                                    0,
-                                    horizontalPadding,
-                                    0,
-                                  ),
-                                  child: DayEventsStrip(
-                                    date: gridState.widget.state.selectedDate,
-                                    focusController: gridState._scheduleFocus,
-                                    events: selectedDayEvents,
-                                    meetings: gridState
-                                        .widget
-                                        .state
-                                        .meetingOccurrences
-                                        .where(
-                                          (MeetingOccurrence meeting) =>
-                                              meeting.isAllDay &&
-                                              meeting.occursOn(
-                                                gridState
-                                                    .widget
-                                                    .state
-                                                    .selectedDate,
+                          child: LayoutBuilder(
+                            builder: (context, scheduleConstraints) => Column(
+                              children: [
+                                if (!isWeekView)
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxHeight: math.min(
+                                        calendarMobileSidebarHeight,
+                                        scheduleConstraints.maxHeight / 2,
+                                      ),
+                                    ),
+                                    child: SingleChildScrollView(
+                                      child: Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          horizontalPadding,
+                                          0,
+                                          horizontalPadding,
+                                          0,
+                                        ),
+                                        child: DayEventsStrip(
+                                          date: gridState
+                                              .widget
+                                              .state
+                                              .selectedDate,
+                                          focusController:
+                                              gridState._scheduleFocus,
+                                          events: selectedDayEvents,
+                                          meetings: gridState
+                                              .widget
+                                              .state
+                                              .meetingOccurrences
+                                              .where(
+                                                (MeetingOccurrence meeting) =>
+                                                    meeting.isAllDay &&
+                                                    meeting.occursOn(
+                                                      gridState
+                                                          .widget
+                                                          .state
+                                                          .selectedDate,
+                                                    ),
+                                              )
+                                              .toList(growable: false),
+                                          onEdit: (DayEvent event) =>
+                                              gridState._openDayEventEditor(
+                                                date: event.normalizedStart,
+                                                existing: event,
                                               ),
-                                        )
-                                        .toList(growable: false),
-                                    onEdit: (DayEvent event) =>
-                                        gridState._openDayEventEditor(
-                                          date: event.normalizedStart,
-                                          existing: event,
                                         ),
+                                      ),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final availableHeight =
+                                          constraints.maxHeight;
+                                      final bool isDayView =
+                                          compact ||
+                                          gridState.widget.state.viewMode ==
+                                              CalendarView.day;
+                                      gridState._resolvedHourHeight = gridState
+                                          ._resolveHourHeight(
+                                            availableHeight,
+                                            isDayView: isDayView,
+                                            layoutTheme: layoutTheme,
+                                          );
+                                      gridState._scheduleViewportRequests();
+                                      return Container(
+                                        decoration: BoxDecoration(
+                                          color: calendarStripedSlotColor,
+                                          borderRadius: BorderRadius.zero,
+                                        ),
+                                        child: SingleChildScrollView(
+                                          key: gridState._scrollableKey,
+                                          controller:
+                                              gridState._verticalController,
+                                          child: _CalendarGridContent(
+                                            gridState: gridState,
+                                            isWeekView: isWeekView,
+                                            weekDates: weekDates,
+                                            compact: compact,
+                                            dayColumnWidth: dayColumnWidth,
+                                            layoutTheme: layoutTheme,
+                                            timeColumnWidth: timeColumnWidth,
+                                            trailingNavigationWidth:
+                                                trailingNavigationWidth,
+                                            enableHorizontalScroll:
+                                                enableHorizontalScroll,
+                                            horizontalScrollController:
+                                                enableHorizontalScroll
+                                                ? gridState
+                                                      ._horizontalGridController
+                                                : null,
+                                            hoveredSlot: gridState._hoveredSlot,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
-                              Expanded(
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final availableHeight =
-                                        constraints.maxHeight;
-                                    final bool isDayView =
-                                        compact ||
-                                        gridState.widget.state.viewMode ==
-                                            CalendarView.day;
-                                    gridState._resolvedHourHeight = gridState
-                                        ._resolveHourHeight(
-                                          availableHeight,
-                                          isDayView: isDayView,
-                                          layoutTheme: layoutTheme,
-                                        );
-                                    gridState._scheduleViewportRequests();
-                                    return Container(
-                                      decoration: BoxDecoration(
-                                        color: calendarStripedSlotColor,
-                                        borderRadius: BorderRadius.zero,
-                                      ),
-                                      child: SingleChildScrollView(
-                                        key: gridState._scrollableKey,
-                                        controller:
-                                            gridState._verticalController,
-                                        child: _CalendarGridContent(
-                                          gridState: gridState,
-                                          isWeekView: isWeekView,
-                                          weekDates: weekDates,
-                                          compact: compact,
-                                          compactWeekDayWidth:
-                                              compactWeekDayWidth,
-                                          layoutTheme: layoutTheme,
-                                          timeColumnWidth: timeColumnWidth,
-                                          enableHorizontalScroll:
-                                              enableHorizontalScroll,
-                                          horizontalScrollController:
-                                              enableHorizontalScroll
-                                              ? gridState
-                                                    ._horizontalGridController
-                                              : null,
-                                          hoveredSlot: gridState._hoveredSlot,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4214,11 +4226,12 @@ class _DayEventsHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(
-            context.l10n.calendarDayEventsLabel,
-            style: textTheme.label.strong.copyWith(color: colors.foreground),
+          Expanded(
+            child: Text(
+              context.l10n.calendarDayEventsLabel,
+              style: textTheme.label.strong.copyWith(color: colors.foreground),
+            ),
           ),
-          const Spacer(),
           AxiIconButton.ghost(
             iconData: Icons.add,
             backgroundColor: colors.primary.withValues(
@@ -4495,7 +4508,8 @@ class _CalendarGridContent extends StatelessWidget {
     required this.compact,
     required this.layoutTheme,
     required this.timeColumnWidth,
-    this.compactWeekDayWidth,
+    required this.trailingNavigationWidth,
+    this.dayColumnWidth,
     this.horizontalScrollController,
     this.enableHorizontalScroll = false,
     this.hoveredSlot,
@@ -4507,7 +4521,8 @@ class _CalendarGridContent extends StatelessWidget {
   final bool compact;
   final CalendarLayoutTheme layoutTheme;
   final double timeColumnWidth;
-  final double? compactWeekDayWidth;
+  final double trailingNavigationWidth;
+  final double? dayColumnWidth;
   final ScrollController? horizontalScrollController;
   final bool enableHorizontalScroll;
   final DateTime? hoveredSlot;
@@ -4519,7 +4534,7 @@ class _CalendarGridContent extends StatelessWidget {
           gridState._taskInteractionController.resizePreviewRevision,
       builder: (context, _, _) {
         final bool allowHorizontalScroll =
-            enableHorizontalScroll && compactWeekDayWidth != null;
+            enableHorizontalScroll && dayColumnWidth != null;
         final responsive = ResponsiveHelper.spec(context);
         final List<DateTime> columns = isWeekView
             ? weekDates
@@ -4766,11 +4781,12 @@ class _CalendarGridContent extends StatelessWidget {
 
         Widget surface = dragAwareSurface;
         if (allowHorizontalScroll) {
-          final double dayWidth = compactWeekDayWidth!;
+          final double dayWidth = dayColumnWidth!;
           final double totalWidth =
               timeColumnWidth + (dayWidth * columnSpecs.length);
           surface = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            reverse: Directionality.of(context) == TextDirection.rtl,
             controller:
                 horizontalScrollController ??
                 gridState._horizontalGridController,
@@ -4815,8 +4831,12 @@ class _CalendarGridContent extends StatelessWidget {
         );
 
         return Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 0 : responsive.gridHorizontalPadding,
+          padding: EdgeInsets.fromLTRB(
+            compact ? 0 : responsive.gridHorizontalPadding,
+            0,
+            (compact ? 0 : responsive.gridHorizontalPadding) +
+                trailingNavigationWidth,
+            0,
           ),
           child: touchAwareSurface,
         );
@@ -5263,7 +5283,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
     required this.isWeekView,
     required this.showNavigationControls,
     required this.timeColumnWidth,
-    this.compactWeekDayWidth,
+    this.dayColumnWidth,
     this.horizontalScrollController,
     this.enableHorizontalScroll = false,
   });
@@ -5274,14 +5294,14 @@ class _CalendarDayHeaderRow extends StatelessWidget {
   final bool isWeekView;
   final bool showNavigationControls;
   final double timeColumnWidth;
-  final double? compactWeekDayWidth;
+  final double? dayColumnWidth;
   final ScrollController? horizontalScrollController;
   final bool enableHorizontalScroll;
 
   @override
   Widget build(BuildContext context) {
-    final bool useScrollableWeekHeader =
-        enableHorizontalScroll && compactWeekDayWidth != null;
+    final bool useScrollableHeader =
+        enableHorizontalScroll && dayColumnWidth != null;
     final double devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
     final l10n = context.l10n;
     final String unitLabel = calendarUnitLabel(
@@ -5303,11 +5323,13 @@ class _CalendarDayHeaderRow extends StatelessWidget {
           )
         : null;
 
-    final Widget headerRow = Row(
+    final Widget columns = Row(
+      textDirection: TextDirection.ltr,
+      mainAxisSize: useScrollableHeader ? MainAxisSize.min : MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           width: timeColumnWidth,
-          height: double.infinity,
           decoration: BoxDecoration(
             color: calendarBackgroundColor,
             border: Border(
@@ -5319,49 +5341,36 @@ class _CalendarDayHeaderRow extends StatelessWidget {
           ),
           child: leadingNav,
         ),
-        if (useScrollableWeekHeader)
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              controller: horizontalScrollController,
-              child: Row(
-                children: weekDates.asMap().entries.map((entry) {
-                  final date = entry.value;
-                  return SizedBox(
-                    width: compactWeekDayWidth,
-                    child: _CalendarDayHeader(
-                      gridState: gridState,
-                      date: date,
-                      devicePixelRatio: devicePixelRatio,
-                      showRightDivider:
-                          entry.key != weekDates.length - 1 || !isWeekView,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: Row(
-              children: weekDates.asMap().entries.map((entry) {
-                final date = entry.value;
-                return Expanded(
-                  child: _CalendarDayHeader(
-                    gridState: gridState,
-                    date: date,
-                    devicePixelRatio: devicePixelRatio,
-                    showRightDivider:
-                        entry.key != weekDates.length - 1 || !isWeekView,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
+        ...weekDates.asMap().entries.map((entry) {
+          final header = _CalendarDayHeader(
+            gridState: gridState,
+            date: entry.value,
+            devicePixelRatio: devicePixelRatio,
+            showRightDivider: entry.key != weekDates.length - 1 || !isWeekView,
+          );
+          return useScrollableHeader
+              ? SizedBox(width: dayColumnWidth, child: header)
+              : Expanded(child: header);
+        }),
+      ],
+    );
+    final Widget headerRow = Row(
+      textDirection: TextDirection.ltr,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: useScrollableHeader
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: Directionality.of(context) == TextDirection.rtl,
+                  controller: horizontalScrollController,
+                  child: columns,
+                )
+              : columns,
+        ),
         if (trailingNav != null)
           Container(
             width: context.sizing.iconButtonTapTarget,
-            height: double.infinity,
             decoration: BoxDecoration(
               color: calendarBackgroundColor,
               border: Border(
@@ -5375,19 +5384,23 @@ class _CalendarDayHeaderRow extends StatelessWidget {
           ),
       ],
     );
-    return Container(
-      height: context.sizing.calendarWeekHeaderHeight,
-      decoration: BoxDecoration(
-        color: calendarBackgroundColor,
-        border: Border(
-          bottom: BorderSide(
-            color: calendarBorderColor,
-            width: calendarBorderStroke,
-          ),
+    return IntrinsicHeight(
+      child: Container(
+        constraints: BoxConstraints(
+          minHeight: context.sizing.calendarWeekHeaderHeight,
         ),
-        borderRadius: BorderRadius.zero,
+        decoration: BoxDecoration(
+          color: calendarBackgroundColor,
+          border: Border(
+            bottom: BorderSide(
+              color: calendarBorderColor,
+              width: calendarBorderStroke,
+            ),
+          ),
+          borderRadius: BorderRadius.zero,
+        ),
+        child: headerRow,
       ),
-      child: headerRow,
     );
   }
 }
@@ -5474,6 +5487,9 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
       onPressed: enabled
           ? () => widget.gridState._selectDateAndSwitchToDay(widget.date)
           : null,
+      onFocusChange: (focused) {
+        if (focused) unawaited(Scrollable.ensureVisible(context));
+      },
       onHoverChange: enabled ? _setHovered : null,
       backgroundColor: Colors.transparent,
       hoverBackgroundColor: Colors.transparent,
@@ -5485,30 +5501,34 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
           color: calendarBorderDarkColor,
           drawRightBorder: widget.showRightDivider,
         ),
-        child: Stack(
-          children: [
-            Container(
-              color: background,
-              child: Center(
-                child: Text(
-                  context.l10n.commonWeekdayDayLabel(
-                    widget.gridState._getDayOfWeekShort(context, widget.date),
-                    widget.date.day,
-                  ),
-                  style: context.textTheme.label.strong.copyWith(
-                    color: isToday ? calendarPrimaryColor : calendarTitleColor,
-                    letterSpacing: calendarDayHeaderLetterSpacing,
-                  ),
+        child: Container(
+          color: background,
+          padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                context.l10n.commonWeekdayDayLabel(
+                  widget.gridState._getDayOfWeekShort(context, widget.date),
+                  widget.date.day,
+                ),
+                textAlign: TextAlign.center,
+                textHeightBehavior: const TextHeightBehavior(
+                  applyHeightToFirstAscent: false,
+                  applyHeightToLastDescent: false,
+                ),
+                style: context.textTheme.label.strong.copyWith(
+                  color: isToday ? calendarPrimaryColor : calendarTitleColor,
+                  letterSpacing: calendarDayHeaderLetterSpacing,
                 ),
               ),
-            ),
-            if (dayEventCount > 0)
-              Positioned(
-                top: context.spacing.s,
-                right: context.spacing.s,
-                child: DayEventBadge(count: dayEventCount),
-              ),
-          ],
+              if (dayEventCount > 0) ...[
+                SizedBox(height: context.spacing.xxs),
+                DayEventBadge(count: dayEventCount),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -5534,6 +5554,10 @@ class DayEventBadge extends StatelessWidget {
       ),
       child: Text(
         count.toString(),
+        textHeightBehavior: const TextHeightBehavior(
+          applyHeightToFirstAscent: false,
+          applyHeightToLastDescent: false,
+        ),
         style: context.textTheme.labelSm.strong.copyWith(
           color: colors.primaryForeground,
         ),

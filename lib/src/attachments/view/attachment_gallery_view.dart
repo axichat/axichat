@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
@@ -23,9 +24,12 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+part 'attachment_gallery_grid.dart';
 
 String? _resolveMetaText({
   required Chat? chat,
@@ -211,42 +215,50 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                 entry.item.metadata.id,
               ),
           ];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  spacing.m,
-                  spacing.s,
-                  spacing.m,
-                  0,
+          final itemIndexes = <Key, int>{
+            for (var index = 0; index < itemKeys.length; index++)
+              ValueKey(itemKeys[index]): index,
+          };
+          return FocusTraversalGroup(
+            child: CustomScrollView(
+              controller: _galleryScroll,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      spacing.m,
+                      spacing.s,
+                      spacing.m,
+                      0,
+                    ),
+                    child: AttachmentGalleryControls(
+                      searchController: _searchController,
+                      sortOption: state.sortOption,
+                      onSortChanged: (value) {
+                        context.read<AttachmentGalleryBloc>().add(
+                          AttachmentGallerySortChanged(sortOption: value),
+                        );
+                      },
+                      typeFilter: state.typeFilter,
+                      onTypeFilterChanged: (value) {
+                        context.read<AttachmentGalleryBloc>().add(
+                          AttachmentGalleryTypeFilterChanged(typeFilter: value),
+                        );
+                      },
+                      sourceFilter: state.sourceFilter,
+                      onSourceFilterChanged: (value) {
+                        context.read<AttachmentGalleryBloc>().add(
+                          AttachmentGallerySourceFilterChanged(
+                            sourceFilter: value,
+                          ),
+                        );
+                      },
+                      onClearSearch: _searchController.clear,
+                    ),
+                  ),
                 ),
-                child: AttachmentGalleryControls(
-                  searchController: _searchController,
-                  sortOption: state.sortOption,
-                  onSortChanged: (value) {
-                    context.read<AttachmentGalleryBloc>().add(
-                      AttachmentGallerySortChanged(sortOption: value),
-                    );
-                  },
-                  typeFilter: state.typeFilter,
-                  onTypeFilterChanged: (value) {
-                    context.read<AttachmentGalleryBloc>().add(
-                      AttachmentGalleryTypeFilterChanged(typeFilter: value),
-                    );
-                  },
-                  sourceFilter: state.sourceFilter,
-                  onSourceFilterChanged: (value) {
-                    context.read<AttachmentGalleryBloc>().add(
-                      AttachmentGallerySourceFilterChanged(sourceFilter: value),
-                    );
-                  },
-                  onClearSearch: _searchController.clear,
-                ),
-              ),
-              SizedBox(height: spacing.m),
-              Expanded(
-                child: AxiCollectionFocus(
+                SliverToBoxAdapter(child: SizedBox(height: spacing.m)),
+                AxiCollectionFocus.sliver(
                   controller: _collectionFocus,
                   itemKeys: itemKeys,
                   revealItem: (key) => revealAxiCollectionItem(
@@ -256,70 +268,84 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     scrollController: _galleryScroll,
                   ),
                   child: state.entries.isEmpty
-                      ? Center(
-                          child: state.status.isLoading && state.items.isEmpty
-                              ? Semantics(
-                                  label: context.l10n.accessibilityLoadingLabel,
-                                  child: const AxiProgressIndicator(),
-                                )
-                              : Text(
-                                  state.status.isFailure && state.items.isEmpty
-                                      ? context
-                                            .l10n
-                                            .attachmentGalleryErrorMessage
-                                      : state.query.trim().isNotEmpty ||
-                                            state.typeFilter !=
-                                                AttachmentGalleryTypeFilter
-                                                    .all ||
-                                            state.sourceFilter !=
-                                                AttachmentGallerySourceFilter
-                                                    .all
-                                      ? context.l10n.chatEmptySearch
-                                      : context.l10n.draftNoAttachments,
-                                  style: context.textTheme.muted,
-                                  textAlign: TextAlign.center,
-                                ),
+                      ? SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: state.status.isLoading && state.items.isEmpty
+                                ? Semantics(
+                                    label:
+                                        context.l10n.accessibilityLoadingLabel,
+                                    child: const AxiProgressIndicator(),
+                                  )
+                                : Text(
+                                    state.status.isFailure &&
+                                            state.items.isEmpty
+                                        ? context
+                                              .l10n
+                                              .attachmentGalleryErrorMessage
+                                        : state.query.trim().isNotEmpty ||
+                                              state.typeFilter !=
+                                                  AttachmentGalleryTypeFilter
+                                                      .all ||
+                                              state.sourceFilter !=
+                                                  AttachmentGallerySourceFilter
+                                                      .all
+                                        ? context.l10n.chatEmptySearch
+                                        : context.l10n.draftNoAttachments,
+                                    style: context.textTheme.muted,
+                                    textAlign: TextAlign.center,
+                                  ),
+                          ),
                         )
-                      : GridView.builder(
-                          controller: _galleryScroll,
+                      : SliverPadding(
                           padding: EdgeInsets.fromLTRB(
                             spacing.m,
                             0,
                             spacing.m,
                             spacing.m,
                           ),
-                          gridDelegate:
-                              SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: sizing
-                                    .attachmentGalleryTileMaxCrossAxisExtent,
-                                childAspectRatio:
-                                    sizing.attachmentGalleryTileAspectRatio,
+                          sliver: SliverLayoutBuilder(
+                            builder: (context, constraints) {
+                              final columns = math.max(
+                                1,
+                                (constraints.crossAxisExtent /
+                                        sizing
+                                            .attachmentGalleryTileMaxCrossAxisExtent)
+                                    .ceil(),
+                              );
+                              return _AttachmentGalleryGrid(
+                                crossAxisCount: columns,
                                 mainAxisSpacing: spacing.s,
                                 crossAxisSpacing: spacing.s,
-                              ),
-                          itemCount: state.entries.length,
-                          itemBuilder: (context, index) {
-                            return AxiCollectionItem(
-                              key: ValueKey(itemKeys[index]),
-                              itemKey: itemKeys[index],
-                              builder: (context, focusNode) =>
-                                  AttachmentPreviewFocus(
-                                    focusNode: focusNode,
-                                    child: AttachmentGalleryEntry(
-                                      entry: state.entries[index],
-                                      showChatLabel: widget.showChatLabel,
-                                      onApproveAttachment: _approveAttachment,
-                                      metaSeparator: context
-                                          .l10n
-                                          .attachmentGalleryMetaSeparator,
-                                    ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) => AxiCollectionItem(
+                                    key: ValueKey(itemKeys[index]),
+                                    itemKey: itemKeys[index],
+                                    builder: (context, focusNode) =>
+                                        AttachmentPreviewFocus(
+                                          focusNode: focusNode,
+                                          child: AttachmentGalleryEntry(
+                                            entry: state.entries[index],
+                                            showChatLabel: widget.showChatLabel,
+                                            onApproveAttachment:
+                                                _approveAttachment,
+                                            metaSeparator: context
+                                                .l10n
+                                                .attachmentGalleryMetaSeparator,
+                                          ),
+                                        ),
                                   ),
-                            );
-                          },
+                                  childCount: state.entries.length,
+                                  findChildIndexCallback: (key) =>
+                                      itemIndexes[key],
+                                ),
+                              );
+                            },
+                          ),
                         ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),

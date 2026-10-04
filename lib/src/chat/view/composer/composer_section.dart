@@ -1063,17 +1063,19 @@ class _SubjectTextField extends StatelessWidget {
       secondaryErrorBorder: ShadBorder.none,
       disableSecondaryBorder: true,
     );
-    return SizedBox(
-      height: sizing.menuItemHeight,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: sizing.menuItemHeight),
       child: Semantics(
         label: l10n.chatSubjectSemantics,
         textField: true,
         child: Row(
           children: [
-            Text(
-              '${l10n.chatSubjectHint}:',
-              style: context.textTheme.small.copyWith(
-                color: colors.mutedForeground,
+            Flexible(
+              child: Text(
+                '${l10n.chatSubjectHint}:',
+                style: context.textTheme.small.copyWith(
+                  color: colors.mutedForeground,
+                ),
               ),
             ),
             SizedBox(width: spacing.xs),

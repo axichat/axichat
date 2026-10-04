@@ -243,25 +243,11 @@ class RoomMembersContent extends StatelessWidget {
                       ],
                     ),
                   )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.mucMemberListMayBeIncomplete,
-                        style: theme.small.copyWith(
-                          color: colors.mutedForeground,
-                        ),
-                      ),
-                      SizedBox(height: spacing.s),
-                      Expanded(
-                        child: _MembersList(
-                          sections: memberSections,
-                          onAction: onAction,
-                          onOpenDirectChat: onOpenDirectChat,
-                          myOccupantJid: roomState.myOccupantJid,
-                        ),
-                      ),
-                    ],
+                : _MembersList(
+                    sections: memberSections,
+                    onAction: onAction,
+                    onOpenDirectChat: onOpenDirectChat,
+                    myOccupantJid: roomState.myOccupantJid,
                   ),
           ),
         ),
@@ -643,6 +629,10 @@ class _MembersList extends StatelessWidget {
     return AxiCollectionListView(
       itemKeys: [for (final row in rows) row.member.occupant.occupantId],
       emptyLabel: l10n.mucNoMembers,
+      header: Padding(
+        padding: EdgeInsets.only(bottom: spacing.s),
+        child: Text(l10n.mucMemberListMayBeIncomplete, style: textTheme.muted),
+      ),
       empty: ExcludeSemantics(
         child: Center(child: Text(l10n.mucNoMembers, style: textTheme.muted)),
       ),
@@ -1655,10 +1645,13 @@ class _HeaderRow extends StatelessWidget {
     final headerStyle = context.modalHeaderTextStyle;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: spacing.s,
+      runSpacing: spacing.s,
       children: [
         Text(l10n.mucMembersTitle, style: headerStyle),
-        const Spacer(),
         if (canInvite)
           AxiButton.outline(
             onPressed: onInviteTap,
@@ -1666,7 +1659,6 @@ class _HeaderRow extends StatelessWidget {
             child: Text(l10n.mucInviteUser),
           ),
         if (onClose != null) ...[
-          SizedBox(width: spacing.s),
           AxiIconButton(
             iconData: LucideIcons.x,
             semanticLabel: l10n.commonClose,

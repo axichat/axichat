@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -459,7 +461,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                       onPressed: handleClear,
                       child: Text(context.l10n.commonClear),
                     ),
-                  const Spacer(),
                   AxiButton.outline(
                     onPressed: handleCancel,
                     child: Text(context.l10n.commonCancel),
@@ -1472,109 +1473,120 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
 
     return Padding(
       padding: EdgeInsets.all(spacing.s),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final double maxWidth = constraints.maxWidth.isFinite
-              ? constraints.maxWidth
-              : (context.sizing.buttonHeightRegular * 7) + (spacing.xs * 6);
-          final double computedCellSize = ((maxWidth - (spacing.xs * 6)) / 7)
-              .clamp(0.0, double.infinity);
-          final double cellSize = math.min(
-            context.sizing.buttonHeightRegular,
-            computedCellSize,
-          );
-          final weekdayLabels = _weekdayLabels(context);
-          final List<Widget> weekdayRow = <Widget>[];
-          for (var i = 0; i < weekdayLabels.length; i++) {
-            weekdayRow.add(
-              SizedBox(
-                width: cellSize,
-                child: Center(
-                  child: Text(
-                    weekdayLabels[i],
-                    style: context.textTheme.labelSm.strong.copyWith(
-                      color: calendarTimeLabelColor,
+      child: CalendarDateGridViewport(
+        dateStyle: context.textTheme.label,
+        horizontalDatePadding: AxiButtonSize.sm.padding(spacing).horizontal,
+        verticalDatePadding: AxiButtonSize.sm.padding(spacing).vertical,
+        columnGap: spacing.xs,
+        preferredColumnWidth: context.sizing.buttonHeightRegular,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final double maxWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : (context.sizing.buttonHeightRegular * 7) + (spacing.xs * 6);
+            final double computedCellSize = ((maxWidth - (spacing.xs * 6)) / 7)
+                .clamp(0.0, double.infinity);
+            final double cellSize = computedCellSize;
+            final weekdayLabels = _weekdayLabels(context);
+            final List<Widget> weekdayRow = <Widget>[];
+            for (var i = 0; i < weekdayLabels.length; i++) {
+              weekdayRow.add(
+                SizedBox(
+                  width: cellSize,
+                  child: Center(
+                    child: Text(
+                      weekdayLabels[i],
+                      style: context.textTheme.labelSm.strong.copyWith(
+                        color: calendarTimeLabelColor,
+                      ),
                     ),
                   ),
                 ),
+              );
+              if (i != weekdayLabels.length - 1) {
+                weekdayRow.add(SizedBox(width: spacing.xs));
+              }
+            }
+            return Center(
+              child: SizedBox(
+                width:
+                    (cellSize * DateTime.daysPerWeek) +
+                    (spacing.xs * (DateTime.daysPerWeek - 1)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
+                    SizedBox(height: spacing.s),
+                    GridView.builder(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: DateTime.daysPerWeek,
+                        mainAxisSpacing: spacing.xs,
+                        crossAxisSpacing: spacing.xs,
+                      ),
+                      itemCount: days.length,
+                      itemBuilder: (context, index) {
+                        final date = days[index];
+                        if (date == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final selectedDate = widget.selectedDate;
+                        final isSelected =
+                            selectedDate != null &&
+                            _isSameDay(date, selectedDate);
+                        final isDisabled = !widget.isDateWithinBounds(date);
+                        final weekStart = widget.highlightedWeekStart;
+                        return Focus(
+                          key: ValueKey(date),
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: (_, event) => _handleDateKey(date, event),
+                          onFocusChange: (focused) {
+                            if (!focused) return;
+                            final dateContext = _nodeFor(date).context;
+                            if (dateContext != null) {
+                              unawaited(Scrollable.ensureVisible(dateContext));
+                            }
+                          },
+                          child: ExcludeFocusTraversal(
+                            excluding: date != _activeDate,
+                            child: AxiButton(
+                              focusNode: _nodeFor(date),
+                              semanticLabel: MaterialLocalizations.of(
+                                context,
+                              ).formatFullDate(date),
+                              variant: isSelected
+                                  ? AxiButtonVariant.primary
+                                  : weekStart != null &&
+                                        !date.isBefore(weekStart) &&
+                                        date.isBefore(
+                                          DateUtils.addDaysToDate(weekStart, 7),
+                                        )
+                                  ? AxiButtonVariant.secondary
+                                  : AxiButtonVariant.outline,
+                              size: AxiButtonSize.sm,
+                              widthBehavior: AxiButtonWidth.expand,
+                              selected: isSelected,
+                              onPressed: isDisabled
+                                  ? null
+                                  : () {
+                                      setState(() => _activeDate = date);
+                                      widget.onDaySelected(date);
+                                    },
+                              child: Text('${date.day}'),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             );
-            if (i != weekdayLabels.length - 1) {
-              weekdayRow.add(SizedBox(width: spacing.xs));
-            }
-          }
-          return Center(
-            child: SizedBox(
-              width:
-                  (cellSize * DateTime.daysPerWeek) +
-                  (spacing.xs * (DateTime.daysPerWeek - 1)),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
-                  SizedBox(height: spacing.s),
-                  GridView.builder(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: DateTime.daysPerWeek,
-                      mainAxisSpacing: spacing.xs,
-                      crossAxisSpacing: spacing.xs,
-                    ),
-                    itemCount: days.length,
-                    itemBuilder: (context, index) {
-                      final date = days[index];
-                      if (date == null) {
-                        return const SizedBox.shrink();
-                      }
-                      final selectedDate = widget.selectedDate;
-                      final isSelected =
-                          selectedDate != null &&
-                          _isSameDay(date, selectedDate);
-                      final isDisabled = !widget.isDateWithinBounds(date);
-                      final weekStart = widget.highlightedWeekStart;
-                      return Focus(
-                        key: ValueKey(date),
-                        canRequestFocus: false,
-                        skipTraversal: true,
-                        onKeyEvent: (_, event) => _handleDateKey(date, event),
-                        child: ExcludeFocusTraversal(
-                          excluding: date != _activeDate,
-                          child: AxiButton(
-                            focusNode: _nodeFor(date),
-                            semanticLabel: MaterialLocalizations.of(
-                              context,
-                            ).formatFullDate(date),
-                            variant: isSelected
-                                ? AxiButtonVariant.primary
-                                : weekStart != null &&
-                                      !date.isBefore(weekStart) &&
-                                      date.isBefore(
-                                        DateUtils.addDaysToDate(weekStart, 7),
-                                      )
-                                ? AxiButtonVariant.secondary
-                                : AxiButtonVariant.outline,
-                            size: AxiButtonSize.sm,
-                            widthBehavior: AxiButtonWidth.expand,
-                            selected: isSelected,
-                            onPressed: isDisabled
-                                ? null
-                                : () {
-                                    setState(() => _activeDate = date);
-                                    widget.onDaySelected(date);
-                                  },
-                            child: Text('${date.day}'),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -1770,19 +1782,21 @@ class _DeadlinePickerActions extends StatelessWidget {
           ),
         ),
       ),
-      child: Row(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.end,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: spacing.s,
+        overflowSpacing: spacing.s,
         children: [
           if (hasValue && onClear != null)
             AxiButton.outline(
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
-          const Spacer(),
           AxiButton.outline(
             onPressed: onCancel,
             child: Text(context.l10n.commonCancel),
           ),
-          SizedBox(width: spacing.s),
           AxiButton.primary(
             onPressed: onDone,
             child: Text(context.l10n.commonDone),

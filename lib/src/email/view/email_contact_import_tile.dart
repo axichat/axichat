@@ -255,16 +255,17 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                 style: context.textTheme.small,
               ),
               SizedBox(height: spacing.s),
-              Row(
+              Wrap(
+                spacing: spacing.s,
+                runSpacing: spacing.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        fileLabel,
-                        style: fileStyle,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      fileLabel,
+                      style: fileStyle,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   AxiButton.outline(

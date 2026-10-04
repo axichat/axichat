@@ -1241,13 +1241,15 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Wrap(
+      spacing: widget.fieldGap,
+      runSpacing: context.spacing.s,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           context.l10n.calendarRecurrenceRepeatEveryLabel,
           style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
         ),
-        SizedBox(width: widget.fieldGap),
         SizedBox(
           width: widget.intervalWidth,
           child: AxiTextInput(
@@ -1268,7 +1270,6 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
             onSubmitted: (_) => _restoreCurrentInterval(),
           ),
         ),
-        SizedBox(width: widget.fieldGap),
         Text(
           widget.unitLabel,
           style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
@@ -1626,15 +1627,22 @@ class _RecurrenceAdvancedToggle extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: context.spacing.s),
       child: Row(
         children: [
-          Text(
-            context.l10n.calendarRecurrenceAdvancedRulesLabel.toUpperCase(),
-            style: labelStyle,
+          Expanded(
+            child: Wrap(
+              spacing: context.spacing.xxs,
+              runSpacing: context.spacing.xxs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  context.l10n.calendarRecurrenceAdvancedRulesLabel
+                      .toUpperCase(),
+                  style: labelStyle,
+                ),
+                if (hasAdvancedData)
+                  _RecurrenceAdvancedActiveBadge(enabled: onPressed != null),
+              ],
+            ),
           ),
-          if (hasAdvancedData) ...[
-            SizedBox(width: context.spacing.xxs),
-            _RecurrenceAdvancedActiveBadge(enabled: onPressed != null),
-          ],
-          const Spacer(),
           Icon(
             Icons.chevron_right,
             size: _recurrenceIconMediumSize,

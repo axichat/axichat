@@ -115,22 +115,22 @@ class TaskSectionHeader extends StatelessWidget {
 
     return Padding(
       padding: padding,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: OverflowBar(
+        alignment: MainAxisAlignment.start,
+        spacing: context.spacing.s,
+        overflowSpacing: context.spacing.s,
         children: [
-          if (leading != null) ...[
-            leading!,
-            SizedBox(width: context.spacing.xxs),
-          ],
-          Flexible(
-            fit: FlexFit.loose,
-            child: Text(displayTitle, style: style),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leading != null) ...[
+                leading!,
+                SizedBox(width: context.spacing.xxs),
+              ],
+              Flexible(child: Text(displayTitle, style: style)),
+            ],
           ),
-          if (trailing != null) ...[
-            SizedBox(width: context.spacing.s),
-            trailing!,
-          ],
+          ?trailing,
         ],
       ),
     );

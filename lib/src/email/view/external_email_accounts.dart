@@ -161,17 +161,21 @@ class _ExternalEmailAccountList extends StatelessWidget {
                     LucideIcons.mail,
                     size: sizing.menuItemIconSize,
                   ),
-                  trailing: _ExternalEmailAccountStatusChip(
-                    status: account.status,
-                  ),
                   onPressed:
                       management.action == ExternalEmailAccountAction.idle
                       ? () => onEdit(account)
                       : null,
-                  child: Text(
-                    account.address,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: spacing.xs,
+                    children: [
+                      Text(
+                        account.address,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      _ExternalEmailAccountStatusChip(status: account.status),
+                    ],
                   ),
                 ),
             ],

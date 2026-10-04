@@ -300,17 +300,18 @@ class _CalendarAvailabilityShareScreenState
         child: Scaffold(
           backgroundColor: _availabilityShareBackgroundColor(context),
           body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _AvailabilityShareHeader(
-                  title: l10n.calendarAvailabilityShareTitle,
-                  subtitle: subtitleText,
-                  onClose: isSending
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _AvailabilityShareHeader(
+                    title: l10n.calendarAvailabilityShareTitle,
+                    subtitle: subtitleText,
+                    onClose: isSending
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                  ),
                 ),
-                Expanded(
+                SliverFillRemaining(
                   child: PageTransitionSwitcher(
                     duration: baseAnimationDuration,
                     reverse: _stepReversing,

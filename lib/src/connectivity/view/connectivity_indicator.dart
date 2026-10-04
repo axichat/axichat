@@ -327,7 +327,13 @@ class _ConnectivityIndicatorBanner extends StatelessWidget {
                 size: sizing.iconButtonIconSize,
               ),
               SizedBox.square(dimension: spacing.s),
-              Text(text, style: textStyle),
+              Flexible(
+                child: Text(
+                  text,
+                  style: textStyle,
+                  textAlign: TextAlign.center,
+                ),
+              ),
               if (showProgress) ...[
                 SizedBox(width: spacing.m),
                 _ConnectivityBannerProgressIndicator(color: foregroundColor),

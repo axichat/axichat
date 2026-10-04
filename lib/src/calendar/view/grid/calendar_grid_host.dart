@@ -9,6 +9,7 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_layout.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 
 class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
@@ -50,24 +51,27 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CalendarGrid<B>(
-      state: state,
-      onEmptySlotTapped: onEmptySlotTapped,
-      onTaskDragEnd: onTaskDragEnd,
-      onDateSelected: (date) => onEvent(CalendarEvent.dateSelected(date: date)),
-      onViewChanged: (view) => onEvent(CalendarEvent.viewChanged(view: view)),
-      focusRequest: focusRequest,
-      onFocusRequestHandled: onFocusRequestHandled,
-      onDragSessionStarted: onDragSessionStarted,
-      onDragGlobalPositionChanged: onDragGlobalPositionChanged,
-      onDragSessionEnded: onDragSessionEnded,
-      cancelBucketHoverNotifier: cancelBucketHoverNotifier,
-      nonGridDragRegionHoverNotifier: nonGridDragRegionHoverNotifier,
-      composeWindowDragRegionHoverNotifier:
-          composeWindowDragRegionHoverNotifier,
-      dragCompletionRevision: dragCompletionRevision,
-      taskClipboardController: taskClipboardController,
-      meetingSchedulingEnabled: meetingSchedulingEnabled,
+    return CalendarTimeLabelLayout(
+      child: CalendarGrid<B>(
+        state: state,
+        onEmptySlotTapped: onEmptySlotTapped,
+        onTaskDragEnd: onTaskDragEnd,
+        onDateSelected: (date) =>
+            onEvent(CalendarEvent.dateSelected(date: date)),
+        onViewChanged: (view) => onEvent(CalendarEvent.viewChanged(view: view)),
+        focusRequest: focusRequest,
+        onFocusRequestHandled: onFocusRequestHandled,
+        onDragSessionStarted: onDragSessionStarted,
+        onDragGlobalPositionChanged: onDragGlobalPositionChanged,
+        onDragSessionEnded: onDragSessionEnded,
+        cancelBucketHoverNotifier: cancelBucketHoverNotifier,
+        nonGridDragRegionHoverNotifier: nonGridDragRegionHoverNotifier,
+        composeWindowDragRegionHoverNotifier:
+            composeWindowDragRegionHoverNotifier,
+        dragCompletionRevision: dragCompletionRevision,
+        taskClipboardController: taskClipboardController,
+        meetingSchedulingEnabled: meetingSchedulingEnabled,
+      ),
     );
   }
 }

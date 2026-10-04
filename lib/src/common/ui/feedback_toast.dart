@@ -376,7 +376,23 @@ class _FeedbackToastState extends State<FeedbackToast> {
         widget.crossAxisAlignment ??
         effectiveToastTheme.crossAxisAlignment ??
         CrossAxisAlignment.center;
-    final desktopCloseIcon = effectiveCloseIcon;
+    final messageContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.title != null)
+          DefaultTextStyle(style: effectiveTitleStyle, child: widget.title!),
+        if (widget.description != null)
+          DefaultTextStyle(
+            style: effectiveDescriptionStyle,
+            child: widget.description!,
+          ),
+      ],
+    );
+    final closeControl = Padding(
+      padding: EdgeInsets.only(left: context.spacing.s),
+      child: effectiveCloseIcon,
+    );
 
     return Semantics(
       liveRegion: true,
@@ -399,23 +415,22 @@ class _FeedbackToastState extends State<FeedbackToast> {
               dismiss();
             }
           },
-          child: UnconstrainedBox(
-            constrainedAxis: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: compactWidth ? double.infinity : 0,
-                maxWidth: compactWidth
-                    ? double.infinity
-                    : context.sizing.dialogMaxWidth,
-                minHeight: context.sizing.menuItemHeight,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: compactWidth ? double.infinity : 0,
+              maxWidth: compactWidth
+                  ? double.infinity
+                  : context.sizing.dialogMaxWidth,
+              minHeight: context.sizing.menuItemHeight,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: effectiveBorder.toBorder(),
+                borderRadius: effectiveBorderRadius,
+                boxShadow: effectiveShadows,
+                color: effectiveBackgroundColor,
               ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: effectiveBorder.toBorder(),
-                  borderRadius: effectiveBorderRadius,
-                  boxShadow: effectiveShadows,
-                  color: effectiveBackgroundColor,
-                ),
+              child: SingleChildScrollView(
                 child: Padding(
                   padding: effectivePadding,
                   child: Column(
@@ -430,43 +445,44 @@ class _FeedbackToastState extends State<FeedbackToast> {
                         ),
                         SizedBox(height: context.spacing.xxs),
                       ],
-                      Row(
-                        textDirection: widget.textDirection,
-                        mainAxisSize: compactWidth
-                            ? MainAxisSize.max
-                            : MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: effectiveCrossAxisAlignment,
-                        children: [
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                      if (widget.action == null)
+                        Row(
+                          textDirection: widget.textDirection,
+                          mainAxisSize: compactWidth
+                              ? MainAxisSize.max
+                              : MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: effectiveCrossAxisAlignment,
+                          children: [
+                            Flexible(child: messageContent),
+                            closeControl,
+                          ],
+                        )
+                      else
+                        OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          spacing: context.spacing.s,
+                          overflowSpacing: context.spacing.s,
+                          textDirection: widget.textDirection,
+                          children: [
+                            messageContent,
+                            Row(
+                              textDirection: widget.textDirection,
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: effectiveCrossAxisAlignment,
                               children: [
-                                if (widget.title != null)
-                                  DefaultTextStyle(
-                                    style: effectiveTitleStyle,
-                                    child: widget.title!,
+                                Flexible(
+                                  child: Padding(
+                                    padding: effectiveActionPadding,
+                                    child: widget.action,
                                   ),
-                                if (widget.description != null)
-                                  DefaultTextStyle(
-                                    style: effectiveDescriptionStyle,
-                                    child: widget.description!,
-                                  ),
+                                ),
+                                closeControl,
                               ],
                             ),
-                          ),
-                          if (widget.action != null)
-                            Padding(
-                              padding: effectiveActionPadding,
-                              child: widget.action,
-                            ),
-                          Padding(
-                            padding: EdgeInsets.only(left: context.spacing.s),
-                            child: desktopCloseIcon,
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

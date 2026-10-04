@@ -93,28 +93,30 @@ class VerificationSelector extends StatelessWidget {
                       fingerprint.trust.iconData(),
                       color: fingerprint.trust.color(colors),
                     ),
-                    AxiDropdown<BTBVTrustState>(
-                      value: fingerprint.trust,
-                      onChanged: state.loading || !fingerprint.enabled
-                          ? null
-                          : (trust) async => await context
-                                .read<VerificationCubit>()
-                                .setDeviceTrust(
-                                  fingerprint: fingerprint,
-                                  trust: trust,
-                                ),
-                      options: BTBVTrustState.values
-                          .map(
-                            (trust) => AxiDropdownOption<BTBVTrustState>(
-                              value: trust,
-                              label: trust.label(l10n),
-                              child: Text(trust.label(l10n)),
-                            ),
-                          )
-                          .toList(),
-                      selectedBuilder:
-                          (BuildContext context, BTBVTrustState value) =>
-                              Text(value.label(l10n)),
+                    Flexible(
+                      child: AxiDropdown<BTBVTrustState>(
+                        value: fingerprint.trust,
+                        onChanged: state.loading || !fingerprint.enabled
+                            ? null
+                            : (trust) async => await context
+                                  .read<VerificationCubit>()
+                                  .setDeviceTrust(
+                                    fingerprint: fingerprint,
+                                    trust: trust,
+                                  ),
+                        options: BTBVTrustState.values
+                            .map(
+                              (trust) => AxiDropdownOption<BTBVTrustState>(
+                                value: trust,
+                                label: trust.label(l10n),
+                                child: Text(trust.label(l10n)),
+                              ),
+                            )
+                            .toList(),
+                        selectedBuilder:
+                            (BuildContext context, BTBVTrustState value) =>
+                                Text(value.label(l10n)),
+                      ),
                     ),
                   ],
                 ),
@@ -129,10 +131,12 @@ class VerificationSelector extends StatelessWidget {
                           ? colors.green
                           : colors.destructive,
                     ),
-                    Text(
-                      fingerprint.trusted
-                          ? l10n.verificationTrusted
-                          : l10n.verificationNotTrusted,
+                    Flexible(
+                      child: Text(
+                        fingerprint.trusted
+                            ? l10n.verificationTrusted
+                            : l10n.verificationNotTrusted,
+                      ),
                     ),
                   ],
                 ),

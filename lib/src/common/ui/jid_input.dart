@@ -3,7 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/ui.dart' hide EditableText;
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
@@ -34,6 +34,7 @@ class JidInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Autocomplete<String>(
+      optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
       initialValue: initialValue == null
           ? null
           : TextEditingValue(text: initialValue!),
@@ -53,6 +54,7 @@ class JidInput extends StatelessWidget {
           AddressAutocompleteOptions(options: options, onSelected: onSelected),
       fieldViewBuilder: (context, controller, focus, selectHighlighted) {
         final input = AxiTextInput(
+          groupId: EditableText,
           semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
           controller: controller,
           focusNode: focus,

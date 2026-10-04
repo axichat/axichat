@@ -208,14 +208,17 @@ class _LinkedXmppAccountList extends StatelessWidget {
                     LucideIcons.messageSquareMore,
                     size: sizing.menuItemIconSize,
                   ),
-                  trailing: _LinkedXmppStatusChip(
-                    status: state.statuses[account.accountJid],
-                  ),
                   onPressed: state.busy ? null : () => onEdit(account),
-                  child: Text(
-                    account.accountJid,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: spacing.xs,
+                    children: [
+                      Text(account.accountJid),
+                      _LinkedXmppStatusChip(
+                        status: state.statuses[account.accountJid],
+                      ),
+                    ],
                   ),
                 ),
             ],

@@ -39,10 +39,10 @@ class DisplayFingerprint extends StatelessWidget {
       spacing: context.spacing.s,
       children: [
         for (var row = 0; row < rows; row++)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          Wrap(
+            alignment: WrapAlignment.center,
             spacing: context.spacing.m,
+            runSpacing: context.spacing.s,
             children: [
               for (var column = 0; column < _columns; column++)
                 if (row * _columns + column < chunks.length)

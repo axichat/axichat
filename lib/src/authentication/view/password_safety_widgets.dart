@@ -39,8 +39,10 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: spacing.m,
+              runSpacing: spacing.xs,
               children: [
                 Text(
                   context.l10n.authPasswordStrength,

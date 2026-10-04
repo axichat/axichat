@@ -67,13 +67,13 @@ class _BlocklistFloatingActions extends StatelessWidget {
     return BlocBuilder<BlocklistCubit, BlocklistState>(
       buildWhen: (previous, current) => previous.items != current.items,
       builder: (context, state) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
+        return Wrap(
+          alignment: WrapAlignment.end,
+          spacing: spacing.s,
+          runSpacing: spacing.s,
           children: [
-            if (state.items?.isNotEmpty ?? false) ...[
+            if (state.items?.isNotEmpty ?? false)
               const BlocklistUnblockAllFab(),
-              SizedBox(width: spacing.s),
-            ],
             const BlocklistAddButton(),
           ],
         );

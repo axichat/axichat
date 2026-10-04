@@ -4761,30 +4761,30 @@ class _AddTaskSection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: context.spacing.xxs,
+                    overflowSpacing: context.spacing.xs,
                     children: [
-                      Expanded(
+                      IntrinsicWidth(
                         child: AxiPlainHeaderButton(
                           onPressed: isTaskFormActionLocked ? null : onCollapse,
                           backgroundColor: Colors.transparent,
                           hoverBackgroundColor: Colors.transparent,
                           pressedBackgroundColor: Colors.transparent,
                           padding: EdgeInsets.zero,
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: TaskSectionHeader(
-                              title: l10n.calendarAddTaskAction,
-                              size: TaskSectionLabelSize.medium,
-                              leading: Icon(
-                                Icons.keyboard_arrow_up,
-                                size: context.sizing.menuItemIconSize,
-                                color: colors.mutedForeground,
-                              ),
+                          child: TaskSectionHeader(
+                            title: l10n.calendarAddTaskAction,
+                            size: TaskSectionLabelSize.medium,
+                            leading: Icon(
+                              Icons.keyboard_arrow_up,
+                              size: context.sizing.menuItemIconSize,
+                              color: colors.mutedForeground,
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(width: context.spacing.xxs),
                       AnimatedBuilder(
                         animation: formActivityListenable,
                         builder: (context, _) {
@@ -5185,11 +5185,12 @@ class _CollapsedAddTaskSection extends StatelessWidget {
                 color: colors.mutedForeground,
               ),
               SizedBox(width: context.spacing.xxs),
-              Text(
-                l10n.calendarAddTaskAction.toUpperCase(),
-                style: context.textTheme.sectionLabelM,
+              Expanded(
+                child: Text(
+                  l10n.calendarAddTaskAction.toUpperCase(),
+                  style: context.textTheme.sectionLabelM,
+                ),
               ),
-              const Spacer(),
             ],
           ),
         ),
@@ -5506,42 +5507,47 @@ class _SidebarAccordionSection extends StatelessWidget {
                 pressedBackgroundColor: Colors.transparent,
                 child: SizedBox(
                   width: double.infinity,
-                  child: Row(
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: context.spacing.xxs,
+                    overflowSpacing: context.spacing.xxs,
                     children: [
-                      AnimatedRotation(
-                        turns: isExpanded ? -0.5 : 0,
-                        duration: baseAnimationDuration,
-                        child: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: context.sizing.menuItemIconSize,
-                          color: context.colorScheme.mutedForeground,
-                        ),
-                      ),
-                      SizedBox(width: context.spacing.xxs),
-                      _SectionCountBadge(
-                        count: itemCount,
-                        isExpanded: isExpanded,
-                      ),
-                      SizedBox(width: context.spacing.xs),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title.toUpperCase(),
-                              style: context.textTheme.sectionLabelM,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedRotation(
+                            turns: isExpanded ? -0.5 : 0,
+                            duration: baseAnimationDuration,
+                            child: Icon(
+                              Icons.keyboard_arrow_down,
+                              size: context.sizing.menuItemIconSize,
+                              color: context.colorScheme.mutedForeground,
                             ),
-                            if (status != null) ...[
-                              SizedBox(height: context.spacing.xxs),
-                              status!,
-                            ],
-                          ],
-                        ),
+                          ),
+                          SizedBox(width: context.spacing.xxs),
+                          _SectionCountBadge(
+                            count: itemCount,
+                            isExpanded: isExpanded,
+                          ),
+                          SizedBox(width: context.spacing.xs),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title.toUpperCase(),
+                                  style: context.textTheme.sectionLabelM,
+                                ),
+                                if (status != null) ...[
+                                  SizedBox(height: context.spacing.xxs),
+                                  status!,
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      if (trailing != null) ...[
-                        SizedBox(width: context.spacing.xxs),
-                        trailing!,
-                      ],
+                      ?trailing,
                     ],
                   ),
                 ),
@@ -5670,9 +5676,13 @@ class _HideCompletedToggle extends StatelessWidget {
               color: foreground,
             ),
             SizedBox(width: context.spacing.xs),
-            Text(
-              context.l10n.calendarCompletedLabel,
-              style: context.textTheme.label.strong.copyWith(color: foreground),
+            Flexible(
+              child: Text(
+                context.l10n.calendarCompletedLabel,
+                style: context.textTheme.label.strong.copyWith(
+                  color: foreground,
+                ),
+              ),
             ),
           ],
         ),
@@ -6086,7 +6096,7 @@ class _SectionCountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = Container(
+    return Container(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
@@ -6105,13 +6115,6 @@ class _SectionCountBadge extends StatelessWidget {
               : calendarPrimaryColor,
         ),
       ),
-    );
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: context.sizing.iconButtonTapTarget + context.spacing.xs,
-      ),
-      child: FittedBox(fit: BoxFit.scaleDown, child: badge),
     );
   }
 }

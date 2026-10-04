@@ -292,15 +292,18 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
               return ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxHeight),
                 child: AxiSheetScaffold(
-                  header: AxiSheetHeader(
-                    title: Text(title),
-                    subtitle: Text(subtitle),
-                    onClose: () => Navigator.of(context).maybePop(),
-                  ),
+                  header: const SizedBox.shrink(),
                   body: CustomScrollView(
                     controller: _resultsScroll,
                     shrinkWrap: true,
                     slivers: [
+                      SliverToBoxAdapter(
+                        child: AxiSheetHeader(
+                          title: Text(title),
+                          subtitle: Text(subtitle),
+                          onClose: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(
                           spacing.m,
@@ -312,16 +315,29 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              TaskTextField(
-                                controller: _queryController,
-                                focusNode: _queryFocusNode,
-                                hintText: l10n.calendarTaskSearchHint,
-                                textInputAction: TextInputAction.search,
-                                onSubmitted: _handleSubmitted,
-                                onChanged: (_) => setState(() {}),
-                                prefix: Icon(
-                                  Icons.search,
-                                  color: calendarSubtitleColor,
+                              Focus(
+                                canRequestFocus: false,
+                                skipTraversal: true,
+                                onFocusChange: (focused) {
+                                  if (!focused) return;
+                                  final fieldContext = _queryFocusNode.context;
+                                  if (fieldContext != null) {
+                                    unawaited(
+                                      Scrollable.ensureVisible(fieldContext),
+                                    );
+                                  }
+                                },
+                                child: TaskTextField(
+                                  controller: _queryController,
+                                  focusNode: _queryFocusNode,
+                                  hintText: l10n.calendarTaskSearchHint,
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: _handleSubmitted,
+                                  onChanged: (_) => setState(() {}),
+                                  prefix: Icon(
+                                    Icons.search,
+                                    color: calendarSubtitleColor,
+                                  ),
                                 ),
                               ),
                               SizedBox(height: spacing.xxs),

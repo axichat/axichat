@@ -19,63 +19,51 @@ class AxiAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasLeading = leading != null;
-    final hasTitle = showTitle;
     final spacing = context.spacing;
-    final borderSide = context.borderSide;
-    final double titleGap = spacing.s;
-    final titleStyle = context.pageTitleTextStyle;
-    final trailingContent = trailing == null
-        ? null
-        : Align(alignment: Alignment.centerRight, child: trailing);
-    final Widget content = hasTitle
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    final Widget content = showTitle
+        ? OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: spacing.s,
+            overflowSpacing: spacing.s,
             children: [
-              Expanded(
-                child: ClipRect(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.max,
-                      children: [
-                        if (hasLeading)
-                          Flexible(
-                            fit: FlexFit.loose,
-                            child: ClipRect(child: leading!),
-                          ),
-                        if (hasLeading) SizedBox(width: titleGap),
-                        Expanded(
-                          child: Text(
-                            appDisplayName,
-                            style: titleStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (leading != null) ...[
+                    Flexible(child: leading!),
+                    SizedBox(width: spacing.s),
+                  ],
+                  Flexible(
+                    child: Text(
+                      appDisplayName,
+                      style: context.pageTitleTextStyle,
                     ),
                   ),
-                ),
+                ],
               ),
-              ?trailingContent,
+              ?trailing,
             ],
           )
         : Stack(
             alignment: Alignment.center,
             children: [
-              if (hasLeading)
+              if (leading != null)
                 Align(alignment: Alignment.centerLeft, child: leading!),
-              ?trailingContent,
+              if (trailing != null)
+                Align(alignment: Alignment.centerRight, child: trailing!),
             ],
           );
-    return SizedBox(
-      height: context.sizing.appBarHeight,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: context.sizing.appBarHeight,
+        maxHeight: showTitle ? double.infinity : context.sizing.appBarHeight,
+      ),
       child: DecoratedBox(
-        decoration: BoxDecoration(border: Border(bottom: borderSide)),
+        decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: spacing.m),
-          child: content,
+          child: showTitle ? Align(heightFactor: 1, child: content) : content,
         ),
       ),
     );

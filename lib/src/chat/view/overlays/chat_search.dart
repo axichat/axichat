@@ -291,9 +291,11 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                           locate<ChatSearchCubit>().updateImportantOnly(value),
                     ),
                     SizedBox(width: spacing.s),
-                    Text(
-                      l10n.chatSearchImportantOnly,
-                      style: context.textTheme.muted,
+                    Expanded(
+                      child: Text(
+                        l10n.chatSearchImportantOnly,
+                        style: context.textTheme.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -322,9 +324,11 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                             color: context.colorScheme.primary,
                           ),
                           SizedBox(width: spacing.s),
-                          Text(
-                            l10n.chatSearchInProgress,
-                            style: context.textTheme.muted,
+                          Flexible(
+                            child: Text(
+                              l10n.chatSearchInProgress,
+                              style: context.textTheme.muted,
+                            ),
                           ),
                         ],
                       );

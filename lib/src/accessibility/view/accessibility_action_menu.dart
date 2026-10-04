@@ -1914,49 +1914,52 @@ class _AccessibilityMenuHeader extends StatelessWidget {
     final findShortcut = findActionShortcut(EnvScope.of(context).platform);
     final escapeShortcutValue = escapeShortcut();
     final spacing = context.spacing;
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (onBack != null)
-          ShadButton.ghost(
-            onPressed: onBack,
-            child: const Icon(Icons.arrow_back),
-          ),
-        if (onBack != null) SizedBox(width: spacing.s),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                headingLevel: 1,
-                child: Text(breadcrumb, style: context.textTheme.h3),
+        Row(
+          children: [
+            if (onBack != null)
+              AxiIconButton.ghost(
+                onPressed: onBack,
+                iconData: Icons.arrow_back,
+                semanticLabel: context.l10n.commonBack,
+                tooltip: context.l10n.commonBack,
               ),
-              SizedBox(height: spacing.xs),
-              if (breadcrumbs.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(bottom: spacing.xs),
-                  child: _BreadcrumbChain(
-                    labels: breadcrumbs,
-                    onSelected: onCrumbSelected,
-                  ),
-                ),
-              Wrap(
-                spacing: spacing.s,
-                runSpacing: spacing.xs,
-                children: [ShortcutHint(shortcut: findShortcut, dense: true)],
-              ),
-            ],
-          ),
+            const Spacer(),
+            AxiIconButton.ghost(
+              onPressed: onClose,
+              iconData: Icons.close,
+              semanticLabel: context.l10n.commonClose,
+              tooltip: context.l10n.commonClose,
+            ),
+          ],
         ),
-        ShadButton.ghost(
-          onPressed: onClose,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.close),
-              SizedBox(width: spacing.xs),
-              ShortcutHint(shortcut: escapeShortcutValue, dense: true),
-            ],
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              headingLevel: 1,
+              child: Text(breadcrumb, style: context.textTheme.h3),
+            ),
+            SizedBox(height: spacing.xs),
+            if (breadcrumbs.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(bottom: spacing.xs),
+                child: _BreadcrumbChain(
+                  labels: breadcrumbs,
+                  onSelected: onCrumbSelected,
+                ),
+              ),
+            Wrap(
+              spacing: spacing.s,
+              runSpacing: spacing.xs,
+              children: [
+                ShortcutHint(shortcut: findShortcut, dense: true),
+                ShortcutHint(shortcut: escapeShortcutValue, dense: true),
+              ],
+            ),
+          ],
         ),
       ],
     );
@@ -2781,11 +2784,12 @@ class _ActionButtonsGroup extends StatelessWidget {
             final sendButton = AxiButton.primary(
               onPressed: sendEnabled ? onSend : null,
               loading: sendLoading,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              child: Wrap(
+                spacing: spacing.s,
+                runSpacing: spacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(context.l10n.commonSend),
-                  SizedBox(width: spacing.s),
                   ShortcutHint(shortcut: activateShortcut, dense: true),
                 ],
               ),
@@ -2907,7 +2911,7 @@ class _NewContactSection extends StatelessWidget {
                     ),
                     child: SizedBox(
                       width: double.infinity,
-                      child: ShadButton(
+                      child: AxiButton.primary(
                         onPressed: canSubmit
                             ? () => _confirmNewContact(context)
                             : null,

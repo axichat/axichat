@@ -307,40 +307,42 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              widget.rejected
-                  ? context.l10n.attachmentPdfPasswordIncorrect
-                  : context.l10n.attachmentPdfPasswordRequired,
-              style: context.textTheme.p,
+    child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.rejected
+                    ? context.l10n.attachmentPdfPasswordIncorrect
+                    : context.l10n.attachmentPdfPasswordRequired,
+                style: context.textTheme.p,
+              ),
             ),
-          ),
-          SizedBox(height: context.spacing.s),
-          AxiTextField(
-            controller: _password,
-            obscureText: true,
-            readOnly: widget.loading,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(
-              labelText: context.l10n.attachmentPdfPasswordLabel,
+            SizedBox(height: context.spacing.s),
+            AxiTextField(
+              controller: _password,
+              obscureText: true,
+              readOnly: widget.loading,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: context.l10n.attachmentPdfPasswordLabel,
+              ),
+              onSubmitted: widget.loading ? null : (_) => _submit(),
             ),
-            onSubmitted: widget.loading ? null : (_) => _submit(),
-          ),
-          SizedBox(height: context.spacing.s),
-          AxiButton.primary(
-            onPressed: widget.loading ? null : _submit,
-            loading: widget.loading,
-            child: Text(context.l10n.attachmentPdfUnlock),
-          ),
-        ],
+            SizedBox(height: context.spacing.s),
+            AxiButton.primary(
+              onPressed: widget.loading ? null : _submit,
+              loading: widget.loading,
+              child: Text(context.l10n.attachmentPdfUnlock),
+            ),
+          ],
+        ),
       ),
     ),
   );

@@ -509,18 +509,16 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                 tooltip: l10n.calendarPreviousUnit(unitLabel),
                 onPressed: () => _jumpRelative(-1),
               ),
-            Flexible(
-              child: _NavigationButton(
-                label: l10n.calendarToday,
-                icon: null,
-                highlighted: !_isToday(widget.state.selectedDate),
-                tooltip: l10n.calendarToday,
-                compact: useCompactViewControls,
-                showLabelInCompact: true,
-                onPressed: _isToday(widget.state.selectedDate)
-                    ? null
-                    : () => widget.onDateSelected(DateTime.now()),
-              ),
+            _NavigationButton(
+              label: l10n.calendarToday,
+              icon: null,
+              highlighted: !_isToday(widget.state.selectedDate),
+              tooltip: l10n.calendarToday,
+              compact: useCompactViewControls,
+              showLabelInCompact: true,
+              onPressed: _isToday(widget.state.selectedDate)
+                  ? null
+                  : () => widget.onDateSelected(DateTime.now()),
             ),
             if (showNavChevrons)
               _IconNavButton(
@@ -567,8 +565,8 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
           final Color navBackground = brightness == Brightness.dark
               ? colors.card
               : calendarSidebarBackgroundColor;
-          return SizedBox(
-            height: context.sizing.appBarHeight,
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: context.sizing.appBarHeight),
             child: ColoredBox(
               color: navBackground,
               child: Container(
@@ -588,31 +586,16 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                   style: context.textTheme.label.copyWith(
                     color: colors.mutedForeground,
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: navSpacing,
+                    runSpacing: context.spacing.xxs,
                     children: [
-                      if (widget.leadingActions != null) ...[
-                        widget.leadingActions!,
-                        SizedBox(width: navSpacing),
-                      ],
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: navRow,
-                        ),
-                      ),
-                      SizedBox(width: navSpacing),
-                      Flexible(
-                        flex: 0,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: trailingRow,
-                        ),
-                      ),
-                      if (scopedTrailingActions != null) ...[
-                        SizedBox(width: navSpacing),
-                        scopedTrailingActions,
-                      ],
+                      if (widget.leadingActions != null) widget.leadingActions!,
+                      navRow,
+                      trailingRow,
+                      ?scopedTrailingActions,
                     ],
                   ),
                 ),
@@ -769,25 +752,25 @@ class _NavigationButton extends StatelessWidget {
       );
     }
     return ConstrainedBox(
-      constraints: BoxConstraints(minWidth: context.sizing.iconButtonTapTarget),
-      child: SizedBox(
-        height: math.max(
+      constraints: BoxConstraints(
+        minWidth: context.sizing.iconButtonTapTarget,
+        minHeight: math.max(
           context.sizing.buttonHeightRegular,
           context.sizing.iconButtonTapTarget,
         ),
-        child: AxiButton(
-          variant: highlighted
-              ? AxiButtonVariant.primary
-              : AxiButtonVariant.outline,
-          semanticLabel: label,
-          tooltip: tooltip,
-          onPressed: onPressed,
-          constrainChild: true,
-          leading: icon == null
-              ? null
-              : Icon(icon, size: context.sizing.menuItemIconSize),
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
+      ),
+      child: AxiButton(
+        variant: highlighted
+            ? AxiButtonVariant.primary
+            : AxiButtonVariant.outline,
+        semanticLabel: label,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        constrainChild: true,
+        leading: icon == null
+            ? null
+            : Icon(icon, size: context.sizing.menuItemIconSize),
+        child: Text(label),
       ),
     );
   }
@@ -1048,7 +1031,7 @@ class _NavigationButtonRow extends StatelessWidget {
         collapseText: collapseDateText,
       ),
     );
-    final children = _withSpacing([
+    final children = <Widget>[
       ...navButtons,
       dateLabel,
       if (showViewToggle)
@@ -1059,25 +1042,14 @@ class _NavigationButtonRow extends StatelessWidget {
           compact: isCompact,
           availableWidth: availableWidth,
         ),
-    ]);
-    return Row(
+    ];
+    return Wrap(
       key: rowKey,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: spacing,
+      runSpacing: context.spacing.xxs,
       children: children,
     );
-  }
-
-  List<Widget> _withSpacing(List<Widget> children) {
-    if (children.length < 2) {
-      return children;
-    }
-    return [
-      for (int index = 0; index < children.length; index++) ...[
-        if (index > 0) SizedBox(width: spacing),
-        children[index],
-      ],
-    ];
   }
 }
 

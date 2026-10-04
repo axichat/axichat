@@ -443,27 +443,27 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                   child: Scaffold(
                     backgroundColor: context.colorScheme.background,
                     body: SafeArea(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _MeetingEditorHeader(
-                            title: presentation.effectiveMeetingKey == null
-                                ? context.l10n.meetingsNewAction
-                                : context.l10n.meetingEditAction,
-                            actionLabel:
-                                presentation.effectiveMeetingKey == null
-                                ? context.l10n.meetingSendInvitationAction
-                                : context.l10n.meetingSendUpdateAction,
-                            loading:
-                                presentation.action?.status.isSending == true,
-                            enabled:
-                                presentation.canSend &&
-                                presentation.hasAccount &&
-                                !interactionDisabled,
-                            onSend: _send,
-                          ),
-                          Expanded(
-                            child: Align(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _MeetingEditorHeader(
+                              title: presentation.effectiveMeetingKey == null
+                                  ? context.l10n.meetingsNewAction
+                                  : context.l10n.meetingEditAction,
+                              actionLabel:
+                                  presentation.effectiveMeetingKey == null
+                                  ? context.l10n.meetingSendInvitationAction
+                                  : context.l10n.meetingSendUpdateAction,
+                              loading:
+                                  presentation.action?.status.isSending == true,
+                              enabled:
+                                  presentation.canSend &&
+                                  presentation.hasAccount &&
+                                  !interactionDisabled,
+                              onSend: _send,
+                            ),
+                            Align(
                               alignment: Alignment.topCenter,
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(
@@ -471,7 +471,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                 ),
                                 child: Form(
                                   key: _formKey,
-                                  child: SingleChildScrollView(
+                                  child: Padding(
                                     padding: EdgeInsets.all(context.spacing.m),
                                     child: Column(
                                       crossAxisAlignment:
@@ -624,8 +624,8 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -22,6 +22,7 @@ class AxiTabBar extends StatelessWidget {
     this.unselectedLabelColor,
     this.indicatorWeight,
     this.indicatorSize = TabBarIndicatorSize.label,
+    this.indicatorPadding = EdgeInsets.zero,
   });
 
   final List<Widget> tabs;
@@ -38,6 +39,7 @@ class AxiTabBar extends StatelessWidget {
   final Color? unselectedLabelColor;
   final double? indicatorWeight;
   final TabBarIndicatorSize indicatorSize;
+  final EdgeInsetsGeometry indicatorPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +99,7 @@ class AxiTabBar extends StatelessWidget {
               indicatorColor: indicatorColor,
               indicatorWeight: indicatorWeight ?? 2,
               indicatorSize: indicatorSize,
+              indicatorPadding: indicatorPadding,
               labelColor: labelColor ?? scheme.foreground,
               unselectedLabelColor:
                   unselectedLabelColor ?? scheme.mutedForeground,

@@ -492,18 +492,6 @@ TextStyle get calendarSubtitleTextStyle => TextStyle(
   color: calendarSubtitleColor,
 );
 
-TextStyle get calendarTimeLabelTextStyle => TextStyle(
-  fontSize: 12,
-  fontWeight: FontWeight.w400,
-  color: calendarTimeLabelColor,
-);
-
-TextStyle get calendarMinorTimeLabelTextStyle => TextStyle(
-  fontSize: 10,
-  fontWeight: FontWeight.w400,
-  color: calendarTimeLabelColor,
-);
-
 TextStyle get calendarHeaderTextStyle => TextStyle(
   fontSize: 16,
   fontWeight: FontWeight.w600,

@@ -2204,6 +2204,7 @@ final class _RecipientAutocompleteOverlayState
     final direction = Directionality.of(overlayContext);
     final painter = TextPainter(
       textDirection: direction,
+      textScaler: MediaQuery.textScalerOf(overlayContext),
       maxLines: 1,
       ellipsis: '…',
     );
@@ -2455,12 +2456,15 @@ final class _RecipientAutocompleteOverlayState
                 hintText: hintText,
                 inputText: value.text,
               );
-              return SizedBox(
+              return ConstrainedBox(
                 key: _triggerKey,
-                width: triggerWidth,
-                height: math.max(
-                  chipsBarHeight,
-                  context.sizing.iconButtonTapTarget,
+                constraints: BoxConstraints(
+                  minWidth: triggerWidth,
+                  maxWidth: triggerWidth,
+                  minHeight: math.max(
+                    chipsBarHeight,
+                    context.sizing.iconButtonTapTarget,
+                  ),
                 ),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
@@ -2740,19 +2744,8 @@ class _AutocompleteOption extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: titleStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (subtitle != null)
-              Text(
-                subtitle,
-                style: subtitleStyle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            Text(title, style: titleStyle),
+            if (subtitle != null) Text(subtitle, style: subtitleStyle),
           ],
         ),
       ),

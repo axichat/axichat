@@ -195,6 +195,7 @@ class _ChatComposerBottomPane extends StatelessWidget {
 
 class _ChatMainConversationSection extends StatelessWidget {
   const _ChatMainConversationSection({
+    this.searchPanel,
     required this.chatEntity,
     required this.state,
     required this.pinnedPanelVisible,
@@ -318,6 +319,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.profileJid,
   });
 
+  final Widget? searchPanel;
   final chat_models.Chat? chatEntity;
   final ChatState state;
   final bool pinnedPanelVisible;
@@ -604,6 +606,7 @@ class _ChatMainConversationSection extends StatelessWidget {
       accountJid: profileJid,
       alwaysShow: false,
       builder: (context) => _ChatConversationPane(
+        searchPanel: searchPanel,
         pinnedPanel: _ChatPinnedPanelSection(
           chatEntity: chatEntity,
           visible: pinnedPanelVisible,

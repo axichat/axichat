@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:axichat/src/app.dart';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -286,6 +288,9 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       availabilityOverlays: availabilityOverlays,
       hoveredSlot: hoveredSlot,
       devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
+      textScaler: MediaQuery.textScalerOf(context),
+      hourLabelStyle: context.textTheme.label,
+      minuteLabelStyle: context.textTheme.labelSm,
       dragPreview: dragPreview,
       onDragUpdate: onDragUpdate,
       onDragEnd: onDragEnd,
@@ -322,6 +327,9 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       ..availabilityOverlays = availabilityOverlays
       ..hoveredSlot = hoveredSlot
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0
+      ..textScaler = MediaQuery.textScalerOf(context)
+      ..hourLabelStyle = context.textTheme.label
+      ..minuteLabelStyle = context.textTheme.labelSm
       ..dragPreview = dragPreview
       ..onDragUpdate = onDragUpdate
       ..onDragEnd = onDragEnd
@@ -482,6 +490,9 @@ class RenderCalendarSurface extends RenderBox
     required List<CalendarAvailabilityOverlay> availabilityOverlays,
     DateTime? hoveredSlot,
     required double devicePixelRatio,
+    required TextScaler textScaler,
+    required TextStyle hourLabelStyle,
+    required TextStyle minuteLabelStyle,
     DragPreview? dragPreview,
     this.onDragUpdate,
     this.onDragEnd,
@@ -509,7 +520,34 @@ class RenderCalendarSurface extends RenderBox
        _availabilityOverlays = availabilityOverlays,
        _hoveredSlot = hoveredSlot,
        _devicePixelRatio = devicePixelRatio,
+       _textScaler = textScaler,
+       _hourLabelStyle = hourLabelStyle,
+       _minuteLabelStyle = minuteLabelStyle,
        _dragPreview = dragPreview;
+
+  TextScaler get textScaler => _textScaler;
+  TextScaler _textScaler;
+  set textScaler(TextScaler value) {
+    if (value == _textScaler) return;
+    _textScaler = value;
+    markNeedsPaint();
+  }
+
+  TextStyle get hourLabelStyle => _hourLabelStyle;
+  TextStyle _hourLabelStyle;
+  set hourLabelStyle(TextStyle value) {
+    if (value == _hourLabelStyle) return;
+    _hourLabelStyle = value;
+    markNeedsPaint();
+  }
+
+  TextStyle get minuteLabelStyle => _minuteLabelStyle;
+  TextStyle _minuteLabelStyle;
+  set minuteLabelStyle(TextStyle value) {
+    if (value == _minuteLabelStyle) return;
+    _minuteLabelStyle = value;
+    markNeedsPaint();
+  }
 
   bool _geometryDispatchPending = false;
 
@@ -1955,6 +1993,7 @@ class RenderCalendarSurface extends RenderBox
     final TextPainter painter = TextPainter(
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.right,
+      textScaler: textScaler,
     );
     final double labelRight = offset.dx + _timeColumnWidth - _timeLabelInset;
     final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
@@ -1969,11 +2008,11 @@ class RenderCalendarSurface extends RenderBox
 
       painter.text = TextSpan(
         text: isHourMark
-            ? _formatHourLabel(hour)
+            ? calendarHourLabel(hour)
             : minute.toString().padLeft(2, '0'),
         style: isHourMark
-            ? calendarTimeLabelTextStyle
-            : calendarMinorTimeLabelTextStyle,
+            ? hourLabelStyle.copyWith(color: calendarTimeLabelColor)
+            : minuteLabelStyle.copyWith(color: calendarTimeLabelColor),
       );
       painter.layout();
       final double slotTop = offset.dy + (slot * metrics.slotHeight);
@@ -1993,6 +2032,7 @@ class RenderCalendarSurface extends RenderBox
         tickPaint,
       );
     }
+    painter.dispose();
   }
 
   void _paintCurrentTimeIndicator(
@@ -2736,20 +2776,6 @@ class RenderCalendarSurface extends RenderBox
 
   bool _isSameDay(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
-  String _formatHourLabel(int hour) {
-    final int normalized = hour % 24;
-    if (normalized == 0) {
-      return '12 AM';
-    }
-    if (normalized < 12) {
-      return '$normalized AM';
-    }
-    if (normalized == 12) {
-      return '12 PM';
-    }
-    return '${normalized - 12} PM';
   }
 
   double _verticalOffsetForTime(

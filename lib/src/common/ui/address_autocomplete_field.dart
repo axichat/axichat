@@ -46,6 +46,7 @@ class AddressAutocompleteField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RawAutocomplete<String>(
+      optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
       textEditingController: controller,
       focusNode: focusNode,
       displayStringForOption: (option) => option,
@@ -65,8 +66,13 @@ class AddressAutocompleteField extends StatelessWidget {
           requireEmailAddress: requireEmailAddress,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) =>
-          AddressAutocompleteOptions(options: options, onSelected: onSelected),
+      optionsViewBuilder: (context, onSelected, options) => TextFieldTapRegion(
+        groupId: tapRegionGroup ?? focusNode,
+        child: AddressAutocompleteOptions(
+          options: options,
+          onSelected: onSelected,
+        ),
+      ),
       fieldViewBuilder: (context, controller, focusNode, selectHighlighted) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +80,7 @@ class AddressAutocompleteField extends StatelessWidget {
           children: [
             AxiTextInput(
               semanticsLabel: semanticsLabel,
-              groupId: tapRegionGroup,
+              groupId: tapRegionGroup ?? focusNode,
               controller: controller,
               focusNode: focusNode,
               enabled: enabled,
@@ -123,39 +129,35 @@ class AddressAutocompleteOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final renderedOptions = options.toList(growable: false);
-    return Align(
-      alignment: Alignment.topLeft,
-      child: AxiModalSurface(
-        borderColor: context.borderSide.color,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final maxHeight = constraints.maxHeight.isFinite
-                ? math.min(context.sizing.menuMaxHeight, constraints.maxHeight)
-                : context.sizing.menuMaxHeight;
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: SingleChildScrollView(
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final (index, option) in renderedOptions.indexed)
-                        _AddressAutocompleteOption(
-                          key: ValueKey(option),
-                          option: option,
-                          highlighted:
-                              AutocompleteHighlightedOption.of(context) ==
-                              index,
-                          onSelected: onSelected,
-                        ),
-                    ],
-                  ),
+    return AxiModalSurface(
+      borderColor: context.borderSide.color,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxHeight = constraints.maxHeight.isFinite
+              ? math.min(context.sizing.menuMaxHeight, constraints.maxHeight)
+              : context.sizing.menuMaxHeight;
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (index, option) in renderedOptions.indexed)
+                      _AddressAutocompleteOption(
+                        key: ValueKey(option),
+                        option: option,
+                        highlighted:
+                            AutocompleteHighlightedOption.of(context) == index,
+                        onSelected: onSelected,
+                      ),
+                  ],
                 ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

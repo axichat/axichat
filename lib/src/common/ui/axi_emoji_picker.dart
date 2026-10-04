@@ -157,126 +157,129 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final textTheme = context.textTheme;
-    return SizedBox(
-      width: sizing.dialogMaxWidth,
-      height: sizing.menuMaxHeight,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FocusScope(
-            node: _toneScope,
-            child: Padding(
-              padding: EdgeInsets.all(spacing.s),
-              child: AxiDropdown<_EmojiSkinTone>(
-                value: _tone,
-                widthBehavior: AxiButtonWidth.expand,
-                options: [
-                  for (final tone in _EmojiSkinTone.values)
-                    AxiDropdownOption(value: tone, label: tone.label(l10n)),
-                ],
-                selectedBuilder: (context, tone) => Text(
-                  '${context.l10n.emojiSkinTone}: ${tone.label(context.l10n)}',
-                  style: context.textTheme.small,
+    return SingleChildScrollView(
+      primary: false,
+      child: SizedBox(
+        width: sizing.dialogMaxWidth,
+        height: sizing.menuMaxHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FocusScope(
+              node: _toneScope,
+              child: Padding(
+                padding: EdgeInsets.all(spacing.s),
+                child: AxiDropdown<_EmojiSkinTone>(
+                  value: _tone,
+                  widthBehavior: AxiButtonWidth.expand,
+                  options: [
+                    for (final tone in _EmojiSkinTone.values)
+                      AxiDropdownOption(value: tone, label: tone.label(l10n)),
+                  ],
+                  selectedBuilder: (context, tone) => Text(
+                    '${context.l10n.emojiSkinTone}: ${tone.label(context.l10n)}',
+                    style: context.textTheme.small,
+                  ),
+                  onChanged: (tone) => setState(() => _tone = tone),
                 ),
-                onChanged: (tone) => setState(() => _tone = tone),
               ),
             ),
-          ),
-          Expanded(
-            child: EmojiPicker(
-              textEditingController: widget.textEditingController,
-              onEmojiSelected: widget.onEmojiSelected,
-              config: Config(
-                height: null,
-                customSearchIcon: _searchIcon,
-                customBackspaceIcon: _backspaceIcon,
-                locale: Localizations.localeOf(context),
-                emojiViewConfig: EmojiViewConfig(
-                  emojiSizeMax: widget.emojiSizeMax,
-                  backgroundColor: colors.background,
-                  noRecents: const _EmojiNoRecents(),
-                ),
-                skinToneConfig: SkinToneConfig(
-                  dialogBackgroundColor: colors.popover,
-                  indicatorColor: colors.mutedForeground,
-                ),
-                categoryViewConfig: CategoryViewConfig(
-                  customCategoryView:
-                      (config, state, tabController, pageController) =>
-                          FocusScope(
-                            node: _categoryScope,
-                            child: _AxiEmojiCategoryView(
-                              config,
-                              state,
-                              tabController,
-                              pageController,
-                              onTraverseOutside: (forward) {
-                                if (forward && _focusGrid()) return;
-                                _requestTraversalFocus(
-                                  FocusTraversalGroup.of(
-                                    context,
-                                  ).findFirstFocus(
-                                    forward ? _footerScope : _toneScope,
-                                  ),
-                                );
-                              },
+            Expanded(
+              child: EmojiPicker(
+                textEditingController: widget.textEditingController,
+                onEmojiSelected: widget.onEmojiSelected,
+                config: Config(
+                  height: null,
+                  customSearchIcon: _searchIcon,
+                  customBackspaceIcon: _backspaceIcon,
+                  locale: Localizations.localeOf(context),
+                  emojiViewConfig: EmojiViewConfig(
+                    emojiSizeMax: widget.emojiSizeMax,
+                    backgroundColor: colors.background,
+                    noRecents: const _EmojiNoRecents(),
+                  ),
+                  skinToneConfig: SkinToneConfig(
+                    dialogBackgroundColor: colors.popover,
+                    indicatorColor: colors.mutedForeground,
+                  ),
+                  categoryViewConfig: CategoryViewConfig(
+                    customCategoryView:
+                        (config, state, tabController, pageController) =>
+                            FocusScope(
+                              node: _categoryScope,
+                              child: _AxiEmojiCategoryView(
+                                config,
+                                state,
+                                tabController,
+                                pageController,
+                                onTraverseOutside: (forward) {
+                                  if (forward && _focusGrid()) return;
+                                  _requestTraversalFocus(
+                                    FocusTraversalGroup.of(
+                                      context,
+                                    ).findFirstFocus(
+                                      forward ? _footerScope : _toneScope,
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
+                    tabBarHeight: sizing.iconButtonTapTarget,
+                    tabIndicatorAnimDuration:
+                        context.motion.composerBannerTransitionDuration,
+                    backgroundColor: colors.background,
+                    indicatorColor: colors.primary,
+                    iconColor: colors.mutedForeground,
+                    iconColorSelected: colors.primary,
+                    backspaceColor: colors.foreground,
+                    dividerColor: colors.border,
+                  ),
+                  bottomActionBarConfig: BottomActionBarConfig(
+                    customBottomActionBar: (config, state, showSearchView) =>
+                        FocusScope(
+                          node: _footerScope,
+                          child: DefaultBottomActionBar(
+                            config,
+                            state,
+                            showSearchView,
                           ),
-                  tabBarHeight: sizing.iconButtonTapTarget,
-                  tabIndicatorAnimDuration:
-                      context.motion.composerBannerTransitionDuration,
-                  backgroundColor: colors.background,
-                  indicatorColor: colors.primary,
-                  iconColor: colors.mutedForeground,
-                  iconColorSelected: colors.primary,
-                  backspaceColor: colors.foreground,
-                  dividerColor: colors.border,
-                ),
-                bottomActionBarConfig: BottomActionBarConfig(
-                  customBottomActionBar: (config, state, showSearchView) =>
-                      FocusScope(
-                        node: _footerScope,
-                        child: DefaultBottomActionBar(
+                        ),
+                    backgroundColor: colors.background,
+                    buttonColor: colors.background,
+                    buttonIconColor: colors.foreground,
+                  ),
+                  searchViewConfig: SearchViewConfig(
+                    backgroundColor: colors.background,
+                    buttonIconColor: colors.foreground,
+                    inputTextStyle: textTheme.p,
+                    hintText: l10n.commonSearch,
+                    hintTextStyle: textTheme.muted,
+                    customSearchView: (config, state, showEmojiView) =>
+                        _AxiEmojiSearchView(
                           config,
-                          state,
-                          showSearchView,
+                          _adaptSelection(state),
+                          showEmojiView,
+                          onTraverseBeforeResults: () => _requestTraversalFocus(
+                            FocusTraversalGroup.of(
+                              context,
+                            ).findFirstFocus(_toneScope),
+                          ),
                         ),
-                      ),
-                  backgroundColor: colors.background,
-                  buttonColor: colors.background,
-                  buttonIconColor: colors.foreground,
+                  ),
                 ),
-                searchViewConfig: SearchViewConfig(
-                  backgroundColor: colors.background,
-                  buttonIconColor: colors.foreground,
-                  inputTextStyle: textTheme.p,
-                  hintText: l10n.commonSearch,
-                  hintTextStyle: textTheme.muted,
-                  customSearchView: (config, state, showEmojiView) =>
-                      _AxiEmojiSearchView(
-                        config,
-                        _adaptSelection(state),
-                        showEmojiView,
-                        onTraverseBeforeResults: () => _requestTraversalFocus(
-                          FocusTraversalGroup.of(
-                            context,
-                          ).findFirstFocus(_toneScope),
-                        ),
-                      ),
-                ),
-              ),
-              customWidget: (config, state, showSearchView) => FocusScope(
-                node: _browserScope,
-                onKeyEvent: _handleBrowserKey,
-                child: DefaultEmojiPickerView(
-                  config,
-                  _adaptSelection(state),
-                  showSearchView,
+                customWidget: (config, state, showSearchView) => FocusScope(
+                  node: _browserScope,
+                  onKeyEvent: _handleBrowserKey,
+                  child: DefaultEmojiPickerView(
+                    config,
+                    _adaptSelection(state),
+                    showSearchView,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

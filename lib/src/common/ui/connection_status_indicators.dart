@@ -212,37 +212,39 @@ class _CapabilityStatus extends StatelessWidget {
               haloOpacity: context.motion.statusPulseHaloOpacity,
               maxScale: context.motion.statusPulseMaxScale,
             ),
-            AnimatedSwitcher(
-              duration: baseAnimationDuration,
-              reverseDuration: baseAnimationDuration,
-              switchInCurve: Curves.easeInOutCubic,
-              switchOutCurve: Curves.easeInOutCubic,
-              layoutBuilder: (currentChild, previousChildren) => Stack(
-                alignment: AlignmentDirectional.centerStart,
-                children: [...previousChildren, ?currentChild],
-              ),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SizeTransition(
-                  axis: Axis.horizontal,
+            Flexible(
+              child: AnimatedSwitcher(
+                duration: baseAnimationDuration,
+                reverseDuration: baseAnimationDuration,
+                switchInCurve: Curves.easeInOutCubic,
+                switchOutCurve: Curves.easeInOutCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
                   alignment: AlignmentDirectional.centerStart,
-                  sizeFactor: animation,
-                  child: child,
+                  children: [...previousChildren, ?currentChild],
                 ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SizeTransition(
+                    axis: Axis.horizontal,
+                    alignment: AlignmentDirectional.centerStart,
+                    sizeFactor: animation,
+                    child: child,
+                  ),
+                ),
+                child: data.showsText(showTransportLabel)
+                    ? _CapabilityStatusText(
+                        key: ValueKey<(bool, String, String)>((
+                          showTransportLabel,
+                          showTransportLabel ? data.label : '',
+                          data.showsStatus ? data.status : '',
+                        )),
+                        data: data,
+                        showTransportLabel: showTransportLabel,
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey<String>('connection-status-text-hidden'),
+                      ),
               ),
-              child: data.showsText(showTransportLabel)
-                  ? _CapabilityStatusText(
-                      key: ValueKey<(bool, String, String)>((
-                        showTransportLabel,
-                        showTransportLabel ? data.label : '',
-                        data.showsStatus ? data.status : '',
-                      )),
-                      data: data,
-                      showTransportLabel: showTransportLabel,
-                    )
-                  : const SizedBox.shrink(
-                      key: ValueKey<String>('connection-status-text-hidden'),
-                    ),
             ),
           ],
         ),
@@ -265,26 +267,21 @@ class _CapabilityStatusText extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: spacing.xxs),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      padding: EdgeInsetsDirectional.only(
+        start: spacing.xs,
+        top: spacing.xxs,
+        bottom: spacing.xxs,
+      ),
+      child: Wrap(
+        spacing: spacing.xxs,
+        runSpacing: spacing.xxs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(width: spacing.xs),
           if (showTransportLabel)
-            Text(
-              data.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.small.strong,
-            ),
-          if (showTransportLabel && data.showsStatus)
-            SizedBox(width: spacing.xxs),
+            Text(data.label, style: context.textTheme.small.strong),
           if (data.showsStatus)
             Text(
               data.status,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: context.textTheme.small.strong.copyWith(
                 color: _statusTextColorForLevel(
                   data.level,

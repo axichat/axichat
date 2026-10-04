@@ -79,6 +79,7 @@ class ComposeWindowOverlay extends StatelessWidget {
 
 class _ComposeWindowHeader extends StatelessWidget {
   const _ComposeWindowHeader({
+    required this.height,
     required this.id,
     required this.seed,
     required this.minimized,
@@ -94,6 +95,7 @@ class _ComposeWindowHeader extends StatelessWidget {
   });
 
   final int id;
+  final double height;
   final ComposeDraftSeed seed;
   final bool minimized;
   final bool expanded;
@@ -113,7 +115,6 @@ class _ComposeWindowHeader extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final headerHeight = sizing.buttonHeightLg;
     final horizontalPadding = spacing.m;
     final gapSm = spacing.s;
     final gapMd = spacing.s;
@@ -134,7 +135,7 @@ class _ComposeWindowHeader extends StatelessWidget {
       onPanEnd: onDragEnd,
       behavior: HitTestBehavior.translucent,
       child: Container(
-        height: headerHeight,
+        height: height,
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         decoration: BoxDecoration(
           color: colors.muted.withValues(alpha: context.motion.tapHoverAlpha),
@@ -160,12 +161,14 @@ class _ComposeWindowHeader extends StatelessWidget {
                 children: [
                   Text(
                     l10n.composeTitle,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.small.copyWith(color: colors.foreground),
                   ),
                   SizedBox(height: spacing.xxs),
                   Text(
                     detailLabel,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.muted.copyWith(
                       color: colors.mutedForeground,
@@ -487,7 +490,18 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
         : baseAnimationDuration;
 
     final windowPadding = sizing.composeWindowPadding;
-    final headerHeight = sizing.buttonHeightLg;
+    var headerTextHeight = context.spacing.xxs + context.borderSide.width;
+    for (final style in [context.textTheme.small, context.textTheme.muted]) {
+      final painter = TextPainter(
+        text: TextSpan(text: context.l10n.composeTitle, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      headerTextHeight += painter.height;
+      painter.dispose();
+    }
+    final headerHeight = math.max(sizing.buttonHeightLg, headerTextHeight);
     final baseWidth = sizing.composeWindowWidth;
     final expandedWidth = sizing.composeWindowExpandedWidth;
     final minWidth = sizing.composeWindowMinWidth;
@@ -556,6 +570,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
           child: Column(
             children: [
               _ComposeWindowHeader(
+                height: headerHeight,
                 id: entry.id,
                 seed: entry.seed,
                 minimized: isMinimized,
