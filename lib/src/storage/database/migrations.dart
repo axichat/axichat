@@ -113,6 +113,74 @@ LIMIT 1
     );
   }
 
+  Future<void> _migrateReleasedMessageKeys(
+    Migrator m,
+    migrations.Schema77 schema,
+  ) async {
+    await customStatement('''
+DELETE FROM message_attachments
+WHERE NOT EXISTS (
+  SELECT 1 FROM messages
+  WHERE messages.stanza_i_d = message_attachments.message_id
+)
+''');
+    for (final (table, chatColumn, messageColumn) in [
+      (
+        schema.messageAttachments,
+        schema.messageAttachments.chatJid,
+        'message_id',
+      ),
+      (schema.reactions, schema.reactions.chatJid, 'message_i_d'),
+      (schema.reactionStates, schema.reactionStates.chatJid, 'message_i_d'),
+    ]) {
+      final tableName = table.actualTableName;
+      final unowned = await customSelect('''
+SELECT 1 FROM $tableName
+WHERE NOT EXISTS (
+  SELECT 1 FROM messages
+  WHERE messages.stanza_i_d = $tableName.$messageColumn
+)
+LIMIT 1
+''').getSingleOrNull();
+      if (unowned != null) {
+        throw StateError(
+          'Cannot migrate $tableName without its owning message.',
+        );
+      }
+      await m.alterTable(
+        // ignore: experimental_member_use
+        TableMigration(
+          table,
+          newColumns: [chatColumn],
+          columnTransformer: {
+            chatColumn: CustomExpression<String>(
+              '(SELECT chat_jid FROM messages '
+              'WHERE messages.stanza_i_d = $tableName.$messageColumn)',
+            ),
+          },
+        ),
+      );
+    }
+    // ignore: experimental_member_use
+    await m.alterTable(TableMigration(schema.mdsDisplayedCursors));
+    for (final trigger in ['messages_ai', 'messages_ad', 'messages_au']) {
+      await customStatement('DROP TRIGGER IF EXISTS $trigger');
+    }
+    await m.alterTable(
+      // ignore: experimental_member_use
+      TableMigration(
+        schema.messages,
+        columnTransformer: {
+          schema.messages.deltaAccountId: const CustomExpression<int>(
+            'CASE WHEN delta_account_id = 0 AND delta_chat_id IS NULL '
+            'AND delta_msg_id IS NULL THEN NULL ELSE delta_account_id END',
+          ),
+        },
+      ),
+    );
+    await m.createIndex(schema.idxMessagesStanzaId);
+  }
+
   Future<void> _adoptLocalStateTables(
     Migrator m,
     migrations.Schema77 schema,
@@ -1131,6 +1199,12 @@ LIMIT 1
         remainArchived.add(sourceChatId);
       }
       await _restoreChatArchive(detached);
+      for (final table in ['reactions', 'reaction_states']) {
+        await customStatement(
+          'UPDATE $table SET chat_jid = ? WHERE chat_jid = ?',
+          [sourceChatId, detached.chatId],
+        );
+      }
     }
     return remainArchived;
   }
@@ -1166,6 +1240,7 @@ LIMIT 1
     await _adoptLocalStateTables(m, schema);
     await _migrateChatReferenceColumns(m, schema);
     await _migrateReleasedAttachmentOwners();
+    await _migrateReleasedMessageKeys(m, schema);
     if (releasedFrom < 76) {
       await _migrateReleasedData(releasedFrom);
     }
@@ -1184,18 +1259,6 @@ LIMIT 1
     await _requireConsistentXmppChatIdentities();
     // ignore: experimental_member_use
     await m.alterTable(TableMigration(schema.chats));
-    await m.alterTable(
-      // ignore: experimental_member_use
-      TableMigration(
-        schema.messages,
-        columnTransformer: {
-          schema.messages.deltaAccountId: const CustomExpression<int>(
-            'CASE WHEN delta_account_id = 0 AND delta_chat_id IS NULL '
-            'AND delta_msg_id IS NULL THEN NULL ELSE delta_account_id END',
-          ),
-        },
-      ),
-    );
     // ignore: experimental_member_use
     await m.alterTable(TableMigration(schema.messageCopies));
     await _addDraftConflictProjection(m, schema);

@@ -913,6 +913,7 @@
         "without_rowid": false,
         "constraints": [],
         "explicit_pk": [
+          "chat_jid",
           "stanza_i_d"
         ]
       }
@@ -963,25 +964,9 @@
             "moor_type": "string",
             "nullable": false,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES messages (stanza_i_d)",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES messages (stanza_i_d)"
-            },
             "default_dart": null,
             "default_client_dart": null,
-            "dsl_features": [
-              {
-                "foreign_key": {
-                  "to": {
-                    "table": "messages",
-                    "column": "stanza_i_d"
-                  },
-                  "initially_deferred": false,
-                  "on_update": null,
-                  "on_delete": null
-                }
-              }
-            ]
+            "dsl_features": []
           },
           {
             "name": "updated_at",
@@ -996,7 +981,9 @@
         ],
         "is_virtual": false,
         "without_rowid": false,
-        "constraints": [],
+        "constraints": [
+          "FOREIGN KEY (chat_jid, message_stanza_id) REFERENCES messages (chat_jid, stanza_i_d) DEFERRABLE INITIALLY DEFERRED"
+        ],
         "explicit_pk": [
           "chat_jid"
         ]
@@ -1408,6 +1395,16 @@
         "was_declared_in_moor": false,
         "columns": [
           {
+            "name": "chat_jid",
+            "getter_name": "chatId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "id",
             "getter_name": "id",
             "moor_type": "int",
@@ -1477,7 +1474,7 @@
         "is_virtual": false,
         "without_rowid": false,
         "constraints": [
-          "UNIQUE(message_id, file_metadata_id)"
+          "UNIQUE(chat_jid, message_id, file_metadata_id)"
         ]
       }
     },
@@ -2800,30 +2797,24 @@
         "was_declared_in_moor": false,
         "columns": [
           {
+            "name": "chat_jid",
+            "getter_name": "chatId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "message_i_d",
             "getter_name": "messageID",
             "moor_type": "string",
             "nullable": false,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES messages (stanza_i_d)",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES messages (stanza_i_d)"
-            },
             "default_dart": null,
             "default_client_dart": null,
-            "dsl_features": [
-              {
-                "foreign_key": {
-                  "to": {
-                    "table": "messages",
-                    "column": "stanza_i_d"
-                  },
-                  "initially_deferred": false,
-                  "on_update": null,
-                  "on_delete": null
-                }
-              }
-            ]
+            "dsl_features": []
           },
           {
             "name": "sender_jid",
@@ -2848,8 +2839,11 @@
         ],
         "is_virtual": false,
         "without_rowid": false,
-        "constraints": [],
+        "constraints": [
+          "FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE"
+        ],
         "explicit_pk": [
+          "chat_jid",
           "message_i_d",
           "sender_jid",
           "emoji"
@@ -2867,30 +2861,24 @@
         "was_declared_in_moor": false,
         "columns": [
           {
+            "name": "chat_jid",
+            "getter_name": "chatId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "message_i_d",
             "getter_name": "messageID",
             "moor_type": "string",
             "nullable": false,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES messages (stanza_i_d)",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES messages (stanza_i_d)"
-            },
             "default_dart": null,
             "default_client_dart": null,
-            "dsl_features": [
-              {
-                "foreign_key": {
-                  "to": {
-                    "table": "messages",
-                    "column": "stanza_i_d"
-                  },
-                  "initially_deferred": false,
-                  "on_update": null,
-                  "on_delete": null
-                }
-              }
-            ]
+            "dsl_features": []
           },
           {
             "name": "sender_jid",
@@ -2929,8 +2917,11 @@
         ],
         "is_virtual": false,
         "without_rowid": false,
-        "constraints": [],
+        "constraints": [
+          "FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE"
+        ],
         "explicit_pk": [
+          "chat_jid",
           "message_i_d",
           "sender_jid"
         ]
@@ -5313,6 +5304,25 @@
       "type": "index",
       "data": {
         "on": 4,
+        "name": "idx_messages_stanza_id",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "stanza_i_d",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 51,
+      "references": [
+        4
+      ],
+      "type": "index",
+      "data": {
+        "on": 4,
         "name": "messages_delta_locator",
         "sql": null,
         "unique": true,
@@ -5329,7 +5339,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 52,
       "references": [
         7
       ],
@@ -5360,7 +5370,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 53,
       "references": [
         7
       ],
@@ -5391,7 +5401,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 54,
       "references": [
         7
       ],
@@ -5414,7 +5424,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 55,
       "references": [
         8
       ],
@@ -5445,7 +5455,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 56,
       "references": [
         9
       ],
@@ -5468,7 +5478,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 57,
       "references": [
         9
       ],
@@ -5499,7 +5509,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 58,
       "references": [
         15
       ],
@@ -5522,7 +5532,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 59,
       "references": [
         29
       ],
@@ -5541,7 +5551,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 60,
       "references": [
         29
       ],
@@ -5564,7 +5574,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 61,
       "references": [
         30
       ],
@@ -5583,7 +5593,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 62,
       "references": [
         44
       ],
@@ -5606,7 +5616,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 63,
       "references": [
         46
       ],
@@ -5679,7 +5689,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"messages\" (\"stanza_i_d\" TEXT NOT NULL, \"origin_i_d\" TEXT NULL, \"muc_stanza_id\" TEXT NULL, \"server_stanza_id\" TEXT NULL, \"server_stanza_by\" TEXT NULL, \"occupant_i_d\" TEXT NULL, \"sender_jid\" TEXT NOT NULL, \"sender_real_jid\" TEXT NULL, \"chat_jid\" TEXT NOT NULL, \"body\" TEXT NULL, \"subject\" TEXT NULL, \"html_body\" TEXT NULL, \"timestamp\" TEXT NOT NULL, \"error\" INTEGER NOT NULL DEFAULT 0, \"warning\" INTEGER NOT NULL DEFAULT 0, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 0, \"trust\" INTEGER NULL, \"trusted\" INTEGER NULL CHECK (\"trusted\" IN (0, 1)), \"device_i_d\" INTEGER NULL, \"omemo_fingerprint\" TEXT NULL, \"no_store\" INTEGER NOT NULL DEFAULT 0 CHECK (\"no_store\" IN (0, 1)), \"acked\" INTEGER NOT NULL DEFAULT 0 CHECK (\"acked\" IN (0, 1)), \"received\" INTEGER NOT NULL DEFAULT 0 CHECK (\"received\" IN (0, 1)), \"displayed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"displayed\" IN (0, 1)), \"delta_seen_synced\" INTEGER NOT NULL DEFAULT 0 CHECK (\"delta_seen_synced\" IN (0, 1)), \"edited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"edited\" IN (0, 1)), \"retracted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"retracted\" IN (0, 1)), \"is_file_upload_notification\" INTEGER NOT NULL DEFAULT 0 CHECK (\"is_file_upload_notification\" IN (0, 1)), \"file_downloading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_downloading\" IN (0, 1)), \"file_uploading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_uploading\" IN (0, 1)), \"file_metadata_i_d\" TEXT NULL, \"reply_stanza_id\" TEXT NULL, \"reply_origin_id\" TEXT NULL, \"reply_muc_stanza_id\" TEXT NULL, \"sticker_pack_i_d\" TEXT NULL, \"pseudo_message_type\" INTEGER NULL, \"pseudo_message_data\" TEXT NULL, \"rfc822_body_status\" INTEGER NOT NULL DEFAULT 0, \"manual_send_again_stanza_i_d\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"delta_msg_id\" INTEGER NULL, \"delta_account_id\" INTEGER NULL, PRIMARY KEY (\"stanza_i_d\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"messages\" (\"stanza_i_d\" TEXT NOT NULL, \"origin_i_d\" TEXT NULL, \"muc_stanza_id\" TEXT NULL, \"server_stanza_id\" TEXT NULL, \"server_stanza_by\" TEXT NULL, \"occupant_i_d\" TEXT NULL, \"sender_jid\" TEXT NOT NULL, \"sender_real_jid\" TEXT NULL, \"chat_jid\" TEXT NOT NULL, \"body\" TEXT NULL, \"subject\" TEXT NULL, \"html_body\" TEXT NULL, \"timestamp\" TEXT NOT NULL, \"error\" INTEGER NOT NULL DEFAULT 0, \"warning\" INTEGER NOT NULL DEFAULT 0, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 0, \"trust\" INTEGER NULL, \"trusted\" INTEGER NULL CHECK (\"trusted\" IN (0, 1)), \"device_i_d\" INTEGER NULL, \"omemo_fingerprint\" TEXT NULL, \"no_store\" INTEGER NOT NULL DEFAULT 0 CHECK (\"no_store\" IN (0, 1)), \"acked\" INTEGER NOT NULL DEFAULT 0 CHECK (\"acked\" IN (0, 1)), \"received\" INTEGER NOT NULL DEFAULT 0 CHECK (\"received\" IN (0, 1)), \"displayed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"displayed\" IN (0, 1)), \"delta_seen_synced\" INTEGER NOT NULL DEFAULT 0 CHECK (\"delta_seen_synced\" IN (0, 1)), \"edited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"edited\" IN (0, 1)), \"retracted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"retracted\" IN (0, 1)), \"is_file_upload_notification\" INTEGER NOT NULL DEFAULT 0 CHECK (\"is_file_upload_notification\" IN (0, 1)), \"file_downloading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_downloading\" IN (0, 1)), \"file_uploading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_uploading\" IN (0, 1)), \"file_metadata_i_d\" TEXT NULL, \"reply_stanza_id\" TEXT NULL, \"reply_origin_id\" TEXT NULL, \"reply_muc_stanza_id\" TEXT NULL, \"sticker_pack_i_d\" TEXT NULL, \"pseudo_message_type\" INTEGER NULL, \"pseudo_message_data\" TEXT NULL, \"rfc822_body_status\" INTEGER NOT NULL DEFAULT 0, \"manual_send_again_stanza_i_d\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"delta_msg_id\" INTEGER NULL, \"delta_account_id\" INTEGER NULL, PRIMARY KEY (\"chat_jid\", \"stanza_i_d\"));"
         }
       ]
     },
@@ -5688,7 +5698,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"mds_displayed_cursors\" (\"chat_jid\" TEXT NOT NULL, \"server_stanza_id\" TEXT NOT NULL, \"server_stanza_by\" TEXT NOT NULL, \"message_stanza_id\" TEXT NOT NULL REFERENCES messages (stanza_i_d), \"updated_at\" TEXT NOT NULL, PRIMARY KEY (\"chat_jid\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"mds_displayed_cursors\" (\"chat_jid\" TEXT NOT NULL, \"server_stanza_id\" TEXT NOT NULL, \"server_stanza_by\" TEXT NOT NULL, \"message_stanza_id\" TEXT NOT NULL, \"updated_at\" TEXT NOT NULL, PRIMARY KEY (\"chat_jid\"), FOREIGN KEY (chat_jid, message_stanza_id) REFERENCES messages (chat_jid, stanza_i_d) DEFERRABLE INITIALLY DEFERRED);"
         }
       ]
     },
@@ -5733,7 +5743,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"message_attachments\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"message_id\" TEXT NOT NULL, \"file_metadata_id\" TEXT NOT NULL, \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"transport_group_id\" TEXT NULL, \"group_quoted_reference\" TEXT NULL, UNIQUE(message_id, file_metadata_id));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"message_attachments\" (\"chat_jid\" TEXT NOT NULL, \"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"message_id\" TEXT NOT NULL, \"file_metadata_id\" TEXT NOT NULL, \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"transport_group_id\" TEXT NULL, \"group_quoted_reference\" TEXT NULL, UNIQUE(chat_jid, message_id, file_metadata_id));"
         }
       ]
     },
@@ -5859,7 +5869,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"reactions\" (\"message_i_d\" TEXT NOT NULL REFERENCES messages (stanza_i_d), \"sender_jid\" TEXT NOT NULL, \"emoji\" TEXT NOT NULL, PRIMARY KEY (\"message_i_d\", \"sender_jid\", \"emoji\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"reactions\" (\"chat_jid\" TEXT NOT NULL, \"message_i_d\" TEXT NOT NULL, \"sender_jid\" TEXT NOT NULL, \"emoji\" TEXT NOT NULL, PRIMARY KEY (\"chat_jid\", \"message_i_d\", \"sender_jid\", \"emoji\"), FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE);"
         }
       ]
     },
@@ -5868,7 +5878,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"reaction_states\" (\"message_i_d\" TEXT NOT NULL REFERENCES messages (stanza_i_d), \"sender_jid\" TEXT NOT NULL, \"updated_at\" TEXT NOT NULL, \"identity_verified\" INTEGER NOT NULL DEFAULT 1 CHECK (\"identity_verified\" IN (0, 1)), PRIMARY KEY (\"message_i_d\", \"sender_jid\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"reaction_states\" (\"chat_jid\" TEXT NOT NULL, \"message_i_d\" TEXT NOT NULL, \"sender_jid\" TEXT NOT NULL, \"updated_at\" TEXT NOT NULL, \"identity_verified\" INTEGER NOT NULL DEFAULT 1 CHECK (\"identity_verified\" IN (0, 1)), PRIMARY KEY (\"chat_jid\", \"message_i_d\", \"sender_jid\"), FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE);"
         }
       ]
     },
@@ -6085,6 +6095,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE INDEX idx_messages_chat_timestamp ON messages (chat_jid, timestamp)"
+        }
+      ]
+    },
+    {
+      "name": "idx_messages_stanza_id",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_messages_stanza_id ON messages (stanza_i_d)"
         }
       ]
     },

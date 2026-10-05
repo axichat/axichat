@@ -2946,7 +2946,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> _syncDraftsSnapshotPass(int operationEpoch) async {
     try {
       _requireDraftSession(operationEpoch);
-      await _importLegacyDraftSyncState(operationEpoch);
+      final pendingRetractions = await _importLegacyDraftSyncState(
+        operationEpoch,
+      );
       _requireDraftSession(operationEpoch);
       if (!_connection.hasConnectionSettings) {
         return true;
@@ -2985,6 +2987,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             });
       final acceptedRemoteCounters = <String, int>{};
       var importsSucceeded = true;
+      final legacyItems = snapshot.items.whereType<DraftSyncPayload>().toList();
+      for (final legacy in legacyItems) {
+        if (!pendingRetractions.contains(legacy.syncId)) continue;
+        try {
+          await _observeLegacyDraftRetraction(legacy, operationEpoch);
+        } on FormatException {
+          importsSucceeded = false;
+        } on XmppUnknownException catch (error) {
+          if (error.wrapped is! FormatException) {
+            rethrow;
+          }
+          importsSucceeded = false;
+        }
+      }
       for (final replica in remoteReplicas) {
         try {
           await _applyRemoteDraftReplica(replica);
@@ -2998,8 +3014,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           importsSucceeded = false;
         }
       }
-      final legacyItems = snapshot.items.whereType<DraftSyncPayload>();
       for (final legacy in legacyItems) {
+        if (pendingRetractions.contains(legacy.syncId)) continue;
         try {
           await _applyLegacyDraftContent(legacy);
         } on FormatException {
@@ -3022,7 +3038,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         remoteCounters: acceptedRemoteCounters,
         remoteSnapshotComplete: snapshot.isComplete && importsSucceeded,
       );
-      return snapshot.isSuccess && importsSucceeded && published;
+      final retracted =
+          importsSucceeded &&
+          await _finishLegacyDraftRetractions(
+            manager: manager,
+            operationEpoch: operationEpoch,
+            pendingRetractions: pendingRetractions,
+            remoteLegacyIds: legacyItems.map((item) => item.syncId).toSet(),
+            remoteSnapshotComplete: snapshot.isComplete,
+          );
+      return snapshot.isSuccess && importsSucceeded && published && retracted;
     } on LegacyOmemoException {
       return false;
     } on XmppAbortedException {
@@ -3604,23 +3629,51 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         metadata.encryptionIV != null) {
       return (status: _DraftReplicaPreparationStatus.ready, metadata: metadata);
     }
-    final path = metadata.path?.trim();
-    if (path == null || path.isEmpty || !await File(path).exists()) {
-      return (
-        status: _DraftReplicaPreparationStatus.attachmentUnavailable,
-        metadata: null,
-      );
-    }
-    final attachment = Attachment(
-      path: path,
-      fileName: metadata.filename,
-      sizeBytes: metadata.sizeBytes ?? await File(path).length(),
-      mimeType: metadata.mimeType,
-      width: metadata.width,
-      height: metadata.height,
-      metadataId: metadata.id,
-    );
     try {
+      var path = metadata.path?.trim();
+      if (path == null || path.isEmpty || !await File(path).exists()) {
+        final sizeBytes = metadata.sizeBytes;
+        if (!_hasAttachmentUrl(metadata) ||
+            metadata.isHighRiskForAutoDownload ||
+            sizeBytes == null ||
+            sizeBytes > maxAttachmentAutoDownloadBytes ||
+            sizeBytes > draftSyncMaxAttachmentSizeBytes ||
+            !metadata.downloadCategory.isAutoDownloadAllowed(
+              imagesEnabled: autoDownloadImages,
+              videosEnabled: autoDownloadVideos,
+              documentsEnabled: autoDownloadDocuments,
+              archivesEnabled: autoDownloadArchives,
+            )) {
+          return (
+            status: _DraftReplicaPreparationStatus.attachmentUnavailable,
+            metadata: null,
+          );
+        }
+        _requireDraftSession(operationEpoch);
+        path = await downloadInboundAttachment(
+          metadataId: metadata.id,
+          maxBytesOverride: math.min(
+            maxAttachmentAutoDownloadBytes,
+            draftSyncMaxAttachmentSizeBytes,
+          ),
+        );
+        _requireDraftSession(operationEpoch);
+        if (path == null || path.isEmpty || !await File(path).exists()) {
+          return (
+            status: _DraftReplicaPreparationStatus.retryable,
+            metadata: null,
+          );
+        }
+      }
+      final attachment = Attachment(
+        path: path,
+        fileName: metadata.filename,
+        sizeBytes: await File(path).length(),
+        mimeType: metadata.mimeType,
+        width: metadata.width,
+        height: metadata.height,
+        metadataId: metadata.id,
+      );
       _requireDraftSession(operationEpoch);
       final upload = await _uploadDraftAttachment(attachment);
       try {
@@ -3703,6 +3756,144 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<void> _observeLegacyDraftRetraction(
+    DraftSyncPayload payload,
+    int operationEpoch,
+  ) async {
+    _requireDraftSession(operationEpoch);
+    final sourceId = await _ensureDraftSourceId();
+    _requireDraftSession(operationEpoch);
+    final legacy = DraftReplicaValue.fromLegacy(
+      syncId: payload.syncId,
+      sourceId: payload.sourceId,
+      updatedAt: payload.updatedAt,
+      document: _draftDocumentFromLegacyPayload(payload),
+      principalAccountJid: myJid,
+    );
+    await _dbOpReturning<XmppDatabase, void>((db) {
+      _requireDraftSession(operationEpoch);
+      return db.transaction(() async {
+        final current = await db.getDraftReplicaValues(payload.syncId);
+        if (current.any(
+          (value) =>
+              value.dominates(legacy) &&
+              (value.actorId != legacy.actorId ||
+                  value.counter > legacy.counter),
+        )) {
+          return;
+        }
+        final local = current
+            .where((value) => value.actorId == sourceId)
+            .firstOrNull;
+        var context = legacy.fullContext;
+        for (final value in current) {
+          context = context.mergedWith(value.causalContext);
+        }
+        if (local != null) {
+          context = context.mergedWith(local.fullContext);
+        }
+        final DraftReplicaValue value;
+        if (local == null) {
+          value = DraftReplicaValue(
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: payload.syncId,
+              actorId: sourceId,
+            ),
+            draftSyncId: payload.syncId,
+            actorId: sourceId,
+            counter: context.nextCounter(sourceId),
+            causalContext: context,
+            kind: DraftReplicaKind.discarded,
+            createdAt: DateTime.timestamp(),
+            document: null,
+            attachmentMetadataIds: const <String>[],
+            publicationState: 'pending',
+            syncIssue: null,
+          );
+        } else {
+          value = local.copyWith(
+            counter: context.nextCounter(sourceId),
+            causalContext: context,
+            createdAt: DateTime.timestamp(),
+            publicationState: 'pending',
+            clearSyncIssue: true,
+          );
+        }
+        final metadata = await db.getFileMetadataForIds(
+          value.attachmentMetadataIds,
+        );
+        final metadataById = {for (final entry in metadata) entry.id: entry};
+        if (value.attachmentMetadataIds.any(
+          (id) => !metadataById.containsKey(id),
+        )) {
+          throw const FormatException('Draft attachment metadata is missing.');
+        }
+        await db.applyDraftReplicaValue(
+          value: value,
+          attachmentMetadata: [
+            for (final id in value.attachmentMetadataIds) metadataById[id]!,
+          ],
+        );
+      });
+    });
+  }
+
+  Future<bool> _finishLegacyDraftRetractions({
+    required DraftsPubSubManager manager,
+    required int operationEpoch,
+    required Set<String> pendingRetractions,
+    required Set<String> remoteLegacyIds,
+    required bool remoteSnapshotComplete,
+  }) async {
+    if (pendingRetractions.isEmpty) return true;
+    _requireDraftSession(operationEpoch);
+    final sourceId = await _ensureDraftSourceId();
+    _requireDraftSession(operationEpoch);
+    var succeeded = true;
+    for (final syncId in pendingRetractions) {
+      final published = await _dbOpReturning<XmppDatabase, bool>((db) async {
+        _requireDraftSession(operationEpoch);
+        final current = await db.getDraftReplicaValues(syncId);
+        final local = current
+            .where((value) => value.actorId == sourceId)
+            .firstOrNull;
+        if (local != null) return local.publicationState == 'published';
+        return current.any(
+          (value) =>
+              value.publicationState == 'published' &&
+              value.causalContext.counters.containsKey(sourceId),
+        );
+      });
+      _requireDraftSession(operationEpoch);
+      if (!published ||
+          (!remoteLegacyIds.contains(syncId) && !remoteSnapshotComplete)) {
+        succeeded = false;
+        continue;
+      }
+      if (remoteLegacyIds.contains(syncId)) {
+        final retracted = await manager.retractDraft(syncId);
+        _requireDraftSession(operationEpoch);
+        if (!retracted) {
+          succeeded = false;
+          continue;
+        }
+      }
+      await _dbOpReturning<XmppStateStore, void>((ss) async {
+        _requireDraftSession(operationEpoch);
+        final pending = _normalizeLegacyDraftSyncIds(
+          (ss.read(key: _draftSyncPendingRetractionsKey) as List?)
+              ?.cast<Object?>(),
+        ).toSet()..remove(syncId);
+        await ss.write(
+          key: _draftSyncPendingRetractionsKey,
+          value: pending.toList(growable: false),
+        );
+      });
+      _requireDraftSession(operationEpoch);
+    }
+    return succeeded;
+  }
+
   DraftDocument _draftDocumentFromLegacyPayload(DraftSyncPayload payload) {
     return DraftDocument(
       recipients: DraftRecipients(
@@ -3736,14 +3927,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final operationEpoch = lifecycleEpoch;
     await operations.run(() async {
       _requireDraftSession(operationEpoch);
-      await _importLegacyDraftSyncState(operationEpoch);
+      final pendingRetractions = await _importLegacyDraftSyncState(
+        operationEpoch,
+      );
       _requireDraftSession(operationEpoch);
       try {
         switch (payload) {
           case DraftReplicaSyncPayload():
             await _applyRemoteDraftReplica(payload);
           case DraftSyncPayload():
-            await _applyLegacyDraftContent(payload);
+            if (pendingRetractions.contains(normalizedSyncId)) {
+              await _observeLegacyDraftRetraction(payload, operationEpoch);
+            } else {
+              await _applyLegacyDraftContent(payload);
+            }
         }
       } on FormatException {
         return;
@@ -3753,6 +3950,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         rethrow;
       }
+      _requireDraftSession(operationEpoch);
       final manager = _draftsManager;
       if (manager != null) {
         await _publishPendingDraftReplicas(
@@ -3760,6 +3958,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           syncId: normalizedSyncId,
           operationEpoch: operationEpoch,
         );
+        if (payload is DraftSyncPayload &&
+            pendingRetractions.contains(normalizedSyncId)) {
+          await _finishLegacyDraftRetractions(
+            manager: manager,
+            operationEpoch: operationEpoch,
+            pendingRetractions: {normalizedSyncId},
+            remoteLegacyIds: {normalizedSyncId},
+            remoteSnapshotComplete: false,
+          );
+        }
       }
     });
   }
@@ -3884,18 +4092,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return uri.toString();
   }
 
-  Future<void> _importLegacyDraftSyncState(int operationEpoch) async {
+  Future<Set<String>> _importLegacyDraftSyncState(int operationEpoch) async {
     _requireDraftSession(operationEpoch);
     final sourceId = await _ensureDraftSourceId();
     _requireDraftSession(operationEpoch);
-    final retractions = await _dbOpReturning<XmppStateStore, List<String>>(
-      (ss) => _normalizeLegacyDraftSyncIds(
+    final retractions = await _dbOpReturning<XmppStateStore, Set<String>>((ss) {
+      _requireDraftSession(operationEpoch);
+      return _normalizeLegacyDraftSyncIds(
         (ss.read(key: _draftSyncPendingRetractionsKey) as List?)
             ?.cast<Object?>(),
-      ).toList(growable: false),
-    );
+      ).toSet();
+    });
+    _requireDraftSession(operationEpoch);
     await _dbOpReturning<XmppDatabase, void>(
       (db) => db.transaction(() async {
+        _requireDraftSession(operationEpoch);
         final drafts = await db.getDrafts(start: 0, end: 0);
         for (final draft in drafts) {
           if (draft.causalToken == null) {
@@ -3904,14 +4115,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         for (final syncId in retractions) {
           final current = await db.getDraftReplicaValues(syncId);
-          if (current.isNotEmpty &&
-              current.every((value) => value.kind.isDeletion)) {
-            continue;
-          }
-          var context = const DraftCausalContext.empty();
-          for (final value in current) {
-            context = context.mergedWith(value.fullContext);
-          }
+          if (current.isNotEmpty) continue;
+          const context = DraftCausalContext.empty();
           await db.applyDraftReplicaValue(
             value: DraftReplicaValue(
               itemId: DraftReplicaValue.itemIdFor(
@@ -3936,13 +4141,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     _requireDraftSession(operationEpoch);
     await _dbOpReturning<XmppStateStore, void>((ss) async {
-      await ss.writeAll(
-        data: {
-          _draftSyncPendingPublishesKey: const <String>[],
-          _draftSyncPendingRetractionsKey: const <String>[],
-        },
+      _requireDraftSession(operationEpoch);
+      await ss.write(
+        key: _draftSyncPendingPublishesKey,
+        value: const <String>[],
       );
     });
+    _requireDraftSession(operationEpoch);
+    return retractions;
   }
 
   Iterable<String> _normalizeLegacyDraftSyncIds(Iterable<Object?>? raw) sync* {
@@ -7321,6 +7527,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   var _capabilityCacheLoaded = false;
   final Map<
     ({
+      int operationEpoch,
       String metadataId,
       ({String chatId, String stanzaId})? messageKey,
       bool? allowHttpOverride,
@@ -15611,6 +15818,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? allowHttpOverride,
     bool? allowInsecureHostsOverride,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    void requireSession() {
+      if (operationEpoch != lifecycleEpoch || myJid == null) {
+        throw XmppAbortedException();
+      }
+    }
+
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
 
@@ -15639,6 +15853,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         maxBytes: maxBytes,
         allowHttp: allowHttp,
         allowInsecureHosts: allowInsecureHosts,
+        requireSession: requireSession,
       );
 
       return await tmpFile.readAsBytes();
@@ -17543,7 +17758,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? allowInsecureHostsOverride,
     int? maxBytesOverride,
   }) async {
+    final operationEpoch = lifecycleEpoch;
     final key = (
+      operationEpoch: operationEpoch,
       metadataId: metadataId,
       messageKey: messageKey,
       allowHttpOverride: allowHttpOverride,
@@ -17553,6 +17770,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final existing = _inboundAttachmentDownloads[key];
     if (existing != null) return await existing;
     final future = _downloadInboundAttachment(
+      operationEpoch: operationEpoch,
       metadataId: metadataId,
       messageKey: messageKey,
       allowHttpOverride: allowHttpOverride,
@@ -17570,24 +17788,41 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<String?> _downloadInboundAttachment({
+    required int operationEpoch,
     required String metadataId,
     ({String chatId, String stanzaId})? messageKey,
     bool? allowHttpOverride,
     bool? allowInsecureHostsOverride,
     int? maxBytesOverride,
   }) async {
+    void requireSession() {
+      if (operationEpoch != lifecycleEpoch || myJid == null) {
+        throw XmppAbortedException();
+      }
+    }
+
+    XmppDatabase? downloadDatabase;
     File? tmpFile;
     File? decryptedTmp;
     try {
-      final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData?>(
-        (db) => db.getFileMetadata(metadataId),
-      );
+      requireSession();
+      final storagePrefix = _resolveAttachmentCachePrefix();
+      final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData?>((
+        db,
+      ) {
+        requireSession();
+        downloadDatabase = db;
+        return db.getFileMetadata(metadataId);
+      });
+      requireSession();
       if (metadata == null) return null;
 
       final existingPath = metadata.path?.trim();
       if (existingPath != null && existingPath.isNotEmpty) {
         final existingFile = File(existingPath);
-        if (await existingFile.exists()) return existingFile.path;
+        final exists = await existingFile.exists();
+        requireSession();
+        if (exists) return existingFile.path;
       }
 
       final urls = metadata.sourceUrls;
@@ -17628,11 +17863,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         allowHttp: allowHttp,
         allowInsecureHosts: allowInsecureHosts,
       );
-
-      final directory = await _attachmentCacheDirectory();
+      requireSession();
+      final directory = await appOwnedAttachmentStorageDirectory(
+        normalizeAttachmentStoragePrefix(storagePrefix),
+      );
+      requireSession();
       final safeFileName = _attachmentFileName(metadata);
       final finalFile = File(p.join(directory.path, safeFileName));
-      tmpFile = File(p.join(directory.path, '.${metadata.id}.download'));
+      final downloadId = uuid.v4();
+      tmpFile = File(
+        p.join(directory.path, '.${metadata.id}.$downloadId.download'),
+      );
       final maxBytes = maxBytesOverride ?? maxAttachmentAutoDownloadBytes;
       final expectedSize = metadata.sizeBytes;
       if (expectedSize != null && expectedSize > 0 && expectedSize > maxBytes) {
@@ -17644,7 +17885,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         maxBytes: maxBytes,
         allowHttp: allowHttp,
         allowInsecureHosts: allowInsecureHosts,
+        requireSession: requireSession,
       );
+      requireSession();
       if (isLinkMediaFileMetadata(metadata.id)) {
         responseMimeType = await _ensureLinkMediaDownloadIsMedia(
           uri: uri,
@@ -17653,8 +17896,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           maxBytes: maxBytes,
           allowHttp: allowHttp,
           allowInsecureHosts: allowInsecureHosts,
+          requireSession: requireSession,
         );
       }
+      requireSession();
 
       late final int fileSizeBytes;
       if (encrypted) {
@@ -17672,20 +17917,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           bytes: plainBytes,
         );
         fileSizeBytes = plainBytes.length;
+        requireSession();
         decryptedTmp = File(
-          p.join(directory.path, '.${metadata.id}.decrypted'),
+          p.join(directory.path, '.${metadata.id}.$downloadId.decrypted'),
         );
         await decryptedTmp.writeAsBytes(plainBytes, flush: true);
-        await _replaceFile(source: decryptedTmp, destination: finalFile);
-        decryptedTmp = null;
       } else {
         await _verifySha256HashForFile(
           expected: metadata.plainTextHashes,
           file: tmpFile,
         );
-        await _replaceFile(source: tmpFile, destination: finalFile);
-        tmpFile = null;
-        fileSizeBytes = await finalFile.length();
+        fileSizeBytes = await tmpFile.length();
       }
 
       final declaredMimeType = metadata.mimeType?.trim().isNotEmpty == true
@@ -17702,12 +17944,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         mimeType: downloadMimeType,
         sizeBytes: fileSizeBytes,
       );
-      await _dbOp<XmppDatabase>(
-        (db) => db.saveFileMetadata(updatedMetadata),
-        awaitDatabase: true,
-      );
+      requireSession();
+      await _dbOpReturning<XmppDatabase, void>((db) async {
+        requireSession();
+        if (!identical(db, downloadDatabase)) {
+          throw XmppAbortedException();
+        }
+        try {
+          if (encrypted) {
+            await _replaceFile(source: decryptedTmp!, destination: finalFile);
+            decryptedTmp = null;
+          } else {
+            await _replaceFile(source: tmpFile!, destination: finalFile);
+            tmpFile = null;
+          }
+        } on FileSystemException catch (error) {
+          throw XmppMessageException(error);
+        }
+        await db.saveFileMetadata(updatedMetadata);
+      });
+      requireSession();
       fireAndForget(
         () => _enforceAttachmentCacheLimit(
+          directory: directory,
+          operationEpoch: operationEpoch,
           exemptPaths: {finalFile.path},
           addedBytes: fileSizeBytes,
         ),
@@ -17717,13 +17977,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } on XmppAbortedException {
       return null;
     } on XmppException catch (_) {
+      if (operationEpoch != lifecycleEpoch || myJid == null) return null;
       await _saveInboundAttachmentDownloadFailure(
+        database: downloadDatabase,
+        operationEpoch: operationEpoch,
         metadataId: metadataId,
         messageKey: messageKey,
       );
       rethrow;
     } on Exception {
+      if (operationEpoch != lifecycleEpoch || myJid == null) return null;
       await _saveInboundAttachmentDownloadFailure(
+        database: downloadDatabase,
+        operationEpoch: operationEpoch,
         metadataId: metadataId,
         messageKey: messageKey,
       );
@@ -17743,23 +18009,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _saveInboundAttachmentDownloadFailure({
+    required XmppDatabase? database,
+    required int operationEpoch,
     required String metadataId,
     required ({String chatId, String stanzaId})? messageKey,
   }) async {
     final normalizedMessageId = messageKey?.stanzaId.trim();
-    if (normalizedMessageId == null ||
+    if (database == null ||
+        operationEpoch != lifecycleEpoch ||
+        normalizedMessageId == null ||
         normalizedMessageId.isEmpty ||
         isLinkMediaFileMetadata(metadataId)) {
       return;
     }
-    await _dbOp<XmppDatabase>(
-      (db) => db.saveMessageError(
+    await _dbOp<XmppDatabase>((db) async {
+      if (operationEpoch != lifecycleEpoch || !identical(db, database)) {
+        return;
+      }
+      await db.saveMessageError(
         chatId: messageKey!.chatId,
         messageId: normalizedMessageId,
         error: MessageError.fileDownloadFailure,
-      ),
-      awaitDatabase: true,
-    );
+      );
+    }, awaitDatabase: true);
   }
 
   String _resolveAttachmentCachePrefix() {
@@ -17809,10 +18081,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _enforceAttachmentCacheLimit({
+    required Directory directory,
+    required int operationEpoch,
     Set<String> exemptPaths = const <String>{},
     int? addedBytes,
   }) async {
-    if (_attachmentCacheMaxBytes <= _attachmentCacheEmptyByteCount) {
+    if (operationEpoch != lifecycleEpoch ||
+        _attachmentCacheMaxBytes <= _attachmentCacheEmptyByteCount) {
       return;
     }
     final cachedBytes = _attachmentCacheBytes;
@@ -17822,12 +18097,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (updatedBytes <= _attachmentCacheMaxBytes) {
         return;
       }
-    }
-    final Directory directory;
-    try {
-      directory = await _attachmentCacheDirectory();
-    } on Exception {
-      return;
     }
     if (!await directory.exists()) {
       return;
@@ -17843,6 +18112,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await for (final entity in directory.list(
       followLinks: _attachmentCacheFollowLinks,
     )) {
+      if (operationEpoch != lifecycleEpoch) return;
       if (entity is! File) continue;
       final path = p.normalize(entity.path);
       if (normalizedExempt.contains(path)) {
@@ -17871,6 +18141,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ),
       );
     }
+    if (operationEpoch != lifecycleEpoch) return;
     if (totalBytes <= _attachmentCacheMaxBytes) {
       _attachmentCacheBytes = totalBytes;
       return;
@@ -17878,6 +18149,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     entries.sort((a, b) => a.lastModified.compareTo(b.lastModified));
     var remainingBytes = totalBytes;
     for (final entry in entries) {
+      if (operationEpoch != lifecycleEpoch) return;
       if (remainingBytes <= _attachmentCacheMaxBytes) {
         break;
       }
@@ -17888,7 +18160,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
     }
-    _attachmentCacheBytes = remainingBytes;
+    if (operationEpoch == lifecycleEpoch) {
+      _attachmentCacheBytes = remainingBytes;
+    }
   }
 
   String _attachmentFileName(FileMetadataData metadata) {
@@ -17963,6 +18237,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int maxBytes,
     required bool allowHttp,
     required bool allowInsecureHosts,
+    required void Function() requireSession,
   }) async {
     final normalized = _normalizedLinkMediaMimeType(responseMimeType);
     if (normalized == null || _isLinkMediaPreviewMimeType(normalized)) {
@@ -17977,6 +18252,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       allowInsecureHosts: allowInsecureHosts,
     );
     final resolvedUri = media == null ? null : Uri.tryParse(media.url);
+    requireSession();
     if (resolvedUri == null) {
       throw XmppMessageException();
     }
@@ -17986,6 +18262,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       maxBytes: maxBytes,
       allowHttp: allowHttp,
       allowInsecureHosts: allowInsecureHosts,
+      requireSession: requireSession,
     );
     final resolvedNormalized = _normalizedLinkMediaMimeType(resolvedMimeType);
     if (resolvedNormalized != null &&
@@ -18001,24 +18278,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int maxBytes,
     required bool allowHttp,
     required bool allowInsecureHosts,
+    required void Function() requireSession,
   }) async {
     final client = HttpClient()..connectionTimeout = _httpAttachmentGetTimeout;
     try {
       var redirects = 0;
       var current = uri;
       while (true) {
+        requireSession();
         await _validateInboundAttachmentDownloadUri(
           current,
           allowHttp: allowHttp,
           allowInsecureHosts: allowInsecureHosts,
         );
+        requireSession();
         final request =
             await client.getUrl(current).timeout(_httpAttachmentGetTimeout)
               ..followRedirects = false
               ..maxRedirects = 0;
+        requireSession();
         final response = await request.close().timeout(
           _httpAttachmentGetTimeout,
         );
+        requireSession();
         final statusCode = response.statusCode;
 
         if (_isHttpRedirectStatusCode(statusCode)) {
@@ -18057,6 +18339,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           await for (final chunk in response.timeout(
             _httpAttachmentGetTimeout,
           )) {
+            requireSession();
             received += chunk.length;
             if (received > maxBytes) {
               throw XmppFileTooBigException(maxBytes);

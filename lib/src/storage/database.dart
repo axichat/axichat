@@ -8330,12 +8330,23 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   Future<void> _saveIncomingDraftMetadata(FileMetadataData incoming) async {
     final existing = await getFileMetadata(incoming.id);
+    final sameEncryption =
+        (
+          existing?.encryptionScheme,
+          existing?.encryptionKey,
+          existing?.encryptionIV,
+        ) ==
+        (
+          incoming.encryptionScheme,
+          incoming.encryptionKey,
+          incoming.encryptionIV,
+        );
     final sourceUrls = <String>{
-      ...?existing?.sourceUrls,
       ...?incoming.sourceUrls,
+      if (sameEncryption) ...?existing?.sourceUrls,
     }.toList(growable: false);
     final cipherTextHashes = <mox.HashFunction, String>{
-      ...?existing?.cipherTextHashes,
+      if (sameEncryption) ...?existing?.cipherTextHashes,
       ...?incoming.cipherTextHashes,
     };
     final plainTextHashes = <mox.HashFunction, String>{
@@ -8354,10 +8365,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         sizeBytes: incoming.sizeBytes ?? existing?.sizeBytes,
         width: incoming.width ?? existing?.width,
         height: incoming.height ?? existing?.height,
-        encryptionKey: incoming.encryptionKey ?? existing?.encryptionKey,
-        encryptionIV: incoming.encryptionIV ?? existing?.encryptionIV,
-        encryptionScheme:
-            incoming.encryptionScheme ?? existing?.encryptionScheme,
+        encryptionKey: incoming.encryptionKey,
+        encryptionIV: incoming.encryptionIV,
+        encryptionScheme: incoming.encryptionScheme,
         cipherTextHashes: cipherTextHashes.isEmpty ? null : cipherTextHashes,
         plainTextHashes: plainTextHashes.isEmpty ? null : plainTextHashes,
         thumbnailType: incoming.thumbnailType ?? existing?.thumbnailType,

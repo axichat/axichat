@@ -1582,10 +1582,16 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     if (itemId == null ||
         itemId.isEmpty ||
         !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes) ||
-        payload.tag != 'encrypted-draft' ||
-        payload.xmlns != encryptedNamespace ||
-        payload.children.length != 2 ||
         utf8.encode(payload.toXml()).length > _maxEncryptedSnapshotBytes) {
+      return null;
+    }
+    if (payload.tag == _draftTag && payload.xmlns == draftsPubSubNode) {
+      if (payload.attributes[_draftSyncIdAttr] != itemId) return null;
+      return DraftSyncPayload.fromXml(payload, itemId: itemId);
+    }
+    if (payload.tag != 'encrypted-draft' ||
+        payload.xmlns != encryptedNamespace ||
+        payload.children.length != 2) {
       return null;
     }
     LegacyOmemoSnapshot? snapshot;
