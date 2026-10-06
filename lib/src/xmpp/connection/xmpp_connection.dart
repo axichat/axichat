@@ -123,9 +123,9 @@ class XmppConnection extends mox.XmppConnection {
     );
   }
 
-  Future<void> updateConnectivityNotification(ConnectionState state) async {
+  Future<void> updateConnectivityNotification(String notificationText) async {
     if (socketWrapper case final ForegroundSocketWrapper wrapper) {
-      wrapper.updateConnectionState(state);
+      await wrapper.updateConnectionState(notificationText);
     }
   }
 
@@ -528,6 +528,8 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
 
   static _XmppReconnectDispatch? get _currentReconnectDispatch =>
       Zone.current[_reconnectDispatchZoneKey] as _XmppReconnectDispatch?;
+
+  static bool get isReconnectDispatch => _currentReconnectDispatch != null;
 
   static void completeCurrentReconnectDispatch() {
     _currentReconnectDispatch?.complete();

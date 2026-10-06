@@ -34,6 +34,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:uuid/uuid.dart';
 import 'package:xml/xml.dart' as xml;
 
 const join = foregroundTaskMessageSeparator;
@@ -51,6 +52,24 @@ const socketClosurePrefix = 'XmppSocketClosureEvent';
 const taskReadyPrefix = 'ForegroundTaskReady';
 const foregroundClientXmpp = 'xmpp_socket';
 const _foregroundServiceId = 256;
+
+({String attemptId, String message})? _decodeSocketMessage(String data) {
+  final typeEnd = data.indexOf(join);
+  if (typeEnd == -1) return null;
+  final attemptStart = typeEnd + join.length;
+  final attemptEnd = data.indexOf(join, attemptStart);
+  final attemptId = data.substring(
+    attemptStart,
+    attemptEnd == -1 ? data.length : attemptEnd,
+  );
+  if (attemptId.isEmpty) return null;
+  return (
+    attemptId: attemptId,
+    message:
+        data.substring(0, typeEnd) +
+        (attemptEnd == -1 ? '' : data.substring(attemptEnd)),
+  );
+}
 
 typedef ForegroundTaskMessageHandler = FutureOr<void> Function(String data);
 
@@ -141,7 +160,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   final void Function(String data) _sendDataToTask;
   bool _callbackRegistered = false;
   bool _taskReady = false;
-  Completer<void>? _startCompleter;
+  Future<void>? _startFuture;
   Completer<void>? _taskReadyCompleter;
 
   static const Duration _taskReadyTimeout = Duration(seconds: 15);
@@ -190,13 +209,14 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       _usageCounts[clientId] = 1;
     }
     if (totalBefore > 0) {
-      final pendingStart = _startCompleter;
+      final pendingStart = _startFuture;
       if (pendingStart != null) {
         try {
-          await pendingStart.future;
+          await pendingStart;
         } on Exception {
-          if (addedClient) {
+          if (addedClient && _usageCounts.containsKey(clientId)) {
             _decrementUsage(clientId);
+            if (_totalUsage == 0) await _stopService();
           }
           _detachCallbackIfUnused();
           rethrow;
@@ -211,13 +231,13 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       _log.warning(
         'Foreground service lease state was stale after the service stopped unexpectedly. Restarting while preserving active client leases.',
       );
-      _resetTaskReady();
     }
     try {
       await _startService(config ?? _defaultConfig());
     } on Exception {
-      if (addedClient) {
+      if (addedClient && _usageCounts.containsKey(clientId)) {
         _decrementUsage(clientId);
+        if (_totalUsage == 0) await _stopService();
       }
       _detachCallbackIfUnused();
       rethrow;
@@ -246,7 +266,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       );
       return;
     }
-    final pendingStart = _startCompleter;
+    final pendingStart = _startFuture;
     final startupWasInFlight = pendingStart != null;
     if (pendingStart != null) {
       _log.info(
@@ -254,11 +274,8 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
         'clientId=$clientId',
       );
       try {
-        await pendingStart.future;
-      } on Exception {
-        _detachCallbackIfUnused();
-        return;
-      }
+        await pendingStart;
+      } on Exception {}
       if (_totalUsage != 0) {
         _log.info(
           'Foreground service release retained lease after pending start: '
@@ -279,10 +296,10 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
 
   @override
   Future<bool> stopIfRunning() async {
-    final pendingStart = _startCompleter;
+    final pendingStart = _startFuture;
     if (pendingStart != null) {
       try {
-        await pendingStart.future;
+        await pendingStart;
       } on Exception {
         // Continue with cleanup; explicit teardown owns the final state.
       }
@@ -317,31 +334,26 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     }
   }
 
-  Future<void> _startService(ForegroundServiceConfig config) async {
-    if (_startCompleter != null) {
-      return _startCompleter!.future;
-    }
-    final completer = Completer<void>();
-    _startCompleter = completer;
+  Future<void> _startService(ForegroundServiceConfig config) =>
+      _startFuture ??= _startForegroundTask(config).whenComplete(() {
+        _startFuture = null;
+      });
+
+  Future<void> _startForegroundTask(ForegroundServiceConfig config) async {
     _taskReady = false;
     _taskReadyCompleter = Completer<void>();
     initForegroundService();
     try {
       if (await _isRunningService()) {
         _completeTaskReady();
-        completer.complete();
-        return await completer.future;
+        return;
       }
       await _waitUntilResumed();
       await _startForegroundService(config);
       await _awaitTaskReady();
-      completer.complete();
-    } on Exception catch (error, stackTrace) {
+    } on Exception {
       _resetTaskReady();
-      completer.completeError(error, stackTrace);
       rethrow;
-    } finally {
-      _startCompleter = null;
     }
   }
 
@@ -350,6 +362,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     try {
       _log.info('Stopping foreground service: forceStop=$forceStop');
       final serviceRunning = forceStop ? true : await _isRunningService();
+      if (!forceStop && _totalUsage != 0) return;
       if (!serviceRunning) {
         _log.fine(
           'Skipping foreground service stop because the service is not running.',
@@ -394,9 +407,9 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
 
   @override
   Future<void> send(List<Object> parts) async {
-    final pendingStart = _startCompleter;
+    final pendingStart = _startFuture;
     if (pendingStart != null) {
-      await pendingStart.future;
+      await pendingStart;
     }
     _sendDataToTask(parts.join(join));
   }
@@ -550,6 +563,7 @@ enum _ForegroundEmailFetchState {
 
 class ForegroundSocket extends TaskHandler {
   ForegroundSocket({
+    XmppSocketWrapper Function()? createSocket,
     ForegroundSocketNotificationResolver? notificationResolver,
     Future<bool> Function(ForegroundSocketNotificationRequest)?
     showNotification,
@@ -563,7 +577,8 @@ class ForegroundSocket extends TaskHandler {
     Future<File> Function(String prefix)? emailDeltaDatabaseFileBuilder,
     Future<void> Function()? headlessEmailFetch,
     bool? canRunHeadlessEmailFetch,
-  }) : _notificationResolver =
+  }) : _createSocket = createSocket ?? XmppSocketWrapper.new,
+       _notificationResolver =
            notificationResolver ?? ForegroundSocketNotificationResolver(),
        _showNotification =
            showNotification ?? ForegroundSocketNotificationPresenter().show,
@@ -594,6 +609,8 @@ class ForegroundSocket extends TaskHandler {
   static const Duration emailBackgroundFetchInterval = Duration(minutes: 15);
 
   XmppSocketWrapper? _socket;
+  final XmppSocketWrapper Function() _createSocket;
+  String? _attemptId;
   final ForegroundSocketNotificationResolver _notificationResolver;
   final Future<bool> Function(ForegroundSocketNotificationRequest)
   _showNotification;
@@ -618,8 +635,8 @@ class ForegroundSocket extends TaskHandler {
   final Map<String, Completer<bool>> _mainAliveProbeCompleters =
       <String, Completer<bool>>{};
   final AsyncQueue _emailBackgroundFetchQueue = AsyncQueue();
-  late final StreamSubscription<String> _dataSubscription;
-  late final StreamSubscription<mox.XmppSocketEvent> _eventSubscription;
+  StreamSubscription<String>? _dataSubscription;
+  StreamSubscription<mox.XmppSocketEvent>? _eventSubscription;
   Future<void> _incomingDataQueue = Future<void>.value();
   DeltaAccountsHandle? _activeEmailAccounts;
   Completer<bool>? _mainEmailFetchHandled;
@@ -683,10 +700,16 @@ class ForegroundSocket extends TaskHandler {
     }
   }
 
-  Future<void> _resolveAndForward(String data) async {
-    _sendDataToMain([dataPrefix, data]);
+  Future<void> _resolveAndForward(String data, String attemptId) async {
+    if (attemptId != _attemptId) return;
+    _sendDataToMain([dataPrefix, attemptId, data]);
+    await _resolveNotifications(data, attemptId);
+  }
+
+  Future<void> _resolveNotifications(String data, String? attemptId) async {
     try {
-      if (!await _shouldHandleForegroundNotifications()) {
+      if (!await _shouldHandleForegroundNotifications() ||
+          attemptId != _attemptId) {
         return;
       }
       final requests = _notificationResolver.resolve(data);
@@ -766,11 +789,14 @@ class ForegroundSocket extends TaskHandler {
   }
 
   @visibleForTesting
-  Future<void> debugResolveAndForward(String data) => _resolveAndForward(data);
+  Future<void> debugResolveAndForward(String data) {
+    _sendDataToMain([dataPrefix, data]);
+    return _resolveNotifications(data, _attemptId);
+  }
 
-  void _queueSocketData(String data) {
+  void _queueSocketData(String data, String attemptId) {
     _incomingDataQueue = _incomingDataQueue.then(
-      (_) => _resolveAndForward(data),
+      (_) => _resolveAndForward(data, attemptId),
       onError: (Object error, StackTrace stackTrace) {
         if (error is Exception) {
           _log.warning(
@@ -779,7 +805,7 @@ class ForegroundSocket extends TaskHandler {
             stackTrace,
           );
         }
-        return _resolveAndForward(data);
+        return _resolveAndForward(data, attemptId);
       },
     );
   }
@@ -802,12 +828,13 @@ class ForegroundSocket extends TaskHandler {
     }
   }
 
-  static void _onEvent(mox.XmppSocketEvent event) {
+  void _onEvent(mox.XmppSocketEvent event, String attemptId) {
+    if (attemptId != _attemptId) return;
     if (event is mox.XmppSocketErrorEvent) {
-      return _sendToMain([socketErrorPrefix]);
+      return _sendDataToMain([socketErrorPrefix, attemptId]);
     }
     if (event is mox.XmppSocketClosureEvent) {
-      return _sendToMain([socketClosurePrefix, event.expected]);
+      return _sendDataToMain([socketClosurePrefix, attemptId, event.expected]);
     }
   }
 
@@ -818,14 +845,12 @@ class ForegroundSocket extends TaskHandler {
     _configureLogging();
 
     _log.fine('onStart called.');
-    _socket ??= XmppSocketWrapper();
-    _dataSubscription = _socket!.getDataStream().listen(_queueSocketData);
-    _eventSubscription = _socket!.getEventStream().listen(_onEvent);
     _sendDataToMain([taskReadyPrefix]);
   }
 
   @override
   void onReceiveData(covariant String data) async {
+    if (_emailFetchState == _ForegroundEmailFetchState.destroyed) return;
     final separatorIndex = data.indexOf(join);
     final type = separatorIndex == -1
         ? data
@@ -867,7 +892,10 @@ class ForegroundSocket extends TaskHandler {
       _mainAliveProbeCompleters.remove(token)?.complete(true);
       return;
     }
-    _socket ??= XmppSocketWrapper();
+    final message = _decodeSocketMessage(data);
+    if (message == null) return;
+    final attemptId = message.attemptId;
+    data = message.message;
     if (data.startsWith('$connectPrefix$join')) {
       final split = data.split(join);
       if (split.length != 4) {
@@ -884,30 +912,53 @@ class ForegroundSocket extends TaskHandler {
         'Foreground task connecting XMPP socket through '
         '${endpoints.length} endpoint(s).',
       );
-      final result = await _socket!.connectToResolvedEndpoints(
+      final previousSocket = _socket;
+      final previousDataSubscription = _dataSubscription;
+      final previousEventSubscription = _eventSubscription;
+      final socket = _createSocket();
+      _attemptId = attemptId;
+      _socket = socket;
+      _notificationResolver.resetStream();
+      _dataSubscription = socket.getDataStream().listen(
+        (data) => _queueSocketData(data, attemptId),
+      );
+      _eventSubscription = socket.getEventStream().listen(
+        (event) => _onEvent(event, attemptId),
+      );
+      await previousDataSubscription?.cancel();
+      await previousEventSubscription?.cancel();
+      await previousSocket?.closeStreams();
+      if (attemptId != _attemptId) return;
+      final result = await socket.connectToResolvedEndpoints(
         split[1],
         endpoints,
         timeout: Duration(milliseconds: timeoutMilliseconds),
       );
+      if (attemptId != _attemptId) return;
       _log.info('Foreground task XMPP socket connect result: $result');
       return _sendDataToMain([
         connectPrefix,
+        attemptId,
         result,
-        _socket!.isSecure(),
-        _socket!.connectedEndpointSecurity?.wireName ?? '',
+        socket.isSecure(),
+        socket.connectedEndpointSecurity?.wireName ?? '',
         split[1],
-        encodeXmppEndpoints(_socket!.remainingEndpointCandidates),
+        encodeXmppEndpoints(socket.remainingEndpointCandidates),
       ]);
-    } else if (data.startsWith('$securePrefix$join')) {
+    }
+    if (attemptId != _attemptId) return;
+    final socket = _socket;
+    if (socket == null) return;
+    if (data.startsWith('$securePrefix$join')) {
       final domain = data.substring('$securePrefix$join'.length);
-      final result = await _socket!.secure(domain);
-      return _sendDataToMain([securePrefix, result]);
+      final result = await socket.secure(domain);
+      if (attemptId != _attemptId) return;
+      return _sendDataToMain([securePrefix, attemptId, result]);
     } else if (data.startsWith('$writePrefix$join')) {
-      return _socket?.write(data.substring('$writePrefix$join'.length));
-    } else if (data == closePrefix) {
-      return _socket?.close();
-    } else if (data == destroyPrefix) {
-      return _socket?.destroy();
+      return socket.write(data.substring('$writePrefix$join'.length));
+    } else if (data == closePrefix || data == destroyPrefix) {
+      _attemptId = null;
+      await socket.closeStreams();
     }
   }
 
@@ -1183,6 +1234,7 @@ class ForegroundSocket extends TaskHandler {
   @override
   Future<void> onDestroy(DateTime timestamp, _) async {
     _emailFetchState = _ForegroundEmailFetchState.destroyed;
+    _attemptId = null;
     final handled = _mainEmailFetchHandled;
     if (handled != null && !handled.isCompleted) {
       handled.complete(true);
@@ -1196,10 +1248,10 @@ class ForegroundSocket extends TaskHandler {
         stackTrace,
       );
     }
-    _socket?.close();
+    await _socket?.closeStreams();
     _socket = null;
-    await _dataSubscription.cancel();
-    await _eventSubscription.cancel();
+    await _dataSubscription?.cancel();
+    await _eventSubscription?.cancel();
     await _emailBackgroundFetchQueue.pending;
     await _drainIncomingDataQueue();
   }
@@ -1243,6 +1295,8 @@ final class ForegroundSocketNotificationResolver {
   final DateTime Function() _now;
   final Map<String, DateTime> _recentNotificationKeys = <String, DateTime>{};
   ForegroundNotificationSnapshot? _snapshot;
+
+  void resetStream() => _buffer.clear();
 
   bool updateSnapshot(String raw) {
     final snapshot = ForegroundNotificationSnapshot.tryDecode(raw);
@@ -1453,6 +1507,8 @@ final class ForegroundMessageStanzaBuffer {
   static const String _messageStartPrefix = '<message';
 
   String _buffer = '';
+
+  void clear() => _buffer = '';
 
   List<String> add(String data) {
     if (data.isEmpty) {
@@ -2064,6 +2120,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   static final _log = Logger('ForegroundSocketWrapper');
   static const Duration _defaultTaskResponseTimeout = Duration(seconds: 20);
   final ForegroundTaskBridge _bridge;
+  final AsyncQueue _leaseOperations = AsyncQueue();
   final Duration _connectTimeout;
   final Duration _secureTimeout;
   final StreamController<String> _dataStream = StreamController.broadcast();
@@ -2082,6 +2139,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   _ForegroundSocketConnectLifecycle _connectLifecycle =
       _ForegroundSocketConnectLifecycle.accepting;
   int _connectGeneration = 0;
+  String? _attemptId;
   XmppEndpointSecurity? _explicitEndpointSecurity;
   XmppEndpointSecurity? _connectedEndpointSecurity;
   var _listenerRegistered = false;
@@ -2110,13 +2168,19 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       } on Exception catch (error, stackTrace) {
         _log.fine('Failed to acknowledge main-alive probe.', error, stackTrace);
       }
-    } else if (data.startsWith('$dataPrefix$join')) {
-      _recordIncomingTraffic();
-      _dataStream.add(data.substring('$dataPrefix$join'.length));
+      return;
     } else if (data.startsWith('$foregroundNotificationShownPrefix$join')) {
       _recordForegroundNotificationShown(
         data.substring('$foregroundNotificationShownPrefix$join'.length),
       );
+      return;
+    }
+    final message = _decodeSocketMessage(data);
+    if (message == null || message.attemptId != _attemptId) return;
+    data = message.message;
+    if (data.startsWith('$dataPrefix$join')) {
+      _recordIncomingTraffic();
+      _dataStream.add(data.substring('$dataPrefix$join'.length));
     } else if (data == socketErrorPrefix) {
       _eventStream.add(mox.XmppSocketErrorEvent(''));
     } else if (data.startsWith('$socketClosurePrefix$join')) {
@@ -2197,13 +2261,15 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   }
 
   void _completeSecure(bool secure) {
+    if (_secure.isCompleted) return;
     _secureResult = secure;
     _finishConnectOperation();
-    if (_secure.isCompleted) return;
     _secure.complete(secure);
   }
 
   void _sendToTask(List<Object> strings) {
+    final attemptId = _attemptId;
+    if (attemptId == null) return;
     final type = strings.isEmpty ? 'Unknown' : strings.first.toString();
     final payloadLength = strings
         .skip(1)
@@ -2213,7 +2279,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       'payloadLen=$payloadLength',
     );
     fireAndForget(() async {
-      await _bridge.send(strings);
+      await _bridge.send([strings.first, attemptId, ...strings.skip(1)]);
     }, operationName: _foregroundSocketSendOperationName);
   }
 
@@ -2281,10 +2347,11 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   Future<bool> secure(String domain) => _trackConnectInvocation(
     startsConnection: false,
     run: (generation) async {
+      if (_attemptId == null) return false;
       _secure = Completer<bool>();
       _connectOperationElapsed ??= Stopwatch()..start();
       _sendToTask([securePrefix, domain]);
-      final secured = await _awaitSecureResponse(domain);
+      final secured = await _awaitSecureResponse(domain, generation);
       return _connectInvocationIsCurrent(generation) && secured;
     },
   );
@@ -2311,7 +2378,6 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       _trackConnectInvocation(
         startsConnection: true,
         run: (generation) async {
-          await reset();
           if (!_connectInvocationIsCurrent(generation)) return false;
           _connect = Completer<bool>();
           _secure = Completer<bool>();
@@ -2374,7 +2440,6 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   }) => _trackConnectInvocation(
     startsConnection: true,
     run: (generation) async {
-      await reset();
       if (!_connectInvocationIsCurrent(generation)) return false;
       _connect = Completer<bool>();
       _secure = Completer<bool>();
@@ -2415,56 +2480,50 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     );
 
     try {
-      await _bridge
-          .acquire(
-            clientId: foregroundClientXmpp,
-            config: buildForegroundServiceConfig(
-              notificationText: notificationText,
-            ),
-          )
+      await _leaseOperations
+          .run(() async {
+            if (!_connectInvocationIsCurrent(generation)) return;
+            await _bridge.acquire(
+              clientId: foregroundClientXmpp,
+              config: buildForegroundServiceConfig(
+                notificationText: notificationText,
+              ),
+            );
+            _serviceAcquired = true;
+          })
           .timeout(_remainingConnectOperationTime());
-      _serviceAcquired = true;
-      if (!_connectInvocationIsCurrent(generation)) {
-        await reset();
-        return false;
-      }
+      if (!_connectInvocationIsCurrent(generation)) return false;
       _log.info(
         'Foreground XMPP lease acquired. Connecting through '
         '${endpoints.length} discovered endpoint(s).',
       );
     } on TimeoutException {
-      if (!_connectInvocationIsCurrent(generation)) {
-        await reset();
-        return false;
-      }
+      if (!_connectInvocationIsCurrent(generation)) return false;
       const error = SocketException(
         'Foreground task startup exceeded the XMPP connection deadline.',
       );
       _log.warning(error.message);
       _onConnectError?.call(error);
-      _finishConnectOperation();
-      _detachListener();
-      fireAndForget(() async {
-        await _bridge.release(foregroundClientXmpp);
-      }, operationName: 'ForegroundSocket.releaseTimedOutLease');
+      _resetSocketAttempt();
+      await _onConnectFailure?.call();
+      return false;
+    } on ForegroundServiceUnavailableException {
+      if (!_connectInvocationIsCurrent(generation)) return false;
+      _resetSocketAttempt();
+      if (!XmppReconnectionPolicy.isReconnectDispatch) rethrow;
       await _onConnectFailure?.call();
       return false;
     } on Exception {
-      _finishConnectOperation();
-      _detachListener();
+      if (_connectInvocationIsCurrent(generation)) _resetSocketAttempt();
       rethrow;
     }
 
-    if (!_connectInvocationIsCurrent(generation)) {
-      await reset();
-      return false;
-    }
+    if (!_connectInvocationIsCurrent(generation)) return false;
     final remaining = _remainingConnectOperationTime();
     if (remaining.inMilliseconds <= 0) {
       const error = SocketException('Foreground task connect timed out.');
       _onConnectError?.call(error);
-      _sendToTask([closePrefix]);
-      await reset();
+      _resetSocketAttempt();
       await _onConnectFailure?.call();
       return false;
     }
@@ -2474,7 +2533,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       encodeXmppEndpoints(endpoints),
       remaining.inMilliseconds,
     ]);
-    final connected = await _awaitConnectResponse(remaining);
+    final connected = await _awaitConnectResponse(remaining, generation);
     if (!_connectInvocationIsCurrent(generation)) return false;
     if (!connected) {
       await _onConnectFailure?.call();
@@ -2492,22 +2551,22 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     _sendToTask([writePrefix, data]);
   }
 
-  Future<void> updateConnectionState(ConnectionState state) async {
+  Future<void> updateConnectionState(String notificationText) async {
     await FlutterForegroundTask.updateService(
-      notificationText: toBeginningOfSentenceCase(state.name),
+      notificationText: notificationText,
     );
   }
 
   @override
   void close() {
-    _finishConnectOperation();
-    _sendToTask([closePrefix]);
+    _connectGeneration += 1;
+    _resetSocketAttempt();
   }
 
   @override
   void destroy() {
-    _finishConnectOperation();
-    _sendToTask([destroyPrefix]);
+    _connectGeneration += 1;
+    _resetSocketAttempt(closeCommand: destroyPrefix);
   }
 
   @override
@@ -2524,14 +2583,21 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   @override
   void prepareDisconnect() {}
 
+  void _resetSocketAttempt({String closeCommand = closePrefix}) {
+    _sendToTask([closeCommand]);
+    _attemptId = null;
+    _cancelPendingTaskResponses();
+    _finishConnectOperation();
+    _secureResult = false;
+  }
+
   Future<void> reset() async {
     _log.info(
       'Resetting foreground socket wrapper. '
       'serviceAcquired=$_serviceAcquired listenerRegistered=$_listenerRegistered',
     );
-    _cancelPendingTaskResponses();
-    _finishConnectOperation();
-    _secureResult = false;
+    _connectGeneration += 1;
+    _resetSocketAttempt();
     _detachListener();
     await _releaseService();
   }
@@ -2541,22 +2607,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     _connectLifecycle = _ForegroundSocketConnectLifecycle.quiesced;
     acceptConnectedEndpoint();
     while (true) {
-      _connectGeneration += 1;
-      _cancelPendingTaskResponses();
-      _finishConnectOperation();
-      if (_serviceAcquired) {
-        try {
-          await _bridge.send([closePrefix]);
-        } on Exception catch (error, stackTrace) {
-          _log.fine(
-            'Failed to close the foreground XMPP socket while quiescing.',
-            error,
-            stackTrace,
-          );
-        }
-      }
-      _detachListener();
-      await _releaseService();
+      await reset();
       final pending = _connectInvocations
           .map((invocation) => invocation.future)
           .toList(growable: false);
@@ -2574,13 +2625,13 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     }
   }
 
-  Future<void> _releaseService() async {
+  Future<void> _releaseService() => _leaseOperations.run(() async {
     if (!_serviceAcquired) {
       return;
     }
     await _bridge.release(foregroundClientXmpp);
     _serviceAcquired = false;
-  }
+  });
 
   void _detachListener() {
     if (!_listenerRegistered) {
@@ -2590,25 +2641,24 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     _listenerRegistered = false;
   }
 
-  Future<bool> _awaitConnectResponse(Duration timeout) async {
+  Future<bool> _awaitConnectResponse(Duration timeout, int generation) async {
     try {
       return await _connect.future.timeout(timeout);
     } on TimeoutException {
+      if (!_connectInvocationIsCurrent(generation)) return false;
       const error = SocketException('Foreground task connect timed out.');
       _log.warning('Timed out waiting for the foreground task connect result.');
       _onConnectError?.call(error);
-      _sendToTask([closePrefix]);
-      await reset();
+      _resetSocketAttempt();
       return false;
     }
   }
 
-  Future<bool> _awaitSecureResponse(String domain) async {
+  Future<bool> _awaitSecureResponse(String domain, int generation) async {
     final operationRemaining = _remainingConnectOperationTime();
     if (operationRemaining <= Duration.zero) {
       _log.warning('XMPP connection deadline elapsed before TLS completed.');
-      _sendToTask([closePrefix]);
-      await reset();
+      _resetSocketAttempt();
       return false;
     }
     final responseTimeout = operationRemaining < _secureTimeout
@@ -2617,11 +2667,11 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     try {
       return await _secure.future.timeout(responseTimeout);
     } on TimeoutException {
+      if (!_connectInvocationIsCurrent(generation)) return false;
       _log.warning(
         'Timed out waiting for the foreground task secure result for $domain.',
       );
-      _sendToTask([closePrefix]);
-      await reset();
+      _resetSocketAttempt();
       return false;
     }
   }
@@ -2647,7 +2697,9 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       return false;
     }
     if (startsConnection) {
+      _resetSocketAttempt();
       _connectGeneration += 1;
+      _attemptId = const Uuid().v4();
     }
     final generation = _connectGeneration;
     final completion = Completer<void>();

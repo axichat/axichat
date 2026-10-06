@@ -1826,7 +1826,15 @@ class XmppService extends XmppBase
   void _scheduleConnectivityNotificationUpdate(ConnectionState state) {
     fireAndForget(() async {
       try {
-        await _connection.updateConnectivityNotification(state);
+        await _connection.updateConnectivityNotification(switch (state) {
+          ConnectionState.connected =>
+            localizations.connectivityStatusConnected,
+          ConnectionState.connecting =>
+            localizations.connectivityStatusConnecting,
+          ConnectionState.notConnected =>
+            localizations.connectivityStatusNotConnected,
+          ConnectionState.error => localizations.connectivityStatusFailed,
+        });
       } catch (error, stackTrace) {
         _xmppLogger.fine(_connectivityNotificationFailedLog, error, stackTrace);
       }
@@ -2298,6 +2306,8 @@ class XmppService extends XmppBase
             error,
             stackTrace,
           );
+
+          await _disposeForegroundConnectionAttempt(_connection);
 
           if (!_foregroundServiceNotificationSent) {
             try {
@@ -4338,7 +4348,7 @@ class XmppService extends XmppBase
         stackTrace,
       );
       if (foregroundAttemptConnection != null) {
-        await _disposeForegroundMigrationAttempt(foregroundAttemptConnection);
+        await _disposeForegroundConnectionAttempt(foregroundAttemptConnection);
         foregroundAttemptConnection = null;
       }
       if (error is XmppAuthenticationException) {
@@ -4539,7 +4549,7 @@ class XmppService extends XmppBase
     }
   }
 
-  Future<void> _disposeForegroundMigrationAttempt(
+  Future<void> _disposeForegroundConnectionAttempt(
     XmppConnection connection,
   ) async {
     try {
