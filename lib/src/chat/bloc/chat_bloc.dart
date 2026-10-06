@@ -703,7 +703,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   _pendingReadStateSyncRequest;
   Future<void> _readStateSyncQueue = Future<void>.value();
 
-  late final StreamSubscription<Chat?> _chatSubscription;
+  StreamSubscription<Chat?>? _chatSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;

@@ -19506,6 +19506,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       // Best-effort: real attachment errors are reflected on the message.
     }
   }
+
   //   if (!(await Permission.storage.status).isGranted) return false;
   //   if ((await _connection.getConnectionState()) !=
   //       mox.XmppConnectionState.connected) return false;

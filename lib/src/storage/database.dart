@@ -8595,7 +8595,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   @override
-  Future<void> setLastPreKeyRotationTime(String jid, DateTime time) async {    // TODO: Add lastPreKeyRotation column to omemo_devices table
+  Future<void> setLastPreKeyRotationTime(String jid, DateTime time) async {
+    // TODO: Add lastPreKeyRotation column to omemo_devices table
     // For now, this is a no-op
     // You'll need to update the database schema to properly store this
   }
@@ -15052,7 +15053,8 @@ String? _trimmedReferenceValue(String? value) {
 QueryExecutor _openDatabase(File file, String passphrase) {
   return LazyDatabase(() async {
     final token = RootIsolateToken.instance!;
-    if (kDebugMode) {      // await file.delete();
+    if (kDebugMode) {
+      // await file.delete();
     }
     return NativeDatabase.createInBackground(
       file,
