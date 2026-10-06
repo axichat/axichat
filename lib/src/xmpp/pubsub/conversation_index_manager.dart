@@ -440,7 +440,7 @@ abstract class _ConversationItemPubSubManager
        _allowedKinds = allowedKinds,
        super(managerId);
 
-  static const String _defaultMaxItems = 'max';
+  static const String _defaultMaxItems = '1000';
 
   final String _maxItems;
   final String _nodeId;

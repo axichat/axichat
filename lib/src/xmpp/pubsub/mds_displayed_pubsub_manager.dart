@@ -18,7 +18,7 @@ const String _displayedTag = 'displayed';
 const String _stanzaIdTag = 'stanza-id';
 const String _idAttr = 'id';
 const String _byAttr = 'by';
-const String _defaultMaxItems = 'max';
+const String _defaultMaxItems = '1000';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'MdsDisplayedPubSubManager.bootstrapOnNegotiations';

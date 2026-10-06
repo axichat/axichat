@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
@@ -15,7 +16,10 @@ import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 const String draftsPubSubNode = 'urn:axi:drafts';
@@ -64,7 +68,7 @@ const String _attachmentMimeAttr = 'mime';
 const String _attachmentSizeAttr = 'size';
 const String _attachmentWidthAttr = 'width';
 const String _attachmentHeightAttr = 'height';
-const String _defaultMaxItems = 'max';
+const String _defaultMaxItems = '1000';
 const int _draftSyncMaxForwardedBlocks = 4;
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _draftsPubSubBootstrapOperationName =
@@ -1425,6 +1429,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   static const String managerId = 'axi.drafts';
   static const String encryptedNamespace = 'urn:axi:drafts:encrypted:1';
+  static const String keyRequestsNode = 'urn:axi:drafts:key-requests:1';
+  static const String keyRequestsNotifyFeature = '$keyRequestsNode+notify';
+  static const int _maxKeyRequests = 1000;
   static const int _stanzaOverheadBytes = 64 * 1024;
   static const int _maxEncryptedSnapshotBytes =
       maxXmppStanzaBytes - _stanzaOverheadBytes;
@@ -1437,6 +1444,78 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   final Future<bool> Function(String) _hasCurrentSnapshot;
   final Future<void> Function(LegacyOmemoEnvelope) _refreshSnapshotKey;
   final Map<String, Future<bool>?> _keyRequests = {};
+  Future<void>? _keyRequestRefresh;
+
+  @override
+  bool handlesPubSubEvent(mox.XmppEvent event) =>
+      super.handlesPubSubEvent(event) ||
+      (event is mox.PubSubNotificationEvent &&
+          event.item.node == keyRequestsNode &&
+          event.isFromPepOwner(
+            getAttributes().getConnectionSettings().jid.toBare(),
+          ));
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.PubSubNotificationEvent &&
+        event.item.node == keyRequestsNode) {
+      if (!handlesPubSubEvent(event)) return;
+      final payload = event.item.payload;
+      if (payload == null) {
+        _refreshKeyRequests();
+      } else {
+        fireAndForget(() async {
+          final envelope = _keyRequestEnvelope(payload, itemId: event.item.id);
+          if (envelope != null) await _applyKeyRequest(envelope);
+        }, operationName: 'DraftsPubSubManager.applyKeyRequest');
+      }
+      return;
+    }
+    await super.onXmppEvent(event);
+  }
+
+  Future<void> _applyKeyRequest(LegacyOmemoEnvelope envelope) async {
+    try {
+      await _refreshSnapshotKey(envelope);
+    } on LegacyOmemoException {
+    }
+  }
+
+  void _refreshKeyRequests() {
+    if (_keyRequestRefresh != null) return;
+    final refresh = _fetchKeyRequests();
+    _keyRequestRefresh = refresh;
+    fireAndForget(() async {
+      try {
+        await refresh;
+      } finally {
+        if (identical(_keyRequestRefresh, refresh)) _keyRequestRefresh = null;
+      }
+    }, operationName: 'DraftsPubSubManager.refreshKeyRequests');
+  }
+
+  Future<void> _fetchKeyRequests() async {
+    final pubsub = getAttributes().getManagerById<PubSubManager>(
+      mox.pubsubManager,
+    );
+    if (pubsub == null) return;
+    try {
+      final host = getAttributes().getConnectionSettings().jid.toBare();
+      final inventory = await pubsub.getItemIds(host, keyRequestsNode);
+      for (final itemId in inventory.itemIds) {
+        final result = await pubsub
+            .getItem(host, keyRequestsNode, itemId, emitOperationEvents: false)
+            .timeout(PubSubManager.itemRequestTimeout);
+        if (result.isType<mox.PubSubError>()) continue;
+        final item = result.get<mox.PubSubItem>();
+        final payload = item.payload;
+        if (item.node != keyRequestsNode || payload == null) continue;
+        final envelope = _keyRequestEnvelope(payload, itemId: item.id);
+        if (envelope != null) await _applyKeyRequest(envelope);
+      }
+    } on TimeoutException {
+    }
+  }
 
   @override
   bool get fetchItemsIndividually => true;
@@ -1448,6 +1527,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
   fetchAllWithStatus({bool emitOperationEvents = true}) async {
     _keyRequests.removeWhere((_, request) => request == null);
+    _refreshKeyRequests();
     if (emitOperationEvents) {
       getAttributes().sendEvent(
         XmppOperationEvent(
@@ -1491,13 +1571,20 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     try {
       final envelope = const LegacyOmemoCodec().decode(payload.children.single);
       if (envelope.isKeyTransport ||
-          itemId != '$_keyRequestIdPrefix${envelope.senderDeviceId}') {
+          (itemId != _keyRequestItemId(envelope) &&
+              itemId != '$_keyRequestIdPrefix${envelope.senderDeviceId}')) {
         return null;
       }
       return envelope;
     } on LegacyOmemoException {
       return null;
     }
+  }
+
+  String _keyRequestItemId(LegacyOmemoEnvelope envelope) {
+    final key = const LegacyOmemoCodec().encode(envelope).toXml();
+    final digest = crypto.sha256.convert(utf8.encode(key));
+    return '$_keyRequestIdPrefix${envelope.senderDeviceId}:$digest';
   }
 
   Future<bool> hasCurrentSnapshot(String itemId) =>
@@ -1573,10 +1660,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   }) async {
     final requestEnvelope = _keyRequestEnvelope(payload, itemId: itemId);
     if (requestEnvelope != null) {
-      try {
-        await _refreshSnapshotKey(requestEnvelope);
-      } on LegacyOmemoException {
-      }
+      await _applyKeyRequest(requestEnvelope);
       return null;
     }
     if (itemId == null ||
@@ -1625,17 +1709,23 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     } on LegacyOmemoException catch (error) {
       if (snapshot != null &&
           error.failure == LegacyOmemoFailure.snapshotKeyUnavailable) {
-        final publisherDeviceId = snapshot.keyEnvelope.senderDeviceId;
         final key = const LegacyOmemoCodec().encode(snapshot.keyEnvelope);
-        final requestKey = key.toXml();
+        final requestKey = _keyRequestItemId(snapshot.keyEnvelope);
         if (!_keyRequests.containsKey(requestKey)) {
-          final request = publishControlItem(
-            '$_keyRequestIdPrefix$publisherDeviceId',
+          final pubsub = getAttributes().getManagerById<PubSubManager>(
+            mox.pubsubManager,
+          );
+          if (pubsub == null) return null;
+          final request = pubsub.publishControlItem(
+            getAttributes().getConnectionSettings().jid.toBare(),
+            keyRequestsNode,
+            requestKey,
             mox.XMLNode.xmlns(
               tag: _keyRequestTag,
               xmlns: encryptedNamespace,
               children: [key],
             ),
+            maxItems: _maxKeyRequests,
           );
           _keyRequests[requestKey] = request;
           fireAndForget(() async {

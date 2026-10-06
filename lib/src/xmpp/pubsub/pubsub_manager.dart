@@ -10,6 +10,7 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_support.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:uuid/uuid.dart';
 
 const String bookmarksNodeXmlns = 'urn:xmpp:bookmarks:1';
 const String bookmarksNotifyFeature = 'urn:xmpp:bookmarks:1+notify';
@@ -39,6 +40,152 @@ class PubSubManager extends mox.PubSubManager {
   static const int _maxItemInventoryPages = 128;
   static const Duration itemRequestTimeout = Duration(seconds: 30);
   static const String _rsmXmlns = 'http://jabber.org/protocol/rsm';
+
+  final Map<
+    String,
+    ({
+      String host,
+      String node,
+      String itemId,
+      Completer<mox.XMLNode?> response,
+    })
+  >
+  _controlReplies = {};
+
+  Future<bool> publishControlItem(
+    mox.JID host,
+    String node,
+    String itemId,
+    mox.XMLNode payload, {
+    required int maxItems,
+  }) async {
+    if (host != getAttributes().getConnectionSettings().jid.toBare() ||
+        maxItems <= 0) {
+      return false;
+    }
+    if (_controlReplies.values.any(
+      (pending) =>
+          pending.host == host.toString() &&
+          pending.node == node &&
+          pending.itemId == itemId,
+    )) {
+      return false;
+    }
+    final stream = getAttributes().getManagerById<mox.StreamManagementManager>(
+      mox.smManager,
+    );
+    // ignore: invalid_use_of_visible_for_testing_member
+    if (stream?.getUnackedStanzas().values.any((entry) {
+          final stanza = entry.stanza;
+          if (stanza.tag != 'iq' ||
+              stanza.type != 'set' ||
+              stanza.to != host.toString()) {
+            return false;
+          }
+          final publish = stanza
+              .firstTag('pubsub', xmlns: mox.pubsubXmlns)
+              ?.firstTag('publish');
+          return publish?.attributes['node'] == node &&
+              publish?.firstTag('item')?.attributes['id'] == itemId;
+        }) ==
+        true) {
+      return false;
+    }
+    final id = const Uuid().v4();
+    final response = Completer<mox.XMLNode?>();
+    _controlReplies[id] = (
+      host: host.toString(),
+      node: node,
+      itemId: itemId,
+      response: response,
+    );
+    try {
+      await getAttributes().sendStanza(
+        mox.StanzaDetails(
+          mox.Stanza.iq(
+            type: 'set',
+            to: host.toString(),
+            id: id,
+            children: [
+              mox.XMLNode.xmlns(
+                tag: 'pubsub',
+                xmlns: mox.pubsubXmlns,
+                children: [
+                  mox.XMLNode(
+                    tag: 'publish',
+                    attributes: {'node': node},
+                    children: [
+                      mox.XMLNode(
+                        tag: 'item',
+                        attributes: {'id': itemId},
+                        children: [payload],
+                      ),
+                    ],
+                  ),
+                  mox.XMLNode(
+                    tag: 'publish-options',
+                    children: [
+                      mox.PubSubPublishOptions(
+                        accessModel: 'whitelist',
+                        publishModel: 'publishers',
+                        persistItems: true,
+                        maxItems: '$maxItems',
+                      ).toXml(),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          addId: false,
+          shouldEncrypt: false,
+          awaitable: false,
+          bypassQueue: true,
+        ),
+      );
+      final result = await response.future.timeout(
+        itemRequestTimeout,
+        onTimeout: () => null,
+      );
+      if (result?.attributes['type'] != 'result') {
+        logger.fine('PubSub control publication failed or received no reply.');
+        return false;
+      }
+      return true;
+    } finally {
+      _controlReplies.remove(id);
+    }
+  }
+
+  Future<mox.StanzaHandlerData> _onControlReply(
+    mox.Stanza stanza,
+    mox.StanzaHandlerData state,
+  ) async {
+    final pending = _controlReplies[stanza.id];
+    if (pending == null ||
+        (stanza.type != 'result' && stanza.type != 'error') ||
+        (stanza.from != null && stanza.from != pending.host)) {
+      return state;
+    }
+    if (!pending.response.isCompleted) pending.response.complete(stanza);
+    return state..done = true;
+  }
+
+  void _cancelControlReplies() {
+    for (final pending in _controlReplies.values) {
+      if (!pending.response.isCompleted) pending.response.complete(null);
+    }
+  }
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.StreamNegotiationsDoneEvent ||
+        (event is mox.ConnectionStateChangedEvent &&
+            event.state != mox.XmppConnectionState.connected)) {
+      _cancelControlReplies();
+    }
+    await super.onXmppEvent(event);
+  }
 
   Future<({List<String> itemIds, bool isComplete, mox.PubSubError? error})>
   getItemIds(mox.JID jid, String node, {int? maxItems}) async {
@@ -164,6 +311,24 @@ class PubSubManager extends mox.PubSubManager {
       isComplete: false,
       error: mox.MalformedResponseError(),
     );
+  }
+
+  Future<bool> isItemSnapshotComplete(
+    mox.JID jid,
+    String node,
+    List<mox.PubSubItem> items,
+  ) async {
+    final ids = <String>{};
+    for (final item in items) {
+      if (item.node != node || item.id.isEmpty || !ids.add(item.id)) {
+        return false;
+      }
+    }
+    final inventory = await getItemIds(jid, node);
+    return inventory.error == null &&
+        inventory.isComplete &&
+        inventory.itemIds.length == ids.length &&
+        ids.containsAll(inventory.itemIds);
   }
 
   Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> _requestItem(
@@ -463,6 +628,7 @@ class PubSubManager extends mox.PubSubManager {
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() {
     return [
+      mox.StanzaHandler(stanzaTag: 'iq', callback: _onControlReply),
       mox.StanzaHandler(
         stanzaTag: _messageTag,
         tagName: _eventTag,
@@ -1291,6 +1457,7 @@ class PubSubManager extends mox.PubSubManager {
   }
 
   Future<void> disposeSupport() async {
+    _cancelControlReplies();
     if (!_supportController.isClosed) {
       await _supportController.close();
     }

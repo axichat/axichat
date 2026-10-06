@@ -24,7 +24,7 @@ const String _addressAttr = 'address';
 const String _accountAttr = 'account';
 const String _updatedAtAttr = 'updated_at';
 const String _sourceIdAttr = 'source_id';
-const String _defaultMaxItems = 'max';
+const String _defaultMaxItems = '1000';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ChatSettingsPubSubManager.bootstrapOnNegotiations';

@@ -31,9 +31,9 @@ final class RemindersPubSubManager
   @override
   String get nodeId => node;
   @override
-  String get maxItemsValue => 'max';
+  String get maxItemsValue => '1000';
   @override
-  String get defaultMaxItemsValue => 'max';
+  String get defaultMaxItemsValue => '1000';
   @override
   Duration get ensureNodeBackoff => const Duration(minutes: 5);
   @override

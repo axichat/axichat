@@ -18,7 +18,7 @@ const _conferenceAutojoinAttr = 'autojoin';
 const _extensionsTag = 'extensions';
 const _nickTag = 'nick';
 const _passwordTag = 'password';
-const _defaultMaxItems = 'max';
+const _defaultMaxItems = '1000';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bookmarksBootstrapOperationName =
     'BookmarksManager.bootstrapOnNegotiations';
@@ -303,9 +303,6 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
 
   int? _resolveFetchLimit() {
     final normalized = _maxItems.trim();
-    if (normalized.toLowerCase() == _defaultMaxItems) {
-      return null;
-    }
     return int.tryParse(normalized);
   }
 
@@ -396,7 +393,9 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
     return (
       items: List<MucBookmark>.unmodifiable(parsed),
       isSuccess: true,
-      isComplete: fetchLimit == null || parsed.length < fetchLimit,
+      isComplete:
+          parsed.length == items.length &&
+          await pubsub.isItemSnapshotComplete(host, _bookmarksNode, items),
     );
   }
 

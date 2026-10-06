@@ -395,15 +395,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       final items = result.get<List<mox.PubSubItem>>();
       return (
         items: items,
-        isComplete: _isSnapshotComplete(
-          itemsCount: items.length,
-          maxItems: maxItems,
-        ),
+        isComplete: await pubsub.isItemSnapshotComplete(host, nodeId, items),
         nodeMissing: false,
         error: null,
       );
     }
-    final inventory = await pubsub.getItemIds(host, nodeId, maxItems: maxItems);
+    final inventory = await pubsub.getItemIds(host, nodeId);
     final items = <mox.PubSubItem>[];
     mox.PubSubError? error = inventory.error;
     for (
@@ -457,21 +454,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           inventory.itemIds.isEmpty && inventory.error is mox.ItemNotFoundError,
       error: error,
     );
-  }
-
-  Future<bool> publishControlItem(String itemId, mox.XMLNode payload) async {
-    final pubsub = _pubSub();
-    final host = _selfPepHost();
-    if (pubsub == null || host == null) return false;
-    final result = await pubsub.publish(
-      host,
-      nodeId,
-      payload,
-      id: itemId,
-      options: _publishOptions(),
-      emitOperationEvents: false,
-    );
-    return !result.isType<mox.PubSubError>();
   }
 
   Future<List<TPayload>> fetchAll({bool emitOperationEvents = true}) async {
@@ -686,9 +668,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     return null;
   }
-
-  bool _isSnapshotComplete({required int itemsCount, required int? maxItems}) =>
-      maxItems == null || itemsCount < maxItems;
 
   void _setAccessModel(mox.AccessModel accessModel) {
     this.accessModel = accessModel;

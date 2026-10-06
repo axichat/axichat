@@ -8794,6 +8794,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   List<String> get discoFeatures => <String>[
     ...super.discoFeatures,
     draftsNotifyFeature,
+    DraftsPubSubManager.keyRequestsNotifyFeature,
     messageCollectionsNotifyFeature,
     mdsDisplayedNotifyFeature,
   ];

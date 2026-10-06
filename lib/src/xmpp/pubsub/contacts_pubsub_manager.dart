@@ -36,7 +36,7 @@ const String _fieldKindAttr = 'kind';
 const String _fieldLabelAttr = 'label';
 const String _fieldValueAttr = 'value';
 const String _fieldSortOrderAttr = 'sort_order';
-const String _defaultMaxItems = 'max';
+const String _defaultMaxItems = '1000';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ContactsPubSubManager.bootstrapOnNegotiations';

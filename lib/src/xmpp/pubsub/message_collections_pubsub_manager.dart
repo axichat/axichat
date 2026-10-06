@@ -32,7 +32,7 @@ const String _messageMucStanzaIdAttr = 'message_muc_stanza_id';
 const String _updatedAtAttr = 'updated_at';
 const String _activeAttr = 'active';
 const String _sourceIdAttr = 'source_id';
-const String _defaultMaxItems = 'max';
+const String _defaultMaxItems = '1000';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _messageCollectionsBootstrapOperationName =
     'MessageCollectionsPubSubManager.bootstrapOnNegotiations';

@@ -627,7 +627,8 @@ final class LegacyOmemoEngine {
     }
     final keyEnvelope = envelope.keyEnvelope;
     final digest = await _snapshotDigest(keyEnvelope);
-    var key = await _store.loadSnapshotKey('key:$digest');
+    final retainedKey = await _store.loadSnapshotKey('key:$digest');
+    var key = retainedKey;
     int? consumedPreKeyId;
     if (key == null) {
       final LegacyOmemoDecryption decryption;
@@ -735,8 +736,13 @@ final class LegacyOmemoEngine {
         aad: _snapshotAad(context, digest),
       );
       final result = utf8.decode(plaintext);
-      await _store.saveSnapshotKey('key:$digest', key);
-      await _store.saveSnapshotKey('item:$context', key);
+      if (retainedKey == null) {
+        await _store.saveSnapshotKey('key:$digest', key);
+      }
+      final itemKey = await _store.loadSnapshotKey('item:$context');
+      if (itemKey?.digest != digest) {
+        await _store.saveSnapshotKey('item:$context', key);
+      }
       return (plaintext: result, consumedPreKeyId: consumedPreKeyId);
     } on cryptography.SecretBoxAuthenticationError catch (error) {
       throw LegacyOmemoException(
