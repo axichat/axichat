@@ -251,52 +251,51 @@ class _LoginFormState extends State<LoginForm> {
                     ),
                     Padding(
                       padding: horizontalPadding,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: spacing.xs,
-                        children: [
-                          Semantics(
-                            label: context.l10n.authUsername,
-                            textField: true,
-                            child: AxiTextFormField(
-                              key: loginUsernameKey,
-                              focusNode: _usernameFocusNode,
-                              autofocus: true,
-                              autocorrect: false,
-                              textInputAction: TextInputAction.next,
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [AutofillHints.username],
-                              placeholder: Text(context.l10n.authUsername),
-                              enabled: widget.enabled,
-                              readOnly: isBusy,
-                              controller: _jidTextController,
-                              onEditingComplete: isBusy ? () {} : null,
-                              onSubmitted: isBusy
-                                  ? null
-                                  : (_) => _passwordFocusNode.requestFocus(),
-                              validator: (text) {
-                                if (text.isEmpty) {
-                                  return context.l10n.authUsernameRequired;
-                                }
-                                if (_loginTargetForInput(
-                                      text,
-                                      context
-                                          .read<AuthenticationCubit>()
-                                          .state
-                                          .config,
-                                    ) ==
-                                    null) {
-                                  return context.l10n.jidInputInvalid;
-                                }
-                                return null;
-                              },
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Semantics(
+                          label: context.l10n.authUsername,
+                          textField: true,
+                          child: AxiTextFormField(
+                            key: loginUsernameKey,
+                            focusNode: _usernameFocusNode,
+                            autofocus: true,
+                            autocorrect: false,
+                            maxLines: 1,
+                            textInputAction: TextInputAction.next,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.username],
+                            placeholder: Text(context.l10n.authUsername),
+                            enabled: widget.enabled,
+                            readOnly: isBusy,
+                            controller: _jidTextController,
+                            onEditingComplete: isBusy ? () {} : null,
+                            onSubmitted: isBusy
+                                ? null
+                                : (_) => _passwordFocusNode.requestFocus(),
+                            trailing: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth / 2,
+                              ),
+                              child: EndpointSuffix(server: state.server),
                             ),
+                            validator: (text) {
+                              if (text.isEmpty) {
+                                return context.l10n.authUsernameRequired;
+                              }
+                              if (_loginTargetForInput(
+                                    text,
+                                    context
+                                        .read<AuthenticationCubit>()
+                                        .state
+                                        .config,
+                                  ) ==
+                                  null) {
+                                return context.l10n.jidInputInvalid;
+                              }
+                              return null;
+                            },
                           ),
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: EndpointSuffix(server: state.server),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     SizedBox(height: spacing.s),

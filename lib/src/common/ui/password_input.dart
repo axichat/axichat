@@ -66,6 +66,7 @@ class _PasswordInputState extends State<PasswordInput> {
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       obscureText: obscure,
+      maxLines: 1,
       autocorrect: false,
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
