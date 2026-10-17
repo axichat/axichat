@@ -40,6 +40,12 @@ class DisplayFingerprint extends StatelessWidget {
     final lightness = Hsluv.yToL(
       context.colorScheme.mutedForeground.computeLuminance(),
     );
+    var measurementStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(context.textTheme.small);
+    if (MediaQuery.boldTextOf(context)) {
+      measurementStyle = measurementStyle.copyWith(fontWeight: FontWeight.bold);
+    }
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
@@ -48,7 +54,7 @@ class DisplayFingerprint extends StatelessWidget {
     var chunkWidth = 0.0;
     for (final chunk in chunks) {
       painter
-        ..text = TextSpan(text: chunk, style: context.textTheme.small)
+        ..text = TextSpan(text: chunk, style: measurementStyle)
         ..layout();
       chunkWidth = math.max(chunkWidth, painter.width.ceilToDouble());
     }
