@@ -105,6 +105,54 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @calendarPriorityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get calendarPriorityLabel;
+
+  /// No description provided for @keyboardShortcutNextControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Next control'**
+  String get keyboardShortcutNextControl;
+
+  /// No description provided for @keyboardShortcutPreviousControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous control'**
+  String get keyboardShortcutPreviousControl;
+
+  /// No description provided for @keyboardShortcutNextRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Next section'**
+  String get keyboardShortcutNextRegion;
+
+  /// No description provided for @keyboardShortcutPreviousRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous section'**
+  String get keyboardShortcutPreviousRegion;
+
+  /// No description provided for @keyboardShortcutMoveWithinList.
+  ///
+  /// In en, this message translates to:
+  /// **'Move within lists and menus'**
+  String get keyboardShortcutMoveWithinList;
+
+  /// No description provided for @keyboardShortcutCloseSurface.
+  ///
+  /// In en, this message translates to:
+  /// **'Close menu or dialog'**
+  String get keyboardShortcutCloseSurface;
+
+  /// No description provided for @keyboardShortcutAddRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Add recipient'**
+  String get keyboardShortcutAddRecipient;
+
   /// No description provided for @chatAxichatInviteAction.
   ///
   /// In en, this message translates to:

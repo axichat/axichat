@@ -768,6 +768,10 @@ class DynamicInlineTextRenderObject extends RenderBox
 
   @override
   void pushHandleLayers(LayerLink? startHandle, LayerLink? endHandle) {
+    if (!attached) {
+      assert(startHandle == null && endHandle == null);
+      return;
+    }
     if (_startHandleLayerLink == startHandle &&
         _endHandleLayerLink == endHandle) {
       return;

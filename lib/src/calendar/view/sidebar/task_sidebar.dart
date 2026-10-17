@@ -3948,7 +3948,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 timeAdjustCallbacks: timeAdjustCallbacks,
               ),
               TaskSectionDivider(verticalPadding: context.spacing.m),
-              TaskSectionHeader(title: l10n.calendarSetPriority),
+              TaskSectionHeader(title: l10n.calendarPriorityLabel),
               SizedBox(height: context.spacing.s),
               _SelectionPriorityControls(
                 tasks: tasks,
@@ -5883,7 +5883,6 @@ class _SidebarCollectionTask extends StatelessWidget {
                 : TaskListReorderHandle(
                     index: index,
                     requiresLongPress: owner.requiresLongPressForReorder,
-                    actions: actions,
                   ),
             requiresLongPress: false,
           ),
@@ -5936,98 +5935,85 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bool requiresDeadline = widget.onDeadlineChanged != null;
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border(top: context.borderSide)),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.s,
-          vertical: context.spacing.s,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: widget.titleController,
-              builder: (context, value, _) {
-                final bool hasTitle =
-                    TaskTitleValidation.validate(value.text, l10n) == null;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TaskTextFormField(
-                        controller: widget.titleController,
-                        focusNode: widget.titleFocusNode,
-                        hintText: l10n.calendarTaskTitleHint,
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.done,
-                        enabled: true,
-                        onFieldSubmitted:
-                            hasTitle && widget.enabled && !widget.loading
-                            ? (_) => _submit()
-                            : null,
-                        validator: (title) =>
-                            TaskTitleValidation.validate(title ?? '', l10n),
-                        variant: AxiInputVariant.ghost,
-                      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.s,
+        vertical: context.spacing.s,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: widget.titleController,
+            builder: (context, value, _) {
+              final bool hasTitle =
+                  TaskTitleValidation.validate(value.text, l10n) == null;
+              return TaskTextFormField(
+                controller: widget.titleController,
+                focusNode: widget.titleFocusNode,
+                hintText: l10n.calendarTaskTitleHint,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                enabled: true,
+                onFieldSubmitted: hasTitle && widget.enabled && !widget.loading
+                    ? (_) => _submit()
+                    : null,
+                validator: (title) =>
+                    TaskTitleValidation.validate(title ?? '', l10n),
+                variant: AxiInputVariant.ghost,
+                trailingAction: Listener(
+                  onPointerDown: hasTitle && widget.enabled && !widget.loading
+                      ? (_) {
+                          _titleFocusedAtPointerDown =
+                              widget.titleFocusNode.hasFocus;
+                        }
+                      : null,
+                  onPointerCancel: (_) {
+                    _titleFocusedAtPointerDown = null;
+                  },
+                  child: AxiIconButton(
+                    key: ValueKey(
+                      requiresDeadline
+                          ? 'calendar-reminder-inline-add-button'
+                          : 'calendar-unscheduled-inline-add-button',
                     ),
-                    SizedBox(width: context.spacing.xs),
-                    Listener(
-                      onPointerDown:
-                          hasTitle && widget.enabled && !widget.loading
-                          ? (_) {
-                              _titleFocusedAtPointerDown =
-                                  widget.titleFocusNode.hasFocus;
-                            }
-                          : null,
-                      onPointerCancel: (_) {
-                        _titleFocusedAtPointerDown = null;
-                      },
-                      child: AxiIconButton(
-                        key: ValueKey(
-                          requiresDeadline
-                              ? 'calendar-reminder-inline-add-button'
-                              : 'calendar-unscheduled-inline-add-button',
-                        ),
-                        iconData: Icons.add,
-                        semanticLabel: l10n.commonAdd,
-                        tooltip: l10n.commonAdd,
-                        loading: widget.loading,
-                        onPressed: hasTitle && widget.enabled && !widget.loading
-                            ? _submit
-                            : null,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            TaskFieldCharacterHint(controller: widget.titleController),
-            if (requiresDeadline) ...[
-              SizedBox(height: context.spacing.s),
-              TaskSectionHeader(
-                title: l10n.calendarDeadlineLabel,
-                size: TaskSectionLabelSize.small,
-              ),
-              SizedBox(height: context.spacing.xs),
-              CalendarDateTimeField(
-                value: widget.deadline,
-                placeholder: l10n.calendarDeadlineLabel,
-                enabled: widget.enabled && !widget.loading,
-                onChanged: widget.onDeadlineChanged!,
-              ),
-              if (widget.deadlineMissing) ...[
-                SizedBox(height: context.spacing.xxs),
-                Text(
-                  l10n.calendarInlineReminderDeadlineRequired,
-                  style: context.textTheme.label.copyWith(
-                    color: context.colorScheme.destructive,
+                    iconData: Icons.add,
+                    semanticLabel: l10n.commonAdd,
+                    tooltip: l10n.commonAdd,
+                    loading: widget.loading,
+                    onPressed: hasTitle && widget.enabled && !widget.loading
+                        ? _submit
+                        : null,
                   ),
                 ),
-              ],
+              );
+            },
+          ),
+          TaskFieldCharacterHint(controller: widget.titleController),
+          if (requiresDeadline) ...[
+            SizedBox(height: context.spacing.s),
+            TaskSectionHeader(
+              title: l10n.calendarDeadlineLabel,
+              size: TaskSectionLabelSize.small,
+            ),
+            SizedBox(height: context.spacing.xs),
+            CalendarDateTimeField(
+              value: widget.deadline,
+              placeholder: l10n.calendarDeadlineLabel,
+              enabled: widget.enabled && !widget.loading,
+              onChanged: widget.onDeadlineChanged!,
+            ),
+            if (widget.deadlineMissing) ...[
+              SizedBox(height: context.spacing.xxs),
+              Text(
+                l10n.calendarInlineReminderDeadlineRequired,
+                style: context.textTheme.label.copyWith(
+                  color: context.colorScheme.destructive,
+                ),
+              ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -6740,50 +6726,39 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
             final bool canSubmit =
                 TaskTitleValidation.validate(value.text, l10n) == null;
             final bool canAdd = canSubmit && widget.enabled && !widget.loading;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TaskTextFormField(
-                    key: const ValueKey('calendar-main-task-title-input'),
-                    controller: widget.controller,
-                    focusNode: widget.focusNode,
-                    hintText: l10n.calendarTaskTitleHint,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    enabled: widget.enabled,
-                    onChanged: widget.onChanged,
-                    onFieldSubmitted: canAdd
-                        ? (_) => _submitFromKeyboard()
-                        : null,
-                    contentPadding: padding,
-                    validator: widget.validator,
-                    autovalidateMode: widget.autovalidateMode,
-                    errorText:
-                        widget.autovalidateMode == AutovalidateMode.always
-                        ? validationError
-                        : null,
-                    variant: AxiInputVariant.ghost,
-                  ),
+            return TaskTextFormField(
+              key: const ValueKey('calendar-main-task-title-input'),
+              controller: widget.controller,
+              focusNode: widget.focusNode,
+              hintText: l10n.calendarTaskTitleHint,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              enabled: widget.enabled,
+              onChanged: widget.onChanged,
+              onFieldSubmitted: canAdd ? (_) => _submitFromKeyboard() : null,
+              contentPadding: padding,
+              validator: widget.validator,
+              autovalidateMode: widget.autovalidateMode,
+              errorText: widget.autovalidateMode == AutovalidateMode.always
+                  ? validationError
+                  : null,
+              variant: AxiInputVariant.ghost,
+              trailingAction: Listener(
+                onPointerDown: (_) {
+                  if (canAdd) {
+                    _titleFocusedAtPointerDown = widget.focusNode.hasFocus;
+                  }
+                },
+                onPointerCancel: (_) => _titleFocusedAtPointerDown = null,
+                child: AxiIconButton(
+                  key: const ValueKey('calendar-main-add-task-button'),
+                  iconData: Icons.add,
+                  semanticLabel: l10n.commonAdd,
+                  tooltip: l10n.commonAdd,
+                  loading: widget.loading,
+                  onPressed: canAdd ? _submitFromButton : null,
                 ),
-                SizedBox(width: context.spacing.xs),
-                Listener(
-                  onPointerDown: (_) {
-                    if (canAdd) {
-                      _titleFocusedAtPointerDown = widget.focusNode.hasFocus;
-                    }
-                  },
-                  onPointerCancel: (_) => _titleFocusedAtPointerDown = null,
-                  child: AxiIconButton(
-                    key: const ValueKey('calendar-main-add-task-button'),
-                    iconData: Icons.add,
-                    semanticLabel: l10n.commonAdd,
-                    tooltip: l10n.commonAdd,
-                    loading: widget.loading,
-                    onPressed: canAdd ? _submitFromButton : null,
-                  ),
-                ),
-              ],
+              ),
             );
           },
         ),
@@ -7092,7 +7067,7 @@ class _AdvancedOptions extends StatelessWidget {
       children: [
         SizedBox(height: context.spacing.m),
         _AdvancedOptionsSection(
-          label: l10n.calendarSetPriority,
+          label: l10n.calendarPriorityLabel,
           child: _PriorityToggles(
             draftController: draftController,
             onImportantChanged: onImportantChanged,

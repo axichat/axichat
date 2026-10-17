@@ -16,10 +16,12 @@ class AxiStatusChip extends StatelessWidget {
     super.key,
     required this.label,
     this.tone = AxiStatusChipTone.neutral,
+    this.maxLines = 1,
   });
 
   final String label;
   final AxiStatusChipTone tone;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +34,8 @@ class AxiStatusChip extends StatelessWidget {
     };
     return Text(
       label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: maxLines,
+      overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
       style: context.textTheme.small.copyWith(color: foreground),
     );
   }

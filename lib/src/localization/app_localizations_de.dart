@@ -9,6 +9,30 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get calendarPriorityLabel => 'Priorität';
+
+  @override
+  String get keyboardShortcutNextControl => 'Nächstes Steuerelement';
+
+  @override
+  String get keyboardShortcutPreviousControl => 'Vorheriges Steuerelement';
+
+  @override
+  String get keyboardShortcutNextRegion => 'Nächster Abschnitt';
+
+  @override
+  String get keyboardShortcutPreviousRegion => 'Vorheriger Abschnitt';
+
+  @override
+  String get keyboardShortcutMoveWithinList => 'In Listen und Menüs navigieren';
+
+  @override
+  String get keyboardShortcutCloseSurface => 'Menü oder Dialog schließen';
+
+  @override
+  String get keyboardShortcutAddRecipient => 'Empfänger hinzufügen';
+
+  @override
   String get chatAxichatInviteAction => 'Zu Axichat einladen';
 
   @override

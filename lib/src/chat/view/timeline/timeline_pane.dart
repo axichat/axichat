@@ -39,64 +39,94 @@ String? _initialHistoryItemKey({
   return null;
 }
 
-class _ChatHistoryControls extends StatelessWidget {
-  const _ChatHistoryControls({
+class _ChatHistoryNavigation extends StatefulWidget {
+  const _ChatHistoryNavigation({
     required this.items,
     required this.state,
     required this.onLoadEarlier,
+    required this.child,
   });
 
   final List<ChatTimelineItem> items;
   final ChatState state;
   final Future<void> Function()? onLoadEarlier;
+  final Widget child;
+
+  @override
+  State<_ChatHistoryNavigation> createState() => _ChatHistoryNavigationState();
+}
+
+class _ChatHistoryNavigationState extends State<_ChatHistoryNavigation> {
+  final AxiPopoverController _menuController = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _menuController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final history = _ChatHistoryScope.maybeOf(context);
-    if (history == null) return const SizedBox.shrink();
+    if (history == null) return widget.child;
     final l10n = context.l10n;
     final unread = _historyItemKeyForMessage(
-      items,
-      state.unreadBoundaryMessageId,
+      widget.items,
+      widget.state.unreadBoundaryMessageId,
     );
     final latest = _initialHistoryItemKey(
-      items: items,
+      items: widget.items,
       requestedMessageId: null,
       unreadBoundaryMessageId: null,
     );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
-      child: Wrap(
-        spacing: context.spacing.xs,
-        children: [
-          AxiButton.ghost(
-            size: AxiButtonSize.sm,
-            onPressed: unread == null
-                ? null
-                : () => unawaited(history.controller.focusItem(unread)),
-            child: Text(l10n.chatHistoryFirstUnread),
-          ),
-          AxiButton.ghost(
-            size: AxiButtonSize.sm,
-            onPressed: latest == null
-                ? null
-                : () => unawaited(history.controller.focusItem(latest)),
-            child: Text(l10n.chatHistoryLatest),
-          ),
-          AxiButton.ghost(
-            size: AxiButtonSize.sm,
-            loading: state.loadEarlierStatus.isLoading,
-            onPressed: state.canLoadEarlier ? onLoadEarlier : null,
-            child: Text(l10n.chatHistoryLoadOlder),
-          ),
-          if (history.onWriteRequested != null)
-            AxiButton.ghost(
-              size: AxiButtonSize.sm,
-              onPressed: history.onWriteRequested,
-              child: Text(l10n.chatHistoryWrite),
-            ),
-        ],
+    final actions = <AxiMenuAction>[
+      AxiMenuAction(
+        key: 'history-first-unread',
+        label: l10n.chatHistoryFirstUnread,
+        onPressed: unread == null
+            ? null
+            : () => unawaited(history.controller.focusItem(unread)),
+      ),
+      AxiMenuAction(
+        key: 'history-latest',
+        label: l10n.chatHistoryLatest,
+        onPressed: latest == null
+            ? null
+            : () => unawaited(history.controller.focusItem(latest)),
+      ),
+      AxiMenuAction(
+        key: 'history-load-older',
+        label: l10n.chatHistoryLoadOlder,
+        loading: widget.state.loadEarlierStatus.isLoading,
+        onPressed: widget.state.canLoadEarlier ? widget.onLoadEarlier : null,
+      ),
+      if (history.onWriteRequested != null)
+        AxiMenuAction(
+          key: 'history-write',
+          label: l10n.chatHistoryWrite,
+          onPressed: history.onWriteRequested,
+        ),
+    ];
+    return Semantics(
+      explicitChildNodes: true,
+      customSemanticsActions: {
+        for (final action in actions)
+          if (action.enabled && !action.loading && action.onPressed != null)
+            CustomSemanticsAction(label: action.label): action.onPressed!,
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.contextMenu):
+              _menuController.show,
+          const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+              _menuController.show,
+        },
+        child: AxiContextMenu(
+          key: const ValueKey('chat-history-navigation'),
+          controller: _menuController,
+          items: [AxiMenu(actions: actions)],
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -426,116 +456,108 @@ class _ChatMainTimelineList extends StatelessWidget {
       context: context,
       removeLeft: true,
       removeRight: true,
-      child: Column(
-        children: [
-          _ChatHistoryControls(
+      child: _ChatHistoryNavigation(
+        items: items,
+        state: state,
+        onLoadEarlier: messageListOptions.onLoadEarlier,
+        child: _ChatMessageList(
+          items: items,
+          initialItemKey: _initialHistoryItemKey(
             items: items,
-            state: state,
-            onLoadEarlier: messageListOptions.onLoadEarlier,
+            requestedMessageId: state.scrollTargetMessageId,
+            unreadBoundaryMessageId: state.unreadBoundaryMessageId,
+            rememberedItemKey: rememberedItemKey is String
+                ? rememberedItemKey
+                : null,
           ),
-          Expanded(
-            child: _ChatMessageList(
-              items: items,
-              initialItemKey: _initialHistoryItemKey(
-                items: items,
-                requestedMessageId: state.scrollTargetMessageId,
-                unreadBoundaryMessageId: state.unreadBoundaryMessageId,
-                rememberedItemKey: rememberedItemKey is String
-                    ? rememberedItemKey
-                    : null,
+          scrollToBottomOptions: const ScrollToBottomOptions(),
+          onRenderedMessagesChanged: onRenderedMessagesChanged,
+          renderedMessagesHydrationKey: renderedMessagesHydrationKey,
+          onTimelineItemMounted: onTimelineItemMounted,
+          onTimelineItemUnmounted: onTimelineItemUnmounted,
+          onUserScrollIntent: onUserScrollIntent,
+          isLoadingEarlier: state.loadEarlierStatus.isLoading,
+          itemBuilder: (currentItem, previous, next, visualOrder) =>
+              _ChatTimelineItemView(
+                currentItem: currentItem,
+                previous: previous,
+                next: next,
+                visualOrder: visualOrder,
+                state: state,
+                chatEntity: chatEntity,
+                currentUserId: currentUserId,
+                selfNick: selfNick,
+                selfXmppJid: selfXmppJid,
+                myOccupantJid: myOccupantJid,
+                resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
+                readOnly: readOnly,
+                isGroupChat: isGroupChat,
+                isEmailChat: isEmailChat,
+                isWelcomeChat: isWelcomeChat,
+                attachmentsBlockedForChat: attachmentsBlockedForChat,
+                multiSelectActive: multiSelectActive,
+                selectedMessageId: selectedMessageId,
+                canTogglePins: canTogglePins,
+                availabilityActorId: availabilityActorId,
+                availabilityShareOwnersById: availabilityShareOwnersById,
+                availabilityCoordinator: availabilityCoordinator,
+                normalizedXmppSelfJid: normalizedXmppSelfJid,
+                normalizedEmailSelfJid: normalizedEmailSelfJid,
+                personalCalendarAvailable: personalCalendarAvailable,
+                chatCalendarAvailable: chatCalendarAvailable,
+                messageFontSize: messageFontSize,
+                availableWidth: availableWidth,
+                inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
+                outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,
+                inboundClampedBubbleWidth: inboundClampedBubbleWidth,
+                outboundClampedBubbleWidth: outboundClampedBubbleWidth,
+                messageRowMaxWidth: messageRowMaxWidth,
+                selectionExtrasPreferredMaxWidth:
+                    selectionExtrasPreferredMaxWidth,
+                overlayQuotedMessage: overlayQuotedMessage,
+                overlayQuotedSenderLabel: overlayQuotedSenderLabel,
+                overlayQuotedIsSelf: overlayQuotedIsSelf,
+                overlayNotices: overlayNotices,
+                composerOverlayBanner: composerOverlayBanner,
+                shareRequestStatus: shareRequestStatus,
+                bubbleRegionRegistry: bubbleRegionRegistry,
+                bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
+                selectionTapRegionGroup: selectionTapRegionGroup,
+                unreadDividerKey: unreadDividerKey,
+                messageKeys: messageKeys,
+                bubbleWidthByMessageId: bubbleWidthByMessageId,
+                shouldAnimateMessage: shouldAnimateMessage,
+                isPinnedMessage: isPinnedMessage,
+                isPinActionActiveMessage: isPinActionActiveMessage,
+                canTogglePinMessage: canTogglePinMessage,
+                isImportantMessage: isImportantMessage,
+                onTapOutsideRequested: onTapOutsideRequested,
+                resolveViewData: resolveViewData,
+                resolveInteractionData: resolveInteractionData,
+                composeBubbleContent: composeBubbleContent,
+                onReplyRequested: onReplyRequested,
+                onForwardRequested: onForwardRequested,
+                onCopyRequested: onCopyRequested,
+                onShareRequested: onShareRequested,
+                onAddToCalendarRequested: onAddToCalendarRequested,
+                onDetailsRequested: onDetailsRequested,
+                onStartMultiSelectRequested: onStartMultiSelectRequested,
+                onResendRequested: onResendRequested,
+                onEditRequested: onEditRequested,
+                onAddToFolderRequested: onAddToFolderRequested,
+                onPinToggleRequested: onPinToggleRequested,
+                onRevokeInviteRequested: onRevokeInviteRequested,
+                onBubbleTapRequested: onBubbleTapRequested,
+                onToggleMultiSelectRequested: onToggleMultiSelectRequested,
+                onToggleQuickReactionRequested: onToggleQuickReactionRequested,
+                onReactionSelectionRequested: onReactionSelectionRequested,
+                onRecipientTap: onRecipientTap,
+                onBubbleSizeChanged: onBubbleSizeChanged,
+                onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
               ),
-              scrollToBottomOptions: const ScrollToBottomOptions(),
-              onRenderedMessagesChanged: onRenderedMessagesChanged,
-              renderedMessagesHydrationKey: renderedMessagesHydrationKey,
-              onTimelineItemMounted: onTimelineItemMounted,
-              onTimelineItemUnmounted: onTimelineItemUnmounted,
-              onUserScrollIntent: onUserScrollIntent,
-              isLoadingEarlier: state.loadEarlierStatus.isLoading,
-              itemBuilder: (currentItem, previous, next, visualOrder) =>
-                  _ChatTimelineItemView(
-                    currentItem: currentItem,
-                    previous: previous,
-                    next: next,
-                    visualOrder: visualOrder,
-                    state: state,
-                    chatEntity: chatEntity,
-                    currentUserId: currentUserId,
-                    selfNick: selfNick,
-                    selfXmppJid: selfXmppJid,
-                    myOccupantJid: myOccupantJid,
-                    resolvedDirectChatDisplayName:
-                        resolvedDirectChatDisplayName,
-                    readOnly: readOnly,
-                    isGroupChat: isGroupChat,
-                    isEmailChat: isEmailChat,
-                    isWelcomeChat: isWelcomeChat,
-                    attachmentsBlockedForChat: attachmentsBlockedForChat,
-                    multiSelectActive: multiSelectActive,
-                    selectedMessageId: selectedMessageId,
-                    canTogglePins: canTogglePins,
-                    availabilityActorId: availabilityActorId,
-                    availabilityShareOwnersById: availabilityShareOwnersById,
-                    availabilityCoordinator: availabilityCoordinator,
-                    normalizedXmppSelfJid: normalizedXmppSelfJid,
-                    normalizedEmailSelfJid: normalizedEmailSelfJid,
-                    personalCalendarAvailable: personalCalendarAvailable,
-                    chatCalendarAvailable: chatCalendarAvailable,
-                    messageFontSize: messageFontSize,
-                    availableWidth: availableWidth,
-                    inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
-                    outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,
-                    inboundClampedBubbleWidth: inboundClampedBubbleWidth,
-                    outboundClampedBubbleWidth: outboundClampedBubbleWidth,
-                    messageRowMaxWidth: messageRowMaxWidth,
-                    selectionExtrasPreferredMaxWidth:
-                        selectionExtrasPreferredMaxWidth,
-                    overlayQuotedMessage: overlayQuotedMessage,
-                    overlayQuotedSenderLabel: overlayQuotedSenderLabel,
-                    overlayQuotedIsSelf: overlayQuotedIsSelf,
-                    overlayNotices: overlayNotices,
-                    composerOverlayBanner: composerOverlayBanner,
-                    shareRequestStatus: shareRequestStatus,
-                    bubbleRegionRegistry: bubbleRegionRegistry,
-                    bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
-                    selectionTapRegionGroup: selectionTapRegionGroup,
-                    unreadDividerKey: unreadDividerKey,
-                    messageKeys: messageKeys,
-                    bubbleWidthByMessageId: bubbleWidthByMessageId,
-                    shouldAnimateMessage: shouldAnimateMessage,
-                    isPinnedMessage: isPinnedMessage,
-                    isPinActionActiveMessage: isPinActionActiveMessage,
-                    canTogglePinMessage: canTogglePinMessage,
-                    isImportantMessage: isImportantMessage,
-                    onTapOutsideRequested: onTapOutsideRequested,
-                    resolveViewData: resolveViewData,
-                    resolveInteractionData: resolveInteractionData,
-                    composeBubbleContent: composeBubbleContent,
-                    onReplyRequested: onReplyRequested,
-                    onForwardRequested: onForwardRequested,
-                    onCopyRequested: onCopyRequested,
-                    onShareRequested: onShareRequested,
-                    onAddToCalendarRequested: onAddToCalendarRequested,
-                    onDetailsRequested: onDetailsRequested,
-                    onStartMultiSelectRequested: onStartMultiSelectRequested,
-                    onResendRequested: onResendRequested,
-                    onEditRequested: onEditRequested,
-                    onAddToFolderRequested: onAddToFolderRequested,
-                    onPinToggleRequested: onPinToggleRequested,
-                    onRevokeInviteRequested: onRevokeInviteRequested,
-                    onBubbleTapRequested: onBubbleTapRequested,
-                    onToggleMultiSelectRequested: onToggleMultiSelectRequested,
-                    onToggleQuickReactionRequested:
-                        onToggleQuickReactionRequested,
-                    onReactionSelectionRequested: onReactionSelectionRequested,
-                    onRecipientTap: onRecipientTap,
-                    onBubbleSizeChanged: onBubbleSizeChanged,
-                    onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
-                  ),
-              messageListOptions: messageListOptions,
-              readOnly: true,
-            ),
-          ),
-        ],
+          messageListOptions: messageListOptions,
+          readOnly: true,
+        ),
       ),
     );
   }

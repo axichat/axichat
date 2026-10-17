@@ -270,6 +270,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             ? () {
                 if (widget.action.dismissOnPressed) {
                   AxiMenuDismissScope.maybeOf(context)?.dismiss();
+                  FocusManager.instance.applyFocusChangesIfNeeded();
                 }
                 widget.action.onPressed?.call();
               }

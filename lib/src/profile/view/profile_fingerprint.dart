@@ -40,38 +40,36 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
             LucideIcons.fingerprint,
             size: context.sizing.menuItemIconSize,
           ),
-          trailing: Icon(
-            LucideIcons.chevronRight,
-            size: context.sizing.menuItemIconSize,
-          ),
           onPressed: () => showAdaptiveBottomSheet<void>(
             context: context,
+            isScrollControlled: true,
             showCloseButton: true,
             semanticsLabel: context.l10n.profileDeviceFingerprint,
-            builder: (context) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.m,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    context.l10n.profileDeviceFingerprint,
-                    style: context.textTheme.large,
+            builder: (context) => SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.m,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      context.l10n.profileDeviceFingerprint,
+                      style: context.textTheme.large,
+                    ),
                   ),
-                ),
-                Text(
-                  context.l10n.verificationDeviceIdLabel(fingerprint.deviceID),
-                  style: context.textTheme.small,
-                ),
-                DisplayFingerprint(fingerprint: fingerprint.fingerprint),
-              ],
+                  Text(
+                    context.l10n.verificationDeviceIdLabel(
+                      fingerprint.deviceID,
+                    ),
+                    style: context.textTheme.small,
+                  ),
+                  DisplayFingerprint(fingerprint: fingerprint.fingerprint),
+                ],
+              ),
             ),
           ),
-          child: Text(
-            context.l10n.profileDeviceFingerprint,
-            style: context.textTheme.small,
-          ),
+          child: Text(context.l10n.profileDeviceFingerprint),
         );
       },
     );

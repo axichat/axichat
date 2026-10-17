@@ -1,4 +1,12 @@
 {
+  "calendarPriorityLabel": "优先级",
+  "keyboardShortcutNextControl": "下一个控件",
+  "keyboardShortcutPreviousControl": "上一个控件",
+  "keyboardShortcutNextRegion": "下一个区域",
+  "keyboardShortcutPreviousRegion": "上一个区域",
+  "keyboardShortcutMoveWithinList": "在列表和菜单中导航",
+  "keyboardShortcutCloseSurface": "关闭菜单或对话框",
+  "keyboardShortcutAddRecipient": "添加收件人",
   "chatAxichatInviteAction": "邀请使用 Axichat",
   "chatAxichatInvitePrompt": "邀请 {name} 使用 Axichat",
   "chatAxichatInviteAdd": "添加邀请",

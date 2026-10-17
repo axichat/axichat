@@ -208,29 +208,7 @@ class _ChatsListBody extends StatelessWidget {
                 );
               }
 
-              return Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.spacing.m,
-                      vertical: context.spacing.s,
-                    ),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: AxiButton.text(
-                        key: const ValueKey('chats-unread-filter'),
-                        label: l10n.chatsUnreadOnly,
-                        variant: AxiButtonVariant.secondary,
-                        selected: state.unreadOnly,
-                        onPressed: () => context
-                            .read<ChatsCubit>()
-                            .setUnreadOnly(!state.unreadOnly),
-                      ),
-                    ),
-                  ),
-                  Expanded(child: child),
-                ],
-              );
+              return child;
             },
           );
         },

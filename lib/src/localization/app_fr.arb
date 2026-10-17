@@ -1,4 +1,12 @@
 {
+  "calendarPriorityLabel": "Priorité",
+  "keyboardShortcutNextControl": "Contrôle suivant",
+  "keyboardShortcutPreviousControl": "Contrôle précédent",
+  "keyboardShortcutNextRegion": "Section suivante",
+  "keyboardShortcutPreviousRegion": "Section précédente",
+  "keyboardShortcutMoveWithinList": "Naviguer dans les listes et les menus",
+  "keyboardShortcutCloseSurface": "Fermer le menu ou la boîte de dialogue",
+  "keyboardShortcutAddRecipient": "Ajouter un destinataire",
   "chatAxichatInviteAction": "Inviter sur Axichat",
   "chatAxichatInvitePrompt": "Inviter {name} sur Axichat",
   "chatAxichatInviteAdd": "Ajouter une invitation",

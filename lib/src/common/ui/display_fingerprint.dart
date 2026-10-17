@@ -4,55 +4,89 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/string_to_color.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
+import 'package:hsluv/hsluv.dart';
 
 class DisplayFingerprint extends StatelessWidget {
   const DisplayFingerprint({super.key, required this.fingerprint});
 
   static const blockLength = 8;
   static const _columns = 2;
+  static const _colorSaturation = 100.0;
+  static final _fingerprintPattern = RegExp(r'^(?:05)?[0-9a-f]{64}$');
 
   final String fingerprint;
 
   @override
   Widget build(BuildContext context) {
-    final normalized = fingerprint.trim();
-    if (normalized.isEmpty) {
+    final normalized = fingerprint.trim().toLowerCase();
+    if (!_fingerprintPattern.hasMatch(normalized)) {
       return Text(
         context.l10n.profileFingerprintUnavailable,
         style: context.textTheme.small,
       );
     }
 
+    final publicKeyHex = normalized.length == 66
+        ? normalized.substring(2)
+        : normalized;
     final chunks = <String>[];
-    for (var i = 0; i < normalized.length; i += blockLength) {
-      final end = math.min(i + blockLength, normalized.length);
-      chunks.add(normalized.substring(i, end).toUpperCase());
+    for (var i = 0; i < publicKeyHex.length; i += blockLength) {
+      chunks.add(publicKeyHex.substring(i, i + blockLength));
     }
 
-    final rows = (chunks.length / _columns).ceil();
+    final lightness = Hsluv.yToL(
+      context.colorScheme.mutedForeground.computeLuminance(),
+    );
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    var chunkWidth = 0.0;
+    for (final chunk in chunks) {
+      painter
+        ..text = TextSpan(text: chunk, style: context.textTheme.small)
+        ..layout();
+      chunkWidth = math.max(chunkWidth, painter.width.ceilToDouble());
+    }
+    painter.dispose();
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      spacing: context.spacing.s,
-      children: [
-        for (var row = 0; row < rows; row++)
-          Wrap(
+    return SelectionArea(
+      child: Align(
+        alignment: Alignment.center,
+        widthFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: chunkWidth * _columns + context.spacing.m,
+          ),
+          child: Wrap(
+            textDirection: TextDirection.ltr,
             alignment: WrapAlignment.center,
             spacing: context.spacing.m,
             runSpacing: context.spacing.s,
             children: [
-              for (var column = 0; column < _columns; column++)
-                if (row * _columns + column < chunks.length)
-                  Text(
-                    chunks[row * _columns + column],
-                    style: context.textTheme.small,
+              for (final chunk in chunks)
+                SizedBox(
+                  width: chunkWidth,
+                  child: Text(
+                    chunk,
+                    textDirection: TextDirection.ltr,
+                    style: context.textTheme.small.copyWith(
+                      color: stringToColor(
+                        chunk,
+                        saturation: _colorSaturation,
+                        lightness: lightness,
+                      ),
+                    ),
                   ),
+                ),
             ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }

@@ -60,13 +60,15 @@ bool calendarNavigationUsesHeaderDateControls({
   required BuildContext context,
   required double maxWidth,
   required bool sidebarVisible,
+  required CalendarView viewMode,
 }) {
-  return _calendarNavigationAvailableWidth(
-        context: context,
-        maxWidth: maxWidth,
-        sidebarVisible: sidebarVisible,
-      ) <
-      compactDeviceBreakpoint;
+  return viewMode != CalendarView.week &&
+      _calendarNavigationAvailableWidth(
+            context: context,
+            maxWidth: maxWidth,
+            sidebarVisible: sidebarVisible,
+          ) <
+          compactDeviceBreakpoint;
 }
 
 bool calendarNavigationSupportsWeekView(BuildContext context) {

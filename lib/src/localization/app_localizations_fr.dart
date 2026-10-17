@@ -9,6 +9,32 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get calendarPriorityLabel => 'Priorité';
+
+  @override
+  String get keyboardShortcutNextControl => 'Contrôle suivant';
+
+  @override
+  String get keyboardShortcutPreviousControl => 'Contrôle précédent';
+
+  @override
+  String get keyboardShortcutNextRegion => 'Section suivante';
+
+  @override
+  String get keyboardShortcutPreviousRegion => 'Section précédente';
+
+  @override
+  String get keyboardShortcutMoveWithinList =>
+      'Naviguer dans les listes et les menus';
+
+  @override
+  String get keyboardShortcutCloseSurface =>
+      'Fermer le menu ou la boîte de dialogue';
+
+  @override
+  String get keyboardShortcutAddRecipient => 'Ajouter un destinataire';
+
+  @override
   String get chatAxichatInviteAction => 'Inviter sur Axichat';
 
   @override

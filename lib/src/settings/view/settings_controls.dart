@@ -5,7 +5,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -27,6 +29,7 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/utils/contact_exporter.dart';
 import 'package:axichat/src/profile/view/contact_export_sheet.dart';
+import 'package:axichat/src/profile/view/profile_fingerprint.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -189,6 +192,7 @@ class _SettingsControlsState extends State<SettingsControls> {
       builder: (context, state) {
         final spacing = context.spacing;
         final sizing = context.sizing;
+        final env = EnvScope.of(context);
         final sectionHeaderPadding = EdgeInsets.symmetric(
           horizontal: spacing.m,
           vertical: spacing.s,
@@ -258,18 +262,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 promptActionsVisible: true,
               ),
             _DonationRequestBanner(settingsState: state),
-            _SettingsActionButton(
-              iconData: LucideIcons.keyboard,
-              label: context.l10n.accessibilityKeyboardShortcutsTitle,
-              onPressed: () => showAdaptiveBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                showCloseButton: true,
-                semanticsLabel:
-                    context.l10n.accessibilityKeyboardShortcutsTitle,
-                builder: (context) => const _KeyboardNavigationHelp(),
-              ),
-            ),
             if (showImportantSection)
               _SettingsSectionHeader(
                 focusNode: widget.anchors?.important,
@@ -689,6 +681,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            const ProfileFingerprint(),
             _EmailEncryptionBetaRow(
               settingsState: state,
               emailEnabled: emailEnabled,
@@ -930,6 +923,20 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.settingsAboutAxichat,
               onPressed: () => _showAboutAxichatDialog(context),
             ),
+            if (env.supportsDesktopShortcuts)
+              _SettingsActionButton(
+                iconData: LucideIcons.keyboard,
+                label: context.l10n.accessibilityKeyboardShortcutsTitle,
+                onPressed: () => showAdaptiveBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  showCloseButton: true,
+                  semanticsLabel:
+                      context.l10n.accessibilityKeyboardShortcutsTitle,
+                  builder: (context) =>
+                      _KeyboardNavigationHelp(platform: env.platform),
+                ),
+              ),
             _SettingsLinkButton(
               label: context.l10n.settingsGithubLabel,
               link: githubUrl,
@@ -1533,6 +1540,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
                     ),
               state: widget.settingsState,
               settingId: GlobalSettingId.emailEncryptionBeta,
+              keepControlInline: true,
               chats: widget.chats,
               contentPadding: widget.contentPadding,
               trailing: Semantics(
@@ -1871,6 +1879,7 @@ class _SettingsControlRow extends StatelessWidget {
     this.subtitle,
     this.contentPadding,
     this.minTileHeight,
+    this.keepControlInline = false,
   });
 
   final String title;
@@ -1883,6 +1892,7 @@ class _SettingsControlRow extends StatelessWidget {
   final String? subtitle;
   final EdgeInsetsGeometry? contentPadding;
   final double? minTileHeight;
+  final bool keepControlInline;
 
   @override
   Widget build(BuildContext context) {
@@ -1892,31 +1902,38 @@ class _SettingsControlRow extends StatelessWidget {
         ? const <Chat>[]
         : _chatOverridesFor(chatSettingId, chats);
     final statusKind = _settingsStatusKind(state, settingId);
+    final text = _SettingsControlText(
+      title: title,
+      titleChipLabel: titleChipLabel,
+      titleChipTone: titleChipTone,
+      subtitle: subtitle,
+      statusKind: statusKind,
+    );
+    final control = _SettingsTrailingControl(
+      loading: state.isGlobalSettingLoading(settingId),
+      child: trailing,
+    );
     return AxiListTile(
       paintSurface: false,
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              spacing: spacing.m,
-              overflowSpacing: spacing.s,
-              overflowAlignment: OverflowBarAlignment.end,
-              children: [
-                _SettingsControlText(
-                  title: title,
-                  titleChipLabel: titleChipLabel,
-                  titleChipTone: titleChipTone,
-                  subtitle: subtitle,
-                  statusKind: statusKind,
-                ),
-                _SettingsTrailingControl(
-                  loading: state.isGlobalSettingLoading(settingId),
-                  child: trailing,
-                ),
-              ],
-            ),
+            child: keepControlInline
+                ? Row(
+                    children: [
+                      Expanded(child: text),
+                      SizedBox(width: spacing.m),
+                      control,
+                    ],
+                  )
+                : OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: spacing.m,
+                    overflowSpacing: spacing.s,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    children: [text, control],
+                  ),
           ),
           if (overrideChats.isNotEmpty) ...[
             SizedBox(height: spacing.s),
@@ -1962,7 +1979,11 @@ class _SettingsControlText extends StatelessWidget {
           children: [
             Text(title, style: context.textTheme.small.strong),
             if (titleChipLabel != null) ...[
-              AxiStatusChip(label: titleChipLabel!, tone: titleChipTone),
+              AxiStatusChip(
+                label: titleChipLabel!,
+                tone: titleChipTone,
+                maxLines: null,
+              ),
             ],
           ],
         ),
@@ -2081,6 +2102,7 @@ class _SettingsStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiStatusChip(
+      maxLines: null,
       label: switch (kind) {
         _SettingsStatusKind.notSynced =>
           context.l10n.settingsSyncStatusNotSynced,
@@ -2167,6 +2189,7 @@ class _SettingsSwitchRow extends StatelessWidget {
     return _SettingsControlRow(
       title: title,
       subtitle: subtitle,
+      keepControlInline: true,
       state: state,
       settingId: settingId,
       chats: chats,
@@ -2751,7 +2774,9 @@ class _DonationRequestBanner extends StatelessWidget {
 }
 
 class _KeyboardNavigationHelp extends StatelessWidget {
-  const _KeyboardNavigationHelp();
+  const _KeyboardNavigationHelp({required this.platform});
+
+  final TargetPlatform platform;
 
   @override
   Widget build(BuildContext context) {
@@ -2769,14 +2794,118 @@ class _KeyboardNavigationHelp extends StatelessWidget {
               style: context.textTheme.h3,
             ),
           ),
-          for (final description in [
-            l10n.keyboardHelpFocus,
-            l10n.keyboardHelpCollections,
-            l10n.keyboardHelpReading,
-            l10n.keyboardHelpSurfaces,
-            l10n.keyboardHelpRecipients,
-          ])
-            Text(description, style: context.textTheme.p),
+          _KeyboardShortcutRow(
+            label: l10n.draftCompose,
+            shortcuts: [composeShortcutActivator(platform)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.commonSearch,
+            shortcuts: [searchShortcutActivator(platform)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.homeRailCalendar,
+            shortcuts: [calendarShortcutActivator(platform)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.accessibilityShortcutOpenMenu,
+            shortcuts: [findActionShortcut(platform)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.commonMoreOptions,
+            shortcuts: const [
+              SingleActivator(LogicalKeyboardKey.contextMenu),
+              SingleActivator(LogicalKeyboardKey.f10, shift: true),
+            ],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutNextControl,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.tab)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutPreviousControl,
+            shortcuts: const [
+              SingleActivator(LogicalKeyboardKey.tab, shift: true),
+            ],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutNextRegion,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.f6)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutPreviousRegion,
+            shortcuts: const [
+              SingleActivator(LogicalKeyboardKey.f6, shift: true),
+            ],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutMoveWithinList,
+            shortcuts: const [
+              SingleActivator(LogicalKeyboardKey.arrowUp),
+              SingleActivator(LogicalKeyboardKey.arrowDown),
+              SingleActivator(LogicalKeyboardKey.arrowLeft),
+              SingleActivator(LogicalKeyboardKey.arrowRight),
+            ],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.accessibilityShortcutFirstItem,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.home)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.accessibilityShortcutLastItem,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.end)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.accessibilityShortcutActivateItem,
+            shortcuts: const [
+              SingleActivator(LogicalKeyboardKey.enter),
+              SingleActivator(LogicalKeyboardKey.space),
+            ],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.chatHistoryEnterMessage,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.chatHistoryReturnToMessage,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutCloseSurface,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
+          ),
+          _KeyboardShortcutRow(
+            label: l10n.keyboardShortcutAddRecipient,
+            shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyboardShortcutRow extends StatelessWidget {
+  const _KeyboardShortcutRow({required this.label, required this.shortcuts});
+
+  final String label;
+  final List<MenuSerializableShortcut> shortcuts;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: context.spacing.m,
+        overflowSpacing: context.spacing.s,
+        children: [
+          Text(label, style: context.textTheme.small),
+          Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              for (final shortcut in shortcuts)
+                ShortcutHint(shortcut: shortcut, dense: true),
+            ],
+          ),
         ],
       ),
     );

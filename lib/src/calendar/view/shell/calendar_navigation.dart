@@ -476,6 +476,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                 context: context,
                 maxWidth: safeMaxWidth,
                 sidebarVisible: widget.sidebarVisible,
+                viewMode: viewMode,
               );
           final bool supportsWeekView = calendarNavigationSupportsWeekView(
             context,

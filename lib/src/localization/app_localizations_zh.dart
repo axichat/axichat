@@ -9,6 +9,30 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get calendarPriorityLabel => '优先级';
+
+  @override
+  String get keyboardShortcutNextControl => '下一个控件';
+
+  @override
+  String get keyboardShortcutPreviousControl => '上一个控件';
+
+  @override
+  String get keyboardShortcutNextRegion => '下一个区域';
+
+  @override
+  String get keyboardShortcutPreviousRegion => '上一个区域';
+
+  @override
+  String get keyboardShortcutMoveWithinList => '在列表和菜单中导航';
+
+  @override
+  String get keyboardShortcutCloseSurface => '关闭菜单或对话框';
+
+  @override
+  String get keyboardShortcutAddRecipient => '添加收件人';
+
+  @override
   String get chatAxichatInviteAction => '邀请使用 Axichat';
 
   @override
@@ -8740,6 +8764,30 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get calendarPriorityLabel => '優先級';
+
+  @override
+  String get keyboardShortcutNextControl => '下一個控制項';
+
+  @override
+  String get keyboardShortcutPreviousControl => '上一個控制項';
+
+  @override
+  String get keyboardShortcutNextRegion => '下一個區域';
+
+  @override
+  String get keyboardShortcutPreviousRegion => '上一個區域';
+
+  @override
+  String get keyboardShortcutMoveWithinList => '在清單和選單中導覽';
+
+  @override
+  String get keyboardShortcutCloseSurface => '關閉選單或對話框';
+
+  @override
+  String get keyboardShortcutAddRecipient => '新增收件者';
 
   @override
   String get chatAxichatInviteAction => '邀請使用 Axichat';

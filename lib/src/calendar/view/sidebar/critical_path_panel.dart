@@ -744,7 +744,6 @@ class _FocusedPathTasks extends StatelessWidget {
                     final Widget handle = TaskListReorderHandle(
                       index: index,
                       requiresLongPress: requiresLongPressForReorder,
-                      actions: actions,
                     );
                     return AxiCollectionItem(
                       key: ValueKey(task.id),

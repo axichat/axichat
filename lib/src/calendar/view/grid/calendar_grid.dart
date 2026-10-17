@@ -3864,20 +3864,17 @@ class _CalendarWeekView extends StatelessWidget {
                       context: context,
                       maxWidth: viewportWidth,
                       sidebarVisible: !compact,
+                      viewMode: isWeekView
+                          ? CalendarView.week
+                          : CalendarView.day,
                     );
-                final double trailingNavigationWidth = showHeaderNavigation
-                    ? context.sizing.iconButtonTapTarget
-                    : 0;
                 final double minimumDayColumnWidth = math.max(
                   layoutTheme.minimumDayColumnWidth,
                   context.sizing.iconButtonTapTarget,
                 );
                 final double availableForColumns = math.max(
                   0.0,
-                  viewportWidth -
-                      horizontalPadding * 2 -
-                      timeColumnWidth -
-                      trailingNavigationWidth,
+                  viewportWidth - horizontalPadding * 2 - timeColumnWidth,
                 );
                 final bool enableHorizontalScroll =
                     availableForColumns / headerDates.length <
@@ -4112,8 +4109,6 @@ class _CalendarWeekView extends StatelessWidget {
                                             dayColumnWidth: dayColumnWidth,
                                             layoutTheme: layoutTheme,
                                             timeColumnWidth: timeColumnWidth,
-                                            trailingNavigationWidth:
-                                                trailingNavigationWidth,
                                             enableHorizontalScroll:
                                                 enableHorizontalScroll,
                                             horizontalScrollController:
@@ -4516,7 +4511,6 @@ class _CalendarGridContent extends StatelessWidget {
     required this.compact,
     required this.layoutTheme,
     required this.timeColumnWidth,
-    required this.trailingNavigationWidth,
     this.dayColumnWidth,
     this.horizontalScrollController,
     this.enableHorizontalScroll = false,
@@ -4529,7 +4523,6 @@ class _CalendarGridContent extends StatelessWidget {
   final bool compact;
   final CalendarLayoutTheme layoutTheme;
   final double timeColumnWidth;
-  final double trailingNavigationWidth;
   final double? dayColumnWidth;
   final ScrollController? horizontalScrollController;
   final bool enableHorizontalScroll;
@@ -4839,12 +4832,8 @@ class _CalendarGridContent extends StatelessWidget {
         );
 
         return Padding(
-          padding: EdgeInsets.fromLTRB(
-            compact ? 0 : responsive.gridHorizontalPadding,
-            0,
-            (compact ? 0 : responsive.gridHorizontalPadding) +
-                trailingNavigationWidth,
-            0,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 0 : responsive.gridHorizontalPadding,
           ),
           child: touchAwareSurface,
         );

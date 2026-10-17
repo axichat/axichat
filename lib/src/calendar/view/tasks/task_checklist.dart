@@ -351,10 +351,13 @@ class _ChecklistItemRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          CalendarCompletionCheckbox(
-            value: item.isCompleted,
-            onChanged: enabled ? onChanged : null,
-            size: iconSize,
+          AxiActionContextMenuRegion(
+            actions: enabled ? orderActions : const [],
+            child: CalendarCompletionCheckbox(
+              value: item.isCompleted,
+              onChanged: enabled ? onChanged : null,
+              size: iconSize,
+            ),
           ),
           SizedBox(width: context.spacing.xxs),
           Expanded(
@@ -382,11 +385,7 @@ class _ChecklistItemRow extends StatelessWidget {
           ),
           SizedBox(width: context.spacing.xxs),
           if (enabled)
-            TaskListReorderHandle(
-              index: index,
-              requiresLongPress: false,
-              actions: orderActions,
-            ),
+            TaskListReorderHandle(index: index, requiresLongPress: false),
         ],
       ),
     );
@@ -478,6 +477,12 @@ class _ChecklistTextInput extends StatelessWidget {
       textInputAction: textInputAction,
       placeholder: Text(placeholder),
       variant: variant,
+      padding: variant == AxiInputVariant.ghost
+          ? EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
+            )
+          : null,
     );
   }
 }

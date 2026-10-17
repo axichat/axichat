@@ -710,7 +710,7 @@ class AxiInputState extends State<AxiInput>
           return ValueListenableBuilder(
             valueListenable: effectiveController,
             builder: (context, textEditingValue, child) {
-              return ShadDecorator(
+              final Widget decoratedInput = ShadDecorator(
                 decoration: effectiveDecoration,
                 focused: focused,
                 child: Container(
@@ -885,6 +885,19 @@ class AxiInputState extends State<AxiInput>
                   ),
                 ),
               );
+              if (widget.variant == AxiInputVariant.ghost &&
+                  widget.padding != null &&
+                  !isMultiline &&
+                  widget.leading == null &&
+                  widget.trailing == null) {
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: context.sizing.iconButtonTapTarget,
+                  ),
+                  child: Align(heightFactor: 1, child: decoratedInput),
+                );
+              }
+              return decoratedInput;
             },
           );
         },

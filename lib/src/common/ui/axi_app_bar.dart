@@ -45,6 +45,14 @@ class AxiAppBar extends StatelessWidget {
               ?trailing,
             ],
           )
+        : leading != null && trailing != null
+        ? Row(
+            children: [
+              Expanded(child: leading!),
+              SizedBox(width: spacing.s),
+              trailing!,
+            ],
+          )
         : Stack(
             alignment: Alignment.center,
             children: [
@@ -57,13 +65,17 @@ class AxiAppBar extends StatelessWidget {
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: context.sizing.appBarHeight,
-        maxHeight: showTitle ? double.infinity : context.sizing.appBarHeight,
+        maxHeight: showTitle || (leading != null && trailing != null)
+            ? double.infinity
+            : context.sizing.appBarHeight,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: spacing.m),
-          child: showTitle ? Align(heightFactor: 1, child: content) : content,
+          child: showTitle || (leading != null && trailing != null)
+              ? Align(heightFactor: 1, child: content)
+              : content,
         ),
       ),
     );

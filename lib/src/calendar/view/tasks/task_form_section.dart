@@ -342,6 +342,7 @@ class TaskTextFormField extends StatefulWidget {
     this.validator,
     this.autovalidateMode,
     this.contentPadding,
+    this.trailingAction,
     this.variant = AxiInputVariant.ghost,
     this.textStyle,
     this.errorText,
@@ -368,6 +369,7 @@ class TaskTextFormField extends StatefulWidget {
   final FormFieldValidator<String>? validator;
   final AutovalidateMode? autovalidateMode;
   final EdgeInsetsGeometry? contentPadding;
+  final Widget? trailingAction;
   final AxiInputVariant variant;
   final TextStyle? textStyle;
   final String? errorText;
@@ -447,6 +449,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
           hintText: widget.hintText,
           hintStyle: widget.hintStyle,
           contentPadding: widget.contentPadding,
+          trailingAction: widget.trailingAction,
           variant: widget.variant,
           errorText: errorText,
           errorStyle: widget.errorStyle,

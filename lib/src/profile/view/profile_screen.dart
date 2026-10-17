@@ -24,7 +24,6 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/bloc/linked_xmpp_accounts_cubit.dart';
 import 'package:axichat/src/profile/view/linked_xmpp_accounts.dart';
-import 'package:axichat/src/profile/view/profile_fingerprint.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
@@ -587,7 +586,6 @@ class _ProfileMainView extends StatelessWidget {
                         const _ProfileStatusHeader(),
                         SizedBox(height: spacing.s),
                         card,
-                        const ProfileFingerprint(),
                       ],
                     ),
                   ),
@@ -633,8 +631,6 @@ class _ProfileMainView extends StatelessWidget {
                           const _ProfileStatusHeader(),
                           SizedBox(height: spacing.m),
                           card,
-                          SizedBox(height: spacing.s),
-                          const ProfileFingerprint(),
                           SizedBox(height: spacing.s),
                         ],
                       ),

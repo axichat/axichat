@@ -43,19 +43,35 @@ class TaskListReorderHandle extends StatelessWidget {
     super.key,
     required this.index,
     required this.requiresLongPress,
-    required this.actions,
   });
 
   final int index;
   final bool requiresLongPress;
-  final List<AxiMenuAction> actions;
 
   @override
   Widget build(BuildContext context) {
-    final handle = AxiMore(actions: actions, ghost: true);
-    return requiresLongPress
-        ? ReorderableDelayedDragStartListener(index: index, child: handle)
-        : ReorderableDragStartListener(index: index, child: handle);
+    final handle = ExcludeSemantics(
+      child: Container(
+        padding: EdgeInsets.all(context.spacing.xs),
+        decoration: ShapeDecoration(
+          color: context.colorScheme.muted.withValues(
+            alpha: context.motion.tapHoverAlpha,
+          ),
+          shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+        ),
+        child: Icon(
+          Icons.drag_indicator,
+          size: context.sizing.menuItemIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+      ),
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: requiresLongPress
+          ? ReorderableDelayedDragStartListener(index: index, child: handle)
+          : ReorderableDragStartListener(index: index, child: handle),
+    );
   }
 }
 

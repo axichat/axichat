@@ -30,6 +30,7 @@ class TaskTextField extends StatelessWidget {
     this.inputFormatters,
     this.prefix,
     this.suffix,
+    this.trailingAction,
     this.contentPadding,
     this.variant = AxiInputVariant.ghost,
     this.textStyle,
@@ -59,6 +60,7 @@ class TaskTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final Widget? prefix;
   final Widget? suffix;
+  final Widget? trailingAction;
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
   final TextStyle? textStyle;
@@ -115,7 +117,16 @@ class TaskTextField extends StatelessWidget {
           ),
           SizedBox(height: context.spacing.xs),
         ],
-        field,
+        if (trailingAction case final Widget action)
+          Row(
+            children: [
+              Expanded(child: field),
+              SizedBox(width: context.spacing.xs),
+              action,
+            ],
+          )
+        else
+          field,
         if (errorText case final String error)
           Padding(
             padding: inputSubtextInsets,

@@ -178,7 +178,6 @@ class ContactsActionGroup extends StatelessWidget {
       runSpacing: spacing.s,
       children: [
         ContactsFilterButton(locate: locate),
-        const ContactsRequestsButton(),
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
@@ -195,16 +194,15 @@ class ContactsRequestsButton extends StatelessWidget {
     final locate = context.read;
     return BlocSelector<RosterCubit, RosterState, int?>(
       selector: (state) => state.invites?.length,
-      builder: (context, count) => AxiButton.text(
+      builder: (context, count) => AxiIconButton.outline(
         key: const ValueKey('contact-requests'),
-        label: count == null
+        semanticLabel: count == null
             ? l10n.contactsRequestsTitle
             : l10n.contactsRequestsAction(count),
-        variant: AxiButtonVariant.secondary,
-        leading: Icon(
-          LucideIcons.userRoundCheck,
-          size: context.sizing.menuItemIconSize,
-        ),
+        tooltip: count == null
+            ? l10n.contactsRequestsTitle
+            : l10n.contactsRequestsAction(count),
+        iconData: LucideIcons.userRoundCheck,
         onPressed: () async {
           await showAdaptiveBottomSheet<void>(
             context: context,

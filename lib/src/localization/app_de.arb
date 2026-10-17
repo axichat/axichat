@@ -1,4 +1,12 @@
 {
+  "calendarPriorityLabel": "Priorität",
+  "keyboardShortcutNextControl": "Nächstes Steuerelement",
+  "keyboardShortcutPreviousControl": "Vorheriges Steuerelement",
+  "keyboardShortcutNextRegion": "Nächster Abschnitt",
+  "keyboardShortcutPreviousRegion": "Vorheriger Abschnitt",
+  "keyboardShortcutMoveWithinList": "In Listen und Menüs navigieren",
+  "keyboardShortcutCloseSurface": "Menü oder Dialog schließen",
+  "keyboardShortcutAddRecipient": "Empfänger hinzufügen",
   "chatAxichatInviteAction": "Zu Axichat einladen",
   "chatAxichatInvitePrompt": "{name} zu Axichat einladen",
   "chatAxichatInviteAdd": "Einladung hinzufügen",

@@ -365,12 +365,17 @@ class _NexusHeaderBody extends StatelessWidget {
         children: [
           BlocSelector<HomeBloc, HomeState, HomeTab?>(
             selector: (state) => state.activeTab,
-            builder: (context, tab) => tab == HomeTab.chats
-                ? Padding(
-                    padding: EdgeInsetsDirectional.only(end: context.spacing.s),
-                    child: ChatsAccountFilterButton(locate: context.read),
-                  )
-                : const SizedBox.shrink(),
+            builder: (context, tab) => switch (tab) {
+              HomeTab.chats => Padding(
+                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
+                child: ChatsAccountFilterButton(locate: context.read),
+              ),
+              HomeTab.contacts => Padding(
+                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
+                child: const ContactsRequestsButton(),
+              ),
+              _ => const SizedBox.shrink(),
+            },
           ),
           AppBarActions(
             actions: headerActions,
@@ -629,15 +634,11 @@ class _TransportStatusChips extends StatelessWidget {
         final emailEnabled = demoOffline
             ? true
             : connectivityState.emailEnabled;
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: ConnectionStatusIndicators(
-            xmppState: connectionState,
-            emailState: sessionEmailState,
-            emailEnabled: emailEnabled,
-            networkUnavailable: connectivityState.isNetworkUnavailable,
-            compact: true,
-          ),
+        return ConnectionStatusIndicators(
+          xmppState: connectionState,
+          emailState: sessionEmailState,
+          emailEnabled: emailEnabled,
+          networkUnavailable: connectivityState.isNetworkUnavailable,
         );
       },
     );

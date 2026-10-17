@@ -162,6 +162,9 @@ String _triggerLabel(
   if (trigger == LogicalKeyboardKey.escape) {
     return localizations.keyboardKeyEscape;
   }
+  if (trigger == LogicalKeyboardKey.space) {
+    return localizations.keyboardKeySpace;
+  }
   final label = trigger.keyLabel;
   if (label.isNotEmpty) {
     return label.toUpperCase();
