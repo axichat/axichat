@@ -39,7 +39,15 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox, RendererBinding;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        ContainerBoxParentData,
+        ContainerRenderObjectMixin,
+        PaintingContext,
+        RenderBox,
+        RenderBoxContainerDefaultsMixin,
+        RendererBinding;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, SchedulerPhase, Ticker;
 import 'package:flutter/services.dart';
@@ -5503,10 +5511,10 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
         ),
         child: Container(
           color: background,
-          padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: _CalendarDayHeaderContent(
+            verticalPadding: context.spacing.xs,
+            badgeInset: context.spacing.s,
+            gap: context.spacing.xxs,
             children: [
               Text(
                 context.l10n.commonWeekdayDayLabel(
@@ -5523,16 +5531,165 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
                   letterSpacing: calendarDayHeaderLetterSpacing,
                 ),
               ),
-              if (dayEventCount > 0) ...[
-                SizedBox(height: context.spacing.xxs),
-                DayEventBadge(count: dayEventCount),
-              ],
+              if (dayEventCount > 0) DayEventBadge(count: dayEventCount),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _CalendarDayHeaderContent extends MultiChildRenderObjectWidget {
+  const _CalendarDayHeaderContent({
+    required this.verticalPadding,
+    required this.badgeInset,
+    required this.gap,
+    required super.children,
+  });
+
+  final double verticalPadding;
+  final double badgeInset;
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCalendarDayHeaderContent(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCalendarDayHeaderContent renderObject,
+  ) => renderObject.configuration = this;
+}
+
+class _CalendarDayHeaderParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderCalendarDayHeaderContent extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _CalendarDayHeaderParentData>,
+        RenderBoxContainerDefaultsMixin<
+          RenderBox,
+          _CalendarDayHeaderParentData
+        > {
+  _RenderCalendarDayHeaderContent(this._configuration);
+
+  _CalendarDayHeaderContent _configuration;
+
+  set configuration(_CalendarDayHeaderContent value) {
+    if (_configuration.verticalPadding != value.verticalPadding ||
+        _configuration.badgeInset != value.badgeInset ||
+        _configuration.gap != value.gap) {
+      markNeedsLayout();
+    }
+    _configuration = value;
+  }
+
+  RenderBox get _date => firstChild!;
+  RenderBox? get _badge => childAfter(_date);
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _CalendarDayHeaderParentData) {
+      child.parentData = _CalendarDayHeaderParentData();
+    }
+  }
+
+  double _widthBesideDate(double dateWidth, double badgeWidth) =>
+      dateWidth +
+      2 * (badgeWidth + _configuration.badgeInset + _configuration.gap);
+
+  double _heightFor(double width, Size date, Size? badge) {
+    final padding = _configuration.verticalPadding;
+    if (badge == null) return date.height + padding * 2;
+    if (_widthBesideDate(date.width, badge.width) <= width) {
+      return math.max(
+        date.height + padding * 2,
+        _configuration.badgeInset + badge.height + padding,
+      );
+    }
+    return date.height + _configuration.gap + badge.height + padding * 2;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    _date.getMinIntrinsicWidth(height),
+    _badge?.getMinIntrinsicWidth(height) ?? 0,
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final dateWidth = _date.getMaxIntrinsicWidth(height);
+    final badge = _badge;
+    return badge == null
+        ? dateWidth
+        : _widthBesideDate(dateWidth, badge.getMaxIntrinsicWidth(height));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : computeMaxIntrinsicWidth(double.infinity);
+    final childConstraints = BoxConstraints(maxWidth: width);
+    final date = _date.getDryLayout(childConstraints);
+    final badge = _badge?.getDryLayout(childConstraints);
+    return constraints.constrain(Size(width, _heightFor(width, date, badge)));
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : computeMaxIntrinsicWidth(double.infinity);
+    final childConstraints = BoxConstraints(maxWidth: width);
+    _date.layout(childConstraints, parentUsesSize: true);
+    final badge = _badge;
+    badge?.layout(childConstraints, parentUsesSize: true);
+    size = constraints.constrain(
+      Size(width, _heightFor(width, _date.size, badge?.size)),
+    );
+    final dateData = _date.parentData! as _CalendarDayHeaderParentData;
+    dateData.offset = Offset(
+      (size.width - _date.size.width) / 2,
+      (size.height - _date.size.height) / 2,
+    );
+    if (badge == null) return;
+    final badgeData = badge.parentData! as _CalendarDayHeaderParentData;
+    if (_widthBesideDate(_date.size.width, badge.size.width) <= size.width) {
+      badgeData.offset = Offset(
+        size.width - _configuration.badgeInset - badge.size.width,
+        _configuration.badgeInset,
+      );
+    } else {
+      final contentHeight =
+          _date.size.height + _configuration.gap + badge.size.height;
+      dateData.offset = Offset(
+        dateData.offset.dx,
+        (size.height - contentHeight) / 2,
+      );
+      badgeData.offset = Offset(
+        (size.width - badge.size.width) / 2,
+        dateData.offset.dy + _date.size.height + _configuration.gap,
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class DayEventBadge extends StatelessWidget {

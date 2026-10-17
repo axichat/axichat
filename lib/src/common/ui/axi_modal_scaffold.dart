@@ -292,7 +292,7 @@ class AxiDialogScaffold extends StatelessWidget {
   }
 }
 
-class _AxiModalScrollableBody extends StatefulWidget {
+class _AxiModalScrollableBody extends StatelessWidget {
   const _AxiModalScrollableBody({
     required this.header,
     required this.children,
@@ -314,22 +314,8 @@ class _AxiModalScrollableBody extends StatefulWidget {
   final WidgetBuilder? sectionDividerBuilder;
 
   @override
-  State<_AxiModalScrollableBody> createState() =>
-      _AxiModalScrollableBodyState();
-}
-
-class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final List<AxiModalSection>? sections = widget.sections;
+    final List<AxiModalSection>? sections = this.sections;
     final AxiModalSection? firstSection = sections == null || sections.isEmpty
         ? null
         : sections.first;
@@ -342,7 +328,6 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
       right: context.spacing.s + context.spacing.xs,
       bottom: lastSection?.edgeToEdge == true ? 0 : context.spacing.s,
     );
-    final Widget? footer = widget.footer;
     final EdgeInsets listPadding = EdgeInsets.only(
       top: resolvedPadding.top,
       bottom: resolvedPadding.bottom,
@@ -353,7 +338,7 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
     );
     final bodyItems = <Widget>[];
     if (sections == null) {
-      for (final child in widget.children) {
+      for (final child in children) {
         bodyItems.add(
           AxiModalBodyItem(horizontalPadding: horizontalPadding, child: child),
         );
@@ -362,7 +347,7 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
       for (final section in sections) {
         if (bodyItems.isNotEmpty) {
           bodyItems.add(
-            widget.sectionDividerBuilder?.call(context) ??
+            sectionDividerBuilder?.call(context) ??
                 const AxiModalSectionDivider(),
           );
         }
@@ -379,37 +364,24 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
         );
       }
     }
-    return ClipRect(
-      child: ScrollNotificationObserver(
-        child: Scrollbar(
-          controller: _scrollController,
-          thumbVisibility: true,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: EdgeInsets.only(bottom: widget.keyboardInset),
-            physics: widget.scrollPhysics,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                widget.header,
-                Padding(
-                  padding: listPadding,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: bodyItems,
-                  ),
-                ),
-                if (footer != null)
-                  Visibility(
-                    visible: widget.footerVisible,
-                    maintainState: true,
-                    child: footer,
-                  ),
-              ],
-            ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: AxiPinnedScrollView(
+        header: header,
+        physics: scrollPhysics,
+        footer: footer == null
+            ? null
+            : Visibility(
+                visible: footerVisible,
+                maintainState: true,
+                child: footer!,
+              ),
+        body: Padding(
+          padding: listPadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: bodyItems,
           ),
         ),
       ),

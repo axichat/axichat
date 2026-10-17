@@ -49,6 +49,7 @@ export 'axi_list_divider.dart';
 export 'axi_list_tile.dart';
 export 'axi_menu.dart';
 export 'axi_modal_scaffold.dart';
+export 'axi_pinned_scroll_view.dart';
 export 'axi_more.dart';
 export 'axi_now_ticker.dart';
 export 'axi_navigation_rail.dart';

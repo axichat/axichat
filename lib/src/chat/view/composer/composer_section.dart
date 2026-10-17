@@ -1068,55 +1068,58 @@ class _SubjectTextField extends StatelessWidget {
       child: Semantics(
         label: l10n.chatSubjectSemantics,
         textField: true,
-        child: Row(
-          children: [
-            Flexible(
-              child: Text(
-                '${l10n.chatSubjectHint}:',
-                style: context.textTheme.small.copyWith(
-                  color: colors.mutedForeground,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: Text(
+                  '${l10n.chatSubjectHint}:',
+                  style: context.textTheme.small.copyWith(
+                    color: colors.mutedForeground,
+                  ),
                 ),
               ),
-            ),
-            SizedBox(width: spacing.xs),
-            Expanded(
-              child: AxiInput(
-                groupId: groupId,
-                controller: controller,
-                focusNode: focusNode,
-                readOnly: !enabled,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.sentences,
-                onSubmitted: enabled ? (_) => onSubmitted() : null,
-                onEditingComplete: enabled ? onSubmitted : null,
-                onPressedOutside: (_) {},
-                keyboardType: TextInputType.text,
-                variant: AxiInputVariant.plain,
-                style: subjectStyle,
-                strutStyle: subjectStrutStyle,
-                cursorHeight: subjectStyle.fontSize,
-                decoration: inputDecoration,
-                padding: EdgeInsets.zero,
-                inputPadding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minHeight: 0),
-              ),
-            ),
-            if (showExpandDraftAction) ...[
               SizedBox(width: spacing.xs),
-              AxiIconButton.secondary(
-                iconData: LucideIcons.maximize2,
-                tooltip: l10n.draftExpand,
-                semanticLabel: l10n.draftExpand,
-                iconSize: sizing.inputSuffixIconSize,
-                buttonSize: sizing.inputSuffixButtonSize,
-                tapTargetSize: sizing.inputSuffixButtonSize,
-                cornerRadius: context.radii.squircleSm,
-                onPressed: enabled && expandDraftEnabled
-                    ? onExpandDraftPressed
-                    : null,
+              Expanded(
+                child: AxiInput(
+                  groupId: groupId,
+                  controller: controller,
+                  focusNode: focusNode,
+                  readOnly: !enabled,
+                  textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.sentences,
+                  onSubmitted: enabled ? (_) => onSubmitted() : null,
+                  onEditingComplete: enabled ? onSubmitted : null,
+                  onPressedOutside: (_) {},
+                  keyboardType: TextInputType.text,
+                  variant: AxiInputVariant.plain,
+                  style: subjectStyle,
+                  strutStyle: subjectStrutStyle,
+                  cursorHeight: subjectStyle.fontSize,
+                  decoration: inputDecoration,
+                  padding: EdgeInsets.zero,
+                  inputPadding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minHeight: 0),
+                ),
               ),
+              if (showExpandDraftAction) ...[
+                SizedBox(width: spacing.xs),
+                AxiIconButton.secondary(
+                  iconData: LucideIcons.maximize2,
+                  tooltip: l10n.draftExpand,
+                  semanticLabel: l10n.draftExpand,
+                  iconSize: sizing.inputSuffixIconSize,
+                  buttonSize: sizing.inputSuffixButtonSize,
+                  tapTargetSize: sizing.inputSuffixButtonSize,
+                  cornerRadius: context.radii.squircleSm,
+                  onPressed: enabled && expandDraftEnabled
+                      ? onExpandDraftPressed
+                      : null,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

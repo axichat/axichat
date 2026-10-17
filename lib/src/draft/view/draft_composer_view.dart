@@ -268,26 +268,31 @@ class DraftComposerView extends StatelessWidget {
                     child: Semantics(
                       label: l10n.draftSubjectSemantics,
                       textField: true,
-                      child: AxiTextFormField(
-                        controller: subjectController,
-                        focusNode: subjectFocusNode,
-                        readOnly: !enabled,
-                        maxLines: 1,
-                        padding: fieldPadding,
-                        textInputAction: TextInputAction.next,
-                        onSubmitted: enabled
-                            ? (_) => onSubjectSubmitted()
-                            : null,
-                        leading: Flexible(
-                          child: Text(
-                            '${l10n.chatSubjectHint}: ',
-                            style: textTheme.small.copyWith(
-                              color: colors.mutedForeground,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => AxiTextFormField(
+                          controller: subjectController,
+                          focusNode: subjectFocusNode,
+                          readOnly: !enabled,
+                          maxLines: 1,
+                          padding: fieldPadding,
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: enabled
+                              ? (_) => onSubjectSubmitted()
+                              : null,
+                          leading: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth / 2,
+                            ),
+                            child: Text(
+                              '${l10n.chatSubjectHint}: ',
+                              style: textTheme.small.copyWith(
+                                color: colors.mutedForeground,
+                              ),
                             ),
                           ),
+                          trailing: subjectTrailing,
+                          groupId: tapRegionGroup,
                         ),
-                        trailing: subjectTrailing,
-                        groupId: tapRegionGroup,
                       ),
                     ),
                   ),

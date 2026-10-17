@@ -714,100 +714,143 @@ class _SignupFormState extends State<SignupForm>
                                     spacing: spacing.s,
                                     children: [
                                       LayoutBuilder(
-                                        builder: (context, constraints) => AxiTextFormField(
-                                          autocorrect: false,
-                                          maxLines: 1,
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter.allow(
-                                              RegExp(r'[a-z0-9._-]'),
+                                        builder: (context, constraints) {
+                                          final usernamePainter = TextPainter(
+                                            text: TextSpan(
+                                              text: context.l10n.authUsername,
+                                              style: context.textTheme.muted,
                                             ),
-                                          ],
-                                          keyboardType: TextInputType.name,
-                                          autofillHints: const [
-                                            AutofillHints.newUsername,
-                                          ],
-                                          description: Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              horizontal: spacing.xs,
+                                            textDirection: Directionality.of(
+                                              context,
                                             ),
-                                            child: _signupEndpointConfigured
-                                                ? Text(
-                                                    context
-                                                        .l10n
-                                                        .authUsernameCaseInsensitive,
-                                                  )
-                                                : SignupRegisterLink(
-                                                    suffix: context
-                                                        .l10n
-                                                        .signupRegisterFormSuffix,
+                                            textScaler: MediaQuery.textScalerOf(
+                                              context,
+                                            ),
+                                          )..layout();
+                                          final minimumFieldWidth =
+                                              (usernamePainter.width +
+                                                  spacing.m * 2 +
+                                                  spacing.s) *
+                                              2;
+                                          usernamePainter.dispose();
+                                          final fieldWidth = math.min(
+                                            constraints.maxWidth,
+                                            math.max(
+                                              minimumFieldWidth,
+                                              constraints.maxWidth -
+                                                  sizing.iconButtonTapTarget -
+                                                  spacing.s,
+                                            ),
+                                          );
+                                          return Wrap(
+                                            spacing: spacing.s,
+                                            runSpacing: spacing.s,
+                                            children: [
+                                              SignupAvatarSelector(
+                                                bytes:
+                                                    avatarState.displayedBytes,
+                                                username:
+                                                    _jidTextController.text,
+                                                processing:
+                                                    avatarState.processing,
+                                                showRotationTimer:
+                                                    avatarState.carouselRunning,
+                                                rotationStartedAt: avatarState
+                                                    .carouselStartedAt,
+                                                rotationDuration:
+                                                    SignupAvatarCubit
+                                                        .avatarCarouselInterval,
+                                                onTap: _openAvatarEditor,
+                                              ),
+                                              SizedBox(
+                                                width: fieldWidth,
+                                                child: AxiTextFormField(
+                                                  autocorrect: false,
+                                                  maxLines: 1,
+                                                  inputFormatters: [
+                                                    FilteringTextInputFormatter.allow(
+                                                      RegExp(r'[a-z0-9._-]'),
+                                                    ),
+                                                  ],
+                                                  keyboardType:
+                                                      TextInputType.name,
+                                                  autofillHints: const [
+                                                    AutofillHints.newUsername,
+                                                  ],
+                                                  description: Padding(
+                                                    padding:
+                                                        EdgeInsets.symmetric(
+                                                          horizontal:
+                                                              spacing.xs,
+                                                        ),
+                                                    child:
+                                                        _signupEndpointConfigured
+                                                        ? Text(
+                                                            context
+                                                                .l10n
+                                                                .authUsernameCaseInsensitive,
+                                                          )
+                                                        : SignupRegisterLink(
+                                                            suffix: context
+                                                                .l10n
+                                                                .signupRegisterFormSuffix,
+                                                          ),
                                                   ),
-                                          ),
-                                          placeholder: Text(
-                                            context.l10n.authUsername,
-                                          ),
-                                          enabled: widget.enabled,
-                                          readOnly: isBusy,
-                                          controller: _jidTextController,
-                                          focusNode: _usernameFocusNode,
-                                          autofocus: widget.visible,
-                                          textInputAction: TextInputAction.next,
-                                          onEditingComplete: isBusy
-                                              ? () {}
-                                              : () => unawaited(
-                                                  _handleContinuePressed(
-                                                    context,
+                                                  placeholder: Text(
+                                                    context.l10n.authUsername,
                                                   ),
+                                                  enabled: widget.enabled,
+                                                  readOnly: isBusy,
+                                                  controller:
+                                                      _jidTextController,
+                                                  focusNode: _usernameFocusNode,
+                                                  autofocus: widget.visible,
+                                                  textInputAction:
+                                                      TextInputAction.next,
+                                                  onEditingComplete: isBusy
+                                                      ? () {}
+                                                      : () => unawaited(
+                                                          _handleContinuePressed(
+                                                            context,
+                                                          ),
+                                                        ),
+                                                  trailing: ConstrainedBox(
+                                                    constraints: BoxConstraints(
+                                                      maxWidth: fieldWidth / 2,
+                                                    ),
+                                                    child: SignupEndpointSuffix(
+                                                      config:
+                                                          _signupEndpointConfig,
+                                                      onChanged: (config) =>
+                                                          _handleSignupEndpointChanged(
+                                                            config,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  validator: (text) {
+                                                    if (!_signupEndpointConfigured) {
+                                                      return context
+                                                          .l10n
+                                                          .signupCustomEndpointRequired;
+                                                    }
+                                                    if (text.isEmpty) {
+                                                      return context
+                                                          .l10n
+                                                          .authUsernameRequired;
+                                                    }
+                                                    if (!_usernamePattern
+                                                        .hasMatch(text)) {
+                                                      return context
+                                                          .l10n
+                                                          .authUsernameRules;
+                                                    }
+                                                    return null;
+                                                  },
                                                 ),
-                                          trailing: ConstrainedBox(
-                                            constraints: BoxConstraints(
-                                              maxWidth:
-                                                  constraints.maxWidth / 2,
-                                            ),
-                                            child: SignupEndpointSuffix(
-                                              config: _signupEndpointConfig,
-                                              onChanged: (config) =>
-                                                  _handleSignupEndpointChanged(
-                                                    config,
-                                                  ),
-                                            ),
-                                          ),
-                                          validator: (text) {
-                                            if (!_signupEndpointConfigured) {
-                                              return context
-                                                  .l10n
-                                                  .signupCustomEndpointRequired;
-                                            }
-                                            if (text.isEmpty) {
-                                              return context
-                                                  .l10n
-                                                  .authUsernameRequired;
-                                            }
-                                            if (!_usernamePattern.hasMatch(
-                                              text,
-                                            )) {
-                                              return context
-                                                  .l10n
-                                                  .authUsernameRules;
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                      ),
-                                      Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: SignupAvatarSelector(
-                                          bytes: avatarState.displayedBytes,
-                                          username: _jidTextController.text,
-                                          processing: avatarState.processing,
-                                          showRotationTimer:
-                                              avatarState.carouselRunning,
-                                          rotationStartedAt:
-                                              avatarState.carouselStartedAt,
-                                          rotationDuration: SignupAvatarCubit
-                                              .avatarCarouselInterval,
-                                          onTap: _openAvatarEditor,
-                                        ),
+                                              ),
+                                            ],
+                                          );
+                                        },
                                       ),
                                       if (avatarErrorText != null)
                                         Text(

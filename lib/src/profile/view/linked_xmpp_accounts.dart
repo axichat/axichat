@@ -209,10 +209,11 @@ class _LinkedXmppAccountList extends StatelessWidget {
                     size: sizing.menuItemIconSize,
                   ),
                   onPressed: state.busy ? null : () => onEdit(account),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: spacing.xs,
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: spacing.s,
+                    overflowSpacing: spacing.xs,
+                    overflowAlignment: OverflowBarAlignment.start,
                     children: [
                       Text(account.accountJid),
                       _LinkedXmppStatusChip(

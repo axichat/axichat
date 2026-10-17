@@ -831,6 +831,29 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     await _collection.focusItem(_collection.itemKeys[target]);
   }
 
+  Future<bool> _revealTemplate(Object itemKey) async {
+    final itemContext = _collection.itemContext(itemKey);
+    final renderObject = itemContext?.findRenderObject();
+    if (itemContext == null || renderObject == null) return false;
+    final scrollable = Scrollable.maybeOf(itemContext, axis: Axis.horizontal);
+    if (scrollable == null) return false;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      if (!_collection.isFocusRequestCurrent(itemKey)) return false;
+      if (_collection.hasFocus) {
+        await Scrollable.ensureVisible(itemContext, alignmentPolicy: policy);
+      } else {
+        await scrollable.position.ensureVisible(
+          renderObject,
+          alignmentPolicy: policy,
+        );
+      }
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -877,6 +900,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
           AxiCollectionFocus(
             controller: _collection,
             axis: Axis.horizontal,
+            revealItem: _revealTemplate,
             itemKeys: [for (final template in templates) template.id],
             initialItemKey:
                 templates.any((template) => template.id == widget.selectedId)

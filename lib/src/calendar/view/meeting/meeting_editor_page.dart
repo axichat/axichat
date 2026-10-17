@@ -443,188 +443,171 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                   child: Scaffold(
                     backgroundColor: context.colorScheme.background,
                     body: SafeArea(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _MeetingEditorHeader(
-                              title: presentation.effectiveMeetingKey == null
-                                  ? context.l10n.meetingsNewAction
-                                  : context.l10n.meetingEditAction,
-                              actionLabel:
-                                  presentation.effectiveMeetingKey == null
-                                  ? context.l10n.meetingSendInvitationAction
-                                  : context.l10n.meetingSendUpdateAction,
-                              loading:
-                                  presentation.action?.status.isSending == true,
-                              enabled:
-                                  presentation.canSend &&
-                                  presentation.hasAccount &&
-                                  !interactionDisabled,
-                              onSend: _send,
+                      child: AxiPinnedScrollView(
+                        header: _MeetingEditorHeader(
+                          title: presentation.effectiveMeetingKey == null
+                              ? context.l10n.meetingsNewAction
+                              : context.l10n.meetingEditAction,
+                          actionLabel: presentation.effectiveMeetingKey == null
+                              ? context.l10n.meetingSendInvitationAction
+                              : context.l10n.meetingSendUpdateAction,
+                          loading:
+                              presentation.action?.status.isSending == true,
+                          enabled:
+                              presentation.canSend &&
+                              presentation.hasAccount &&
+                              !interactionDisabled,
+                          onSend: _send,
+                        ),
+                        body: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: context.sizing.dialogMaxWidth,
                             ),
-                            Align(
-                              alignment: Alignment.topCenter,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: context.sizing.dialogMaxWidth,
-                                ),
-                                child: Form(
-                                  key: _formKey,
-                                  child: Padding(
-                                    padding: EdgeInsets.all(context.spacing.m),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        _MeetingBasicsSection(
-                                          titleController: _titleController,
-                                          selectedDeltaAccountId:
-                                              _deltaAccountId,
-                                          retainedAccountAddress:
-                                              widget.seed.account?.address,
-                                          accountLocked:
-                                              presentation
-                                                  .effectiveMeetingKey !=
-                                              null,
-                                          showTypeChoice:
-                                              presentation
-                                                      .effectiveMeetingKey ==
-                                                  null &&
-                                              widget.seed.showTypeChoice,
-                                          autofocus: widget.seed.title.isEmpty,
-                                          enabled: !interactionDisabled,
-                                          onAccountChanged: (deltaAccountId) {
-                                            _deltaAccountId = deltaAccountId;
-                                          },
-                                        ),
-                                        SizedBox(height: context.spacing.l),
-                                        _MeetingScheduleSection(
-                                          initialStart: _start,
-                                          initialEnd: _end,
-                                          initialAllDay: _allDay,
-                                          initialRecurrence: _recurrence,
-                                          initialReminders: _reminders,
-                                          showReminders:
-                                              presentation.projectedMeeting ==
-                                              null,
-                                          timeZoneController:
-                                              _timeZoneController,
-                                          enabled: !interactionDisabled,
-                                          onChanged:
-                                              (
-                                                start,
-                                                end,
-                                                allDay,
-                                                recurrence,
-                                                reminders,
-                                              ) {
-                                                _start = start;
-                                                _end = end;
-                                                _allDay = allDay;
-                                                _recurrence = recurrence;
-                                                _reminders = reminders;
-                                              },
-                                        ),
-                                        SizedBox(height: context.spacing.l),
-                                        if (presentation.projectedMeeting !=
-                                            null) ...[
-                                          TaskSectionHeader(
-                                            title: context
-                                                .l10n
-                                                .meetingLocalRemindersTitle,
-                                          ),
-                                          SizedBox(height: context.spacing.s),
-                                          MeetingLocalReminders(
-                                            key: ValueKey(
-                                              presentation
-                                                  .projectedMeeting!
-                                                  .key
-                                                  .value,
-                                            ),
-                                            meetingKey: presentation
-                                                .projectedMeeting!
-                                                .key
-                                                .value,
-                                          ),
-                                          SizedBox(height: context.spacing.l),
-                                        ],
-                                        _MeetingPeopleSection(
-                                          inputController:
-                                              _guestInputController,
-                                          inputFocusNode: _guestInputFocus,
-                                          inputError: _guestInputError
-                                              ? context
-                                                    .l10n
-                                                    .composerPendingRecipientRequired
-                                              : null,
-                                          initialGuests: _guests,
-                                          initialRemovedGuests: _removedGuests,
-                                          originalGuestAddresses:
-                                              _participantBaseline(
-                                                presentation.projectedMeeting,
-                                              ),
-                                          initialRoles: _guestRoles,
-                                          requestResponses: _requestResponses,
-                                          enabled: !interactionDisabled,
-                                          tapRegionGroup: _guestInputGroup,
-                                          onChanged:
-                                              (
-                                                guests,
-                                                removedGuests,
-                                                roles,
-                                                requestResponses,
-                                              ) {
-                                                _guests = guests;
-                                                _removedGuests = removedGuests;
-                                                _guestRoles = roles;
-                                                _requestResponses =
-                                                    requestResponses;
-                                              },
-                                        ),
-                                        SizedBox(height: context.spacing.l),
-                                        _MeetingDetailsSection(
-                                          locationController:
-                                              _locationController,
-                                          meetingUrlController:
-                                              _meetingUrlController,
-                                          descriptionController:
-                                              _descriptionController,
-                                          enabled: !interactionDisabled,
-                                          groupId: _guestInputGroup,
-                                        ),
-                                        if (presentation
-                                                .action
-                                                ?.status
-                                                .isFailure ==
-                                            true) ...[
-                                          SizedBox(height: context.spacing.m),
-                                          MeetingActionFailure(
-                                            action: presentation.action!,
-                                            recipientLabels:
-                                                meetingComposerRecipientLabels(
-                                                  <ComposerRecipient>[
-                                                    ..._guests,
-                                                    ..._removedGuests,
-                                                  ],
-                                                ),
-                                            message:
-                                                presentation.action?.failure ==
-                                                    MeetingFailure
-                                                        .invalidMeeting
-                                                ? context
-                                                      .l10n
-                                                      .meetingScheduleRequired
-                                                : null,
-                                          ),
-                                        ],
-                                      ],
+                            child: Form(
+                              key: _formKey,
+                              child: Padding(
+                                padding: EdgeInsets.all(context.spacing.m),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _MeetingBasicsSection(
+                                      titleController: _titleController,
+                                      selectedDeltaAccountId: _deltaAccountId,
+                                      retainedAccountAddress:
+                                          widget.seed.account?.address,
+                                      accountLocked:
+                                          presentation.effectiveMeetingKey !=
+                                          null,
+                                      showTypeChoice:
+                                          presentation.effectiveMeetingKey ==
+                                              null &&
+                                          widget.seed.showTypeChoice,
+                                      autofocus: widget.seed.title.isEmpty,
+                                      enabled: !interactionDisabled,
+                                      onAccountChanged: (deltaAccountId) {
+                                        _deltaAccountId = deltaAccountId;
+                                      },
                                     ),
-                                  ),
+                                    SizedBox(height: context.spacing.l),
+                                    _MeetingScheduleSection(
+                                      initialStart: _start,
+                                      initialEnd: _end,
+                                      initialAllDay: _allDay,
+                                      initialRecurrence: _recurrence,
+                                      initialReminders: _reminders,
+                                      showReminders:
+                                          presentation.projectedMeeting == null,
+                                      timeZoneController: _timeZoneController,
+                                      enabled: !interactionDisabled,
+                                      onChanged:
+                                          (
+                                            start,
+                                            end,
+                                            allDay,
+                                            recurrence,
+                                            reminders,
+                                          ) {
+                                            _start = start;
+                                            _end = end;
+                                            _allDay = allDay;
+                                            _recurrence = recurrence;
+                                            _reminders = reminders;
+                                          },
+                                    ),
+                                    SizedBox(height: context.spacing.l),
+                                    if (presentation.projectedMeeting !=
+                                        null) ...[
+                                      TaskSectionHeader(
+                                        title: context
+                                            .l10n
+                                            .meetingLocalRemindersTitle,
+                                      ),
+                                      SizedBox(height: context.spacing.s),
+                                      MeetingLocalReminders(
+                                        key: ValueKey(
+                                          presentation
+                                              .projectedMeeting!
+                                              .key
+                                              .value,
+                                        ),
+                                        meetingKey: presentation
+                                            .projectedMeeting!
+                                            .key
+                                            .value,
+                                      ),
+                                      SizedBox(height: context.spacing.l),
+                                    ],
+                                    _MeetingPeopleSection(
+                                      inputController: _guestInputController,
+                                      inputFocusNode: _guestInputFocus,
+                                      inputError: _guestInputError
+                                          ? context
+                                                .l10n
+                                                .composerPendingRecipientRequired
+                                          : null,
+                                      initialGuests: _guests,
+                                      initialRemovedGuests: _removedGuests,
+                                      originalGuestAddresses:
+                                          _participantBaseline(
+                                            presentation.projectedMeeting,
+                                          ),
+                                      initialRoles: _guestRoles,
+                                      requestResponses: _requestResponses,
+                                      enabled: !interactionDisabled,
+                                      tapRegionGroup: _guestInputGroup,
+                                      onChanged:
+                                          (
+                                            guests,
+                                            removedGuests,
+                                            roles,
+                                            requestResponses,
+                                          ) {
+                                            _guests = guests;
+                                            _removedGuests = removedGuests;
+                                            _guestRoles = roles;
+                                            _requestResponses =
+                                                requestResponses;
+                                          },
+                                    ),
+                                    SizedBox(height: context.spacing.l),
+                                    _MeetingDetailsSection(
+                                      locationController: _locationController,
+                                      meetingUrlController:
+                                          _meetingUrlController,
+                                      descriptionController:
+                                          _descriptionController,
+                                      enabled: !interactionDisabled,
+                                      groupId: _guestInputGroup,
+                                    ),
+                                    if (presentation.action?.status.isFailure ==
+                                        true) ...[
+                                      SizedBox(height: context.spacing.m),
+                                      MeetingActionFailure(
+                                        action: presentation.action!,
+                                        recipientLabels:
+                                            meetingComposerRecipientLabels(
+                                              <ComposerRecipient>[
+                                                ..._guests,
+                                                ..._removedGuests,
+                                              ],
+                                            ),
+                                        message:
+                                            presentation.action?.failure ==
+                                                MeetingFailure.invalidMeeting
+                                            ? context
+                                                  .l10n
+                                                  .meetingScheduleRequired
+                                            : null,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
