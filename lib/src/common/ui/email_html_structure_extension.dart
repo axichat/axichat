@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
+
+part 'package:axichat/src/common/ui/email_html_link_paragraph.dart';
 
 class EmailHtmlStructureExtension extends HtmlExtension {
   const EmailHtmlStructureExtension();
@@ -39,9 +43,10 @@ class EmailHtmlStructureExtension extends HtmlExtension {
 
   @override
   bool matches(ExtensionContext context) =>
+      context.currentStep == CurrentStep.building ||
       supportedTags.contains(context.elementName) &&
-      (context.elementName != 'span' ||
-          context.attributes.containsKey('data-axi-image-alt'));
+          (context.elementName != 'span' ||
+              context.attributes.containsKey('data-axi-image-alt'));
 
   @override
   StyledElement prepare(
@@ -144,9 +149,11 @@ class EmailHtmlStructureExtension extends HtmlExtension {
                       if (span is WidgetSpan) span.child,
                   ],
                 )
-              : CssBoxWidget.withInlineSpanChildren(
-                  children: context.inlineSpanChildren!,
-                  style: context.style!,
+              : _EmailHtmlParagraphBox(
+                  box: CssBoxWidget.withInlineSpanChildren(
+                    children: context.inlineSpanChildren!,
+                    style: context.style!,
+                  ),
                 ),
         ),
       );
@@ -154,25 +161,107 @@ class EmailHtmlStructureExtension extends HtmlExtension {
     final href = context.attributes['href'];
     final uri = href == null ? null : Uri.tryParse(href);
     if (context.elementName == 'a' && href != null && uri != null) {
+      final children = context.inlineSpanChildren!;
+      final anchor = _EmailHtmlAnchor(
+        key: ObjectKey(context.node),
+        uri: uri,
+        onTap: () => context.parser.internalOnAnchorTap?.call(
+          href,
+          context.attributes,
+          context.element,
+        ),
+      );
+      if (children.every(_EmailHtmlAnchorSpan.containsOnlyText)) {
+        if (children.every((span) => span.toPlainText().trim().isEmpty)) {
+          return TextSpan(
+            style: context.style!.generateTextStyle(),
+            children: children,
+          );
+        }
+        return _EmailHtmlAnchorSpan(
+          anchor: anchor,
+          style: context.style!.generateTextStyle(),
+          children: children,
+        );
+      }
       return WidgetSpan(
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
         child: _EmailHtmlLink(
           uri: uri,
-          onTap: () => context.parser.internalOnAnchorTap?.call(
-            href,
-            context.attributes,
-            context.element,
-          ),
+          onTap: anchor.onTap,
           child: CssBoxWidget.withInlineSpanChildren(
-            children: context.inlineSpanChildren!,
+            children: children,
             style: context.style!,
+            shrinkWrap: true,
           ),
         ),
       );
     }
-    final child = context.parser.buildFromExtension(
+    if (context.elementName == 'details') {
+      final children = context.builtChildrenMap!;
+      final first = children.entries.firstOrNull;
+      final summary = first?.key.name == 'summary' ? first!.value : null;
+      return WidgetSpan(
+        child: ExpansionTile(
+          key: AnchorKey.of(context.parser.key, context.styledElement!),
+          expandedAlignment: Alignment.centerLeft,
+          title: summary == null
+              ? Text(context.buildContext!.l10n.chatActionDetails)
+              : _EmailHtmlParagraphBox(
+                  box: CssBoxWidget.withInlineSpanChildren(
+                    children: [summary],
+                    style: context.style!,
+                  ),
+                ),
+          children: [
+            _EmailHtmlParagraphBox(
+              box: CssBoxWidget.withInlineSpanChildren(
+                children: summary == null
+                    ? children.values.toList()
+                    : children.values.skip(1).toList(),
+                style: context.style!,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    var child = context.parser.buildFromExtension(
       context,
       extensionsToIgnore: {this},
     );
+    if (child is WidgetSpan) {
+      final content = child.child;
+      Widget? paragraph;
+      if (content is CssBoxWidget) {
+        paragraph = _EmailHtmlParagraphBox(box: content);
+      } else if (content is Transform && content.child is CssBoxWidget) {
+        paragraph = Transform(
+          key: content.key,
+          transform: content.transform,
+          origin: content.origin,
+          alignment: content.alignment,
+          transformHitTests: content.transformHitTests,
+          filterQuality: content.filterQuality,
+          child: _EmailHtmlParagraphBox(box: content.child! as CssBoxWidget),
+        );
+      }
+      if (paragraph != null) {
+        child = WidgetSpan(
+          alignment: child.alignment,
+          baseline: child.baseline,
+          style: child.style,
+          child: paragraph,
+        );
+      }
+    }
+    if (!supportedTags.contains(context.elementName) ||
+        context.elementName == 'a' ||
+        context.elementName == 'span' &&
+            !context.attributes.containsKey('data-axi-image-alt')) {
+      return child;
+    }
     return WidgetSpan(
       child: _EmailHtmlStructure(
         tag:
@@ -188,7 +277,7 @@ class EmailHtmlStructureExtension extends HtmlExtension {
   }
 }
 
-class _EmailHtmlLink extends StatelessWidget {
+class _EmailHtmlLink extends StatefulWidget {
   const _EmailHtmlLink({
     required this.uri,
     required this.onTap,
@@ -199,10 +288,57 @@ class _EmailHtmlLink extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
 
+  static const shortcuts = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
+        ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter, includeRepeats: false):
+        ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space, includeRepeats: false):
+        ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.enter): DoNothingIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): DoNothingIntent(),
+    SingleActivator(LogicalKeyboardKey.space): DoNothingIntent(),
+  };
+
+  @override
+  State<_EmailHtmlLink> createState() => _EmailHtmlLinkState();
+}
+
+class _EmailHtmlLinkState extends State<_EmailHtmlLink> {
+  bool _focused = false;
+
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: AxiButton.link(semanticLink: uri, onPressed: onTap, child: child),
+    link: true,
+    linkUrl: widget.uri,
+    focusable: true,
+    focused: _focused,
+    onTap: widget.onTap,
+    child: FocusableActionDetector(
+      includeFocusSemantics: false,
+      shortcuts: _EmailHtmlLink.shortcuts,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      mouseCursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onTap: widget.onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: _focused ? Border.fromBorderSide(context.borderSide) : null,
+          ),
+          child: widget.child,
+        ),
+      ),
+    ),
   );
 }
 

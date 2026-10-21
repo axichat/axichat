@@ -3060,7 +3060,8 @@ class _ChatState extends State<Chat> {
           text: emailFallbackText,
           baseStyle: baseTextStyle,
           linkStyle: linkStyle,
-          details: const [],
+          details: messageDetails,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           onLinkTap: _handleLinkTap,
           onLinkLongPress: _handleLinkTap,
         ),
@@ -3131,7 +3132,8 @@ class _ChatState extends State<Chat> {
               ),
       );
     }
-    if (messageDetails.isNotEmpty &&
+    if (shouldRenderHtmlBody &&
+        messageDetails.isNotEmpty &&
         bubbleTextChildren.length > initialChildCount) {
       bubbleTextChildren.add(
         Padding(
@@ -3203,6 +3205,15 @@ class _ChatState extends State<Chat> {
                     block.emailDisplayBody?.originalText ?? renderedText,
                 derivation: emailDerivation,
               ));
+      final showQuoteToggle =
+          block.emailDisplayBody?.hasCollapsedHistory == true &&
+          (quotedHistoryExpanded ||
+              block.emailDisplayBody?.hasCollapsedHistoryFor(
+                    useHtml:
+                        shouldRenderHtmlBody &&
+                        (!emailPlainTextBubbleExperiment || isSingleSelection),
+                  ) ==
+                  true);
       final blockDetails = index == visibleBlocks.length - 1
           ? messageDetails
           : const <InlineSpan>[];
@@ -3240,7 +3251,7 @@ class _ChatState extends State<Chat> {
           linkStyle: linkStyle,
           bubbleColor: bubbleColor,
           textColor: textColor,
-          messageDetails: blockDetails,
+          messageDetails: showQuoteToggle ? const [] : blockDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           bubbleTextChildren: bubbleTextChildren,
         );
@@ -3253,22 +3264,17 @@ class _ChatState extends State<Chat> {
           trimmedDisplayMessageText: displayMessageText.trim(),
           baseTextStyle: baseTextStyle,
           linkStyle: linkStyle,
-          messageDetails: blockDetails,
+          messageDetails: showQuoteToggle ? const [] : blockDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           bubbleTextChildren: bubbleTextChildren,
         );
       }
-      if (block.emailDisplayBody?.hasCollapsedHistory == true &&
-          (quotedHistoryExpanded ||
-              block.emailDisplayBody?.hasCollapsedHistoryFor(
-                    useHtml:
-                        shouldRenderHtmlBody &&
-                        (!emailPlainTextBubbleExperiment || isSingleSelection),
-                  ) ==
-                  true)) {
+      if (showQuoteToggle) {
         bubbleTextChildren.add(
           EmailQuotedHistoryToggle(
             expanded: quotedHistoryExpanded,
+            details: blockDetails,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
             foregroundColor: linkStyle.color,
             onPressed: () => _toggleEmailQuotedHistory(block.sourceMessageId),
           ),
@@ -3687,6 +3693,17 @@ class _ChatState extends State<Chat> {
     final autoLoadEmailImages =
         state.chat?.emailRemoteImagesEnabled ??
         context.watch<SettingsCubit>().state.autoLoadEmailImages;
+    final showQuoteToggle =
+        groupedEmailBodyBlocks.isEmpty &&
+        shouldRenderTextContent &&
+        timelineMessageItem.emailDisplayBody?.hasCollapsedHistory == true &&
+        (quotedHistoryExpanded ||
+            timelineMessageItem.emailDisplayBody?.hasCollapsedHistoryFor(
+                  useHtml:
+                      shouldRenderInlineEmailHtmlBody &&
+                      (!emailPlainTextBubbleExperiment || isSingleSelection),
+                ) ==
+                true);
     if (groupedEmailBodyBlocks.isNotEmpty) {
       _appendGroupedEmailBodyBubbleContent(
         context: context,
@@ -3709,7 +3726,7 @@ class _ChatState extends State<Chat> {
         context: context,
         collapsedEmailPreviewText: collapsedEmailPreviewText,
         baseTextStyle: baseTextStyle,
-        messageDetails: messageDetails,
+        messageDetails: showQuoteToggle ? const [] : messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
@@ -3748,7 +3765,7 @@ class _ChatState extends State<Chat> {
           linkStyle: linkStyle,
           bubbleColor: bubbleColor,
           textColor: textColor,
-          messageDetails: messageDetails,
+          messageDetails: showQuoteToggle ? const [] : messageDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           bubbleTextChildren: bubbleTextChildren,
         );
@@ -3761,24 +3778,17 @@ class _ChatState extends State<Chat> {
         trimmedDisplayMessageText: trimmedTextBubbleMessageText,
         baseTextStyle: baseTextStyle,
         linkStyle: linkStyle,
-        messageDetails: messageDetails,
+        messageDetails: showQuoteToggle ? const [] : messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
     }
-    if (groupedEmailBodyBlocks.isEmpty &&
-        shouldRenderTextContent &&
-        timelineMessageItem.emailDisplayBody?.hasCollapsedHistory == true &&
-        (quotedHistoryExpanded ||
-            timelineMessageItem.emailDisplayBody?.hasCollapsedHistoryFor(
-                  useHtml:
-                      shouldRenderInlineEmailHtmlBody &&
-                      (!emailPlainTextBubbleExperiment || isSingleSelection),
-                ) ==
-                true)) {
+    if (showQuoteToggle) {
       bubbleTextChildren.add(
         EmailQuotedHistoryToggle(
           expanded: quotedHistoryExpanded,
+          details: messageDetails,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           foregroundColor: linkStyle.color,
           onPressed: () => _toggleEmailQuotedHistory(messageModel.stanzaID),
         ),

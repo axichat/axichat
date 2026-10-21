@@ -181,7 +181,9 @@ Widget? _timelineQuotedPreview({
       message: quotedMessage,
       l10n: l10n,
     ),
-    senderLabel: quotedIsSelf
+    senderLabel: !isGroupChat
+        ? null
+        : quotedIsSelf
         ? l10n.chatSenderYou
         : _timelineQuotedSenderLabel(
             quotedMessage: quotedMessage,

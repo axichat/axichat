@@ -297,27 +297,18 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     _refreshRenderInputs(fallbackFontSize);
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.exceededBudget) const EmailHtmlBudgetNotice(),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: double.infinity,
-            child: html_widget.Html.fromDom(
-              anchorKey: _htmlAnchorKey,
-              document: _document,
-              shrinkWrap: false,
-              extensions: _extensions!,
-              style: _styles!,
-              onLinkTap: (url, _, _) {
-                if (url == null) {
-                  return;
-                }
-                widget.onLinkTap(url);
-              },
-            ),
-          ),
+        html_widget.Html.fromDom(
+          anchorKey: _htmlAnchorKey,
+          document: _document,
+          shrinkWrap: true,
+          extensions: _extensions!,
+          style: _styles!,
+          onLinkTap: (url, _, _) {
+            if (url != null) widget.onLinkTap(url);
+          },
         ),
       ],
     );

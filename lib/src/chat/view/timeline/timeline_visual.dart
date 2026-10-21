@@ -1897,12 +1897,12 @@ class _QuotedMessagePreview extends StatelessWidget {
 
   final Message message;
   final String? attachmentPreviewText;
-  final String senderLabel;
+  final String? senderLabel;
   final bool alignRight;
 
   @override
   Widget build(BuildContext context) {
-    final senderLabelTrimmed = senderLabel.trim();
+    final senderLabelTrimmed = senderLabel?.trim();
     return Builder(
       builder: (context) {
         final previewText =
@@ -2025,9 +2025,7 @@ class _ReplyPreviewBubbleColumn extends MultiChildRenderObjectWidget {
   ];
 }
 
-class _ReplyPreviewBubbleParentData extends ContainerBoxParentData<RenderBox> {
-  double? quoteMaxWidth;
-}
+class _ReplyPreviewBubbleParentData extends ContainerBoxParentData<RenderBox> {}
 
 class _RenderReplyPreviewBubbleColumn extends RenderBox
     with
@@ -2167,9 +2165,6 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
       layoutWidth = math.max(layoutWidth, forwardedPreviewWidth);
     }
     if (quotedPreviewChild != null) {
-      final quotedPreviewParentData =
-          quotedPreviewChild.parentData as _ReplyPreviewBubbleParentData;
-      quotedPreviewParentData.quoteMaxWidth = bubbleWidth;
       quotedPreviewChild.layout(
         BoxConstraints(maxWidth: effectivePreviewMaxWidth),
         parentUsesSize: true,

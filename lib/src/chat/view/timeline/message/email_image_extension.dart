@@ -805,29 +805,45 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
     required this.expanded,
     required this.onPressed,
     this.foregroundColor,
+    this.details = const [],
+    this.detailOpticalOffsetFactors = const {},
   });
 
   final bool expanded;
   final VoidCallback onPressed;
   final Color? foregroundColor;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
 
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): onPressed,
-        const SingleActivator(LogicalKeyboardKey.space): onPressed,
-      },
-      child: AxiButton.link(
-        size: AxiButtonSize.sm,
-        foregroundColor: foregroundColor,
-        onPressed: onPressed,
-        child: Text(
-          expanded
-              ? context.l10n.chatEmailCollapseQuoted
-              : context.l10n.chatEmailExpandQuoted,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xs,
+      children: [
+        CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.enter): onPressed,
+            const SingleActivator(LogicalKeyboardKey.space): onPressed,
+          },
+          child: AxiButton.link(
+            size: AxiButtonSize.sm,
+            foregroundColor: foregroundColor,
+            onPressed: onPressed,
+            child: Text(
+              expanded
+                  ? context.l10n.chatEmailCollapseQuoted
+                  : context.l10n.chatEmailExpandQuoted,
+            ),
+          ),
         ),
-      ),
+        if (details.isNotEmpty)
+          ChatInlineDetails(
+            details: details,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          ),
+      ],
     );
   }
 }

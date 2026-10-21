@@ -1195,7 +1195,9 @@ class PinnedMessageTile extends StatelessWidget {
               quotedMessage,
               context.l10n,
             ),
-            senderLabel: resolveQuotedSenderLabel(context, quotedMessage),
+            senderLabel: chat.type == ChatType.groupChat
+                ? resolveQuotedSenderLabel(context, quotedMessage)
+                : null,
             alignRight: alignRight,
           );
     final forwardedPreview = !isForwarded

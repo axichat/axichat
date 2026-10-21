@@ -11,6 +11,7 @@ import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
+import 'package:intl/intl.dart';
 
 final class EmailTimelineBody {
   const EmailTimelineBody._({
@@ -241,11 +242,14 @@ final class EmailTimelineBody {
 
   static EmailTimelineBody _derive(
     Message message,
-    String? html,
+    String? sourceHtml,
     List<Message> history,
     Map<int, String> fullHtml,
     Set<String> Function(Message) quoteTextFor,
   ) {
+    final html = sourceHtml == null
+        ? null
+        : _withHtmlQuoteAttributions(sourceHtml);
     final prepared = html == null
         ? null
         : HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
@@ -288,17 +292,21 @@ final class EmailTimelineBody {
         historyByFirstWord.putIfAbsent(firstWord, () => {}).add(candidate);
       }
     }
-    final expandedHtml = hasPlainTextFormatting
-        ? _withLiteralParagraphGaps(
+    var expandedHtml = html != sourceHtml ? html : null;
+    var expandedPreparedHtml = expandedHtml == null ? null : prepared;
+    if (hasPlainTextFormatting) {
+      expandedHtml =
+          _withLiteralParagraphGaps(
             html,
             plainText: paragraphSource,
             fullDocument: true,
-          )
-        : null;
-    final expandedPreparedHtml = hasPlainTextFormatting
-        ? _withLiteralParagraphGaps(prepared, plainText: paragraphSource)
-        : null;
-    final htmlQuotes = <String>[];
+          ) ??
+          expandedHtml;
+      expandedPreparedHtml =
+          _withLiteralParagraphGaps(prepared, plainText: paragraphSource) ??
+          expandedPreparedHtml;
+    }
+    final htmlQuotes = <({String displayText, String comparisonText})>[];
     var collapsedHtml = html == null
         ? null
         : _foldHtml(html, historyByFirstWord, quotedText: htmlQuotes);
@@ -350,11 +358,15 @@ final class EmailTimelineBody {
       final existingText = ' ${_comparison(original)} ';
       final addedQuotes = <String>{};
       for (final quote in htmlQuotes) {
-        final comparison = _comparison(quote);
+        final comparison = _comparison(quote.comparisonText);
         if (comparison.isNotEmpty &&
             !existingText.contains(' $comparison ') &&
+            (quote.displayText == quote.comparisonText ||
+                !existingText.contains(
+                  ' ${_comparison(quote.displayText)} ',
+                )) &&
             addedQuotes.add(comparison)) {
-          supplementalQuotes.add(quote);
+          supplementalQuotes.add(quote.displayText);
         }
       }
     }
@@ -379,16 +391,50 @@ final class EmailTimelineBody {
         );
       }
     }
+    if (html != null && (collapsedHtml != null || plainRanges.isNotEmpty)) {
+      final reorderedHtml = _moveLeadingHtmlQuoteToEnd(
+        expandedHtml ?? html,
+        historyByFirstWord,
+        original,
+        plainRanges,
+      );
+      if (reorderedHtml != null) {
+        expandedHtml = reorderedHtml;
+        expandedPreparedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
+          reorderedHtml,
+          allowRemoteImages: false,
+        );
+        collapsedHtml = _foldHtml(reorderedHtml, historyByFirstWord);
+        if (collapsedHtml == null) {
+          final reorderedText = _timelineText(
+            original,
+            plainRanges,
+            expanded: true,
+          );
+          collapsedHtml = _foldPlainTextQuotesInHtml(
+            reorderedHtml,
+            reorderedText,
+            _foldingRanges(reorderedText, historyByFirstWord),
+          );
+        }
+        if (collapsedHtml != null) {
+          foldedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
+            collapsedHtml,
+            allowRemoteImages: false,
+          );
+        }
+      }
+    }
     return EmailTimelineBody._(
       source: message,
-      sourceHtml: html,
+      sourceHtml: sourceHtml,
       sourceFullHtml: fullHtml[message.deltaMsgId],
       collapsedHtml: collapsedHtml,
       expandedHtml: expandedHtml,
       expandedPreparedHtml: expandedPreparedHtml,
       originalText: original,
       expandedText: [
-        original,
+        _timelineText(original, plainRanges, expanded: true),
         ...supplementalQuotes,
       ].where((text) => text.isNotEmpty).join('\n\n'),
       text:
@@ -396,7 +442,7 @@ final class EmailTimelineBody {
               htmlFoldedText == null ||
               _comparable(htmlFoldedText) == _comparable(original) ||
               _comparable(original) != _comparable(htmlDisplayText ?? '')
-          ? foldedText
+          ? _timelineText(original, plainRanges, expanded: false)
           : htmlFoldedText,
       preparedHtml: foldedHtml ?? expandedPreparedHtml,
       hasCollapsedHistory: foldedHtml != null || foldedText != original,
@@ -518,14 +564,49 @@ final class EmailTimelineBody {
     return ranges;
   }
 
+  static String _withHtmlQuoteAttributions(String html) {
+    final document = html_parser.parse(html);
+    var changed = false;
+    final parents = {
+      for (final quote in document.querySelectorAll('blockquote'))
+        ?quote.parentNode,
+    };
+    for (final parent in parents) {
+      dom.Element? attribution;
+      for (final node in parent.nodes.toList()) {
+        if (node is dom.Text && node.text.trim().isEmpty ||
+            node is dom.Comment ||
+            node is dom.Element && node.localName == 'br') {
+          continue;
+        }
+        if (node is dom.Element &&
+            node.localName == 'blockquote' &&
+            node.innerHtml.trim().isNotEmpty &&
+            attribution != null) {
+          node.nodes.insert(0, attribution);
+          changed = true;
+        }
+        attribution =
+            node is dom.Element &&
+                node.classes.any(
+                  const {'gmail_attr', 'moz-cite-prefix'}.contains,
+                )
+            ? node
+            : null;
+      }
+    }
+    return changed ? document.outerHtml : html;
+  }
+
   static String? _foldHtml(
     String html,
     Map<String, Set<String>> history, {
     bool fullDocument = true,
-    List<String>? quotedText,
+    List<({String displayText, String comparisonText})>? quotedText,
   }) {
     final document = html_parser.parse(html);
-    final blockQuotes = <dom.Node, String>{};
+    final blockQuotes =
+        <dom.Node, ({String displayText, String comparisonText})>{};
     final quotePlaceholders = <dom.Node>[];
     var foldedQuote = false;
     for (final quote in document.querySelectorAll('blockquote')) {
@@ -546,33 +627,68 @@ final class EmailTimelineBody {
           ),
           includeLinkTargets: false,
         ).trim();
-        if (text.isNotEmpty) blockQuotes[placeholder.nodes.single] = text;
+        if (text.isNotEmpty) {
+          final attributions = quote.querySelectorAll(
+            '.gmail_attr, .moz-cite-prefix',
+          );
+          for (final attribution in attributions) {
+            attribution.remove();
+          }
+          blockQuotes[placeholder.nodes.single] = (
+            displayText: text,
+            comparisonText: attributions.isEmpty
+                ? text
+                : HtmlContentCodec.toEmailDisplayText(
+                    HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
+                      quote.outerHtml,
+                      allowRemoteImages: false,
+                    ),
+                    includeLinkTargets: false,
+                  ).trim(),
+          );
+        }
       }
       quote.replaceWith(placeholder);
       foldedQuote = true;
     }
     final htmlText = _EmailHtmlText.read(document.body);
     if (htmlText != null) {
+      final placeholderRanges = [
+        for (final placeholder in quotePlaceholders)
+          ?htmlText.offsets[placeholder],
+      ];
       final ranges = _foldingRanges(
         htmlText.text,
         history,
-        alreadyFoldedRanges: [
-          for (final placeholder in quotePlaceholders)
-            ?htmlText.offsets[placeholder],
-        ],
+        markedRanges: placeholderRanges,
       );
       if (quotedText != null) {
-        final excerpts = <({int start, String text})>[
-          for (final entry in blockQuotes.entries)
-            if (htmlText.offsets[entry.key] case final offset?)
-              (start: offset.start, text: entry.value),
-          for (final range in ranges)
-            (
-              start: range.start,
-              text: htmlText.text.substring(range.start, range.end).trim(),
-            ),
-        ]..sort((a, b) => a.start.compareTo(b.start));
-        quotedText.addAll(excerpts.map((excerpt) => excerpt.text));
+        var placeholderIndex = 0;
+        for (final range in ranges) {
+          final excerpts = <({String displayText, String comparisonText})>[];
+          var cursor = range.start;
+          while (placeholderIndex < quotePlaceholders.length) {
+            final placeholder = quotePlaceholders[placeholderIndex];
+            final offset = htmlText.offsets[placeholder];
+            if (offset == null || offset.end <= range.start) {
+              placeholderIndex++;
+              continue;
+            }
+            if (offset.start >= range.end) break;
+            final text = htmlText.text.substring(cursor, offset.start).trim();
+            excerpts.add((displayText: text, comparisonText: text));
+            if (blockQuotes[placeholder] case final quote?) {
+              excerpts.add(quote);
+            }
+            cursor = offset.end;
+            placeholderIndex++;
+          }
+          final text = htmlText.text.substring(cursor, range.end).trim();
+          excerpts.add((displayText: text, comparisonText: text));
+          quotedText.addAll(
+            excerpts.where((quote) => quote.displayText.isNotEmpty),
+          );
+        }
       }
       if (ranges.isNotEmpty) {
         htmlText.fold(ranges);
@@ -794,7 +910,6 @@ final class EmailTimelineBody {
     Map<String, Set<String>> history, {
     List<({int start, int end})> markedRanges = const [],
     List<({int start, int end})> additionalRanges = const [],
-    List<({int start, int end})> alreadyFoldedRanges = const [],
   }) {
     final marked = [
       ...markedRanges,
@@ -802,7 +917,7 @@ final class EmailTimelineBody {
         (start: match.start, end: match.end),
     ];
     if (history.isEmpty && additionalRanges.isEmpty) {
-      return _mergeRanges(text, marked);
+      return _mergeRanges(text, _includeQuoteAttributions(text, marked));
     }
     final candidates = <({int start, int end})>[];
     final paragraphs = _paragraphs(text);
@@ -840,21 +955,177 @@ final class EmailTimelineBody {
         matches[candidate.start] = candidate.end;
       }
     }
-    final ranges = _mergeRanges(text, [
-      ...marked,
-      ...additionalRanges,
-      for (final match in matches.entries) (start: match.key, end: match.value),
-    ]);
-    if (_replaceRanges(
+    final ranges = _mergeRanges(
       text,
-      alreadyFoldedRanges.isEmpty
-          ? ranges
-          : _mergeRanges(text, [...ranges, ...alreadyFoldedRanges]),
-      replacement: '',
-    ).trim().isEmpty) {
-      return _mergeRanges(text, marked);
+      _includeQuoteAttributions(text, [
+        ...marked,
+        ...additionalRanges,
+        for (final match in matches.entries)
+          (start: match.key, end: match.value),
+      ]),
+    );
+    if (_replaceRanges(text, ranges, replacement: '').trim().isEmpty) {
+      return _mergeRanges(text, _includeQuoteAttributions(text, marked));
     }
     return ranges;
+  }
+
+  static List<({int start, int end})> _includeQuoteAttributions(
+    String text,
+    List<({int start, int end})> ranges,
+  ) {
+    if (ranges.isEmpty) return ranges;
+    final attributions = <({int start, int headerEnd, int whitespaceEnd})>[];
+    for (final match in RegExp(r'[^\n]+').allMatches(text)) {
+      final line = match.group(0)!;
+      if (!_isPlainTextQuoteAttribution(line.trim())) continue;
+      var whitespaceEnd = match.end;
+      while (whitespaceEnd < text.length &&
+          const {0x20, 0x09, 0x0a}.contains(text.codeUnitAt(whitespaceEnd))) {
+        whitespaceEnd++;
+      }
+      attributions.add((
+        start: match.start + line.length - line.trimLeft().length,
+        headerEnd: match.start + line.trimRight().length,
+        whitespaceEnd: whitespaceEnd,
+      ));
+    }
+    if (attributions.isEmpty) return ranges;
+    ranges.sort((a, b) => a.start.compareTo(b.start));
+    final result = <({int start, int end})>[];
+    var attributionIndex = 0;
+    for (final range in ranges) {
+      while (attributionIndex < attributions.length &&
+          attributions[attributionIndex].whitespaceEnd < range.start) {
+        attributionIndex++;
+      }
+      if (attributionIndex == attributions.length ||
+          range.start < attributions[attributionIndex].headerEnd) {
+        result.add(range);
+        continue;
+      }
+      result.add((start: attributions[attributionIndex].start, end: range.end));
+    }
+    return result;
+  }
+
+  static bool _isPlainTextQuoteAttribution(String line) {
+    if (!line.startsWith('On ') ||
+        !line.endsWith(' wrote:') ||
+        line.length <= 'On '.length + ' wrote:'.length) {
+      return false;
+    }
+    final header = line.substring('On '.length, line.length - ' wrote:'.length);
+    final dateEnd = header.indexOf(' at ');
+    if (dateEnd <= 0) return false;
+    final timeAndSender = header.substring(dateEnd + ' at '.length).split(' ');
+    if (timeAndSender.length < 2) return false;
+    var time = timeAndSender.first;
+    var timeFormat = 'H:mm';
+    var senderStart = 1;
+    if (const {'AM', 'PM'}.contains(timeAndSender[1])) {
+      time = '$time ${timeAndSender[1]}';
+      timeFormat = 'h:mm a';
+      senderStart = 2;
+    }
+    if (timeAndSender.skip(senderStart).join(' ').trim().isEmpty ||
+        DateFormat(timeFormat, 'en_US').tryParseStrict(time, true) == null) {
+      return false;
+    }
+    final date = header.substring(0, dateEnd);
+    return const [
+      'EEE, MMM d, yyyy',
+      'EEE, d MMM yyyy',
+      'MMM d, yyyy',
+      'd MMM yyyy',
+    ].any(
+      (format) =>
+          DateFormat(format, 'en_US').tryParseStrict(date, true) != null,
+    );
+  }
+
+  static String _timelineText(
+    String text,
+    List<({int start, int end})> ranges, {
+    required bool expanded,
+  }) {
+    if (ranges.length != 1 ||
+        text.substring(0, ranges.first.start).trim().isNotEmpty ||
+        text.substring(ranges.first.end).trim().isEmpty) {
+      return expanded ? text : _replaceRanges(text, ranges);
+    }
+    final leading = ranges.first;
+    final reply = text
+        .substring(leading.end)
+        .replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), '');
+    return '$reply\n\n${expanded ? text.substring(0, leading.end).trim() : '…'}';
+  }
+
+  static String? _moveLeadingHtmlQuoteToEnd(
+    String html,
+    Map<String, Set<String>> history,
+    String plainText,
+    List<({int start, int end})> plainRanges,
+  ) {
+    final document = html_parser.parse(html);
+    final body = document.body;
+    final htmlText = _EmailHtmlText.read(body);
+    if (body == null || htmlText == null) return null;
+    final ranges = _foldingRanges(
+      htmlText.text,
+      history,
+      markedRanges: htmlText.blockQuotes,
+      additionalRanges:
+          _mapQuoteRanges(
+            _comparisonWords(plainText),
+            _comparisonWords(htmlText.text),
+            plainRanges,
+          ) ??
+          const [],
+    );
+    if (ranges.length != 1 ||
+        htmlText.text.substring(0, ranges.first.start).trim().isNotEmpty ||
+        htmlText.text.substring(ranges.first.end).trim().isEmpty) {
+      return null;
+    }
+    final range = ranges.single;
+    dom.Node? extract(dom.Node node) {
+      if (htmlText.quotes[node] case final quote?
+          when range.start <= quote.start && range.end >= quote.end) {
+        return node..remove();
+      }
+      final offset = htmlText.offsets[node];
+      if (offset != null) {
+        final start = range.start > offset.start ? range.start : offset.start;
+        final end = range.end < offset.end ? range.end : offset.end;
+        if (start >= end) return null;
+        if (node is dom.Text) {
+          final from = start - offset.start;
+          final to = end - offset.start;
+          final moved = dom.Text(node.text.substring(from, to));
+          node.text = node.text.substring(0, from) + node.text.substring(to);
+          if (node.text.isEmpty) node.remove();
+          return moved;
+        }
+        return node..remove();
+      }
+      if (node is! dom.Element) return null;
+      final moved = node.clone(false);
+      for (final child in node.nodes.toList()) {
+        if (extract(child) case final quoted?) moved.nodes.add(quoted);
+      }
+      if (moved.nodes.isEmpty) return null;
+      if (node.nodes.isEmpty) node.remove();
+      return moved;
+    }
+
+    final quoted = dom.Element.tag('div');
+    for (final child in body.nodes.toList()) {
+      if (extract(child) case final moved?) quoted.nodes.add(moved);
+    }
+    if (quoted.nodes.isEmpty) return null;
+    body.nodes.add(quoted);
+    return document.outerHtml;
   }
 
   static List<({int start, int end})> _mergeRanges(
@@ -900,17 +1171,19 @@ final class EmailTimelineBody {
 }
 
 final class _EmailHtmlText {
-  const _EmailHtmlText(this.text, this.offsets, this.blockQuotes);
+  const _EmailHtmlText(this.text, this.offsets, this.quotes);
 
   final String text;
   final Map<dom.Node, ({int start, int end})> offsets;
-  final List<({int start, int end})> blockQuotes;
+  final Map<dom.Node, ({int start, int end})> quotes;
+
+  List<({int start, int end})> get blockQuotes => quotes.values.toList();
 
   static _EmailHtmlText? read(dom.Node? root) {
     if (root == null) return null;
     final text = StringBuffer();
     final offsets = <dom.Node, ({int start, int end})>{};
-    final blockQuotes = <({int start, int end})>[];
+    final quotes = <dom.Node, ({int start, int end})>{};
     var visited = 0;
     bool visit(dom.Node node, int depth) {
       if (++visited > EmailTimelineBody._maxParagraphNodes || depth > 40) {
@@ -949,14 +1222,14 @@ final class _EmailHtmlText {
         if (!visit(child, depth + 1)) return false;
       }
       if (node is dom.Element && node.localName == 'blockquote') {
-        blockQuotes.add((start: start, end: text.length));
+        quotes[node] = (start: start, end: text.length);
       }
       if (block) text.write('\n\n');
       return true;
     }
 
     return visit(root, 0)
-        ? _EmailHtmlText(text.toString(), offsets, blockQuotes)
+        ? _EmailHtmlText(text.toString(), offsets, quotes)
         : null;
   }
 
