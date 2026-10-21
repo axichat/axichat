@@ -29,7 +29,8 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show KeyDownEvent, LogicalKeyboardKey, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
@@ -886,6 +887,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
                 return AxiCollectionItem(
                   key: ValueKey(chat.chatId),
                   itemKey: chat.chatId,
+                  traverseChildren: true,
                   builder: (context, focusNode) => _AnimatedChatTile(
                     chat: chat,
                     focusNode: focusNode,
@@ -947,6 +949,10 @@ class _ChatListTileState extends State<ChatListTile> {
   bool _hovered = false;
   bool _pressed = false;
   bool _showActions = false;
+  bool _peerAddressSelected = false;
+  bool _accountAddressSelected = false;
+  final FocusNode _tileFocusNode = FocusNode(canRequestFocus: false);
+  final FocusNode _actionsToggleFocusNode = FocusNode();
   FocusNode? _internalFocusNode;
 
   FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
@@ -965,6 +971,8 @@ class _ChatListTileState extends State<ChatListTile> {
 
   @override
   void dispose() {
+    _tileFocusNode.dispose();
+    _actionsToggleFocusNode.dispose();
     _internalFocusNode?.dispose();
     super.dispose();
   }
@@ -979,18 +987,32 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void didUpdateWidget(covariant ChatListTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectionActive && !oldWidget.selectionActive) {
-      _showActions = false;
-    }
     if (widget.focusNode == null) {
       _internalFocusNode ??= FocusNode(
         debugLabel: 'chat-tile-${widget.item.chatId}',
       );
     }
+    if (widget.selectionActive && !oldWidget.selectionActive) {
+      if (_tileFocusNode.hasFocus) {
+        _focusNode.requestFocus();
+      }
+      _showActions = false;
+      _peerAddressSelected = false;
+      _accountAddressSelected = false;
+    }
     if (oldWidget.item.lastMessage != widget.item.lastMessage) {
       _cachedTimestampLabel = null;
       _cachedTimestampSize = null;
     }
+  }
+
+  void _toggleActions() {
+    setState(() {
+      _showActions = !_showActions;
+      _peerAddressSelected = false;
+      _accountAddressSelected = false;
+    });
+    _actionsToggleFocusNode.requestFocus();
   }
 
   @override
@@ -1215,11 +1237,15 @@ class _ChatListTileState extends State<ChatListTile> {
                 onPressed: () =>
                     context.read<ChatsCubit>().toggleChatSelection(item.chatId),
               )
-            : _ChatActionsToggle(
-                backgroundColor: selectedBackground,
-                expanded: _showActions,
-                loading: operationPending,
-                onPressed: () => setState(() => _showActions = !_showActions),
+            : FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: _ChatActionsToggle(
+                  focusNode: _actionsToggleFocusNode,
+                  backgroundColor: selectedBackground,
+                  expanded: _showActions,
+                  loading: operationPending,
+                  onPressed: _toggleActions,
+                ),
               ),
       ),
       if (timestampLabel != null)
@@ -1256,19 +1282,41 @@ class _ChatListTileState extends State<ChatListTile> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                tile,
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(-1),
+                  child: tile,
+                ),
                 AxiAnimatedSize(
                   duration: baseAnimationDuration,
                   curve: Curves.easeInOutCubic,
                   alignment: AlignmentDirectional.topStart,
                   child: _showActions && !selectionActive
-                      ? _ChatActionPanel(
-                          chat: item,
-                          linkedAccountJid: _linkedAccountJid,
-                          actions: actions,
-                          bottomPadding: math.max(
-                            spacing.s,
-                            timestampCutoutDepth * textScaler.scale(1),
+                      ? FocusTraversalOrder(
+                          order: const NumericFocusOrder(1),
+                          child: FocusTraversalGroup(
+                            child: _ChatActionPanel(
+                              chat: item,
+                              linkedAccountJid: _linkedAccountJid,
+                              actions: actions,
+                              onPeerSelectionChanged: (selected) {
+                                if (_peerAddressSelected != selected) {
+                                  setState(
+                                    () => _peerAddressSelected = selected,
+                                  );
+                                }
+                              },
+                              onAccountSelectionChanged: (selected) {
+                                if (_accountAddressSelected != selected) {
+                                  setState(
+                                    () => _accountAddressSelected = selected,
+                                  );
+                                }
+                              },
+                              bottomPadding: math.max(
+                                spacing.s,
+                                timestampCutoutDepth * textScaler.scale(1),
+                              ),
+                            ),
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -1295,10 +1343,26 @@ class _ChatListTileState extends State<ChatListTile> {
       hint: semanticsHint,
       child: tileSurface.withTapBounce(),
     );
-    return AxiActionContextMenuRegion(
-      actions: actions,
-      longPressEnabled: false,
-      child: focusableTile,
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: AxiActionContextMenuRegion(
+        actions: actions,
+        secondaryTapEnabled: !_peerAddressSelected && !_accountAddressSelected,
+        longPressEnabled: false,
+        child: Focus(
+          focusNode: _tileFocusNode,
+          onKeyEvent: (node, event) {
+            if (_showActions &&
+                event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              _toggleActions();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: focusableTile,
+        ),
+      ),
     );
   }
 
@@ -1818,12 +1882,14 @@ class _UnreadBadge extends StatelessWidget {
 
 class _ChatActionsToggle extends StatelessWidget {
   const _ChatActionsToggle({
+    required this.focusNode,
     required this.backgroundColor,
     required this.expanded,
     required this.loading,
     required this.onPressed,
   });
 
+  final FocusNode focusNode;
   final Color backgroundColor;
   final bool expanded;
   final bool loading;
@@ -1839,6 +1905,7 @@ class _ChatActionsToggle extends StatelessWidget {
     return Semantics(
       expanded: expanded,
       child: AxiIconButton(
+        focusNode: focusNode,
         iconData: expanded ? LucideIcons.x : LucideIcons.ellipsisVertical,
         tooltip: tooltip,
         semanticLabel: tooltip,
@@ -1868,12 +1935,16 @@ class _ChatActionPanel extends StatelessWidget {
     required this.linkedAccountJid,
     required this.actions,
     required this.bottomPadding,
+    required this.onPeerSelectionChanged,
+    required this.onAccountSelectionChanged,
   });
 
   final Chat chat;
   final String? linkedAccountJid;
   final List<AxiMenuAction> actions;
   final double bottomPadding;
+  final ValueChanged<bool> onPeerSelectionChanged;
+  final ValueChanged<bool> onAccountSelectionChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1890,31 +1961,43 @@ class _ChatActionPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (chat.peerJid case final peerJid?)
-            SelectableText(peerJid, style: context.textTheme.muted),
+            Focus(
+              canRequestFocus: false,
+              includeSemantics: false,
+              onFocusChange: (focused) {
+                if (!focused &&
+                    WidgetsBinding.instance.lifecycleState ==
+                        AppLifecycleState.resumed) {
+                  onPeerSelectionChanged(false);
+                }
+              },
+              child: SelectableText(
+                peerJid,
+                style: context.textTheme.muted,
+                onSelectionChanged: (selection, _) =>
+                    onPeerSelectionChanged(!selection.isCollapsed),
+              ),
+            ),
           if (linkedAccountJid case final accountJid?)
-            SelectableText(
-              context.l10n.chatsLinkedThrough(accountJid),
-              style: context.textTheme.muted,
+            Focus(
+              canRequestFocus: false,
+              includeSemantics: false,
+              onFocusChange: (focused) {
+                if (!focused &&
+                    WidgetsBinding.instance.lifecycleState ==
+                        AppLifecycleState.resumed) {
+                  onAccountSelectionChanged(false);
+                }
+              },
+              child: SelectableText(
+                context.l10n.chatsLinkedThrough(accountJid),
+                style: context.textTheme.muted,
+                onSelectionChanged: (selection, _) =>
+                    onAccountSelectionChanged(!selection.isCollapsed),
+              ),
             ),
           SizedBox(height: spacing.s),
-          Wrap(
-            spacing: spacing.s,
-            runSpacing: spacing.s,
-            children: [
-              for (final action in actions)
-                ContextActionButton(
-                  key: ValueKey(action.key),
-                  icon: Icon(
-                    action.icon,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  label: action.label,
-                  destructive: action.destructive,
-                  loading: action.loading,
-                  onPressed: action.enabled ? action.onPressed : null,
-                ),
-            ],
-          ),
+          AxiMenu.inline(actions: actions),
         ],
       ),
     );

@@ -506,6 +506,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     if (_controllerOpen == open) return;
     _controllerOpen = open;
     if (open) {
+      ContextMenuController.removeAny();
       _openMenuByGroup[_menuGroupId] = this;
     } else {
       _unregisterMenuGroup(_menuGroupId);

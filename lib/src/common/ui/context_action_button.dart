@@ -11,6 +11,7 @@ class ContextActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.onPressed,
+    this.focusNode,
     this.loading = false,
     this.destructive = false,
   });
@@ -18,6 +19,7 @@ class ContextActionButton extends StatelessWidget {
   final Widget icon;
   final String label;
   final VoidCallback? onPressed;
+  final FocusNode? focusNode;
   final bool loading;
   final bool destructive;
 
@@ -34,6 +36,7 @@ class ContextActionButton extends StatelessWidget {
       enabled: onPressed != null && !loading,
       label: label,
       child: AxiButton.outline(
+        focusNode: focusNode,
         onPressed: onPressed,
         loading: loading,
         constrainChild: true,

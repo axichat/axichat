@@ -22,7 +22,7 @@ extension AxiFocusOwnership on FocusNode {
 
 class AxiCollectionFocusController extends ChangeNotifier {
   _AxiCollectionFocusState? _owner;
-  final Map<Object, FocusNode> _items = <Object, FocusNode>{};
+  final Map<Object, ({FocusNode node, FocusNode subtree})> _items = {};
   List<Object> _itemKeys = const <Object>[];
   Object? _currentItemKey;
   ({Object token, Object itemKey, FocusNode? origin})? _pendingReveal;
@@ -38,7 +38,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
     final owner = _owner;
     if (owner == null) return false;
     final key = _entryItemKey;
-    if (key != null && _items[key]?.context != null) return focusItem(key);
+    if (key != null && _items[key]?.node.context != null) return focusItem(key);
     owner._entryNode.requestFocus();
     return true;
   }
@@ -47,18 +47,18 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   Object? get _entryItemKey {
     final current = _currentItemKey;
-    if (current == null || _items[current]?.canRequestFocus != false) {
+    if (current == null || _items[current]?.node.canRequestFocus != false) {
       return current;
     }
     final index = _itemKeys.indexOf(current);
     if (index < 0) return null;
     for (var next = index + 1; next < _itemKeys.length; next += 1) {
       final key = _itemKeys[next];
-      if (_items[key]?.canRequestFocus != false) return key;
+      if (_items[key]?.node.canRequestFocus != false) return key;
     }
     for (var previous = index - 1; previous >= 0; previous -= 1) {
       final key = _itemKeys[previous];
-      if (_items[key]?.canRequestFocus != false) return key;
+      if (_items[key]?.node.canRequestFocus != false) return key;
     }
     return null;
   }
@@ -67,13 +67,13 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   bool get hasPrimaryFocus =>
       _owner?._entryNode.hasPrimaryFocus == true ||
-      _items.values.any((node) => node.hasPrimaryFocus);
+      _items.values.any((item) => item.node.hasPrimaryFocus);
 
   void traverseOutside(bool forward) => _traverseOutside(forward);
 
-  FocusNode? itemFocusNode(Object itemKey) => _items[itemKey];
+  FocusNode? itemFocusNode(Object itemKey) => _items[itemKey]?.node;
 
-  BuildContext? itemContext(Object itemKey) => _items[itemKey]?.context;
+  BuildContext? itemContext(Object itemKey) => _items[itemKey]?.node.context;
 
   bool isFocusRequestCurrent(Object itemKey) {
     final owner = _owner;
@@ -104,7 +104,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
           _focusedControl(owner) != origin) {
         return false;
       }
-      final node = _items[itemKey];
+      final node = _items[itemKey]?.node;
       if (node == null || node.context == null || !node.canRequestFocus) {
         return false;
       }
@@ -153,7 +153,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
     } else if (oldIndex >= 0) {
       Object? replacement;
       for (var index = oldIndex; index < keys.length; index += 1) {
-        if (_items[keys[index]]?.canRequestFocus == false) continue;
+        if (_items[keys[index]]?.node.canRequestFocus == false) continue;
         replacement = keys[index];
         break;
       }
@@ -162,7 +162,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
             ? oldIndex - 1
             : keys.length - 1;
         for (var index = previousIndex; index >= 0; index -= 1) {
-          if (_items[keys[index]]?.canRequestFocus == false) continue;
+          if (_items[keys[index]]?.node.canRequestFocus == false) continue;
           replacement = keys[index];
           break;
         }
@@ -179,16 +179,16 @@ class AxiCollectionFocusController extends ChangeNotifier {
     final focusedControl = _focusedControl(owner);
     if (focusedControl != owner._entryNode &&
         !_items.values.any(
-          (node) =>
-              node == focusedControl ||
-              node.descendants.contains(focusedControl),
+          (item) =>
+              item.subtree == focusedControl ||
+              item.subtree.descendants.contains(focusedControl),
         )) {
       return;
     }
     if (next == null) {
       owner._entryNode.requestFocus();
     } else {
-      final node = _items[next];
+      final node = _items[next]?.node;
       if (node != null && node.canRequestFocus) {
         node.requestFocus();
       } else {
@@ -197,12 +197,12 @@ class AxiCollectionFocusController extends ChangeNotifier {
     }
   }
 
-  void _register(Object key, FocusNode node) {
+  void _register(Object key, FocusNode node, FocusNode subtree) {
     final existing = _items[key];
-    if (existing != null && existing != node) {
+    if (existing != null && existing.node != node) {
       throw ArgumentError.value(key, 'itemKey', 'Item is already mounted.');
     }
-    _items[key] = node;
+    _items[key] = (node: node, subtree: subtree);
     if (_restoreWhenRegistered == key) {
       _restoreWhenRegistered = null;
       node.requestFocus();
@@ -210,7 +210,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
   }
 
   void _unregister(Object key, FocusNode node) {
-    if (_items[key] == node) _items.remove(key);
+    if (_items[key]?.node == node) _items.remove(key);
   }
 
   void _itemFocused(Object key) {
@@ -343,7 +343,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
       return KeyEventResult.ignored;
     }
     if (!_entryNode.hasPrimaryFocus &&
-        !_controller._items.values.any((item) => item.hasPrimaryFocus)) {
+        !_controller._items.values.any((item) => item.node.hasPrimaryFocus)) {
       return KeyEventResult.ignored;
     }
     if (HardwareKeyboard.instance.isControlPressed ||
@@ -366,7 +366,8 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     final index = currentKey == null ? -1 : keys.indexOf(currentKey);
     final candidates = <int>[
       for (var index = 0; index < keys.length; index += 1)
-        if (_controller._items[keys[index]]?.canRequestFocus != false) index,
+        if (_controller._items[keys[index]]?.node.canRequestFocus != false)
+          index,
     ];
     if (candidates.isEmpty) return KeyEventResult.ignored;
     final forwardKey = widget.axis == Axis.vertical
@@ -483,15 +484,17 @@ class AxiCollectionItem extends StatefulWidget {
 class _AxiCollectionItemState extends State<AxiCollectionItem>
     with AutomaticKeepAliveClientMixin<AxiCollectionItem> {
   final FocusNode _focusNode = FocusNode(skipTraversal: true);
+  final FocusNode _childFocusNode = FocusNode(canRequestFocus: false);
   AxiCollectionFocusController? _controller;
 
   @override
-  bool get wantKeepAlive => _focusNode.hasFocus;
+  bool get wantKeepAlive => _childFocusNode.hasFocus;
 
   @override
   void initState() {
     super.initState();
     _focusNode.addListener(_focusChanged);
+    _childFocusNode.addListener(_focusChanged);
   }
 
   @override
@@ -505,7 +508,7 @@ class _AxiCollectionItemState extends State<AxiCollectionItem>
     if (_controller != scope.controller) {
       _controller?._unregister(widget.itemKey, _focusNode);
       _controller = scope.controller;
-      _controller!._register(widget.itemKey, _focusNode);
+      _controller!._register(widget.itemKey, _focusNode, _childFocusNode);
     }
   }
 
@@ -514,13 +517,29 @@ class _AxiCollectionItemState extends State<AxiCollectionItem>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.itemKey != widget.itemKey) {
       _controller!._unregister(oldWidget.itemKey, _focusNode);
-      _controller!._register(widget.itemKey, _focusNode);
+      _controller!._register(widget.itemKey, _focusNode, _childFocusNode);
     }
   }
 
   void _focusChanged() {
     updateKeepAlive();
-    if (_focusNode.hasFocus) _controller?._itemFocused(widget.itemKey);
+    if (_childFocusNode.hasFocus) _controller?._itemFocused(widget.itemKey);
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (widget.traverseChildren &&
+        _focusNode.hasPrimaryFocus &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.tab &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        _childFocusNode.traversalDescendants.isNotEmpty) {
+      _focusNode.nextFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -532,13 +551,14 @@ class _AxiCollectionItemState extends State<AxiCollectionItem>
   @override
   void activate() {
     super.activate();
-    _controller?._register(widget.itemKey, _focusNode);
+    _controller?._register(widget.itemKey, _focusNode, _childFocusNode);
   }
 
   @override
   void dispose() {
     _controller?._unregister(widget.itemKey, _focusNode);
     _focusNode.dispose();
+    _childFocusNode.dispose();
     super.dispose();
   }
 
@@ -553,7 +573,12 @@ class _AxiCollectionItemState extends State<AxiCollectionItem>
             _controller!.currentItemKey != widget.itemKey,
         child: child!,
       ),
-      child: widget.builder(context, _focusNode),
+      child: Focus(
+        focusNode: _childFocusNode,
+        includeSemantics: false,
+        onKeyEvent: _handleKeyEvent,
+        child: widget.builder(context, _focusNode),
+      ),
     );
   }
 }

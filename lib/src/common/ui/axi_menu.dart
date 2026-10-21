@@ -7,6 +7,7 @@ import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
+import 'package:axichat/src/common/ui/context_action_button.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -92,8 +93,16 @@ class AxiMenu extends StatefulWidget {
     this.maxWidth,
     this.maxHeight,
     this.footer,
-  });
+  }) : isInline = false;
 
+  const AxiMenu.inline({super.key, required this.actions})
+    : isInline = true,
+      minWidth = null,
+      maxWidth = null,
+      maxHeight = null,
+      footer = null;
+
+  final bool isInline;
   final List<AxiMenuAction> actions;
   final double? minWidth;
   final double? maxWidth;
@@ -115,6 +124,58 @@ class _AxiMenuState extends State<AxiMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final items = <Widget>[
+      for (final action in widget.actions)
+        AxiCollectionItem(
+          key: ValueKey(action.key),
+          itemKey: action.key,
+          builder: (context, focusNode) => widget.isInline
+              ? ContextActionButton(
+                  focusNode: focusNode,
+                  icon: Icon(
+                    action.icon,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  label: action.label,
+                  destructive: action.destructive,
+                  loading: action.loading,
+                  onPressed: action.enabled ? action.onPressed : null,
+                )
+              : AxiMenuItem(action: action, focusNode: focusNode),
+        ),
+    ];
+    final menu = AxiCollectionFocus(
+      autofocus: !widget.isInline,
+      itemKeys: <Object>[
+        for (final action in widget.actions)
+          if (action.canRequestFocus) action.key,
+      ],
+      onTraverseOutside: widget.isInline
+          ? null
+          : AxiMenuDismissScope.maybeOf(context)?.onTraverseOutside,
+      child: widget.isInline
+          ? Wrap(
+              spacing: context.spacing.s,
+              runSpacing: context.spacing.s,
+              children: items,
+            )
+          : Scrollbar(
+              controller: _scrollController,
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                physics: const ClampingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ...items,
+                    if (widget.footer != null) widget.footer!,
+                  ],
+                ),
+              ),
+            ),
+    );
+    if (widget.isInline) return menu;
+
     final double maxHeight = widget.maxHeight ?? context.sizing.menuMaxHeight;
     final double minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
     final double maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
@@ -131,36 +192,7 @@ class _AxiMenuState extends State<AxiMenu> {
           padding: surfacePadding,
           backgroundColor: context.colorScheme.popover,
           borderColor: context.colorScheme.border,
-          child: AxiCollectionFocus(
-            autofocus: true,
-            itemKeys: <Object>[
-              for (final action in widget.actions)
-                if (action.canRequestFocus) action.key,
-            ],
-            onTraverseOutside: AxiMenuDismissScope.maybeOf(
-              context,
-            )?.onTraverseOutside,
-            child: Scrollbar(
-              controller: _scrollController,
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const ClampingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final action in widget.actions)
-                      AxiCollectionItem(
-                        key: ValueKey(action.key),
-                        itemKey: action.key,
-                        builder: (context, focusNode) =>
-                            AxiMenuItem(action: action, focusNode: focusNode),
-                      ),
-                    if (widget.footer != null) widget.footer!,
-                  ],
-                ),
-              ),
-            ),
-          ),
+          child: menu,
         ),
       ),
     );
