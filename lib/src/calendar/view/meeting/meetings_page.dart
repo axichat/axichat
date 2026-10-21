@@ -2,6 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/routes.dart';
+import 'package:go_router/go_router.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
@@ -22,28 +25,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 void showMeetingsPage(BuildContext context) {
-  final locate = context.read;
-  Navigator.of(context).push<void>(
-    axiHorizontalPageRoute<void>(
-      platform: defaultTargetPlatform,
-      duration: baseAnimationDuration,
-      builder: (_) => MultiBlocProvider(
-        providers: [
-          BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
-          BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
-          BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-          BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-          BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-          BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-        ],
-        child: const MeetingsPage(),
-      ),
-    ),
-  );
+  if (EnvScope.of(context).navPlacement == NavPlacement.bottom) {
+    const MeetingsRoute().push<void>(context);
+  } else {
+    const MeetingsRoute().go(context);
+  }
 }
 
 class MeetingsPage extends StatelessWidget {
-  const MeetingsPage({super.key});
+  const MeetingsPage({super.key, this.showBack = true});
+
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +45,7 @@ class MeetingsPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _MeetingsHeader(),
+            _MeetingsHeader(showBack: showBack),
             Expanded(
               child: BlocBuilder<MeetingBloc, MeetingState>(
                 buildWhen: (previous, current) =>
@@ -206,7 +198,9 @@ class _MeetingsReadyViewState extends State<_MeetingsReadyView>
 }
 
 class _MeetingsHeader extends StatelessWidget {
-  const _MeetingsHeader();
+  const _MeetingsHeader({required this.showBack});
+
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) {
@@ -218,13 +212,24 @@ class _MeetingsHeader extends StatelessWidget {
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: Row(
         children: [
-          AxiIconButton.ghost(
-            iconData: Icons.arrow_back,
-            semanticLabel: context.l10n.commonBack,
-            tooltip: context.l10n.commonBack,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          SizedBox(width: context.spacing.s),
+          if (showBack) ...[
+            AxiIconButton.ghost(
+              iconData: Icons.arrow_back,
+              semanticLabel: context.l10n.commonBack,
+              tooltip: context.l10n.commonBack,
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router == null) {
+                  Navigator.of(context).maybePop();
+                } else if (router.canPop()) {
+                  router.pop();
+                } else {
+                  const HomeRoute().go(context);
+                }
+              },
+            ),
+            SizedBox(width: context.spacing.s),
+          ],
           Expanded(
             child: Text(
               context.l10n.meetingsTitle,

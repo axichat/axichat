@@ -480,13 +480,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             style: dialogContext.modalHeaderTextStyle,
           ),
           actions: [
-            AxiButton.outline(
-              onPressed: () => pop(_EditTaskCloseAction.cancel),
-              child: Text(context.l10n.commonCancel),
-            ),
             AxiButton.destructive(
               onPressed: () => pop(_EditTaskCloseAction.discard),
               child: Text(context.l10n.calendarEditDiscardChanges),
+            ),
+            const Spacer(),
+            AxiButton.outline(
+              onPressed: () => pop(_EditTaskCloseAction.cancel),
+              child: Text(context.l10n.commonCancel),
             ),
             AxiButton.primary(
               onPressed: () => pop(_EditTaskCloseAction.save),
@@ -1950,6 +1951,7 @@ class _EditTaskActionsRow extends StatelessWidget {
             label: context.l10n.commonDelete,
             onPressed: onDelete,
           ),
+        const Spacer(),
         TaskSecondaryButton(
           label: context.l10n.commonCancel,
           onPressed: onCancel,

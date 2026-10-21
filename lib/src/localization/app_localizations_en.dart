@@ -9220,4 +9220,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatsLinkedThrough(String address) {
     return 'Linked through: $address';
   }
+
+  @override
+  String get calendarQuickAddTitle => 'Quick add';
+
+  @override
+  String get calendarQuickAddMeeting => 'Quick add meeting';
 }

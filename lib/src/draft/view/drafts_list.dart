@@ -32,7 +32,6 @@ class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
   final Set<int> _deletingDraftIds = <int>{};
   final Set<int> _duplicatingDraftIds = <int>{};
-  final Set<String> _retryingItemIds = <String>{};
 
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
@@ -159,10 +158,6 @@ class _DraftsListState extends State<DraftsList> {
   }
 
   Future<void> _retryDraftSync(DraftReplicaValue value) async {
-    if (_retryingItemIds.contains(value.itemId)) {
-      return;
-    }
-    setState(() => _retryingItemIds.add(value.itemId));
     try {
       final synchronized = await context
           .read<DraftCubit>()
@@ -178,10 +173,6 @@ class _DraftsListState extends State<DraftsList> {
           FeedbackToast.error(message: context.l10n.draftSyncRetryFailed),
         );
       }
-    } finally {
-      if (mounted) {
-        setState(() => _retryingItemIds.remove(value.itemId));
-      }
     }
   }
 
@@ -193,7 +184,8 @@ class _DraftsListState extends State<DraftsList> {
         buildWhen: (previous, current) =>
             previous.items != current.items ||
             previous.visibleItems != current.visibleItems ||
-            previous.syncIssues != current.syncIssues,
+            previous.syncIssues != current.syncIssues ||
+            previous.retryingSyncItems != current.retryingSyncItems,
         builder: (context, state) {
           final l10n = context.l10n;
           final cachedItems =
@@ -240,7 +232,7 @@ class _DraftsListState extends State<DraftsList> {
                   deletingDraftIds: _deletingDraftIds,
                   duplicatingDraftIds: _duplicatingDraftIds,
                   syncIssues: state.syncIssues,
-                  retryingItemIds: _retryingItemIds,
+                  retryingSyncItems: state.retryingSyncItems,
                   onOpenDraft: _openDraft,
                   onDeleteDraft: _deleteDraft,
                   onDuplicateDraft: _duplicateDraft,
@@ -264,7 +256,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
     required this.syncIssues,
-    required this.retryingItemIds,
+    required this.retryingSyncItems,
     required this.onOpenDraft,
     required this.onDeleteDraft,
     required this.onDuplicateDraft,
@@ -278,7 +270,7 @@ class _DraftsListBody extends StatelessWidget {
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
   final List<DraftReplicaValue> syncIssues;
-  final Set<String> retryingItemIds;
+  final Set<(String, int)> retryingSyncItems;
   final ValueChanged<int> onOpenDraft;
   final Future<void> Function(int) onDeleteDraft;
   final Future<void> Function(Draft) onDuplicateDraft;
@@ -303,7 +295,7 @@ class _DraftsListBody extends StatelessWidget {
             ? null
             : _DraftSyncIssues(
                 issues: syncIssues,
-                retryingItemIds: retryingItemIds,
+                retryingSyncItems: retryingSyncItems,
                 onRetry: onRetryDraftSync,
               ),
         itemBuilder: (context, index, focusNode) {
@@ -386,12 +378,12 @@ class _DraftsListBody extends StatelessWidget {
 class _DraftSyncIssues extends StatelessWidget {
   const _DraftSyncIssues({
     required this.issues,
-    required this.retryingItemIds,
+    required this.retryingSyncItems,
     required this.onRetry,
   });
 
   final List<DraftReplicaValue> issues;
-  final Set<String> retryingItemIds;
+  final Set<(String, int)> retryingSyncItems;
   final Future<void> Function(DraftReplicaValue) onRetry;
 
   @override
@@ -407,8 +399,12 @@ class _DraftSyncIssues extends StatelessWidget {
             SizedBox(height: spacing.s),
             for (final issue in issues) ...[
               _DraftSyncIssueRow(
+                key: ValueKey((issue.itemId, issue.counter)),
                 value: issue,
-                retrying: retryingItemIds.contains(issue.itemId),
+                retrying: retryingSyncItems.contains((
+                  issue.itemId,
+                  issue.counter,
+                )),
                 onRetry: onRetry,
               ),
               if (issue != issues.last) SizedBox(height: spacing.s),
@@ -422,6 +418,7 @@ class _DraftSyncIssues extends StatelessWidget {
 
 class _DraftSyncIssueRow extends StatelessWidget {
   const _DraftSyncIssueRow({
+    super.key,
     required this.value,
     required this.retrying,
     required this.onRetry,

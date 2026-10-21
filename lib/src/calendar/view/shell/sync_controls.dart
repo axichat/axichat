@@ -588,6 +588,23 @@ Color _statusColorFor(BuildContext context, CalendarState state) {
   return context.colorScheme.mutedForeground;
 }
 
+class CalendarTaskPageOverflowScope extends InheritedWidget {
+  const CalendarTaskPageOverflowScope({
+    super.key,
+    required this.actions,
+    required super.child,
+  });
+
+  final List<AxiMenuAction> actions;
+
+  static CalendarTaskPageOverflowScope? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<CalendarTaskPageOverflowScope>();
+
+  @override
+  bool updateShouldNotify(CalendarTaskPageOverflowScope oldWidget) =>
+      actions != oldWidget.actions;
+}
+
 class CalendarTransferMenuButton extends StatelessWidget {
   const CalendarTransferMenuButton({
     super.key,
@@ -617,6 +634,7 @@ class CalendarTransferMenuButton extends StatelessWidget {
     final bool canImport = !busy;
     return AxiMore(
       actions: [
+        ...?CalendarTaskPageOverflowScope.maybeOf(context)?.actions,
         ...?additionalActions,
         AxiMenuAction(
           key: 'export',

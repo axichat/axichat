@@ -25,7 +25,6 @@ import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
@@ -179,6 +178,8 @@ class CalendarTaskFocusRequest {
 class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
   final CalendarState state;
   final Function(DateTime, Offset)? onEmptySlotTapped;
+  final ValueChanged<DateTime>? onQuickAddTask;
+  final ValueChanged<DateTime>? onQuickAddMeeting;
   final Function(CalendarTask, DateTime)? onTaskDragEnd;
   final void Function(DateTime date) onDateSelected;
   final void Function(CalendarView view) onViewChanged;
@@ -198,6 +199,8 @@ class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
     super.key,
     required this.state,
     this.onEmptySlotTapped,
+    this.onQuickAddTask,
+    this.onQuickAddMeeting,
     this.onTaskDragEnd,
     required this.onDateSelected,
     required this.onViewChanged,
@@ -3168,20 +3171,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
-      if (widget.meetingSchedulingEnabled)
-        TaskContextAction(
-          key: (task.id, 'convert-to-meeting'),
-          icon: Icons.groups_outlined,
-          label: l10n.meetingConvertAction,
-          onSelected: () => showMeetingEditorPage(
-            context,
-            seed: MeetingEditorSeed.fromTask(
-              task: task,
-              collection: state.model.collection,
-            ),
-            locate: context.read,
-          ),
-        ),
       TaskContextAction(
         key: (task.id, 'export-ics'),
         icon: Icons.file_download_outlined,
@@ -3675,7 +3664,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       existing: persistedEvent,
       editSeries: editSeries,
       calendarState: widget.state,
-      meetingSchedulingEnabled: widget.meetingSchedulingEnabled,
     );
     if (!mounted) {
       return;
@@ -4027,6 +4015,7 @@ class _CalendarWeekView extends StatelessWidget {
                           ],
                           child: LayoutBuilder(
                             builder: (context, scheduleConstraints) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (!isWeekView)
                                   ConstrainedBox(
@@ -4076,6 +4065,7 @@ class _CalendarWeekView extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+                                if (!isWeekView) const AxiModalEdgeDivider(),
                                 Expanded(
                                   child: LayoutBuilder(
                                     builder: (context, constraints) {
@@ -4805,10 +4795,8 @@ class _CalendarGridContent extends StatelessWidget {
           onPointerDown: gridState._handleGridPointerDown,
           onHide: gridState._hideGridContextMenu,
           onPasteTask: gridState._pasteTask,
-          onQuickAddTask: gridState.widget.onEmptySlotTapped == null
-              ? null
-              : (slot) =>
-                    gridState.widget.onEmptySlotTapped!(slot, Offset.zero),
+          onQuickAddTask: gridState.widget.onQuickAddTask,
+          onQuickAddMeeting: gridState.widget.onQuickAddMeeting,
           child: surface,
         );
 
@@ -5202,6 +5190,7 @@ class _CalendarGridContextMenu extends StatelessWidget {
     required this.onHide,
     required this.onPasteTask,
     this.onQuickAddTask,
+    this.onQuickAddMeeting,
     required this.child,
   });
 
@@ -5214,10 +5203,12 @@ class _CalendarGridContextMenu extends StatelessWidget {
   final VoidCallback onHide;
   final ValueChanged<DateTime> onPasteTask;
   final ValueChanged<DateTime>? onQuickAddTask;
+  final ValueChanged<DateTime>? onQuickAddMeeting;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final targetSlot = slot;
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: onPointerDown,
@@ -5226,49 +5217,49 @@ class _CalendarGridContextMenu extends StatelessWidget {
         groupId: groupId,
         anchor: anchor == null ? null : ShadGlobalAnchor(anchor!),
         onDismissedOutside: onHide,
-        items: _menuItems(context),
+        items: [
+          if (targetSlot != null) ...[
+            if (clipboardTemplate != null)
+              AxiMenuItem(
+                action: AxiMenuAction(
+                  key: (targetSlot, 'paste'),
+                  label: context.l10n.calendarPasteTaskHere,
+                  icon: Icons.content_paste_outlined,
+                  onPressed: () {
+                    onHide();
+                    onPasteTask(targetSlot);
+                  },
+                ),
+              ),
+            if (onQuickAddTask != null)
+              AxiMenuItem(
+                action: AxiMenuAction(
+                  key: (targetSlot, 'quick-add'),
+                  label: context.l10n.calendarQuickAddTask,
+                  icon: Icons.add_circle_outline,
+                  onPressed: () {
+                    onHide();
+                    onQuickAddTask!(targetSlot);
+                  },
+                ),
+              ),
+            if (onQuickAddMeeting != null)
+              AxiMenuItem(
+                action: AxiMenuAction(
+                  key: (targetSlot, 'quick-add-meeting'),
+                  label: context.l10n.calendarQuickAddMeeting,
+                  icon: Icons.groups_outlined,
+                  onPressed: () {
+                    onHide();
+                    onQuickAddMeeting!(targetSlot);
+                  },
+                ),
+              ),
+          ],
+        ],
         child: child,
       ),
     );
-  }
-
-  List<Widget> _menuItems(BuildContext context) {
-    final DateTime? targetSlot = slot;
-    if (targetSlot == null) {
-      return const <Widget>[];
-    }
-    final List<Widget> items = <Widget>[];
-    if (clipboardTemplate != null) {
-      items.add(
-        AxiMenuItem(
-          action: AxiMenuAction(
-            key: (targetSlot, 'paste'),
-            label: context.l10n.calendarPasteTaskHere,
-            leading: const Icon(Icons.content_paste_outlined),
-            onPressed: () {
-              onHide();
-              onPasteTask(targetSlot);
-            },
-          ),
-        ),
-      );
-    }
-    if (onQuickAddTask != null) {
-      items.add(
-        AxiMenuItem(
-          action: AxiMenuAction(
-            key: (targetSlot, 'quick-add'),
-            label: context.l10n.calendarQuickAddTask,
-            leading: const Icon(Icons.add_circle_outline),
-            onPressed: () {
-              onHide();
-              onQuickAddTask!(targetSlot);
-            },
-          ),
-        ),
-      );
-    }
-    return items;
   }
 }
 

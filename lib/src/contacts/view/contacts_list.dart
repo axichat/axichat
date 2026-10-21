@@ -272,7 +272,7 @@ class _ContactsFilterButtonState extends State<ContactsFilterButton> {
         Widget trigger;
         if (widget.compact) {
           trigger = AxiIconButton.outline(
-            iconData: LucideIcons.listFilter,
+            iconData: LucideIcons.funnel,
             iconSize: iconSize,
             semanticLabel: tooltip,
             tooltip: tooltip,
@@ -282,7 +282,7 @@ class _ContactsFilterButtonState extends State<ContactsFilterButton> {
           trigger = AxiButton.secondary(
             onPressed: popoverController.toggle,
             tooltip: tooltip,
-            leading: Icon(LucideIcons.listFilter, size: iconSize),
+            leading: Icon(LucideIcons.funnel, size: iconSize),
             child: Text(selectedFilter.label),
           );
         }

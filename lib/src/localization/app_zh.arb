@@ -4018,5 +4018,7 @@
   "chatsThruAccount": "通过：{address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "关联账户：{address}",
-  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
+  "calendarQuickAddTitle": "快速添加",
+  "calendarQuickAddMeeting": "快速添加会议"
 }

@@ -499,6 +499,16 @@ class _AxiModalActionsLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final separator = children.indexWhere((child) => child is Spacer);
+    if (separator > 0 &&
+        separator < children.length - 1 &&
+        separator == children.lastIndexWhere((child) => child is Spacer)) {
+      return AxiSeparatedActions(
+        leading: children.sublist(0, separator),
+        trailing: children.sublist(separator + 1),
+        gap: gap,
+      );
+    }
     final bool usesFlex = children.any(
       (widget) => widget is Expanded || widget is Flexible || widget is Spacer,
     );

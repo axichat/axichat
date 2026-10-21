@@ -6,7 +6,6 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -19,7 +18,6 @@ import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section
 import 'package:axichat/src/calendar/view/tasks/calendar_invitation_status_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -67,7 +65,6 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
   required DateTime initialDate,
   DayEvent? existing,
   CalendarState? calendarState,
-  bool meetingSchedulingEnabled = false,
   bool editSeries = false,
 }) {
   if (existing != null &&
@@ -97,8 +94,6 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
           initialDate: normalized,
           existing: existing,
           editSeries: editSeries,
-          meetingSchedulingEnabled: meetingSchedulingEnabled,
-          calendarCollection: calendarState?.model.collection,
           locate: locate,
         ),
       );
@@ -110,17 +105,13 @@ class _DayEventEditorForm<B extends BaseCalendarBloc> extends StatefulWidget {
   const _DayEventEditorForm({
     required this.initialDate,
     required this.locate,
-    required this.meetingSchedulingEnabled,
-    required this.calendarCollection,
     required this.editSeries,
     this.existing,
   });
 
   final DateTime initialDate;
   final DayEvent? existing;
-  final bool meetingSchedulingEnabled;
   final bool editSeries;
-  final CalendarCollection? calendarCollection;
   final T Function<T>() locate;
 
   @override
@@ -206,7 +197,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
         return AxiSheetActions(
           gap: context.spacing.s,
           children: [
-            if (isEditing)
+            if (isEditing) ...[
               TaskDestructiveButton(
                 label: widget.editSeries
                     ? l10n.calendarDayEventDeleteSeries
@@ -216,11 +207,8 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   context,
                 ).pop(const DayEventEditorResult.deleted()),
               ),
-            TaskSecondaryButton(
-              label: context.l10n.calendarExportFormatIcsTitle,
-              icon: Icons.file_download_outlined,
-              onPressed: canSubmit && !_exporting ? _exportIcs : null,
-            ),
+              const Spacer(),
+            ],
             TaskSecondaryButton(
               label: context.l10n.commonCancel,
               onPressed: () => Navigator.of(context).maybePop(),
@@ -253,6 +241,19 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   : l10n.calendarNewDayEventTitle,
             ),
             onClose: () => Navigator.of(context).maybePop(),
+            actions: [
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _titleController,
+                builder: (context, value, _) => AxiIconButton.ghost(
+                  iconData: Icons.file_download_outlined,
+                  semanticLabel: context.l10n.calendarExportFormatIcsTitle,
+                  tooltip: context.l10n.calendarExportFormatIcsTitle,
+                  onPressed: value.text.trim().isNotEmpty && !_exporting
+                      ? _exportIcs
+                      : null,
+                ),
+              ),
+            ],
           ),
           footer: actions,
           sections: [
@@ -261,26 +262,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                 child: Text(
                   l10n.calendarDayEventSeriesScope,
                   style: context.textTheme.p,
-                ),
-              ),
-            if (widget.meetingSchedulingEnabled)
-              AxiSheetSection(
-                child: TaskMeetingTypeChoice(
-                  value: CalendarComposerItemType.task,
-                  onChanged: (value) {
-                    if (value != CalendarComposerItemType.meeting) {
-                      return;
-                    }
-                    showMeetingEditorPage(
-                      context,
-                      seed: MeetingEditorSeed.fromDayEvent(
-                        event: _currentEvent(),
-                        collection: widget.calendarCollection,
-                      ),
-                      onSent: () => Navigator.of(context).maybePop(),
-                      locate: widget.locate,
-                    );
-                  },
                 ),
               ),
             AxiSheetSection(

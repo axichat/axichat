@@ -1264,6 +1264,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   static const int _homeBranchIndex = 0;
   static const int _profileBranchIndex = 1;
+  static const int _meetingsBranchIndex = 2;
   static const int _profileBottomNavIndex = 3;
   final ValueNotifier<CalendarBottomDragSession?> _calendarBottomDragSession =
       ValueNotifier<CalendarBottomDragSession?>(null);
@@ -1517,6 +1518,10 @@ class _HomeShellState extends State<HomeShell> {
               homeBottomIndex,
             );
             return _HomeShellRailLayout(
+              meetingsActive:
+                  widget.navigationShell.currentIndex == _meetingsBranchIndex,
+              onMeetingsSelected: () =>
+                  widget.navigationShell.goBranch(_meetingsBranchIndex),
               tabs: tabs,
               homeTabIndex: _homeTabIndex,
               bottomNavIndex: _bottomNavIndex,

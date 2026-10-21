@@ -62,7 +62,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
           Widget trigger;
           if (widget.compact) {
             trigger = AxiIconButton.outline(
-              iconData: LucideIcons.listFilter,
+              iconData: LucideIcons.funnel,
               iconSize: iconSize,
               semanticLabel: tooltip,
               tooltip: tooltip,
@@ -74,7 +74,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
               onPressed: popoverController.toggle,
               tooltip: tooltip,
               selected: unreadOnly,
-              leading: Icon(LucideIcons.listFilter, size: iconSize),
+              leading: Icon(LucideIcons.funnel, size: iconSize),
               child: Text(selectedFilter.label),
             );
           }

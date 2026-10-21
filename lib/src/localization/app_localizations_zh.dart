@@ -8767,6 +8767,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String chatsLinkedThrough(String address) {
     return '关联账户：$address';
   }
+
+  @override
+  String get calendarQuickAddTitle => '快速添加';
+
+  @override
+  String get calendarQuickAddMeeting => '快速添加会议';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17534,4 +17540,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String chatsLinkedThrough(String address) {
     return '連結帳戶：$address';
   }
+
+  @override
+  String get calendarQuickAddTitle => '快速新增';
+
+  @override
+  String get calendarQuickAddMeeting => '快速新增會議';
 }

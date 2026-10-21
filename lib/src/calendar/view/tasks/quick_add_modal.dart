@@ -11,7 +11,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -35,7 +34,6 @@ import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 
@@ -56,8 +54,6 @@ class QuickAddModal extends StatefulWidget {
   final LocationAutocompleteHelper locationHelper;
   final String? initialValidationMessage;
   final bool hasCalendarBloc;
-  final bool meetingSchedulingEnabled;
-  final T Function<T>() locate;
 
   const QuickAddModal({
     super.key,
@@ -69,8 +65,6 @@ class QuickAddModal extends StatefulWidget {
     required this.locationHelper,
     this.initialValidationMessage,
     this.hasCalendarBloc = false,
-    this.meetingSchedulingEnabled = false,
-    required this.locate,
   });
 
   @override
@@ -165,8 +159,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
         formError: _formError,
         titleValidator: _validateTaskTitle,
         titleAutovalidateMode: _titleAutovalidateMode,
-        meetingSchedulingEnabled: widget.meetingSchedulingEnabled,
-        onMeetingSelected: () => _openMeetingEditor(state?.model.collection),
       ),
     );
   }
@@ -445,58 +437,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
     }
   }
 
-  void _openMeetingEditor(CalendarCollection? collection) {
-    if (_submission != null) return;
-    final String title = _taskNameController.text.trim();
-    final String description = _descriptionController.text.trim();
-    final DateTime? start = _formController.startTime;
-    final DateTime now = DateTime.now();
-    final List<CalendarAlarm> mergedAlarms = _formController.reminders
-        .mergeWithAdvancedAlarms(_formController.advancedAlarms);
-    final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
-      base: null,
-      status: _formController.status,
-      transparency: _formController.transparency,
-      categories: resolveCategoryOverride(
-        base: null,
-        categories: _formController.categories,
-      ),
-      url: _formController.url,
-      geo: _formController.geo,
-      alarms: resolveAlarmOverride(base: null, alarms: mergedAlarms),
-    );
-    showMeetingEditorPage(
-      context,
-      seed: MeetingEditorSeed.fromTaskDraft(
-        task: CalendarTask(
-          id: now.microsecondsSinceEpoch.toString(),
-          title: title,
-          description: description.isEmpty ? null : description,
-          scheduledTime: start,
-          duration:
-              _formController.effectiveDuration ??
-              (start == null ? null : calendarDefaultTaskDuration),
-          priority: _formController.selectedPriority,
-          isCompleted: false,
-          createdAt: now,
-          modifiedAt: now,
-          location: _locationController.text.trim().isEmpty
-              ? null
-              : _locationController.text.trim(),
-          deadline: _formController.deadline,
-          recurrence: start == null ? null : _formController.buildRecurrence(),
-          startHour: null,
-          checklist: _checklistController.items.toList(),
-          reminders: _formController.reminders.normalized(),
-          icsMeta: icsMeta,
-        ),
-        collection: collection,
-      ),
-      onSent: _dismissModal,
-      locate: widget.locate,
-    );
-  }
-
   void _dismissModal() {
     if (!mounted) return;
     _captureDismiss()();
@@ -613,8 +553,6 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.formError,
     required this.titleValidator,
     required this.titleAutovalidateMode,
-    required this.meetingSchedulingEnabled,
-    required this.onMeetingSelected,
   });
 
   final bool isSheet;
@@ -651,8 +589,6 @@ class _QuickAddModalContent extends StatelessWidget {
   final String? formError;
   final FormFieldValidator<String> titleValidator;
   final AutovalidateMode titleAutovalidateMode;
-  final bool meetingSchedulingEnabled;
-  final VoidCallback onMeetingSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -681,18 +617,6 @@ class _QuickAddModalContent extends StatelessWidget {
           header: header,
           footer: actions,
           sections: [
-            if (meetingSchedulingEnabled)
-              AxiSheetSection(
-                child: TaskMeetingTypeChoice(
-                  value: CalendarComposerItemType.task,
-                  enabled: !isSubmitting,
-                  onChanged: (value) {
-                    if (value == CalendarComposerItemType.meeting) {
-                      onMeetingSelected();
-                    }
-                  },
-                ),
-              ),
             AxiSheetSection(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1113,7 +1037,6 @@ class _QuickAddActions extends StatelessWidget {
 
 Future<void> showQuickAddModal({
   required BuildContext context,
-  required T Function<T>() locate,
   DateTime? prefilledDateTime,
   String? prefilledText,
   required Future<CalendarTaskCreationResult> Function(
@@ -1124,7 +1047,6 @@ Future<void> showQuickAddModal({
   required LocationAutocompleteHelper locationHelper,
   String? initialValidationMessage,
   BaseCalendarBloc Function()? locateCalendarBloc,
-  bool meetingSchedulingEnabled = false,
 }) {
   final commandSurface = resolveCommandSurface(context);
   final bool useSheet = commandSurface == CommandSurface.sheet;
@@ -1155,8 +1077,6 @@ Future<void> showQuickAddModal({
         locationHelper: locationHelper,
         initialValidationMessage: initialValidationMessage,
         hasCalendarBloc: locateCalendarBloc != null,
-        meetingSchedulingEnabled: meetingSchedulingEnabled,
-        locate: locate,
         onDismiss: () {
           if (!navigator.mounted || route == null || !route.isActive) return;
           if (route.isCurrent) {

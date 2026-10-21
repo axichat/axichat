@@ -60,11 +60,13 @@ Future<bool?> confirm(
                 titleChipTone: titleChipTone,
               ),
         actions: [
+          if (destructiveConfirm) confirmButton,
+          if (destructiveConfirm) const Spacer(),
           AxiButton.outline(
             onPressed: () => pop(false),
             child: Text(resolvedCancelLabel),
           ),
-          confirmButton,
+          if (!destructiveConfirm) confirmButton,
         ],
         child: dialogBody,
       );

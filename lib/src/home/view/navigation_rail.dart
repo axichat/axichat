@@ -11,6 +11,8 @@ class _HomeShellRailLayout extends StatelessWidget {
     required this.onHomeTabSelected,
     required this.selectedBottomIndex,
     required this.calendarAvailable,
+    required this.meetingsActive,
+    required this.onMeetingsSelected,
     required this.collapsed,
     required this.onCollapsedChanged,
     required this.onBottomNavSelected,
@@ -24,6 +26,8 @@ class _HomeShellRailLayout extends StatelessWidget {
   final ValueChanged<int> onHomeTabSelected;
   final int selectedBottomIndex;
   final bool calendarAvailable;
+  final bool meetingsActive;
+  final VoidCallback onMeetingsSelected;
   final bool collapsed;
   final ValueChanged<bool> onCollapsedChanged;
   final ValueChanged<int> onBottomNavSelected;
@@ -42,9 +46,10 @@ class _HomeShellRailLayout extends StatelessWidget {
           selectedBottomIndex >= 0 && selectedBottomIndex <= 3,
           'bottom nav index must be 0..3',
         );
-        final bool profileActive = selectedBottomIndex == 3;
+        final bool profileActive = !meetingsActive && selectedBottomIndex == 3;
         final bool calendarActive =
-            selectedBottomIndex == 1 || selectedBottomIndex == 2;
+            !meetingsActive &&
+            (selectedBottomIndex == 1 || selectedBottomIndex == 2);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -56,6 +61,8 @@ class _HomeShellRailLayout extends StatelessWidget {
               onHomeTabSelected: onHomeTabSelected,
               collapsed: collapsed,
               calendarAvailable: calendarAvailable,
+              meetingsActive: meetingsActive,
+              onMeetingsSelected: onMeetingsSelected,
               calendarActive: calendarActive,
               profileActive: profileActive,
               onBottomNavSelected: onBottomNavSelected,
@@ -79,6 +86,8 @@ class _HomeShellNavigationRail extends StatelessWidget {
     required this.onHomeTabSelected,
     required this.collapsed,
     required this.calendarAvailable,
+    required this.meetingsActive,
+    required this.onMeetingsSelected,
     required this.calendarActive,
     required this.profileActive,
     required this.onBottomNavSelected,
@@ -93,6 +102,8 @@ class _HomeShellNavigationRail extends StatelessWidget {
   final ValueChanged<int> onHomeTabSelected;
   final bool collapsed;
   final bool calendarAvailable;
+  final bool meetingsActive;
+  final VoidCallback onMeetingsSelected;
   final bool calendarActive;
   final bool profileActive;
   final ValueChanged<int> onBottomNavSelected;
@@ -133,6 +144,8 @@ class _HomeShellNavigationRail extends StatelessWidget {
       collapsed: collapsed,
       onDestinationSelected: (index) => _selectHomeTab(context, index),
       calendarAvailable: calendarAvailable,
+      meetingsActive: meetingsActive,
+      onMeetingsSelected: onMeetingsSelected,
       calendarActive: calendarActive,
       profileActive: profileActive,
       onBottomNavSelected: onBottomNavSelected,
@@ -306,6 +319,8 @@ class _HomeNavigationRail extends StatefulWidget {
     required this.collapsed,
     required this.onDestinationSelected,
     required this.calendarAvailable,
+    required this.meetingsActive,
+    required this.onMeetingsSelected,
     required this.calendarActive,
     required this.profileActive,
     this.onBottomNavSelected,
@@ -319,6 +334,8 @@ class _HomeNavigationRail extends StatefulWidget {
   final bool collapsed;
   final ValueChanged<int> onDestinationSelected;
   final bool calendarAvailable;
+  final bool meetingsActive;
+  final VoidCallback onMeetingsSelected;
   final bool calendarActive;
   final bool profileActive;
   final ValueChanged<int>? onBottomNavSelected;
@@ -386,6 +403,12 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                     badgeCount: calendarBadgeCount,
                   ),
                 );
+                destinations.add(
+                  AxiRailDestination(
+                    icon: LucideIcons.usersRound,
+                    label: l10n.meetingsTitle,
+                  ),
+                );
               }
             }
             assert(
@@ -393,7 +416,9 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
               'selectedIndex must be within tab bounds',
             );
             final effectiveSelectedIndex =
-                widget.calendarActive && calendarDestinationIndex != null
+                widget.meetingsActive && calendarDestinationIndex != null
+                ? calendarDestinationIndex + 1
+                : widget.calendarActive && calendarDestinationIndex != null
                 ? calendarDestinationIndex
                 : _destinationIndexForTab(
                     selectedIndex,
@@ -429,6 +454,10 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                     widget.onCalendarSelected();
                     return;
                   }
+                  if (calendarIndex != null && index == calendarIndex + 1) {
+                    widget.onMeetingsSelected();
+                    return;
+                  }
                   final tabIndex = _tabIndexForDestination(
                     index,
                     calendarIndex,
@@ -458,7 +487,7 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
 
   int _destinationIndexForTab(int tabIndex, int? calendarDestinationIndex) {
     if (calendarDestinationIndex == null) return tabIndex;
-    return tabIndex >= calendarDestinationIndex ? tabIndex + 1 : tabIndex;
+    return tabIndex >= calendarDestinationIndex ? tabIndex + 2 : tabIndex;
   }
 
   int? _tabIndexForDestination(
@@ -466,11 +495,12 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
     int? calendarDestinationIndex,
   ) {
     if (calendarDestinationIndex == null) return destinationIndex;
-    if (destinationIndex == calendarDestinationIndex) {
+    if (destinationIndex == calendarDestinationIndex ||
+        destinationIndex == calendarDestinationIndex + 1) {
       return null;
     }
     if (destinationIndex > calendarDestinationIndex) {
-      return destinationIndex - 1;
+      return destinationIndex - 2;
     }
     return destinationIndex;
   }

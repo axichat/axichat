@@ -18,6 +18,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
     required this.state,
     required this.onEvent,
     required this.onEmptySlotTapped,
+    required this.onQuickAddTask,
+    required this.onQuickAddMeeting,
     required this.onTaskDragEnd,
     required this.onDragSessionStarted,
     required this.onDragGlobalPositionChanged,
@@ -33,6 +35,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
     this.onFocusRequestHandled,
   });
 
+  final ValueChanged<DateTime> onQuickAddTask;
+  final ValueChanged<DateTime>? onQuickAddMeeting;
   final CalendarState state;
   final ValueChanged<CalendarEvent> onEvent;
   final void Function(DateTime date, Offset position) onEmptySlotTapped;
@@ -55,6 +59,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
       child: CalendarGrid<B>(
         state: state,
         onEmptySlotTapped: onEmptySlotTapped,
+        onQuickAddTask: onQuickAddTask,
+        onQuickAddMeeting: onQuickAddMeeting,
         onTaskDragEnd: onTaskDragEnd,
         onDateSelected: (date) =>
             onEvent(CalendarEvent.dateSelected(date: date)),

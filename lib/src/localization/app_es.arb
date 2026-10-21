@@ -4018,5 +4018,7 @@
   "chatsThruAccount": "Vía: {address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "Vinculado a través de: {address}",
-  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
+  "calendarQuickAddTitle": "Añadir rápido",
+  "calendarQuickAddMeeting": "Añadir reunión rápidamente"
 }

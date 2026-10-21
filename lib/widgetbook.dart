@@ -186,14 +186,12 @@ List<_AffectedModalStory> _affectedModalStories() {
       summary: 'Keyboard footer behavior and bottom inset repair target.',
       actualOpen: (context) => showQuickAddModal(
         context: context,
-        locate: context.read,
         prefilledDateTime: _storyDate(),
         prefilledText: 'Plan launch review tomorrow at 10',
         onTaskAdded: (task, _) async => CalendarTaskCreationAccepted(task.id),
         locationHelper: LocationAutocompleteHelper.fromSeeds(const []),
       ),
       content: (context, close) => QuickAddModal(
-        locate: context.read,
         surface: QuickAddModalSurface.bottomSheet,
         prefilledDateTime: _storyDate(),
         prefilledText: 'Plan launch review tomorrow at 10',

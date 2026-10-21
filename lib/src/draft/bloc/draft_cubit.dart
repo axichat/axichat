@@ -237,7 +237,29 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   EmailService? _emailService;
   List<Draft>? _items;
   List<DraftReplicaValue> _syncIssues = const <DraftReplicaValue>[];
+  final Map<
+    (String, int),
+    ({DraftReplicaValue value, Completer<bool> completion})
+  >
+  _syncRetries = {};
   final Set<String> _sendingOwnerIds = <String>{};
+
+  Set<(String, int)> get _retryingSyncItems =>
+      Set<(String, int)>.unmodifiable(_syncRetries.keys);
+
+  List<DraftReplicaValue> get _visibleSyncIssues {
+    final issues =
+        <String, DraftReplicaValue>{
+          for (final retry in _syncRetries.values)
+            retry.value.itemId: retry.value,
+          for (final issue in _syncIssues) issue.itemId: issue,
+        }.values.toList()..sort((first, second) {
+          final byDate = second.createdAt.compareTo(first.createdAt);
+          return byDate == 0 ? first.itemId.compareTo(second.itemId) : byDate;
+        });
+    return List<DraftReplicaValue>.unmodifiable(issues);
+  }
+
   DraftSearchSnapshot _searchSnapshot = const DraftSearchSnapshot(
     query: '',
     filterAttachmentsOnly: false,
@@ -270,6 +292,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   @override
   Future<void> close() async {
+    await Future.wait(
+      _syncRetries.values.map((retry) async {
+        try {
+          await retry.completion.future;
+        } on XmppException {
+        }
+      }),
+    );
     await _messageService.settleDraftMutations(owner: _draftOperationOwner);
     await _draftsSubscription.cancel();
     await _draftSyncIssuesSubscription.cancel();
@@ -663,7 +693,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             DraftSending(
               items: _items,
               visibleItems: _visibleItems,
-              syncIssues: _syncIssues,
+              syncIssues: _visibleSyncIssues,
+              retryingSyncItems: _retryingSyncItems,
               sendingOwnerIds: _sendingOwnerSnapshot,
               ownerId: ownerId,
               preparing: true,
@@ -677,7 +708,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                   ? DraftSendComplete(
                       items: _items,
                       visibleItems: _visibleItems,
-                      syncIssues: _syncIssues,
+                      syncIssues: _visibleSyncIssues,
+                      retryingSyncItems: _retryingSyncItems,
                       sendingOwnerIds: _sendingOwnerSnapshot,
                       ownerId: ownerId,
                       remainingDraft: accepted?.isCompleted == true
@@ -688,7 +720,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                       failureType,
                       items: _items,
                       visibleItems: _visibleItems,
-                      syncIssues: _syncIssues,
+                      syncIssues: _visibleSyncIssues,
+                      retryingSyncItems: _retryingSyncItems,
                       sendingOwnerIds: _sendingOwnerSnapshot,
                       ownerId: ownerId,
                       remainingDraft: accepted?.isCompleted == true
@@ -873,7 +906,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             failureType,
             items: _items,
             visibleItems: _visibleItems,
-            syncIssues: _syncIssues,
+            syncIssues: _visibleSyncIssues,
+            retryingSyncItems: _retryingSyncItems,
             sendingOwnerIds: _sendingOwnerSnapshot,
             ownerId: ownerId,
           ),
@@ -902,7 +936,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       DraftSending(
         items: _items,
         visibleItems: _visibleItems,
-        syncIssues: _syncIssues,
+        syncIssues: _visibleSyncIssues,
+        retryingSyncItems: _retryingSyncItems,
         sendingOwnerIds: _sendingOwnerSnapshot,
         ownerId: ownerId,
       ),
@@ -981,7 +1016,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         DraftSendComplete(
           items: _items,
           visibleItems: _visibleItems,
-          syncIssues: _syncIssues,
+          syncIssues: _visibleSyncIssues,
+          retryingSyncItems: _retryingSyncItems,
           sendingOwnerIds: _sendingOwnerSnapshot,
           ownerId: ownerId,
         ),
@@ -1029,7 +1065,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         DraftSaveComplete(
           items: _items,
           visibleItems: _visibleItems,
-          syncIssues: _syncIssues,
+          syncIssues: _visibleSyncIssues,
+          retryingSyncItems: _retryingSyncItems,
           sendingOwnerIds: _sendingOwnerSnapshot,
           autoSaved: autoSave,
         ),
@@ -1088,8 +1125,45 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     ),
   );
 
-  Future<bool> retryDraftReplicaSync(DraftReplicaValue value) =>
-      _messageService.retryDraftReplicaSync(value);
+  Future<bool> retryDraftReplicaSync(DraftReplicaValue value) {
+    final key = (value.itemId, value.counter);
+    final active = _syncRetries[key];
+    if (active != null) return active.completion.future;
+    final completion = Completer<bool>();
+    _syncRetries[key] = (value: value, completion: completion);
+    emit(_currentLifecycleState());
+    completion.complete(_retryDraftReplica(value));
+    return completion.future;
+  }
+
+  Future<bool> _retryDraftReplica(DraftReplicaValue value) async {
+    try {
+      final synchronized = await _messageService.retryDraftReplicaSync(value);
+      if (synchronized) {
+        _syncIssues = _syncIssues
+            .where(
+              (issue) =>
+                  issue.itemId != value.itemId ||
+                  issue.counter != value.counter,
+            )
+            .toList(growable: false);
+      } else {
+        _retainFailedSyncIssue(value);
+      }
+      return synchronized;
+    } on XmppException {
+      _retainFailedSyncIssue(value);
+      rethrow;
+    } finally {
+      _syncRetries.remove((value.itemId, value.counter));
+      emit(_currentLifecycleState());
+    }
+  }
+
+  void _retainFailedSyncIssue(DraftReplicaValue value) {
+    if (_syncIssues.any((issue) => issue.itemId == value.itemId)) return;
+    _syncIssues = [..._syncIssues, value];
+  }
 
   Future<Draft> _appendAttachmentToDraft({
     required int draftId,
@@ -1509,7 +1583,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return DraftsAvailable(
       items: _items,
       visibleItems: _visibleItems,
-      syncIssues: _syncIssues,
+      syncIssues: _visibleSyncIssues,
+      retryingSyncItems: _retryingSyncItems,
       sendingOwnerIds: _sendingOwnerSnapshot,
     );
   }
@@ -1521,7 +1596,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return DraftSending(
       items: _items,
       visibleItems: _visibleItems,
-      syncIssues: _syncIssues,
+      syncIssues: _visibleSyncIssues,
+      retryingSyncItems: _retryingSyncItems,
       sendingOwnerIds: _sendingOwnerSnapshot,
       ownerId: null,
       preparing: true,

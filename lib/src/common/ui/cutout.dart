@@ -63,6 +63,7 @@ class CutoutSpec {
     required this.child,
     this.cornerRadius = 16,
     this.shape = CutoutShape.squircle,
+    this.interiorClearance,
   });
 
   final CutoutEdge edge;
@@ -72,6 +73,8 @@ class CutoutSpec {
   final Widget child;
   final double cornerRadius;
   final CutoutShape shape;
+
+  final double? interiorClearance;
 
   CutoutSpec scaled(double factor) {
     if (factor == 1) return this;
@@ -83,6 +86,9 @@ class CutoutSpec {
       child: child,
       cornerRadius: cornerRadius * factor,
       shape: shape,
+      interiorClearance: interiorClearance == null
+          ? null
+          : interiorClearance! * factor,
     );
   }
 }
@@ -456,10 +462,9 @@ double _resolvedInset(CutoutSpec spec, Size childSize) {
 double _autoInset(CutoutSpec spec, Size childSize) {
   final normalExtent = _extentAlongNormal(spec, childSize);
   final perpendicularExtent = _extentPerpendicular(spec, childSize);
-  final targetClearance = math.max(
-    0.0,
-    (spec.thickness - perpendicularExtent) / 2,
-  );
+  final targetClearance =
+      spec.interiorClearance ??
+      math.max(0.0, (spec.thickness - perpendicularExtent) / 2);
   final inset = spec.depth - normalExtent / 2 - targetClearance;
   if (inset <= 0) {
     return 0;

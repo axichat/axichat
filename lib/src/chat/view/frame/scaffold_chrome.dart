@@ -484,7 +484,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
             isGroupChat: isGroupChat,
             isEmailBacked: isEmailBacked,
             isChatBlocked: isChatBlocked,
-            chatCalendarAvailable: chatCalendarAvailable,
             showingChatCalendar: showingChatCalendar,
             canShowSettings: canShowSettings,
             isSettingsRoute: isSettingsRoute,
@@ -588,7 +587,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.isGroupChat,
     required this.isEmailBacked,
     required this.isChatBlocked,
-    required this.chatCalendarAvailable,
     required this.showingChatCalendar,
     required this.canShowSettings,
     required this.isSettingsRoute,
@@ -627,7 +625,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final bool isGroupChat;
   final bool isEmailBacked;
   final bool isChatBlocked;
-  final bool chatCalendarAvailable;
   final bool showingChatCalendar;
   final bool canShowSettings;
   final bool isSettingsRoute;
@@ -928,22 +925,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   selected: owner._pinnedPanelVisible,
                   onPressed: owner._togglePinnedMessages,
                 ),
-                if (chatCalendarAvailable)
-                  AppBarActionItem(
-                    key: 'calendar',
-                    label: showingChatCalendar
-                        ? l10n.commonClose
-                        : l10n.homeRailCalendar,
-                    iconData: LucideIcons.calendarClock,
-                    selected: showingChatCalendar,
-                    onPressed: () {
-                      if (showingChatCalendar) {
-                        owner._closeChatCalendar();
-                        return;
-                      }
-                      owner._openChatCalendar();
-                    },
-                  ),
                 if (canShowSettings)
                   AppBarActionItem(
                     key: 'settings',

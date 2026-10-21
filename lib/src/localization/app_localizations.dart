@@ -15926,6 +15926,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Linked through: {address}'**
   String chatsLinkedThrough(String address);
+
+  /// No description provided for @calendarQuickAddTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick add'**
+  String get calendarQuickAddTitle;
+
+  /// No description provided for @calendarQuickAddMeeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick add meeting'**
+  String get calendarQuickAddMeeting;
 }
 
 class _AppLocalizationsDelegate

@@ -9,12 +9,14 @@ sealed class DraftState extends Equatable {
     required this.visibleItems,
     required this.syncIssues,
     this.sendingOwnerIds = const <String>{},
+    this.retryingSyncItems = const <(String, int)>{},
   });
 
   final List<Draft>? items;
   final List<Draft>? visibleItems;
   final List<DraftReplicaValue> syncIssues;
   final Set<String> sendingOwnerIds;
+  final Set<(String, int)> retryingSyncItems;
 
   bool isSendingOwner(String ownerId) => sendingOwnerIds.contains(ownerId);
 
@@ -37,7 +39,13 @@ sealed class DraftState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [items, visibleItems, syncIssues, sendingOwnerIds];
+  List<Object?> get props => [
+    items,
+    visibleItems,
+    syncIssues,
+    sendingOwnerIds,
+    retryingSyncItems,
+  ];
 }
 
 final class DraftsAvailable extends DraftState {
@@ -46,6 +54,7 @@ final class DraftsAvailable extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.retryingSyncItems,
   });
 }
 
@@ -55,6 +64,7 @@ final class DraftSaveComplete extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.retryingSyncItems,
     this.autoSaved = false,
   });
 
@@ -66,6 +76,7 @@ final class DraftSaveComplete extends DraftState {
     visibleItems,
     syncIssues,
     sendingOwnerIds,
+    retryingSyncItems,
     autoSaved,
   ];
 }
@@ -76,6 +87,7 @@ final class DraftSending extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.retryingSyncItems,
     this.ownerId,
     this.preparing = false,
   });
@@ -89,6 +101,7 @@ final class DraftSending extends DraftState {
     visibleItems,
     syncIssues,
     sendingOwnerIds,
+    retryingSyncItems,
     ownerId,
     preparing,
   ];
@@ -100,6 +113,7 @@ final class DraftSendComplete extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.retryingSyncItems,
     this.ownerId,
     this.remainingDraft,
   });
@@ -113,6 +127,7 @@ final class DraftSendComplete extends DraftState {
     visibleItems,
     syncIssues,
     sendingOwnerIds,
+    retryingSyncItems,
     ownerId,
     remainingDraft,
   ];
@@ -125,6 +140,7 @@ final class DraftFailure extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.retryingSyncItems,
     this.ownerId,
     this.remainingDraft,
     this.partialSend = false,
@@ -142,6 +158,7 @@ final class DraftFailure extends DraftState {
     visibleItems,
     syncIssues,
     sendingOwnerIds,
+    retryingSyncItems,
     ownerId,
     remainingDraft,
     partialSend,

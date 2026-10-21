@@ -228,6 +228,8 @@ class _NexusScaffold extends StatelessWidget {
             onDestinationSelected: onDestinationSelected,
             calendarAvailable: false,
             calendarActive: false,
+            meetingsActive: false,
+            onMeetingsSelected: () {},
             profileActive: false,
             onCalendarSelected: () {},
             badgeCounts: badgeCounts,

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:flutter/foundation.dart';
@@ -104,6 +105,8 @@ abstract class CalendarExperienceState<
 
   @protected
   bool get meetingSchedulingEnabled => false;
+
+  VoidCallback? get onOpenMeetings => null;
 
   @override
   void initState() {
@@ -218,7 +221,6 @@ abstract class CalendarExperienceState<
           onNonGridDragRegionHoverChanged:
               _handleCalendarNonGridDragRegionHoverChanged,
           taskClipboardController: _taskClipboardController,
-          meetingSchedulingEnabled: meetingSchedulingEnabled,
           onFocusTask: _focusCalendarTask,
         );
         final bool isMonthView = state.viewMode == CalendarView.month;
@@ -226,15 +228,19 @@ abstract class CalendarExperienceState<
             ? CalendarMonthHost<B>(
                 state: state,
                 compactGrid: usesCompactMonthGrid,
-                meetingSchedulingEnabled: meetingSchedulingEnabled,
                 onEvent: (event) => context.read<B>().add(event),
               )
             : CalendarGridHost<B>(
+                meetingSchedulingEnabled: meetingSchedulingEnabled,
                 state: state,
                 focusRequest: _taskFocusRequest,
                 onFocusRequestHandled: _clearTaskFocusRequest,
                 onEvent: (event) => context.read<B>().add(event),
                 onEmptySlotTapped: _onEmptySlotTapped,
+                onQuickAddTask: _showQuickAddTask,
+                onQuickAddMeeting: meetingSchedulingEnabled
+                    ? _showQuickAddMeeting
+                    : null,
                 onTaskDragEnd: _onTaskDragEnd,
                 onDragSessionStarted: _handleCalendarGridDragSessionStarted,
                 onDragGlobalPositionChanged:
@@ -249,7 +255,6 @@ abstract class CalendarExperienceState<
                     const AlwaysStoppedAnimation<bool>(false),
                 dragCompletionRevision: _gridDragCompletionRevision,
                 taskClipboardController: _taskClipboardController,
-                meetingSchedulingEnabled: meetingSchedulingEnabled,
               );
         final Widget dragTargets = isMonthView
             ? const SizedBox.shrink()
@@ -297,7 +302,24 @@ abstract class CalendarExperienceState<
           usesDesktopLayout: usesDesktopLayout,
           desktopTopHeader: desktopTopHeader,
           desktopBodyHeader: desktopBodyHeader,
-          sidebar: sidebar,
+          sidebar: usesDesktopLayout || onOpenMeetings == null
+              ? sidebar
+              : Scaffold(
+                  backgroundColor: context.colorScheme.background,
+                  body: Padding(
+                    padding: EdgeInsets.only(
+                      bottom:
+                          context.sizing.buttonHeightRegular +
+                          context.spacing.l,
+                    ),
+                    child: sidebar,
+                  ),
+                  floatingActionButton: AxiFab(
+                    text: context.l10n.meetingsTitle,
+                    iconData: Icons.groups_outlined,
+                    onPressed: onOpenMeetings,
+                  ),
+                ),
           calendarGrid: calendarSurface,
           dragOverlay: dragTargets,
           mobileTabShell: mobileTabShell,
@@ -538,8 +560,36 @@ abstract class CalendarExperienceState<
     );
   }
 
-  void _onEmptySlotTapped(DateTime time, Offset position) {
-    _showQuickAddModal(position, prefilledTime: time);
+  Future<void> _onEmptySlotTapped(DateTime time, Offset position) async {
+    if (!meetingSchedulingEnabled) {
+      _showQuickAddTask(time);
+      return;
+    }
+    final choice = await showAdaptiveBottomSheet<_CalendarQuickAddKind>(
+      context: calendarModalContext,
+      dialogMaxWidth: context.sizing.dialogMaxWidth,
+      surfacePadding: EdgeInsets.zero,
+      showCloseButton: false,
+      builder: (_) => const _CalendarQuickAddChoice(),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case _CalendarQuickAddKind.task:
+        _showQuickAddTask(time);
+      case _CalendarQuickAddKind.meeting:
+        if (meetingSchedulingEnabled) _showQuickAddMeeting(time);
+    }
+  }
+
+  void _showQuickAddMeeting(DateTime time) {
+    showMeetingQuickAddModal(
+      calendarModalContext,
+      seed: MeetingEditorSeed(
+        prefilledStart: time,
+        collection: calendarBloc.state.model.collection,
+      ),
+      locate: context.read,
+    );
   }
 
   void _onTaskDragEnd(CalendarTask task, DateTime newTime) {
@@ -547,16 +597,14 @@ abstract class CalendarExperienceState<
     calendarBloc.commitTaskInteraction(normalized);
   }
 
-  void _showQuickAddModal(Offset position, {required DateTime prefilledTime}) {
+  void _showQuickAddTask(DateTime prefilledTime) {
     final LocationAutocompleteHelper helper =
         LocationAutocompleteHelper.fromState(calendarBloc.state);
     showQuickAddModal(
       context: calendarModalContext,
-      locate: context.read,
       prefilledDateTime: prefilledTime,
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,
-      meetingSchedulingEnabled: meetingSchedulingEnabled,
       onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.createTask(
         task,
         queuedCriticalPathIds: queuedCriticalPathIds,
@@ -1157,4 +1205,47 @@ class _CalendarExperienceLayout extends StatelessWidget {
       headerBuilder: headerBuilder,
     );
   }
+}
+
+enum _CalendarQuickAddKind { task, meeting }
+
+class _CalendarQuickAddChoice extends StatelessWidget {
+  const _CalendarQuickAddChoice();
+
+  @override
+  Widget build(BuildContext context) => AxiSheetScaffold.sections(
+    header: AxiSheetHeader(
+      title: Text(context.l10n.calendarQuickAddTitle),
+      onClose: () => Navigator.of(context).pop(),
+    ),
+    sections: [
+      AxiSheetSection(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AxiListButton(
+              leading: Icon(
+                Icons.check_box_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              onPressed: () =>
+                  Navigator.of(context).pop(_CalendarQuickAddKind.task),
+              child: Text(context.l10n.meetingTypeTask),
+            ),
+            SizedBox(height: context.spacing.s),
+            AxiListButton(
+              leading: Icon(
+                Icons.groups_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              onPressed: () =>
+                  Navigator.of(context).pop(_CalendarQuickAddKind.meeting),
+              child: Text(context.l10n.meetingTypeMeeting),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

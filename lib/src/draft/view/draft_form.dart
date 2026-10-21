@@ -2904,13 +2904,14 @@ class DraftFormState extends State<DraftForm> {
             style: dialogContext.modalHeaderTextStyle,
           ),
           actions: [
-            AxiButton.outline(
-              onPressed: () => pop(_DraftFormCloseAction.cancel),
-              child: Text(l10n.commonCancel),
-            ),
             AxiButton.destructive(
               onPressed: () => pop(_DraftFormCloseAction.discard),
               child: Text(l10n.draftDiscard),
+            ),
+            const Spacer(),
+            AxiButton.outline(
+              onPressed: () => pop(_DraftFormCloseAction.cancel),
+              child: Text(l10n.commonCancel),
             ),
             if (allowSave)
               AxiButton.primary(

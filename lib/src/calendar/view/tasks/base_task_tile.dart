@@ -204,10 +204,6 @@ abstract class BaseTaskTileState<
       builder: (dialogContext) => AxiDialog(
         title: Text(dialogContext.l10n.calendarDeleteTask),
         actions: [
-          AxiButton.secondary(
-            onPressed: () => Navigator.of(dialogContext).maybePop(),
-            child: Text(dialogContext.l10n.commonCancel),
-          ),
           AxiButton.destructive(
             onPressed: () {
               locate<T>().add(
@@ -216,6 +212,11 @@ abstract class BaseTaskTileState<
               Navigator.of(dialogContext).maybePop();
             },
             child: Text(dialogContext.l10n.commonDelete),
+          ),
+          const Spacer(),
+          AxiButton.secondary(
+            onPressed: () => Navigator.of(dialogContext).maybePop(),
+            child: Text(dialogContext.l10n.commonCancel),
           ),
         ],
         child: Text(

@@ -9380,4 +9380,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String chatsLinkedThrough(String address) {
     return 'Vinculado a través de: $address';
   }
+
+  @override
+  String get calendarQuickAddTitle => 'Añadir rápido';
+
+  @override
+  String get calendarQuickAddMeeting => 'Añadir reunión rápidamente';
 }

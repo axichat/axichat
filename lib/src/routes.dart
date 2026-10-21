@@ -5,6 +5,9 @@ import 'dart:collection';
 
 import 'package:axichat/src/blocklist/view/blocklist_screen.dart';
 import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
+import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -41,6 +44,7 @@ T Function<T>() _resolveLocate(BuildContext context, GoRouterState state) {
 
 final routeLocations = UnmodifiableMapView(<String, AuthenticationRouteData>{
   const HomeRoute().location: const HomeRoute(),
+  const MeetingsRoute().location: const MeetingsRoute(),
   const ProfileRoute().location: const ProfileRoute(),
   const AvatarEditorRoute().location: const AvatarEditorRoute(),
   const ArchivesRoute().location: const ArchivesRoute(),
@@ -166,6 +170,11 @@ class TransitionGoRouteData extends GoRouteData {
         TypedGoRoute<ArchivedChatRoute>(path: ArchivedChatRoute.path),
       ],
     ),
+    TypedStatefulShellBranch<MeetingsShellBranchData>(
+      routes: <TypedRoute<RouteData>>[
+        TypedGoRoute<MeetingsRoute>(path: MeetingsRoute.path),
+      ],
+    ),
   ],
 )
 class HomeShellRoute extends StatefulShellRouteData {
@@ -230,6 +239,39 @@ class HomeRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) => const HomeScreen();
+}
+
+class MeetingsShellBranchData extends StatefulShellBranchData {
+  const MeetingsShellBranchData();
+}
+
+class MeetingsRoute extends TransitionGoRouteData
+    with $MeetingsRoute, AuthenticationRouteData {
+  const MeetingsRoute();
+
+  static const path = '/meetings';
+
+  @override
+  bool get authenticationRequired => true;
+
+  @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) {
+    if (!context.watch<CalendarStorageManager>().isAuthStorageReady) {
+      return const Center(child: AxiProgressIndicator());
+    }
+    return PopScope(
+      canPop: GoRouter.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) const HomeRoute().go(context);
+      },
+      child: MeetingsPage(
+        showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
+      ),
+    );
+  }
 }
 
 class ProfileRoute extends TransitionGoRouteData

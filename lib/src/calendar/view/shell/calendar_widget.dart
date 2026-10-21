@@ -96,6 +96,10 @@ class _CalendarWidgetState
   @override
   bool get meetingSchedulingEnabled => widget.meetingSchedulingEnabled;
 
+  @override
+  VoidCallback get onOpenMeetings =>
+      () => showMeetingsPage(context);
+
   bool _initialLayoutSyncDone = false;
   bool _mobileInitialScrollSynced = false;
   late final CalendarHoverTitleController _hoverTitleController =

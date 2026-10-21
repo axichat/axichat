@@ -1068,7 +1068,10 @@ class _ChatListTileState extends State<ChatListTile> {
         : _resolveTimestampSize(context, timestampLabel);
     final timestampCutoutDepth = timestampSize == null
         ? 0.0
-        : (timestampSize.height / 2 + scaled(spacing.s)) / textScaler.scale(1);
+        : (timestampSize.height / 2 +
+                  scaled(spacing.xs) +
+                  scaled(spacing.xxs)) /
+              textScaler.scale(1);
     final timestampThickness = timestampSize == null
         ? 0.0
         : (timestampSize.width + scaled(timestampCutoutSideGap * 2)) /
@@ -1254,6 +1257,7 @@ class _ChatListTileState extends State<ChatListTile> {
           alignment: const Alignment(0.52, 1),
           depth: timestampCutoutDepth,
           thickness: timestampThickness,
+          interiorClearance: scaled(spacing.xxs) / textScaler.scale(1),
           cornerRadius: context.radii.container - spacing.xxs,
           child: Text(timestampLabel, style: context.textTheme.muted),
         ),

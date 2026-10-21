@@ -23,7 +23,6 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -9364,7 +9363,6 @@ class _ChatState extends State<Chat> {
                         : 0) +
                     (isEmailBacked ? 1 : 0) +
                     (isGroupChat ? 1 : 0) +
-                    (chatCalendarAvailable ? 1 : 0) +
                     (canShowSettings ? 1 : 0);
                 final scaffold = _ChatScaffoldLayout(
                   owner: this,
@@ -9800,14 +9798,9 @@ class _ChatState extends State<Chat> {
 
     await showQuickAddModal(
       context: context,
-      locate: context.read,
       prefilledText: calendarText,
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
-      meetingSchedulingEnabled: context
-          .read<MeetingBloc>()
-          .state
-          .canCreateMeeting,
       onTaskAdded: (task, queuedCriticalPathIds) => context
           .read<CalendarBloc>()
           .createTask(task, queuedCriticalPathIds: queuedCriticalPathIds),
@@ -9963,14 +9956,9 @@ class _ChatState extends State<Chat> {
     );
     await showQuickAddModal(
       context: context,
-      locate: context.read,
       prefilledText: calendarText,
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
-      meetingSchedulingEnabled: context
-          .read<MeetingBloc>()
-          .state
-          .canCreateMeeting,
       onTaskAdded: (task, queuedCriticalPathIds) => context
           .read<CalendarBloc>()
           .createTask(task, queuedCriticalPathIds: queuedCriticalPathIds),
@@ -10120,10 +10108,6 @@ class _ChatState extends State<Chat> {
     _setChatRoute(ChatRouteIndex.search);
   }
 
-  void _openChatCalendar() {
-    _setChatRoute(ChatRouteIndex.calendar);
-  }
-
   void _openChatAttachments() {
     if (!mounted) return;
     final chat = context.read<ChatBloc>().state.chat;
@@ -10211,11 +10195,6 @@ class _ChatState extends State<Chat> {
         _inlineComposerController.unfocus();
       }
     });
-  }
-
-  void _closeChatCalendar() {
-    if (!mounted) return;
-    _returnToMainRoute();
   }
 
   void _closePinnedMessages() {

@@ -4194,5 +4194,7 @@
   "chatsThruAccount": "Thru: {address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "Linked through: {address}",
-  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
+  "calendarQuickAddTitle": "Quick add",
+  "calendarQuickAddMeeting": "Quick add meeting"
 }
