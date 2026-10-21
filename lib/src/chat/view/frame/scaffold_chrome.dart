@@ -393,10 +393,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final textScaler =
             MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
 
-        double measureTextWidth(String text, TextStyle style) {
+        Size measureText(String text, TextStyle style) {
           final normalized = text.trim();
           if (normalized.isEmpty) {
-            return 0.0;
+            return Size.zero;
           }
           final painter = TextPainter(
             text: TextSpan(text: normalized, style: style),
@@ -404,7 +404,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             textScaler: textScaler,
             maxLines: 1,
           )..layout();
-          return painter.width;
+          return painter.size;
         }
 
         final appBarWidth = constraints.maxWidth;
@@ -421,21 +421,27 @@ class _ChatScaffoldLayout extends StatelessWidget {
             ? 0
             : (context.sizing.iconButtonTapTarget * chatActionCount) +
                   (actionSpacing * math.max(0, chatActionCount - 1));
+        final titleSize = measureText(
+          state.chat?.displayName ?? _emptyText,
+          titleStyle,
+        );
+        final subtitleSize = measureText(
+          secondaryLabel.isNotEmpty ? secondaryLabel : linkedAccountLabel,
+          subtitleStyle,
+        );
+        final toolbarHeight = math.max(
+          context.sizing.appBarHeight,
+          titleSize.height + subtitleSize.height + spacing.s * 2,
+        );
         final titleReserveWidth = math.max(
           titleMinWidth,
-          (showTitleAvatar
-                  ? context.sizing.iconButtonSize + avatarTitleSpacing
-                  : 0.0) +
-              math.max(
-                math.max(
-                  measureTextWidth(
-                    state.chat?.displayName ?? _emptyText,
-                    titleStyle,
-                  ),
-                  measureTextWidth(secondaryLabel, subtitleStyle),
-                ),
-                measureTextWidth(linkedAccountLabel, subtitleStyle),
-              ),
+          math.min(
+            appBarWidth / 2,
+            (showTitleAvatar
+                    ? context.sizing.iconButtonSize + avatarTitleSpacing
+                    : 0.0) +
+                math.max(titleSize.width, subtitleSize.width),
+          ),
         );
         final actionsPaddingWidth = appBarActionsPadding * 2;
         final toolbarMiddleSpacingWidth = appBarTitleSpacing * 2;
@@ -469,6 +475,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         return Scaffold(
           backgroundColor: context.colorScheme.background,
           appBar: _ChatScaffoldAppBar(
+            toolbarHeight: toolbarHeight,
             owner: owner,
             state: state,
             chatEntity: chatEntity,
@@ -572,6 +579,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
 class _ChatScaffoldAppBar extends StatelessWidget
     implements PreferredSizeWidget {
   const _ChatScaffoldAppBar({
+    required this.toolbarHeight,
     required this.owner,
     required this.state,
     required this.chatEntity,
@@ -610,6 +618,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.onToggleCollapseLongEmails,
   });
 
+  final double toolbarHeight;
   final _ChatState owner;
   final ChatState state;
   final chat_models.Chat? chatEntity;
@@ -648,18 +657,19 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final VoidCallback onToggleCollapseLongEmails;
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(toolbarHeight);
 
   @override
   Widget build(BuildContext context) {
     const IconData pinnedIcon = LucideIcons.pin;
     return AppBar(
+      toolbarHeight: toolbarHeight,
       scrolledUnderElevation: 0,
       forceMaterialTransparency: true,
       automaticallyImplyLeading: false,
       centerTitle: false,
       titleSpacing: appBarTitleSpacing,
-      shape: Border(bottom: BorderSide(color: context.colorScheme.border)),
+      shape: Border(bottom: context.borderSide),
       actionsPadding: EdgeInsets.symmetric(horizontal: appBarActionsPadding),
       leadingWidth: leadingWidth,
       leading: visibleLeadingButtonCount == 0
@@ -702,95 +712,107 @@ class _ChatScaffoldAppBar extends StatelessWidget
             ),
       title: jid == null
           ? const SizedBox.shrink()
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (showTitleAvatar)
-                  Builder(
-                    builder: (context) {
-                      final avatarData = chatEntity!.avatarPresentation(
-                        selfAvatar: selfIdentity,
-                      );
-                      Widget avatar = avatarData.isAppIcon
-                          ? AxichatAppIconAvatar(
-                              size: context.sizing.iconButtonSize,
-                            )
-                          : AvatarTransportBadgeOverlay(
-                              size: context.sizing.iconButtonSize,
-                              transport: chatEntity!.defaultTransport,
-                              child: HydratedAxiAvatar(
-                                avatar: avatarData,
+          : MediaQuery(
+              data: MediaQuery.of(context),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showTitleAvatar)
+                    Builder(
+                      builder: (context) {
+                        final avatarData = chatEntity!.avatarPresentation(
+                          selfAvatar: selfIdentity,
+                        );
+                        Widget avatar = avatarData.isAppIcon
+                            ? AxichatAppIconAvatar(
                                 size: context.sizing.iconButtonSize,
-                              ),
-                            );
-                      if (avatarTooltip != null) {
-                        avatar = AxiTooltip(
-                          builder: (context) => Text(avatarTooltip!),
-                          child: avatar,
-                        );
-                      }
-                      if (isGroupChat) {
-                        avatar = MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: owner._showMembers,
-                            child: avatar,
-                          ),
-                        );
-                      }
-                      return avatar;
-                    },
-                  ),
-                if (showTitleAvatar) SizedBox(width: avatarTitleSpacing),
-                Flexible(
-                  fit: FlexFit.loose,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            fit: FlexFit.loose,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _ChatTitleLine(
-                                  title: state.chat?.displayName ?? '',
-                                  style: titleStyle,
-                                  canRenameContact: canRenameContact,
-                                  verified:
-                                      chatEntity
-                                          ?.isAxiImServerAnnouncementThread ??
-                                      false,
-                                  blocked: isChatBlocked,
-                                  onRename: owner._promptContactRename,
+                              )
+                            : AvatarTransportBadgeOverlay(
+                                size: context.sizing.iconButtonSize,
+                                transport: chatEntity!.defaultTransport,
+                                child: HydratedAxiAvatar(
+                                  avatar: avatarData,
+                                  size: context.sizing.iconButtonSize,
                                 ),
-                                if (secondaryLabel.isNotEmpty)
-                                  SelectableText(
-                                    secondaryLabel,
-                                    maxLines: 1,
-                                    style: subtitleStyle,
-                                  ),
-                                if (linkedAccountLabel.isNotEmpty)
-                                  Text(
-                                    linkedAccountLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: subtitleStyle,
-                                  ),
-                              ],
+                              );
+                        if (avatarTooltip != null) {
+                          avatar = AxiTooltip(
+                            builder: (context) => Text(avatarTooltip!),
+                            child: avatar,
+                          );
+                        }
+                        if (isGroupChat) {
+                          avatar = MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: GestureDetector(
+                              onTap: owner._showMembers,
+                              child: avatar,
                             ),
+                          );
+                        }
+                        return avatar;
+                      },
+                    ),
+                  if (showTitleAvatar) SizedBox(width: avatarTitleSpacing),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AxiTooltip(
+                          builder: (context) =>
+                              Text(state.chat?.displayName ?? ''),
+                          child: _ChatTitleLine(
+                            title: state.chat?.displayName ?? '',
+                            style: titleStyle,
+                            canRenameContact: canRenameContact,
+                            verified:
+                                chatEntity?.isAxiImServerAnnouncementThread ??
+                                false,
+                            blocked: isChatBlocked,
+                            onRename: owner._promptContactRename,
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        if (secondaryLabel.isNotEmpty ||
+                            linkedAccountLabel.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (secondaryLabel.isNotEmpty)
+                                Flexible(
+                                  child: AxiTooltip(
+                                    builder: (context) => Text(secondaryLabel),
+                                    child: SelectableText(
+                                      secondaryLabel,
+                                      maxLines: 1,
+                                      style: subtitleStyle,
+                                    ),
+                                  ),
+                                ),
+                              if (secondaryLabel.isNotEmpty &&
+                                  linkedAccountLabel.isNotEmpty)
+                                SizedBox(width: context.spacing.s),
+                              if (linkedAccountLabel.isNotEmpty)
+                                Flexible(
+                                  child: AxiTooltip(
+                                    builder: (context) =>
+                                        Text(linkedAccountLabel),
+                                    child: Text(
+                                      chatEntity!.accountJid!,
+                                      semanticsLabel: linkedAccountLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: subtitleStyle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
       actions: [
         if (canToggleEncryption && chatEntity != null)
@@ -804,7 +826,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
             tooltip: chatEntity!.encryptionProtocol.isOmemo
                 ? context.l10n.chatEncryptionDisableAction
                 : context.l10n.chatEncryptionEnableAction,
-            selected: chatEntity!.encryptionProtocol.isOmemo,
             loading: state.chatEncryptionStatus.isLoading,
             onPressed: state.chatEncryptionStatus.isLoading
                 ? null

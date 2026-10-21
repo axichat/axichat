@@ -521,6 +521,55 @@ class _AxiModalActionsLayout extends StatelessWidget {
   }
 }
 
+class AxiSeparatedActions extends StatelessWidget {
+  const AxiSeparatedActions({
+    super.key,
+    required this.leading,
+    required this.trailing,
+    this.gap,
+  });
+
+  final List<Widget> leading;
+  final List<Widget> trailing;
+  final double? gap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Flexible(
+        flex: leading.length,
+        child: _AxiActionGroup(gap: gap, children: leading),
+      ),
+      SizedBox(width: context.spacing.m),
+      Flexible(
+        flex: trailing.length,
+        child: _AxiActionGroup(gap: gap, children: trailing),
+      ),
+    ],
+  );
+}
+
+class _AxiActionGroup extends StatelessWidget {
+  const _AxiActionGroup({required this.children, this.gap});
+
+  final List<Widget> children;
+  final double? gap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var index = 0; index < children.length; index++) ...[
+        if (index > 0) SizedBox(width: gap ?? context.spacing.s),
+        children[index] is Flexible
+            ? children[index]
+            : Flexible(child: children[index]),
+      ],
+    ],
+  );
+}
+
 List<Widget> _withGaps({
   required List<Widget> children,
   required double gap,

@@ -38,19 +38,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatAxichatInviteAction => 'Inviter sur Axichat';
 
   @override
-  String chatAxichatInvitePrompt(String name) {
-    return 'Inviter $name sur Axichat';
-  }
+  String get chatAxichatInvitePrompt => 'Inviter sur Axichat';
 
   @override
-  String get chatAxichatInviteAdd => 'Ajouter une invitation';
+  String get chatAxichatInviteAdd => 'Ajouter le texte d’invitation';
 
   @override
   String get chatAxichatInviteDismiss => 'Masquer la suggestion d’invitation';
 
   @override
   String chatAxichatInviteBody(String url) {
-    return 'J’utilise Axichat pour discuter, envoyer des e-mails et gérer mon calendrier. Tu veux essayer ? Pour commencer : $url';
+    return 'Écris-moi sur Axichat : $url';
   }
 
   @override
@@ -9412,4 +9410,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get attachmentImageNavigationHint =>
       'Utilisez les flèches pour déplacer l’image, plus ou moins pour zoomer, et 0 pour réinitialiser la vue.';
+
+  @override
+  String chatsThruAccount(String address) {
+    return 'Via : $address';
+  }
+
+  @override
+  String chatsLinkedThrough(String address) {
+    return 'Lié via : $address';
+  }
 }

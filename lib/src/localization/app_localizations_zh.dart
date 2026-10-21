@@ -36,19 +36,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAxichatInviteAction => '邀请使用 Axichat';
 
   @override
-  String chatAxichatInvitePrompt(String name) {
-    return '邀请 $name 使用 Axichat';
-  }
+  String get chatAxichatInvitePrompt => '邀请使用 Axichat';
 
   @override
-  String get chatAxichatInviteAdd => '添加邀请';
+  String get chatAxichatInviteAdd => '添加邀请文字';
 
   @override
   String get chatAxichatInviteDismiss => '关闭邀请提示';
 
   @override
   String chatAxichatInviteBody(String url) {
-    return '我正在使用 Axichat 聊天、收发邮件和管理日历。想试试吗？从这里开始：$url';
+    return '在 Axichat 上联系我：$url';
   }
 
   @override
@@ -8759,6 +8757,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 重置。';
+
+  @override
+  String chatsThruAccount(String address) {
+    return '通过：$address';
+  }
+
+  @override
+  String chatsLinkedThrough(String address) {
+    return '关联账户：$address';
+  }
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -8793,19 +8801,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAxichatInviteAction => '邀請使用 Axichat';
 
   @override
-  String chatAxichatInvitePrompt(String name) {
-    return '邀請 $name 使用 Axichat';
-  }
+  String get chatAxichatInvitePrompt => '邀請使用 Axichat';
 
   @override
-  String get chatAxichatInviteAdd => '加入邀請';
+  String get chatAxichatInviteAdd => '加入邀請文字';
 
   @override
   String get chatAxichatInviteDismiss => '關閉邀請提示';
 
   @override
   String chatAxichatInviteBody(String url) {
-    return '我正在使用 Axichat 聊天、收發電郵和管理日曆。想試試嗎？從這裏開始：$url';
+    return '在 Axichat 上聯絡我：$url';
   }
 
   @override
@@ -17518,4 +17524,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 重設。';
+
+  @override
+  String chatsThruAccount(String address) {
+    return '經由：$address';
+  }
+
+  @override
+  String chatsLinkedThrough(String address) {
+    return '連結帳戶：$address';
+  }
 }

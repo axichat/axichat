@@ -348,10 +348,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             widget.resolvedButtonSize ?? context.sizing.iconButtonSize;
         final double resolvedTapTargetSize = math.max(
           resolvedButtonSize,
-          math.max(
-            context.sizing.iconButtonTapTarget,
-            widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
-          ),
+          widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
         );
         final double resolvedBorderWidth = usesDesktopIconOnlyTreatment
             ? 0

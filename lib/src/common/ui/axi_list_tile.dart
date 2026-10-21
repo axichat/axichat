@@ -35,6 +35,8 @@ class AxiListTile extends StatefulWidget {
     this.skipTraversal = false,
     this.busy = false,
     this.onFocusChange,
+    this.onHoverChange,
+    this.onPressedChange,
   }) : assert(
          title == null || titleWidget == null,
          'Provide either title or titleWidget, not both.',
@@ -65,6 +67,8 @@ class AxiListTile extends StatefulWidget {
   final bool skipTraversal;
   final bool busy;
   final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onPressedChange;
 
   @override
   State<AxiListTile> createState() => _AxiListTileState();
@@ -74,6 +78,13 @@ class _AxiListTileState extends State<AxiListTile> {
   final GlobalKey _interactionKey = GlobalKey();
   bool _focused = false;
   bool _hovered = false;
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+    widget.onPressedChange?.call(value);
+  }
 
   bool get _interactive =>
       widget.onTap != null || widget.onLongPress != null || widget.busy;
@@ -90,7 +101,9 @@ class _AxiListTileState extends State<AxiListTile> {
     final isDesktop = env?.isDesktopPlatform ?? false;
     final brightness = context.brightness;
     final selectionOverlay = colors.primary.withValues(
-      alpha: brightness == Brightness.dark ? 0.12 : 0.06,
+      alpha: brightness == Brightness.dark
+          ? context.motion.tapHoverAlpha
+          : context.motion.tapSplashAlpha,
     );
     Color backgroundColor = widget.surfaceColor ?? colors.card;
     backgroundColor = widget.selected
@@ -198,8 +211,15 @@ class _AxiListTileState extends State<AxiListTile> {
       child = AnimatedContainer(
         duration: baseAnimationDuration,
         decoration: ShapeDecoration(
-          color: _hovered && _enabled
-              ? Color.alphaBlend(selectionOverlay, backgroundColor)
+          color: _enabled && (_pressed || _hovered)
+              ? Color.alphaBlend(
+                  colors.primary.withValues(
+                    alpha: _pressed
+                        ? context.motion.tapSplashAlpha
+                        : context.motion.tapHoverAlpha,
+                  ),
+                  backgroundColor,
+                )
               : backgroundColor,
           shape: shape,
         ),
@@ -223,13 +243,30 @@ class _AxiListTileState extends State<AxiListTile> {
     }
 
     if (_interactive) {
-      child = ShadGestureDetector(
-        cursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        hoverStrategies: ShadTheme.of(context).hoverStrategies,
-        onHoverChange: (value) => setState(() => _hovered = value),
-        onTap: _enabled ? widget.onTap : null,
-        onLongPress: _enabled ? widget.onLongPress : null,
-        child: child,
+      child = Listener(
+        onPointerCancel: (_) => _setPressed(false),
+        child: ShadGestureDetector(
+          cursor: _enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          hoverStrategies: ShadTheme.of(context).hoverStrategies,
+          onHoverChange: (value) {
+            setState(() => _hovered = value);
+            widget.onHoverChange?.call(value);
+          },
+          onTapDown: _enabled ? (_) => _setPressed(true) : null,
+          onTapUp: _enabled ? (_) => _setPressed(false) : null,
+          onTapCancel: _enabled ? () => _setPressed(false) : null,
+          onLongPressStart: _enabled && widget.onLongPress != null
+              ? (_) => _setPressed(true)
+              : null,
+          onLongPressEnd: _enabled && widget.onLongPress != null
+              ? (_) => _setPressed(false)
+              : null,
+          onTap: _enabled ? widget.onTap : null,
+          onLongPress: _enabled ? widget.onLongPress : null,
+          child: child,
+        ),
       );
     }
 

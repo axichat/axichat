@@ -8,18 +8,11 @@
   "keyboardShortcutCloseSurface": "Close menu or dialog",
   "keyboardShortcutAddRecipient": "Add recipient",
   "chatAxichatInviteAction": "Invite to Axichat",
-  "chatAxichatInvitePrompt": "Invite {name} to Axichat",
-  "chatAxichatInviteAdd": "Add invitation",
+  "chatAxichatInvitePrompt": "Invite to Axichat",
+  "chatAxichatInviteAdd": "Add invitation text",
   "chatAxichatInviteDismiss": "Dismiss invitation prompt",
-  "chatAxichatInviteBody": "I’m using Axichat for chat, email, and calendar. Want to try it? Get started at {url}",
+  "chatAxichatInviteBody": "Message me on Axichat: {url}",
   "chatAxichatInvitePreferenceFailed": "Couldn't update your invitation preference. Please try again.",
-  "@chatAxichatInvitePrompt": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "@chatAxichatInviteBody": {
     "placeholders": {
       "url": {
@@ -4197,5 +4190,9 @@
   "attachmentZoomIn": "Zoom in",
   "attachmentZoomOut": "Zoom out",
   "attachmentResetView": "Reset view",
-  "attachmentImageNavigationHint": "Use arrow keys to pan, plus or minus to zoom, and 0 to reset."
+  "attachmentImageNavigationHint": "Use arrow keys to pan, plus or minus to zoom, and 0 to reset.",
+  "chatsThruAccount": "Thru: {address}",
+  "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
+  "chatsLinkedThrough": "Linked through: {address}",
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
 }

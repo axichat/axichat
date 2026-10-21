@@ -33,7 +33,9 @@ migrate_working_dir/
 .pub/
 /build/
 **/test/
-/integration_test/
+**/tests/
+**/integration_test/
+**/RunnerTests/
 *.g.dart
 *.freezed.dart
 

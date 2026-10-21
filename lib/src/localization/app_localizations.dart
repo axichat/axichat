@@ -162,13 +162,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatAxichatInvitePrompt.
   ///
   /// In en, this message translates to:
-  /// **'Invite {name} to Axichat'**
-  String chatAxichatInvitePrompt(String name);
+  /// **'Invite to Axichat'**
+  String get chatAxichatInvitePrompt;
 
   /// No description provided for @chatAxichatInviteAdd.
   ///
   /// In en, this message translates to:
-  /// **'Add invitation'**
+  /// **'Add invitation text'**
   String get chatAxichatInviteAdd;
 
   /// No description provided for @chatAxichatInviteDismiss.
@@ -180,7 +180,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatAxichatInviteBody.
   ///
   /// In en, this message translates to:
-  /// **'I’m using Axichat for chat, email, and calendar. Want to try it? Get started at {url}'**
+  /// **'Message me on Axichat: {url}'**
   String chatAxichatInviteBody(String url);
 
   /// No description provided for @chatAxichatInvitePreferenceFailed.
@@ -15914,6 +15914,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.'**
   String get attachmentImageNavigationHint;
+
+  /// No description provided for @chatsThruAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Thru: {address}'**
+  String chatsThruAccount(String address);
+
+  /// No description provided for @chatsLinkedThrough.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked through: {address}'**
+  String chatsLinkedThrough(String address);
 }
 
 class _AppLocalizationsDelegate

@@ -293,6 +293,7 @@ class AxiContextMenuRegion extends StatefulWidget {
   const AxiContextMenuRegion({
     super.key,
     required this.child,
+    this.secondaryTapEnabled = true,
     required this.items,
     this.groupId,
     this.controller,
@@ -301,6 +302,8 @@ class AxiContextMenuRegion extends StatefulWidget {
   });
 
   final Widget child;
+
+  final bool secondaryTapEnabled;
   final List<Widget> items;
   final Object? groupId;
   final AxiPopoverController? controller;
@@ -315,6 +318,7 @@ class AxiActionContextMenuRegion extends StatelessWidget {
   const AxiActionContextMenuRegion({
     super.key,
     required this.child,
+    this.secondaryTapEnabled = true,
     required this.actions,
     this.groupId,
     this.controller,
@@ -323,6 +327,7 @@ class AxiActionContextMenuRegion extends StatelessWidget {
   });
 
   final Widget child;
+  final bool secondaryTapEnabled;
   final List<AxiMenuAction> actions;
   final Object? groupId;
   final AxiPopoverController? controller;
@@ -333,6 +338,7 @@ class AxiActionContextMenuRegion extends StatelessWidget {
   Widget build(BuildContext context) {
     if (actions.isEmpty) return child;
     return AxiContextMenuRegion(
+      secondaryTapEnabled: secondaryTapEnabled,
       controller: controller,
       groupId: groupId,
       longPressEnabled: longPressEnabled,
@@ -394,7 +400,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
   }
 
   void _showAtOffset(Offset offset) {
-    if (!mounted || widget.items.isEmpty) return;
+    if (!mounted || !widget.secondaryTapEnabled || widget.items.isEmpty) return;
     _closeOpenMenuForCurrentGroup();
     setState(() {
       _anchor = ShadGlobalAnchor(offset);
@@ -421,7 +427,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     required bool isWindows,
   }) async {
     _pendingOpeningPointer = event.pointer;
-    if (event.buttons & kSecondaryButton == 0) {
+    if (!widget.secondaryTapEnabled || event.buttons & kSecondaryButton == 0) {
       return;
     }
     _pendingSecondaryPointer = event.pointer;

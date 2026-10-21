@@ -186,10 +186,9 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
         child: bubble,
       ),
     );
-    final selectableBubble = AxiActionContextMenuRegion(
-      actions: contextMenuActions,
-      longPressEnabled: false,
-      child: _MessageTextSelectionArea(child: interactiveBubble),
+    final selectableBubble = _MessageTextSelectionArea(
+      contextMenuActions: contextMenuActions,
+      child: interactiveBubble,
     );
     final bubbleStack = Column(
       mainAxisSize: MainAxisSize.min,
@@ -274,9 +273,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
 }
 
 class _MessageTextSelectionArea extends StatefulWidget {
-  const _MessageTextSelectionArea({required this.child});
+  const _MessageTextSelectionArea({
+    required this.child,
+    required this.contextMenuActions,
+  });
 
   final Widget child;
+  final List<AxiMenuAction> contextMenuActions;
 
   @override
   State<_MessageTextSelectionArea> createState() =>
@@ -285,6 +288,8 @@ class _MessageTextSelectionArea extends StatefulWidget {
 
 class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
   final FocusNode _focusNode = FocusNode();
+  final AxiPopoverController _menuController = AxiPopoverController();
+  SelectedContent? _selectedContent;
 
   @override
   void initState() {
@@ -297,6 +302,7 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
   void dispose() {
     FocusManager.instance.removeListener(_syncFocusAvailability);
     _focusNode.dispose();
+    _menuController.dispose();
     super.dispose();
   }
 
@@ -308,6 +314,7 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
   }
 
   void _handleSelectionChanged(SelectedContent? selectedContent) {
+    setState(() => _selectedContent = selectedContent);
     if (selectedContent == null || selectedContent.plainText.isEmpty) {
       return;
     }
@@ -317,16 +324,23 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
 
   @override
   Widget build(BuildContext context) {
-    return SelectionArea(
-      focusNode: _focusNode,
-      onSelectionChanged: _handleSelectionChanged,
-      contextMenuBuilder: EnvScope.of(context).isDesktopPlatform
-          ? (context, selectableRegionState) => const SizedBox.shrink()
-          : (context, selectableRegionState) =>
-                AdaptiveTextSelectionToolbar.selectableRegion(
-                  selectableRegionState: selectableRegionState,
-                ),
-      child: widget.child,
+    return AxiActionContextMenuRegion(
+      controller: _menuController,
+      actions: widget.contextMenuActions,
+      secondaryTapEnabled:
+          _selectedContent == null || _selectedContent!.plainText.isEmpty,
+      longPressEnabled: false,
+      child: SelectionArea(
+        focusNode: _focusNode,
+        onSelectionChanged: _handleSelectionChanged,
+        contextMenuBuilder: (context, selectableRegionState) =>
+            _menuController.isOpen
+            ? const SizedBox.shrink()
+            : AdaptiveTextSelectionToolbar.selectableRegion(
+                selectableRegionState: selectableRegionState,
+              ),
+        child: widget.child,
+      ),
     );
   }
 }

@@ -1081,7 +1081,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                         children: [
                           if (state.showAxichatInvitePrompt && !isChatBlocked)
                             AxichatInvitePrompt(
-                              peerLabel: chatEntity!.displayName,
                               onPrepare:
                                   owner._canPrepareAxichatInvitation &&
                                       !state.composerSendStatus.isLoading &&

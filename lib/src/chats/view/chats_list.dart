@@ -331,15 +331,16 @@ class _ChatTileSlot extends StatelessWidget {
         ) !=
         null;
     final spacing = context.spacing;
+    final textScaler = MediaQuery.textScalerOf(context);
     final horizontalPadding = EnvScope.of(context).isDesktopPlatform
         ? spacing.xs
         : spacing.s;
     return ListItemPadding(
       padding: EdgeInsets.fromLTRB(
         horizontalPadding,
-        spacing.xs,
+        textScaler.scale(spacing.xs),
         horizontalPadding,
-        spacing.xs + spacing.xxs,
+        textScaler.scale(spacing.xs + spacing.xxs),
       ),
       child: ChatListTile(
         item: chat,
@@ -943,6 +944,9 @@ enum _ChatTileOperation {
 class _ChatListTileState extends State<ChatListTile> {
   _ChatTileOperation? _pendingOperation;
   bool _focused = false;
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _showActions = false;
   FocusNode? _internalFocusNode;
 
   FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
@@ -975,6 +979,9 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void didUpdateWidget(covariant ChatListTile oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.selectionActive && !oldWidget.selectionActive) {
+      _showActions = false;
+    }
     if (widget.focusNode == null) {
       _internalFocusNode ??= FocusNode(
         debugLabel: 'chat-tile-${widget.item.chatId}',
@@ -992,7 +999,6 @@ class _ChatListTileState extends State<ChatListTile> {
     final item = widget.item;
     final colors = context.colorScheme;
     final textScaler = MediaQuery.of(context).textScaler;
-    final isDesktop = EnvScope.maybeOf(context)?.isDesktopPlatform ?? false;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final motion = context.motion;
@@ -1035,20 +1041,19 @@ class _ChatListTileState extends State<ChatListTile> {
         ? null
         : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
     final timestampCutoutSideGap = spacing.xs;
-    final timestampOffset = spacing.xs;
     final timestampSize = timestampLabel == null
         ? null
         : _resolveTimestampSize(context, timestampLabel);
     final timestampCutoutDepth = timestampSize == null
         ? 0.0
-        : (timestampSize.height / 2) + context.borderSide.width;
+        : (timestampSize.height / 2 + scaled(spacing.s)) / textScaler.scale(1);
     final timestampThickness = timestampSize == null
         ? 0.0
-        : timestampSize.width + scaled(timestampCutoutSideGap * 2);
+        : (timestampSize.width + scaled(timestampCutoutSideGap * 2)) /
+              textScaler.scale(1);
     final selectionActive = widget.selectionActive;
     final isSelected = widget.isSelected;
     final isOpen = widget.isOpen;
-    final showActionCutout = selectionActive || !isDesktop;
     final bool operationPending = _pendingOperation != null;
 
     final brightness = context.brightness;
@@ -1056,9 +1061,18 @@ class _ChatListTileState extends State<ChatListTile> {
         ? motion.tapHoverAlpha
         : motion.tapSplashAlpha;
     final selectionOverlay = colors.primary.withValues(alpha: overlayAlpha);
-    final tileBackgroundColor = isOpen
+    final selectedBackground = isOpen || isSelected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
+    final tileBackgroundColor = _pressed || _hovered
+        ? Color.alphaBlend(
+            colors.primary.withValues(
+              alpha: _pressed ? motion.tapSplashAlpha : motion.tapHoverAlpha,
+            ),
+            selectedBackground,
+          )
+        : selectedBackground;
+    final actions = _chatContextMenuActions(item, editContact);
     late final VoidCallback tileOnTap;
     if (selectionActive) {
       tileOnTap = () =>
@@ -1074,15 +1088,11 @@ class _ChatListTileState extends State<ChatListTile> {
     final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final tilePadding = EdgeInsetsDirectional.only(
       start: scaled(spacing.s),
-      end: scaled(
-        (showUnreadBadge ? spacing.m : spacing.s) +
-            (showActionCutout ? iconCutoutDepth : 0),
-      ),
+      end: scaled((showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth),
       top: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
       bottom: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
     );
     final tileActions = <Widget>[
-      if (operationPending && isDesktop) const AxiProgressIndicator(),
       if (widget.isBlocked) const _BlockedChatTileIndicator(),
     ];
     final tile = AxiListTile(
@@ -1091,6 +1101,12 @@ class _ChatListTileState extends State<ChatListTile> {
       skipTraversal: widget.focusNode?.skipTraversal ?? false,
       onFocusChange: (value) {
         if (_focused != value) setState(() => _focused = value);
+      },
+      onHoverChange: (value) {
+        if (_hovered != value) setState(() => _hovered = value);
+      },
+      onPressedChange: (value) {
+        if (_pressed != value) setState(() => _pressed = value);
       },
       onTap: tileOnTap,
       onLongPress: () {
@@ -1118,34 +1134,51 @@ class _ChatListTileState extends State<ChatListTile> {
               selfIdentity: widget.selfIdentity,
               size: leadingAvatarSize,
             ),
-      titleWidget: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      titleWidget: Row(
         children: [
-          if (isEmailChatRow)
-            _EmailChatTitle(
-              chat: item,
-              selfIdentity: widget.selfIdentity,
-              title: displayName,
-            )
-          else if (item.type == ChatType.groupChat)
-            _GroupChatTitle(title: displayName)
-          else if (item.isAxiImServerAnnouncementThread)
-            _VerifiedChatTitle(title: displayName)
-          else
-            Text(
-              displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.small.strong,
+          Expanded(
+            child: AxiTooltip(
+              triggerMode: TooltipTriggerMode.manual,
+              builder: (context) => Text(displayName),
+              child: isEmailChatRow
+                  ? _EmailChatTitle(
+                      chat: item,
+                      selfIdentity: widget.selfIdentity,
+                      title: displayName,
+                    )
+                  : item.type == ChatType.groupChat
+                  ? _GroupChatTitle(title: displayName)
+                  : item.isAxiImServerAnnouncementThread
+                  ? _VerifiedChatTitle(title: displayName)
+                  : Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.small.strong,
+                    ),
             ),
-          if (item.accountJid case final accountJid?)
-            Text(
-              l10n.chatsAccountLabel(accountJid),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.muted,
+          ),
+          if (_linkedAccountJid case final accountJid?) ...[
+            SizedBox(width: spacing.s),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: AxiTooltip(
+                  triggerMode: TooltipTriggerMode.manual,
+                  builder: (context) =>
+                      Text(l10n.chatsLinkedThrough(accountJid)),
+                  child: Text(
+                    l10n.chatsThruAccount(accountJid),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    semanticsLabel: l10n.chatsLinkedThrough(accountJid),
+                    style: context.textTheme.muted,
+                  ),
+                ),
+              ),
             ),
+          ],
         ],
       ),
       subtitle: subtitleText,
@@ -1169,27 +1202,26 @@ class _ChatListTileState extends State<ChatListTile> {
             metrics: unreadBadgeMetrics,
           ),
         ),
-      if (showActionCutout)
-        CutoutSpec(
-          edge: CutoutEdge.right,
-          alignment: const Alignment(1, 0),
-          depth: iconCutoutDepth,
-          thickness: iconCutoutThickness,
-          cornerRadius: iconCutoutRadius,
-          child: selectionActive
-              ? _ChatSelectionCutoutButton(
-                  backgroundColor: tileBackgroundColor,
-                  selected: isSelected,
-                  onPressed: () => context
-                      .read<ChatsCubit>()
-                      .toggleChatSelection(item.chatId),
-                )
-              : _ChatActionsMenu(
-                  backgroundColor: tileBackgroundColor,
-                  actions: _chatContextMenuActions(item, editContact),
-                  loading: operationPending,
-                ),
-        ),
+      CutoutSpec(
+        edge: CutoutEdge.right,
+        alignment: const Alignment(1, 0),
+        depth: iconCutoutDepth,
+        thickness: iconCutoutThickness,
+        cornerRadius: iconCutoutRadius,
+        child: selectionActive
+            ? _ChatSelectionCutoutButton(
+                backgroundColor: tileBackgroundColor,
+                selected: isSelected,
+                onPressed: () =>
+                    context.read<ChatsCubit>().toggleChatSelection(item.chatId),
+              )
+            : _ChatActionsToggle(
+                backgroundColor: selectedBackground,
+                expanded: _showActions,
+                loading: operationPending,
+                onPressed: () => setState(() => _showActions = !_showActions),
+              ),
+      ),
       if (timestampLabel != null)
         CutoutSpec(
           edge: CutoutEdge.bottom,
@@ -1197,10 +1229,7 @@ class _ChatListTileState extends State<ChatListTile> {
           depth: timestampCutoutDepth,
           thickness: timestampThickness,
           cornerRadius: context.radii.container - spacing.xxs,
-          child: Transform.translate(
-            offset: Offset(0, -scaled(timestampOffset)),
-            child: Text(timestampLabel, style: context.textTheme.muted),
-          ),
+          child: Text(timestampLabel, style: context.textTheme.muted),
         ),
     ];
 
@@ -1219,9 +1248,35 @@ class _ChatListTileState extends State<ChatListTile> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          final inset = scaled(showActionCutout ? iconCutoutDepth : 0);
+          final inset = scaled(iconCutoutDepth);
           final bodyWidth = (maxWidth - inset).clamp(0.0, maxWidth);
-          return SizedBox(width: bodyWidth, child: tile);
+          return SizedBox(
+            width: bodyWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tile,
+                AxiAnimatedSize(
+                  duration: baseAnimationDuration,
+                  curve: Curves.easeInOutCubic,
+                  alignment: AlignmentDirectional.topStart,
+                  child: _showActions && !selectionActive
+                      ? _ChatActionPanel(
+                          chat: item,
+                          linkedAccountJid: _linkedAccountJid,
+                          actions: actions,
+                          bottomPadding: math.max(
+                            spacing.s,
+                            timestampCutoutDepth * textScaler.scale(1),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                if (timestampLabel != null) SizedBox(height: scaled(spacing.s)),
+              ],
+            ),
+          );
         },
       ),
     );
@@ -1241,10 +1296,17 @@ class _ChatListTileState extends State<ChatListTile> {
       child: tileSurface.withTapBounce(),
     );
     return AxiActionContextMenuRegion(
-      actions: _chatContextMenuActions(item, editContact),
+      actions: actions,
       longPressEnabled: false,
       child: focusableTile,
     );
+  }
+
+  String? get _linkedAccountJid {
+    final principalJid = normalizedBareAddressValue(widget.selfIdentity.jid);
+    final accountJid = normalizedBareAddressValue(widget.item.accountJid);
+    if (principalJid == null || accountJid == null) return null;
+    return widget.item.isLinkedChat(principalJid) ? accountJid : null;
   }
 
   Size _resolveTimestampSize(BuildContext context, String label) {
@@ -1754,90 +1816,107 @@ class _UnreadBadge extends StatelessWidget {
   }
 }
 
-class _ChatActionsMenu extends StatefulWidget {
-  const _ChatActionsMenu({
+class _ChatActionsToggle extends StatelessWidget {
+  const _ChatActionsToggle({
     required this.backgroundColor,
-    required this.actions,
+    required this.expanded,
     required this.loading,
+    required this.onPressed,
   });
 
   final Color backgroundColor;
-  final List<AxiMenuAction> actions;
+  final bool expanded;
   final bool loading;
-
-  @override
-  State<_ChatActionsMenu> createState() => _ChatActionsMenuState();
-}
-
-class _ChatActionsMenuState extends State<_ChatActionsMenu> {
-  late final AxiPopoverController _controller = AxiPopoverController();
-
-  @override
-  void didUpdateWidget(covariant _ChatActionsMenu oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_controller.isOpen && (widget.loading || widget.actions.isEmpty)) {
-      _controller.hide();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final sizing = context.sizing;
-    final tooltip = context.l10n.chatsShowActions;
-    final actions = widget.actions
-        .map(
-          (action) => AxiMenuAction(
-            key: action.key,
-            loading: widget.loading || action.loading,
-            label: action.label,
-            child: action.child,
-            icon: action.icon,
-            leading: action.leading,
-            trailing: action.trailing,
-            destructive: action.destructive,
-            enabled: !widget.loading && action.enabled,
-            onPressed: widget.loading || action.onPressed == null
-                ? null
-                : () {
-                    _controller.hide();
-                    action.onPressed?.call();
-                  },
-          ),
-        )
-        .toList(growable: false);
-    final button = AxiIconButton(
-      iconData: LucideIcons.ellipsisVertical,
-      tooltip: tooltip,
-      semanticLabel: tooltip,
-      loading: widget.loading,
-      onPressed: widget.loading || widget.actions.isEmpty
-          ? null
-          : _controller.toggle,
-      iconSize: sizing.iconButtonIconSize,
-      buttonSize: sizing.iconButtonSize,
-      tapTargetSize: sizing.iconButtonSize,
-      color: colors.mutedForeground,
-      backgroundColor: widget.backgroundColor,
-      borderColor: colors.border,
-      borderWidth: context.borderSide.width,
-      preserveDesktopSurface: true,
-      cornerRadius: context.radii.squircle,
+    final tooltip = expanded
+        ? context.l10n.chatsHideActions
+        : context.l10n.chatsShowActions;
+    return Semantics(
+      expanded: expanded,
+      child: AxiIconButton(
+        iconData: expanded ? LucideIcons.x : LucideIcons.ellipsisVertical,
+        tooltip: tooltip,
+        semanticLabel: tooltip,
+        loading: loading,
+        onPressed: loading ? null : onPressed,
+        iconSize: sizing.iconButtonIconSize,
+        buttonSize: sizing.iconButtonSize,
+        tapTargetSize: sizing.iconButtonSize,
+        color: colors.mutedForeground,
+        backgroundColor: backgroundColor,
+        hoverBackgroundColor: Color.alphaBlend(
+          colors.primary.withValues(alpha: context.motion.tapHoverAlpha),
+          backgroundColor,
+        ),
+        borderColor: colors.border,
+        borderWidth: context.borderSide.width,
+        preserveDesktopSurface: true,
+        cornerRadius: context.radii.squircle,
+      ),
     );
-    return AxiPopover(
-      controller: _controller,
-      closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
-      decoration: ShadDecoration.none,
-      shadows: const <BoxShadow>[],
-      popover: (context) => AxiMenu(actions: actions),
-      child: button,
+  }
+}
+
+class _ChatActionPanel extends StatelessWidget {
+  const _ChatActionPanel({
+    required this.chat,
+    required this.linkedAccountJid,
+    required this.actions,
+    required this.bottomPadding,
+  });
+
+  final Chat chat;
+  final String? linkedAccountJid;
+  final List<AxiMenuAction> actions;
+  final double bottomPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        spacing.s,
+        spacing.s,
+        spacing.s,
+        bottomPadding,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (chat.peerJid case final peerJid?)
+            SelectableText(peerJid, style: context.textTheme.muted),
+          if (linkedAccountJid case final accountJid?)
+            SelectableText(
+              context.l10n.chatsLinkedThrough(accountJid),
+              style: context.textTheme.muted,
+            ),
+          SizedBox(height: spacing.s),
+          Wrap(
+            spacing: spacing.s,
+            runSpacing: spacing.s,
+            children: [
+              for (final action in actions)
+                ContextActionButton(
+                  key: ValueKey(action.key),
+                  icon: Icon(
+                    action.icon,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  label: action.label,
+                  destructive: action.destructive,
+                  loading: action.loading,
+                  onPressed: action.enabled ? action.onPressed : null,
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

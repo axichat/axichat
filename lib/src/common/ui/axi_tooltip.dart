@@ -5,10 +5,16 @@ import 'package:axichat/src/app.dart';
 import 'package:flutter/material.dart';
 
 class AxiTooltip extends StatelessWidget {
-  const AxiTooltip({super.key, required this.builder, required this.child});
+  const AxiTooltip({
+    super.key,
+    required this.builder,
+    required this.child,
+    this.triggerMode,
+  });
 
   final WidgetBuilder builder;
   final Widget child;
+  final TooltipTriggerMode? triggerMode;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +33,7 @@ class AxiTooltip extends StatelessWidget {
     final plainText = _plainText(content);
     final bool hasPlainText = plainText != null;
     return Tooltip(
+      triggerMode: triggerMode,
       richMessage: hasPlainText ? null : _richSpan(content, textStyle),
       message: hasPlainText ? plainText : null,
       preferBelow: true,

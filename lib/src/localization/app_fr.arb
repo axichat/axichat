@@ -8,10 +8,10 @@
   "keyboardShortcutCloseSurface": "Fermer le menu ou la boîte de dialogue",
   "keyboardShortcutAddRecipient": "Ajouter un destinataire",
   "chatAxichatInviteAction": "Inviter sur Axichat",
-  "chatAxichatInvitePrompt": "Inviter {name} sur Axichat",
-  "chatAxichatInviteAdd": "Ajouter une invitation",
+  "chatAxichatInvitePrompt": "Inviter sur Axichat",
+  "chatAxichatInviteAdd": "Ajouter le texte d’invitation",
   "chatAxichatInviteDismiss": "Masquer la suggestion d’invitation",
-  "chatAxichatInviteBody": "J’utilise Axichat pour discuter, envoyer des e-mails et gérer mon calendrier. Tu veux essayer ? Pour commencer : {url}",
+  "chatAxichatInviteBody": "Écris-moi sur Axichat : {url}",
   "chatAxichatInvitePreferenceFailed": "Impossible de mettre à jour votre préférence d’invitation. Veuillez réessayer.",
   "notificationsPermissionEnabled": "Les notifications sont autorisées sur cet appareil.",
   "notificationsPermissionDisabled": "Les notifications ne sont pas autorisées sur cet appareil.",
@@ -4014,5 +4014,9 @@
       }
     }
   },
-  "chatLinkedContinueDescription": "Ouvrez le chat distinct du compte principal pour ce contact. Ce chat lié conserve son compte et son historique d’origine."
+  "chatLinkedContinueDescription": "Ouvrez le chat distinct du compte principal pour ce contact. Ce chat lié conserve son compte et son historique d’origine.",
+  "chatsThruAccount": "Via : {address}",
+  "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
+  "chatsLinkedThrough": "Lié via : {address}",
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
 }

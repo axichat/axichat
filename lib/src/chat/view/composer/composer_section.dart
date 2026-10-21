@@ -1849,12 +1849,10 @@ class _ComposerNotices extends StatelessWidget {
 class AxichatInvitePrompt extends StatelessWidget {
   const AxichatInvitePrompt({
     super.key,
-    required this.peerLabel,
     required this.onPrepare,
     required this.onDismiss,
   });
 
-  final String peerLabel;
   final VoidCallback? onPrepare;
   final VoidCallback? onDismiss;
 
@@ -1871,63 +1869,29 @@ class AxichatInvitePrompt extends StatelessWidget {
         ),
         child: AxiModalSurface(
           padding: EdgeInsets.all(spacing.s),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: spacing.m,
-                  runSpacing: spacing.s,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      l10n.chatAxichatInvitePrompt(peerLabel),
-                      style: context.textTheme.p,
-                    ),
-                    CallbackShortcuts(
-                      bindings: {
-                        if (onPrepare case final prepare?) ...{
-                          const SingleActivator(
-                            LogicalKeyboardKey.enter,
-                            includeRepeats: false,
-                          ): prepare,
-                          const SingleActivator(
-                            LogicalKeyboardKey.space,
-                            includeRepeats: false,
-                          ): prepare,
-                        },
-                      },
-                      child: AxiButton.outline(
-                        onPressed: onPrepare,
-                        constrainChild: true,
-                        child: Text(l10n.chatAxichatInviteAdd),
-                      ),
-                    ),
-                  ],
+          child: AxiAdaptiveRow(
+            leading: Text(
+              l10n.chatAxichatInvitePrompt,
+              style: context.textTheme.p,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: AxiButton.outline(
+                    onPressed: onPrepare,
+                    child: Text(l10n.chatAxichatInviteAdd),
+                  ),
                 ),
-              ),
-              SizedBox(width: spacing.s),
-              CallbackShortcuts(
-                bindings: {
-                  if (onDismiss case final dismiss?) ...{
-                    const SingleActivator(
-                      LogicalKeyboardKey.enter,
-                      includeRepeats: false,
-                    ): dismiss,
-                    const SingleActivator(
-                      LogicalKeyboardKey.space,
-                      includeRepeats: false,
-                    ): dismiss,
-                  },
-                },
-                child: AxiIconButton.ghost(
+                SizedBox(width: spacing.s),
+                AxiIconButton.ghost(
                   iconData: LucideIcons.x,
                   semanticLabel: l10n.chatAxichatInviteDismiss,
                   tooltip: l10n.chatAxichatInviteDismiss,
                   onPressed: onDismiss,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

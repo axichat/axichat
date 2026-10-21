@@ -432,15 +432,14 @@ class DraftComposerView extends StatelessWidget {
                     onChanged: onAutosaveChanged,
                   ),
                 ),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: spacing.s,
-                runSpacing: spacing.s,
-                children: [
+              AxiSeparatedActions(
+                leading: [
                   AxiButton.destructive(
                     onPressed: canDiscard ? onDiscardPressed : null,
                     child: Text(l10n.draftDiscard),
                   ),
+                ],
+                trailing: [
                   AxiButton.outline(
                     onPressed: canDuplicate ? onDuplicatePressed : null,
                     child: Text(l10n.draftDuplicate),

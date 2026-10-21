@@ -8,10 +8,10 @@
   "keyboardShortcutCloseSurface": "關閉選單或對話框",
   "keyboardShortcutAddRecipient": "新增收件者",
   "chatAxichatInviteAction": "邀請使用 Axichat",
-  "chatAxichatInvitePrompt": "邀請 {name} 使用 Axichat",
-  "chatAxichatInviteAdd": "加入邀請",
+  "chatAxichatInvitePrompt": "邀請使用 Axichat",
+  "chatAxichatInviteAdd": "加入邀請文字",
   "chatAxichatInviteDismiss": "關閉邀請提示",
-  "chatAxichatInviteBody": "我正在使用 Axichat 聊天、收發電郵和管理日曆。想試試嗎？從這裏開始：{url}",
+  "chatAxichatInviteBody": "在 Axichat 上聯絡我：{url}",
   "chatAxichatInvitePreferenceFailed": "無法更新你的邀請偏好設定。請重試。",
   "notificationsPermissionEnabled": "此裝置已允許通知。",
   "notificationsPermissionDisabled": "此裝置未允許通知。",
@@ -4014,5 +4014,9 @@
       }
     }
   },
-  "chatLinkedContinueDescription": "為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。"
+  "chatLinkedContinueDescription": "為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。",
+  "chatsThruAccount": "經由：{address}",
+  "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
+  "chatsLinkedThrough": "連結帳戶：{address}",
+  "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}}
 }

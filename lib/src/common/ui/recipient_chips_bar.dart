@@ -338,7 +338,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       duration: _animationDuration,
       backgroundColor: barBackground,
       padding: EdgeInsets.zero,
-      borderSide: BorderSide(color: context.colorScheme.border, width: 1),
+      borderSide: context.borderSide,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -382,13 +382,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                   child: AnimatedContainer(
                     duration: _animationDuration,
                     curve: Curves.easeInOutCubic,
-                    constraints: BoxConstraints(
-                      minHeight: context.sizing.iconButtonTapTarget,
-                    ),
+                    constraints: BoxConstraints(minHeight: chipsBarHeight),
                     padding: headerPadding,
                     decoration: BoxDecoration(
                       border: _headerFocused
-                          ? Border.all(color: colors.primary, width: 1)
+                          ? Border.fromBorderSide(
+                              context.borderSide.copyWith(
+                                color: colors.primary,
+                              ),
+                            )
                           : null,
                     ),
                     child: Row(
@@ -400,7 +402,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                           child: Icon(
                             arrowIcon,
                             key: ValueKey<bool>(_barCollapsed),
-                            size: 18,
+                            size: context.sizing.menuItemIconSize,
                             color: colors.mutedForeground,
                           ),
                         ),
@@ -480,87 +482,65 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                   child: SizeTransition(
                     sizeFactor: _collapseAnimation,
                     alignment: AlignmentDirectional.topStart,
-                    child: Padding(
-                      padding: contentPadding,
-                      child: Wrap(
-                        spacing: spacing.s,
-                        runSpacing: spacing.s,
-                        children: [
-                          ...chips,
-                          if (!widget.readOnly)
-                            _AnimatedChipWrapper(
-                              key: const ValueKey('autocomplete-field'),
-                              child: _RecipientAutocompleteField(
-                                autofocus: widget.autofocus,
-                                editingEnabled: widget.editingEnabled,
-                                controller: _controller,
-                                focusNode: _focusNode,
-                                tapRegionGroup: _tapRegionGroup,
-                                fieldOuterPadding: spacing.s,
-                                fieldInnerPadding: spacing.m,
-                                backgroundColor: barBackground,
-                                avatarPathsByJid: avatarPathsByJid,
-                                selfIdentity: widget.selfIdentity,
-                                showSuggestionsWhenEmpty:
-                                    widget.showSuggestionsWhenEmpty,
-                                optionsBuilder: (raw) => _autocompleteOptions(
-                                  raw,
-                                  availableAutocompleteChats,
-                                  knownDomains,
-                                  knownAddresses,
-                                  primaryDomain: primaryDomain,
-                                  shareTokenSignatureEnabled:
-                                      shareTokenSignatureEnabled,
-                                  excludedKeys: _recipientNormalizedKeys(),
+                    child: AxiAnimatedSize(
+                      duration: _animationDuration,
+                      curve: Curves.easeInOutCubic,
+                      alignment: AlignmentDirectional.topStart,
+                      child: Padding(
+                        padding: contentPadding,
+                        child: Wrap(
+                          spacing: spacing.s,
+                          runSpacing: spacing.s,
+                          children: [
+                            ...chips,
+                            if (!widget.readOnly)
+                              _AnimatedChipWrapper(
+                                key: const ValueKey('autocomplete-field'),
+                                child: _RecipientAutocompleteField(
+                                  autofocus: widget.autofocus,
+                                  editingEnabled: widget.editingEnabled,
+                                  controller: _controller,
+                                  focusNode: _focusNode,
+                                  tapRegionGroup: _tapRegionGroup,
+                                  fieldOuterPadding: spacing.s,
+                                  fieldInnerPadding: spacing.m,
+                                  backgroundColor: barBackground,
+                                  avatarPathsByJid: avatarPathsByJid,
+                                  selfIdentity: widget.selfIdentity,
+                                  showSuggestionsWhenEmpty:
+                                      widget.showSuggestionsWhenEmpty,
+                                  optionsBuilder: (raw) => _autocompleteOptions(
+                                    raw,
+                                    availableAutocompleteChats,
+                                    knownDomains,
+                                    knownAddresses,
+                                    primaryDomain: primaryDomain,
+                                    shareTokenSignatureEnabled:
+                                        shareTokenSignatureEnabled,
+                                    excludedKeys: _recipientNormalizedKeys(),
+                                  ),
+                                  highlightedIndexListenable:
+                                      _highlightedSuggestionIndex,
+                                  onOptionsChanged: _updateSuggestions,
+                                  onSubmitted: _handleAutocompleteSubmit,
+                                  onRecipientAdded: (target) =>
+                                      _submitRecipientInput(
+                                        () => _handleRecipientAdded(target),
+                                      ),
                                 ),
-                                highlightedIndexListenable:
-                                    _highlightedSuggestionIndex,
-                                onOptionsChanged: _updateSuggestions,
-                                onSubmitted: _handleAutocompleteSubmit,
-                                onRecipientAdded: (target) =>
-                                    _submitRecipientInput(
-                                      () => _handleRecipientAdded(target),
-                                    ),
                               ),
-                            ),
-                          if (!widget.readOnly)
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _controller,
-                              builder: (context, value, child) => Wrap(
-                                spacing: context.spacing.xs,
-                                runSpacing: context.spacing.xs,
-                                children: [
-                                  AxiButton.outline(
-                                    loading:
-                                        _pendingRecipientSubmission != null,
-                                    onPressed:
-                                        !widget.editingEnabled ||
-                                            value.text.trim().isEmpty
-                                        ? null
-                                        : _handleAutocompleteSubmit,
-                                    child: Text(context.l10n.commonAdd),
-                                  ),
-                                  AxiButton.ghost(
-                                    onPressed:
-                                        !widget.editingEnabled ||
-                                            value.text.isEmpty ||
-                                            _pendingRecipientSubmission != null
-                                        ? null
-                                        : _clearPendingInput,
-                                    child: Text(context.l10n.commonClear),
-                                  ),
-                                ],
+                            if (_pendingRecipientSubmission != null)
+                              const AxiProgressIndicator(),
+                            if (widget.inputError case final String error)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  error,
+                                  style: context.textTheme.muted,
+                                ),
                               ),
-                            ),
-                          if (widget.inputError case final String error)
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                error,
-                                style: context.textTheme.muted,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -924,12 +904,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       _updateSuggestions(const <Contact>[]);
     }
     return added;
-  }
-
-  void _clearPendingInput() {
-    if (!widget.editingEnabled || widget.readOnly) return;
-    _controller.clear();
-    _focusNode.requestFocus();
   }
 
   void _handleBackspacePress() {
@@ -1611,7 +1585,7 @@ class _RecipientChipDeleteButton extends StatelessWidget {
       iconData: Icons.close,
       iconSize: sizing.iconButtonIconSize - spacing.xxs,
       buttonSize: iconButtonExtent,
-      tapTargetSize: sizing.iconButtonTapTarget,
+      tapTargetSize: iconButtonExtent,
       cornerRadius: context.radii.squircleSm,
       color: color,
       backgroundColor: Colors.transparent,
@@ -1771,12 +1745,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
               color: widget.foregroundColor,
             ),
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: math.max(
-                  chipsBarHeight,
-                  context.sizing.iconButtonTapTarget,
-                ),
-              ),
+              constraints: BoxConstraints(minHeight: chipsBarHeight),
               child: Padding(padding: widget.padding, child: widget.child),
             ),
           ),
@@ -2461,10 +2430,7 @@ final class _RecipientAutocompleteOverlayState
                 constraints: BoxConstraints(
                   minWidth: triggerWidth,
                   maxWidth: triggerWidth,
-                  minHeight: math.max(
-                    chipsBarHeight,
-                    context.sizing.iconButtonTapTarget,
-                  ),
+                  minHeight: chipsBarHeight,
                 ),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
