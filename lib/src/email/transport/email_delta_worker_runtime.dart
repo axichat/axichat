@@ -609,6 +609,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     @visibleForTesting
     Future<SendPort> Function({
       required SendPort mainPort,
+      required SendPort exitPort,
       required String deltaDatabasePath,
       required String databasePrefix,
       required String databasePassphrase,
@@ -634,6 +635,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   final Duration _runtimeOwnerTimeout;
   final Future<SendPort> Function({
     required SendPort mainPort,
+    required SendPort exitPort,
     required String deltaDatabasePath,
     required String databasePrefix,
     required String databasePassphrase,
@@ -652,6 +654,8 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   ReceivePort? _receivePort;
   ReceivePort? _exitPort;
   ReceivePort? _errorPort;
+  Completer<void>? _workerExited;
+  Future<void>? _disposal;
   ReceivePort? _runtimeOwnerPort;
   Isolate? _isolate;
   json_rpc.Peer? _peer;
@@ -774,6 +778,8 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     required String databasePrefix,
     required String databasePassphrase,
   }) async {
+    await _disposal;
+    _disposal = null;
     _disposed = false;
     await _claimProcessRuntimeOwner(databasePrefix);
     await _ensureWorker(
@@ -883,13 +889,18 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   Future<void> _releaseForNextProcessRuntimeOwner(SendPort replyPort) async {
     try {
-      _disposed = true;
-      _ioDesired = false;
-      await _stopWorker(
-        requestDispose: true,
-        disposeTimeout: _emailDeltaOwnerReleaseDisposeTimeout,
-        killPriority: Isolate.immediate,
-      );
+      final disposal = _disposal;
+      if (disposal != null) {
+        await disposal;
+      } else {
+        _disposed = true;
+        _ioDesired = false;
+        await _stopWorker(
+          requestDispose: true,
+          disposeTimeout: _emailDeltaOwnerReleaseDisposeTimeout,
+          killPriority: Isolate.immediate,
+        );
+      }
       _releaseProcessRuntimeOwner();
       replyPort.send({'released': true});
     } on Exception catch (error) {
@@ -956,14 +967,19 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     _receivePort = receivePort;
     try {
       IsolateChannel<Object?> channel;
+      final exited = Completer<void>();
+      final exitPort = ReceivePort('email-delta-worker-exit');
+      final errorPort = ReceivePort('email-delta-worker-error');
+      exitPort.listen((_) {
+        if (!exited.isCompleted) exited.complete();
+        _handleUnexpectedWorkerExit();
+      });
+      errorPort.listen(_logWorkerError);
+      _workerExited = exited;
+      _exitPort = exitPort;
+      _errorPort = errorPort;
       final debugWorkerStarter = _debugWorkerStarter;
       if (debugWorkerStarter == null) {
-        final exitPort = ReceivePort('email-delta-worker-exit');
-        final errorPort = ReceivePort('email-delta-worker-error');
-        exitPort.listen((_) => _handleUnexpectedWorkerExit());
-        errorPort.listen(_logWorkerError);
-        _exitPort = exitPort;
-        _errorPort = errorPort;
         _isolate = await Isolate.spawn<Map<String, Object?>>(
           _emailDeltaWorkerMain,
           _emailDeltaWorkerConfigMessage(
@@ -983,6 +999,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       } else {
         final workerPort = await debugWorkerStarter(
           mainPort: receivePort.sendPort,
+          exitPort: exitPort.sendPort,
           deltaDatabasePath: deltaDatabaseFile.path,
           databasePrefix: databasePrefix,
           databasePassphrase: databasePassphrase,
@@ -1046,30 +1063,45 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<void> _stopWorker({
     bool clearInitialization = true,
     bool requestDispose = true,
+    bool drainNativeDisposal = false,
     Duration disposeTimeout = _emailDeltaWorkerDisposeTimeout,
     int? killPriority,
   }) async {
     _workerInitializationFuture = null;
     _workerInitialized = false;
     _isIoRunning = false;
-    _exitPort?.close();
-    _exitPort = null;
-    _errorPort?.close();
-    _errorPort = null;
     final peer = _peer;
     _peer = null;
     if (peer != null && requestDispose) {
       try {
-        await peer
-            .sendRequest(
-              _emailDeltaRpcMethod('dispose'),
-              const <String, Object?>{},
-            )
-            .timeout(disposeTimeout);
+        final disposal = peer.sendRequest(
+          _emailDeltaRpcMethod('dispose'),
+          const <String, Object?>{},
+        );
+        if (drainNativeDisposal) {
+          final exited = _workerExited;
+          await Future.any([
+            disposal,
+            if (exited != null)
+              exited.future.then<Object?>((_) {
+                throw const EmailDeltaWorkerRuntimeException(
+                  'Delta worker exited before acknowledging native disposal.',
+                );
+              }),
+          ]).timeout(_requestTimeout);
+        } else {
+          await disposal.timeout(disposeTimeout);
+        }
       } on Exception catch (error, stackTrace) {
+        if (drainNativeDisposal) rethrow;
         _log.fine('Delta worker dispose request failed.', error, stackTrace);
       }
     }
+    _exitPort?.close();
+    _exitPort = null;
+    _errorPort?.close();
+    _errorPort = null;
+    _workerExited = null;
     if (clearInitialization) {
       _databasePrefix = null;
       _databasePassphrase = null;
@@ -1104,7 +1136,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   void _handleUnexpectedWorkerExit() {
-    if (_disposed) {
+    if (_disposed || _peer == null) {
       return;
     }
     final canRecover =
@@ -1467,16 +1499,19 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
-  Future<void> dispose({bool requestWorkerDispose = true}) async {
+  Future<void> dispose({bool requestWorkerDispose = true}) =>
+      _disposal ??= _dispose(requestWorkerDispose: requestWorkerDispose);
+
+  Future<void> _dispose({required bool requestWorkerDispose}) async {
     _disposed = true;
     _ioDesired = false;
-    try {
-      await _stopWorker(requestDispose: requestWorkerDispose);
-    } finally {
-      _releaseProcessRuntimeOwner();
-      if (!_events.isClosed) {
-        await _events.close();
-      }
+    await _stopWorker(
+      requestDispose: requestWorkerDispose,
+      drainNativeDisposal: true,
+    );
+    _releaseProcessRuntimeOwner();
+    if (!_events.isClosed) {
+      await _events.close();
     }
   }
 
@@ -1507,11 +1542,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<bool> performExistingHistoryImportFetch(
     Duration timeout, {
     int? accountId,
-  }) => _invoke<bool>(
-    'performExistingHistoryImportFetch',
-    {'timeout': timeout, 'accountId': accountId},
-    timeout: timeout + _backgroundFetchRpcGracePeriod,
-  );
+  }) => _invoke<bool>('performExistingHistoryImportFetch', {
+    'timeout': timeout,
+    'accountId': accountId,
+  }, timeout: timeout + _backgroundFetchRpcGracePeriod);
 
   @override
   Future<int?> connectivity({int? accountId}) =>

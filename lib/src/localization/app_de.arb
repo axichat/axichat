@@ -4015,6 +4015,10 @@
     }
   },
   "chatLinkedContinueDescription": "Öffne den separaten Chat des primären Kontos für diesen Kontakt. Dieser verknüpfte Chat behält sein ursprüngliches Konto und seinen Verlauf.",
+  "backgroundMessagingWaitingForNetwork": "Warten auf Netzwerk",
+  "backgroundMessagingPartiallyConnected": "Einige Nachrichtenkonten sind nicht verbunden",
+  "backgroundMessagingActionRequired": "Axichat öffnen, um Nachrichten wieder zu empfangen",
+  "backgroundMessagingReconnecting": "Verbindung wird wiederhergestellt…",
   "chatsThruAccount": "Über: {address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "Verknüpft über: {address}",

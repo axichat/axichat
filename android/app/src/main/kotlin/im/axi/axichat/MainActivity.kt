@@ -3,6 +3,7 @@ package im.axi.axichat
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -32,27 +33,6 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
   companion object {
-    private const val shareTargetsChannel = "im.axi.axichat/share_targets"
-    private const val appIconChannel = "im.axi.axichat/app_icon"
-    private const val whiteOnBlackStyle = "white_on_black"
-    private const val blackOnWhiteStyle = "black_on_white"
-    private const val shareTargetCategory = "im.axi.axichat.dynamic_share_target"
-    private const val shareTargetPreferencesName = "im.axi.axichat.share_targets"
-    private const val shareTargetIdsKey = "share_target_ids"
-    private const val shareTargetSchemaVersionKey = "share_target_schema_version"
-    private const val shareTargetSchemaVersion = 6
-    private const val shortcutIdExtra = "android.intent.extra.shortcut.ID"
-    private const val conversationIdentifierExtra = "conversationIdentifier"
-    private const val shortcutIconSizeDp = 108
-    private const val shortcutIconTextScale = 0.42f
-    private val shortcutIconBackgroundColors = intArrayOf(
-        Color.rgb(36, 99, 235),
-        Color.rgb(5, 150, 105),
-        Color.rgb(217, 119, 6),
-        Color.rgb(220, 38, 38),
-        Color.rgb(124, 58, 237),
-        Color.rgb(8, 145, 178)
-    )
     private const val overlayWarningMessage =
         "Screen overlay detected. Tap blocked for your security."
     private const val overlayWarningThrottleMs = 2000L
@@ -78,12 +58,17 @@ class MainActivity : FlutterActivity() {
     super.onNewIntent(intent)
   }
 
+  override fun provideFlutterEngine(context: Context): FlutterEngine =
+      (application as AxichatApplication).runtime.attachActivity(this)
+
+  override fun shouldDestroyEngineWithHost(): Boolean = false
+
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-    super.configureFlutterEngine(flutterEngine)
-    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareTargetsChannel)
-        .setMethodCallHandler(::handleShareTargetMethodCall)
-    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appIconChannel)
-        .setMethodCallHandler(::handleAppIconMethodCall)
+  }
+
+  override fun onDestroy() {
+    super.onDestroy()
+    (application as AxichatApplication).runtime.detachActivity(this)
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -127,6 +112,43 @@ class MainActivity : FlutterActivity() {
     }
     return Intent.ACTION_MAIN == intent.action &&
         intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+  }
+
+  private val flutterView: FlutterView?
+    get() = findViewById(FlutterActivity.FLUTTER_VIEW_ID)
+}
+
+internal class AppContextChannels(context: Context, engine: FlutterEngine) :
+    ContextWrapper(context.applicationContext) {
+  companion object {
+    private const val shareTargetsChannel = "im.axi.axichat/share_targets"
+    private const val appIconChannel = "im.axi.axichat/app_icon"
+    private const val whiteOnBlackStyle = "white_on_black"
+    private const val blackOnWhiteStyle = "black_on_white"
+    private const val shareTargetCategory = "im.axi.axichat.dynamic_share_target"
+    private const val shareTargetPreferencesName = "im.axi.axichat.share_targets"
+    private const val shareTargetIdsKey = "share_target_ids"
+    private const val shareTargetSchemaVersionKey = "share_target_schema_version"
+    private const val shareTargetSchemaVersion = 6
+    private const val shortcutIdExtra = "android.intent.extra.shortcut.ID"
+    private const val conversationIdentifierExtra = "conversationIdentifier"
+    private const val shortcutIconSizeDp = 108
+    private const val shortcutIconTextScale = 0.42f
+    private val shortcutIconBackgroundColors = intArrayOf(
+        Color.rgb(36, 99, 235),
+        Color.rgb(5, 150, 105),
+        Color.rgb(217, 119, 6),
+        Color.rgb(220, 38, 38),
+        Color.rgb(124, 58, 237),
+        Color.rgb(8, 145, 178)
+    )
+  }
+
+  init {
+    MethodChannel(engine.dartExecutor.binaryMessenger, shareTargetsChannel)
+        .setMethodCallHandler(::handleShareTargetMethodCall)
+    MethodChannel(engine.dartExecutor.binaryMessenger, appIconChannel)
+        .setMethodCallHandler(::handleAppIconMethodCall)
   }
 
   private fun handleShareTargetMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -390,8 +412,6 @@ class MainActivity : FlutterActivity() {
         .apply()
   }
 
-  private val flutterView: FlutterView?
-    get() = findViewById(FlutterActivity.FLUTTER_VIEW_ID)
 }
 
 class LauncherComponentMigrationReceiver : BroadcastReceiver() {

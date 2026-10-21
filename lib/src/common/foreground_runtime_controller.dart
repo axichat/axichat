@@ -5,6 +5,9 @@ import 'dart:async';
 
 import 'package:axichat/main.dart';
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/network_availability.dart';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
+import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
@@ -36,19 +39,111 @@ class ForegroundRuntimeController {
     required XmppService xmppService,
     required EmailService emailService,
     ForegroundTaskBridge? foregroundBridge,
+    Future<void> Function(String)? updateStatus,
   }) : _capability = capability,
        _notificationService = notificationService,
        _xmppService = xmppService,
        _emailService = emailService,
-       _foregroundBridge = foregroundBridge;
+       _foregroundBridge = foregroundBridge,
+       _updateStatus =
+           updateStatus ?? AndroidMessagingRuntime.instance.updateStatus {
+    _connectivitySubscription = _xmppService.connectivityStream.listen((_) {
+      _publishStatus();
+    });
+    _emailSubscription = _emailService.syncStateStream.listen(
+      (_) => _publishStatus(),
+    );
+    _networkSubscription = NetworkAvailabilityService.instance.stream.listen(
+      (_) => _publishStatus(),
+    );
+    AndroidMessagingRuntime.instance.workerGeneration.addListener(
+      _handleWorkerChanged,
+    );
+    _xmppService.beforeTerminalForegroundRelease = _retainUsefulEmailRuntime;
+  }
 
   final Capability _capability;
   final NotificationService _notificationService;
   final XmppService _xmppService;
   final EmailService _emailService;
   final ForegroundTaskBridge? _foregroundBridge;
+  final Future<void> Function(String) _updateStatus;
   final Logger _log = Logger('ForegroundRuntimeController');
   Future<void> _runtimeOperation = Future<void>.value();
+  late final StreamSubscription<ConnectionState> _connectivitySubscription;
+  late final StreamSubscription<EmailSyncState> _emailSubscription;
+  late final StreamSubscription<NetworkAvailability> _networkSubscription;
+  bool _xmppEnabled = true;
+  bool _emailEnabled = false;
+
+  void updateConfiguration({
+    required bool xmppEnabled,
+    required bool emailEnabled,
+  }) {
+    _xmppEnabled = xmppEnabled;
+    _emailEnabled = emailEnabled;
+    _publishStatus();
+  }
+
+  void _handleWorkerChanged() {
+    _publishStatus();
+    _xmppService.scheduleForegroundNotificationSnapshotPublish();
+  }
+
+  void _publishStatus() {
+    if (!_usesPlatformForegroundService || !withForeground) return;
+    final strings = _xmppService.localizations;
+    final xmppReady =
+        _xmppEnabled &&
+        _xmppService.connected &&
+        _xmppService.negotiatedForegroundWorkerGeneration != null &&
+        _xmppService.negotiatedForegroundWorkerGeneration ==
+            AndroidMessagingRuntime.instance.workerGeneration.value;
+    final emailReady =
+        _emailEnabled &&
+        _emailService.hasActiveSession &&
+        _emailService.isRunning &&
+        _emailService.syncState.status == EmailSyncStatus.ready;
+    final String text;
+    if (NetworkAvailabilityService.instance.current.isUnavailable) {
+      text = strings.backgroundMessagingWaitingForNetwork;
+    } else if ((_xmppEnabled || _emailEnabled) &&
+        (!_xmppEnabled || xmppReady) &&
+        (!_emailEnabled || emailReady)) {
+      text = strings.connectivityStatusConnected;
+    } else if (xmppReady || emailReady) {
+      text = strings.backgroundMessagingPartiallyConnected;
+    } else if (_xmppService.reconnectBlocked ||
+        (_emailEnabled && _emailService.syncState.requiresAttention)) {
+      text = strings.backgroundMessagingActionRequired;
+    } else if (_xmppService.connectionState == ConnectionState.connecting) {
+      text = strings.connectivityStatusConnecting;
+    } else {
+      text = strings.backgroundMessagingReconnecting;
+    }
+    unawaited(_updateStatus(text));
+  }
+
+  Future<void> _retainUsefulEmailRuntime() async {
+    if (!withForeground ||
+        !_emailEnabled ||
+        !_emailService.hasActiveSession ||
+        !await _notificationService.hasAllNotificationPermissions()) {
+      return;
+    }
+    await _emailService.setForegroundKeepalive(true);
+    _publishStatus();
+  }
+
+  Future<void> dispose() async {
+    AndroidMessagingRuntime.instance.workerGeneration.removeListener(
+      _handleWorkerChanged,
+    );
+    _xmppService.beforeTerminalForegroundRelease = null;
+    await _connectivitySubscription.cancel();
+    await _emailSubscription.cancel();
+    await _networkSubscription.cancel();
+  }
 
   ForegroundTaskBridge get _bridge => _foregroundBridge ?? foregroundTaskBridge;
 
@@ -91,7 +186,6 @@ class ForegroundRuntimeController {
       return;
     }
     _setForegroundIntent(true);
-    await _setEmailKeepaliveStopped();
   }
 
   Future<bool> restoreIfPreferred({required bool desired}) =>
@@ -134,40 +228,11 @@ class ForegroundRuntimeController {
     }
     _setForegroundIntent(true);
     initForegroundService();
-    if (await _refreshActualState(fallback: false)) {
-      return await _refreshActiveRuntime(
-            allowCurrentSessionMigration: allowCurrentSessionMigration,
-          )
-          ? ForegroundActivationResult.active
-          : ForegroundActivationResult.failed;
-    }
-
-    try {
-      if (!_xmppService.connected) {
-        await _setEmailKeepaliveStopped();
-        return await _isRuntimeReadyForCurrentTransport(
-              allowPendingSocketStart: true,
-            )
-            ? ForegroundActivationResult.active
-            : ForegroundActivationResult.failed;
-      }
-      final foregroundSocketActive = await _xmppService
-          .ensureForegroundSocketIfActive();
-      await _setEmailKeepaliveStopped();
-      if (foregroundSocketActive &&
-          await _isRuntimeReadyForCurrentTransport(
-            requireNotificationSnapshot: true,
-          )) {
-        return ForegroundActivationResult.active;
-      }
-      _log.warning(
-        'Foreground preference is enabled but runtime did not start.',
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Failed to restore foreground runtime.', error, stackTrace);
-    }
-    await _reconcileFailedStart();
-    return ForegroundActivationResult.failed;
+    return await _refreshActiveRuntime(
+          allowCurrentSessionMigration: allowCurrentSessionMigration,
+        )
+        ? ForegroundActivationResult.active
+        : ForegroundActivationResult.failed;
   }
 
   Future<bool> disableForUserToggle() =>
@@ -315,25 +380,27 @@ class ForegroundRuntimeController {
     }
 
     try {
-      if (_xmppService.connected) {
-        if (_xmppService.usingForegroundSocket ||
-            allowCurrentSessionMigration) {
-          if (await _xmppService.ensureForegroundSocketIfActive()) {
-            await _setEmailKeepaliveStopped();
-            if (await _isRuntimeReadyForCurrentTransport(
-              requireNotificationSnapshot: true,
-            )) {
-              return true;
-            }
-          }
-        }
+      if (_emailEnabled && _emailService.hasActiveSession) {
+        await _emailService.setForegroundKeepalive(true);
       } else {
         await _setEmailKeepaliveStopped();
-        if (await _isRuntimeReadyForCurrentTransport(
-          allowPendingSocketStart: true,
-        )) {
-          return true;
+      }
+      if (_xmppEnabled && _xmppService.connected) {
+        if (_xmppService.usingForegroundSocket ||
+            allowCurrentSessionMigration) {
+          if (await _xmppService.ensureForegroundSocketIfActive() &&
+              await _isRuntimeReadyForCurrentTransport(
+                requireNotificationSnapshot: true,
+              )) {
+            _publishStatus();
+            return true;
+          }
         }
+      } else if (await _isRuntimeReadyForCurrentTransport(
+        allowPendingSocketStart: true,
+      )) {
+        _publishStatus();
+        return true;
       }
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to refresh foreground runtime.', error, stackTrace);
@@ -352,8 +419,15 @@ class ForegroundRuntimeController {
     if (!_usesPlatformForegroundService) {
       return true;
     }
+    if (_emailEnabled && _emailService.foregroundKeepaliveActive && running) {
+      return true;
+    }
+    if (!_xmppEnabled || _xmppService.reconnectBlocked) {
+      return false;
+    }
     if (!_xmppService.connected) {
-      return allowPendingSocketStart || running;
+      return allowPendingSocketStart &&
+          _xmppService.hasInMemoryReconnectContext;
     }
     if (!running || !_xmppService.usingForegroundSocket) {
       return false;

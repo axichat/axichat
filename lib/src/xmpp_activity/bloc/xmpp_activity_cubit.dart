@@ -14,9 +14,11 @@ part 'xmpp_activity_state.dart';
 class XmppActivityCubit extends Cubit<XmppActivityState> {
   XmppActivityCubit({
     required XmppBase xmppBase,
+    DateTime Function()? now,
     Duration completedRetention = const Duration(seconds: 1),
     Duration failedRetention = const Duration(seconds: 1),
   }) : _xmppBase = xmppBase,
+       _now = now ?? DateTime.now,
        _completedRetention = completedRetention,
        _failedRetention = failedRetention,
        super(const XmppActivityState()) {
@@ -24,23 +26,19 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     _connectivitySubscription = _xmppBase.connectivityStream.listen(
       _handleConnectionState,
     );
-    _staleOperationTimer = Timer.periodic(
-      _staleOperationCheckInterval,
-      (_) => _reconcileStaleOperations(),
-    );
   }
 
   static const Duration _minimumInProgressDuration = Duration(
     milliseconds: 350,
   );
   static const Duration _idleCompletionDelay = Duration(milliseconds: 300);
-  static const Duration _staleOperationCheckInterval = Duration(seconds: 1);
   static const Duration _defaultOperationTimeout = Duration(minutes: 2);
   static const Duration _mamMucSyncTimeout = Duration(minutes: 10);
   static const Duration _longMamSyncTimeout = Duration(minutes: 20);
   static const Duration _emitCoalesceDelay = Duration(milliseconds: 16);
 
   final XmppBase _xmppBase;
+  final DateTime Function() _now;
   final Duration _completedRetention;
   final Duration _failedRetention;
   final Map<_XmppOperationKey, _XmppOperationBatch> _activeOperations = {};
@@ -50,12 +48,13 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   Timer? _emitTimer;
   late final StreamSubscription<XmppOperationEvent> _subscription;
   late final StreamSubscription<ConnectionState> _connectivitySubscription;
-  late final Timer _staleOperationTimer;
+  Timer? _staleOperationTimer;
 
   static final _logger = Logger('XmppActivityCubit');
 
   void _setOperations(List<XmppOperation> operations) {
     _operations = List.unmodifiable(operations);
+    _scheduleStaleOperationDeadline();
     _emitTimer ??= Timer(_emitCoalesceDelay, () {
       _emitTimer = null;
       emit(state.copyWith(operations: _operations));
@@ -85,7 +84,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       kind: event.kind,
       accountJid: event.accountJid,
     );
-    final now = DateTime.now();
+    final now = _now();
 
     if (event.stage.isStart) {
       final operationId = _startOperation(
@@ -99,6 +98,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
           startedAt: now,
         )..start(event.trackingTarget);
         _activeOperations[key] = created;
+        _scheduleStaleOperationDeadline();
         _updateTargetProgress(operationId, created.targetProgress);
         return;
       }
@@ -165,7 +165,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       id: id,
       kind: kind,
       accountJid: accountJid,
-      startedAt: DateTime.now(),
+      startedAt: _now(),
       triggerRevision: 1,
     );
     final updated = operations..add(operation);
@@ -205,7 +205,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }) {
     final id = batch.operationId;
     _cancelCompletion(id);
-    final elapsed = DateTime.now().difference(batch.startedAt);
+    final elapsed = _now().difference(batch.startedAt);
     final remaining = _minimumInProgressDuration - elapsed;
     final delay = remaining > _idleCompletionDelay
         ? remaining
@@ -334,7 +334,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     if (operations.isEmpty) {
       return;
     }
-    final now = DateTime.now();
+    final now = _now();
     final List<String> staleIds = <String>[];
     final Map<String, XmppOperation> staleById = <String, XmppOperation>{};
     for (final operation in operations) {
@@ -343,13 +343,14 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       }
       final timeout = _maxDurationForOperationKind(operation.kind);
       final elapsed = now.difference(_startedAtForOperation(operation));
-      if (elapsed <= timeout) {
+      if (elapsed < timeout) {
         continue;
       }
       staleIds.add(operation.id);
       staleById[operation.id] = operation;
     }
     if (staleIds.isEmpty) {
+      _scheduleStaleOperationDeadline();
       return;
     }
 
@@ -379,6 +380,29 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     }
   }
 
+  void _scheduleStaleOperationDeadline() {
+    _staleOperationTimer?.cancel();
+    _staleOperationTimer = null;
+    DateTime? deadline;
+    for (final operation in _operations) {
+      if (operation.status != XmppOperationStatus.inProgress) {
+        continue;
+      }
+      final expiresAt = _startedAtForOperation(
+        operation,
+      ).add(_maxDurationForOperationKind(operation.kind));
+      if (deadline == null || expiresAt.isBefore(deadline)) {
+        deadline = expiresAt;
+      }
+    }
+    if (deadline != null) {
+      _staleOperationTimer = Timer(
+        deadline.difference(_now()),
+        _reconcileStaleOperations,
+      );
+    }
+  }
+
   void _removeFromActiveOperationsIfCurrent(XmppOperation? operation) {
     if (operation == null) {
       return;
@@ -396,7 +420,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 
   @override
   Future<void> close() async {
-    _staleOperationTimer.cancel();
+    _staleOperationTimer?.cancel();
     _emitTimer?.cancel();
     _emitTimer = null;
     for (final timer in _completionTimers.values.toList(growable: false)) {

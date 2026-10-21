@@ -15915,6 +15915,30 @@ abstract class AppLocalizations {
   /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.'**
   String get attachmentImageNavigationHint;
 
+  /// No description provided for @backgroundMessagingWaitingForNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for network'**
+  String get backgroundMessagingWaitingForNetwork;
+
+  /// No description provided for @backgroundMessagingPartiallyConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Some messaging accounts are disconnected'**
+  String get backgroundMessagingPartiallyConnected;
+
+  /// No description provided for @backgroundMessagingActionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Axichat to restore messaging'**
+  String get backgroundMessagingActionRequired;
+
+  /// No description provided for @backgroundMessagingReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get backgroundMessagingReconnecting;
+
   /// No description provided for @chatsThruAccount.
   ///
   /// In en, this message translates to:

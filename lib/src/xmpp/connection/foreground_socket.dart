@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -50,8 +51,9 @@ const mainAliveAckPrefix = 'MainAliveAck';
 const socketErrorPrefix = 'XmppSocketErrorEvent';
 const socketClosurePrefix = 'XmppSocketClosureEvent';
 const taskReadyPrefix = 'ForegroundTaskReady';
+const taskProbePrefix = 'ForegroundTaskProbe';
+const taskRestartedPrefix = 'ForegroundTaskRestarted';
 const foregroundClientXmpp = 'xmpp_socket';
-const _foregroundServiceId = 256;
 
 ({String attemptId, String message})? _decodeSocketMessage(String data) {
   final typeEnd = data.indexOf(join);
@@ -162,6 +164,8 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   bool _taskReady = false;
   Future<void>? _startFuture;
   Completer<void>? _taskReadyCompleter;
+  String? _workerGeneration;
+  String? _readyProbeToken;
 
   static const Duration _taskReadyTimeout = Duration(seconds: 15);
   static const Duration _defaultStopServiceTimeout = Duration(seconds: 15);
@@ -188,8 +192,26 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     if (data is! String) {
       return;
     }
-    if (data == taskReadyPrefix) {
-      _completeTaskReady();
+    if (data.startsWith('$taskReadyPrefix$join')) {
+      final parts = data.split(join);
+      if (parts.length < 2 || parts[1].isEmpty) return;
+      final host = AndroidMessagingRuntime.instance;
+      final expected = host.workerGeneration.value;
+      if (host.isRetainedEngine && expected == null) return;
+      if (expected != null && parts[1] != expected) return;
+      final previous = _workerGeneration;
+      _workerGeneration = parts[1];
+      if (_readyProbeToken == null ||
+          (parts.length == 3 && parts[2] == _readyProbeToken)) {
+        _completeTaskReady();
+      } else if (parts.length == 2) {
+        _sendDataToTask([taskProbePrefix, _readyProbeToken!].join(join));
+      }
+      if (previous != null && previous != _workerGeneration) {
+        for (final handler in List.of(_listeners.values)) {
+          await handler(taskRestartedPrefix);
+        }
+      }
       return;
     }
     for (final handler in List.of(_listeners.values)) {
@@ -223,14 +245,6 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
         }
         return;
       }
-
-      if (await _isRunningService()) {
-        return;
-      }
-
-      _log.warning(
-        'Foreground service lease state was stale after the service stopped unexpectedly. Restarting while preserving active client leases.',
-      );
     }
     try {
       await _startService(config ?? _defaultConfig());
@@ -345,9 +359,14 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     initForegroundService();
     try {
       if (await _isRunningService()) {
-        _completeTaskReady();
+        _taskReady = false;
+        _taskReadyCompleter = Completer<void>();
+        _readyProbeToken = const Uuid().v4();
+        _sendDataToTask([taskProbePrefix, _readyProbeToken!].join(join));
+        await _awaitTaskReady();
         return;
       }
+      _readyProbeToken = null;
       await _waitUntilResumed();
       await _startForegroundService(config);
       await _awaitTaskReady();
@@ -420,13 +439,32 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     }
     _initCommunicationPort();
     _addTaskDataCallback(_handleTaskData);
+    AndroidMessagingRuntime.instance.workerGeneration.addListener(
+      _handleNativeWorkerChange,
+    );
     _callbackRegistered = true;
   }
 
   void _detachCallbackIfUnused() {
     if (_callbackRegistered && _listeners.isEmpty && _totalUsage == 0) {
       _removeTaskDataCallback(_handleTaskData);
+      AndroidMessagingRuntime.instance.workerGeneration.removeListener(
+        _handleNativeWorkerChange,
+      );
       _callbackRegistered = false;
+    }
+  }
+
+  void _handleNativeWorkerChange() {
+    if (_workerGeneration == null ||
+        _workerGeneration ==
+            AndroidMessagingRuntime.instance.workerGeneration.value) {
+      return;
+    }
+    _workerGeneration = null;
+    _resetTaskReady();
+    for (final handler in List.of(_listeners.values)) {
+      unawaited(Future<void>.sync(() => handler(taskRestartedPrefix)));
     }
   }
 
@@ -452,7 +490,10 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
 
   void _resetTaskReady() {
     _taskReady = false;
-    _taskReadyCompleter = null;
+    if (_taskReadyCompleter?.isCompleted == true) {
+      _taskReadyCompleter = null;
+    }
+    _readyProbeToken = null;
   }
 
   static Future<bool> _defaultIsRunningService() =>
@@ -463,9 +504,11 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   ) async {
     final result = await FlutterForegroundTask.startService(
       serviceTypes: const [ForegroundServiceTypes.specialUse],
-      serviceId: _foregroundServiceId,
+      serviceId: foregroundServiceNotificationId,
       notificationTitle: config.notificationTitle,
-      notificationText: config.notificationText,
+      notificationText:
+          AndroidMessagingRuntime.instance.restoringText ??
+          config.notificationText,
       notificationIcon: config.notificationIcon,
       callback: startCallback,
       notificationInitialRoute: '/',
@@ -845,12 +888,35 @@ class ForegroundSocket extends TaskHandler {
     _configureLogging();
 
     _log.fine('onStart called.');
-    _sendDataToMain([taskReadyPrefix]);
+    if (Platform.isAndroid) {
+      final generation = await AndroidMessagingRuntime.channel
+          .invokeMethod<String>('workerGeneration');
+      if (generation == null || generation.isEmpty) {
+        throw StateError('Foreground worker has no native generation.');
+      }
+      _workerGeneration = generation;
+    } else {
+      _workerGeneration = const Uuid().v4();
+    }
+    _sendDataToMain([taskReadyPrefix, _workerGeneration!]);
   }
+
+  String? _workerGeneration;
 
   @override
   void onReceiveData(covariant String data) async {
     if (_emailFetchState == _ForegroundEmailFetchState.destroyed) return;
+    if (data.startsWith('$taskProbePrefix$join')) {
+      final generation = _workerGeneration;
+      if (generation != null) {
+        _sendDataToMain([
+          taskReadyPrefix,
+          generation,
+          data.substring('$taskProbePrefix$join'.length),
+        ]);
+      }
+      return;
+    }
     final separatorIndex = data.indexOf(join);
     final type = separatorIndex == -1
         ? data
@@ -2153,6 +2219,14 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     if (_connectLifecycle == _ForegroundSocketConnectLifecycle.quiesced) {
       return;
     }
+    if (data == taskRestartedPrefix) {
+      _connectGeneration += 1;
+      _attemptId = null;
+      _cancelPendingTaskResponses();
+      _secureResult = false;
+      _eventStream.add(mox.XmppSocketClosureEvent(false));
+      return;
+    }
     final separatorIndex = data.indexOf(join);
     final type = separatorIndex == -1
         ? data
@@ -2549,12 +2623,6 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     }
     _recordOutgoingTraffic();
     _sendToTask([writePrefix, data]);
-  }
-
-  Future<void> updateConnectionState(String notificationText) async {
-    await FlutterForegroundTask.updateService(
-      notificationText: notificationText,
-    );
   }
 
   @override

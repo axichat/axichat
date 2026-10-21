@@ -123,12 +123,6 @@ class XmppConnection extends mox.XmppConnection {
     );
   }
 
-  Future<void> updateConnectivityNotification(String notificationText) async {
-    if (socketWrapper case final ForegroundSocketWrapper wrapper) {
-      await wrapper.updateConnectionState(notificationText);
-    }
-  }
-
   Future<void> setShouldReconnect(bool value) =>
       reconnectionPolicy.setShouldReconnect(value);
 

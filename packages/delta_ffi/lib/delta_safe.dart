@@ -15,7 +15,6 @@ const String _deltaSendFileOperation = 'send file message';
 const String _deltaSendQuotedOperation = 'send quoted message';
 const String _deltaMessageAllocationError = 'Failed to allocate Delta message';
 const String _deltaUnsupportedConfigKeyMessage = 'Invalid config key';
-const Duration _deltaEventLoopIdleDelay = Duration(milliseconds: 100);
 
 typedef DeltaBackgroundFetchRunner = Future<bool> Function({
   required int accountsAddress,
@@ -2886,39 +2885,14 @@ class DeltaAccountsHandle {
     }
   }
 
-  Future<void> _signalActiveBackgroundFetch(
-    Future<bool>? activeFetch,
-  ) async {
+  Future<void> _signalActiveBackgroundFetch(Future<bool>? activeFetch) async {
     if (activeFetch == null) return;
-    try {
+    while (identical(_activeBackgroundFetch, activeFetch)) {
       final stopped = _bindings.axichat_dc_accounts_stop_background_fetch(
         _accounts,
       );
       if (stopped != 0) return;
-    } on ArgumentError {
-      return;
-    } on UnsupportedError {
-      return;
-    }
-    await _retrySignalActiveBackgroundFetch(activeFetch);
-  }
-
-  Future<void> _retrySignalActiveBackgroundFetch(
-    Future<bool> activeFetch,
-  ) async {
-    while (identical(_activeBackgroundFetch, activeFetch)) {
       await Future<void>.delayed(Duration.zero);
-      if (!identical(_activeBackgroundFetch, activeFetch)) return;
-      try {
-        final stopped = _bindings.axichat_dc_accounts_stop_background_fetch(
-          _accounts,
-        );
-        if (stopped != 0) return;
-      } on ArgumentError {
-        return;
-      } on UnsupportedError {
-        return;
-      }
     }
   }
 
@@ -3151,12 +3125,9 @@ class _DeltaEventLoop {
   );
 
   ReceivePort? _eventPort;
-  ReceivePort? _controlPort;
   StreamSubscription<dynamic>? _eventSubscription;
-  StreamSubscription<dynamic>? _controlSubscription;
-  SendPort? _loopControlPort;
   Isolate? _isolate;
-  ffi.Pointer<dc_event_emitter_t>? _emitter;
+  ffi.Pointer<axichat_dc_event_wait_t>? _eventWait;
   bool _started = false;
   bool _stopRequested = false;
   bool _disposed = false;
@@ -3221,18 +3192,20 @@ class _DeltaEventLoop {
   }
 
   Future<void> _startLoop() async {
-    _emitter ??= _emitterFactory();
-    if (_emitter == null || _emitter == ffi.nullptr) {
+    final emitter = _emitterFactory();
+    if (emitter == ffi.nullptr) {
       _controller.addError(
         const DeltaOperationException('Failed to obtain Delta event emitter'),
       );
-      await _closeController();
+      unawaited(_closeController());
       return;
     }
-
+    _eventWait = deltaBindings.axichat_dc_event_wait_new(emitter);
+    _stoppedCompleter = Completer<void>();
+    if (_stopRequested) {
+      deltaBindings.axichat_dc_event_wait_cancel(_eventWait!);
+    }
     _eventPort = ReceivePort('delta-events($_debugLabel)');
-    _controlPort = ReceivePort('delta-events-control($_debugLabel)');
-
     _eventSubscription = _eventPort!.listen((message) {
       if (message is _DeltaRawEvent) {
         _controller.add(
@@ -3245,31 +3218,31 @@ class _DeltaEventLoop {
             accountId: message.accountId == 0 ? null : message.accountId,
           ),
         );
+      } else if (message == null) {
+        _stoppedCompleter!.complete();
+        unawaited(_closeController());
+      } else if (message is List) {
+        _controller.addError(
+          RemoteError(message[0].toString(), message[1].toString()),
+        );
       }
     });
-
-    _controlSubscription = _controlPort!.listen((message) {
-      if (message is SendPort) {
-        _loopControlPort = message;
-        if (_stopRequested) {
-          _loopControlPort!.send(const _EventLoopCommandStop());
-        }
-      } else if (message is _EventLoopStatus &&
-          message.code == _EventLoopStatusCode.stopped) {
-        _stoppedCompleter?.complete();
-      }
-    });
-
-    _isolate = await Isolate.spawn<_EventLoopConfig>(
-      _eventLoop,
-      _EventLoopConfig(
-        emitterAddress: _emitter!.address,
-        eventPort: _eventPort!.sendPort,
-        controlPort: _controlPort!.sendPort,
-        label: _debugLabel,
-      ),
-      debugName: 'delta-event-loop($_debugLabel)',
-    );
+    try {
+      _isolate = await Isolate.spawn<_EventLoopConfig>(
+        _eventLoop,
+        _EventLoopConfig(
+          waitAddress: _eventWait!.address,
+          eventPort: _eventPort!.sendPort,
+        ),
+        onExit: _eventPort!.sendPort,
+        onError: _eventPort!.sendPort,
+        errorsAreFatal: true,
+        debugName: 'delta-event-loop($_debugLabel)',
+      );
+    } on IsolateSpawnException catch (error, stackTrace) {
+      _controller.addError(error, stackTrace);
+      unawaited(_closeController());
+    }
   }
 
   void _requestStop() {
@@ -3277,10 +3250,9 @@ class _DeltaEventLoop {
       return;
     }
     _stopRequested = true;
-    _stoppedCompleter ??= Completer<void>();
-    final controlPort = _loopControlPort;
-    if (controlPort != null) {
-      controlPort.send(const _EventLoopCommandStop());
+    final eventWait = _eventWait;
+    if (eventWait != null) {
+      deltaBindings.axichat_dc_event_wait_cancel(eventWait);
     }
   }
 
@@ -3297,6 +3269,7 @@ class _DeltaEventLoop {
   Future<void> _dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _requestStop();
     Object? startError;
     StackTrace? startStackTrace;
     if (_started) {
@@ -3307,22 +3280,18 @@ class _DeltaEventLoop {
         startStackTrace = stackTrace;
       }
       if (_isolate != null) {
-        _requestStop();
-        await _stoppedCompleter!.future.timeout(
-          const Duration(seconds: 5),
-          onTimeout: () {},
-        );
+        await _stoppedCompleter!.future;
       }
     }
+    final eventWait = _eventWait;
+    _eventWait = null;
+    if (eventWait != null) {
+      deltaBindings.axichat_dc_event_wait_free(eventWait);
+    }
     await _eventSubscription?.cancel();
-    await _controlSubscription?.cancel();
     _eventPort?.close();
-    _controlPort?.close();
-    await _closeController();
-    _isolate?.kill(priority: Isolate.immediate);
+    unawaited(_closeController());
     _isolate = null;
-    _loopControlPort = null;
-    _emitter = null;
     if (startError != null) {
       Error.throwWithStackTrace(startError, startStackTrace!);
     }
@@ -3392,95 +3361,51 @@ class _DeltaRawEvent {
   final int accountId;
 }
 
-class _EventLoopCommandStop {
-  const _EventLoopCommandStop();
-}
-
-enum _EventLoopStatusCode { stopped }
-
-class _EventLoopStatus {
-  const _EventLoopStatus(this.code);
-
-  final _EventLoopStatusCode code;
-}
-
 class _EventLoopConfig {
   const _EventLoopConfig({
-    required this.emitterAddress,
+    required this.waitAddress,
     required this.eventPort,
-    required this.controlPort,
-    required this.label,
   });
 
-  final int emitterAddress;
+  final int waitAddress;
   final SendPort eventPort;
-  final SendPort controlPort;
-  final String label;
 }
 
 void _eventLoop(_EventLoopConfig config) {
-  unawaited(_runEventLoop(config));
-}
-
-Future<void> _runEventLoop(_EventLoopConfig config) async {
   final bindings = DeltaChatBindings(loadDeltaLibrary());
-  final emitter = ffi.Pointer<dc_event_emitter_t>.fromAddress(
-    config.emitterAddress,
+  final eventWait = ffi.Pointer<axichat_dc_event_wait_t>.fromAddress(
+    config.waitAddress,
   );
-  final controlReceive = ReceivePort(
-    'delta-event-loop-control(${config.label})',
-  );
-  config.controlPort.send(controlReceive.sendPort);
-  var shouldStop = false;
-  final controlSubscription = controlReceive.listen((message) {
-    if (message is _EventLoopCommandStop) {
-      shouldStop = true;
+  while (true) {
+    final eventPtr = bindings.axichat_dc_event_wait_next(eventWait);
+    if (eventPtr == ffi.nullptr) {
+      return;
     }
-  });
-  try {
-    while (!shouldStop) {
-      final eventPtr = bindings.axichat_dc_try_get_next_event(emitter);
-      if (eventPtr == ffi.nullptr) {
-        await Future<void>.delayed(_deltaEventLoopIdleDelay);
-        continue;
-      }
-      try {
-        final type = bindings.dc_event_get_id(eventPtr);
-        final data1 = bindings.dc_event_get_data1_int(eventPtr);
-        final data2 = bindings.dc_event_get_data2_int(eventPtr);
-        final data1Str = _takeString(
-          bindings.dc_event_get_data1_str(eventPtr),
-          bindings: bindings,
-        );
-        final data2Str = _takeString(
-          bindings.dc_event_get_data2_str(eventPtr),
-          bindings: bindings,
-        );
-        final accountId = bindings.dc_event_get_account_id(eventPtr);
-        config.eventPort.send(
-          _DeltaRawEvent(
-            type: type,
-            data1: data1,
-            data2: data2,
-            data1Text: data1Str,
-            data2Text: data2Str,
-            accountId: accountId,
-          ),
-        );
-      } finally {
-        bindings.dc_event_unref(eventPtr);
-      }
-      await Future<void>.delayed(Duration.zero);
-    }
-  } finally {
     try {
-      config.controlPort.send(
-        const _EventLoopStatus(_EventLoopStatusCode.stopped),
+      final type = bindings.dc_event_get_id(eventPtr);
+      final data1 = bindings.dc_event_get_data1_int(eventPtr);
+      final data2 = bindings.dc_event_get_data2_int(eventPtr);
+      final data1Str = _takeString(
+        bindings.dc_event_get_data1_str(eventPtr),
+        bindings: bindings,
+      );
+      final data2Str = _takeString(
+        bindings.dc_event_get_data2_str(eventPtr),
+        bindings: bindings,
+      );
+      final accountId = bindings.dc_event_get_account_id(eventPtr);
+      config.eventPort.send(
+        _DeltaRawEvent(
+          type: type,
+          data1: data1,
+          data2: data2,
+          data1Text: data1Str,
+          data2Text: data2Str,
+          accountId: accountId,
+        ),
       );
     } finally {
-      await controlSubscription.cancel();
-      controlReceive.close();
-      bindings.dc_event_emitter_unref(emitter);
+      bindings.dc_event_unref(eventPtr);
     }
   }
 }

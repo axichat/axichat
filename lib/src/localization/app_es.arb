@@ -4015,6 +4015,10 @@
     }
   },
   "chatLinkedContinueDescription": "Abre el chat independiente de la cuenta principal para este contacto. Este chat vinculado conserva su cuenta y su historial originales.",
+  "backgroundMessagingWaitingForNetwork": "Esperando la red",
+  "backgroundMessagingPartiallyConnected": "Algunas cuentas de mensajería están desconectadas",
+  "backgroundMessagingActionRequired": "Abre Axichat para restaurar la mensajería",
+  "backgroundMessagingReconnecting": "Reconectando…",
   "chatsThruAccount": "Vía: {address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "Vinculado a través de: {address}",

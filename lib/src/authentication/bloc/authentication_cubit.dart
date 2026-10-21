@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -252,6 +253,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Duration xmppReconnectPauseDelay = const Duration(minutes: 1),
     Future<bool> Function()? readStickyReconnectBackgroundPreference,
     Future<void> Function(String accountJid)? beforeXmppConnect,
+    Future<bool> Function(String accountJid)? beforeStoredLogin,
+    void Function()? checkStoredLoginCurrent,
+    Future<void> Function(String accountJid)? onLocalSessionReady,
+    Future<void> Function(bool restored)? onLoginFinished,
+    bool preserveSessionOnDetach = false,
     void Function()? terminateProcess,
     Future<void> Function({
       required String accountJid,
@@ -271,6 +277,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _readStickyReconnectBackgroundPreference =
            readStickyReconnectBackgroundPreference,
        _beforeXmppConnect = beforeXmppConnect,
+       _beforeStoredLogin = beforeStoredLogin,
+       _checkStoredLoginCurrent = checkStoredLoginCurrent,
+       _onLocalSessionReady = onLocalSessionReady,
+       _onLoginFinished = onLoginFinished,
+       _preserveSessionOnDetach = preserveSessionOnDetach,
        _terminateProcess = terminateProcess ?? _terminateCurrentProcess,
        _accountLocalDataCleanup = accountLocalDataCleanup,
        super(initialState ?? const AuthenticationNone()) {
@@ -459,6 +470,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final Duration _xmppReconnectPauseDelay;
   final Future<bool> Function()? _readStickyReconnectBackgroundPreference;
   final Future<void> Function(String accountJid)? _beforeXmppConnect;
+  final Future<bool> Function(String accountJid)? _beforeStoredLogin;
+  final void Function()? _checkStoredLoginCurrent;
+  final Future<void> Function(String accountJid)? _onLocalSessionReady;
+  final Future<void> Function(bool restored)? _onLoginFinished;
+  final bool _preserveSessionOnDetach;
+  Future<bool>? _hostShutdown;
   final void Function() _terminateProcess;
   final Future<void> Function({
     required String accountJid,
@@ -478,6 +495,33 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final completion = _activeLoginCompletion;
     _activeLoginCompletion = null;
     completion?.complete();
+  }
+
+  Future<bool> suspendForHostShutdown({required bool Function() hasActivity}) =>
+      _hostShutdown ??= _suspendForHostShutdown(hasActivity).whenComplete(() {
+        _hostShutdown = null;
+      });
+
+  Future<bool> _suspendForHostShutdown(bool Function() hasActivity) async {
+    await _activeLoginCompletion?.future;
+    if (hasActivity()) return false;
+    _invalidateEmailReconnectGeneration();
+    _xmppReconnectPauseTimer?.cancel();
+    await _activeLifecycleResume;
+    await _deferredEmailProvisioningCompleter?.future;
+    if (hasActivity()) return false;
+    await _linkedXmppAccountService?.deactivate();
+    await _emailService?.stop();
+    await _xmppService.suspendBackgroundRuntime();
+    if (hasActivity() && state is AuthenticationComplete) {
+      await _runLifecycleResume(
+        source: 'activity attached during runtime shutdown',
+        emailRecovery: _EmailReconnectRecovery.foregroundResume,
+      );
+      await _activateLinkedXmppAccounts(state as AuthenticationComplete);
+      return false;
+    }
+    return !hasActivity();
   }
 
   void beginNotificationPermissionDetachAllowance() {
@@ -1064,9 +1108,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     emit(nextState);
-    if (nextState is! AuthenticationLogInInProgress) {
-      _completeActiveLogin();
-    }
     if (nextState.allowsAuthenticatedOperations) {
       _syncXmppReconnectPauseTimer();
     } else {
@@ -1776,6 +1817,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> _handleLifecycleDetach() async {
+    if (_preserveSessionOnDetach) return;
     if (state.allowsAuthenticatedOperations &&
         _hasNotificationPermissionDetachAllowance()) {
       _log.info('Preserving active session during lifecycle detach handoff.');
@@ -2513,6 +2555,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _log.fine('Ignoring login request while authentication is running.');
       return;
     }
+    final activeLogin = _activeLoginCompletion;
+    if (activeLogin != null) {
+      await activeLogin.future;
+      return;
+    }
     try {
       final terminalState = await _performLogin(
         username: username,
@@ -2527,6 +2574,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         endpointConfigOverride: endpointConfigOverride,
       );
       if (terminalState != null) {
+        if (username == null && password == null) {
+          _checkStoredLoginCurrent?.call();
+        }
         _emit(terminalState, config: terminalState.config);
         if (terminalState is AuthenticationComplete) {
           if (terminalState.config.xmppEnabled && !_xmppService.connected) {
@@ -2537,6 +2587,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           await _activateLinkedXmppAccounts(terminalState);
         }
       }
+      await _deferredEmailProvisioningCompleter?.future;
+      if (username == null && password == null) {
+        _checkStoredLoginCurrent?.call();
+      }
+      await _onLoginFinished?.call(state is AuthenticationComplete);
+    } on BackgroundRestoreCancelled {
+      _emit(AuthenticationNone(config: endpointConfig));
+      await _onLoginFinished?.call(false);
     } finally {
       _completeActiveLogin();
     }
@@ -2594,6 +2652,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     _StoredLoginCredentials? storedLogin;
     if (usingStoredCredentials) {
+      _checkStoredLoginCurrent?.call();
+      if (!await loadRememberMeChoice()) {
+        return AuthenticationNone(config: currentConfig);
+      }
       storedLogin = await _readStoredLoginCredentials();
       if (!storedLogin.hasUsableCredentials) {
         _log.info('Login aborted due to missing stored credentials.');
@@ -2601,7 +2663,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return AuthenticationNone(config: currentConfig);
       }
       final storedJid = storedLogin.jid;
-      if (storedJid != null && await _hasPartialUnregisterJid(storedJid)) {
+      if (storedJid == null ||
+          (_beforeStoredLogin != null &&
+              !await _beforeStoredLogin(storedJid))) {
+        return AuthenticationNone(config: currentConfig);
+      }
+      _checkStoredLoginCurrent?.call();
+      if (await _hasPartialUnregisterJid(storedJid)) {
         _log.info(
           'Login aborted because account deletion is pending for stored credentials.',
         );
@@ -2691,6 +2759,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     final bool hasStoredDatabaseSecrets = storedSecrets.hasSecrets;
+    if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
     final bool hasStoredLoginForJid = storedLogin.matches(accountJid);
     if (hasStoredLoginForJid && !hasStoredDatabaseSecrets) {
       _log.warning(
@@ -2766,12 +2835,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         try {
           if (usingStoredCredentials && !wasAuthenticated) {
             await _beforeXmppConnect?.call(accountJid);
+            _checkStoredLoginCurrent?.call();
             await _xmppService.resumeOfflineSession(
               jid: accountJid,
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
               password: effectivePassword,
               preHashed: passwordPreHashed,
+              checkCurrent: _checkStoredLoginCurrent,
             );
           } else {
             effectivePassword = await _connectXmppForAuthentication(
@@ -2854,6 +2925,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           } else {
             effectivePassword = provisioningPasswordCandidate;
           }
+        } on BackgroundRestoreCancelled {
+          rethrow;
         } on Exception catch (error) {
           if (_looksLikeStorageLock(error)) {
             _log.warning('Storage lock detected during login.', error);
@@ -2912,12 +2985,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           jid: accountJid,
           databasePrefix: ensuredDatabasePrefix,
           databasePassphrase: ensuredDatabasePassphrase,
+          checkCurrent: usingStoredCredentials
+              ? _checkStoredLoginCurrent
+              : null,
         );
         await _markXmppConnected();
         effectivePassword = provisioningPasswordCandidate;
       }
 
       final allowOfflineEmail = !requireEmailProvisioned;
+      if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
+      await _onLocalSessionReady?.call(accountJid);
+      if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
       if (emailProvisioningMode.isDeferred) {
         deferredEmailProvisioningCompleter = Completer<void>();
         _deferredEmailProvisioningCompleter =
@@ -3055,16 +3134,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           clearCredentials: credentialDisposition.shouldWipe,
           jid: accountJid,
         );
-      }
-      if (identical(
-        _deferredEmailProvisioningCompleter,
-        deferredEmailProvisioningCompleter,
-      )) {
-        _deferredEmailProvisioningCompleter = null;
-      }
-      if (deferredEmailProvisioningCompleter != null &&
-          !deferredEmailProvisioningCompleter.isCompleted) {
-        deferredEmailProvisioningCompleter.complete();
+        if (identical(
+          _deferredEmailProvisioningCompleter,
+          deferredEmailProvisioningCompleter,
+        )) {
+          _deferredEmailProvisioningCompleter = null;
+        }
+        if (deferredEmailProvisioningCompleter != null &&
+            !deferredEmailProvisioningCompleter.isCompleted) {
+          deferredEmailProvisioningCompleter.complete();
+        }
       }
     }
   }
@@ -3099,7 +3178,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         databasePassphrase: kDemoDatabasePassphrase,
       );
       await _markXmppConnected();
+      await _onLocalSessionReady?.call(kDemoSelfJid);
       _emit(const AuthenticationComplete());
+      await _onLoginFinished?.call(true);
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to start demo session', error, stackTrace);
       _emit(
@@ -3172,8 +3253,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         databasePassphrase: databasePassphrase,
         password: password,
         preHashed: passwordPreHashed,
+        checkCurrent: _checkStoredLoginCurrent,
       );
       await _markXmppConnected();
+      _checkStoredLoginCurrent?.call();
+      await _onLocalSessionReady?.call(jid);
+      _checkStoredLoginCurrent?.call();
+    } on BackgroundRestoreCancelled {
+      rethrow;
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to resume offline session', error, stackTrace);
       return (completedState: null, result: _ResumeResult.blockedTransient);
@@ -3909,17 +3996,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ),
       );
     } finally {
-      _activeSignupCredentialKey = null;
-      if (xmppRegistrationSucceeded &&
-          (!signupComplete || _lastEmailProvisioningError != null)) {
-        await _rollbackSignup(
-          username: username,
-          host: host,
-          password: password,
-          provisionedEmail: emailProvisioningCredentials?.email,
-          provisionedEmailPassword: emailProvisioningCredentials?.password,
-          rememberMe: rememberMe,
-        );
+      try {
+        _activeSignupCredentialKey = null;
+        if (xmppRegistrationSucceeded &&
+            (!signupComplete || _lastEmailProvisioningError != null)) {
+          await _rollbackSignup(
+            username: username,
+            host: host,
+            password: password,
+            provisionedEmail: emailProvisioningCredentials?.email,
+            provisionedEmailPassword: emailProvisioningCredentials?.password,
+            rememberMe: rememberMe,
+          );
+        }
+      } finally {
+        _completeActiveLogin();
       }
     }
     _emit(terminalState, config: config);

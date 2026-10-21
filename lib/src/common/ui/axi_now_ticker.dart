@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -28,7 +29,8 @@ class AxiNowTicker extends StatefulWidget {
   State<AxiNowTicker> createState() => _AxiNowTickerState();
 }
 
-class _AxiNowTickerState extends State<AxiNowTicker> {
+class _AxiNowTickerState extends State<AxiNowTicker>
+    with AxiVisibilityState<AxiNowTicker> {
   late final ValueNotifier<DateTime> _now;
   Timer? _ticker;
 
@@ -36,7 +38,6 @@ class _AxiNowTickerState extends State<AxiNowTicker> {
   void initState() {
     super.initState();
     _now = ValueNotifier<DateTime>(_resolveNow());
-    _startTicker();
   }
 
   @override
@@ -61,10 +62,22 @@ class _AxiNowTickerState extends State<AxiNowTicker> {
 
   void _startTicker() {
     _ticker?.cancel();
+    _ticker = null;
+    if (!isAxiVisible) {
+      return;
+    }
     _ticker = Timer.periodic(
       widget.interval,
       (_) => _now.value = _resolveNow(),
     );
+  }
+
+  @override
+  void onAxiVisibilityChanged(bool visible) {
+    if (visible) {
+      _now.value = _resolveNow();
+    }
+    _startTicker();
   }
 
   DateTime _resolveNow() => widget.now?.call() ?? DateTime.now();

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
+import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'dart:math';
 
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
@@ -151,11 +152,13 @@ class ScheduledReminder {
       time.toUtc().microsecondsSinceEpoch.toString(),
     ].join('|');
     final Digest digest = sha256.convert(utf8.encode(input));
-    return ((digest.bytes[0] << 24) |
-            (digest.bytes[1] << 16) |
-            (digest.bytes[2] << 8) |
-            digest.bytes[3]) &
-        0x7fffffff;
+    return reserveForegroundNotificationId(
+      ((digest.bytes[0] << 24) |
+              (digest.bytes[1] << 16) |
+              (digest.bytes[2] << 8) |
+              digest.bytes[3]) &
+          0x7fffffff,
+    );
   }
 
   static bool isLegacyPayload(String? payload) =>

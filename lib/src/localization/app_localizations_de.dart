@@ -9383,6 +9383,21 @@ class AppLocalizationsDe extends AppLocalizations {
       'Mit den Pfeiltasten verschieben, mit Plus oder Minus zoomen und mit 0 zurücksetzen.';
 
   @override
+  String get backgroundMessagingWaitingForNetwork => 'Warten auf Netzwerk';
+
+  @override
+  String get backgroundMessagingPartiallyConnected =>
+      'Einige Nachrichtenkonten sind nicht verbunden';
+
+  @override
+  String get backgroundMessagingActionRequired =>
+      'Axichat öffnen, um Nachrichten wieder zu empfangen';
+
+  @override
+  String get backgroundMessagingReconnecting =>
+      'Verbindung wird wiederhergestellt…';
+
+  @override
   String chatsThruAccount(String address) {
     return 'Über: $address';
   }

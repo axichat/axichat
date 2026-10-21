@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -698,7 +699,9 @@ class NotificationService {
     final String? sanitizedBody = sanitizeNotificationPreview(body);
 
     await _showNotification(
-      id: Random(DateTime.now().millisecondsSinceEpoch).nextInt(10000),
+      id: reserveForegroundNotificationId(
+        Random(DateTime.now().millisecondsSinceEpoch).nextInt(10000),
+      ),
       title: title,
       body: sanitizedBody,
       notificationDetails: notificationDetails,
@@ -770,7 +773,9 @@ class NotificationService {
       ),
     );
     final notificationId = stableKey == null || stableKey.isEmpty
-        ? Random(DateTime.now().millisecondsSinceEpoch).nextInt(10000)
+        ? reserveForegroundNotificationId(
+            Random(DateTime.now().millisecondsSinceEpoch).nextInt(10000),
+          )
         : _stableNotificationId(stableKey);
     final String? sanitizedBody = showPreview
         ? sanitizeNotificationPreview(body)
@@ -923,6 +928,12 @@ class NotificationService {
   Future<void> cancelNotification(int id) async {
     _cancelInAppTimer(id);
     await _ensureInitialized();
+    if (Platform.isAndroid && id == foregroundServiceNotificationId) {
+      await AndroidMessagingRuntime.channel.invokeMethod<void>(
+        'cancelReservedReminder',
+      );
+      return;
+    }
     await _plugin.cancel(id: id);
   }
 
@@ -1288,7 +1299,7 @@ class NotificationService {
       hash ^= codeUnit;
       hash = (hash * 0x01000193) & 0xffffffff;
     }
-    return (hash & 0x7fffffff) + 1;
+    return reserveForegroundNotificationId((hash & 0x7fffffff) + 1);
   }
 
   Future<PackageInfo> _resolvePackageInfo() async {

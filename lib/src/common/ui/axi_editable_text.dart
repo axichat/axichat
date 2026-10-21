@@ -3095,6 +3095,7 @@ class EditableTextState extends State<EditableText>
     _attachTypingCaretScrollListener();
     _appLifecycleListener = AppLifecycleListener(
       onResume: () => _justResumed = true,
+      onStateChange: (_) => _startOrStopCursorTimerIfNeeded(),
     );
     _initProcessTextActions();
   }
@@ -4740,7 +4741,14 @@ class EditableTextState extends State<EditableText>
       _value.selection.isCollapsed &&
       widget.showCursor &&
       _tickersEnabled &&
+      _cursorAppVisible &&
       !renderEditable.floatingCursorOn;
+
+  bool get _cursorAppVisible =>
+      switch (WidgetsBinding.instance.lifecycleState) {
+        null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+        _ => false,
+      };
 
   /// Whether the blinking cursor is actually visible at this precise moment
   /// (it's hidden half the time, since it blinks).
@@ -4768,7 +4776,7 @@ class EditableTextState extends State<EditableText>
     if (!widget.showCursor) {
       return;
     }
-    if (!_tickersEnabled) {
+    if (!_tickersEnabled || !_cursorAppVisible) {
       return;
     }
     _cursorTimer?.cancel();
@@ -4788,6 +4796,10 @@ class EditableTextState extends State<EditableText>
   }
 
   void _onCursorTick() {
+    if (!_showBlinkingCursor) {
+      _stopCursorBlink();
+      return;
+    }
     if (_obscureShowCharTicksPending > 0) {
       _obscureShowCharTicksPending =
           WidgetsBinding.instance.platformDispatcher.brieflyShowPassword

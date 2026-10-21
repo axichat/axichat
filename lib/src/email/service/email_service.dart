@@ -2746,6 +2746,9 @@ class EmailService {
 
   bool get isRunning => _acceptsRuntimeWork;
 
+  bool get foregroundKeepaliveActive =>
+      _foregroundKeepaliveEnabled && _foregroundKeepaliveLeaseAcquired;
+
   bool get hasActiveSession =>
       _credentialSession.hasActiveSession && _provisioningBlockedScope == null;
 
@@ -4611,10 +4614,7 @@ class EmailService {
       await _clearCredentials(credentialScope!);
     }
     try {
-      await _boundedNativeCleanupStep(
-        'transport dispose',
-        () => _disposeTransportForCleanup(_transport),
-      );
+      await _disposeTransportForCleanup(_transport, failOnError: true);
     } finally {
       _credentialSession.clearRuntime();
       _runtimePhase = _EmailRuntimePhase.stopped;
@@ -4957,18 +4957,6 @@ class EmailService {
         rethrow;
       }
     }
-  }
-
-  Future<void> _boundedNativeCleanupStep(
-    String step,
-    Future<void> Function() run,
-  ) {
-    return run().timeout(
-      const Duration(seconds: 10),
-      onTimeout: () {
-        _log.warning('Email native cleanup step timed out: $step');
-      },
-    );
   }
 
   Future<void> _stopTransportForNativeLogoutCleanup({
@@ -11341,6 +11329,7 @@ class EmailService {
       return;
     }
     if (_transport.isIoRunning) {
+      _stopImapSyncLoop();
       return;
     }
     if (_imapSyncLoopToken != null) {
@@ -11373,7 +11362,7 @@ class EmailService {
       return;
     }
     if (_transport.isIoRunning) {
-      _scheduleNextImapSync(token);
+      _stopImapSyncLoop();
       return;
     }
     try {

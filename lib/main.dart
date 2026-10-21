@@ -15,6 +15,7 @@ import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/startup/first_frame_gate.dart';
 import 'package:axichat/src/common/ui/ui.dart' show compactDeviceBreakpoint;
 import 'package:axichat/src/notifications/notification_service.dart';
@@ -39,6 +40,7 @@ Future<void> main(List<String> args) async {
   _configureLogging();
   _installProfileErrorLogging();
   firstFrameGate.defer(binding);
+  await AndroidMessagingRuntime.instance.initialize();
   await _applyPhoneOrientationPolicy(binding.platformDispatcher.views);
   await NetworkAvailabilityService.instance.start();
 
@@ -93,6 +95,9 @@ Future<void> main(List<String> args) async {
     credentialStorageAvailable: await credentialStorageAvailabilityFuture,
     logoutBarrierStore: logoutBarrierStore,
   );
+  if (!authBootstrap.canAttemptStoredLogin) {
+    await AndroidMessagingRuntime.instance.rejectRestore();
+  }
   final Widget app = _PhoneOrientationPolicy(
     child: capability.usesPlatformForegroundService
         ? WithForegroundTask(
@@ -131,12 +136,14 @@ class _PhoneOrientationPolicyState extends State<_PhoneOrientationPolicy>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AndroidMessagingRuntime.instance.activityAttached.addListener(_apply);
     _apply();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AndroidMessagingRuntime.instance.activityAttached.removeListener(_apply);
     super.dispose();
   }
 
@@ -165,6 +172,7 @@ Future<void> _applyPhoneOrientationPolicy(
   if (kIsWeb || !_supportsPhoneOrientationLock(defaultTargetPlatform)) {
     return;
   }
+  if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
   if (kDebugMode) {
     await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
     return;

@@ -35,6 +35,8 @@ final class AuthBootstrap {
   final LogoutBarrierStore logoutBarrierStore;
   bool _shouldAttemptStoredLogin;
 
+  bool get canAttemptStoredLogin => _shouldAttemptStoredLogin;
+
   bool takeStoredLoginAttempt() {
     if (!_shouldAttemptStoredLogin) {
       return false;

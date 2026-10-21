@@ -4015,6 +4015,10 @@
     }
   },
   "chatLinkedContinueDescription": "Ouvrez le chat distinct du compte principal pour ce contact. Ce chat lié conserve son compte et son historique d’origine.",
+  "backgroundMessagingWaitingForNetwork": "En attente du réseau",
+  "backgroundMessagingPartiallyConnected": "Certains comptes de messagerie sont déconnectés",
+  "backgroundMessagingActionRequired": "Ouvrez Axichat pour rétablir la messagerie",
+  "backgroundMessagingReconnecting": "Reconnexion…",
   "chatsThruAccount": "Via : {address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "Lié via : {address}",

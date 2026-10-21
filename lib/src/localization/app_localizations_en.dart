@@ -9212,6 +9212,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.';
 
   @override
+  String get backgroundMessagingWaitingForNetwork => 'Waiting for network';
+
+  @override
+  String get backgroundMessagingPartiallyConnected =>
+      'Some messaging accounts are disconnected';
+
+  @override
+  String get backgroundMessagingActionRequired =>
+      'Open Axichat to restore messaging';
+
+  @override
+  String get backgroundMessagingReconnecting => 'Reconnecting…';
+
+  @override
   String chatsThruAccount(String address) {
     return 'Thru: $address';
   }

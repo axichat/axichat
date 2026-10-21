@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -226,6 +227,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     with
         TickerProviderStateMixin,
         AutomaticKeepAliveClientMixin<CalendarGrid<T>>,
+        AxiVisibilityState<CalendarGrid<T>>,
         axi_surface.AxiSurfaceRegistration<CalendarGrid<T>> {
   static const int startHour = 0;
   static const int endHour = 24;
@@ -397,12 +399,24 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       autoHideDuration: Duration.zero,
       initiallyVisible: true,
     );
-    _clockTimer = Timer.periodic(calendarClockTickInterval, (_) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
     _scheduleAutoScroll();
+  }
+
+  @override
+  void onAxiVisibilityChanged(bool visible) {
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    if (visible) {
+      setState(() {});
+      _clockTimer = Timer.periodic(calendarClockTickInterval, (_) {
+        setState(() {});
+      });
+    } else {
+      _stopEdgeAutoScroll();
+      _cancelPendingDragWidth();
+      _taskInteractionController.endDrag();
+      _cancelEdgeAutoPageTimer();
+    }
   }
 
   CalendarZoomLevel get _currentZoom => _zoomLevels[_zoomIndex];

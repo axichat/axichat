@@ -30,6 +30,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   int? _pendingSwitchIndex;
   _CalendarDragSwitchSource? _pendingSwitchSource;
   Timer? _dayShiftTimer;
+  AppLifecycleListener? _dragLifecycle;
   int? _dayShiftDelta;
   bool _evaluatingSwitch = false;
   Offset? _lastGlobalPosition;
@@ -100,9 +101,20 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
 
   void initCalendarDragTabMixin() {
     mobileTabController.addListener(_handleTabControllerChanged);
+    _dragLifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive) {
+          return;
+        }
+        _setEdgeDragActive(false);
+        handleGridDragSessionEnded();
+      },
+    );
   }
 
   void disposeCalendarDragTabMixin() {
+    _dragLifecycle?.dispose();
     mobileTabController.removeListener(_handleTabControllerChanged);
     _cancelSwitchTimer();
     _cancelDayShiftTimer();

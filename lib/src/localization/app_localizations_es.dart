@@ -9372,6 +9372,20 @@ class AppLocalizationsEs extends AppLocalizations {
       'Usa las flechas para desplazarte, más o menos para ajustar el zoom y 0 para restablecer la vista.';
 
   @override
+  String get backgroundMessagingWaitingForNetwork => 'Esperando la red';
+
+  @override
+  String get backgroundMessagingPartiallyConnected =>
+      'Algunas cuentas de mensajería están desconectadas';
+
+  @override
+  String get backgroundMessagingActionRequired =>
+      'Abre Axichat para restaurar la mensajería';
+
+  @override
+  String get backgroundMessagingReconnecting => 'Reconectando…';
+
+  @override
   String chatsThruAccount(String address) {
     return 'Vía: $address';
   }

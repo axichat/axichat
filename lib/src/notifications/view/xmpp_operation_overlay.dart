@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
@@ -28,9 +29,8 @@ class XmppOperationOverlay extends StatefulWidget {
 }
 
 class _XmppOperationOverlayState extends State<XmppOperationOverlay>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, AxiVisibilityState<XmppOperationOverlay> {
   static const _completionExitDelay = Duration(seconds: 1);
-  static const _reconciliationInterval = Duration(seconds: 1);
   static const _toastSlideOffset = Offset(0.22, 0.0);
 
   final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
@@ -44,29 +44,27 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   bool _isInsertAnimating = false;
   final List<String> _pendingRemovals = <String>[];
   Timer? _removalCooldownTimer;
-  Timer? _reconciliationTimer;
   bool _isRemoving = false;
 
   @override
-  void initState() {
-    super.initState();
-    _reconciliationTimer = Timer.periodic(_reconciliationInterval, (_) {
-      if (!mounted) {
-        return;
-      }
-      _runPeriodicReconciliation();
-    });
+  void onAxiVisibilityChanged(bool visible) {
+    if (visible) {
+      _syncOperations(context.read<XmppActivityCubit>().state.operations);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
+    _syncOperations(context.read<XmppActivityCubit>().state.operations);
+  }
+
+  @override
+  void didUpdateWidget(XmppOperationOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visibleKinds != widget.visibleKinds) {
       _syncOperations(context.read<XmppActivityCubit>().state.operations);
-    });
+    }
   }
 
   @override
@@ -85,7 +83,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     _statusRevealTimers.clear();
     _insertCooldownTimer?.cancel();
     _removalCooldownTimer?.cancel();
-    _reconciliationTimer?.cancel();
     for (final entry in _entries) {
       entry.dispose();
     }
@@ -97,27 +94,34 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     super.dispose();
   }
 
-  void _runPeriodicReconciliation() {
-    _syncOperations(context.read<XmppActivityCubit>().state.operations);
-    _pendingRemovals.removeWhere((id) {
-      return _entries.indexWhere((entry) => entry.operation.id == id) == -1;
-    });
-    _pendingInsertions.removeWhere((pending) {
-      return _entries.any(
-        (entry) => entry.operation.id == pending.operation.id,
-      );
-    });
-    _processInsertQueue();
-    _processRemovalQueue();
-  }
-
   void _syncOperations(List<XmppOperation> operations) {
+    if (!isAxiVisible) {
+      return;
+    }
     final List<XmppOperation> visibleOperations = operations
         .where(_shouldDisplayOperation)
         .toList(growable: false);
     final List<XmppOperation> coalesced = _coalesceOperations(
       visibleOperations,
     );
+    if (_listKey.currentState == null) {
+      for (final entry in _entries) {
+        entry.dispose();
+      }
+      _entries
+        ..clear()
+        ..addAll(
+          coalesced.map(
+            (operation) => _ToastEntry(operation: operation, vsync: this),
+          ),
+        );
+      for (final entry in _entries) {
+        if (entry.operation.status != XmppOperationStatus.inProgress) {
+          _ensureExitScheduled(entry.operation.id);
+        }
+      }
+      return;
+    }
     final Map<String, XmppOperation> incoming = <String, XmppOperation>{
       for (final operation in coalesced) operation.id: operation,
     };
@@ -153,6 +157,8 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     if (shouldRebuild) {
       setState(() {});
     }
+    _processInsertQueue();
+    _processRemovalQueue();
   }
 
   bool _updateEntryOperation(_ToastEntry entry, XmppOperation updated) {
@@ -240,7 +246,10 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 
   void _processInsertQueue() {
-    if (!mounted || _isInsertAnimating || _pendingInsertions.isEmpty) {
+    if (!mounted ||
+        !isAxiVisible ||
+        _isInsertAnimating ||
+        _pendingInsertions.isEmpty) {
       return;
     }
     final pending = _pendingInsertions.removeAt(0);
@@ -249,12 +258,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     if (!inserted) {
       _isInsertAnimating = false;
       _pendingInsertions.insert(0, pending);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        _processInsertQueue();
-      });
       return;
     }
     _startInsertCooldown();
@@ -315,7 +318,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 
   void _processRemovalQueue() {
-    if (!mounted || _isRemoving || _pendingRemovals.isEmpty) {
+    if (!mounted || !isAxiVisible || _isRemoving || _pendingRemovals.isEmpty) {
       return;
     }
     final id = _pendingRemovals.removeAt(0);

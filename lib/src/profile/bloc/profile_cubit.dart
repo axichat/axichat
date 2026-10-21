@@ -2,9 +2,12 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/common/legal_urls.dart';
+import 'package:http/http.dart' as http;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -13,19 +16,23 @@ part 'profile_cubit.freezed.dart';
 part 'profile_state.dart';
 
 class ProfileCubit extends Cubit<ProfileState> {
-  ProfileCubit({required XmppService xmppService, OmemoService? omemoService})
-    : _xmppService = xmppService,
-      _omemoService = omemoService,
-      super(
-        ProfileState(
-          jid: xmppService.myJid ?? '',
-          resource: xmppService.resource ?? '',
-          username: xmppService.username ?? '',
-          avatarHydrating: xmppService.selfAvatarHydrating,
-          avatarPath: xmppService.cachedSelfAvatar?.path,
-          avatarHash: xmppService.cachedSelfAvatar?.hash,
-        ),
-      ) {
+  ProfileCubit({
+    required XmppService xmppService,
+    OmemoService? omemoService,
+    http.Client? httpClient,
+  }) : _xmppService = xmppService,
+       _httpClient = httpClient,
+       _omemoService = omemoService,
+       super(
+         ProfileState(
+           jid: xmppService.myJid ?? '',
+           resource: xmppService.resource ?? '',
+           username: xmppService.username ?? '',
+           avatarHydrating: xmppService.selfAvatarHydrating,
+           avatarPath: xmppService.cachedSelfAvatar?.path,
+           avatarHash: xmppService.cachedSelfAvatar?.hash,
+         ),
+       ) {
     _selfAvatarSubscription = _xmppService.selfAvatarStream.listen((avatar) {
       emit(
         state.copyWith(
@@ -52,6 +59,8 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   final XmppService _xmppService;
+  final http.Client? _httpClient;
+  Future<({int? count, Duration? retryAfter})>? _githubStarsRequest;
   final OmemoService? _omemoService;
 
   late final StreamSubscription<Avatar?> _selfAvatarSubscription;
@@ -61,10 +70,53 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   @override
   Future<void> close() async {
+    await _githubStarsRequest;
     await _selfAvatarSubscription.cancel();
     await _selfAvatarHydratingSubscription.cancel();
     await _storedConversationMessageCountSubscription.cancel();
     return super.close();
+  }
+
+  Future<({int? count, Duration? retryAfter})> fetchGithubStars() =>
+      _githubStarsRequest ??= _fetchGithubStars().whenComplete(() {
+        _githubStarsRequest = null;
+      });
+
+  Future<({int? count, Duration? retryAfter})> _fetchGithubStars() async {
+    final client = _httpClient;
+    if (client == null) {
+      return (count: null, retryAfter: null);
+    }
+    try {
+      final response = await client
+          .get(
+            Uri.parse('$websiteBackendBaseUrl/api/github/stars'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 503) {
+        final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+        return (
+          count: null,
+          retryAfter: seconds != null && seconds > 0
+              ? Duration(seconds: seconds)
+              : null,
+        );
+      }
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded case {'stars': final int count} when count >= 0) {
+          return (count: count, retryAfter: null);
+        }
+      }
+    } on TimeoutException {
+      return (count: null, retryAfter: null);
+    } on http.ClientException {
+      return (count: null, retryAfter: null);
+    } on FormatException {
+      return (count: null, retryAfter: null);
+    }
+    return (count: null, retryAfter: null);
   }
 
   Future<void> loadFingerprints() async {

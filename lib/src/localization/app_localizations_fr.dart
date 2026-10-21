@@ -9412,6 +9412,20 @@ class AppLocalizationsFr extends AppLocalizations {
       'Utilisez les flèches pour déplacer l’image, plus ou moins pour zoomer, et 0 pour réinitialiser la vue.';
 
   @override
+  String get backgroundMessagingWaitingForNetwork => 'En attente du réseau';
+
+  @override
+  String get backgroundMessagingPartiallyConnected =>
+      'Certains comptes de messagerie sont déconnectés';
+
+  @override
+  String get backgroundMessagingActionRequired =>
+      'Ouvrez Axichat pour rétablir la messagerie';
+
+  @override
+  String get backgroundMessagingReconnecting => 'Reconnexion…';
+
+  @override
   String chatsThruAccount(String address) {
     return 'Via : $address';
   }

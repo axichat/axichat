@@ -5,6 +5,7 @@ use std::ffi::{CStr, CString};
 use std::io::Write;
 use std::os::raw::c_char;
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -85,16 +86,69 @@ fn _block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     _RUNTIME.block_on(future)
 }
 
+#[allow(non_camel_case_types)]
+pub struct axichat_dc_event_wait_t {
+    emitter: Box<dc_event_emitter_t>,
+    cancelled: AtomicBool,
+    cancellation: Notify,
+}
+
+impl axichat_dc_event_wait_t {
+    async fn recv(&self) -> Option<dc_event_t> {
+        if self.cancelled.load(Ordering::Acquire) {
+            return None;
+        }
+        tokio::select! {
+            biased;
+            _ = self.cancellation.notified() => None,
+            event = self.emitter.recv() => event,
+        }
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        self.cancellation.notify_one();
+    }
+}
+
 #[no_mangle]
-pub unsafe extern "C" fn axichat_dc_try_get_next_event(
+pub unsafe extern "C" fn axichat_dc_event_wait_new(
     emitter: *mut dc_event_emitter_t,
-) -> *mut dc_event_t {
+) -> *mut axichat_dc_event_wait_t {
     if emitter.is_null() {
         return ptr::null_mut();
     }
-    match (&*emitter).try_recv() {
-        Ok(event) => Box::into_raw(Box::new(event)),
-        Err(_) => ptr::null_mut(),
+    Box::into_raw(Box::new(axichat_dc_event_wait_t {
+        emitter: Box::from_raw(emitter),
+        cancelled: AtomicBool::new(false),
+        cancellation: Notify::new(),
+    }))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_event_wait_next(
+    wait: *const axichat_dc_event_wait_t,
+) -> *mut dc_event_t {
+    let Some(wait) = wait.as_ref() else {
+        return ptr::null_mut();
+    };
+    match _block_on(wait.recv()) {
+        Some(event) => Box::into_raw(Box::new(event)),
+        None => ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_event_wait_cancel(wait: *const axichat_dc_event_wait_t) {
+    if let Some(wait) = wait.as_ref() {
+        wait.cancel();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_event_wait_free(wait: *mut axichat_dc_event_wait_t) {
+    if !wait.is_null() {
+        drop(Box::from_raw(wait));
     }
 }
 
@@ -1199,6 +1253,66 @@ mod tests {
     use deltachat_core::context::ContextBuilder;
     use serde_json::Value;
     use std::path::PathBuf;
+
+    fn event_wait(events: &deltachat_core::Events) -> axichat_dc_event_wait_t {
+        axichat_dc_event_wait_t {
+            emitter: Box::new(events.get_emitter()),
+            cancelled: AtomicBool::new(false),
+            cancellation: Notify::new(),
+        }
+    }
+
+    #[test]
+    fn event_wait_cancellation_before_wait_is_latched() {
+        let events = deltachat_core::Events::new();
+        let wait = event_wait(&events);
+        wait.cancel();
+        assert!(_block_on(wait.recv()).is_none());
+        assert!(_block_on(wait.recv()).is_none());
+    }
+
+    #[test]
+    fn event_wait_cancellation_interrupts_blocked_wait() {
+        let events = deltachat_core::Events::new();
+        let wait = event_wait(&events);
+        std::thread::scope(|scope| {
+            let (send, receive) = std::sync::mpsc::channel();
+            let waiting = &wait;
+            scope.spawn(move || send.send(_block_on(waiting.recv()).is_none()).unwrap());
+            assert!(receive.recv_timeout(Duration::from_millis(25)).is_err());
+            wait.cancel();
+            assert!(receive.recv_timeout(Duration::from_secs(2)).unwrap());
+        });
+    }
+
+    #[test]
+    fn event_wait_preserves_order_and_account_identity() {
+        let events = deltachat_core::Events::new();
+        let wait = event_wait(&events);
+        for id in [17, 3, 29] {
+            events.emit(deltachat_core::Event {
+                id,
+                typ: EventType::Info("test".to_string()),
+            });
+        }
+        for id in [17, 3, 29] {
+            assert_eq!(_block_on(wait.recv()).unwrap().id, id);
+        }
+        drop(events);
+        assert!(_block_on(wait.recv()).is_none());
+    }
+
+    #[test]
+    fn event_wait_cancellation_wins_over_queued_events() {
+        let events = deltachat_core::Events::new();
+        let wait = event_wait(&events);
+        events.emit(deltachat_core::Event {
+            id: 17,
+            typ: EventType::Info("queued".to_string()),
+        });
+        wait.cancel();
+        assert!(_block_on(wait.recv()).is_none());
+    }
 
     fn unique_accounts_key() -> usize {
         static NEXT_KEY: LazyLock<Mutex<usize>> = LazyLock::new(|| Mutex::new(1000));

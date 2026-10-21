@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:axichat/main.dart';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:flutter/foundation.dart';
 import 'package:axichat/src/avatar/avatar_decode_safety.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
@@ -670,6 +671,7 @@ abstract interface class XmppBase {
     required String databasePassphrase,
     String? password,
     bool preHashed = false,
+    void Function()? checkCurrent,
   });
 
   Future<void> disconnect();
@@ -1438,7 +1440,9 @@ class XmppService extends XmppBase
   @override
   void configureEventHandlers(EventManager<mox.XmppEvent> manager) {
     manager.registerHandler<mox.ConnectionStateChangedEvent>((event) async {
-      _setConnectionState(event.state);
+      if (event.state != ConnectionState.connected) {
+        _setConnectionState(event.state);
+      }
       if (event.before == ConnectionState.connected &&
           event.state == ConnectionState.notConnected) {
         await _requestReconnectAfterUnexpectedDisconnect();
@@ -1545,10 +1549,21 @@ class XmppService extends XmppBase
   }) async {
     _reconnectBlocked = true;
     _sessionReconnectEnabled = false;
+    _setConnectionState(ConnectionState.error);
     try {
       await _connection.setShouldReconnect(false);
     } catch (error, stackTrace) {
       _xmppLogger.fine(_nonRecoverableReconnectDisableLog, error, stackTrace);
+    }
+    try {
+      if (authenticationFailureJid == null) {
+        await beforeTerminalForegroundRelease?.call();
+      }
+    } finally {
+      if (_connection.socketWrapper
+          case final ForegroundSocketWrapper wrapper) {
+        await wrapper.reset();
+      }
     }
     if (authenticationFailureJid != null &&
         authenticationFailureJid.isNotEmpty &&
@@ -1735,8 +1750,6 @@ class XmppService extends XmppBase
   @override
   int _bootstrapOperationEpoch = 0;
 
-  static const _connectivityNotificationUpdateOperationName =
-      'XmppService.updateConnectivityNotification';
   static const _nonRecoverableReconnectDisableLog =
       'Failed to disable reconnection after non-recoverable error.';
   static const _reconnectEnableFailedLog =
@@ -1762,6 +1775,7 @@ class XmppService extends XmppBase
     }
 
     if (state != ConnectionState.connected) {
+      _negotiatedForegroundWorkerGeneration = null;
       _clearMamNegotiationState();
       _clearSelfAvatarNegotiationState();
       _invalidateBootstrapOperations();
@@ -1770,9 +1784,6 @@ class XmppService extends XmppBase
       }
     }
 
-    if (withForeground) {
-      _scheduleConnectivityNotificationUpdate(state);
-    }
     _pingController.setConnected(state == ConnectionState.connected);
     _emitSelfAvatarHydrating();
   }
@@ -1823,24 +1834,6 @@ class XmppService extends XmppBase
     }
   }
 
-  void _scheduleConnectivityNotificationUpdate(ConnectionState state) {
-    fireAndForget(() async {
-      try {
-        await _connection.updateConnectivityNotification(switch (state) {
-          ConnectionState.connected =>
-            localizations.connectivityStatusConnected,
-          ConnectionState.connecting =>
-            localizations.connectivityStatusConnecting,
-          ConnectionState.notConnected =>
-            localizations.connectivityStatusNotConnected,
-          ConnectionState.error => localizations.connectivityStatusFailed,
-        });
-      } catch (error, stackTrace) {
-        _xmppLogger.fine(_connectivityNotificationFailedLog, error, stackTrace);
-      }
-    }, operationName: _connectivityNotificationUpdateOperationName);
-  }
-
   Future<void> _handleXmppEvent(mox.XmppEvent event) async {
     try {
       final manager = _eventManager;
@@ -1867,11 +1860,16 @@ class XmppService extends XmppBase
     _mamNegotiationResumed = event.resumed;
     _mamGlobalSyncCompletedSinceConnect = false;
     _outboundPinMutationsByStanzaId.clear();
+    _negotiatedForegroundWorkerGeneration = usingForegroundSocket
+        ? AndroidMessagingRuntime.instance.workerGeneration.value
+        : null;
     _setConnectionState(ConnectionState.connected);
+    await _setClientState(_clientLifecycleActive, force: !event.resumed);
     if (!_streamNegotiationsDone.isCompleted) {
       _streamNegotiationsDone.complete();
     }
     await _connection.completeReconnect();
+    scheduleForegroundNotificationSnapshotPublish();
     await _runAutomaticPostNegotiationWork(
       event.resumed
           ? XmppBootstrapTrigger.resumedNegotiation
@@ -1917,6 +1915,10 @@ class XmppService extends XmppBase
   @override
   bool get usingForegroundSocket =>
       foregroundSocketState == XmppForegroundSocketState.foreground;
+
+  String? _negotiatedForegroundWorkerGeneration;
+  String? get negotiatedForegroundWorkerGeneration =>
+      _negotiatedForegroundWorkerGeneration;
 
   @override
   void resetBootstrapOperations() {
@@ -2235,6 +2237,8 @@ class XmppService extends XmppBase
   bool _sessionReconnectEnabled = false;
   bool _connectInFlight = false;
   bool _reconnectBlocked = false;
+  bool get reconnectBlocked => _reconnectBlocked;
+  Future<void> Function()? beforeTerminalForegroundRelease;
   bool _automaticReconnectPaused = false;
   var _foregroundServiceNotificationSent = false;
   var _connectionPasswordPreHashed = false;
@@ -2342,8 +2346,6 @@ class XmppService extends XmppBase
       '${foregroundClientXmpp}_warmup';
   static const String _foregroundNotificationFailedLog =
       'Failed to send foreground migration notification.';
-  static const String _connectivityNotificationFailedLog =
-      'Failed to update connectivity notification.';
 
   String _socketWrapperLabel([XmppConnection? connection]) {
     if (connection == null &&
@@ -2391,7 +2393,9 @@ class XmppService extends XmppBase
     required String databasePassphrase,
     String? password,
     bool preHashed = false,
+    void Function()? checkCurrent,
   }) async {
+    checkCurrent?.call();
     _databasePrefix = databasePrefix;
     _reconnectBlocked = false;
     _automaticReconnectPaused = false;
@@ -2408,6 +2412,7 @@ class XmppService extends XmppBase
       _synchronousConnection.complete();
     }
     _setConnection(await _connectionFactory());
+    checkCurrent?.call();
     _configureSocketCallbacks();
     _myJid = targetJid;
     if (!_stateStore.isCompleted) {
@@ -2421,12 +2426,15 @@ class XmppService extends XmppBase
       );
     }
     _notifyDatabaseReloaded();
+    checkCurrent?.call();
     await _initializeAvatarEncryption(databasePassphrase);
+    checkCurrent?.call();
     _demoOfflineMode = kEnableDemoChats && jid == kDemoSelfJid;
     if (password != null && password.isNotEmpty) {
       _connectionPasswordPreHashed = preHashed;
       await _attachOmemoActivityStream(targetJid);
       await _initConnection(preHashed: preHashed);
+      checkCurrent?.call();
       await _attachXmppEventStream();
       _connection.connectionSettings = XmppConnectionSettings(
         jid: targetJid.toBare(),
@@ -2437,6 +2445,7 @@ class XmppService extends XmppBase
     }
     _setConnectionState(ConnectionState.notConnected);
     await _seedDemoChatsIfNeeded();
+    checkCurrent?.call();
   }
 
   Future<String?> _establishConnection({
@@ -3468,6 +3477,15 @@ class XmppService extends XmppBase
     _xmppLogger.info('Logged out.');
   }
 
+  Future<void> suspendBackgroundRuntime() async {
+    if (!_hasInitializedConnection) return;
+    await pauseAutomaticReconnect();
+    await _connection.disconnect();
+    if (_connection.socketWrapper case final ForegroundSocketWrapper wrapper) {
+      await wrapper.reset();
+    }
+  }
+
   @override
   Future<void> pauseAutomaticReconnect() async {
     if (!hasConnectionSettings) {
@@ -3764,14 +3782,16 @@ class XmppService extends XmppBase
     return error.message.toLowerCase().contains('timed out');
   }
 
-  Future<void> setClientState([bool active = true]) async {
+  Future<void> setClientState([bool active = true]) => _setClientState(active);
+
+  Future<void> _setClientState(bool active, {bool force = false}) async {
     if (!connected) return;
 
     if (_connection.getManager<mox.CSIManager>() case final csi?) {
-      if (active) {
+      if (active && (force || !csi.isActive)) {
         _xmppLogger.info('Setting CSI to active...');
         await csi.setActive();
-      } else {
+      } else if (!active && (force || csi.isActive)) {
         _xmppLogger.info('Setting CSI to inactive...');
         await csi.setInactive();
       }
@@ -4210,6 +4230,9 @@ class XmppService extends XmppBase
       _logForegroundMigrationSkip('withForeground disabled');
       return false;
     }
+    if (connected && usingForegroundSocket && !_reconnectBlocked) {
+      return true;
+    }
     final lifecycleState = _lifecycleStateProvider();
     if (lifecycleState != null &&
         lifecycleState != AppLifecycleState.resumed &&
@@ -4249,12 +4272,6 @@ class XmppService extends XmppBase
         !_streamNegotiationsDone.isCompleted) {
       _logForegroundMigrationSkip('stream negotiations still in progress');
       return false;
-    }
-    final bool usingForegroundSocket =
-        _connection.socketWrapper is ForegroundSocketWrapper;
-    if (usingForegroundSocket) {
-      _logForegroundMigrationSkip('already using foreground socket');
-      return true;
     }
     if (!_connection.hasConnectionSettings) {
       _logForegroundMigrationSkip('missing connection settings');

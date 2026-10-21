@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
@@ -63,6 +64,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hydrated_bloc/hydrated_bloc.dart' show HydratedBloc;
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
@@ -268,14 +270,24 @@ class _AxichatState extends State<Axichat> {
                   xmppService: context.read<XmppService>(),
                   emailService: context.read<EmailService>(),
                 ),
+                dispose: (controller) => unawaited(controller.dispose()),
                 child: MultiBlocProvider(
                   providers: [
                     BlocProvider(
-                      create: (context) => UpdateCubit(
-                        updateService: UpdateService(
-                          httpClient: context.read<http.Client>(),
-                        ),
-                      )..initialize(),
+                      create: (context) {
+                        final cubit = UpdateCubit(
+                          updateService: UpdateService(
+                            httpClient: context.read<http.Client>(),
+                          ),
+                        );
+                        if (AndroidMessagingRuntime
+                            .instance
+                            .activityAttached
+                            .value) {
+                          unawaited(cubit.initialize());
+                        }
+                        return cubit;
+                      },
                     ),
                     BlocProvider(
                       create: (context) => ServiceAdvisoryCubit(
@@ -333,6 +345,121 @@ class _AxichatState extends State<Axichat> {
                             .backgroundMessagingEnabledForAccount(
                               context.read<XmppService>().myJid,
                             ),
+                        preserveSessionOnDetach:
+                            AndroidMessagingRuntime.instance.isRetainedEngine,
+                        checkStoredLoginCurrent: AndroidMessagingRuntime
+                            .instance
+                            .ensureRestoreCurrent,
+                        beforeStoredLogin: (accountJid) async {
+                          final locate = context.read;
+                          final host = AndroidMessagingRuntime.instance;
+                          host.ensureRestoreCurrent();
+                          if (!host.requiresBackgroundAuthorization) {
+                            return true;
+                          }
+                          return locate<Capability>().canBackgroundMessaging &&
+                              await locate<SettingsCubit>()
+                                  .backgroundMessagingEnabledForAccount(
+                                    accountJid,
+                                  ) &&
+                              await locate<NotificationService>()
+                                  .hasAllNotificationPermissions();
+                        },
+                        onLocalSessionReady: (accountJid) async {
+                          final locate = context.read;
+                          final host = AndroidMessagingRuntime.instance;
+                          host.ensureRestoreCurrent();
+                          await locate<SettingsCubit>().activateAccountSettings(
+                            accountJid,
+                          );
+                          host.ensureRestoreCurrent();
+                          final settings = locate<SettingsCubit>().state;
+                          locate<ForegroundRuntimeController>()
+                              .updateConfiguration(
+                                xmppEnabled:
+                                    settings.endpointConfig.xmppEnabled,
+                                emailEnabled:
+                                    settings.endpointConfig.smtpEnabled,
+                              );
+                          final notifications = locate<NotificationService>();
+                          final xmpp = locate<XmppService>();
+                          final messageNotificationsEnabled =
+                              !widget._capability.canBackgroundMessaging ||
+                              settings.backgroundMessagingEnabled;
+                          notifications.updateRuntimeSettings(
+                            backgroundMessageNotificationsEnabled:
+                                messageNotificationsEnabled,
+                            chatNotificationsMuted:
+                                settings.chatNotificationsMuted,
+                            emailNotificationsMuted:
+                                settings.emailNotificationsMuted,
+                            notificationPreviewsEnabled:
+                                settings.notificationPreviewsEnabled,
+                          );
+                          xmpp.updateForegroundNotificationSettings(
+                            backgroundMessageNotificationsEnabled:
+                                messageNotificationsEnabled,
+                            chatNotificationsMuted:
+                                settings.chatNotificationsMuted,
+                            emailNotificationsMuted:
+                                settings.emailNotificationsMuted,
+                            notificationPreviewsEnabled:
+                                settings.notificationPreviewsEnabled,
+                          );
+                          final override = settings.language.locale;
+                          final locale = resolveAppLocale(
+                            override == null
+                                ? WidgetsBinding
+                                      .instance
+                                      .platformDispatcher
+                                      .locales
+                                : [override],
+                            AppLocalizations.supportedLocales,
+                          );
+                          final strings = await AppLocalizations.delegate.load(
+                            locale,
+                          );
+                          final notificationStrings = strings
+                              .toNotificationStrings();
+                          notifications.updateLocalizations(
+                            notificationStrings,
+                          );
+                          xmpp
+                            ..updateLocalizations(strings)
+                            ..updateForegroundNotificationStrings(
+                              notificationStrings
+                                  .toForegroundNotificationStrings(),
+                            );
+                          locate<EmailService>().updateLocalizations(strings);
+                          await locate<ForegroundRuntimeController>()
+                              .prepareForNextXmppConnection(
+                                desired: settings.backgroundMessagingEnabled,
+                              );
+                          if (settings.endpointConfig.xmppEnabled) {
+                            await host.localSessionRestored();
+                          }
+                        },
+                        onLoginFinished: (restored) async {
+                          final locate = context.read;
+                          final host = AndroidMessagingRuntime.instance;
+                          if (!restored) {
+                            await host.rejectRestore();
+                            return;
+                          }
+                          host.ensureRestoreCurrent();
+                          final active =
+                              await locate<ForegroundRuntimeController>()
+                                  .restoreIfPreferred(
+                                    desired: locate<SettingsCubit>()
+                                        .state
+                                        .backgroundMessagingEnabled,
+                                  );
+                          if (host.requiresBackgroundAuthorization && !active) {
+                            await host.rejectRestore();
+                          } else {
+                            await host.localSessionRestored();
+                          }
+                        },
                         beforeXmppConnect: (accountJid) async {
                           _pendingAuthCalendarAccountJid = accountJid;
                           final settingsCubit = context.read<SettingsCubit>();
@@ -382,6 +509,7 @@ class _AxichatState extends State<Axichat> {
                         return ProfileCubit(
                           xmppService: xmppService,
                           omemoService: xmppService,
+                          httpClient: context.read<http.Client>(),
                         );
                       },
                     ),
@@ -660,6 +788,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   void initState() {
     super.initState();
     _lifecycleListener;
+    AndroidMessagingRuntime.instance.onShutdownRequested =
+        _handleRuntimeShutdown;
+    AndroidMessagingRuntime.instance.onShutdownCommitted =
+        _disposeRuntimeAfterHostShutdown;
+    AndroidMessagingRuntime.instance.activityAttached.addListener(
+      _handleActivityAttachment,
+    );
+    unawaited(AndroidMessagingRuntime.instance.appReady());
     _router.routerDelegate.addListener(_handleRouteChange);
   }
 
@@ -689,21 +825,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       unawaited(notificationTapSubscription.cancel());
     }
     _lifecycleListener.dispose();
+    AndroidMessagingRuntime.instance.activityAttached.removeListener(
+      _handleActivityAttachment,
+    );
+    AndroidMessagingRuntime.instance.onShutdownRequested = null;
+    AndroidMessagingRuntime.instance.onShutdownCommitted = null;
     _router.routerDelegate.removeListener(_handleRouteChange);
     _router.dispose();
     super.dispose();
-  }
-
-  Future<void> _restoreForegroundRuntimeIfPreferredForContext(
-    BuildContext context,
-  ) async {
-    final locate = context.read;
-    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      return;
-    }
-    await locate<ForegroundRuntimeController>().restoreIfPreferred(
-      desired: locate<SettingsCubit>().state.backgroundMessagingEnabled,
-    );
   }
 
   @override
@@ -711,6 +840,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     return BlocConsumer<SettingsCubit, SettingsState>(
       listener: (context, state) {
         final capability = context.read<Capability>();
+        context.read<ForegroundRuntimeController>().updateConfiguration(
+          xmppEnabled: state.endpointConfig.xmppEnabled,
+          emailEnabled: state.endpointConfig.smtpEnabled,
+        );
         final messageNotificationsEnabled =
             !capability.canBackgroundMessaging ||
             state.backgroundMessagingEnabled;
@@ -1013,7 +1146,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       previous is! ConnectivityConnected &&
                       current is ConnectivityConnected,
                   listener: (context, _) {
-                    context.read<UpdateCubit>().refresh();
+                    if (AndroidMessagingRuntime
+                        .instance
+                        .activityAttached
+                        .value) {
+                      context.read<UpdateCubit>().refresh();
+                    }
                   },
                 ),
                 BlocListener<ConnectivityCubit, ConnectivityState>(
@@ -1226,9 +1364,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         } else {
                           showCompletionNotice();
                         }
-                        await settingsCubit.activateAccountSettings(
-                          xmppService.myJid,
-                        );
                         if (!context.mounted) {
                           return;
                         }
@@ -1236,12 +1371,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                             .state
                             .allowsAuthenticatedOperations) {
                           await settingsCubit.activateAccountSettings(null);
-                          return;
-                        }
-                        await _restoreForegroundRuntimeIfPreferredForContext(
-                          context,
-                        );
-                        if (!context.mounted) {
                           return;
                         }
                       }
@@ -1327,6 +1456,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   void _handleLifecycleResume() {
+    if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
     context.read<UpdateCubit>().refresh();
     fireAndForget(
       context.read<CalendarReminderController>().reconcile,
@@ -1353,6 +1483,33 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       return;
     }
     context.read<ServiceAdvisoryCubit>().backgrounded();
+  }
+
+  void _handleActivityAttachment() {
+    if (AndroidMessagingRuntime.instance.activityAttached.value) {
+      _handleLifecycleResume();
+    }
+  }
+
+  Future<bool> _handleRuntimeShutdown() async {
+    if (!mounted) return false;
+    final host = AndroidMessagingRuntime.instance;
+    return context.read<AuthenticationCubit>().suspendForHostShutdown(
+      hasActivity: () => host.activityAttached.value,
+    );
+  }
+
+  Future<void> _disposeRuntimeAfterHostShutdown() async {
+    final locate = context.read;
+    await locate<AuthenticationCubit>().close();
+    await locate<ForegroundRuntimeController>().dispose();
+    await locate<LinkedXmppAccountService>().close();
+    await locate<EmailService>().close();
+    await locate<XmppService>().close();
+    await locate<CredentialStore>().close();
+    await locate<SettingsCubit>().close();
+    await HydratedBloc.storage.close();
+    await NetworkAvailabilityService.instance.stop();
   }
 
   Future<AppExitResponse> _handleExitRequested() async {
@@ -1418,6 +1575,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   Future<void> _handleNotificationIntent() async {
+    if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
     if (!mounted || _notificationIntentHandling) return;
     final authenticationState = context.read<AuthenticationCubit>().state;
     if (!authenticationState.allowsAuthenticatedOperations) {
@@ -1584,6 +1742,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   Future<void> _handleShareIntent() async {
+    if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
     if (!mounted) return;
     final locate = context.read;
     if (locate<ShareIntentCubit>().state.hasPayload != true) {
@@ -1640,11 +1799,18 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     );
   }
 
+  String? get _matchedRouteLocation {
+    if (_router.routerDelegate.currentConfiguration.isEmpty) {
+      return null;
+    }
+    return _router.state.matchedLocation;
+  }
+
   bool _isOnHomeRoute() {
     final String homeLocation = const HomeRoute().location;
     final String currentLocation =
         _router.routeInformationProvider.value.uri.path;
-    final String matchedLocation = _router.state.matchedLocation;
+    final String? matchedLocation = _matchedRouteLocation;
     if (currentLocation == homeLocation || matchedLocation == homeLocation) {
       return true;
     }
@@ -1656,9 +1822,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       return false;
     }
     final currentLocation = _router.routeInformationProvider.value.uri.path;
-    final matchedLocation = _router.state.matchedLocation;
+    final matchedLocation = _matchedRouteLocation;
     final currentRoute = resolveRouteLocation(currentLocation);
-    final matchedRoute = matchedLocation.isEmpty
+    final matchedRoute = matchedLocation == null || matchedLocation.isEmpty
         ? null
         : resolveRouteLocation(matchedLocation);
     final effectiveRoute = currentRoute ?? matchedRoute;
@@ -1668,7 +1834,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   void _handleRouteChange() {
     if (!mounted) return;
     final currentLocation = _router.routeInformationProvider.value.uri.path;
-    final matchedLocation = _router.state.matchedLocation;
+    final matchedLocation = _matchedRouteLocation;
     final loginLocation = const LoginRoute().location;
     if (currentLocation != loginLocation && matchedLocation != loginLocation) {
       if (context.read<ServiceAdvisoryCubit>().state.placement ==

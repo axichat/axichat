@@ -4015,6 +4015,10 @@
     }
   },
   "chatLinkedContinueDescription": "为此联系人打开独立的主帐户聊天。此关联聊天会保留原来的帐户和历史记录。",
+  "backgroundMessagingWaitingForNetwork": "等待网络连接",
+  "backgroundMessagingPartiallyConnected": "部分消息账户已断开连接",
+  "backgroundMessagingActionRequired": "打开 Axichat 以恢复消息收发",
+  "backgroundMessagingReconnecting": "正在重新连接…",
   "chatsThruAccount": "通过：{address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "关联账户：{address}",

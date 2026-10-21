@@ -4015,6 +4015,10 @@
     }
   },
   "chatLinkedContinueDescription": "為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。",
+  "backgroundMessagingWaitingForNetwork": "等待網絡連線",
+  "backgroundMessagingPartiallyConnected": "部分訊息帳戶已中斷連線",
+  "backgroundMessagingActionRequired": "開啟 Axichat 以恢復訊息收發",
+  "backgroundMessagingReconnecting": "正在重新連線…",
   "chatsThruAccount": "經由：{address}",
   "@chatsThruAccount": {"placeholders": {"address": {"type": "String"}}},
   "chatsLinkedThrough": "連結帳戶：{address}",

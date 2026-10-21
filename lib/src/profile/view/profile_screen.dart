@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
@@ -10,8 +9,8 @@ import 'package:axichat/src/authentication/view/change_password_form.dart';
 import 'package:axichat/src/authentication/view/unregister_form.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_screen.dart';
 import 'package:axichat/src/common/capability.dart';
-import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
@@ -39,7 +38,6 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -149,11 +147,14 @@ class _ProfileBody extends StatefulWidget {
   State<_ProfileBody> createState() => _ProfileBodyState();
 }
 
-class _ProfileBodyState extends State<_ProfileBody> {
+class _ProfileBodyState extends State<_ProfileBody>
+    with AxiVisibilityState<_ProfileBody> {
   String? _applicationVersion;
   int? _githubStarCount;
   Future<int?>? _githubStarsFuture;
   Timer? _githubStarsRefreshTimer;
+  Future<int?>? _githubStarsPending;
+  DateTime? _githubStarsRefreshAt;
 
   var _profileRoute = _ProfileRoute.main;
   final GlobalKey<NavigatorState> _profileNavigatorKey =
@@ -173,13 +174,6 @@ class _ProfileBodyState extends State<_ProfileBody> {
       _profileRoute = _ProfileRoute.accountRecovery;
     }
     _getApplicationVersion();
-    if (_githubStarsEligible) {
-      _githubStarsFuture = _requestGithubStars();
-      _githubStarsRefreshTimer = Timer.periodic(
-        const Duration(hours: 1),
-        (_) => _refreshGithubStars(),
-      );
-    }
   }
 
   @override
@@ -238,60 +232,59 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   void _refreshGithubStars() {
-    if (!mounted || !_githubStarsEligible) {
+    if (!mounted ||
+        !isAxiVisible ||
+        !_githubStarsEligible ||
+        _githubStarsPending != null) {
       return;
     }
+    _githubStarsRefreshTimer?.cancel();
+    _githubStarsRefreshAt = DateTime.now().add(const Duration(hours: 1));
+    _githubStarsPending = _requestGithubStars();
     setState(() {
-      _githubStarsFuture = _requestGithubStars();
+      _githubStarsFuture = _githubStarsPending;
     });
   }
 
   Future<int?> _requestGithubStars() async {
-    while (mounted && _githubStarsEligible) {
-      late final http.Response response;
-      try {
-        response = await widget
-            .locate<http.Client>()
-            .get(
-              Uri.parse('$websiteBackendBaseUrl/api/github/stars'),
-              headers: const {'Accept': 'application/json'},
-            )
-            .timeout(const Duration(seconds: 15));
-      } on TimeoutException {
-        return _githubStarCount;
-      } on http.ClientException {
+    try {
+      final result = await widget.locate<ProfileCubit>().fetchGithubStars();
+      if (!mounted) {
         return _githubStarCount;
       }
-      if (response.statusCode == 503) {
-        final retryAfterSeconds = int.tryParse(
-          response.headers['retry-after'] ?? '',
-        );
-        if (retryAfterSeconds == null || retryAfterSeconds <= 0) {
-          return _githubStarCount;
-        }
-        await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
-        continue;
+      if (result.count case final count?) {
+        _githubStarCount = count;
       }
-      if (response.statusCode != 200) {
-        return _githubStarCount;
+      _githubStarsRefreshAt = DateTime.now().add(
+        result.retryAfter ?? const Duration(hours: 1),
+      );
+      return _githubStarCount;
+    } finally {
+      _githubStarsPending = null;
+      if (mounted) {
+        _scheduleGithubStarsRefresh();
       }
-      late final Object? decoded;
-      try {
-        decoded = jsonDecode(response.body);
-      } on FormatException {
-        return _githubStarCount;
-      }
-      if (decoded is! Map<String, dynamic>) {
-        return _githubStarCount;
-      }
-      final stars = decoded['stars'];
-      if (stars is! int || stars < 0) {
-        return _githubStarCount;
-      }
-      _githubStarCount = stars;
-      return stars;
     }
-    return _githubStarCount;
+  }
+
+  @override
+  void onAxiVisibilityChanged(bool visible) => _scheduleGithubStarsRefresh();
+
+  void _scheduleGithubStarsRefresh() {
+    _githubStarsRefreshTimer?.cancel();
+    _githubStarsRefreshTimer = null;
+    if (!isAxiVisible || !_githubStarsEligible || _githubStarsPending != null) {
+      return;
+    }
+    final refreshAt = _githubStarsRefreshAt;
+    if (refreshAt == null || !refreshAt.isAfter(DateTime.now())) {
+      _refreshGithubStars();
+      return;
+    }
+    _githubStarsRefreshTimer = Timer(
+      refreshAt.difference(DateTime.now()),
+      _refreshGithubStars,
+    );
   }
 
   @override

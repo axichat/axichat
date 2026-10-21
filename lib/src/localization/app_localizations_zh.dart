@@ -8759,6 +8759,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 重置。';
 
   @override
+  String get backgroundMessagingWaitingForNetwork => '等待网络连接';
+
+  @override
+  String get backgroundMessagingPartiallyConnected => '部分消息账户已断开连接';
+
+  @override
+  String get backgroundMessagingActionRequired => '打开 Axichat 以恢复消息收发';
+
+  @override
+  String get backgroundMessagingReconnecting => '正在重新连接…';
+
+  @override
   String chatsThruAccount(String address) {
     return '通过：$address';
   }
@@ -17530,6 +17542,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 重設。';
+
+  @override
+  String get backgroundMessagingWaitingForNetwork => '等待網絡連線';
+
+  @override
+  String get backgroundMessagingPartiallyConnected => '部分訊息帳戶已中斷連線';
+
+  @override
+  String get backgroundMessagingActionRequired => '開啟 Axichat 以恢復訊息收發';
+
+  @override
+  String get backgroundMessagingReconnecting => '正在重新連線…';
 
   @override
   String chatsThruAccount(String address) {

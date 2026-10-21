@@ -755,20 +755,70 @@ class DeltaChatBindings {
   late final _dc_get_next_event = _dc_get_next_eventPtr.asFunction<
       ffi.Pointer<dc_event_t> Function(ffi.Pointer<dc_event_emitter_t>)>();
 
-  ffi.Pointer<dc_event_t> axichat_dc_try_get_next_event(
+  ffi.Pointer<axichat_dc_event_wait_t> axichat_dc_event_wait_new(
     ffi.Pointer<dc_event_emitter_t> emitter,
   ) {
-    return _axichat_dc_try_get_next_event(emitter);
+    return _axichat_dc_event_wait_new(
+      emitter,
+    );
   }
 
-  late final _axichat_dc_try_get_next_eventPtr = _lookup<
+  late final _axichat_dc_event_wait_newPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.Pointer<axichat_dc_event_wait_t> Function(
+              ffi.Pointer<dc_event_emitter_t>)>>('axichat_dc_event_wait_new');
+  late final _axichat_dc_event_wait_new =
+      _axichat_dc_event_wait_newPtr.asFunction<
+          ffi.Pointer<axichat_dc_event_wait_t> Function(
+              ffi.Pointer<dc_event_emitter_t>)>();
+
+  ffi.Pointer<dc_event_t> axichat_dc_event_wait_next(
+    ffi.Pointer<axichat_dc_event_wait_t> wait,
+  ) {
+    return _axichat_dc_event_wait_next(
+      wait,
+    );
+  }
+
+  late final _axichat_dc_event_wait_nextPtr = _lookup<
           ffi.NativeFunction<
               ffi.Pointer<dc_event_t> Function(
-                  ffi.Pointer<dc_event_emitter_t>)>>(
-      'axichat_dc_try_get_next_event');
-  late final _axichat_dc_try_get_next_event =
-      _axichat_dc_try_get_next_eventPtr.asFunction<
-          ffi.Pointer<dc_event_t> Function(ffi.Pointer<dc_event_emitter_t>)>();
+                  ffi.Pointer<axichat_dc_event_wait_t>)>>(
+      'axichat_dc_event_wait_next');
+  late final _axichat_dc_event_wait_next =
+      _axichat_dc_event_wait_nextPtr.asFunction<
+          ffi.Pointer<dc_event_t> Function(
+              ffi.Pointer<axichat_dc_event_wait_t>)>();
+
+  void axichat_dc_event_wait_cancel(
+    ffi.Pointer<axichat_dc_event_wait_t> wait,
+  ) {
+    return _axichat_dc_event_wait_cancel(
+      wait,
+    );
+  }
+
+  late final _axichat_dc_event_wait_cancelPtr = _lookup<
+          ffi.NativeFunction<
+              ffi.Void Function(ffi.Pointer<axichat_dc_event_wait_t>)>>(
+      'axichat_dc_event_wait_cancel');
+  late final _axichat_dc_event_wait_cancel = _axichat_dc_event_wait_cancelPtr
+      .asFunction<void Function(ffi.Pointer<axichat_dc_event_wait_t>)>();
+
+  void axichat_dc_event_wait_free(
+    ffi.Pointer<axichat_dc_event_wait_t> wait,
+  ) {
+    return _axichat_dc_event_wait_free(
+      wait,
+    );
+  }
+
+  late final _axichat_dc_event_wait_freePtr = _lookup<
+          ffi.NativeFunction<
+              ffi.Void Function(ffi.Pointer<axichat_dc_event_wait_t>)>>(
+      'axichat_dc_event_wait_free');
+  late final _axichat_dc_event_wait_free = _axichat_dc_event_wait_freePtr
+      .asFunction<void Function(ffi.Pointer<axichat_dc_event_wait_t>)>();
 
   void dc_event_unref(ffi.Pointer<dc_event_t> event) {
     return _dc_event_unref(event);
@@ -1885,6 +1935,8 @@ final class dc_event extends ffi.Opaque {}
 
 final class dc_event_emitter extends ffi.Opaque {}
 
+final class axichat_dc_event_wait extends ffi.Opaque {}
+
 final class dc_accounts extends ffi.Opaque {}
 
 final class dc_array extends ffi.Opaque {}
@@ -1901,6 +1953,8 @@ typedef dc_accounts_t = dc_accounts;
 typedef dc_array_t = dc_array;
 typedef dc_context_t = dc_context;
 typedef dc_event_emitter_t = dc_event_emitter;
+
+typedef axichat_dc_event_wait_t = axichat_dc_event_wait;
 typedef dc_chatlist_t = dc_chatlist;
 typedef dc_event_t = dc_event;
 typedef dc_msg_t = dc_msg;

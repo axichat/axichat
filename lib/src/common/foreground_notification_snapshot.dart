@@ -314,8 +314,13 @@ int foregroundNotificationStableId(String key) {
     hash ^= codeUnit;
     hash = (hash * 0x01000193) & 0xffffffff;
   }
-  return (hash & 0x7fffffff) + 1;
+  return reserveForegroundNotificationId((hash & 0x7fffffff) + 1);
 }
+
+const foregroundServiceNotificationId = 256;
+
+int reserveForegroundNotificationId(int id) =>
+    id == foregroundServiceNotificationId ? -id : id.toSigned(32);
 
 String _stringValue(Object? value) => value is String ? value : '';
 
