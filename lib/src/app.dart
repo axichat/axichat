@@ -782,6 +782,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     },
     routes: $appRoutes,
   );
+  late final RouterConfig<RouteMatchList> _routerConfig = RouterConfig(
+    routeInformationProvider: _router.routeInformationProvider,
+    routeInformationParser: _router.routeInformationParser,
+    routerDelegate: DesktopMenuRouterDelegate(_router),
+    backButtonDispatcher: _router.backButtonDispatcher,
+  );
 
   @override
   void initState() {
@@ -1090,7 +1096,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               ],
             );
           },
-          routerConfig: _router,
+          routerConfig: _routerConfig,
           builder: (context, child) {
             final notificationStrings = AppLocalizations.of(
               context,
@@ -1413,22 +1419,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     enabled:
                         authenticatedOperationsAllowed &&
                         !updatePromptPresented,
-                    child: ListenableBuilder(
-                      listenable: _router.routerDelegate,
-                      child: routedApp,
-                      builder: (context, child) => DesktopMenuShell(
-                        actionsEnabled:
-                            authenticatedOperationsAllowed &&
-                            !updatePromptPresented,
-                        homeActionsAvailable: _isOnHomeRoute(),
-                        onOpenSettings:
-                            authenticatedOperationsAllowed &&
-                                !updatePromptPresented
-                            ? () => _router.go(const ProfileRoute().location)
-                            : null,
-                        child: child!,
-                      ),
-                    ),
+                    child: routedApp,
                   ),
                 );
               },
@@ -2006,6 +1997,62 @@ class _ShortcutBindings extends StatelessWidget {
       child: Shortcuts(shortcuts: shortcuts, child: routedChild),
     );
   }
+}
+
+@visibleForTesting
+class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
+  DesktopMenuRouterDelegate(this.router);
+
+  final GoRouter router;
+
+  @override
+  RouteMatchList get currentConfiguration =>
+      router.routerDelegate.currentConfiguration;
+
+  @override
+  void addListener(VoidCallback listener) =>
+      router.routerDelegate.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      router.routerDelegate.removeListener(listener);
+
+  @override
+  Future<void> setInitialRoutePath(RouteMatchList configuration) =>
+      router.routerDelegate.setInitialRoutePath(configuration);
+
+  @override
+  Future<void> setRestoredRoutePath(RouteMatchList configuration) =>
+      router.routerDelegate.setRestoredRoutePath(configuration);
+
+  @override
+  Future<void> setNewRoutePath(RouteMatchList configuration) =>
+      router.routerDelegate.setNewRoutePath(configuration);
+
+  @override
+  Future<bool> popRoute() => router.routerDelegate.popRoute();
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<AuthenticationCubit, AuthenticationState, bool>(
+        selector: (state) => state.allowsAuthenticatedOperations,
+        builder: (context, authenticatedOperationsAllowed) {
+          final updatePromptPresented =
+              UpdatePromptNavigationScope.isPresentedOf(context);
+          return DesktopMenuShell(
+            actionsEnabled:
+                authenticatedOperationsAllowed && !updatePromptPresented,
+            homeActionsAvailable:
+                currentConfiguration.isNotEmpty &&
+                router.state.matchedLocation == const HomeRoute().location,
+            onOpenSettings:
+                authenticatedOperationsAllowed && !updatePromptPresented
+                ? () => router.go(const ProfileRoute().location)
+                : null,
+            child: router.routerDelegate.build(context),
+          );
+        },
+      );
 }
 
 @visibleForTesting
