@@ -52,9 +52,8 @@ void main(List<String> args) {
     inset: 0.12,
   );
 
-  final painter = File(
-    'lib/src/avatar/view/app_icon_avatar.dart',
-  ).readAsStringSync();
+  final painter = File('lib/src/avatar/view/app_icon_avatar.dart')
+      .readAsStringSync();
   final geometryBlock = RegExp(
     r'^  // BEGIN GENERATED AXICHAT MARK$[\s\S]*?^  // END GENERATED AXICHAT MARK$',
     multiLine: true,
@@ -111,9 +110,9 @@ void main(List<String> args) {
   png('metadata/en-US/images/icon-512.png', artwork.render(512));
   for (final platform in ['ios', 'macos']) {
     final directory = '$platform/Runner/Assets.xcassets/AppIcon.appiconset';
-    final catalog =
-        jsonDecode(File('$directory/Contents.json').readAsStringSync())
-            as Map<String, dynamic>;
+    final catalog = jsonDecode(
+      File('$directory/Contents.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     for (final entry
         in (catalog['images'] as List).cast<Map<String, dynamic>>()) {
       final filename = entry['filename'] as String?;

@@ -71,15 +71,11 @@ final class _DBusFlatpakUpdateMonitor implements FlatpakUpdateMonitor {
 
   @override
   Future<void> update({String parentWindow = ''}) async {
-    await _object.callMethod(
-      'org.freedesktop.portal.Flatpak.UpdateMonitor',
-      'Update',
-      [
-        DBusString(parentWindow),
-        DBusDict.stringVariant(const <String, DBusValue>{}),
-      ],
-      replySignature: DBusSignature(''),
-    );
+    await _object
+        .callMethod('org.freedesktop.portal.Flatpak.UpdateMonitor', 'Update', [
+          DBusString(parentWindow),
+          DBusDict.stringVariant(const <String, DBusValue>{}),
+        ], replySignature: DBusSignature(''));
   }
 
   @override
