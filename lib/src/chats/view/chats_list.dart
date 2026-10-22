@@ -946,8 +946,6 @@ enum _ChatTileOperation {
 class _ChatListTileState extends State<ChatListTile> {
   _ChatTileOperation? _pendingOperation;
   bool _focused = false;
-  bool _hovered = false;
-  bool _pressed = false;
   bool _showActions = false;
   bool _peerAddressSelected = false;
   bool _accountAddressSelected = false;
@@ -1068,10 +1066,7 @@ class _ChatListTileState extends State<ChatListTile> {
         : _resolveTimestampSize(context, timestampLabel);
     final timestampCutoutDepth = timestampSize == null
         ? 0.0
-        : (timestampSize.height / 2 +
-                  scaled(spacing.xs) +
-                  scaled(spacing.xxs)) /
-              textScaler.scale(1);
+        : (timestampSize.height / 2 + scaled(spacing.xs)) / textScaler.scale(1);
     final timestampThickness = timestampSize == null
         ? 0.0
         : (timestampSize.width + scaled(timestampCutoutSideGap * 2)) /
@@ -1089,14 +1084,6 @@ class _ChatListTileState extends State<ChatListTile> {
     final selectedBackground = isOpen || isSelected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
-    final tileBackgroundColor = _pressed || _hovered
-        ? Color.alphaBlend(
-            colors.primary.withValues(
-              alpha: _pressed ? motion.tapSplashAlpha : motion.tapHoverAlpha,
-            ),
-            selectedBackground,
-          )
-        : selectedBackground;
     final actions = _chatContextMenuActions(item, editContact);
     late final VoidCallback tileOnTap;
     if (selectionActive) {
@@ -1126,12 +1113,6 @@ class _ChatListTileState extends State<ChatListTile> {
       skipTraversal: widget.focusNode?.skipTraversal ?? false,
       onFocusChange: (value) {
         if (_focused != value) setState(() => _focused = value);
-      },
-      onHoverChange: (value) {
-        if (_hovered != value) setState(() => _hovered = value);
-      },
-      onPressedChange: (value) {
-        if (_pressed != value) setState(() => _pressed = value);
       },
       onTap: tileOnTap,
       onLongPress: () {
@@ -1235,7 +1216,7 @@ class _ChatListTileState extends State<ChatListTile> {
         cornerRadius: iconCutoutRadius,
         child: selectionActive
             ? _ChatSelectionCutoutButton(
-                backgroundColor: tileBackgroundColor,
+                backgroundColor: selectedBackground,
                 selected: isSelected,
                 onPressed: () =>
                     context.read<ChatsCubit>().toggleChatSelection(item.chatId),
@@ -1257,7 +1238,7 @@ class _ChatListTileState extends State<ChatListTile> {
           alignment: const Alignment(0.52, 1),
           depth: timestampCutoutDepth,
           thickness: timestampThickness,
-          interiorClearance: scaled(spacing.xxs) / textScaler.scale(1),
+          interiorClearance: 0,
           cornerRadius: context.radii.container - spacing.xxs,
           child: Text(timestampLabel, style: context.textTheme.muted),
         ),
@@ -1265,7 +1246,7 @@ class _ChatListTileState extends State<ChatListTile> {
 
     final surfaceBorderColor = _focused ? colors.primary : colors.border;
     final tileSurface = CutoutSurface(
-      backgroundColor: tileBackgroundColor,
+      backgroundColor: selectedBackground,
       borderColor: surfaceBorderColor,
       cutouts: cutouts,
       shape: SquircleBorder(
@@ -1318,7 +1299,11 @@ class _ChatListTileState extends State<ChatListTile> {
                               },
                               bottomPadding: math.max(
                                 spacing.s,
-                                timestampCutoutDepth * textScaler.scale(1),
+                                timestampSize == null
+                                    ? 0.0
+                                    : timestampSize.height / 2 +
+                                          scaled(spacing.xs) +
+                                          scaled(spacing.xxs),
                               ),
                             ),
                           ),
@@ -1920,10 +1905,7 @@ class _ChatActionsToggle extends StatelessWidget {
         tapTargetSize: sizing.iconButtonSize,
         color: colors.mutedForeground,
         backgroundColor: backgroundColor,
-        hoverBackgroundColor: Color.alphaBlend(
-          colors.primary.withValues(alpha: context.motion.tapHoverAlpha),
-          backgroundColor,
-        ),
+        pressedBackgroundColor: backgroundColor,
         borderColor: colors.border,
         borderWidth: context.borderSide.width,
         preserveDesktopSurface: true,

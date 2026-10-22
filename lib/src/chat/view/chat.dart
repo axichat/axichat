@@ -6299,17 +6299,18 @@ class _ChatState extends State<Chat> {
                 style: dialogContext.modalHeaderTextStyle,
               ),
               actions: [
-                AxiButton.outline(
-                  onPressed: saving
-                      ? null
-                      : () => close(_InlineComposerCloseAction.cancel),
-                  child: Text(l10n.commonCancel),
-                ),
                 AxiButton.destructive(
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.discard),
                   child: Text(l10n.draftDiscard),
+                ),
+                const Spacer(),
+                AxiButton.outline(
+                  onPressed: saving
+                      ? null
+                      : () => close(_InlineComposerCloseAction.cancel),
+                  child: Text(l10n.commonCancel),
                 ),
                 AxiButton.primary(
                   onPressed: saving ? null : () => unawaited(handleSave()),
