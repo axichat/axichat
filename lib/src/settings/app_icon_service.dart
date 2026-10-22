@@ -26,20 +26,28 @@ enum AppIconStyle {
 }
 
 class AppIconService {
-  AppIconService({MethodChannel? channel, TargetPlatform? platform})
-    : _channel = channel ?? const MethodChannel(_channelName),
-      _platform = platform ?? defaultTargetPlatform;
+  AppIconService({
+    MethodChannel? channel,
+    TargetPlatform? platform,
+    bool debugMode = kDebugMode,
+  }) : _channel = channel ?? const MethodChannel(_channelName),
+       _platform = platform ?? defaultTargetPlatform,
+       _debugMode = debugMode;
 
   static const String _channelName = 'im.axi.axichat/app_icon';
 
   final MethodChannel _channel;
   final TargetPlatform _platform;
+  final bool _debugMode;
 
-  bool get isSupported => !kIsWeb && _platform == TargetPlatform.android;
+  bool get isSupported =>
+      !kIsWeb && !_debugMode && _platform == TargetPlatform.android;
 
   Future<AppIconStyle> getStyle() async {
     if (!isSupported) {
-      throw UnsupportedError('Alternate app icons are Android-only.');
+      throw UnsupportedError(
+        'Alternate app icons are unavailable in this build.',
+      );
     }
     final value = await _channel.invokeMethod<String>('getAppIcon');
     if (value == null) {
@@ -53,7 +61,9 @@ class AppIconService {
 
   Future<void> setStyle(AppIconStyle style) async {
     if (!isSupported) {
-      throw UnsupportedError('Alternate app icons are Android-only.');
+      throw UnsupportedError(
+        'Alternate app icons are unavailable in this build.',
+      );
     }
     await _channel.invokeMethod<void>('setAppIcon', <String, String>{
       'style': style.platformValue,

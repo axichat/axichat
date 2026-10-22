@@ -467,13 +467,11 @@ class LauncherComponentMigrationReceiver : BroadcastReceiver() {
 }
 
 internal fun activeLauncherComponent(context: Context): ComponentName {
-  val launcherClassPrefix = MainActivity::class.java.name.substringBeforeLast('.')
-  val className = if (blackOnWhiteLauncherEnabled(context)) {
-    "$launcherClassPrefix.LauncherBlackOnWhite"
-  } else {
-    "$launcherClassPrefix.LauncherWhiteOnBlack"
+  val component = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component
+  if (component == null) {
+    throw IllegalStateException("No launcher activity is available.")
   }
-  return ComponentName(context, className)
+  return component
 }
 
 internal fun blackOnWhiteLauncherEnabled(context: Context): Boolean {
