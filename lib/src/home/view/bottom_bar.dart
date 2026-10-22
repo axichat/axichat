@@ -671,7 +671,11 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                         ),
                         onTabChange: (index) {
                           assert(index >= 0 && index <= 3);
-                          if (index == safeSelectedIndex) {
+                          if (index == safeSelectedIndex &&
+                              _HomeShellScope.maybeOf(
+                                    context,
+                                  )?.homeBranchActive ==
+                                  true) {
                             return;
                           }
                           if (!widget.calendarAvailable &&

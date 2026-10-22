@@ -655,6 +655,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       return;
     }
     if (_requireGuestResolution()) return;
+    final bool timeZoneIsValid = _timeZoneIsValid();
+    if (!timeZoneIsValid && widget.quickAdd && !_detailsExpanded) {
+      setState(() => _detailsExpanded = true);
+    }
     final bool formIsValid = _formKey.currentState?.validateAndFocus() ?? false;
     final title = _titleController.text.trim();
     final visibleGuests = _visibleGuests();
@@ -665,7 +669,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         deltaAccountId == null ||
         visibleGuests == null ||
         !visibleGuests.any((guest) => guest.included) ||
-        !_timeZoneIsValid() ||
+        !timeZoneIsValid ||
         (_allDay ? _end.isBefore(_start) : !_end.isAfter(_start))) {
       return;
     }

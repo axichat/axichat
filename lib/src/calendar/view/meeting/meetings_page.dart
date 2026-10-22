@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:go_router/go_router.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
@@ -24,13 +23,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-void showMeetingsPage(BuildContext context) {
-  if (EnvScope.of(context).navPlacement == NavPlacement.bottom) {
-    const MeetingsRoute().push<void>(context);
-  } else {
+void showMeetingsPage(BuildContext context) =>
     const MeetingsRoute().go(context);
-  }
-}
 
 class MeetingsPage extends StatelessWidget {
   const MeetingsPage({super.key, this.showBack = true});
