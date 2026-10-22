@@ -77,6 +77,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
   const TaskSidebar({
     super.key,
+    this.bottomContentPadding = 0,
     this.onDragSessionStarted,
     this.onDragSessionEnded,
     this.onDragGlobalPositionChanged,
@@ -86,6 +87,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onFocusTask,
   });
 
+  final double bottomContentPadding;
   final VoidCallback? onDragSessionStarted;
   final VoidCallback? onDragSessionEnded;
   final ValueChanged<Offset>? onDragGlobalPositionChanged;
@@ -568,7 +570,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           final mediaQuery = MediaQuery.of(context);
           final double keyboardInset = mediaQuery.viewInsets.bottom;
           final EdgeInsetsGeometry scrollPadding = EdgeInsets.only(
-            bottom: context.spacing.l,
+            bottom: context.spacing.l + widget.bottomContentPadding,
           ).add(EdgeInsets.only(bottom: keyboardInset));
           return Container(
             width: uiState.width,

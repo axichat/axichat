@@ -213,6 +213,9 @@ abstract class CalendarExperienceState<
         );
         final Widget sidebar = CalendarSidebarHost<B>(
           sidebarKey: _sidebarKey,
+          bottomContentPadding: usesDesktopLayout || onOpenMeetings == null
+              ? 0
+              : context.sizing.buttonHeightRegular + context.spacing.l,
           onDragSessionStarted: _handleCalendarSidebarDragSessionStarted,
           onDragSessionEnded: _handleCalendarSidebarDragSessionEnded,
           onDragGlobalPositionChanged:
@@ -306,14 +309,7 @@ abstract class CalendarExperienceState<
               ? sidebar
               : Scaffold(
                   backgroundColor: context.colorScheme.background,
-                  body: Padding(
-                    padding: EdgeInsets.only(
-                      bottom:
-                          context.sizing.buttonHeightRegular +
-                          context.spacing.l,
-                    ),
-                    child: sidebar,
-                  ),
+                  body: sidebar,
                   floatingActionButton: AxiFab(
                     text: context.l10n.meetingsTitle,
                     iconData: Icons.groups_outlined,

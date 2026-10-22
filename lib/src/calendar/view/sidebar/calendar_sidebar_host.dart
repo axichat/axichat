@@ -13,6 +13,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
   const CalendarSidebarHost({
     super.key,
     required this.sidebarKey,
+    this.bottomContentPadding = 0,
     required this.onDragSessionStarted,
     required this.onDragSessionEnded,
     required this.onDragGlobalPositionChanged,
@@ -23,6 +24,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
   });
 
   final GlobalKey<TaskSidebarState<B>> sidebarKey;
+  final double bottomContentPadding;
   final VoidCallback onDragSessionStarted;
   final VoidCallback onDragSessionEnded;
   final ValueChanged<Offset> onDragGlobalPositionChanged;
@@ -35,6 +37,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
   Widget build(BuildContext context) {
     return TaskSidebar<B>(
       key: sidebarKey,
+      bottomContentPadding: bottomContentPadding,
       onDragSessionStarted: onDragSessionStarted,
       onDragSessionEnded: onDragSessionEnded,
       onDragGlobalPositionChanged: onDragGlobalPositionChanged,
