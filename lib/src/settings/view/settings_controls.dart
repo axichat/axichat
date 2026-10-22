@@ -1308,64 +1308,62 @@ class _EmailSenderDisplayNameDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return PopScope(
+    return AxiDialog(
       canPop: _submission == null,
-      child: AxiDialog(
-        title: Text(
-          l10n.settingsEmailSenderDisplayNameDialogTitle,
-          style: context.modalHeaderTextStyle,
+      title: Text(
+        l10n.settingsEmailSenderDisplayNameDialogTitle,
+        style: context.modalHeaderTextStyle,
+      ),
+      actions: [
+        AxiButton.outline(
+          onPressed: _submission == null
+              ? () => Navigator.of(context).maybePop()
+              : null,
+          child: Text(l10n.commonCancel),
         ),
-        actions: [
-          AxiButton.outline(
-            onPressed: _submission == null
-                ? () => Navigator.of(context).pop()
-                : null,
-            child: Text(l10n.commonCancel),
+        AxiButton.outline(
+          loading: _submission == _EmailSenderDisplayNameSubmission.reset,
+          onPressed: _submission == null ? _reset : null,
+          child: Text(l10n.settingsEmailSenderDisplayNameReset),
+        ),
+        AxiButton.primary(
+          loading: _submission == _EmailSenderDisplayNameSubmission.save,
+          onPressed: _submission == null ? _save : null,
+          child: Text(l10n.commonSave),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.settingsEmailSenderDisplayNameDialogDescription,
+            style: context.textTheme.small,
           ),
-          AxiButton.outline(
-            loading: _submission == _EmailSenderDisplayNameSubmission.reset,
-            onPressed: _submission == null ? _reset : null,
-            child: Text(l10n.settingsEmailSenderDisplayNameReset),
+          SizedBox(height: context.spacing.s),
+          AxiTextFormField(
+            controller: _controller,
+            semanticsLabel: l10n.settingsEmailSenderDisplayName,
+            readOnly: _submission != null,
+            autofocus: true,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.done,
+            maxLines: 1,
+            placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
+            onSubmitted: (_) {
+              if (_submission == null) {
+                _save();
+              }
+            },
           ),
-          AxiButton.primary(
-            loading: _submission == _EmailSenderDisplayNameSubmission.save,
-            onPressed: _submission == null ? _save : null,
-            child: Text(l10n.commonSave),
-          ),
-        ],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.settingsEmailSenderDisplayNameDialogDescription,
-              style: context.textTheme.small,
-            ),
+          if (_failure case final failure?) ...[
             SizedBox(height: context.spacing.s),
-            AxiTextFormField(
-              controller: _controller,
-              semanticsLabel: l10n.settingsEmailSenderDisplayName,
-              readOnly: _submission != null,
-              autofocus: true,
-              keyboardType: TextInputType.name,
-              textInputAction: TextInputAction.done,
-              maxLines: 1,
-              placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
-              onSubmitted: (_) {
-                if (_submission == null) {
-                  _save();
-                }
-              },
+            Semantics(
+              liveRegion: true,
+              child: AxiErrorText(failure.resolve(l10n)),
             ),
-            if (_failure case final failure?) ...[
-              SizedBox(height: context.spacing.s),
-              Semantics(
-                liveRegion: true,
-                child: AxiErrorText(failure.resolve(l10n)),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

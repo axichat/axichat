@@ -6,7 +6,6 @@ part of 'meeting_bloc.dart';
 enum MeetingStartup { initial, loading, ready }
 
 enum MeetingActionStatus {
-  reviewed,
   sending,
   success,
   failure;
@@ -33,7 +32,37 @@ enum MeetingFailure {
   invalidMeeting,
   invalidRecipients,
   invalidResponse,
-  sendFailed,
+  sendFailed;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    invalidMeeting => l10n.meetingScheduleRequired,
+    reviewOutdated => l10n.meetingReviewOutdated,
+    reminderSaveFailed => l10n.meetingReminderSaveFailed,
+    notFound ||
+    invalidRecipients ||
+    invalidResponse ||
+    sendFailed => l10n.meetingSendFailed,
+  };
+}
+
+sealed class MeetingReviewResult {
+  const MeetingReviewResult();
+}
+
+final class MeetingReviewReady extends MeetingReviewResult {
+  const MeetingReviewReady({
+    required this.review,
+    required this.recipientOutcomes,
+  });
+
+  final MeetingOrganizerReview review;
+  final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+}
+
+final class MeetingReviewFailed extends MeetingReviewResult {
+  const MeetingReviewFailed(this.failure);
+
+  final MeetingFailure failure;
 }
 
 final class MeetingActionState extends Equatable {
@@ -43,7 +72,6 @@ final class MeetingActionState extends Equatable {
     this.meetingKey,
     this.responseStatus,
     this.failure,
-    this.review,
     this.reminders,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const <ComposerRecipientKey, SendRecipientOutcome>{},
@@ -57,7 +85,6 @@ final class MeetingActionState extends Equatable {
   final String? meetingKey;
   final CalendarParticipantStatus? responseStatus;
   final MeetingFailure? failure;
-  final MeetingOrganizerReview? review;
   final ReminderPreferences? reminders;
   final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
 
@@ -85,7 +112,6 @@ final class MeetingActionState extends Equatable {
     meetingKey,
     responseStatus,
     failure,
-    review,
     reminders,
     recipientOutcomes,
   ];

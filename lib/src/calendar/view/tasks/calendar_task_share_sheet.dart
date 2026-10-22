@@ -42,6 +42,7 @@ Future<void> showCalendarTaskShareSheet({
       .toList(growable: false);
   final result = await showAdaptiveBottomSheet<bool>(
     context: modalContext,
+    enableDrag: false,
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     surfacePadding: EdgeInsets.zero,

@@ -1179,6 +1179,7 @@ void _showMeetingCancellationSheet(
   unawaited(
     showAdaptiveBottomSheet<void>(
       context: context,
+      enableDrag: false,
       isScrollControlled: true,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       surfacePadding: EdgeInsets.zero,
@@ -1271,13 +1272,6 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                 final bool sending = action?.status.isSending == true;
                 return PopScope(
                   canPop: !sending,
-                  onPopInvokedWithResult: (didPop, _) {
-                    if (didPop && action?.status.isTerminal == true) {
-                      context.read<MeetingBloc>().add(
-                        MeetingActionAcknowledged(widget.details.key.value),
-                      );
-                    }
-                  },
                   child: AxiSheetScaffold.sections(
                     header: AxiSheetHeader(
                       title: Text(context.l10n.meetingCancelAction),
@@ -1434,9 +1428,6 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
       final navigator = route?.navigator;
       if (route == null || navigator == null || !route.isActive) return;
       _submittedRoute = null;
-      context.read<MeetingBloc>().add(
-        MeetingActionAcknowledged(widget.details.key.value),
-      );
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
       if (route.isCurrent) {
         navigator.pop();
@@ -1491,7 +1482,10 @@ class MeetingActionFailure extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AxiErrorText(
-            message ?? _meetingFailureLabel(context, action.failure),
+            message ??
+                (action.failure ?? MeetingFailure.sendFailed).resolve(
+                  context.l10n,
+                ),
           ),
           if (action.incompleteRecipientKeys.any(
             recipientLabels.containsKey,
@@ -2028,15 +2022,6 @@ String _meetingResponseBody(
     CalendarParticipantStatus.declined =>
       context.l10n.meetingResponseDeclinedBody(title),
     _ => throw ArgumentError.value(status, 'status'),
-  };
-}
-
-String _meetingFailureLabel(BuildContext context, MeetingFailure? failure) {
-  return switch (failure) {
-    MeetingFailure.invalidMeeting => context.l10n.meetingScheduleRequired,
-    MeetingFailure.reviewOutdated => context.l10n.meetingReviewOutdated,
-    MeetingFailure.reminderSaveFailed => context.l10n.meetingReminderSaveFailed,
-    _ => context.l10n.meetingSendFailed,
   };
 }
 

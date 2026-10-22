@@ -2781,6 +2781,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       final BuildContext modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
         context: modalContext,
+        enableDrag: false,
         isScrollControlled: true,
         useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
         surfacePadding: EdgeInsets.zero,

@@ -1656,6 +1656,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       final BuildContext modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
         context: modalContext,
+        enableDrag: false,
         isScrollControlled: true,
         useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
         surfacePadding: EdgeInsets.zero,
@@ -4908,6 +4909,7 @@ class _MeetingRescheduleDialog extends StatefulWidget {
 
 class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
   late Set<ComposerRecipientKey> _selectedRecipientKeys;
+  ModalRoute<dynamic>? _submittedRoute;
 
   MeetingOccurrence get meeting => widget.meeting;
   DateTime get newStart => widget.newStart;
@@ -4962,14 +4964,20 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
       listener: (context, state) {
         final action = state.actionFor(meetingKey);
         if (action?.status.isSuccess == true) {
-          context.read<MeetingBloc>().add(
-            MeetingActionAcknowledged(meetingKey),
-          );
+          final route = _submittedRoute;
+          final navigator = route?.navigator;
+          if (route == null || navigator == null || !route.isActive) return;
+          _submittedRoute = null;
           FeedbackSystem.showSuccess(context, l10n.meetingRequestSent);
-          Navigator.of(context).pop();
+          if (route.isCurrent) {
+            navigator.pop();
+          } else {
+            navigator.removeRoute(route);
+          }
           return;
         }
         if (action?.status.isFailure == true) {
+          _submittedRoute = null;
           final Set<ComposerRecipientKey> visibleKeys = visibleRecipients
               .map((recipient) => recipient.recipientKey)
               .toSet();
@@ -5002,6 +5010,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
           meeting.details.key.deltaAccountId,
         );
         return AxiDialog(
+          canPop: !sending,
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
           title: Text(
             l10n.meetingRescheduleTitle,
@@ -5011,34 +5020,30 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
             AxiButton.outline(
               onPressed: sending
                   ? null
-                  : () {
-                      if (action?.status.isTerminal == true) {
-                        context.read<MeetingBloc>().add(
-                          MeetingActionAcknowledged(meetingKey),
-                        );
-                      }
-                      Navigator.of(context).pop();
-                    },
+                  : () => Navigator.of(context).maybePop(),
               child: Text(l10n.commonCancel),
             ),
             AxiButton.primary(
               loading: sending,
               onPressed: sending || !canSend || sendRecipients.isEmpty
                   ? null
-                  : () => context.read<MeetingBloc>().add(
-                      MeetingRescheduleSendRequested(
-                        meetingKey: meetingKey,
-                        currentStart: meeting.start,
-                        currentEnd: meeting.end,
-                        currentSequence: meeting.details.sequence,
-                        newStart: newStart,
-                        newEnd: newEnd,
-                        visibleRecipients: visibleRecipients,
-                        sendRecipients: sendRecipients,
-                        subject: l10n.meetingUpdateSubject(meeting.title),
-                        body: l10n.meetingUpdateBody(meeting.title),
-                      ),
-                    ),
+                  : () {
+                      _submittedRoute = ModalRoute.of(context);
+                      context.read<MeetingBloc>().add(
+                        MeetingRescheduleSendRequested(
+                          meetingKey: meetingKey,
+                          currentStart: meeting.start,
+                          currentEnd: meeting.end,
+                          currentSequence: meeting.details.sequence,
+                          newStart: newStart,
+                          newEnd: newEnd,
+                          visibleRecipients: visibleRecipients,
+                          sendRecipients: sendRecipients,
+                          subject: l10n.meetingUpdateSubject(meeting.title),
+                          body: l10n.meetingUpdateBody(meeting.title),
+                        ),
+                      );
+                    },
               child: Text(l10n.meetingRescheduleAction),
             ),
           ],

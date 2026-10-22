@@ -17,6 +17,7 @@ class AxiDialog extends StatelessWidget {
     this.actions = const [],
     this.constraints,
     this.scrollable,
+    this.canPop = true,
     this.variant = ShadDialogVariant.primary,
   });
 
@@ -26,6 +27,7 @@ class AxiDialog extends StatelessWidget {
   final List<Widget> actions;
   final BoxConstraints? constraints;
   final bool? scrollable;
+  final bool canPop;
   final ShadDialogVariant variant;
 
   @override
@@ -39,10 +41,12 @@ class AxiDialog extends StatelessWidget {
         ? AxiDialogHeader(
             title: title ?? const SizedBox.shrink(),
             subtitle: description,
-            onClose: () => closeSheetWithKeyboardDismiss(
-              context,
-              () => Navigator.of(context).pop(),
-            ),
+            onClose: canPop
+                ? () => closeSheetWithKeyboardDismiss(
+                    context,
+                    () => Navigator.of(context).maybePop(),
+                  )
+                : null,
           )
         : const SizedBox.shrink();
     final Widget? footer = actions.isEmpty
@@ -56,16 +60,19 @@ class AxiDialog extends StatelessWidget {
           : null,
       sections: [if (child != null) AxiModalSection.compact(child: child!)],
     );
-    return Dialog(
-      insetPadding: dialogInsets,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints:
-            constraints ??
-            BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-        child: AxiModalSurface(padding: EdgeInsets.zero, child: scaffold),
+    return PopScope(
+      canPop: canPop,
+      child: Dialog(
+        insetPadding: dialogInsets,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints:
+              constraints ??
+              BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+          child: AxiModalSurface(padding: EdgeInsets.zero, child: scaffold),
+        ),
       ),
     );
   }

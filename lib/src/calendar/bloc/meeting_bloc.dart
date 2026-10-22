@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart'
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/event_transform.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
@@ -43,8 +44,6 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       transformer: restartable(),
     );
     on<_MeetingClassificationBoundaryReached>(_onClassificationBoundaryReached);
-    on<MeetingActionAcknowledged>(_onActionAcknowledged);
-    on<MeetingOrganizerReviewRequested>(_onOrganizerReviewRequested);
     on<MeetingReminderPreferencesChanged>(_saveReminderPreferences);
     on<MeetingSendRequested>(
       _onSendRequested,
@@ -251,25 +250,24 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     return firstStart.compareTo(secondStart);
   }
 
-  void _onActionAcknowledged(
-    MeetingActionAcknowledged event,
-    Emitter<MeetingState> emit,
-  ) {
-    if (!state.actionsByKey.containsKey(event.actionKey)) {
-      return;
-    }
-    final Map<String, MeetingActionState> actions =
-        Map<String, MeetingActionState>.from(state.actionsByKey)
-          ..remove(event.actionKey);
-    emit(state.copyWith(actionsByKey: actions));
-  }
-
   Future<void> _onSendRequested(
     MeetingSendRequested event,
     Emitter<MeetingState> emit,
   ) async {
+    final recipientOutcomes = _recipientOutcomesForSending(event);
+    _emitAction(
+      emit,
+      event.actionKey,
+      MeetingActionState(
+        kind: event.actionKind,
+        status: MeetingActionStatus.sending,
+        meetingKey: event.targetMeetingKey,
+        responseStatus: event.attendeeResponse,
+        recipientOutcomes: recipientOutcomes,
+      ),
+    );
     if (!state.schedulingEnabled) {
-      _emitFailure(emit, event, MeetingFailure.sendFailed);
+      _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
     if (event is MeetingInvitationSendRequested ||
@@ -280,13 +278,18 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       final reviewed = event.reviewedRequest;
       if (current?.sequence != reviewed?.sequence ||
           current?.dtStamp != reviewed?.dtStamp) {
-        _emitFailure(emit, event, MeetingFailure.reviewOutdated);
+        _emitFailure(
+          emit,
+          event,
+          MeetingFailure.reviewOutdated,
+          recipientOutcomes,
+        );
         return;
       }
     }
     final int? deltaAccountId = _deltaAccountIdForSend(event);
     if (deltaAccountId != null && !state.canSendFromAccount(deltaAccountId)) {
-      _emitFailure(emit, event, MeetingFailure.sendFailed);
+      _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
     final ReminderPreferences? initialReminders = switch (event) {
@@ -296,29 +299,39 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         draft.reminders,
       _ => null,
     };
-    _emitAction(
-      emit,
-      event.actionKey,
-      MeetingActionState(
-        kind: event.actionKind,
-        status: MeetingActionStatus.sending,
-        meetingKey: event.targetMeetingKey,
-        responseStatus: event.attendeeResponse,
-        recipientOutcomes: _recipientOutcomesForSending(event),
-      ),
-    );
     try {
       final result = await _performSend(event);
       if (emit.isDone) return;
-      _emitResult(emit, event, result, initialReminders: initialReminders);
+      _emitResult(
+        emit,
+        event,
+        result,
+        initialReminders: initialReminders,
+        retainedRecipientOutcomes: recipientOutcomes,
+      );
     } on MeetingSchedulingNotFoundException {
-      _emitFailure(emit, event, MeetingFailure.notFound);
+      _emitFailure(emit, event, MeetingFailure.notFound, recipientOutcomes);
     } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(emit, event, MeetingFailure.invalidRecipients);
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.invalidRecipients,
+        recipientOutcomes,
+      );
     } on MeetingSchedulingInvalidModelException {
-      _emitFailure(emit, event, MeetingFailure.invalidMeeting);
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.invalidMeeting,
+        recipientOutcomes,
+      );
     } on MeetingSchedulingInvalidResponseException {
-      _emitFailure(emit, event, MeetingFailure.invalidResponse);
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.invalidResponse,
+        recipientOutcomes,
+      );
     }
   }
 
@@ -414,6 +427,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     })
     result, {
     required ReminderPreferences? initialReminders,
+    required Map<ComposerRecipientKey, SendRecipientOutcome>
+    retainedRecipientOutcomes,
   }) {
     final ComposerSendProgress sendProgress = ComposerSendProgress(
       event.selectedRecipients.map((recipient) => recipient.recipientKey),
@@ -426,7 +441,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       );
     final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         <ComposerRecipientKey, SendRecipientOutcome>{
-          ..._retainedRecipientOutcomes(event),
+          ...retainedRecipientOutcomes,
           ...sendProgress.outcomes,
         };
     final bool hasFailures = !sendProgress.allCompleted;
@@ -457,11 +472,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     _emitAction(emit, event.actionKey, action);
   }
 
-  void _onOrganizerReviewRequested(
-    MeetingOrganizerReviewRequested event,
-    Emitter<MeetingState> emit,
-  ) {
-    final submission = event.submission;
+  MeetingReviewResult reviewOrganizerRequest(MeetingSendRequested submission) {
     final (draft, guests) = switch (submission) {
       MeetingInvitationSendRequested(:final draft, :final visibleGuests) ||
       MeetingUpdateSendRequested(
@@ -472,10 +483,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     };
     try {
       final String? meetingKey = submission.targetMeetingKey;
-      final previous = state.actionFor(submission.actionKey);
-      final outcomes =
-          previous?.recipientOutcomes ??
-          const <ComposerRecipientKey, SendRecipientOutcome>{};
+      final outcomes = _retainedRecipientOutcomes(submission);
       final review = _schedulingService.reviewOrganizerRequest(
         draft: draft,
         visibleGuests: guests,
@@ -486,23 +494,13 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
             : _meetingForSend(meetingKey!),
         previousOutcomes: outcomes,
       );
-      _emitAction(
-        emit,
-        submission.actionKey,
-        MeetingActionState(
-          kind: submission.actionKind,
-          status: MeetingActionStatus.reviewed,
-          meetingKey: meetingKey,
-          recipientOutcomes: outcomes,
-          review: review,
-        ),
-      );
+      return MeetingReviewReady(review: review, recipientOutcomes: outcomes);
     } on MeetingSchedulingNotFoundException {
-      _emitFailure(emit, submission, MeetingFailure.notFound);
+      return const MeetingReviewFailed(MeetingFailure.notFound);
     } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(emit, submission, MeetingFailure.invalidRecipients);
+      return const MeetingReviewFailed(MeetingFailure.invalidRecipients);
     } on MeetingSchedulingInvalidModelException {
-      _emitFailure(emit, submission, MeetingFailure.invalidMeeting);
+      return const MeetingReviewFailed(MeetingFailure.invalidMeeting);
     }
   }
 
@@ -592,22 +590,19 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   void _emitFailure(
     Emitter<MeetingState> emit,
     MeetingSendRequested event,
-    MeetingFailure failure, {
-    String? meetingKey,
-  }) {
+    MeetingFailure failure,
+    Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+  ) {
     _emitAction(
       emit,
       event.actionKey,
       MeetingActionState(
         kind: event.actionKind,
         status: MeetingActionStatus.failure,
-        meetingKey: _failureMeetingKey(
-          explicitMeetingKey: meetingKey,
-          event: event,
-        ),
+        meetingKey: event.targetMeetingKey,
         responseStatus: event.attendeeResponse,
         failure: failure,
-        recipientOutcomes: _recipientOutcomesForSending(event),
+        recipientOutcomes: recipientOutcomes,
       ),
     );
   }
@@ -640,16 +635,6 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       return const <ComposerRecipientKey, SendRecipientOutcome>{};
     }
     return previous.recipientOutcomes;
-  }
-
-  String? _failureMeetingKey({
-    required String? explicitMeetingKey,
-    required MeetingSendRequested event,
-  }) {
-    if (explicitMeetingKey != null) {
-      return explicitMeetingKey;
-    }
-    return event.targetMeetingKey;
   }
 
   void _emitAction(

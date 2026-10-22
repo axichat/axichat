@@ -6256,7 +6256,17 @@ class _ChatState extends State<Chat> {
       barrierDismissible: true,
       builder: (dialogContext) {
         var saving = false;
-        final pop = Navigator.of(dialogContext).pop;
+        final route = ModalRoute.of(dialogContext);
+        final navigator = Navigator.of(dialogContext);
+        void close(_InlineComposerCloseAction result) {
+          if (route == null || !route.isActive) return;
+          if (route.isCurrent) {
+            navigator.pop(result);
+          } else {
+            navigator.removeRoute(route, result);
+          }
+        }
+
         return StatefulBuilder(
           builder: (context, setState) {
             Future<void> handleSave() async {
@@ -6271,7 +6281,7 @@ class _ChatState extends State<Chat> {
                 return;
               }
               if (saved) {
-                pop(_InlineComposerCloseAction.save);
+                close(_InlineComposerCloseAction.save);
                 return;
               }
               setState(() {
@@ -6280,6 +6290,7 @@ class _ChatState extends State<Chat> {
             }
 
             return AxiDialog(
+              canPop: !saving,
               constraints: BoxConstraints(
                 maxWidth: dialogContext.sizing.dialogMaxWidth,
               ),
@@ -6291,13 +6302,13 @@ class _ChatState extends State<Chat> {
                 AxiButton.outline(
                   onPressed: saving
                       ? null
-                      : () => pop(_InlineComposerCloseAction.cancel),
+                      : () => close(_InlineComposerCloseAction.cancel),
                   child: Text(l10n.commonCancel),
                 ),
                 AxiButton.destructive(
                   onPressed: saving
                       ? null
-                      : () => pop(_InlineComposerCloseAction.discard),
+                      : () => close(_InlineComposerCloseAction.discard),
                   child: Text(l10n.draftDiscard),
                 ),
                 AxiButton.primary(

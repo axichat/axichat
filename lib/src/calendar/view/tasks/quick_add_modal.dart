@@ -121,44 +121,47 @@ class _QuickAddModalState extends State<QuickAddModal> {
 
   @override
   Widget build(BuildContext context) {
-    return _QuickAddModalShell(
-      formKey: _formKey,
-      hasCalendarBloc: widget.hasCalendarBloc,
-      onCalendarStateChanged: _handleCalendarStateChanged,
-      contentBuilder: (context, state) => _QuickAddModalContent(
-        isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
-        formController: _formController,
-        isSubmitting: _submission != null,
-        taskNameController: _taskNameController,
-        descriptionController: _descriptionController,
-        locationController: _locationController,
-        checklistController: _checklistController,
-        taskNameFocusNode: _taskNameFocusNode,
-        locationHelper: widget.locationHelper,
-        onTaskNameChanged: _handleTaskNameChanged,
-        onTaskSubmit: _submitTask,
-        onClose: _requestDismiss,
-        onCancel: _requestDismiss,
-        onStartChanged: _onUserStartChanged,
-        onEndChanged: _onUserEndChanged,
-        onScheduleCleared: _onUserScheduleCleared,
-        onDeadlineChanged: _onUserDeadlineChanged,
-        onRecurrenceChanged: _onUserRecurrenceChanged,
-        onImportantChanged: _onUserImportantChanged,
-        onUrgentChanged: _onUserUrgentChanged,
-        onRemindersChanged: _onRemindersChanged,
-        onReminderPermissionsRequested: _requestReminderPermissions,
-        onCategoriesChanged: _onCategoriesChanged,
-        onUrlChanged: _onUrlChanged,
-        onGeoChanged: _onGeoChanged,
-        fallbackDate: widget.prefilledDateTime,
-        onAddToCriticalPath: _queueCriticalPathForDraft,
-        queuedPaths: _queuedPaths(state),
-        onRemoveQueuedPath: _removeQueuedCriticalPath,
+    return PopScope(
+      canPop: _submission == null,
+      child: _QuickAddModalShell(
+        formKey: _formKey,
         hasCalendarBloc: widget.hasCalendarBloc,
-        formError: _formError,
-        titleValidator: _validateTaskTitle,
-        titleAutovalidateMode: _titleAutovalidateMode,
+        onCalendarStateChanged: _handleCalendarStateChanged,
+        contentBuilder: (context, state) => _QuickAddModalContent(
+          isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
+          formController: _formController,
+          isSubmitting: _submission != null,
+          taskNameController: _taskNameController,
+          descriptionController: _descriptionController,
+          locationController: _locationController,
+          checklistController: _checklistController,
+          taskNameFocusNode: _taskNameFocusNode,
+          locationHelper: widget.locationHelper,
+          onTaskNameChanged: _handleTaskNameChanged,
+          onTaskSubmit: _submitTask,
+          onClose: _requestDismiss,
+          onCancel: _requestDismiss,
+          onStartChanged: _onUserStartChanged,
+          onEndChanged: _onUserEndChanged,
+          onScheduleCleared: _onUserScheduleCleared,
+          onDeadlineChanged: _onUserDeadlineChanged,
+          onRecurrenceChanged: _onUserRecurrenceChanged,
+          onImportantChanged: _onUserImportantChanged,
+          onUrgentChanged: _onUserUrgentChanged,
+          onRemindersChanged: _onRemindersChanged,
+          onReminderPermissionsRequested: _requestReminderPermissions,
+          onCategoriesChanged: _onCategoriesChanged,
+          onUrlChanged: _onUrlChanged,
+          onGeoChanged: _onGeoChanged,
+          fallbackDate: widget.prefilledDateTime,
+          onAddToCriticalPath: _queueCriticalPathForDraft,
+          queuedPaths: _queuedPaths(state),
+          onRemoveQueuedPath: _removeQueuedCriticalPath,
+          hasCalendarBloc: widget.hasCalendarBloc,
+          formError: _formError,
+          titleValidator: _validateTaskTitle,
+          titleAutovalidateMode: _titleAutovalidateMode,
+        ),
       ),
     );
   }
@@ -595,7 +598,7 @@ class _QuickAddModalContent extends StatelessWidget {
     final spacing = context.spacing;
     final Widget header = AxiSheetHeader(
       title: Text(context.l10n.calendarAddTaskTitle),
-      onClose: onClose,
+      onClose: isSubmitting ? null : onClose,
     );
     final Widget actions = ValueListenableBuilder<TextEditingValue>(
       valueListenable: taskNameController,
@@ -1018,7 +1021,7 @@ class _QuickAddActions extends StatelessWidget {
         Expanded(
           child: TaskSecondaryButton(
             label: l10n.calendarCancel,
-            onPressed: onCancel,
+            onPressed: isSubmitting ? null : onCancel,
             widthBehavior: AxiButtonWidth.expand,
           ),
         ),
@@ -1057,8 +1060,8 @@ Future<void> showQuickAddModal({
   final BuildContext modalContext = context.calendarModalContext;
   return showAdaptiveBottomSheet<void>(
     context: modalContext,
+    enableDrag: false,
     isScrollControlled: true,
-    showDragHandle: useSheet,
     isDismissible: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     surfacePadding: EdgeInsets.zero,

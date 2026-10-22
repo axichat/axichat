@@ -161,6 +161,7 @@ Future<void> showMeetingQuickAddModal(
 }) => showAdaptiveBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  enableDrag: false,
   dialogMaxWidth: context.sizing.dialogMaxWidth,
   surfacePadding: EdgeInsets.zero,
   showCloseButton: false,
@@ -286,7 +287,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   final FocusNode _guestInputFocus = FocusNode(debugLabel: 'Meeting guest');
   bool _guestInputError = false;
   bool _detailsExpanded = false;
-  MeetingSendRequested? _pendingSubmission;
+  MeetingFailure? _reviewFailure;
   ModalRoute<dynamic>? _submittedRoute;
 
   @override
@@ -407,11 +408,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                   onPopInvokedWithResult: (didPop, _) {
                     if (!didPop && !interactionDisabled) {
                       _requireGuestResolution();
-                    }
-                    if (didPop && presentation.action != null) {
-                      context.read<MeetingBloc>().add(
-                        MeetingActionAcknowledged(_actionKey()),
-                      );
                     }
                   },
                   child: _MeetingEditorSurface(
@@ -560,7 +556,18 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                     groupId: _guestInputGroup,
                                   ),
                                 ),
-                                if (presentation.action?.status.isFailure ==
+                                if (_reviewFailure case final failure?) ...[
+                                  SizedBox(height: context.spacing.m),
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: AxiErrorText(
+                                      failure.resolve(context.l10n),
+                                    ),
+                                  ),
+                                ] else if (presentation
+                                        .action
+                                        ?.status
+                                        .isFailure ==
                                     true) ...[
                                   SizedBox(height: context.spacing.m),
                                   MeetingActionFailure(
@@ -680,7 +687,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     final String cancellationSubject = context.l10n.meetingCancelSubject(title);
     final String cancellationBody = context.l10n.meetingCancelBody(title);
     final draft = _meetingDraft(deltaAccountId);
-    _pendingSubmission = _existingMeetingKey == null
+    final MeetingSendRequested submission = _existingMeetingKey == null
         ? MeetingInvitationSendRequested(
             draft: draft,
             visibleGuests: visibleGuests,
@@ -701,17 +708,28 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
             removedGuestSubject: cancellationSubject,
             removedGuestBody: cancellationBody,
           );
-    _confirmationPending.value = true;
-    context.read<MeetingBloc>().add(
-      MeetingOrganizerReviewRequested(_pendingSubmission!),
+    setState(() => _reviewFailure = null);
+    final result = context.read<MeetingBloc>().reviewOrganizerRequest(
+      submission,
     );
+    switch (result) {
+      case MeetingReviewFailed(:final failure):
+        setState(() => _reviewFailure = failure);
+      case MeetingReviewReady():
+        _confirmationPending.value = true;
+        try {
+          await _confirmReviewedSend(submission, result);
+        } finally {
+          if (mounted) _confirmationPending.value = false;
+        }
+    }
   }
 
-  Future<void> _confirmReviewedSend(MeetingActionState action) async {
-    final submission = _pendingSubmission;
-    final review = action.review;
-    if (submission == null || review == null) return;
-    _pendingSubmission = null;
+  Future<void> _confirmReviewedSend(
+    MeetingSendRequested submission,
+    MeetingReviewReady result,
+  ) async {
+    final review = result.review;
     final (draft, visibleGuests, requestSubject, body) = switch (submission) {
       MeetingInvitationSendRequested(
         :final draft,
@@ -739,30 +757,21 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       draft.title,
     );
     final String cancellationBody = context.l10n.meetingCancelBody(draft.title);
-    late final ({
-      List<EmailRecipientIntent> requestRecipients,
-      List<EmailRecipientIntent> cancellationRecipients,
-    })?
-    selection;
-    try {
-      selection = await confirmMeetingChangeEmailSend(
-        context,
-        requestRecipients: requestRecipients,
-        cancellationRecipients: cancellationRecipients,
-        initiallySelectedRecipientKeys: action.recipientOutcomes.isEmpty
-            ? null
-            : review.recipientKeys,
-        recipientOutcomes: action.recipientOutcomes,
-        requestSubject: requestSubject,
-        requestBody: body,
-        requestAttachmentName: draft.title,
-        cancellationSubject: cancellationSubject,
-        cancellationBody: cancellationBody,
-        cancellationAttachmentName: draft.title,
-      );
-    } finally {
-      if (mounted) _confirmationPending.value = false;
-    }
+    final selection = await confirmMeetingChangeEmailSend(
+      context,
+      requestRecipients: requestRecipients,
+      cancellationRecipients: cancellationRecipients,
+      initiallySelectedRecipientKeys: result.recipientOutcomes.isEmpty
+          ? null
+          : review.recipientKeys,
+      recipientOutcomes: result.recipientOutcomes,
+      requestSubject: requestSubject,
+      requestBody: body,
+      requestAttachmentName: draft.title,
+      cancellationSubject: cancellationSubject,
+      cancellationBody: cancellationBody,
+      cancellationAttachmentName: draft.title,
+    );
     if (!mounted || selection == null) {
       return;
     }
@@ -824,23 +833,16 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         : state.accountFor(selectedDeltaAccountId);
   }
 
-  Future<void> _handleAction(BuildContext context, MeetingState state) async {
+  void _handleAction(BuildContext context, MeetingState state) {
     final action = _currentAction(state);
-    if (action?.review != null && _pendingSubmission != null) {
-      await _confirmReviewedSend(action!);
-      return;
-    }
     if (action?.status.isFailure == true) {
-      _pendingSubmission = null;
       _submittedRoute = null;
-      _confirmationPending.value = false;
     }
     if (action?.status.isSuccess == true) {
       final route = _submittedRoute;
       final navigator = route?.navigator;
       if (route == null || navigator == null || !route.isActive) return;
       _submittedRoute = null;
-      context.read<MeetingBloc>().add(MeetingActionAcknowledged(_actionKey()));
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
       if (route.isCurrent) {
         navigator.pop();

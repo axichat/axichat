@@ -29,18 +29,6 @@ final class _MeetingClassificationBoundaryReached extends MeetingEvent {
   const _MeetingClassificationBoundaryReached();
 }
 
-final class MeetingActionAcknowledged extends MeetingEvent {
-  const MeetingActionAcknowledged(this.actionKey);
-
-  final String actionKey;
-}
-
-final class MeetingOrganizerReviewRequested extends MeetingEvent {
-  const MeetingOrganizerReviewRequested(this.submission);
-
-  final MeetingSendRequested submission;
-}
-
 final class MeetingReminderPreferencesChanged extends MeetingEvent {
   const MeetingReminderPreferencesChanged({
     required this.meetingKey,

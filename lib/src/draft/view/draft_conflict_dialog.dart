@@ -170,6 +170,7 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
     if (_resolving) {
       return;
     }
+    final route = ModalRoute.of(context);
     setState(() {
       _resolving = true;
       _error = null;
@@ -184,11 +185,13 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
       if (!mounted) {
         return;
       }
-      if (!result.resolved) {
-        Navigator.of(context).pop(result);
-        return;
+      final navigator = route?.navigator;
+      if (route == null || navigator == null || !route.isActive) return;
+      if (route.isCurrent) {
+        navigator.pop(result);
+      } else {
+        navigator.removeRoute(route, result);
       }
-      Navigator.of(context).pop(result);
     } on XmppException {
       if (mounted) {
         setState(() => _error = _DraftConflictDialogError.unavailable);
@@ -204,6 +207,7 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return AxiDialog(
+      canPop: !_resolving,
       title: Text(
         context.l10n.draftConflictTitle,
         style: context.modalHeaderTextStyle,
@@ -211,7 +215,9 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
       description: Text(context.l10n.draftConflictDescription),
       actions: [
         AxiButton.outline(
-          onPressed: !_resolving ? () => Navigator.of(context).pop() : null,
+          onPressed: !_resolving
+              ? () => Navigator.of(context).maybePop()
+              : null,
           child: Text(context.l10n.commonCancel),
         ),
       ],

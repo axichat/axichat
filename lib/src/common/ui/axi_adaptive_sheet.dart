@@ -81,7 +81,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
         final Widget child = _AxiSheetChrome(
           showDragHandle: showDragHandle,
           showCloseButton: showCloseButton,
-          onClose: () => Navigator.of(sheetContext).pop(),
+          onClose: () => Navigator.of(sheetContext).maybePop(),
           child: builder(sheetContext),
         );
         final Widget surface = SizedBox(
@@ -126,7 +126,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
       final Widget child = _AxiSheetChrome(
         showCloseButton: showCloseButton,
         showDragHandle: false,
-        onClose: () => Navigator.of(dialogContext).pop(),
+        onClose: () => Navigator.of(dialogContext).maybePop(),
         child: builder(dialogContext),
       );
       final Widget constrainedChild = ConstrainedBox(
