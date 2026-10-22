@@ -24,6 +24,7 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.dexterous.flutterlocalnotifications.FlutterLocalNotificationsPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -37,25 +38,64 @@ class MainActivity : FlutterActivity() {
         "Screen overlay detected. Tap blocked for your security."
     private const val overlayWarningThrottleMs = 2000L
     private const val overlayBlockDurationMs = 1500L
+    private const val notificationLaunchConsumedKey = "axichat.notificationLaunchConsumed"
   }
 
   private var lastOverlayWarningAt = 0L
   private var overlayBlockUntilMs = 0L
+  private var notificationLaunchConsumed = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     if (shouldFinishForTaskHijack(intent)) {
       finish()
       return
     }
+    notificationLaunchConsumed = savedInstanceState?.getBoolean(notificationLaunchConsumedKey) == true
     normalizeShareIntent(this, intent)
     super.onCreate(savedInstanceState)
+    (application as AxichatApplication).runtime.activityCreated(this)
     flutterView?.filterTouchesWhenObscured = true
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    outState.putBoolean(notificationLaunchConsumedKey, notificationLaunchConsumed)
+    super.onSaveInstanceState(outState)
   }
 
   override fun onNewIntent(intent: Intent) {
     normalizeShareIntent(this, intent)
     setIntent(intent)
     super.onNewIntent(intent)
+    notificationLaunchConsumed = true
+  }
+
+  internal fun takeNotificationLaunch(result: MethodChannel.Result) {
+    if (notificationLaunchConsumed) {
+      result.success(null)
+      return
+    }
+    val plugin = flutterEngine?.plugins?.get(FlutterLocalNotificationsPlugin::class.java)
+        as? FlutterLocalNotificationsPlugin
+    if (plugin == null) {
+      result.error("notifications_unavailable", "Notification plugin unavailable", null)
+      return
+    }
+    plugin.onMethodCall(MethodCall("getNotificationAppLaunchDetails", null), object : MethodChannel.Result {
+      override fun success(value: Any?) {
+        notificationLaunchConsumed = true
+        val details = value as? Map<*, *>
+        if (details?.get("notificationLaunchedApp") != true) {
+          result.success(null)
+          return
+        }
+        val response = details["notificationResponse"] as? Map<*, *>
+        result.success(mapOf("payload" to response?.get("payload")))
+      }
+      override fun error(code: String, message: String?, details: Any?) {
+        result.error(code, message, details)
+      }
+      override fun notImplemented() { result.notImplemented() }
+    })
   }
 
   override fun provideFlutterEngine(context: Context): FlutterEngine =

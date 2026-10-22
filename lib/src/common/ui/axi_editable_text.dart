@@ -60,6 +60,7 @@ import 'package:flutter/src/widgets/undo_history.dart';
 import 'package:flutter/src/widgets/view.dart';
 import 'package:flutter/src/widgets/widget_span.dart';
 
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
 export 'package:flutter/services.dart'
@@ -3097,6 +3098,9 @@ class EditableTextState extends State<EditableText>
       onResume: () => _justResumed = true,
       onStateChange: (_) => _startOrStopCursorTimerIfNeeded(),
     );
+    AndroidMessagingRuntime.instance.activityAttached.addListener(
+      _startOrStopCursorTimerIfNeeded,
+    );
     _initProcessTextActions();
   }
 
@@ -3400,6 +3404,9 @@ class EditableTextState extends State<EditableText>
     _liveTextInputStatus?.dispose();
     clipboardStatus.removeListener(_onChangedClipboardStatus);
     clipboardStatus.dispose();
+    AndroidMessagingRuntime.instance.activityAttached.removeListener(
+      _startOrStopCursorTimerIfNeeded,
+    );
     _appLifecycleListener.dispose();
     FocusManager.instance.removeListener(_unflagInternalFocus);
     _disposeScrollNotificationObserver();
@@ -4745,6 +4752,7 @@ class EditableTextState extends State<EditableText>
       !renderEditable.floatingCursorOn;
 
   bool get _cursorAppVisible =>
+      AndroidMessagingRuntime.instance.activityAttached.value &&
       switch (WidgetsBinding.instance.lifecycleState) {
         null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
         _ => false,

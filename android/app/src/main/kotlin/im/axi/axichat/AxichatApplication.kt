@@ -62,8 +62,12 @@ internal class MessagingRuntime(private val app: Application) :
         activity = owner
         val current = ensureEngine(fromService = false)
         cancelRestoreDeadline()
-        channel?.invokeMethod("activity", true)
         return current
+    }
+
+    fun activityCreated(owner: Activity) {
+        if (activity !== owner) return
+        channel?.invokeMethod("activity", true)
     }
 
     fun detachActivity(owner: Activity) {
@@ -115,6 +119,11 @@ internal class MessagingRuntime(private val app: Application) :
             "appReady" -> {
                 handler.post { requestShutdown("noBackgroundOwner") }
                 result.success(null)
+            }
+            "takeNotificationLaunch" -> {
+                val owner = activity as? MainActivity
+                if (owner == null) result.success(null)
+                else owner.takeNotificationLaunch(result)
             }
             "cancelReservedReminder" -> {
                 val current = engine

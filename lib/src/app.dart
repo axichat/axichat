@@ -752,7 +752,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   AuthenticationState? _lastAuthState;
   ({String? payload})? _pendingNotificationIntent;
   String? _pendingNotificationChatJid;
-  bool _checkedInitialNotificationLaunchDetails = false;
   late final AppLifecycleListener _lifecycleListener = AppLifecycleListener(
     onStateChange: _handleLifecycleStateChange,
     onResume: _handleLifecycleResume,
@@ -1720,25 +1719,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   Future<({String? payload})?> _takePendingNotificationIntent() async {
-    if (launchedFromNotification) {
-      return (
-        payload: _normalizedNotificationPayload(
-          takeLaunchedNotificationPayload(),
-        ),
-      );
-    }
-    if (_checkedInitialNotificationLaunchDetails) {
-      return null;
-    }
-    _checkedInitialNotificationLaunchDetails = true;
-    final launchDetails = await context
+    final launch = await context
         .read<NotificationService>()
-        .getAppNotificationAppLaunchDetails();
-    if (launchDetails?.didNotificationLaunchApp != true) {
-      return null;
-    }
-    final payload = launchDetails?.notificationResponse?.payload;
-    return (payload: _normalizedNotificationPayload(payload));
+        .takeAppNotificationLaunch();
+    return launch == null
+        ? null
+        : (payload: _normalizedNotificationPayload(launch.payload));
   }
 
   Future<void> _handleShareIntent() async {

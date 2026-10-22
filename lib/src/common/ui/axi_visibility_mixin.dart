@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -19,6 +20,9 @@ mixin AxiVisibilityState<T extends StatefulWidget> on State<T> {
     _visibilityLifecycle = AppLifecycleListener(
       onStateChange: (_) => _updateAxiVisibility(),
     );
+    AndroidMessagingRuntime.instance.activityAttached.addListener(
+      _updateAxiVisibility,
+    );
   }
 
   @override
@@ -35,6 +39,7 @@ mixin AxiVisibilityState<T extends StatefulWidget> on State<T> {
   void _updateAxiVisibility() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final visible =
+        AndroidMessagingRuntime.instance.activityAttached.value &&
         _visibilityTickerMode?.value.enabled == true &&
         (lifecycle == null ||
             lifecycle == AppLifecycleState.resumed ||
@@ -48,6 +53,9 @@ mixin AxiVisibilityState<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    AndroidMessagingRuntime.instance.activityAttached.removeListener(
+      _updateAxiVisibility,
+    );
     _visibilityLifecycle.dispose();
     _visibilityTickerMode?.removeListener(_updateAxiVisibility);
     super.dispose();

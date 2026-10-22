@@ -297,10 +297,15 @@ class NotificationService {
 
   Future<void> init() => _ensureInitialized();
 
-  Future<NotificationAppLaunchDetails?>
-  getAppNotificationAppLaunchDetails() async {
+  Future<({String? payload})?> takeAppNotificationLaunch() async {
     await _ensureInitialized();
-    return _getNotificationAppLaunchDetails();
+    if (launchedFromNotification) {
+      return (payload: takeLaunchedNotificationPayload());
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return _takeNotificationLaunch();
+    }
+    return null;
   }
 
   Future<void> _ensureInitialized() async {
@@ -354,10 +359,9 @@ class NotificationService {
 
       await _ensureTimeZones(force: true);
 
-      final launchDetails = await _getNotificationAppLaunchDetails();
-      if (launchDetails?.didNotificationLaunchApp == true) {
-        final payload = launchDetails?.notificationResponse?.payload;
-        recordNotificationLaunch(payload);
+      final launch = await _takeNotificationLaunch();
+      if (launch != null) {
+        recordNotificationLaunch(launch.payload);
       }
 
       _initialized = true;
@@ -986,13 +990,20 @@ class NotificationService {
     _log.warning(_unsupportedSchedulingMessage, error, stackTrace);
   }
 
-  Future<NotificationAppLaunchDetails?>
-  _getNotificationAppLaunchDetails() async {
+  Future<({String? payload})?> _takeNotificationLaunch() async {
     if (_launchDetailsUnsupported) {
       return null;
     }
     try {
-      return await _plugin.getNotificationAppLaunchDetails();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final launch = await AndroidMessagingRuntime.channel
+            .invokeMapMethod<String, Object?>('takeNotificationLaunch');
+        return launch == null ? null : (payload: launch['payload'] as String?);
+      }
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      return details?.didNotificationLaunchApp == true
+          ? (payload: details?.notificationResponse?.payload)
+          : null;
     } on UnimplementedError catch (error, stackTrace) {
       _markLaunchDetailsUnsupported(error: error, stackTrace: stackTrace);
       return null;
