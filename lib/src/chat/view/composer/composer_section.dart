@@ -1868,7 +1868,10 @@ class AxichatInvitePrompt extends StatelessWidget {
           vertical: spacing.s,
         ),
         child: AxiModalSurface(
-          padding: EdgeInsets.all(spacing.s),
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.m,
+            vertical: spacing.s,
+          ),
           child: AxiAdaptiveRow(
             leading: Text(
               l10n.chatAxichatInvitePrompt,

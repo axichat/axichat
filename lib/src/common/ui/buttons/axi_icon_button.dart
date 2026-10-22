@@ -261,6 +261,18 @@ class _AxiIconButtonState extends State<AxiIconButton> {
   final ValueNotifier<Set<WidgetState>> _states =
       ValueNotifier<Set<WidgetState>>(<WidgetState>{});
 
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
+  }
+
+  void _handleHighlightModeChange(FocusHighlightMode mode) {
+    if (_states.value.contains(WidgetState.focused)) {
+      setState(() {});
+    }
+  }
+
   void _updateState(WidgetState state, bool enabled) {
     final next = Set<WidgetState>.from(_states.value);
     if (enabled) {
@@ -273,6 +285,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeHighlightModeListener(
+      _handleHighlightModeChange,
+    );
     _states.dispose();
     super.dispose();
   }
@@ -339,7 +354,10 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 handleLongPress();
               };
         final bool hovered = states.contains(WidgetState.hovered);
-        final bool focused = states.contains(WidgetState.focused);
+        final bool focused =
+            states.contains(WidgetState.focused) &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional;
         final bool pressed = states.contains(WidgetState.pressed);
         final bool emphasized = hovered || focused;
         final double resolvedIconSize =

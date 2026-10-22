@@ -1081,7 +1081,7 @@ class _ChatListTileState extends State<ChatListTile> {
         ? motion.tapHoverAlpha
         : motion.tapSplashAlpha;
     final selectionOverlay = colors.primary.withValues(alpha: overlayAlpha);
-    final selectedBackground = isOpen || isSelected
+    final selectedBackground = isSelected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
     final actions = _chatContextMenuActions(item, editContact);
