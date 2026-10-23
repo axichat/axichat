@@ -4,6 +4,7 @@
 import 'dart:collection';
 
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
@@ -306,10 +307,9 @@ final class EmailTimelineBody {
           _withLiteralParagraphGaps(prepared, plainText: paragraphSource) ??
           expandedPreparedHtml;
     }
-    final htmlQuotes = <({String displayText, String comparisonText})>[];
     var collapsedHtml = html == null
         ? null
-        : _foldHtml(html, historyByFirstWord, quotedText: htmlQuotes);
+        : _foldHtml(html, historyByFirstWord);
     String? foldedHtml;
     String? htmlFoldedText;
     if (collapsedHtml != null) {
@@ -340,9 +340,10 @@ final class EmailTimelineBody {
       }
     }
     final htmlRanges =
-        htmlQuotes.isNotEmpty &&
+        prepared != null &&
+            collapsedHtml != null &&
             _comparison(original) == _comparison(htmlDisplayText ?? '')
-        ? _htmlQuoteRangesInPlainText(original, prepared!, historyByFirstWord)
+        ? _htmlQuoteRangesInPlainText(original, prepared, historyByFirstWord)
         : null;
     final plainRanges = _foldingRanges(
       original,
@@ -351,25 +352,6 @@ final class EmailTimelineBody {
       additionalRanges: htmlRanges?.folded ?? const [],
     );
     final foldedText = _replaceRanges(original, plainRanges);
-    final supplementalQuotes = <String>[];
-    if (foldedText == original &&
-        htmlQuotes.isNotEmpty &&
-        _comparison(original) != _comparison(htmlDisplayText ?? '')) {
-      final existingText = ' ${_comparison(original)} ';
-      final addedQuotes = <String>{};
-      for (final quote in htmlQuotes) {
-        final comparison = _comparison(quote.comparisonText);
-        if (comparison.isNotEmpty &&
-            !existingText.contains(' $comparison ') &&
-            (quote.displayText == quote.comparisonText ||
-                !existingText.contains(
-                  ' ${_comparison(quote.displayText)} ',
-                )) &&
-            addedQuotes.add(comparison)) {
-          supplementalQuotes.add(quote.displayText);
-        }
-      }
-    }
     if (html != null && collapsedHtml == null && foldedText != original) {
       collapsedHtml = _foldPlainTextQuotesInHtml(
         expandedHtml ?? html,
@@ -433,10 +415,7 @@ final class EmailTimelineBody {
       expandedHtml: expandedHtml,
       expandedPreparedHtml: expandedPreparedHtml,
       originalText: original,
-      expandedText: [
-        _timelineText(original, plainRanges, expanded: true),
-        ...supplementalQuotes,
-      ].where((text) => text.isNotEmpty).join('\n\n'),
+      expandedText: _timelineText(original, plainRanges, expanded: true),
       text:
           foldedText != original ||
               htmlFoldedText == null ||
@@ -573,24 +552,48 @@ final class EmailTimelineBody {
     };
     for (final parent in parents) {
       dom.Element? attribution;
+      dom.Element? separator;
       for (final node in parent.nodes.toList()) {
         if (node is dom.Text && node.text.trim().isEmpty ||
-            node is dom.Comment ||
-            node is dom.Element && node.localName == 'br') {
+            node is dom.Comment) {
+          continue;
+        }
+        if (node is dom.Element && node.localName == 'br') {
+          separator = node;
           continue;
         }
         if (node is dom.Element &&
             node.localName == 'blockquote' &&
             node.innerHtml.trim().isNotEmpty &&
             attribution != null) {
-          node.nodes.insert(0, attribution);
-          changed = true;
+          if (attribution.classes.any(
+            const {'gmail_attr', 'moz-cite-prefix'}.contains,
+          )) {
+            final first = node.nodes
+                .where(
+                  (child) =>
+                      child is! dom.Comment &&
+                      (child is! dom.Text || child.text.trim().isNotEmpty),
+                )
+                .firstOrNull;
+            if (first is! dom.Element || first.localName != 'br') {
+              node.nodes.insert(0, separator ?? dom.Element.tag('br'));
+            }
+            node.nodes.insert(0, attribution);
+            changed = true;
+          } else if (separator == null) {
+            parent.insertBefore(dom.Element.tag('br'), node);
+            changed = true;
+          }
         }
+        separator = null;
         attribution =
             node is dom.Element &&
-                node.classes.any(
-                  const {'gmail_attr', 'moz-cite-prefix'}.contains,
-                )
+                node.localName != 'blockquote' &&
+                (node.classes.any(
+                      const {'gmail_attr', 'moz-cite-prefix'}.contains,
+                    ) ||
+                    _isPlainTextQuoteAttribution(node.text.trim()))
             ? node
             : null;
       }
@@ -602,11 +605,8 @@ final class EmailTimelineBody {
     String html,
     Map<String, Set<String>> history, {
     bool fullDocument = true,
-    List<({String displayText, String comparisonText})>? quotedText,
   }) {
     final document = html_parser.parse(html);
-    final blockQuotes =
-        <dom.Node, ({String displayText, String comparisonText})>{};
     final quotePlaceholders = <dom.Node>[];
     var foldedQuote = false;
     for (final quote in document.querySelectorAll('blockquote')) {
@@ -619,35 +619,6 @@ final class EmailTimelineBody {
       if (quote.innerHtml.trim().isEmpty) continue;
       final placeholder = dom.Element.tag('div')..text = '…';
       quotePlaceholders.add(placeholder.nodes.single);
-      if (quotedText != null) {
-        final text = HtmlContentCodec.toEmailDisplayText(
-          HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-            quote.outerHtml,
-            allowRemoteImages: false,
-          ),
-          includeLinkTargets: false,
-        ).trim();
-        if (text.isNotEmpty) {
-          final attributions = quote.querySelectorAll(
-            '.gmail_attr, .moz-cite-prefix',
-          );
-          for (final attribution in attributions) {
-            attribution.remove();
-          }
-          blockQuotes[placeholder.nodes.single] = (
-            displayText: text,
-            comparisonText: attributions.isEmpty
-                ? text
-                : HtmlContentCodec.toEmailDisplayText(
-                    HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-                      quote.outerHtml,
-                      allowRemoteImages: false,
-                    ),
-                    includeLinkTargets: false,
-                  ).trim(),
-          );
-        }
-      }
       quote.replaceWith(placeholder);
       foldedQuote = true;
     }
@@ -662,40 +633,10 @@ final class EmailTimelineBody {
         history,
         markedRanges: placeholderRanges,
       );
-      if (quotedText != null) {
-        var placeholderIndex = 0;
-        for (final range in ranges) {
-          final excerpts = <({String displayText, String comparisonText})>[];
-          var cursor = range.start;
-          while (placeholderIndex < quotePlaceholders.length) {
-            final placeholder = quotePlaceholders[placeholderIndex];
-            final offset = htmlText.offsets[placeholder];
-            if (offset == null || offset.end <= range.start) {
-              placeholderIndex++;
-              continue;
-            }
-            if (offset.start >= range.end) break;
-            final text = htmlText.text.substring(cursor, offset.start).trim();
-            excerpts.add((displayText: text, comparisonText: text));
-            if (blockQuotes[placeholder] case final quote?) {
-              excerpts.add(quote);
-            }
-            cursor = offset.end;
-            placeholderIndex++;
-          }
-          final text = htmlText.text.substring(cursor, range.end).trim();
-          excerpts.add((displayText: text, comparisonText: text));
-          quotedText.addAll(
-            excerpts.where((quote) => quote.displayText.isNotEmpty),
-          );
-        }
-      }
       if (ranges.isNotEmpty) {
         htmlText.fold(ranges);
         foldedQuote = true;
       }
-    } else {
-      quotedText?.addAll(blockQuotes.values);
     }
     if (!foldedQuote) return null;
     return fullDocument ? document.outerHtml : document.body?.innerHtml;
@@ -1010,8 +951,23 @@ final class EmailTimelineBody {
   }
 
   static bool _isPlainTextQuoteAttribution(String line) {
-    if (!line.startsWith('On ') ||
-        !line.endsWith(' wrote:') ||
+    if (!line.startsWith('On ')) {
+      final senderStart = line.lastIndexOf(' by ');
+      if (senderStart <= 0 || !line.endsWith(':')) return false;
+      final sender = parseJid(
+        line.substring(senderStart + ' by '.length, line.length - 1),
+      );
+      return sender != null &&
+          sender.local.isNotEmpty &&
+          sender.domain.isNotEmpty &&
+          sender.resource.isEmpty &&
+          DateFormat(
+                'MMM d, yyyy, h:mm a',
+                'en_US',
+              ).tryParseStrict(line.substring(0, senderStart), true) !=
+              null;
+    }
+    if (!line.endsWith(' wrote:') ||
         line.length <= 'On '.length + ' wrote:'.length) {
       return false;
     }

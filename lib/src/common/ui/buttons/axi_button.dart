@@ -157,6 +157,7 @@ class AxiButton extends StatefulWidget {
     super.key,
     required this.variant,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -180,6 +181,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.primary({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -203,6 +205,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.secondary({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -226,6 +229,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.outline({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -249,6 +253,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.ghost({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -272,6 +277,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.link({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -295,6 +301,7 @@ class AxiButton extends StatefulWidget {
   const AxiButton.destructive({
     super.key,
     this.size = AxiButtonSize.regular,
+    this.padding,
     this.child,
     this.constrainChild = true,
     this.leading,
@@ -320,6 +327,7 @@ class AxiButton extends StatefulWidget {
     required String label,
     AxiButtonVariant variant = AxiButtonVariant.primary,
     AxiButtonSize size = AxiButtonSize.regular,
+    EdgeInsetsGeometry? padding,
     Widget? leading,
     Widget? trailing,
     bool? selected,
@@ -338,6 +346,7 @@ class AxiButton extends StatefulWidget {
          key: key,
          variant: variant,
          size: size,
+         padding: padding,
          leading: leading,
          trailing: trailing,
          selected: selected,
@@ -358,6 +367,7 @@ class AxiButton extends StatefulWidget {
 
   final AxiButtonVariant variant;
   final AxiButtonSize size;
+  final EdgeInsetsGeometry? padding;
   final Widget? child;
   final bool constrainChild;
   final Widget? leading;
@@ -503,7 +513,7 @@ class _AxiButtonState extends State<AxiButton> {
             minHeight: widget.size.minHeight(context.sizing),
           ),
           child: Padding(
-            padding: widget.size.padding(context.spacing),
+            padding: widget.padding ?? widget.size.padding(context.spacing),
             child: Row(
               mainAxisSize:
                   widget.widthBehavior == AxiButtonWidth.expand ||

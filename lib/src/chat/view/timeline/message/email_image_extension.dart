@@ -828,7 +828,11 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
             const SingleActivator(LogicalKeyboardKey.space): onPressed,
           },
           child: AxiButton.link(
-            size: AxiButtonSize.sm,
+            padding: EdgeInsetsDirectional.only(
+              top: context.spacing.s,
+              end: context.spacing.m,
+              bottom: context.spacing.s,
+            ),
             foregroundColor: foregroundColor,
             onPressed: onPressed,
             child: Text(
