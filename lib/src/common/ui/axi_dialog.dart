@@ -41,6 +41,7 @@ class AxiDialog extends StatelessWidget {
         ? AxiDialogHeader(
             title: title ?? const SizedBox.shrink(),
             subtitle: description,
+            includeBottomDivider: child != null,
             onClose: canPop
                 ? () => closeSheetWithKeyboardDismiss(
                     context,
@@ -52,14 +53,20 @@ class AxiDialog extends StatelessWidget {
     final Widget? footer = actions.isEmpty
         ? null
         : AxiDialogActions(children: actions);
-    final Widget scaffold = AxiDialogScaffold.sections(
-      header: header,
-      footer: footer,
-      scrollPhysics: scrollable == false
-          ? const NeverScrollableScrollPhysics()
-          : null,
-      sections: [if (child != null) AxiModalSection.compact(child: child!)],
-    );
+    final Widget scaffold = child == null
+        ? AxiDialogScaffold(
+            header: header,
+            body: const SizedBox.shrink(),
+            footer: footer,
+          )
+        : AxiDialogScaffold.sections(
+            header: header,
+            footer: footer,
+            scrollPhysics: scrollable == false
+                ? const NeverScrollableScrollPhysics()
+                : null,
+            sections: [AxiModalSection.compact(child: child!)],
+          );
     return PopScope(
       canPop: canPop,
       child: Dialog(

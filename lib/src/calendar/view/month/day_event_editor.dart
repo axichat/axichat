@@ -209,9 +209,14 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
               ),
               const Spacer(),
             ],
-            TaskSecondaryButton(
-              label: context.l10n.commonCancel,
-              onPressed: () => Navigator.of(context).maybePop(),
+            AxiModalDismissRegion(
+              child: TaskSecondaryButton(
+                label: context.l10n.commonCancel,
+                onPressed: () => closeSheetWithKeyboardDismiss(
+                  context,
+                  () => Navigator.of(context).maybePop(),
+                ),
+              ),
             ),
             TaskPrimaryButton(
               label: widget.editSeries

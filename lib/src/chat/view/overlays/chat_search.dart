@@ -155,7 +155,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                   children: [
                     Expanded(
                       child: SearchInputField(
-                        autofocus: state.active,
+                        autofocus: false,
                         controller: _controller,
                         focusNode: _focusNode,
                         semanticsLabel: emailSearchScope

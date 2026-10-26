@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 class AxiInputDialog extends StatelessWidget {
   const AxiInputDialog({
@@ -43,13 +42,19 @@ class AxiInputDialog extends StatelessWidget {
       vertical: context.spacing.l,
     );
     final List<Widget> actionButtons = <Widget>[
-      AxiButton.outline(
-        key: const ValueKey('input-dialog-cancel'),
-        autofocus: autofocusCancel,
-        onPressed: canPop
-            ? () => closeSheetWithKeyboardDismiss(context, () => context.pop())
-            : null,
-        child: Text(context.l10n.commonCancel),
+      AxiModalDismissRegion(
+        enabled: canPop,
+        child: AxiButton.outline(
+          key: const ValueKey('input-dialog-cancel'),
+          autofocus: autofocusCancel,
+          onPressed: canPop
+              ? () => closeSheetWithKeyboardDismiss(
+                  context,
+                  () => Navigator.of(context).maybePop(),
+                )
+              : null,
+          child: Text(context.l10n.commonCancel),
+        ),
       ),
       ...actions,
       if (showPrimaryButton)
@@ -68,8 +73,10 @@ class AxiInputDialog extends StatelessWidget {
         child: AxiDialogScaffold.sections(
           header: AxiDialogHeader(
             title: title,
-            onClose: () =>
-                closeSheetWithKeyboardDismiss(context, () => context.pop()),
+            onClose: () => closeSheetWithKeyboardDismiss(
+              context,
+              () => Navigator.of(context).maybePop(),
+            ),
             showCloseButton: showCloseButton && canPop,
           ),
           footer: AxiDialogActions(children: actionButtons),

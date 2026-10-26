@@ -254,7 +254,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                                 ),
                                 semanticsLabel: l10n.chatsRoomNamePlaceholder,
                                 focusNode: _titleFocusNode,
-                                autofocus: true,
+                                autofocus: false,
                                 readOnly: loading,
                                 textInputAction: TextInputAction.done,
                                 onSubmitted: (_) => _submit(),

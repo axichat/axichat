@@ -309,7 +309,10 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (context, setSheetState) {
-              void closeSheet() => Navigator.of(sheetContext).maybePop();
+              void closeSheet() => closeSheetWithKeyboardDismiss(
+                context,
+                () => Navigator.of(sheetContext).maybePop(),
+              );
 
               void updateVisibleMonth(DateTime month) {
                 setSheetState(() {
@@ -461,9 +464,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                       onPressed: handleClear,
                       child: Text(context.l10n.commonClear),
                     ),
-                  AxiButton.outline(
-                    onPressed: handleCancel,
-                    child: Text(context.l10n.commonCancel),
+                  AxiModalDismissRegion(
+                    child: AxiButton.outline(
+                      onPressed: handleCancel,
+                      child: Text(context.l10n.commonCancel),
+                    ),
                   ),
                   AxiButton.primary(
                     onPressed: handleDone,
@@ -1793,9 +1798,11 @@ class _DeadlinePickerActions extends StatelessWidget {
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
-          AxiButton.outline(
-            onPressed: onCancel,
-            child: Text(context.l10n.commonCancel),
+          AxiModalDismissRegion(
+            child: AxiButton.outline(
+              onPressed: onCancel,
+              child: Text(context.l10n.commonCancel),
+            ),
           ),
           AxiButton.primary(
             onPressed: onDone,

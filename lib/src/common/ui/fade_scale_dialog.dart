@@ -55,9 +55,7 @@ Future<T?> showFadeScaleDialog<T>({
             initialFocusNode: initialFocusNode,
             requestFocus: shouldRequestFocus,
             semanticsLabel: semanticsLabel,
-            child: Builder(
-              builder: (context) => KeyboardPopScope(child: builder(context)),
-            ),
+            child: KeyboardPopScope(child: Builder(builder: builder)),
           ),
         ),
       );

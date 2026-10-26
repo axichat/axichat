@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
@@ -51,10 +53,12 @@ class AxiMenuDismissScope extends InheritedWidget {
     super.key,
     required this.dismiss,
     this.onTraverseOutside,
+    this.autofocus = true,
     required super.child,
   });
 
   final VoidCallback dismiss;
+  final bool autofocus;
   final ValueChanged<bool>? onTraverseOutside;
 
   static AxiMenuDismissScope? maybeOf(BuildContext context) =>
@@ -62,6 +66,7 @@ class AxiMenuDismissScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AxiMenuDismissScope oldWidget) =>
+      autofocus != oldWidget.autofocus ||
       dismiss != oldWidget.dismiss ||
       onTraverseOutside != oldWidget.onTraverseOutside;
 }
@@ -115,15 +120,50 @@ class AxiMenu extends StatefulWidget {
 
 class _AxiMenuState extends State<AxiMenu> {
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _menuFocusNode = FocusNode(skipTraversal: true);
+  final AxiCollectionFocusController _focusController =
+      AxiCollectionFocusController();
+
+  KeyEventResult _enterMenu(FocusNode node, KeyEvent event) {
+    if (!_menuFocusNode.hasPrimaryFocus || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final traverseOutside = AxiMenuDismissScope.maybeOf(
+        context,
+      )?.onTraverseOutside;
+      if (traverseOutside == null) return KeyEventResult.ignored;
+      traverseOutside(!HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    final keys = _focusController.itemKeys;
+    if (keys.isEmpty) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+        event.logicalKey == LogicalKeyboardKey.home) {
+      unawaited(_focusController.focusItem(keys.first));
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+        event.logicalKey == LogicalKeyboardKey.end) {
+      unawaited(_focusController.focusItem(keys.last));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _menuFocusNode.dispose();
+    _focusController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final autofocus =
+        !widget.isInline &&
+        (AxiMenuDismissScope.maybeOf(context)?.autofocus ?? true);
     final items = <Widget>[
       for (final action in widget.actions)
         AxiCollectionItem(
@@ -145,7 +185,8 @@ class _AxiMenuState extends State<AxiMenu> {
         ),
     ];
     final menu = AxiCollectionFocus(
-      autofocus: !widget.isInline,
+      controller: _focusController,
+      autofocus: autofocus,
       itemKeys: <Object>[
         for (final action in widget.actions)
           if (action.canRequestFocus) action.key,
@@ -192,7 +233,12 @@ class _AxiMenuState extends State<AxiMenu> {
           padding: surfacePadding,
           backgroundColor: context.colorScheme.popover,
           borderColor: context.colorScheme.border,
-          child: menu,
+          child: Focus(
+            focusNode: _menuFocusNode,
+            autofocus: !autofocus,
+            onKeyEvent: _enterMenu,
+            child: menu,
+          ),
         ),
       ),
     );

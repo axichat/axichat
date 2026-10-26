@@ -672,7 +672,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
                   controller: _controller,
                   focusNode: _focusNode,
                   enabled: !submitting,
-                  autofocus: true,
+                  autofocus: false,
                   keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.done,
                   placeholder: Text(l10n.folderNameLabel),

@@ -4,7 +4,7 @@
 part of 'package:axichat/src/home/view/home_screen.dart';
 
 class _HomeSearchPanel extends StatefulWidget {
-  const _HomeSearchPanel({required this.tabs});
+  const _HomeSearchPanel({super.key, required this.tabs});
 
   final List<HomeTabEntry> tabs;
 
@@ -16,7 +16,20 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
   var _programmaticChange = false;
+  bool _focusOnOpen = false;
   ValueListenable<FolderHomeSection?>? _foldersSectionNotifier;
+
+  void toggleFromKeyboard() {
+    final state = context.read<HomeBloc>().state;
+    final presentation = _resolveHomeSearchPresentation(
+      context,
+      tabs: widget.tabs,
+      activeTab: state.activeTab,
+    );
+    if (!presentation.available && !state.active) return;
+    setState(() => _focusOnOpen = !state.active);
+    context.read<HomeBloc>().add(const HomeSearchToggled());
+  }
 
   @override
   void initState() {
@@ -99,6 +112,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   }
 
   void _releaseSearchFocus() {
+    _focusOnOpen = false;
     final scope = _focusNode.nearestScope;
     if (scope?.hasFocus == true) {
       scope!.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
@@ -203,7 +217,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                         children: [
                           Expanded(
                             child: SearchInputField(
-                              autofocus: active,
+                              autofocus: active && _focusOnOpen,
                               controller: _controller,
                               focusNode: _focusNode,
                               semanticsLabel: placeholder,

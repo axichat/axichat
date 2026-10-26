@@ -344,10 +344,7 @@ class _CalendarWidgetState
               state,
               false,
             ),
-            transferMenu: CalendarTransferMenu<CalendarBloc>(
-              state: state,
-              ghost: true,
-            ),
+            transferMenu: CalendarTransferMenu<CalendarBloc>(state: state),
             errorBanner: errorBanner,
           ),
         ),
@@ -412,7 +409,6 @@ class _CalendarWidgetState
           builder: (context, pendingMeetingRequestCount) =>
               CalendarTransferMenu<CalendarBloc>(
                 state: state,
-                ghost: true,
                 additionalActions: [
                   AxiMenuAction(
                     key: 'meetings',

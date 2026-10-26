@@ -19,7 +19,6 @@ import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/view/email_contact_import_tile.dart';
-import 'package:axichat/src/email/view/email_forwarding_guide.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
@@ -149,6 +148,9 @@ class SettingsControls extends StatefulWidget {
     required this.onExternalEmailAccounts,
     required this.onLinkedXmppAccounts,
     required this.onAttachments,
+    this.onAvatar,
+    this.onBlocklist,
+    this.onArchives,
     required this.onChangePassword,
     required this.onDeleteAccount,
     required this.applicationVersion,
@@ -163,6 +165,9 @@ class SettingsControls extends StatefulWidget {
   final VoidCallback onExternalEmailAccounts;
   final VoidCallback? onLinkedXmppAccounts;
   final VoidCallback onAttachments;
+  final VoidCallback? onAvatar;
+  final VoidCallback? onBlocklist;
+  final VoidCallback? onArchives;
   final VoidCallback onChangePassword;
   final VoidCallback onDeleteAccount;
   final String? applicationVersion;
@@ -246,7 +251,7 @@ class _SettingsControlsState extends State<SettingsControls> {
         final double dividerIndent = widget.fullWidthDividers
             ? 0.0
             : sectionHeaderPadding.horizontal;
-        final showImportantSection = context
+        final canRequestNotifications = context
             .watch<Capability>()
             .canRequestNotificationPermission;
         return Column(
@@ -262,41 +267,40 @@ class _SettingsControlsState extends State<SettingsControls> {
                 promptActionsVisible: true,
               ),
             _DonationRequestBanner(settingsState: state),
-            if (showImportantSection)
-              _SettingsSectionHeader(
-                focusNode: widget.anchors?.important,
-                label: context.l10n.settingsSectionImportant,
-                showDivider: widget.showDivider,
-                dividerIndent: dividerIndent,
-                padding: sectionHeaderPadding,
-              ),
-            if (showImportantSection) const NotificationRequest(),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.important,
+              label: context.l10n.settingsSectionImportant,
+              showDivider: widget.showDivider,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
+            if (canRequestNotifications) const NotificationRequest(),
+            _SettingsActionButton(
+              iconData: LucideIcons.link,
+              label: context.l10n.profileConnectChatAccounts,
+              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
+            ),
+            _SettingsActionButton(
+              iconData: LucideIcons.mailPlus,
+              label: context.l10n.profileConnectEmailAccounts,
+              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
+            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.account,
               label: context.l10n.settingsSectionAccount,
-              showDivider: widget.showDivider || showImportantSection,
+              showDivider: true,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.user,
               label: context.l10n.profileEditAvatar,
-              onPressed: () => context.push(
-                const AvatarEditorRoute().location,
-                extra: widget.locate,
-              ),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mail,
-              label: context.l10n.emailForwardingGuideTitle,
-              onPressed: emailEnabled
-                  ? () async => await showEmailForwardingGuideDialog(context)
-                  : null,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mailPlus,
-              label: context.l10n.profileLinkedEmailAccounts,
-              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
+              onPressed:
+                  widget.onAvatar ??
+                  () => context.push(
+                    const AvatarEditorRoute().location,
+                    extra: widget.locate,
+                  ),
             ),
             if (recoveryAvailable)
               _SettingsActionButton(
@@ -305,11 +309,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 onPressed: widget.onAccountRecovery,
               ),
             _SettingsActionButton(
-              iconData: LucideIcons.link,
-              label: context.l10n.linkedXmppAccountsTitle,
-              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
-            ),
-            _SettingsActionButton(
               iconData: LucideIcons.image,
               label: context.l10n.draftAttachmentsLabel,
               onPressed: widget.onAttachments,
@@ -317,7 +316,9 @@ class _SettingsControlsState extends State<SettingsControls> {
             _SettingsActionButton(
               iconData: LucideIcons.userX,
               label: context.l10n.profileBlocklistTitle,
-              onPressed: () => context.push(const BlocklistRoute().location),
+              onPressed:
+                  widget.onBlocklist ??
+                  () => context.push(const BlocklistRoute().location),
             ),
             _SettingsActionButton(
               iconData: LucideIcons.keyRound,
@@ -339,7 +340,9 @@ class _SettingsControlsState extends State<SettingsControls> {
             _SettingsActionButton(
               iconData: LucideIcons.archive,
               label: context.l10n.profileArchives,
-              onPressed: () => const ArchivesRoute().push(context),
+              onPressed:
+                  widget.onArchives ??
+                  () => const ArchivesRoute().push(context),
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userRoundPlus,
@@ -1315,11 +1318,17 @@ class _EmailSenderDisplayNameDialogState
         style: context.modalHeaderTextStyle,
       ),
       actions: [
-        AxiButton.outline(
-          onPressed: _submission == null
-              ? () => Navigator.of(context).maybePop()
-              : null,
-          child: Text(l10n.commonCancel),
+        AxiModalDismissRegion(
+          enabled: _submission == null,
+          child: AxiButton.outline(
+            onPressed: _submission == null
+                ? () => closeSheetWithKeyboardDismiss(
+                    context,
+                    () => Navigator.of(context).maybePop(),
+                  )
+                : null,
+            child: Text(l10n.commonCancel),
+          ),
         ),
         AxiButton.outline(
           loading: _submission == _EmailSenderDisplayNameSubmission.reset,
@@ -1345,7 +1354,7 @@ class _EmailSenderDisplayNameDialogState
             controller: _controller,
             semanticsLabel: l10n.settingsEmailSenderDisplayName,
             readOnly: _submission != null,
-            autofocus: true,
+            autofocus: false,
             keyboardType: TextInputType.name,
             textInputAction: TextInputAction.done,
             maxLines: 1,
@@ -2487,7 +2496,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
               semanticsLabel: l10n.profileFeedbackIssueQuestion,
               controller: _issueFeedbackController,
               focusNode: _issueFocusNode,
-              autofocus: !widget.promptActionsVisible,
+              autofocus: false,
               readOnly: busy,
               variant: AxiInputVariant.outlined,
               keyboardType: TextInputType.multiline,

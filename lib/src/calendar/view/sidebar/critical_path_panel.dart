@@ -533,7 +533,7 @@ class CriticalPathCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: context.spacing.xs),
-                  AxiMore(actions: actions, ghost: true),
+                  AxiMore(actions: actions),
                 ],
               ),
               SizedBox(height: context.spacing.xxs),
@@ -1659,7 +1659,7 @@ Future<String?> promptCriticalPathName({
                   child: AxiTextFormField(
                     controller: controller,
                     focusNode: focusNode,
-                    autofocus: true,
+                    autofocus: false,
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.done,
                     placeholder: Text(

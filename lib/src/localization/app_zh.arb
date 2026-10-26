@@ -4024,5 +4024,7 @@
   "chatsLinkedThrough": "关联账户：{address}",
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "快速添加",
-  "calendarQuickAddMeeting": "快速添加会议"
+  "calendarQuickAddMeeting": "快速添加会议",
+  "profileConnectChatAccounts": "连接现有聊天账户",
+  "profileConnectEmailAccounts": "连接现有电子邮件账户"
 }

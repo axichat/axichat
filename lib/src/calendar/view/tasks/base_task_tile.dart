@@ -214,9 +214,14 @@ abstract class BaseTaskTileState<
             child: Text(dialogContext.l10n.commonDelete),
           ),
           const Spacer(),
-          AxiButton.secondary(
-            onPressed: () => Navigator.of(dialogContext).maybePop(),
-            child: Text(dialogContext.l10n.commonCancel),
+          AxiModalDismissRegion(
+            child: AxiButton.secondary(
+              onPressed: () => closeSheetWithKeyboardDismiss(
+                dialogContext,
+                () => Navigator.of(dialogContext).maybePop(),
+              ),
+              child: Text(dialogContext.l10n.commonCancel),
+            ),
           ),
         ],
         child: Text(

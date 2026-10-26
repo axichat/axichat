@@ -2389,6 +2389,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final destination = await showAdaptiveBottomSheet<DateTime>(
       context: context.calendarModalContext,
       isScrollControlled: true,
+      preferDialogOnMobile: true,
+      surfacePadding: EdgeInsets.zero,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       builder: (_) => CalendarTaskPasteSheet(
         taskTitle: template.title,

@@ -19,9 +19,10 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AvatarEditorScreen extends StatelessWidget {
-  const AvatarEditorScreen({super.key, required this.locate});
+  const AvatarEditorScreen({super.key, required this.locate, this.onBack});
 
   final T Function<T>() locate;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -37,15 +38,16 @@ class AvatarEditorScreen extends StatelessWidget {
           )..initialize(ShadTheme.of(context, listen: false).colorScheme),
         ),
       ],
-      child: _AvatarEditorBody(templates: templates),
+      child: _AvatarEditorBody(templates: templates, onBack: onBack),
     );
   }
 }
 
 class _AvatarEditorBody extends StatelessWidget {
-  const _AvatarEditorBody({required this.templates});
+  const _AvatarEditorBody({required this.templates, this.onBack});
 
   final List<AvatarTemplate> templates;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +73,7 @@ class _AvatarEditorBody extends StatelessWidget {
                 iconData: LucideIcons.arrowLeft,
                 semanticLabel: l10n.commonBack,
                 tooltip: l10n.commonBack,
-                onPressed: context.pop,
+                onPressed: onBack ?? context.pop,
               ),
             ),
           ),

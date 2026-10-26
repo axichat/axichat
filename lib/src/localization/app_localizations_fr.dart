@@ -9440,4 +9440,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarQuickAddMeeting => 'Ajouter une réunion rapidement';
+
+  @override
+  String get profileConnectChatAccounts =>
+      'Connecter des comptes de discussion existants';
+
+  @override
+  String get profileConnectEmailAccounts =>
+      'Connecter des comptes e-mail existants';
 }

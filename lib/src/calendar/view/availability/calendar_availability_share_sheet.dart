@@ -1149,7 +1149,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
             selector: (state) => state.recipientAddressSuggestions,
             builder: (context, recipientAddressSuggestions) =>
                 RecipientChipsBar(
-                  autofocus: allowAddressTargets,
+                  autofocus: false,
                   inputController: inputController,
                   inputFocusNode: inputFocusNode,
                   inputError: inputError,
@@ -1282,7 +1282,7 @@ class _AvailabilityPresetNameField extends StatelessWidget {
         AxiTextInput(
           semanticsLabel: context.l10n.calendarAvailabilitySharePresetNameLabel,
           controller: controller,
-          autofocus: true,
+          autofocus: false,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => Navigator.of(context).pop(controller.text),
           variant: AxiInputVariant.ghost,

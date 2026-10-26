@@ -1297,11 +1297,17 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                           child: Text(context.l10n.meetingCancelAction),
                         ),
                         const Spacer(),
-                        AxiButton.outline(
-                          onPressed: sending
-                              ? null
-                              : () => Navigator.of(context).maybePop(),
-                          child: Text(context.l10n.commonCancel),
+                        AxiModalDismissRegion(
+                          enabled: !sending,
+                          child: AxiButton.outline(
+                            onPressed: sending
+                                ? null
+                                : () => closeSheetWithKeyboardDismiss(
+                                    context,
+                                    () => Navigator.of(context).maybePop(),
+                                  ),
+                            child: Text(context.l10n.commonCancel),
+                          ),
                         ),
                       ],
                     ),

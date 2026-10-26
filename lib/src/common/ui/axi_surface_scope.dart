@@ -126,7 +126,11 @@ class AxiModalFocusScope extends StatefulWidget {
   State<AxiModalFocusScope> createState() => _AxiModalFocusScopeState();
 }
 
-class _AxiModalFocusScopeState extends State<AxiModalFocusScope> {
+class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
+    implements PopEntry<dynamic> {
+  ModalRoute<dynamic>? _route;
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier<bool>(true);
   final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'Axi modal',
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
@@ -136,17 +140,47 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope> {
   @override
   void initState() {
     super.initState();
-    _surfaceController.attachFocusScope(_focusScopeNode);
+    _surfaceController
+      ..attachFocusScope(_focusScopeNode)
+      ..addListener(_syncPopPermission);
     if (widget.requestFocus) {
       widget.initialFocusNode?.requestFocus();
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (_route != route) {
+      _route?.unregisterPopEntry(this);
+      _route = route;
+      _route?.registerPopEntry(this);
+    }
+  }
+
+  void _syncPopPermission() {
+    canPopNotifier.value = !_surfaceController.hasOpenSurface;
+  }
+
+  @override
+  void onPopInvokedWithResult(bool didPop, dynamic result) {
+    if (!didPop && !canPopNotifier.value) {
+      _surfaceController.dismissTopSurface();
+    }
+  }
+
+  @override
+  void onPopInvoked(bool didPop) => onPopInvokedWithResult(didPop, null);
+
+  @override
   void dispose() {
+    _route?.unregisterPopEntry(this);
     _surfaceController
+      ..removeListener(_syncPopPermission)
       ..detachFocusScope(_focusScopeNode)
       ..dispose();
+    canPopNotifier.dispose();
     _focusScopeNode.dispose();
     super.dispose();
   }
@@ -155,30 +189,15 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope> {
   Widget build(BuildContext context) {
     return AxiSurfaceScope(
       controller: _surfaceController,
-      child: ListenableBuilder(
-        listenable: _surfaceController,
-        builder: (context, child) {
-          final bool canPop = !_surfaceController.hasOpenSurface;
-          return PopScope(
-            canPop: canPop,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && !canPop) {
-                _surfaceController.dismissTopSurface();
-              }
-            },
-            child: child!,
-          );
-        },
-        child: FocusScope(
-          node: _focusScopeNode,
-          autofocus: widget.requestFocus,
-          child: Semantics(
-            scopesRoute: true,
-            namesRoute: widget.semanticsLabel != null,
-            label: widget.semanticsLabel,
-            explicitChildNodes: true,
-            child: widget.child,
-          ),
+      child: FocusScope(
+        node: _focusScopeNode,
+        autofocus: widget.requestFocus,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: widget.semanticsLabel != null,
+          label: widget.semanticsLabel,
+          explicitChildNodes: true,
+          child: widget.child,
         ),
       ),
     );

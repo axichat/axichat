@@ -63,7 +63,6 @@ Future<void> showCalendarAvailabilityShareViewer({
   return Navigator.of(context).push(
     axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
-      duration: baseAnimationDuration,
       builder: (routeContext) => MultiBlocProvider(
         providers: [
           BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),

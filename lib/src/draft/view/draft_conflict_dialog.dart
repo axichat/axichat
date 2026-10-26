@@ -214,11 +214,17 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
       ),
       description: Text(context.l10n.draftConflictDescription),
       actions: [
-        AxiButton.outline(
-          onPressed: !_resolving
-              ? () => Navigator.of(context).maybePop()
-              : null,
-          child: Text(context.l10n.commonCancel),
+        AxiModalDismissRegion(
+          enabled: !_resolving,
+          child: AxiButton.outline(
+            onPressed: !_resolving
+                ? () => closeSheetWithKeyboardDismiss(
+                    context,
+                    () => Navigator.of(context).maybePop(),
+                  )
+                : null,
+            child: Text(context.l10n.commonCancel),
+          ),
         ),
       ],
       child: Column(

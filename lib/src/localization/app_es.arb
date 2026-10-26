@@ -4024,5 +4024,7 @@
   "chatsLinkedThrough": "Vinculado a través de: {address}",
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "Añadir rápido",
-  "calendarQuickAddMeeting": "Añadir reunión rápidamente"
+  "calendarQuickAddMeeting": "Añadir reunión rápidamente",
+  "profileConnectChatAccounts": "Conectar cuentas de chat existentes",
+  "profileConnectEmailAccounts": "Conectar cuentas de correo existentes"
 }

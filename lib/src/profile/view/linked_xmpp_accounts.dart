@@ -478,7 +478,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             child: AxiTextFormField(
               controller: _jidController,
               semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
-              autofocus: widget.account == null,
+              autofocus: false,
               readOnly: widget.account != null || widget.state.busy,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
@@ -491,7 +491,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             label: context.l10n.authPassword,
             child: PasswordInput(
               controller: _passwordController,
-              autofocus: widget.account != null,
+              autofocus: false,
               enabled: true,
               readOnly: widget.state.busy,
               textInputAction: TextInputAction.done,

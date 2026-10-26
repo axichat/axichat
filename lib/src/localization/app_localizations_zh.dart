@@ -8785,6 +8785,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarQuickAddMeeting => '快速添加会议';
+
+  @override
+  String get profileConnectChatAccounts => '连接现有聊天账户';
+
+  @override
+  String get profileConnectEmailAccounts => '连接现有电子邮件账户';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17570,4 +17576,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarQuickAddMeeting => '快速新增會議';
+
+  @override
+  String get profileConnectChatAccounts => '連接現有聊天帳戶';
+
+  @override
+  String get profileConnectEmailAccounts => '連接現有電郵帳戶';
 }

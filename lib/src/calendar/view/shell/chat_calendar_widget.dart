@@ -207,10 +207,7 @@ class _ChatCalendarWidgetState
               state,
               false,
             ),
-            transferMenu: CalendarTransferMenu<ChatCalendarBloc>(
-              state: state,
-              ghost: true,
-            ),
+            transferMenu: CalendarTransferMenu<ChatCalendarBloc>(state: state),
             errorBanner: errorBanner,
           ),
         ),
@@ -278,7 +275,6 @@ class _ChatCalendarWidgetState
             calendarOverflowViewActionsIncludeWeek(context);
         return CalendarTransferMenu<ChatCalendarBloc>(
           state: state,
-          ghost: true,
           additionalActions: [
             if (showViewActions)
               ...calendarViewMenuActions(

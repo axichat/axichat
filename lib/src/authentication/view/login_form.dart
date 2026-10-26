@@ -258,7 +258,7 @@ class _LoginFormState extends State<LoginForm> {
                           child: AxiTextFormField(
                             key: loginUsernameKey,
                             focusNode: _usernameFocusNode,
-                            autofocus: true,
+                            autofocus: false,
                             autocorrect: false,
                             maxLines: 1,
                             textInputAction: TextInputAction.next,

@@ -138,8 +138,16 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
   bool _startScheduled = false;
   bool _transientDismissPending = false;
   Object? _startedCandidateId;
+  ModalRoute<dynamic>? _route;
+  AxiSurfaceController? _surfaceController;
 
-  bool get _active => widget.enabled && !_completed;
+  bool get _active =>
+      widget.enabled &&
+      !_completed &&
+      _route?.isCurrent != false &&
+      (_route?.animation == null ||
+          _route!.animation!.status == AnimationStatus.completed) &&
+      _surfaceController?.hasOpenSurface != true;
 
   @override
   void initState() {
@@ -147,6 +155,7 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
     _showcaseView = ShowcaseView.register(
       scope: _showcaseScope,
       onDismiss: _handleDismiss,
+      onFinish: _complete,
       enableAutoScroll: false,
       skipIfTargetNotPresent: true,
       disableBarrierInteraction: false,
@@ -154,6 +163,32 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
       disableMovingAnimation: false,
       disableScaleAnimation: false,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.isCurrentOf(context);
+    final route = ModalRoute.of(context);
+    if (route != _route) {
+      _route?.animation?.removeStatusListener(_routeStatusChanged);
+      _route = route;
+      _route?.animation?.addStatusListener(_routeStatusChanged);
+    }
+    final controller = AxiSurfaceScope.maybeControllerOf(context);
+    if (controller != _surfaceController) {
+      _surfaceController?.removeListener(_surfaceChanged);
+      _surfaceController = controller;
+      _surfaceController?.addListener(_surfaceChanged);
+    }
+    _scheduleStart();
+  }
+
+  void _routeStatusChanged(AnimationStatus status) => _surfaceChanged();
+
+  void _surfaceChanged() {
+    setState(() {});
+    _scheduleStart();
   }
 
   @override
@@ -174,6 +209,8 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
 
   @override
   void dispose() {
+    _route?.animation?.removeStatusListener(_routeStatusChanged);
+    _surfaceController?.removeListener(_surfaceChanged);
     _dismissTransient();
     _showcaseView.unregister();
     super.dispose();
@@ -654,12 +691,13 @@ class _OnboardingTipShowcase extends StatelessWidget {
       overlayColor: context.colorScheme.foreground,
       overlayOpacity: motion.tapFocusAlpha + motion.tapHoverAlpha,
       scrollLoadingWidget: const AxiProgressIndicator(),
-      disableMovingAnimation: false,
+      disableMovingAnimation: context.reduceOrnamentalMotion,
       disableScaleAnimation: false,
       disposeOnTap: onTargetTap == null ? null : true,
       disableDefaultTargetGestures: disableDefaultTargetGestures,
       enableAutoScroll: false,
       onBarrierClick: onBarrierTap,
+      onToolTipClick: onBarrierTap,
       onTargetClick: onTargetTap,
       child: child,
     );

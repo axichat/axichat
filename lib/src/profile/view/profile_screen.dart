@@ -4,6 +4,10 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
+import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
+import 'package:axichat/src/blocklist/view/blocklist_screen.dart';
+import 'package:axichat/src/chats/view/archives_screen.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/view/change_password_form.dart';
 import 'package:axichat/src/authentication/view/unregister_form.dart';
@@ -23,7 +27,6 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/bloc/linked_xmpp_accounts_cubit.dart';
 import 'package:axichat/src/profile/view/linked_xmpp_accounts.dart';
-import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/settings/view/settings_controls.dart';
@@ -32,12 +35,10 @@ import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPage;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -47,6 +48,9 @@ enum _ProfileRoute {
   main,
   accountRecovery,
   attachments,
+  avatar,
+  blocklist,
+  archives,
   changePassword,
   delete,
   externalEmailAccounts,
@@ -311,9 +315,17 @@ class _ProfileBodyState extends State<_ProfileBody>
             final demoOffline = connectivityState.demoOffline;
             final profileSidebarColor = colors.background;
             final showingProfileSubpage = _profileRoute != _ProfileRoute.main;
-            final platform = defaultTargetPlatform;
             final subpage = switch (_profileRoute) {
               _ProfileRoute.main => null,
+              _ProfileRoute.avatar => AvatarEditorScreen(
+                locate: widget.locate,
+                onBack: _popSubpage,
+              ),
+              _ProfileRoute.blocklist => BlocProvider.value(
+                value: widget.locate<BlocklistCubit>(),
+                child: const BlocklistScreen(),
+              ),
+              _ProfileRoute.archives => ArchivesScreen(locate: widget.locate),
               _ProfileRoute.accountRecovery => const _ProfileFormPage(
                 child: AccountRecoverySettingsPage(active: true),
               ),
@@ -371,7 +383,12 @@ class _ProfileBodyState extends State<_ProfileBody>
             );
             final Widget? routedSubpage = subpage == null
                 ? null
-                : _profileRoute == _ProfileRoute.attachments
+                : {
+                    _ProfileRoute.attachments,
+                    _ProfileRoute.avatar,
+                    _ProfileRoute.blocklist,
+                    _ProfileRoute.archives,
+                  }.contains(_profileRoute)
                 ? subpage
                 : _ProfilePageScaffold(
                     onBack: _popSubpage,
@@ -394,16 +411,10 @@ class _ProfileBodyState extends State<_ProfileBody>
                         child: mainPage,
                       ),
                       if (routedSubpage != null)
-                        if (!kIsWeb && platform == TargetPlatform.iOS)
-                          CupertinoPage<void>(
-                            key: ValueKey<_ProfileRoute>(_profileRoute),
-                            child: routedSubpage,
-                          )
-                        else
-                          MaterialPage<void>(
-                            key: ValueKey<_ProfileRoute>(_profileRoute),
-                            child: routedSubpage,
-                          ),
+                        AxiPage<void>(
+                          key: ValueKey<_ProfileRoute>(_profileRoute),
+                          child: routedSubpage,
+                        ),
                     ],
                   ),
                 ),
@@ -550,9 +561,6 @@ class _ProfileMainView extends StatelessWidget {
         onNavigate: onNavigate,
       ),
     );
-    final showImportantSection = context
-        .watch<Capability>()
-        .canRequestNotificationPermission;
     if (!isWideLayout) {
       final profileSectionPadding = EdgeInsets.symmetric(
         horizontal: spacing.s,
@@ -636,7 +644,7 @@ class _ProfileMainView extends StatelessWidget {
                       padding: jumpMenuPadding,
                       child: _SettingsJumpMenu(
                         anchors: settingsAnchors,
-                        showImportantSection: showImportantSection,
+                        showImportantSection: true,
                         emailEnabled: emailEnabled,
                         scrollOffsetListenable: settingsScrollOffset,
                         textAlign: TextAlign.right,
@@ -735,10 +743,7 @@ class _ProfileCardSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     _EditableAvatarButton(
-                      onTap: () => context.push(
-                        const AvatarEditorRoute().location,
-                        extra: locate,
-                      ),
+                      onTap: () => onNavigate(_ProfileRoute.avatar),
                     ),
                     SizedBox(width: headerSpacing),
                     Flexible(
@@ -990,6 +995,9 @@ class _SettingsPanel extends StatelessWidget {
               ? () => onNavigate(_ProfileRoute.linkedXmppAccounts)
               : null,
           onAttachments: () => onNavigate(_ProfileRoute.attachments),
+          onAvatar: () => onNavigate(_ProfileRoute.avatar),
+          onBlocklist: () => onNavigate(_ProfileRoute.blocklist),
+          onArchives: () => onNavigate(_ProfileRoute.archives),
           onChangePassword: () => onNavigate(_ProfileRoute.changePassword),
           onDeleteAccount: () => onNavigate(_ProfileRoute.delete),
           applicationVersion: applicationVersion,

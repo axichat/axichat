@@ -563,6 +563,7 @@ abstract class CalendarExperienceState<
     }
     final choice = await showAdaptiveBottomSheet<_CalendarQuickAddKind>(
       context: calendarModalContext,
+      preferDialogOnMobile: true,
       dialogMaxWidth: context.sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
       showCloseButton: false,

@@ -804,7 +804,7 @@ class _SignupFormState extends State<SignupForm>
                                                   controller:
                                                       _jidTextController,
                                                   focusNode: _usernameFocusNode,
-                                                  autofocus: widget.visible,
+                                                  autofocus: false,
                                                   textInputAction:
                                                       TextInputAction.next,
                                                   onEditingComplete: isBusy

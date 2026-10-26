@@ -145,7 +145,6 @@ void showMeetingEditorPage(
 }) {
   final route = axiHorizontalPageRoute<void>(
     platform: defaultTargetPlatform,
-    duration: baseAnimationDuration,
     builder: (_) => _MeetingEditorProviders(
       locate: locate,
       child: MeetingEditorPage(seed: seed, onSent: onSent),
@@ -446,7 +445,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                       widget.seed.account?.address,
                                   accountLocked:
                                       presentation.effectiveMeetingKey != null,
-                                  autofocus: widget.seed.title.isEmpty,
+                                  autofocus: false,
                                   enabled: !interactionDisabled,
                                   onAccountChanged: (deltaAccountId) {
                                     _deltaAccountId = deltaAccountId;

@@ -460,7 +460,6 @@ void showMeetingDetailsPage(
   Navigator.of(context).push<void>(
     axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
-      duration: baseAnimationDuration,
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),

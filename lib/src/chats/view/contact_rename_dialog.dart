@@ -114,7 +114,7 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
           AxiTextFormField(
             controller: _controller,
             focusNode: _focusNode,
-            autofocus: true,
+            autofocus: false,
             readOnly: _submission != null,
             semanticsLabel: l10n.chatContactRenamePlaceholder,
             keyboardType: TextInputType.text,

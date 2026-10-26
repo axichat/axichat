@@ -79,7 +79,7 @@ class AppBarActions extends StatelessWidget {
             availableWidth ??
             (constraints.hasBoundedWidth ? constraints.maxWidth : screenWidth);
         final int spacingCount = actions.length > 1 ? actions.length - 1 : 0;
-        final double resolvedSpacing = spacing ?? context.spacing.s;
+        final double resolvedSpacing = spacing ?? context.spacing.xs;
         final double spacingWidth = resolvedSpacing * spacingCount;
         final double estimatedActionsWidth = actions.fold<double>(
           spacingWidth,
@@ -101,17 +101,12 @@ class AppBarActions extends StatelessWidget {
             (action) => action.enabled && action.onPressed != null,
           );
           if (moreTooltip == null) {
-            return AxiMore(
-              actions: menuActions,
-              enabled: hasEnabledAction,
-              ghost: true,
-            );
+            return AxiMore(actions: menuActions, enabled: hasEnabledAction);
           }
           return AxiMore(
             actions: menuActions,
             tooltip: moreTooltip!,
             enabled: hasEnabledAction,
-            ghost: true,
           );
         }
 
@@ -121,31 +116,17 @@ class AppBarActions extends StatelessWidget {
             for (var index = 0; index < actions.length; index++) ...[
               KeyedSubtree(
                 key: ValueKey(actions[index].key),
-                child: actions[index].ghost
-                    ? AxiIconButton.ghost(
-                        iconData: actions[index].iconData,
-                        icon: actions[index].icon,
-                        semanticLabel:
-                            actions[index].tooltip ?? actions[index].label,
-                        tooltip: actions[index].tooltip ?? actions[index].label,
-                        selected: actions[index].selected,
-                        loading: actions[index].loading,
-                        onPressed: actions[index].enabled
-                            ? actions[index].onPressed
-                            : null,
-                      )
-                    : AxiIconButton.outline(
-                        iconData: actions[index].iconData,
-                        icon: actions[index].icon,
-                        semanticLabel:
-                            actions[index].tooltip ?? actions[index].label,
-                        tooltip: actions[index].tooltip ?? actions[index].label,
-                        selected: actions[index].selected,
-                        loading: actions[index].loading,
-                        onPressed: actions[index].enabled
-                            ? actions[index].onPressed
-                            : null,
-                      ),
+                child: AxiIconButton.outline(
+                  iconData: actions[index].iconData,
+                  icon: actions[index].icon,
+                  semanticLabel: actions[index].tooltip ?? actions[index].label,
+                  tooltip: actions[index].tooltip ?? actions[index].label,
+                  selected: actions[index].selected,
+                  loading: actions[index].loading,
+                  onPressed: actions[index].enabled
+                      ? actions[index].onPressed
+                      : null,
+                ),
               ),
               if (index < actions.length - 1) SizedBox(width: resolvedSpacing),
             ],

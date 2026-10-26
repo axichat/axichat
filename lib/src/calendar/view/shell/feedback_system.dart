@@ -278,7 +278,15 @@ class FeedbackSystem {
         duration: feedback.duration ?? const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: context.radius),
-        margin: EdgeInsets.all(spacing.m),
+        margin: EdgeInsets.only(
+          left: spacing.m,
+          right: spacing.m,
+          bottom: MediaQuery.viewPaddingOf(context).bottom,
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
       ),
     );
   }
@@ -336,41 +344,53 @@ class _FeedbackSnackBarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          FeedbackSystem._getIconForTone(feedback.tone),
-          color: foreground,
-          size: context.sizing.iconButtonIconSize,
-        ),
-        SizedBox(width: context.spacing.s),
-        Expanded(
-          child: feedback.onTap == null
-              ? Text(
-                  feedback.message,
-                  style: context.textTheme.p.copyWith(color: foreground),
-                )
-              : AxiButton.ghost(
-                  onPressed: feedback.onTap,
-                  child: Text(feedback.message),
-                ),
-        ),
-        if (feedback.actionLabel != null && feedback.onAction != null)
-          AxiButton.secondary(
-            onPressed: () {
-              onDismiss();
-              feedback.onAction!();
-            },
-            child: Text(feedback.actionLabel!),
+    return AxiAdaptiveRow(
+      allowLeadingWrap: true,
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            FeedbackSystem._getIconForTone(feedback.tone),
+            color: foreground,
+            size: context.sizing.iconButtonIconSize,
           ),
-        if (feedback.onTap != null || feedback.onAction != null)
-          AxiIconButton.ghost(
-            semanticLabel: context.l10n.commonDismiss,
-            tooltip: context.l10n.commonDismiss,
-            iconData: Icons.close,
-            onPressed: onDismiss,
+          SizedBox(width: context.spacing.s),
+          Flexible(
+            child: feedback.onTap == null
+                ? Text(
+                    feedback.message,
+                    textAlign: TextAlign.start,
+                    style: context.textTheme.p.copyWith(color: foreground),
+                  )
+                : AxiButton.ghost(
+                    onPressed: feedback.onTap,
+                    child: Text(feedback.message, textAlign: TextAlign.start),
+                  ),
           ),
-      ],
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (feedback.actionLabel != null && feedback.onAction != null)
+            Flexible(
+              child: AxiButton.secondary(
+                onPressed: () {
+                  onDismiss();
+                  feedback.onAction!();
+                },
+                child: Text(feedback.actionLabel!),
+              ),
+            ),
+          if (feedback.onTap != null || feedback.onAction != null)
+            AxiIconButton.ghost(
+              semanticLabel: context.l10n.commonDismiss,
+              tooltip: context.l10n.commonDismiss,
+              iconData: Icons.close,
+              onPressed: onDismiss,
+            ),
+        ],
+      ),
     );
   }
 }

@@ -1264,6 +1264,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final destination = await showAdaptiveBottomSheet<DateTime>(
       context: context.calendarModalContext,
       isScrollControlled: true,
+      preferDialogOnMobile: true,
+      surfacePadding: EdgeInsets.zero,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       builder: (_) => CalendarTaskPasteSheet(
         taskTitle: template.title,
@@ -5017,11 +5019,17 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
             style: context.modalHeaderTextStyle,
           ),
           actions: [
-            AxiButton.outline(
-              onPressed: sending
-                  ? null
-                  : () => Navigator.of(context).maybePop(),
-              child: Text(l10n.commonCancel),
+            AxiModalDismissRegion(
+              enabled: !sending,
+              child: AxiButton.outline(
+                onPressed: sending
+                    ? null
+                    : () => closeSheetWithKeyboardDismiss(
+                        context,
+                        () => Navigator.of(context).maybePop(),
+                      ),
+                child: Text(l10n.commonCancel),
+              ),
             ),
             AxiButton.primary(
               loading: sending,
@@ -5787,9 +5795,14 @@ class _SplitTaskPickerSheetState extends State<_SplitTaskPickerSheet> {
       footer: AxiSheetActions(
         children: [
           Expanded(
-            child: TaskSecondaryButton(
-              label: context.l10n.commonCancel,
-              onPressed: () => Navigator.of(context).maybePop(),
+            child: AxiModalDismissRegion(
+              child: TaskSecondaryButton(
+                label: context.l10n.commonCancel,
+                onPressed: () => closeSheetWithKeyboardDismiss(
+                  context,
+                  () => Navigator.of(context).maybePop(),
+                ),
+              ),
             ),
           ),
           Expanded(

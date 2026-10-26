@@ -20,7 +20,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum EmailForwardingProvider { gmail, outlook }
@@ -151,7 +150,10 @@ class EmailForwardingGuideDialog extends StatelessWidget {
         forwardingAddress: forwardingAddress,
       ),
       callbackText: l10n.commonDone,
-      callback: () => context.pop(),
+      callback: () => closeSheetWithKeyboardDismiss(
+        context,
+        () => Navigator.of(context).maybePop(),
+      ),
     );
   }
 }
@@ -160,7 +162,6 @@ class AccountWelcomeDialog extends StatelessWidget {
   const AccountWelcomeDialog({
     super.key,
     required this.accountJid,
-    required this.showEmailOnboarding,
     required this.showNotifications,
     required this.showRecoveryPrompt,
     required this.onRecoveryDismissed,
@@ -168,7 +169,6 @@ class AccountWelcomeDialog extends StatelessWidget {
   });
 
   final String accountJid;
-  final bool showEmailOnboarding;
   final bool showNotifications;
   final bool showRecoveryPrompt;
   final Future<void> Function() onRecoveryDismissed;
@@ -179,7 +179,7 @@ class AccountWelcomeDialog extends StatelessWidget {
       await onRecoveryDismissed();
     }
     if (context.mounted) {
-      context.pop();
+      Navigator.of(context).pop();
     }
   }
 
@@ -210,13 +210,6 @@ class AccountWelcomeDialog extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showEmailOnboarding) ...[
-                    Text(
-                      l10n.emailForwardingGuideSettingsHint,
-                      style: context.textTheme.muted,
-                    ),
-                    SizedBox(height: spacing.s),
-                  ],
                   Align(
                     alignment: Alignment.centerRight,
                     child: AxiButton.outline(
@@ -228,14 +221,9 @@ class AccountWelcomeDialog extends StatelessWidget {
               ),
             ),
             children: [
-              if (showEmailOnboarding) const EmailOnboardingWelcomeContent(),
-              if (showNotifications) ...[
-                if (showEmailOnboarding) SizedBox(height: spacing.xl),
-                const NotificationRequest(),
-              ],
+              if (showNotifications) ...[const NotificationRequest()],
               if (showRecoveryPrompt) ...[
-                if (showEmailOnboarding || showNotifications)
-                  SizedBox(height: spacing.xl),
+                if (showNotifications) SizedBox(height: spacing.xl),
                 AccountRecoveryWelcomeContent(
                   accountJid: accountJid,
                   onRecoveryConfigured: onRecoveryConfigured,
@@ -295,7 +283,7 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
     }
     await onRecoveryConfigured();
     if (context.mounted) {
-      context.pop();
+      Navigator.of(context).pop();
     }
   }
 
@@ -309,7 +297,7 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
     }
     await onRecoveryConfigured();
     if (context.mounted) {
-      context.pop();
+      Navigator.of(context).pop();
     }
   }
 
@@ -585,7 +573,6 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
         await settingsCubit.accountWelcomeShownFor(accountJid)) {
       return;
     }
-    final showEmailOnboarding = settingsCubit.state.endpointConfig.smtpEnabled;
     final showRecoveryPrompt = await _shouldShowRecoverySetup(
       settingsCubit: settingsCubit,
       authenticationCubit: authenticationCubit,
@@ -594,7 +581,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     if (!mounted) {
       return;
     }
-    if (!showEmailOnboarding && !showRecoveryPrompt && !showNotifications) {
+    if (!showRecoveryPrompt && !showNotifications) {
       return;
     }
     _dialogShownForAccount = accountJid;
@@ -618,7 +605,6 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
           ],
           child: AccountWelcomeDialog(
             accountJid: accountJid,
-            showEmailOnboarding: showEmailOnboarding,
             showNotifications: showNotifications,
             showRecoveryPrompt: showRecoveryPrompt,
             onRecoveryDismissed: () =>
@@ -629,12 +615,6 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
         ),
       ),
     );
-    if (!mounted || _debugAlwaysShowWelcome) {
-      return;
-    }
-    if (showEmailOnboarding) {
-      settingsCubit.markEmailForwardingGuideSeen();
-    }
   }
 
   Future<bool> _shouldShowRecoverySetup({

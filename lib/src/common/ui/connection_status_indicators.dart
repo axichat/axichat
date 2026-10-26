@@ -273,7 +273,7 @@ class _CapabilityStatusText extends StatelessWidget {
         bottom: spacing.xxs,
       ),
       child: Wrap(
-        spacing: spacing.xxs,
+        spacing: spacing.s,
         runSpacing: spacing.xxs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [

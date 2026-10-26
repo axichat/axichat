@@ -56,9 +56,14 @@ class _CalendarTaskPasteSheetState extends State<CalendarTaskPasteSheet> {
     footer: AxiSheetActions(
       children: [
         Expanded(
-          child: TaskSecondaryButton(
-            label: context.l10n.commonCancel,
-            onPressed: () => Navigator.of(context).maybePop(),
+          child: AxiModalDismissRegion(
+            child: TaskSecondaryButton(
+              label: context.l10n.commonCancel,
+              onPressed: () => closeSheetWithKeyboardDismiss(
+                context,
+                () => Navigator.of(context).maybePop(),
+              ),
+            ),
           ),
         ),
         Expanded(

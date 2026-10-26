@@ -28,10 +28,8 @@ class _NexusTabBar extends StatelessWidget {
         .toInt();
     return DecoratedBox(
       key: const ValueKey<String>('home-nexus-tabs-surface'),
-      decoration: BoxDecoration(
-        color: colors.card,
-        border: Border(bottom: context.borderSide),
-      ),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final textPainter = TextPainter(
@@ -78,6 +76,16 @@ class _NexusTabBar extends StatelessWidget {
               labelPadding: EdgeInsets.zero,
               textScaler: MediaQuery.textScalerOf(context),
               splashBorderRadius: context.radius,
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused) ||
+                    states.contains(WidgetState.hovered)) {
+                  return colors.primary.withValues(
+                    alpha: motion.tapSplashAlpha,
+                  );
+                }
+                return Colors.transparent;
+              }),
             ),
             child: AxiTabBar(
               backgroundColor: colors.card,

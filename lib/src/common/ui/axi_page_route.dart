@@ -4,6 +4,21 @@
 import 'package:axichat/src/app.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+class AxiPage<T> extends Page<T> {
+  const AxiPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) => axiHorizontalPageRoute<T>(
+    platform: defaultTargetPlatform,
+    settings: this,
+    builder: (context) =>
+        (ModalRoute.of(context)!.settings as AxiPage<T>).child,
+  );
+}
 
 bool axiMobilePageMotionEnabled({required TargetPlatform platform}) {
   if (kIsWeb) {
@@ -89,14 +104,13 @@ class AxiPageTransition extends StatelessWidget {
 PageRoute<T> axiHorizontalPageRoute<T>({
   required TargetPlatform platform,
   required WidgetBuilder builder,
-  required Duration duration,
+  Duration? duration,
   RouteSettings? settings,
 }) {
   if (!kIsWeb && platform == TargetPlatform.iOS) {
-    return _AxiCupertinoPageRoute<T>(builder: builder, settings: settings);
+    return CupertinoPageRoute<T>(builder: builder, settings: settings);
   }
-  return _AxiPageRoute<T>.horizontal(
-    platform: platform,
+  return _AxiMaterialPageRoute<T>(
     builder: builder,
     duration: duration,
     settings: settings,
@@ -117,65 +131,24 @@ PageRoute<T> axiVerticalPageRoute<T>({
   opaque: opaque,
 );
 
-class _AxiCupertinoPageRoute<T> extends CupertinoPageRoute<T> {
-  _AxiCupertinoPageRoute({required super.builder, super.settings});
+class _AxiMaterialPageRoute<T> extends MaterialPageRoute<T> {
+  _AxiMaterialPageRoute({
+    required super.builder,
+    this.duration,
+    super.settings,
+  });
+
+  final Duration? duration;
 
   @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => super.buildTransitions(
-    context,
-    context.reduceOrnamentalMotion && !popGestureInProgress
-        ? const AlwaysStoppedAnimation<double>(1)
-        : animation,
-    context.reduceOrnamentalMotion && !popGestureInProgress
-        ? const AlwaysStoppedAnimation<double>(0)
-        : secondaryAnimation,
-    child,
-  );
+  Duration get transitionDuration => duration ?? super.transitionDuration;
 
   @override
-  DelegatedTransitionBuilder get delegatedTransition =>
-      (context, animation, secondaryAnimation, allowSnapshotting, child) =>
-          CupertinoPageTransition.delegatedTransition(
-            context,
-            animation,
-            context.reduceOrnamentalMotion && !popGestureInProgress
-                ? const AlwaysStoppedAnimation<double>(0)
-                : secondaryAnimation,
-            allowSnapshotting,
-            child,
-          );
+  Duration get reverseTransitionDuration =>
+      duration ?? super.reverseTransitionDuration;
 }
 
 class _AxiPageRoute<T> extends PageRouteBuilder<T> {
-  _AxiPageRoute.horizontal({
-    required TargetPlatform platform,
-    required WidgetBuilder builder,
-    required Duration duration,
-    super.settings,
-  }) : super(
-         transitionDuration: axiMobilePageMotionEnabled(platform: platform)
-             ? duration
-             : Duration.zero,
-         reverseTransitionDuration:
-             axiMobilePageMotionEnabled(platform: platform)
-             ? duration
-             : Duration.zero,
-         pageBuilder: (context, animation, secondaryAnimation) =>
-             builder(context),
-         transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-             AxiPageTransition.horizontal(
-               platform: platform,
-               animation: animation,
-               secondaryAnimation: secondaryAnimation,
-               child: child,
-             ),
-       );
-
   _AxiPageRoute.vertical({
     required TargetPlatform platform,
     required WidgetBuilder builder,

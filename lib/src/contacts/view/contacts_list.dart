@@ -178,6 +178,7 @@ class ContactsActionGroup extends StatelessWidget {
       runSpacing: spacing.s,
       children: [
         ContactsFilterButton(locate: locate),
+        const ContactsRequestsButton(),
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
@@ -207,7 +208,8 @@ class ContactsRequestsButton extends StatelessWidget {
           await showAdaptiveBottomSheet<void>(
             context: context,
             isScrollControlled: true,
-            showCloseButton: true,
+            surfacePadding: EdgeInsets.zero,
+            preferDialogOnMobile: count == 0,
             semanticsLabel: l10n.contactsRequestsTitle,
             builder: (context) => MultiBlocProvider(
               providers: [
@@ -1999,7 +2001,7 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
         children: [
           AxiTextFormField(
             controller: _controller,
-            autofocus: true,
+            autofocus: false,
             readOnly: _save != null,
             semanticsLabel: _contactDetailFieldLabel(l10n, widget.kind),
             keyboardType: widget.kind == ContactDetailFieldKind.phone

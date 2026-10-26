@@ -192,27 +192,27 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
           final requiredWidth =
               context.sizing.iconButtonTapTarget * 6 +
               context.spacing.xs * 3 +
-              context.spacing.m * 2;
+              context.spacing.xs * 2;
           final showListControls = constraints.maxWidth >= requiredWidth;
           return Align(
             alignment: Alignment.centerRight,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AxiIconButton.outline(
-                  iconData: Icons.undo,
-                  semanticLabel: l10n.calendarUndo,
+                _IconControlButton(
+                  icon: Icons.undo_rounded,
                   tooltip: l10n.calendarUndo,
+                  compact: ResponsiveHelper.isCompact(context),
                   onPressed: widget.state.canUndo ? widget.onUndo : null,
                 ),
                 SizedBox(width: context.spacing.xs),
-                AxiIconButton.outline(
-                  iconData: Icons.redo,
-                  semanticLabel: l10n.calendarRedo,
+                _IconControlButton(
+                  icon: Icons.redo_rounded,
                   tooltip: l10n.calendarRedo,
+                  compact: ResponsiveHelper.isCompact(context),
                   onPressed: widget.state.canRedo ? widget.onRedo : null,
                 ),
-                SizedBox(width: context.spacing.m),
+                SizedBox(width: context.spacing.xs),
                 AxiIconButton.outline(
                   iconData: Icons.search,
                   semanticLabel: l10n.commonSearch,
@@ -244,7 +244,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                         : _toggleCompletedVisibility,
                   ),
                 ],
-                SizedBox(width: context.spacing.m),
+                SizedBox(width: context.spacing.xs),
                 CalendarTaskPageOverflowScope(
                   actions: [
                     if (!showListControls) ...[
@@ -354,7 +354,6 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
               iconData: Icons.swap_vert,
               semanticLabel: l10n.calendarTaskSortTooltip,
               tooltip: l10n.calendarTaskSortTooltip,
-              buttonSize: context.sizing.iconButtonSize,
               selected: widget.mode != CalendarTaskListSortMode.manual,
               onPressed: _updating || !widget.enabled
                   ? null
@@ -866,6 +865,7 @@ class _IconControlButton extends StatelessWidget {
       highlighted: false,
       enabled: onPressed != null,
       dense: compact,
+      tapTargetSize: context.sizing.iconButtonTapTarget,
     );
   }
 }
@@ -878,6 +878,7 @@ class _CompactNavButton extends StatelessWidget {
     required this.highlighted,
     this.enabled = true,
     this.dense = false,
+    this.tapTargetSize,
   });
 
   final IconData icon;
@@ -886,6 +887,7 @@ class _CompactNavButton extends StatelessWidget {
   final bool highlighted;
   final bool enabled;
   final bool dense;
+  final double? tapTargetSize;
 
   @override
   Widget build(BuildContext context) {
@@ -917,7 +919,7 @@ class _CompactNavButton extends StatelessWidget {
       borderColor: border,
       iconSize: iconSize,
       buttonSize: buttonSize,
-      tapTargetSize: tapTarget,
+      tapTargetSize: tapTargetSize ?? tapTarget,
     );
   }
 }
@@ -1008,7 +1010,7 @@ class _UndoRedoGroup extends StatelessWidget {
     }
     if (onRedo != null) {
       if (controls.isNotEmpty) {
-        controls.add(SizedBox(width: context.spacing.s));
+        controls.add(SizedBox(width: context.spacing.xs));
       }
       controls.add(
         _IconControlButton(
@@ -1579,15 +1581,11 @@ class _SearchButton extends StatelessWidget {
     final colors = context.colorScheme;
     final double iconSize = context.sizing.menuItemIconSize;
     if (compact) {
-      return AxiIconButton.ghost(
+      return AxiIconButton.outline(
         semanticLabel: context.l10n.commonSearch,
         tooltip: context.l10n.commonSearch,
         iconData: Icons.search,
         onPressed: onPressed,
-        iconSize: iconSize,
-        buttonSize: context.sizing.iconButtonSize,
-        tapTargetSize: context.sizing.iconButtonTapTarget,
-        color: colors.primary,
       );
     }
     return AxiButton.secondary(
@@ -1903,7 +1901,10 @@ class _DateLabelState extends State<_DateLabel>
                 selectedDate: widget.state.selectedDate,
                 onClose: () {
                   _handleBottomSheetClosed();
-                  Navigator.of(sheetContext).maybePop();
+                  closeSheetWithKeyboardDismiss(
+                    context,
+                    () => Navigator.of(sheetContext).maybePop(),
+                  );
                 },
                 onMonthChanged: (month) {
                   setSheetState(() => sheetMonth = month);

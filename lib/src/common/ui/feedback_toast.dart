@@ -35,9 +35,6 @@ class FeedbackToast extends ShadToast {
          showCloseIconOnlyWhenHovered: showCloseIconOnlyWhenHovered,
        );
 
-  static const int _titleMaxLines = 1;
-  static const int _descriptionMaxLines = 2;
-
   final FeedbackTone tone;
   final VoidCallback? onDismiss;
 
@@ -160,17 +157,8 @@ class FeedbackToast extends ShadToast {
     );
   }
 
-  static Text? _resolvedText(String? value, {int? maxLines}) {
-    if (value == null) {
-      return null;
-    }
-    final int resolvedMaxLines = maxLines ?? _titleMaxLines;
-    return Text(
-      value,
-      maxLines: resolvedMaxLines,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
+  static Text? _resolvedText(String? value) =>
+      value == null ? null : Text(value, textAlign: TextAlign.start);
 
   static String? _titleForTone(
     FeedbackTone tone,
@@ -289,7 +277,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
     };
     final effectiveCloseIcon =
         widget.closeIcon ??
-        effectiveToastTheme.closeIcon ??
         AxiIconButton.ghost(
           iconData:
               widget.closeIconData ??
@@ -323,8 +310,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
         theme.textTheme.small.copyWith(
           color: effectiveForegroundColor.withValues(alpha: .9),
         );
-    final effectiveActionPadding =
-        widget.actionPadding ?? EdgeInsets.only(left: context.spacing.s);
+    final effectiveActionPadding = widget.actionPadding ?? EdgeInsets.zero;
     final effectiveBorder =
         widget.border ??
         (toneColor == null
@@ -361,17 +347,10 @@ class _FeedbackToastState extends State<FeedbackToast> {
     );
     final effectivePadding =
         widget.padding ??
-        (compactWidth
-            ? EdgeInsets.fromLTRB(
-                context.spacing.m,
-                context.spacing.xs,
-                context.spacing.l,
-                context.spacing.xs,
-              )
-            : EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
-              ));
+        EdgeInsets.symmetric(
+          horizontal: context.spacing.m,
+          vertical: context.spacing.s,
+        );
     final effectiveCrossAxisAlignment =
         widget.crossAxisAlignment ??
         effectiveToastTheme.crossAxisAlignment ??
@@ -388,10 +367,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
             child: widget.description!,
           ),
       ],
-    );
-    final closeControl = Padding(
-      padding: EdgeInsets.only(left: context.spacing.s),
-      child: effectiveCloseIcon,
     );
 
     return Semantics(
@@ -445,44 +420,30 @@ class _FeedbackToastState extends State<FeedbackToast> {
                         ),
                         SizedBox(height: context.spacing.xxs),
                       ],
-                      if (widget.action == null)
-                        Row(
+                      AxiAdaptiveRow(
+                        mainAxisSize: compactWidth
+                            ? MainAxisSize.max
+                            : MainAxisSize.min,
+                        allowLeadingWrap: true,
+                        leading: messageContent,
+                        trailing: Row(
                           textDirection: widget.textDirection,
-                          mainAxisSize: compactWidth
-                              ? MainAxisSize.max
-                              : MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: effectiveCrossAxisAlignment,
                           children: [
-                            Flexible(child: messageContent),
-                            closeControl,
-                          ],
-                        )
-                      else
-                        OverflowBar(
-                          alignment: MainAxisAlignment.spaceBetween,
-                          overflowAlignment: OverflowBarAlignment.end,
-                          spacing: context.spacing.s,
-                          overflowSpacing: context.spacing.s,
-                          textDirection: widget.textDirection,
-                          children: [
-                            messageContent,
-                            Row(
-                              textDirection: widget.textDirection,
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: effectiveCrossAxisAlignment,
-                              children: [
-                                Flexible(
-                                  child: Padding(
-                                    padding: effectiveActionPadding,
-                                    child: widget.action,
-                                  ),
+                            if (widget.action != null)
+                              Flexible(
+                                child: Padding(
+                                  padding: effectiveActionPadding,
+                                  child: widget.action,
                                 ),
-                                closeControl,
-                              ],
-                            ),
+                              ),
+                            if (widget.action != null)
+                              SizedBox(width: context.spacing.s),
+                            effectiveCloseIcon,
                           ],
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -520,11 +481,7 @@ class _FeedbackToastDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(
-      message,
-      maxLines: FeedbackToast._descriptionMaxLines,
-      overflow: TextOverflow.ellipsis,
-    );
+    final text = Text(message, textAlign: TextAlign.start);
     if (onTap == null) return text;
     return AxiButton.link(onPressed: onTap, child: text);
   }

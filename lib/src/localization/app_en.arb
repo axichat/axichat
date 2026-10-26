@@ -4200,5 +4200,7 @@
   "chatsLinkedThrough": "Linked through: {address}",
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "Quick add",
-  "calendarQuickAddMeeting": "Quick add meeting"
+  "calendarQuickAddMeeting": "Quick add meeting",
+  "profileConnectChatAccounts": "Connect existing chat accounts",
+  "profileConnectEmailAccounts": "Connect existing email accounts"
 }

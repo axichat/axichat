@@ -134,15 +134,11 @@ class _AxiToasterState extends State<ShadToaster>
     final offset =
         toast?.offset ??
         toastTheme.offset ??
-        Offset(
-          context.spacing.m,
-          context.spacing.m +
-              switch (alignment.y) {
-                < 0 => safePadding.top,
-                > 0 => safePadding.bottom,
-                _ => 0,
-              },
-        );
+        Offset(context.spacing.m, switch (alignment.y) {
+          < 0 => context.spacing.m + safePadding.top,
+          > 0 => safePadding.bottom,
+          _ => context.spacing.m,
+        });
     final effects = _shown
         ? toast?.animateIn ??
               toastTheme.animateIn ??

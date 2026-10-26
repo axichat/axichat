@@ -82,7 +82,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
           showDragHandle: showDragHandle,
           showCloseButton: showCloseButton,
           onClose: () => Navigator.of(sheetContext).maybePop(),
-          child: builder(sheetContext),
+          child: Builder(builder: builder),
         );
         final Widget surface = SizedBox(
           width: double.infinity,

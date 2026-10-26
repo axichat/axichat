@@ -222,7 +222,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 Padding(
                   padding: EdgeInsets.all(spacing.s),
                   child: PasswordInput(
-                    autofocus: true,
+                    autofocus: false,
                     placeholder: context.l10n.authPasswordCurrentPlaceholder,
                     readOnly: submitting,
                     controller: _passwordTextController,
@@ -232,7 +232,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               Padding(
                 padding: EdgeInsets.all(spacing.s),
                 child: PasswordInput(
-                  autofocus: passwordWasSkipped,
+                  autofocus: false,
                   placeholder: context.l10n.authPasswordNewPlaceholder,
                   readOnly: submitting,
                   controller: _newPasswordTextController,

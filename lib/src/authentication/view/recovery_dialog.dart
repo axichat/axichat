@@ -97,7 +97,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
   String? _lastBreachCheckedPassword;
   String _lastNewPasswordValue = '';
   bool _loading = false;
-  bool _focusStep = true;
+  bool _focusStep = false;
   bool _showPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   int _passwordRiskResetTick = 0;

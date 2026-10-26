@@ -20,40 +20,35 @@ class RosterInvitesList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Focus(
+    return AxiSheetScaffold(
+      header: AxiSheetHeader(
+        title: Focus(
           autofocus: true,
           child: Semantics(
             header: true,
-            child: Text(
-              l10n.contactsRequestsTitle,
-              style: context.modalHeaderTextStyle,
-            ),
+            child: Text(l10n.contactsRequestsTitle),
           ),
         ),
-        SizedBox(height: context.spacing.m),
-        Flexible(
-          child: BlocBuilder<RosterCubit, RosterState>(
-            buildWhen: (previous, current) =>
-                previous.invites != current.invites,
-            builder: (context, state) {
-              final invites = state.invites;
-              if (invites == null) {
-                return Center(
-                  child: AxiProgressIndicator(
-                    semanticsLabel: l10n.accessibilityLoadingLabel,
-                    color: context.colorScheme.foreground,
-                  ),
-                );
-              }
-              return _RosterInvitesBody(invites: invites);
-            },
-          ),
+        onClose: () => Navigator.of(context).pop(),
+      ),
+      body: Padding(
+        padding: EdgeInsets.all(context.spacing.m),
+        child: BlocBuilder<RosterCubit, RosterState>(
+          buildWhen: (previous, current) => previous.invites != current.invites,
+          builder: (context, state) {
+            final invites = state.invites;
+            if (invites == null) {
+              return Center(
+                child: AxiProgressIndicator(
+                  semanticsLabel: l10n.accessibilityLoadingLabel,
+                  color: context.colorScheme.foreground,
+                ),
+              );
+            }
+            return _RosterInvitesBody(invites: invites);
+          },
         ),
-      ],
+      ),
     );
   }
 }

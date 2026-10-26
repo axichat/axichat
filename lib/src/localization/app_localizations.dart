@@ -15962,6 +15962,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick add meeting'**
   String get calendarQuickAddMeeting;
+
+  /// No description provided for @profileConnectChatAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect existing chat accounts'**
+  String get profileConnectChatAccounts;
+
+  /// No description provided for @profileConnectEmailAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect existing email accounts'**
+  String get profileConnectEmailAccounts;
 }
 
 class _AppLocalizationsDelegate

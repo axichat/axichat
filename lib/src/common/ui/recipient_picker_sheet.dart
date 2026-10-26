@@ -213,7 +213,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
-                  autofocus: true,
+                  autofocus: false,
                   inputController: _inputController,
                   inputFocusNode: _inputFocus,
                   inputError: _showPendingInputError

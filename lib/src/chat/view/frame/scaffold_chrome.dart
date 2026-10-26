@@ -331,7 +331,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final spacing = context.spacing;
         final leadingInset = spacing.m;
         final leadingSpacing = spacing.xs;
-        final actionSpacing = spacing.xxs;
+        final actionSpacing = spacing.xs;
         final appBarActionsPadding = spacing.s;
         final appBarTitleSpacing = spacing.m;
         final collapsedLeadingWidth = 0.0;
@@ -385,10 +385,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
           (false, false) => _emptyText,
         };
         final avatarTooltip = isGroupChat ? context.l10n.chatRoomMembers : null;
-        final baseTitleStyle = context.textTheme.h4;
-        final titleStyle = baseTitleStyle.copyWith(
-          fontSize: context.textTheme.large.fontSize,
-        );
+        final titleStyle = context.pageTitleTextStyle;
         final subtitleStyle = context.textTheme.muted;
         final textScaler =
             MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;

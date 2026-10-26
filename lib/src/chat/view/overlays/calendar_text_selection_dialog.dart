@@ -33,7 +33,6 @@ class _CalendarTextSelectionDialogState
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _focusNode.requestFocus();
       _handleControllerChanged();
     });
   }
@@ -85,10 +84,15 @@ class _CalendarTextSelectionDialogState
       title: Text(l10n.chatChooseTextToAdd),
       description: Text(l10n.chatChooseTextToAddHint),
       actions: [
-        AxiButton(
-          variant: AxiButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-          child: Text(l10n.commonCancel),
+        AxiModalDismissRegion(
+          child: AxiButton(
+            variant: AxiButtonVariant.ghost,
+            onPressed: () => closeSheetWithKeyboardDismiss(
+              context,
+              () => Navigator.of(context).maybePop(),
+            ),
+            child: Text(l10n.commonCancel),
+          ),
         ),
         AxiButton.primary(
           onPressed: _canSubmit ? _submit : null,
@@ -102,7 +106,7 @@ class _CalendarTextSelectionDialogState
         minLines: 4,
         maxLines: 8,
         keyboardType: TextInputType.multiline,
-        autofocus: true,
+        autofocus: false,
       ),
     );
   }

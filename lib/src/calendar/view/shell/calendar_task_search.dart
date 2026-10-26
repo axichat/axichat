@@ -243,12 +243,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
   String? _pendingCriticalPathAddTaskId;
 
   @override
-  void initState() {
-    super.initState();
-    _queryFocusNode.requestFocus();
-  }
-
-  @override
   void dispose() {
     _queryController.dispose();
     _queryFocusNode.dispose();

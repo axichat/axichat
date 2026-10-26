@@ -9400,4 +9400,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarQuickAddMeeting => 'Añadir reunión rápidamente';
+
+  @override
+  String get profileConnectChatAccounts =>
+      'Conectar cuentas de chat existentes';
+
+  @override
+  String get profileConnectEmailAccounts =>
+      'Conectar cuentas de correo existentes';
 }

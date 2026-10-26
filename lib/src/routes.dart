@@ -18,17 +18,12 @@ import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/profile/view/profile_screen.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 part 'routes.g.dart';
 
 typedef ServiceLocator = T Function<T>();
-
-const Curve _routeFadeCurve = Curves.easeInOutCubic;
-
-enum AxiRouteMotion { existing, hierarchical }
 
 mixin AuthenticationRouteData on GoRouteData {
   bool get authenticationRequired;
@@ -109,49 +104,11 @@ class _RouteLocationPattern {
 class TransitionGoRouteData extends GoRouteData {
   const TransitionGoRouteData();
 
-  AxiRouteMotion get routeMotion => AxiRouteMotion.existing;
-
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) {
     final pageKey = ValueKey<String>(state.uri.toString());
-    final platform = defaultTargetPlatform;
     final child = UpdatePromptRouteGuard(child: build(context, state));
-    if (!axiMobilePageMotionEnabled(platform: platform)) {
-      return NoTransitionPage(key: pageKey, child: child);
-    }
-    if (platform == TargetPlatform.iOS) {
-      return CupertinoPage<void>(key: pageKey, child: child);
-    }
-    const animationDuration = baseAnimationDuration;
-    if (routeMotion == AxiRouteMotion.hierarchical) {
-      return CustomTransitionPage<void>(
-        key: pageKey,
-        transitionDuration: animationDuration,
-        reverseTransitionDuration: animationDuration,
-        child: child,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            AxiPageTransition.horizontal(
-              platform: platform,
-              animation: animation,
-              secondaryAnimation: secondaryAnimation,
-              child: child,
-            ),
-      );
-    }
-    return CustomTransitionPage(
-      key: pageKey,
-      transitionDuration: animationDuration,
-      reverseTransitionDuration: animationDuration,
-      child: child,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final CurvedAnimation curved = CurvedAnimation(
-          parent: animation,
-          curve: _routeFadeCurve,
-          reverseCurve: _routeFadeCurve,
-        );
-        return FadeTransition(opacity: curved, child: child);
-      },
-    );
+    return AxiPage<void>(key: pageKey, child: child);
   }
 }
 
@@ -255,9 +212,6 @@ class MeetingsRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
-
-  @override
   Widget build(BuildContext context, GoRouterState state) {
     if (!context.watch<CalendarStorageManager>().isAuthStorageReady) {
       return const Center(child: AxiProgressIndicator());
@@ -318,9 +272,6 @@ class AvatarEditorRoute extends TransitionGoRouteData
   static const path = '/profile/avatar';
 
   @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
-
-  @override
   bool get authenticationRequired => true;
 
   @override
@@ -349,9 +300,6 @@ class ArchivesRoute extends TransitionGoRouteData
   const ArchivesRoute();
 
   static const path = '/profile/archives';
-
-  @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;
@@ -384,9 +332,6 @@ class BlocklistRoute extends TransitionGoRouteData
   static const path = '/profile/blocklist';
 
   @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
-
-  @override
   bool get authenticationRequired => true;
 
   @override
@@ -417,9 +362,6 @@ class ArchivedChatRoute extends TransitionGoRouteData
   static const path = '/profile/archives/chat/:jid';
 
   final String jid;
-
-  @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;
@@ -480,9 +422,6 @@ class GuestCalendarRoute extends TransitionGoRouteData
 class EmailDemoRoute extends TransitionGoRouteData
     with $EmailDemoRoute, AuthenticationRouteData {
   const EmailDemoRoute();
-
-  @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;

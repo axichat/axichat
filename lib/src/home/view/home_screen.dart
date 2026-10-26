@@ -2254,7 +2254,9 @@ class _HomeContent extends StatefulWidget {
 class _HomeContentState extends State<_HomeContent> {
   String? _chatSessionScopeKey;
   GlobalKey? _chatSessionKey;
-  late final GlobalKey _nexusKey = GlobalKey(debugLabel: 'home_nexus');
+  final GlobalKey<_NexusState> _nexusKey = GlobalKey<_NexusState>(
+    debugLabel: 'home_nexus',
+  );
   final ChatCompactExitController _chatCompactExitController =
       ChatCompactExitController();
 
@@ -2562,6 +2564,8 @@ class _HomeContentState extends State<_HomeContent> {
               hasCalendarBloc: hasCalendarBloc,
               bottomNavIndex: bottomNavIndex,
               shortcutFocusNode: shortcutFocusNode,
+              onToggleSearch: () =>
+                  _nexusKey.currentState?.toggleSearchFromKeyboard(),
               child: scaffold,
             ),
           ),
@@ -2789,12 +2793,14 @@ class _HomeActionLayer extends StatelessWidget {
     required this.hasCalendarBloc,
     required this.bottomNavIndex,
     required this.shortcutFocusNode,
+    required this.onToggleSearch,
     required this.child,
   });
 
   final bool hasCalendarBloc;
   final ValueListenable<int>? bottomNavIndex;
   final FocusNode shortcutFocusNode;
+  final VoidCallback onToggleSearch;
   final Widget child;
 
   @override
@@ -2827,18 +2833,7 @@ class _HomeActionLayer extends StatelessWidget {
           ),
           ToggleSearchIntent: CallbackAction<ToggleSearchIntent>(
             onInvoke: (_) {
-              final searchState = locate<HomeBloc>().state;
-              final searchPresentation = _resolveHomeSearchPresentation(
-                context,
-                tabs:
-                    _HomeShellScope.maybeOf(context)?.tabs ??
-                    const <HomeTabEntry>[],
-                activeTab: searchState.activeTab,
-              );
-              if (!searchPresentation.available && !searchState.active) {
-                return null;
-              }
-              locate<HomeBloc>().add(const HomeSearchToggled());
+              onToggleSearch();
               return null;
             },
           ),

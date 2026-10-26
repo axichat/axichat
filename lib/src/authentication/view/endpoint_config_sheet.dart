@@ -218,7 +218,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           SizedBox(height: spacing.m),
           AxiTextFormField(
             focusNode: _domainFocusNode,
-            autofocus: true,
+            autofocus: false,
             enabled: !_working,
             semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
             autocorrect: false,

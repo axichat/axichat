@@ -187,6 +187,9 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
+        padding: EdgeInsets.zero,
+        decoration: ShadDecoration.none,
+        shadows: const <BoxShadow>[],
         popover: (context) => AxiMenu(
           maxHeight: _chatsFilterMenuMaxHeight(context),
           actions: [
@@ -215,7 +218,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
               ),
           ],
         ),
-        child: AxiIconButton.ghost(
+        child: AxiIconButton.outline(
           iconData: LucideIcons.atSign,
           semanticLabel: tooltip,
           tooltip: tooltip,

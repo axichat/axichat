@@ -122,7 +122,7 @@ class _AccountRecoverySettingsPageState
   final _statusPasswordFormKey = GlobalKey<FormState>();
   final _statusPasswordController = TextEditingController();
   final _statusHeadingFocus = FocusNode();
-  bool _focusStatusPassword = true;
+  bool _focusStatusPassword = false;
   String? _currentPassword;
   String? _currentPasswordAccountJid;
   provisioning.RecoveryStatus? _status;
@@ -526,7 +526,7 @@ class _RecoveryPasswordPromptDialogState
         child: PasswordInput(
           controller: _passwordController,
           enabled: true,
-          autofocus: true,
+          autofocus: false,
           placeholder: context.l10n.authPasswordPlaceholder,
           autofillHints: const [AutofillHints.password],
           textInputAction: TextInputAction.done,
@@ -563,7 +563,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   final _passwordFocusNode = FocusNode();
   final _emailFocusNode = FocusNode();
   final _codeFocusNode = FocusNode();
-  bool _focusStep = true;
+  bool _focusStep = false;
   late final TextEditingController _emailController;
   final _codeController = TextEditingController();
   String? _challenge;
@@ -931,7 +931,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   final _passwordController = TextEditingController();
   final _passwordFocusNode = FocusNode();
   final _instructionFocusNode = FocusNode();
-  bool _focusStep = true;
+  bool _focusStep = false;
   final _codeController = TextEditingController();
   provisioning.RecoveryTotpSetup? _setup;
   String? _errorText;

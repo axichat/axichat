@@ -1,47 +1,100 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/common/ui/axi_surface_scope.dart';
 import 'package:axichat/src/common/ui/focus_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-class KeyboardPopScope extends StatelessWidget {
+class KeyboardPopScope extends StatefulWidget {
   const KeyboardPopScope({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final ModalRoute<dynamic>? route = ModalRoute.of(context);
-    final bool isPopupRoute = route is PopupRoute<dynamic>;
-    final AxiSurfaceController? surfaceController =
-        AxiSurfaceScope.maybeControllerOf(context);
-    if (surfaceController != null && !isPopupRoute) {
-      return child;
+  State<KeyboardPopScope> createState() => _KeyboardPopScopeState();
+}
+
+class _KeyboardPopScopeState extends State<KeyboardPopScope>
+    implements PopEntry<dynamic> {
+  ModalRoute<dynamic>? _route;
+  AxiSurfaceController? _surfaceController;
+  bool _explicitClose = false;
+
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier<bool>(true);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (_route != route) {
+      _route?.unregisterPopEntry(this);
+      _route = route;
+      _route?.registerPopEntry(this);
     }
-    return ListenableBuilder(
-      listenable: Listenable.merge([FocusManager.instance, surfaceController]),
-      builder: (context, _) {
-        final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-        final shouldBlockPop =
-            keyboardVisible && surfaceController?.hasOpenSurface != true;
-        return PopScope(
-          canPop: !shouldBlockPop,
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop) {
-              return;
-            }
-            if (shouldBlockPop) {
-              FocusManager.instance.primaryFocus?.unfocus();
-            }
-          },
-          child: child,
-        );
-      },
-    );
+    final controller = AxiSurfaceScope.maybeControllerOf(context);
+    if (_surfaceController != controller) {
+      _surfaceController?.removeListener(_syncPopPermission);
+      _surfaceController = controller;
+      _surfaceController?.addListener(_syncPopPermission);
+    }
+    _syncPopPermission();
   }
+
+  void _syncPopPermission() {
+    canPopNotifier.value =
+        _explicitClose ||
+        (_surfaceController != null && _route is! PopupRoute<dynamic>) ||
+        MediaQuery.viewInsetsOf(context).bottom == 0 ||
+        _surfaceController?.hasOpenSurface == true;
+  }
+
+  Future<void> _close(FutureOr<void> Function() onClose) async {
+    _explicitClose = true;
+    _syncPopPermission();
+    try {
+      await onClose();
+    } finally {
+      _explicitClose = false;
+      if (mounted) _syncPopPermission();
+    }
+  }
+
+  @override
+  void onPopInvokedWithResult(bool didPop, dynamic result) {
+    if (!didPop && !canPopNotifier.value) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  @override
+  void onPopInvoked(bool didPop) => onPopInvokedWithResult(didPop, null);
+
+  @override
+  void dispose() {
+    _route?.unregisterPopEntry(this);
+    _surfaceController?.removeListener(_syncPopPermission);
+    canPopNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _KeyboardCloseScope(close: _close, child: widget.child);
+}
+
+class _KeyboardCloseScope extends InheritedWidget {
+  const _KeyboardCloseScope({required this.close, required super.child});
+
+  final Future<void> Function(FutureOr<void> Function()) close;
+
+  @override
+  bool updateShouldNotify(_KeyboardCloseScope oldWidget) =>
+      close != oldWidget.close;
 }
 
 class KeyboardDismissScope extends StatefulWidget {
@@ -176,11 +229,41 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
   }
 }
 
+class AxiModalDismissRegion extends StatelessWidget {
+  const AxiModalDismissRegion({
+    super.key,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final bool enabled;
+
+  static bool containsPointer(PointerDownEvent event) {
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
+    return result.path.any((entry) {
+      final target = entry.target;
+      return target is RenderMetaData &&
+          target.metaData is AxiModalDismissRegion &&
+          (target.metaData as AxiModalDismissRegion).enabled;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => MetaData(metaData: this, child: child);
+}
+
 Future<void> closeSheetWithKeyboardDismiss(
   BuildContext context,
-  VoidCallback onClose,
+  FutureOr<void> Function() onClose,
 ) async {
   FocusManager.instance.primaryFocus?.unfocus();
   if (!context.mounted) return;
-  onClose();
+  final scope = context.getInheritedWidgetOfExactType<_KeyboardCloseScope>();
+  if (scope == null) {
+    await onClose();
+  } else {
+    await scope.close(onClose);
+  }
 }

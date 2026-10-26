@@ -40,24 +40,15 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
             LucideIcons.fingerprint,
             size: context.sizing.menuItemIconSize,
           ),
-          onPressed: () => showAdaptiveBottomSheet<void>(
+          onPressed: () => showFadeScaleDialog<void>(
             context: context,
-            isScrollControlled: true,
-            showCloseButton: true,
-            semanticsLabel: context.l10n.profileDeviceFingerprint,
-            builder: (context) => SingleChildScrollView(
+            builder: (context) => AxiDialog(
+              title: Text(context.l10n.profileDeviceFingerprint),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: context.spacing.m,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      context.l10n.profileDeviceFingerprint,
-                      style: context.textTheme.large,
-                    ),
-                  ),
                   Text(
                     context.l10n.verificationDeviceIdLabel(
                       fingerprint.deviceID,

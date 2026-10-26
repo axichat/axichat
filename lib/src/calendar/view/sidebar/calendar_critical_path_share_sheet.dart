@@ -216,7 +216,7 @@ class _CalendarCriticalPathShareSheetState
               selector: (state) => state.recipientAddressSuggestions,
               builder: (context, recipientAddressSuggestions) =>
                   RecipientChipsBar(
-                    autofocus: true,
+                    autofocus: false,
                     inputController: _recipientInput,
                     inputFocusNode: _recipientFocus,
                     editingEnabled: !isSending,

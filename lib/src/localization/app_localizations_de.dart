@@ -9412,4 +9412,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarQuickAddMeeting => 'Besprechung schnell hinzufügen';
+
+  @override
+  String get profileConnectChatAccounts => 'Bestehende Chatkonten verbinden';
+
+  @override
+  String get profileConnectEmailAccounts =>
+      'Bestehende E-Mail-Konten verbinden';
 }

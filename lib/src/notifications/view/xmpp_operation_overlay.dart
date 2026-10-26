@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -470,18 +469,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final isCompactDevice =
-        mediaQuery.size.shortestSide < compactDeviceBreakpoint;
-    final isCompactLayout =
-        isCompactDevice || mediaQuery.size.width < smallScreen;
-    final openJid = widget.offsetForOpenChat
-        ? context.select<ChatsCubit, String?>((cubit) => cubit.state.openJid)
-        : null;
-    final chatOpenOverlayFloorInset =
-        openJid == null || !isCompactLayout || !widget.offsetForOpenChat
-        ? 0.0
-        : context.spacing.xl;
     return BlocListener<XmppActivityCubit, XmppActivityState>(
       listener: (context, state) => _syncOperations(state.operations),
       child: IgnorePointer(
@@ -493,10 +480,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
               left: context.spacing.m + MediaQuery.of(context).viewPadding.left,
               right:
                   context.spacing.m + MediaQuery.of(context).viewPadding.right,
-              bottom:
-                  context.spacing.l +
-                  _resolveBottomInset(context) +
-                  chatOpenOverlayFloorInset,
+              bottom: _resolveBottomInset(context),
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -508,7 +492,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
                 initialItemCount: _entries.length,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                padding: EdgeInsets.zero,
                 clipBehavior: Clip.none,
                 itemBuilder: (context, index, animation) {
                   final _ToastEntry entry = _entries[index];
@@ -629,6 +613,7 @@ class _XmppOperationToast extends StatelessWidget {
             Flexible(
               child: Text(
                 statusLabel,
+                textAlign: TextAlign.start,
                 style: context.textTheme.small.copyWith(color: textColor),
               ),
             ),

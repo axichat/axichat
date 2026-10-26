@@ -103,7 +103,8 @@ class AxiTabBar extends StatelessWidget {
               labelColor: labelColor ?? scheme.foreground,
               unselectedLabelColor:
                   unselectedLabelColor ?? scheme.mutedForeground,
-              overlayColor: overlayColor,
+              overlayColor:
+                  TabBarTheme.of(context).overlayColor ?? overlayColor,
             ),
           ),
         );

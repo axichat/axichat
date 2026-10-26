@@ -30,20 +30,24 @@ class ModalCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiIconButton(
-      iconData: iconData,
-      semanticLabel:
-          tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
-      tooltip: tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
-      onPressed: onPressed,
-      color: color,
-      backgroundColor: backgroundColor,
-      borderColor: borderColor,
-      borderWidth: borderWidth,
-      cornerRadius: cornerRadius,
-      iconSize: context.sizing.iconButtonIconSize,
-      buttonSize: context.sizing.iconButtonSize,
-      tapTargetSize: context.sizing.iconButtonTapTarget,
+    return AxiModalDismissRegion(
+      enabled: onPressed != null,
+      child: AxiIconButton(
+        iconData: iconData,
+        semanticLabel:
+            tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
+        tooltip:
+            tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
+        onPressed: onPressed,
+        color: color,
+        backgroundColor: backgroundColor,
+        borderColor: borderColor,
+        borderWidth: borderWidth,
+        cornerRadius: cornerRadius,
+        iconSize: context.sizing.iconButtonIconSize,
+        buttonSize: context.sizing.iconButtonSize,
+        tapTargetSize: context.sizing.iconButtonTapTarget,
+      ),
     );
   }
 }

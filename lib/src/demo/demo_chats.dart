@@ -742,6 +742,8 @@ class DemoChats {
       DemoChatScript(
         chat: Chat(
           chatId: contact1Jid,
+          accountJid: kDemoSelfJid,
+          peerJid: contact1Jid,
           title: contact1Jid,
           type: ChatType.chat,
           transport: MessageTransport.email,

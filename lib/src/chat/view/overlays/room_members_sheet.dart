@@ -1603,7 +1603,7 @@ class _NicknameSheetState extends State<_NicknameSheet> {
             AxiModalSection.compact(
               child: AxiTextFormField(
                 controller: _controller,
-                autofocus: true,
+                autofocus: false,
                 readOnly: _submission != null,
                 semanticsLabel: l10n.contactsNicknameLabel,
                 placeholder: Text(l10n.mucEnterNicknamePlaceholder),

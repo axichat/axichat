@@ -31,7 +31,12 @@ class Nexus extends StatefulWidget {
 
 class _NexusState extends State<Nexus> {
   TabController? _tabController;
+  final GlobalKey<_HomeSearchPanelState> _searchPanelKey =
+      GlobalKey<_HomeSearchPanelState>();
   _HomeDemoPhase _demoPhase = _HomeDemoPhase.idle;
+
+  void toggleSearchFromKeyboard() =>
+      _searchPanelKey.currentState?.toggleFromKeyboard();
 
   void _triggerDemoInteractivePhase() {
     if (_demoPhase != _HomeDemoPhase.idle) return;
@@ -91,6 +96,7 @@ class _NexusState extends State<Nexus> {
           return BlocBuilder<ChatsCubit, ChatsState>(
             builder: (context, chatsState) {
               return _NexusScaffold(
+                searchPanelKey: _searchPanelKey,
                 badgeCounts: widget.badgeCounts,
                 tabs: widget.tabs,
                 navPlacement: widget.navPlacement,
@@ -121,6 +127,7 @@ class _NexusState extends State<Nexus> {
 
 class _NexusScaffold extends StatelessWidget {
   const _NexusScaffold({
+    required this.searchPanelKey,
     required this.badgeCounts,
     required this.tabs,
     required this.navPlacement,
@@ -135,6 +142,7 @@ class _NexusScaffold extends StatelessWidget {
     required this.onTriggerDemoInteractivePhase,
   });
 
+  final GlobalKey<_HomeSearchPanelState> searchPanelKey;
   final Map<HomeTab, int> badgeCounts;
   final List<HomeTabEntry> tabs;
   final NavPlacement navPlacement;
@@ -207,7 +215,7 @@ class _NexusScaffold extends StatelessWidget {
             label: context.l10n.focusRegionList,
             child: Column(
               children: [
-                _HomeSearchPanel(tabs: tabs),
+                _HomeSearchPanel(key: searchPanelKey, tabs: tabs),
                 Expanded(child: tabContent),
                 bottomArea,
               ],
@@ -341,13 +349,13 @@ List<AppBarActionItem> _createNexusHeaderActions(
             ? null
             : () => locate<HomeBloc>().add(const HomeRefreshRequested()),
       ),
-    if (searchPresentation.available || searchState.active)
-      AppBarActionItem(
-        key: 'search',
-        label: searchState.active ? l10n.chatSearchClose : l10n.commonSearch,
-        iconData: LucideIcons.search,
-        onPressed: () => locate<HomeBloc>().add(const HomeSearchToggled()),
-      ),
+    AppBarActionItem(
+      key: 'search',
+      enabled: searchPresentation.available || searchState.active,
+      label: searchState.active ? l10n.chatSearchClose : l10n.commonSearch,
+      iconData: LucideIcons.search,
+      onPressed: () => locate<HomeBloc>().add(const HomeSearchToggled()),
+    ),
   ];
 }
 
@@ -365,23 +373,13 @@ class _NexusHeaderBody extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BlocSelector<HomeBloc, HomeState, HomeTab?>(
-            selector: (state) => state.activeTab,
-            builder: (context, tab) => switch (tab) {
-              HomeTab.chats => Padding(
-                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
-                child: ChatsAccountFilterButton(locate: context.read),
-              ),
-              HomeTab.contacts => Padding(
-                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
-                child: const ContactsRequestsButton(),
-              ),
-              _ => const SizedBox.shrink(),
-            },
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: spacing.xs),
+            child: ChatsAccountFilterButton(locate: context.read),
           ),
           AppBarActions(
             actions: headerActions,
-            spacing: spacing.s,
+            spacing: spacing.xs,
             forceCollapsed: false,
           ),
         ],

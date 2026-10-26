@@ -24,6 +24,7 @@ class AxiPopoverController extends ShadPopoverController {
   final Set<int> _openingPointers = <int>{};
   FocusScopeNode? _focusScopeNode;
   FocusNode? _openerFocusNode;
+  bool _openedWithKeyboard = false;
 
   void _attachFocusScope(FocusScopeNode focusScopeNode) {
     _focusScopeNode = focusScopeNode;
@@ -58,6 +59,15 @@ class AxiPopoverController extends ShadPopoverController {
     if (isOpen) {
       return;
     }
+    _openedWithKeyboard = HardwareKeyboard.instance.logicalKeysPressed.any(
+      (key) =>
+          key == LogicalKeyboardKey.enter ||
+          key == LogicalKeyboardKey.numpadEnter ||
+          key == LogicalKeyboardKey.space ||
+          key == LogicalKeyboardKey.arrowDown ||
+          key == LogicalKeyboardKey.contextMenu ||
+          key == LogicalKeyboardKey.f10,
+    );
     _openingPointers
       ..clear()
       ..addAll(_activePointers);
@@ -69,6 +79,7 @@ class AxiPopoverController extends ShadPopoverController {
   }
 
   void showForPointer(int pointer) {
+    _openedWithKeyboard = false;
     _openingPointers
       ..clear()
       ..add(pointer);
@@ -338,7 +349,8 @@ final class _AxiPopoverState extends State<AxiPopover>
       return;
     }
     if (event.kind == PointerDeviceKind.mouse ||
-        event.kind == PointerDeviceKind.trackpad) {
+        event.kind == PointerDeviceKind.trackpad ||
+        AxiModalDismissRegion.containsPointer(event)) {
       _dismissFromOutside();
       return;
     }
@@ -380,6 +392,7 @@ final class _AxiPopoverState extends State<AxiPopover>
           child: _AxiTransientSurfaceScope(
             groupIds: surfaceGroupIds,
             child: AxiMenuDismissScope(
+              autofocus: widget.controller._openedWithKeyboard,
               dismiss: widget.controller.hide,
               onTraverseOutside: widget.controller.traverseOutside,
               child: Builder(builder: widget.popover),

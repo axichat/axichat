@@ -372,7 +372,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             child: AxiTextFormField(
               controller: _addressController,
               semanticsLabel: context.l10n.externalEmailAccountAddressLabel,
-              autofocus: widget.account == null,
+              autofocus: false,
               readOnly: widget.account != null || _busy,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
@@ -388,7 +388,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               controller: _passwordController,
               semanticsLabel: context.l10n.externalEmailAccountAppPasswordLabel,
               placeholder: context.l10n.externalEmailAccountAppPasswordLabel,
-              autofocus: widget.account != null,
+              autofocus: false,
               readOnly: _busy,
               textInputAction: TextInputAction.done,
               confirmValidator: _validatePassword,
