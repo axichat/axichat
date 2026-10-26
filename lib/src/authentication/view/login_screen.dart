@@ -400,7 +400,6 @@ class _LoginScreenState extends State<LoginScreen>
                                                     }
                                                     return Center(
                                                       child: AxiButton.link(
-                                                        size: AxiButtonSize.sm,
                                                         onPressed: formsDisabled
                                                             ? null
                                                             : () async =>
@@ -417,7 +416,7 @@ class _LoginScreenState extends State<LoginScreen>
                                           ),
                                         ),
                                         if (!showProgressBar)
-                                          SizedBox(height: spacing.s),
+                                          SizedBox(height: spacing.m),
                                         AnimatedSwitcher(
                                           duration: baseAnimationDuration,
                                           child: showProgressBar
@@ -469,8 +468,6 @@ class _LoginScreenState extends State<LoginScreen>
                                                     children: [
                                                       Center(
                                                         child: AxiButton.link(
-                                                          size:
-                                                              AxiButtonSize.sm,
                                                           onPressed:
                                                               formsDisabled
                                                               ? null
