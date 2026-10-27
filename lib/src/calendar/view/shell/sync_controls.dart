@@ -298,8 +298,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
 
   Future<void> _exportAll() async {
     final l10n = context.l10n;
-    final model = state.modelForExport;
-    if (!model.hasCalendarData) {
+    final exportState = state;
+    if (!exportState.model.hasCalendarData) {
       FeedbackSystem.showInfo(context, l10n.calendarTransferNoDataExport);
       return;
     }
@@ -307,7 +307,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     try {
       await saveCalendarExport(
         context: context,
-        prepare: () => _transferService.exportIcs(model: model),
+        prepare: () =>
+            _transferService.exportIcs(model: exportState.modelForExport),
       );
     } on CalendarIcsExportFailure catch (failure) {
       if (!mounted) return;
@@ -333,8 +334,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
 
   Future<void> _backupAll() async {
     final l10n = context.l10n;
-    final model = state.modelForExport;
-    if (!model.hasCalendarData) {
+    final exportState = state;
+    if (!exportState.model.hasCalendarData) {
       FeedbackSystem.showInfo(context, l10n.calendarTransferNoDataExport);
       return;
     }
@@ -344,7 +345,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         context: context,
         extension: 'json',
         fileNamePrefix: 'axichat_calendar_full',
-        prepare: () => _transferService.exportModel(model: model),
+        prepare: () =>
+            _transferService.exportModel(model: exportState.modelForExport),
       );
     } catch (error) {
       if (!mounted) return;
