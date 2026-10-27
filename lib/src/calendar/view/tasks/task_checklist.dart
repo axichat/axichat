@@ -351,10 +351,6 @@ class _ChecklistItemRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (enabled) ...[
-            TaskListReorderHandle(index: index, requiresLongPress: false),
-            SizedBox(width: context.spacing.s),
-          ],
           AxiActionContextMenuRegion(
             actions: enabled ? orderActions : const [],
             child: CalendarCompletionCheckbox(
@@ -374,6 +370,10 @@ class _ChecklistItemRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: context.spacing.s),
+          if (enabled) ...[
+            TaskListReorderHandle(index: index, requiresLongPress: false),
+            SizedBox(width: context.spacing.s),
+          ],
           AxiIconButton(
             iconData: Icons.close,
             iconSize: iconSize,

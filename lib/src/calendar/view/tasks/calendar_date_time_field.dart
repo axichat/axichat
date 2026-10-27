@@ -1773,7 +1773,9 @@ class _DeadlinePickerActions extends StatelessWidget {
         ),
       ),
       child: OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
+        alignment: hasValue && onClear != null
+            ? MainAxisAlignment.spaceBetween
+            : MainAxisAlignment.end,
         overflowAlignment: OverflowBarAlignment.end,
         spacing: spacing.s,
         overflowSpacing: spacing.s,

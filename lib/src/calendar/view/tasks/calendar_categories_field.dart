@@ -111,6 +111,13 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
       headerSize: widget.headerSize,
       isExpanded: _expanded,
       onToggle: () => setState(() => _expanded = !_expanded),
+      badge: widget.categories.isEmpty
+          ? null
+          : ChipsBarCountBadge(
+              count: widget.categories.length,
+              expanded: _expanded,
+              colors: context.colorScheme,
+            ),
       enabled: widget.enabled,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,6 +156,7 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
               vertical: context.spacing.s,
             ),
             textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.words,
             onSubmitted: (_) => _submitInput(),
             enabled: widget.enabled,
           ),

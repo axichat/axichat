@@ -19,6 +19,7 @@ import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
   const CalendarTaskSheetActions({
@@ -33,35 +34,53 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
 
   List<TaskContextAction> selectionActions(
     CalendarTask task,
-    CalendarState state,
-  ) => [
-    TaskContextAction(
-      key: (task.id, 'select'),
-      icon: state.selectedTaskIds.contains(task.id)
-          ? Icons.check_box
-          : Icons.check_box_outline_blank,
-      label: state.selectedTaskIds.contains(task.id)
-          ? context.l10n.calendarDeselectTask
-          : state.isSelectionMode
-          ? context.l10n.calendarAddToSelection
-          : context.l10n.calendarSelectTask,
-      onSelected: () => locate<B>().add(
-        state.isSelectionMode
-            ? CalendarEvent.selectionToggled(taskId: task.id)
-            : CalendarEvent.selectionModeEntered(taskId: task.id),
-      ),
-    ),
-    TaskContextAction(
-      key: 'select-all',
-      icon: Icons.select_all,
-      label: context.l10n.calendarSelectAllTasks,
-      onSelected: () =>
-          locate<B>().add(const CalendarEvent.selectionAllRequested()),
-    ),
-  ];
+    CalendarState state, {
+    ValueChanged<CalendarEvent>? onSelectionRequested,
+  }) {
+    void select(CalendarEvent event) {
+      if (onSelectionRequested != null) {
+        onSelectionRequested(event);
+      } else {
+        locate<B>().add(event);
+      }
+    }
 
-  List<TaskContextAction> forTask(CalendarTask task, CalendarState state) => [
-    ...selectionActions(task, state),
+    return [
+      TaskContextAction(
+        key: (task.id, 'select'),
+        icon: state.selectedTaskIds.contains(task.id)
+            ? Icons.check_box
+            : Icons.check_box_outline_blank,
+        label: state.selectedTaskIds.contains(task.id)
+            ? context.l10n.calendarDeselectTask
+            : state.isSelectionMode
+            ? context.l10n.calendarAddToSelection
+            : context.l10n.calendarSelectTask,
+        onSelected: () => select(
+          state.isSelectionMode
+              ? CalendarEvent.selectionToggled(taskId: task.id)
+              : CalendarEvent.selectionModeEntered(taskId: task.id),
+        ),
+      ),
+      TaskContextAction(
+        key: 'select-all',
+        icon: Icons.select_all,
+        label: context.l10n.calendarSelectAllTasks,
+        onSelected: () => select(const CalendarEvent.selectionAllRequested()),
+      ),
+    ];
+  }
+
+  List<TaskContextAction> forTask(
+    CalendarTask task,
+    CalendarState state, {
+    ValueChanged<CalendarEvent>? onSelectionRequested,
+  }) => [
+    ...selectionActions(
+      task,
+      state,
+      onSelectionRequested: onSelectionRequested,
+    ),
     if (!task.isOccurrence)
       TaskContextAction(
         key: (task.id, 'copy-template'),
@@ -139,6 +158,8 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
     } on FileSystemException catch (error) {
       _showExportFailure(error);
     } on PlatformException catch (error) {
+      _showExportFailure(error);
+    } on MissingPlatformDirectoryException catch (error) {
       _showExportFailure(error);
     } on FormatException catch (error) {
       _showExportFailure(error);

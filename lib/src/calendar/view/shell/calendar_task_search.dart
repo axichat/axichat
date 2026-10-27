@@ -72,7 +72,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
   CalendarSearchTileBuilder? taskTileBuilder,
   bool requiresLongPressForDrag = false,
   Set<String> excludedTaskIds = const <String>{},
-  FutureOr<void> Function(CalendarTask task)? onTaskSelected,
+  Future<bool> Function(CalendarTask task)? onTaskSelected,
   T Function<T>()? locate,
 }) async {
   final CalendarCriticalPath? resolvedTargetPath = targetPath;
@@ -81,9 +81,9 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
     return bloc;
   }
 
-  FutureOr<void> Function(CalendarTask task) defaultHandler;
+  Future<bool> Function(CalendarTask task) defaultHandler;
   if (resolvedTargetPath != null) {
-    defaultHandler = (CalendarTask _) {};
+    defaultHandler = (CalendarTask _) async => false;
   } else {
     defaultHandler = (CalendarTask task) async {
       final B resolvedBloc = resolveBloc();
@@ -95,7 +95,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
           .resolveTaskInstance(task.id);
       if (displayTask == null || displayTask.id != task.id) {
         FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
-        return;
+        return false;
       }
       final String baseId = displayTask.baseId;
       final bool shouldUpdateOccurrence =
@@ -103,12 +103,14 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
           displayTask.isOccurrence;
 
       if (!TaskEditSessionTracker.instance.begin(task.id, resolvedBloc)) {
-        return;
+        return false;
       }
+      final closeController = EditTaskCloseController();
       try {
         final BuildContext modalContext = context.calendarModalContext;
-        await showAdaptiveBottomSheet<void>(
+        final selected = await showAdaptiveBottomSheet<bool>(
           context: modalContext,
+          enableDrag: false,
           isScrollControlled: true,
           useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
           surfacePadding: EdgeInsets.zero,
@@ -117,22 +119,43 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
             final mediaQuery = MediaQuery.of(sheetContext);
             final double maxHeight =
                 mediaQuery.size.height - mediaQuery.viewPadding.vertical;
-            void closeSheet() {
-              Navigator.of(sheetContext).pop();
+            void closeSheet({bool selected = false}) {
+              Navigator.of(sheetContext).pop(selected);
             }
 
             return BlocProvider.value(
               value: resolvedBloc,
-              child: Builder(
-                builder: (context) => EditTaskDropdown<B>(
+              child: BlocBuilder<B, CalendarState>(
+                buildWhen: (previous, current) =>
+                    previous.isSelectionMode != current.isSelectionMode ||
+                    previous.selectedTaskIds != current.selectedTaskIds,
+                builder: (context, state) => EditTaskDropdown<B>(
                   task: displayTask,
                   maxHeight: maxHeight,
                   isSheet: true,
-                  inlineActions: CalendarTaskSheetActions<B>(
-                    context: context,
-                    locate: context.read,
-                    clipboardController: clipboardController,
-                  ).forTask(displayTask, resolvedBloc.state),
+                  closeController: closeController,
+                  inlineActions:
+                      CalendarTaskSheetActions<B>(
+                        context: context,
+                        locate: context.read,
+                        clipboardController: clipboardController,
+                      ).forTask(
+                        displayTask,
+                        state,
+                        onSelectionRequested: (event) async {
+                          if (!await closeController.requestPassiveClose() ||
+                              !sheetContext.mounted ||
+                              ModalRoute.of(sheetContext)?.isCurrent != true) {
+                            return;
+                          }
+                          if (!context.mounted) return;
+                          context.read<B>().add(event);
+                          await closeSheetWithKeyboardDismiss(
+                            sheetContext,
+                            () => closeSheet(selected: true),
+                          );
+                        },
+                      ),
                   collectionMethod: collectionMethod,
                   onClose: closeSheet,
                   scaffoldMessenger: scaffoldMessenger,
@@ -188,6 +211,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
             );
           },
         );
+        return selected == true;
       } finally {
         TaskEditSessionTracker.instance.end(task.id, resolvedBloc);
       }
@@ -232,7 +256,7 @@ class _CalendarTaskSearchSheet<B extends BaseCalendarBloc>
   final bool requiresLongPressForDrag;
   final Set<String> excludedTaskIds;
   final CalendarCriticalPath? targetPath;
-  final FutureOr<void> Function(CalendarTask task) onTaskSelected;
+  final Future<bool> Function(CalendarTask task) onTaskSelected;
 
   @override
   State<_CalendarTaskSearchSheet<B>> createState() =>
@@ -472,7 +496,14 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
       );
       return;
     }
-    await widget.onTaskSelected(task);
+    final selected = await widget.onTaskSelected(task);
+    if (!mounted || !selected || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    await closeSheetWithKeyboardDismiss(
+      context,
+      () => Navigator.of(context).pop(),
+    );
   }
 
   void _handleCalendarStateChanged(BuildContext context, CalendarState state) {

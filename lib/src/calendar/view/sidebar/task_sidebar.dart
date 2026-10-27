@@ -2334,8 +2334,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   List<TaskContextAction> _sidebarInlineActions(
     CalendarTask task,
-    CalendarState state,
-  ) => _taskSheetActions.forTask(task, state);
+    CalendarState state, {
+    ValueChanged<CalendarEvent>? onSelectionRequested,
+  }) => _taskSheetActions.forTask(
+    task,
+    state,
+    onSelectionRequested: onSelectionRequested,
+  );
 
   void _copyTaskForPaste(CalendarTask task) =>
       _taskSheetActions.copyForPaste(task);
@@ -2667,10 +2672,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     return ResponsiveHelper.isCompact(context) || !hasMouse;
   }
 
-  Future<void> showTaskEditor(CalendarTask task) =>
+  Future<bool> showTaskEditor(CalendarTask task) =>
       _showTaskEditSheet(context, task);
 
-  Future<void> _showTaskEditSheet(
+  Future<bool> _showTaskEditSheet(
     BuildContext context,
     CalendarTask task, {
     EditTaskInitialFocus initialFocus = EditTaskInitialFocus.title,
@@ -2681,10 +2686,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         .resolveTaskInstance(task.id);
     if (displayTask == null || displayTask.id != task.id) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
-      return;
+      return false;
     }
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
-      return;
+      return false;
     }
     final String baseId = displayTask.baseId;
     final bool shouldUpdateOccurrence =
@@ -2692,17 +2697,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         displayTask.isOccurrence;
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
     final calendarState = locate<B>().state;
-    final List<TaskContextAction> inlineActions = _sidebarInlineActions(
-      displayTask,
-      calendarState,
-    );
     final LocationAutocompleteHelper locationHelper =
         LocationAutocompleteHelper.fromState(calendarState);
     final CalendarMethod? collectionMethod =
         calendarState.model.collection?.method;
+    final closeController = EditTaskCloseController();
     try {
       final BuildContext modalContext = context.calendarModalContext;
-      await showAdaptiveBottomSheet<void>(
+      final selected = await showAdaptiveBottomSheet<bool>(
         context: modalContext,
         enableDrag: false,
         isScrollControlled: true,
@@ -2713,21 +2715,41 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           final mediaQuery = MediaQuery.of(sheetContext);
           final double maxHeight =
               mediaQuery.size.height - mediaQuery.viewPadding.vertical;
-          void closeSheet() {
+          void closeSheet({bool selected = false}) {
             _sidebarController.setActivePopoverTaskId(null);
             TaskEditSessionTracker.instance.end(task.id, this);
-            Navigator.of(sheetContext).pop();
+            Navigator.of(sheetContext).pop(selected);
           }
 
           return BlocProvider.value(
             value: locate<B>(),
-            child: Builder(
-              builder: (context) => EditTaskDropdown<B>(
+            child: BlocBuilder<B, CalendarState>(
+              buildWhen: (previous, current) =>
+                  previous.isSelectionMode != current.isSelectionMode ||
+                  previous.selectedTaskIds != current.selectedTaskIds,
+              builder: (context, state) => EditTaskDropdown<B>(
                 task: displayTask,
                 initialFocus: initialFocus,
                 maxHeight: maxHeight,
                 isSheet: true,
-                inlineActions: inlineActions,
+                closeController: closeController,
+                inlineActions: _sidebarInlineActions(
+                  displayTask,
+                  state,
+                  onSelectionRequested: (event) async {
+                    if (!await closeController.requestPassiveClose() ||
+                        !sheetContext.mounted ||
+                        ModalRoute.of(sheetContext)?.isCurrent != true) {
+                      return;
+                    }
+                    if (!context.mounted) return;
+                    context.read<B>().add(event);
+                    await closeSheetWithKeyboardDismiss(
+                      sheetContext,
+                      () => closeSheet(selected: true),
+                    );
+                  },
+                ),
                 collectionMethod: collectionMethod,
                 onClose: closeSheet,
                 scaffoldMessenger: scaffoldMessenger,
@@ -2783,6 +2805,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           );
         },
       );
+      return selected == true;
     } finally {
       TaskEditSessionTracker.instance.end(task.id, this);
     }

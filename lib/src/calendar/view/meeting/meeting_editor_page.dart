@@ -460,13 +460,26 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                 final bool interactionDisabled =
                     confirmationPending ||
                     presentation.action?.status.isSending == true;
-                return PopScope(
-                  canPop: false,
-                  onPopInvokedWithResult: (didPop, _) {
-                    if (!didPop && !interactionDisabled) {
-                      _requestClose();
-                    }
-                  },
+                return ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _titleController,
+                    _descriptionController,
+                    _locationController,
+                    _meetingUrlController,
+                    _timeZoneController,
+                    _guestInputController,
+                  ]),
+                  builder: (context, child) => PopScope(
+                    canPop:
+                        !interactionDisabled &&
+                        mapEquals(_initialValues, _formValues),
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop && !interactionDisabled) {
+                        _requestClose();
+                      }
+                    },
+                    child: child!,
+                  ),
                   child: _MeetingEditorSurface(
                     quickAdd: widget.quickAdd,
                     header: AxiSheetHeader(
@@ -519,7 +532,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                     autofocus: false,
                                     enabled: !interactionDisabled,
                                     onAccountChanged: (deltaAccountId) {
-                                      _deltaAccountId = deltaAccountId;
+                                      setState(
+                                        () => _deltaAccountId = deltaAccountId,
+                                      );
                                     },
                                   ),
                                 ),
@@ -552,10 +567,12 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         roles,
                                         requestResponses,
                                       ) {
-                                        _guests = guests;
-                                        _removedGuests = removedGuests;
-                                        _guestRoles = roles;
-                                        _requestResponses = requestResponses;
+                                        setState(() {
+                                          _guests = guests;
+                                          _removedGuests = removedGuests;
+                                          _guestRoles = roles;
+                                          _requestResponses = requestResponses;
+                                        });
                                       },
                                 ),
                                 Divider(
@@ -587,11 +604,13 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                           recurrence,
                                           reminders,
                                         ) {
-                                          _start = start;
-                                          _end = end;
-                                          _allDay = allDay;
-                                          _recurrence = recurrence;
-                                          _reminders = reminders;
+                                          setState(() {
+                                            _start = start;
+                                            _end = end;
+                                            _allDay = allDay;
+                                            _recurrence = recurrence;
+                                            _reminders = reminders;
+                                          });
                                         },
                                   ),
                                 ),
@@ -1653,6 +1672,10 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                 TaskTextFormField(
                   controller: widget.timeZoneController,
                   labelText: context.l10n.meetingTimeZoneLabel,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.m,
+                    vertical: context.spacing.s,
+                  ),
                   enabled: widget.enabled,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: _timeZoneError,
