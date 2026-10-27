@@ -86,6 +86,10 @@ abstract class CalendarExperienceState<
   GlobalKey<TaskSidebarState<B>> get sidebarKey => _sidebarKey;
 
   @protected
+  CalendarTaskClipboardController get taskClipboardController =>
+      _taskClipboardController;
+
+  @protected
   ValueNotifier<bool> get cancelBucketHoverNotifier =>
       _cancelBucketHoverNotifier;
 

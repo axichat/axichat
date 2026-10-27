@@ -454,22 +454,12 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 onMinuteSelected: handleMinuteSelected,
                 framed: false,
               );
-              final actions = AxiSheetActions(
-                children: [
-                  if (widget.allowClear && _currentValue != null)
-                    AxiButton.outline(
-                      onPressed: handleClear,
-                      child: Text(context.l10n.commonClear),
-                    ),
-                  AxiButton.outline(
-                    onPressed: handleCancel,
-                    child: Text(context.l10n.commonCancel),
-                  ),
-                  AxiButton.primary(
-                    onPressed: handleDone,
-                    child: Text(context.l10n.commonDone),
-                  ),
-                ],
+              final actions = _DeadlinePickerActions(
+                showTimeSelectors: widget.showTimeSelectors,
+                hasValue: _currentValue != null,
+                onClear: widget.allowClear ? handleClear : null,
+                onCancel: handleCancel,
+                onDone: handleDone,
               );
 
               return AxiSheetScaffold.sections(
@@ -1783,7 +1773,7 @@ class _DeadlinePickerActions extends StatelessWidget {
         ),
       ),
       child: OverflowBar(
-        alignment: MainAxisAlignment.end,
+        alignment: MainAxisAlignment.spaceBetween,
         overflowAlignment: OverflowBarAlignment.end,
         spacing: spacing.s,
         overflowSpacing: spacing.s,
@@ -1793,13 +1783,20 @@ class _DeadlinePickerActions extends StatelessWidget {
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
-          AxiButton.outline(
-            onPressed: onCancel,
-            child: Text(context.l10n.commonCancel),
-          ),
-          AxiButton.primary(
-            onPressed: onDone,
-            child: Text(context.l10n.commonDone),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: spacing.s,
+            runSpacing: spacing.s,
+            children: [
+              AxiButton.outline(
+                onPressed: onCancel,
+                child: Text(context.l10n.commonCancel),
+              ),
+              AxiButton.primary(
+                onPressed: onDone,
+                child: Text(context.l10n.commonDone),
+              ),
+            ],
           ),
         ],
       ),

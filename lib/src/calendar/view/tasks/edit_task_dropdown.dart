@@ -235,7 +235,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     widget.closeController?._attach(_confirmPassiveClose);
     switch (widget.initialFocus) {
       case EditTaskInitialFocus.title:
-        _titleFocusNode.requestFocus();
+        break;
       case EditTaskInitialFocus.schedule:
         _scheduleFocusNode.requestFocus();
       case EditTaskInitialFocus.deadline:
@@ -865,7 +865,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     _markTouched(_TaskEditField.categories);
                     _categories = value;
                   }),
-                  surfaceColor: background,
                   enabled: true,
                 ),
               ),
@@ -1064,7 +1063,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 _markTouched(_TaskEditField.categories);
                                 _categories = value;
                               }),
-                              surfaceColor: background,
                               enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),

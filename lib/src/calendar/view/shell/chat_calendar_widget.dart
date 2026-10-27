@@ -314,10 +314,12 @@ class _ChatCalendarWidgetState
     final TaskSidebarState<ChatCalendarBloc>? sidebarState =
         sidebarKey.currentState;
     await showCalendarTaskSearch(
+      clipboardController: taskClipboardController,
       context: calendarModalContext,
       bloc: bloc,
       locate: locate,
       requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
+      onTaskSelected: sidebarState?.showTaskEditor,
       taskTileBuilder: sidebarState == null
           ? null
           : (

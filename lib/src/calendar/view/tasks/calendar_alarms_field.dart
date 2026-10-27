@@ -882,6 +882,11 @@ class _AlarmRepeatCountField extends StatelessWidget {
         _AlarmFieldLabel(text: context.l10n.calendarAlarmRepeatCountHint),
         SizedBox(height: context.spacing.xxs),
         TaskTextField(
+          variant: AxiInputVariant.ghost,
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
           controller: controller,
           hintText: context.l10n.calendarAlarmRepeatCountHint,
           keyboardType: TextInputType.number,
@@ -981,6 +986,11 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
       children: [
         Expanded(
           child: TaskTextField(
+            variant: AxiInputVariant.ghost,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
+            ),
             controller: _controller,
             hintText: widget.hintText,
             keyboardType: TextInputType.number,
@@ -1115,6 +1125,11 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
   @override
   Widget build(BuildContext context) {
     final Widget addressField = TaskTextField(
+      variant: AxiInputVariant.ghost,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: context.spacing.s,
+      ),
       controller: _addressController,
       focusNode: _addressFocusNode,
       hintText: context.l10n.calendarAlarmRecipientAddressHint,
@@ -1122,6 +1137,11 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
       keyboardType: TextInputType.emailAddress,
     );
     final Widget nameField = TaskTextField(
+      variant: AxiInputVariant.ghost,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: context.spacing.s,
+      ),
       controller: _nameController,
       hintText: context.l10n.calendarAlarmRecipientNameHint,
       textInputAction: TextInputAction.done,
@@ -1134,7 +1154,8 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
       color: calendarPrimaryColor,
       backgroundColor: calendarContainerColor,
       borderColor: calendarBorderColor,
-      iconSize: context.spacing.m,
+      iconSize: context.sizing.iconButtonIconSize,
+      tapTargetSize: context.sizing.iconButtonTapTarget,
     );
     final Widget inputRow = widget.isCompact
         ? Column(
@@ -1142,9 +1163,13 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
             children: [
               addressField,
               SizedBox(height: context.spacing.s),
-              nameField,
-              SizedBox(height: context.spacing.s),
-              Align(alignment: Alignment.centerRight, child: addButton),
+              Row(
+                children: [
+                  Expanded(child: nameField),
+                  SizedBox(width: context.spacing.s),
+                  addButton,
+                ],
+              ),
             ],
           )
         : Row(

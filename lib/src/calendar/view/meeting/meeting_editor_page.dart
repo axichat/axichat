@@ -15,7 +15,6 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
@@ -161,6 +160,7 @@ Future<void> showMeetingQuickAddModal(
 }) => showAdaptiveBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  preferDialogOnMobile: true,
   enableDrag: false,
   dialogMaxWidth: context.sizing.dialogMaxWidth,
   surfacePadding: EdgeInsets.zero,
@@ -289,6 +289,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   bool _detailsExpanded = false;
   MeetingFailure? _reviewFailure;
   ModalRoute<dynamic>? _submittedRoute;
+  late final Map<String, Object?> _initialValues;
 
   @override
   void initState() {
@@ -326,6 +327,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     _reminders = widget.seed.reminders ?? ReminderPreferences.defaults();
     _recurrence = RecurrenceFormValue.fromRule(widget.seed.recurrence);
     _requestResponses = widget.seed.requestResponses;
+    _initialValues = _formValues;
   }
 
   @override
@@ -333,6 +335,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     super.didUpdateWidget(oldWidget);
     if (_deltaAccountId == null && widget.account != null) {
       _deltaAccountId = widget.account!.deltaAccountId;
+      _initialValues['account'] = _deltaAccountId;
     }
   }
 
@@ -360,6 +363,62 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     setState(() => _guestInputError = true);
     FocusTraversalPolicy.defaultTraversalRequestFocusCallback(_guestInputFocus);
     return true;
+  }
+
+  Map<String, Object?> get _formValues => {
+    'title': _titleController.text,
+    'description': _descriptionController.text,
+    'location': _locationController.text,
+    'url': _meetingUrlController.text,
+    'timezone': _timeZoneController.text,
+    'account': _deltaAccountId,
+    'start': _start,
+    'end': _end,
+    'allDay': _allDay,
+    'reminders': _reminders,
+    'recurrence': _recurrence.toRule(start: _start),
+    'responses': _requestResponses,
+    for (var index = 0; index < _guests.length; index++)
+      'guest:$index': (_guests[index].key, _guests[index].included),
+    for (var index = 0; index < _removedGuests.length; index++)
+      'removedGuest:$index': _removedGuests[index].key,
+    for (final entry in _guestRoles.entries) 'role:${entry.key}': entry.value,
+    'guestInput': _guestInputController.text,
+  };
+
+  Future<void> _requestClose() async {
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    FocusScope.of(context).unfocus();
+    if (!mapEquals(_initialValues, _formValues)) {
+      _confirmationPending.value = true;
+      final bool? discard;
+      try {
+        discard = await showFadeScaleDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AxiDialog(
+            title: Text(
+              dialogContext.l10n.calendarEditUnsavedChangesTitle,
+              style: dialogContext.modalHeaderTextStyle,
+            ),
+            actions: [
+              AxiButton.destructive(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(dialogContext.l10n.calendarEditDiscardChanges),
+              ),
+              AxiButton.outline(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(dialogContext.l10n.commonCancel),
+              ),
+            ],
+          ),
+        );
+      } finally {
+        if (mounted) _confirmationPending.value = false;
+      }
+      if (!mounted || discard != true) return;
+    }
+    if (route?.isCurrent == true) navigator.pop();
   }
 
   @override
@@ -402,20 +461,23 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                     confirmationPending ||
                     presentation.action?.status.isSending == true;
                 return PopScope(
-                  canPop:
-                      !interactionDisabled &&
-                      _guestInputController.text.trim().isEmpty,
+                  canPop: false,
                   onPopInvokedWithResult: (didPop, _) {
                     if (!didPop && !interactionDisabled) {
-                      _requireGuestResolution();
+                      _requestClose();
                     }
                   },
                   child: _MeetingEditorSurface(
                     quickAdd: widget.quickAdd,
-                    header: _MeetingEditorHeader(
-                      title: presentation.effectiveMeetingKey == null
-                          ? context.l10n.meetingsNewAction
-                          : context.l10n.meetingEditAction,
+                    header: AxiSheetHeader(
+                      title: Text(
+                        presentation.effectiveMeetingKey == null
+                            ? context.l10n.meetingsNewAction
+                            : context.l10n.meetingEditAction,
+                      ),
+                      onClose: interactionDisabled ? null : _requestClose,
+                    ),
+                    footer: _MeetingEditorActions(
                       actionLabel: presentation.effectiveMeetingKey == null
                           ? context.l10n.meetingSendInvitationAction
                           : context.l10n.meetingSendUpdateAction,
@@ -425,6 +487,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                           presentation.hasAccount &&
                           !interactionDisabled,
                       onSend: _send,
+                      onCancel: interactionDisabled ? null : _requestClose,
                     ),
                     body: Align(
                       alignment: Alignment.topCenter,
@@ -435,69 +498,36 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                         child: Form(
                           key: _formKey,
                           child: Padding(
-                            padding: EdgeInsets.all(context.spacing.m),
+                            padding: EdgeInsets.symmetric(
+                              vertical: context.spacing.m,
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _MeetingBasicsSection(
-                                  titleController: _titleController,
-                                  selectedDeltaAccountId: _deltaAccountId,
-                                  retainedAccountAddress:
-                                      widget.seed.account?.address,
-                                  accountLocked:
-                                      presentation.effectiveMeetingKey != null,
-                                  autofocus: widget.seed.title.isEmpty,
-                                  enabled: !interactionDisabled,
-                                  onAccountChanged: (deltaAccountId) {
-                                    _deltaAccountId = deltaAccountId;
-                                  },
-                                ),
-                                SizedBox(height: context.spacing.l),
-                                _MeetingScheduleSection(
-                                  showAdvanced:
-                                      !widget.quickAdd || _detailsExpanded,
-                                  initialStart: _start,
-                                  initialEnd: _end,
-                                  initialAllDay: _allDay,
-                                  initialRecurrence: _recurrence,
-                                  initialReminders: _reminders,
-                                  showReminders:
-                                      presentation.projectedMeeting == null,
-                                  timeZoneController: _timeZoneController,
-                                  enabled: !interactionDisabled,
-                                  onChanged:
-                                      (
-                                        start,
-                                        end,
-                                        allDay,
-                                        recurrence,
-                                        reminders,
-                                      ) {
-                                        _start = start;
-                                        _end = end;
-                                        _allDay = allDay;
-                                        _recurrence = recurrence;
-                                        _reminders = reminders;
-                                      },
-                                ),
-                                SizedBox(height: context.spacing.l),
-                                if (presentation.projectedMeeting != null) ...[
-                                  TaskSectionHeader(
-                                    title:
-                                        context.l10n.meetingLocalRemindersTitle,
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: context.spacing.m,
                                   ),
-                                  SizedBox(height: context.spacing.s),
-                                  MeetingLocalReminders(
-                                    key: ValueKey(
-                                      presentation.projectedMeeting!.key.value,
-                                    ),
-                                    meetingKey: presentation
-                                        .projectedMeeting!
-                                        .key
-                                        .value,
+                                  child: _MeetingBasicsSection(
+                                    titleController: _titleController,
+                                    selectedDeltaAccountId: _deltaAccountId,
+                                    retainedAccountAddress:
+                                        widget.seed.account?.address,
+                                    accountLocked:
+                                        presentation.effectiveMeetingKey !=
+                                        null,
+                                    autofocus: false,
+                                    enabled: !interactionDisabled,
+                                    onAccountChanged: (deltaAccountId) {
+                                      _deltaAccountId = deltaAccountId;
+                                    },
                                   ),
-                                  SizedBox(height: context.spacing.l),
-                                ],
+                                ),
+                                Divider(
+                                  height: context.spacing.l,
+                                  color: context.borderSide.color,
+                                  thickness: context.borderSide.width,
+                                ),
                                 _MeetingPeopleSection(
                                   inputController: _guestInputController,
                                   inputFocusNode: _guestInputFocus,
@@ -528,7 +558,69 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         _requestResponses = requestResponses;
                                       },
                                 ),
-                                SizedBox(height: context.spacing.l),
+                                Divider(
+                                  height: context.spacing.l,
+                                  color: context.borderSide.color,
+                                  thickness: context.borderSide.width,
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: context.spacing.m,
+                                  ),
+                                  child: _MeetingScheduleSection(
+                                    showAdvanced:
+                                        !widget.quickAdd || _detailsExpanded,
+                                    initialStart: _start,
+                                    initialEnd: _end,
+                                    initialAllDay: _allDay,
+                                    initialRecurrence: _recurrence,
+                                    initialReminders: _reminders,
+                                    showReminders:
+                                        presentation.projectedMeeting == null,
+                                    timeZoneController: _timeZoneController,
+                                    enabled: !interactionDisabled,
+                                    onChanged:
+                                        (
+                                          start,
+                                          end,
+                                          allDay,
+                                          recurrence,
+                                          reminders,
+                                        ) {
+                                          _start = start;
+                                          _end = end;
+                                          _allDay = allDay;
+                                          _recurrence = recurrence;
+                                          _reminders = reminders;
+                                        },
+                                  ),
+                                ),
+                                Divider(
+                                  height: context.spacing.l,
+                                  color: context.borderSide.color,
+                                  thickness: context.borderSide.width,
+                                ),
+                                if (presentation.projectedMeeting != null) ...[
+                                  TaskSectionHeader(
+                                    title:
+                                        context.l10n.meetingLocalRemindersTitle,
+                                  ),
+                                  SizedBox(height: context.spacing.s),
+                                  MeetingLocalReminders(
+                                    key: ValueKey(
+                                      presentation.projectedMeeting!.key.value,
+                                    ),
+                                    meetingKey: presentation
+                                        .projectedMeeting!
+                                        .key
+                                        .value,
+                                  ),
+                                  Divider(
+                                    height: context.spacing.l,
+                                    color: context.borderSide.color,
+                                    thickness: context.borderSide.width,
+                                  ),
+                                ],
                                 if (widget.quickAdd) ...[
                                   AxiButton.outline(
                                     selected: _detailsExpanded,
@@ -547,13 +639,19 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                 Visibility(
                                   visible: !widget.quickAdd || _detailsExpanded,
                                   maintainState: true,
-                                  child: _MeetingDetailsSection(
-                                    locationController: _locationController,
-                                    meetingUrlController: _meetingUrlController,
-                                    descriptionController:
-                                        _descriptionController,
-                                    enabled: !interactionDisabled,
-                                    groupId: _guestInputGroup,
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: context.spacing.m,
+                                    ),
+                                    child: _MeetingDetailsSection(
+                                      locationController: _locationController,
+                                      meetingUrlController:
+                                          _meetingUrlController,
+                                      descriptionController:
+                                          _descriptionController,
+                                      enabled: !interactionDisabled,
+                                      groupId: _guestInputGroup,
+                                    ),
                                   ),
                                 ),
                                 if (_reviewFailure case final failure?) ...[
@@ -996,21 +1094,31 @@ class _MeetingEditorSurface extends StatelessWidget {
     required this.quickAdd,
     required this.header,
     required this.body,
+    required this.footer,
   });
 
   final bool quickAdd;
   final Widget header;
   final Widget body;
+  final Widget footer;
 
   @override
   Widget build(BuildContext context) {
     if (quickAdd) {
-      return AxiSheetScaffold.scroll(header: header, children: [body]);
+      return AxiSheetScaffold.sections(
+        header: header,
+        footer: footer,
+        sections: [AxiSheetSection.edge(child: body)],
+      );
     }
     return Scaffold(
       backgroundColor: context.colorScheme.background,
       body: SafeArea(
-        child: AxiPinnedScrollView(header: header, body: body),
+        child: AxiSheetScaffold.sections(
+          header: header,
+          footer: footer,
+          sections: [AxiSheetSection.edge(child: body)],
+        ),
       ),
     );
   }
@@ -1046,6 +1154,10 @@ class _MeetingBasicsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTitleField(
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
           controller: titleController,
           autofocus: autofocus,
           labelText: context.l10n.commonTitle,
@@ -1131,12 +1243,21 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TaskSectionHeader(
-            title: context.l10n.meetingPeopleLabel,
-            uppercase: false,
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: TaskSectionHeader(
+              title: context.l10n.meetingPeopleLabel,
+              uppercase: false,
+            ),
           ),
           SizedBox(height: context.spacing.m),
-          Text(context.l10n.meetingGuestsLabel, style: context.textTheme.label),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: Text(
+              context.l10n.meetingGuestsLabel,
+              style: context.textTheme.small.strong,
+            ),
+          ),
           SizedBox(height: context.spacing.xs),
           _MeetingRecipientSources(
             inputController: widget.inputController,
@@ -1461,18 +1582,29 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
           uppercase: false,
         ),
         SizedBox(height: context.spacing.m),
-        AxiListButton(
-          selected: _allDay,
-          onPressed: widget.enabled ? _toggleAllDay : null,
-          leading: Icon(
-            Icons.today_outlined,
-            size: context.sizing.menuItemIconSize,
-          ),
-          trailing: Icon(
-            _allDay ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: context.sizing.menuItemIconSize,
-          ),
-          child: Text(context.l10n.meetingAllDayLabel),
+        Wrap(
+          spacing: context.spacing.s,
+          runSpacing: context.spacing.s,
+          children: [
+            AxiButton.outline(
+              selected: _allDay,
+              onPressed: widget.enabled && !_allDay ? _toggleAllDay : null,
+              leading: Icon(
+                Icons.today_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Text(context.l10n.meetingAllDayLabel),
+            ),
+            AxiButton.outline(
+              selected: !_allDay,
+              onPressed: widget.enabled && _allDay ? _toggleAllDay : null,
+              leading: Icon(
+                Icons.schedule,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Text(context.l10n.meetingTimedLabel),
+            ),
+          ],
         ),
         SizedBox(height: context.spacing.m),
         FormField<void>(
@@ -1633,6 +1765,10 @@ class _MeetingDetailsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTextField(
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
           controller: locationController,
           labelText: context.l10n.meetingLocationFieldLabel,
           hintText: context.l10n.calendarLocationHint,
@@ -1641,6 +1777,10 @@ class _MeetingDetailsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTextField(
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
           controller: meetingUrlController,
           labelText: context.l10n.meetingUrlFieldLabel,
           hintText: context.l10n.calendarLinkHint,
@@ -1967,57 +2107,37 @@ class _RemovedMeetingGuests extends StatelessWidget {
   }
 }
 
-class _MeetingEditorHeader extends StatelessWidget {
-  const _MeetingEditorHeader({
-    required this.title,
+class _MeetingEditorActions extends StatelessWidget {
+  const _MeetingEditorActions({
     required this.actionLabel,
     required this.loading,
     required this.enabled,
     required this.onSend,
+    required this.onCancel,
   });
 
-  final String title;
   final String actionLabel;
   final bool loading;
   final bool enabled;
   final VoidCallback onSend;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: context.spacing.s,
-      ),
-      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: Row(
-        children: [
-          AxiIconButton.ghost(
-            iconData: Icons.arrow_back,
-            semanticLabel: context.l10n.commonBack,
-            tooltip: context.l10n.commonBack,
-            onPressed: loading ? null : () => Navigator.of(context).maybePop(),
-          ),
-          SizedBox(width: context.spacing.s),
-          Expanded(child: Text(title, style: context.textTheme.h3)),
-          SizedBox(width: context.spacing.s),
-          if (ResponsiveHelper.isCompact(context))
-            AxiIconButton(
-              iconData: Icons.send,
-              semanticLabel: actionLabel,
-              tooltip: actionLabel,
-              loading: loading,
-              onPressed: enabled ? onSend : null,
-            )
-          else
-            AxiButton.primary(
-              loading: loading,
-              onPressed: enabled ? onSend : null,
-              leading: Icon(Icons.send, size: context.sizing.menuItemIconSize),
-              child: Text(actionLabel),
-            ),
-        ],
-      ),
+    return AxiSheetActions(
+      children: [
+        AxiButton.outline(
+          onPressed: onCancel,
+          child: Text(context.l10n.commonCancel),
+        ),
+        AxiButton.primary(
+          loading: loading,
+          tooltip: actionLabel,
+          onPressed: enabled ? onSend : null,
+          leading: Icon(Icons.send, size: context.sizing.menuItemIconSize),
+          child: Text(actionLabel),
+        ),
+      ],
     );
   }
 }

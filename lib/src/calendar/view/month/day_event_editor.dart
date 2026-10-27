@@ -177,7 +177,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bool isEditing = widget.existing != null;
-    final colors = context.colorScheme;
     final CalendarIcsMeta? icsMeta = widget.existing?.icsMeta;
     final List<CalendarRawProperty> rawProperties =
         icsMeta?.rawProperties ?? _emptyRawProperties;
@@ -211,7 +210,10 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
             ],
             TaskSecondaryButton(
               label: context.l10n.commonCancel,
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: () => closeSheetWithKeyboardDismiss(
+                context,
+                () => Navigator.of(context).pop(),
+              ),
             ),
             TaskPrimaryButton(
               label: widget.editSeries
@@ -240,19 +242,20 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   ? l10n.calendarEditDayEventTitle
                   : l10n.calendarNewDayEventTitle,
             ),
-            onClose: () => Navigator.of(context).maybePop(),
+            onClose: () => Navigator.of(context).pop(),
             actions: [
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _titleController,
-                builder: (context, value, _) => AxiIconButton.ghost(
-                  iconData: Icons.file_download_outlined,
-                  semanticLabel: context.l10n.calendarExportFormatIcsTitle,
-                  tooltip: context.l10n.calendarExportFormatIcsTitle,
-                  onPressed: value.text.trim().isNotEmpty && !_exporting
-                      ? _exportIcs
-                      : null,
+              if (isEditing)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _titleController,
+                  builder: (context, value, _) => AxiIconButton.ghost(
+                    iconData: Icons.file_download_outlined,
+                    semanticLabel: context.l10n.calendarExportFormatIcsTitle,
+                    tooltip: context.l10n.calendarExportFormatIcsTitle,
+                    onPressed: value.text.trim().isNotEmpty && !_exporting
+                        ? _exportIcs
+                        : null,
+                  ),
                 ),
-              ),
             ],
           ),
           footer: actions,
@@ -355,7 +358,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
               child: CalendarCategoriesField(
                 categories: _categories,
                 onChanged: (value) => setState(() => _categories = value),
-                surfaceColor: colors.background,
               ),
             ),
             AxiSheetSection(
@@ -464,6 +466,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   }
 
   Future<void> _exportIcs() async {
+    if (widget.existing == null) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       _titleFocusNode.requestFocus();
       return;
@@ -473,7 +476,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     try {
       final file = await context.read<B>().exportDayEventIcs(
         event: _currentEvent(),
-        isNew: widget.existing == null,
+        isNew: false,
       );
       if (!mounted) return;
       final savePath = await saveCalendarExport(file: file);

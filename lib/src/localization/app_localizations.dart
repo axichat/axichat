@@ -14789,7 +14789,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarRecurrenceEndModeCount.
   ///
   /// In en, this message translates to:
-  /// **'After'**
+  /// **'After N occurrences'**
   String get calendarRecurrenceEndModeCount;
 
   /// No description provided for @calendarRecurrenceOccurrences.
@@ -15962,6 +15962,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick add meeting'**
   String get calendarQuickAddMeeting;
+
+  /// No description provided for @calendarCategoriesFormatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate categories with commas.'**
+  String get calendarCategoriesFormatHint;
+
+  /// No description provided for @calendarLinkFormatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the link scheme, for example https://example.com.'**
+  String get calendarLinkFormatHint;
+
+  /// No description provided for @calendarLatitudeFormatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal degrees, −90 to 90.'**
+  String get calendarLatitudeFormatHint;
+
+  /// No description provided for @calendarLongitudeFormatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal degrees, −180 to 180.'**
+  String get calendarLongitudeFormatHint;
+
+  /// No description provided for @calendarCoordinatesInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both coordinates within the indicated ranges.'**
+  String get calendarCoordinatesInvalid;
+
+  /// No description provided for @meetingTimedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed'**
+  String get meetingTimedLabel;
+
+  /// No description provided for @meetingWhenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get meetingWhenLabel;
+
+  /// No description provided for @meetingWhereLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location and joining'**
+  String get meetingWhereLabel;
+
+  /// No description provided for @meetingLocalAccountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get meetingLocalAccountLabel;
+
+  /// No description provided for @meetingAttendeesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendees'**
+  String get meetingAttendeesTitle;
+
+  /// No description provided for @meetingYourResponseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Respond to invitation'**
+  String get meetingYourResponseTitle;
+
+  /// No description provided for @meetingManageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage meeting'**
+  String get meetingManageTitle;
+
+  /// No description provided for @meetingInvitationStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation status'**
+  String get meetingInvitationStatusLabel;
+
+  /// No description provided for @meetingDisplayedTimeZoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Displayed time zone'**
+  String get meetingDisplayedTimeZoneLabel;
+
+  /// No description provided for @meetingInvitationTimeZoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation time zone'**
+  String get meetingInvitationTimeZoneLabel;
+
+  /// No description provided for @meetingFloatingTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Floating time (no time zone)'**
+  String get meetingFloatingTimeLabel;
 }
 
 class _AppLocalizationsDelegate

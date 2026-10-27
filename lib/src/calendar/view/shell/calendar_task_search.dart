@@ -18,6 +18,8 @@ import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_task_sheet_actions.dart';
+import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
@@ -65,6 +67,7 @@ String? _resolveCriticalPathName({
 Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
   required BuildContext context,
   required B bloc,
+  required CalendarTaskClipboardController clipboardController,
   CalendarCriticalPath? targetPath,
   CalendarSearchTileBuilder? taskTileBuilder,
   bool requiresLongPressForDrag = false,
@@ -125,6 +128,11 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                   task: displayTask,
                   maxHeight: maxHeight,
                   isSheet: true,
+                  inlineActions: CalendarTaskSheetActions<B>(
+                    context: context,
+                    locate: context.read,
+                    clipboardController: clipboardController,
+                  ).forTask(displayTask, resolvedBloc.state),
                   collectionMethod: collectionMethod,
                   onClose: closeSheet,
                   scaffoldMessenger: scaffoldMessenger,
@@ -243,12 +251,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
   String? _pendingCriticalPathAddTaskId;
 
   @override
-  void initState() {
-    super.initState();
-    _queryFocusNode.requestFocus();
-  }
-
-  @override
   void dispose() {
     _queryController.dispose();
     _queryFocusNode.dispose();
@@ -281,7 +283,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
           final List<CalendarTask> results = _search(state, query);
           final resultIndexes = <Key, int>{
             for (final (index, task) in results.indexed)
-              ValueKey(task.id): index * 2,
+              ValueKey(task.id): index,
           };
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -292,64 +294,51 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
               return ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxHeight),
                 child: AxiSheetScaffold(
-                  header: const SizedBox.shrink(),
+                  header: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AxiSheetHeader(
+                        title: Text(title),
+                        subtitle: Text(subtitle),
+                        onClose: () => Navigator.of(context).pop(),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TaskTextField(
+                              controller: _queryController,
+                              focusNode: _queryFocusNode,
+                              hintText: l10n.calendarTaskSearchHint,
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: _handleSubmitted,
+                              onChanged: (_) => setState(() {}),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: spacing.m,
+                                vertical: spacing.s,
+                              ),
+                              prefix: Icon(
+                                Icons.search,
+                                color: calendarSubtitleColor,
+                              ),
+                            ),
+                            SizedBox(height: spacing.xxs),
+                            _FilterRow(
+                              filters: _filters,
+                              onFilterToggled: _toggleFilter,
+                            ),
+                            SizedBox(height: spacing.xxs),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                   body: CustomScrollView(
                     controller: _resultsScroll,
                     shrinkWrap: true,
                     slivers: [
-                      SliverToBoxAdapter(
-                        child: AxiSheetHeader(
-                          title: Text(title),
-                          subtitle: Text(subtitle),
-                          onClose: () => Navigator.of(context).maybePop(),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          spacing.m,
-                          spacing.s,
-                          spacing.m,
-                          0,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Focus(
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                onFocusChange: (focused) {
-                                  if (!focused) return;
-                                  final fieldContext = _queryFocusNode.context;
-                                  if (fieldContext != null) {
-                                    unawaited(
-                                      Scrollable.ensureVisible(fieldContext),
-                                    );
-                                  }
-                                },
-                                child: TaskTextField(
-                                  controller: _queryController,
-                                  focusNode: _queryFocusNode,
-                                  hintText: l10n.calendarTaskSearchHint,
-                                  textInputAction: TextInputAction.search,
-                                  onSubmitted: _handleSubmitted,
-                                  onChanged: (_) => setState(() {}),
-                                  prefix: Icon(
-                                    Icons.search,
-                                    color: calendarSubtitleColor,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: spacing.xxs),
-                              _FilterRow(
-                                filters: _filters,
-                                onFilterToggled: _toggleFilter,
-                              ),
-                              SizedBox(height: spacing.xxs),
-                            ],
-                          ),
-                        ),
-                      ),
                       AxiCollectionFocus.sliver(
                         controller: _resultsFocus,
                         itemKeys: [for (final task in results) task.id],
@@ -377,21 +366,17 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                               )
                             : SliverPadding(
                                 padding: EdgeInsets.fromLTRB(
-                                  spacing.m,
+                                  spacing.s,
                                   spacing.xxs,
-                                  spacing.m,
+                                  spacing.s,
                                   spacing.xs,
                                 ),
                                 sliver: SliverList(
                                   delegate: SliverChildBuilderDelegate(
                                     (context, index) {
-                                      if (index.isOdd) {
-                                        return SizedBox(height: spacing.xxs);
-                                      }
-                                      final CalendarTask task =
-                                          results[index ~/ 2];
+                                      final CalendarTask task = results[index];
                                       final Widget? metadata =
-                                          _hasResultMetadata(task)
+                                          task.scheduledTime != null
                                           ? _ResultMetadata(task)
                                           : null;
                                       final bool useCustomTile =
@@ -427,7 +412,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                             ),
                                       );
                                     },
-                                    childCount: (results.length * 2) - 1,
+                                    childCount: results.length,
                                     findChildIndexCallback: (key) =>
                                         resultIndexes[key],
                                   ),
@@ -608,15 +593,6 @@ class _FilterRow extends StatelessWidget {
   }
 }
 
-String _formatDeadlineLabel(BuildContext context, DateTime deadline) {
-  final DateTime now = DateTime.now();
-  final String formatted = TimeFormatter.formatFriendlyDate(deadline);
-  if (deadline.isBefore(now)) {
-    return context.l10n.calendarTaskSearchOverdueDate(formatted);
-  }
-  return context.l10n.calendarTaskSearchDueDate(formatted);
-}
-
 class _ResultMetadata extends StatelessWidget {
   const _ResultMetadata(this.task);
 
@@ -625,27 +601,16 @@ class _ResultMetadata extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DateTime? scheduled = task.scheduledTime;
-    final DateTime? deadline = task.deadline;
-    if (scheduled == null && deadline == null) {
+    if (scheduled == null) {
       return const SizedBox.shrink();
     }
     final List<Widget> tags = <Widget>[];
-    if (scheduled != null) {
-      tags.add(
-        _MetadataTag(
-          icon: Icons.schedule,
-          label: TimeFormatter.formatFriendlyDateTime(context.l10n, scheduled),
-        ),
-      );
-    }
-    if (deadline != null) {
-      tags.add(
-        _MetadataTag(
-          icon: Icons.calendar_today_outlined,
-          label: _formatDeadlineLabel(context, deadline),
-        ),
-      );
-    }
+    tags.add(
+      _MetadataTag(
+        icon: Icons.schedule,
+        label: TimeFormatter.formatFriendlyDateTime(context.l10n, scheduled),
+      ),
+    );
     if (tags.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -762,35 +727,23 @@ class _SearchResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final BorderSide borderSide = context.borderSide;
-    final double stripWidth = context.spacing.xs;
-    final BoxDecoration decoration = BoxDecoration(
-      color: calendarContainerColor,
-      border: Border.all(color: calendarBorderColor, width: borderSide.width),
-    );
-    final Color hoverColor = calendarSidebarBackgroundColor.withValues(
-      alpha: 0.5,
-    );
     return CalendarTaskTitleHoverReporter(
       title: task.title,
-      child: TaskTileSurface(
-        margin: EdgeInsets.zero,
-        decoration: decoration,
-        leadingStripeColor: task.priorityColor,
-        leadingStripeWidth: stripWidth,
-        onTap: onTap,
-        hoverColor: hoverColor,
-        child: Padding(
-          padding: EdgeInsets.only(left: context.spacing.xs),
-          child: CalendarTaskListTile(task: task, metadata: metadata),
+      child: CalendarTaskListTileSurface(
+        task: task,
+        compact: true,
+        metadata: metadata,
+        decoration: BoxDecoration(
+          color: calendarContainerColor,
+          border: Border.fromBorderSide(
+            context.borderSide.copyWith(color: calendarBorderColor),
+          ),
         ),
+        leadingStripeColor: task.priorityColor,
+        onTap: onTap,
       ),
     );
   }
-}
-
-bool _hasResultMetadata(CalendarTask task) {
-  return task.scheduledTime != null || task.deadline != null;
 }
 
 enum _QuickFilter {

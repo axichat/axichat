@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_badge.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 
 class AxiTabBar extends StatelessWidget {
@@ -103,11 +105,239 @@ class AxiTabBar extends StatelessWidget {
               labelColor: labelColor ?? scheme.foreground,
               unselectedLabelColor:
                   unselectedLabelColor ?? scheme.mutedForeground,
-              overlayColor: overlayColor,
+              overlayColor:
+                  TabBarTheme.of(context).overlayColor ?? overlayColor,
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class AxiContentTabBar extends StatelessWidget {
+  const AxiContentTabBar({
+    super.key,
+    required this.labels,
+    this.controller,
+    this.surfaceKey,
+    this.badgeKeys = const <Key>[],
+    required this.badgeCounts,
+    required this.selectedIndex,
+  });
+
+  final List<String> labels;
+  final TabController? controller;
+  final Key? surfaceKey;
+  final List<Key> badgeKeys;
+  final List<int> badgeCounts;
+  final int selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    if (labels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final colors = context.colorScheme;
+    final motion = context.motion;
+    final int safeSelectedIndex = selectedIndex
+        .clamp(0, labels.length - 1)
+        .toInt();
+    return DecoratedBox(
+      key: surfaceKey,
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final textPainter = TextPainter(
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          );
+          var tabWidth = constraints.maxWidth / labels.length;
+          var tabHeight = sizing.iconButtonSize;
+          for (var index = 0; index < labels.length; index++) {
+            textPainter
+              ..text = TextSpan(
+                text: labels[index],
+                style: context.textTheme.small.strong,
+              )
+              ..layout();
+            final count = index < badgeCounts.length ? badgeCounts[index] : 0;
+            final badgeSize = count > 0
+                ? AxiCountBadgeMetrics.resolve(
+                    context,
+                    count: count,
+                    minimumDiameter: sizing.iconButtonIconSize,
+                  ).size
+                : Size.zero;
+            final badgeFootprint = count > 0
+                ? badgeSize.width + spacing.xxs
+                : 0;
+            tabWidth = math.max(
+              tabWidth,
+              textPainter.width + spacing.xs * 2 + badgeFootprint * 2,
+            );
+            tabHeight = math.max(
+              tabHeight,
+              math.max(textPainter.height, badgeSize.height) + spacing.m,
+            );
+          }
+          textPainter.dispose();
+          final scrollable = tabWidth * labels.length > constraints.maxWidth;
+          return TabBarTheme(
+            data: TabBarThemeData(
+              indicator: BoxDecoration(
+                color: colors.primary.withValues(alpha: motion.tapSplashAlpha),
+                borderRadius: BorderRadius.circular(context.radii.container),
+              ),
+              labelPadding: EdgeInsets.zero,
+              textScaler: MediaQuery.textScalerOf(context),
+              splashBorderRadius: context.radius,
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused) ||
+                    states.contains(WidgetState.hovered)) {
+                  return colors.primary.withValues(
+                    alpha: motion.tapSplashAlpha,
+                  );
+                }
+                return Colors.transparent;
+              }),
+            ),
+            child: AxiTabBar(
+              controller: controller,
+              backgroundColor: colors.card,
+              isScrollableOverride: scrollable,
+              tabAlignmentOverride: scrollable
+                  ? TabAlignment.start
+                  : TabAlignment.fill,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorWeight: context.borderSide.width,
+              indicatorPadding: EdgeInsets.fromLTRB(
+                spacing.xs,
+                spacing.xs,
+                spacing.xs,
+                spacing.xs + context.borderSide.width,
+              ),
+              labelColor: colors.foreground,
+              unselectedLabelColor: colors.foreground,
+              tabs: List<Widget>.generate(labels.length, (index) {
+                return Tab(
+                  height: tabHeight,
+                  child: AxiTapBounce(
+                    child: _ContentTabItem(
+                      badgeKey: index < badgeKeys.length
+                          ? badgeKeys[index]
+                          : null,
+                      label: labels[index],
+                      badgeCount: index < badgeCounts.length
+                          ? badgeCounts[index]
+                          : 0,
+                      selected: index == safeSelectedIndex,
+                      width: tabWidth,
+                    ),
+                  ),
+                );
+              }),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ContentTabItem extends StatelessWidget {
+  const _ContentTabItem({
+    this.badgeKey,
+    required this.label,
+    required this.badgeCount,
+    required this.selected,
+    required this.width,
+  });
+
+  final Key? badgeKey;
+  final String label;
+  final int badgeCount;
+  final bool selected;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final badgeMetrics = badgeCount > 0
+        ? AxiCountBadgeMetrics.resolve(
+            context,
+            count: badgeCount,
+            minimumDiameter: sizing.iconButtonIconSize,
+          )
+        : null;
+    final badgeFootprint = badgeMetrics == null
+        ? null
+        : badgeMetrics.size.width + spacing.xxs;
+    final centeredLabelMaxWidth = badgeFootprint == null
+        ? null
+        : width - (badgeFootprint * 2) - (spacing.xs * 2);
+    final canCenterLabel =
+        centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
+    return SizedBox(
+      width: width,
+      child: badgeMetrics == null
+          ? Center(
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: spacing.xs,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: context.textTheme.small.strongIf(selected),
+                ),
+              ),
+            )
+          : Center(
+              child: Transform.translate(
+                offset: Offset(
+                  Directionality.of(context) == TextDirection.ltr
+                      ? (canCenterLabel ? badgeFootprint! / 2 : 0)
+                      : (canCenterLabel ? -badgeFootprint! / 2 : 0),
+                  0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          canCenterLabel
+                              ? centeredLabelMaxWidth
+                              : width - badgeFootprint! - (spacing.xs * 2),
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: context.textTheme.small.strongIf(selected),
+                      ),
+                    ),
+                    SizedBox(width: spacing.xxs),
+                    AxiCountBadge(
+                      key: badgeKey,
+                      count: badgeCount,
+                      metrics: badgeMetrics,
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

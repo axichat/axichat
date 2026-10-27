@@ -770,7 +770,6 @@ class _QuickAddModalContent extends StatelessWidget {
                     enabled: !isSubmitting,
                     categories: formController.categories,
                     onChanged: onCategoriesChanged,
-                    surfaceColor: context.colorScheme.card,
                   );
                 },
               ),

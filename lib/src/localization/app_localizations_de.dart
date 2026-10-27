@@ -8710,7 +8710,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarRecurrenceEndModeUntil => 'Am Datum';
 
   @override
-  String get calendarRecurrenceEndModeCount => 'Nach';
+  String get calendarRecurrenceEndModeCount => 'Nach N Vorkommen';
 
   @override
   String get calendarRecurrenceOccurrences => 'Wiederholungen';
@@ -9412,4 +9412,55 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarQuickAddMeeting => 'Besprechung schnell hinzufügen';
+
+  @override
+  String get calendarCategoriesFormatHint => 'Kategorien durch Kommas trennen.';
+
+  @override
+  String get calendarLinkFormatHint =>
+      'Mit URL-Schema, zum Beispiel https://example.com.';
+
+  @override
+  String get calendarLatitudeFormatHint => 'Dezimalgrad, −90 bis 90.';
+
+  @override
+  String get calendarLongitudeFormatHint => 'Dezimalgrad, −180 bis 180.';
+
+  @override
+  String get calendarCoordinatesInvalid =>
+      'Beide Koordinaten innerhalb der angegebenen Bereiche eingeben.';
+
+  @override
+  String get meetingTimedLabel => 'Mit Uhrzeit';
+
+  @override
+  String get meetingWhenLabel => 'Wann';
+
+  @override
+  String get meetingWhereLabel => 'Ort und Teilnahme';
+
+  @override
+  String get meetingLocalAccountLabel => 'Dein Konto';
+
+  @override
+  String get meetingAttendeesTitle => 'Teilnehmende';
+
+  @override
+  String get meetingYourResponseTitle => 'Auf Einladung antworten';
+
+  @override
+  String get meetingManageTitle => 'Besprechung verwalten';
+
+  @override
+  String get meetingInvitationStatusLabel => 'Einladungsstatus';
+
+  @override
+  String get meetingDisplayedTimeZoneLabel => 'Angezeigte Zeitzone';
+
+  @override
+  String get meetingInvitationTimeZoneLabel => 'Zeitzone der Einladung';
+
+  @override
+  String get meetingFloatingTimeLabel =>
+      'Ortsunabhängige Uhrzeit (ohne Zeitzone)';
 }

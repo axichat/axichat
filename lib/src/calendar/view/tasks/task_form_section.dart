@@ -477,6 +477,7 @@ class TaskTitleField extends StatelessWidget {
     this.errorText,
     this.errorStyle,
     this.variant = AxiInputVariant.ghost,
+    this.contentPadding,
   });
 
   final TextEditingController controller;
@@ -494,6 +495,7 @@ class TaskTitleField extends StatelessWidget {
   final String? errorText;
   final TextStyle? errorStyle;
   final AxiInputVariant variant;
+  final EdgeInsetsGeometry? contentPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -517,6 +519,7 @@ class TaskTitleField extends StatelessWidget {
       errorText: errorText,
       errorStyle: errorStyle,
       variant: variant,
+      contentPadding: contentPadding,
     );
   }
 }

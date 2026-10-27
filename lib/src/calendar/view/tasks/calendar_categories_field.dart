@@ -5,13 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
+import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-
-const String _categoriesSplitPattern = r'[,\n]';
-const double _categoryInputMinWidth = 140.0;
-const double _categoryInputMaxWidth = 260.0;
-const double _categoryChipMaxWidth = 180.0;
 
 class CalendarCategoriesField extends StatefulWidget {
   const CalendarCategoriesField({
@@ -22,7 +18,6 @@ class CalendarCategoriesField extends StatefulWidget {
     this.headerSize = TaskSectionLabelSize.medium,
     this.hintText,
     this.enabled = true,
-    this.surfaceColor,
   });
 
   final List<String> categories;
@@ -31,7 +26,6 @@ class CalendarCategoriesField extends StatefulWidget {
   final TaskSectionLabelSize headerSize;
   final String? hintText;
   final bool enabled;
-  final Color? surfaceColor;
 
   @override
   State<CalendarCategoriesField> createState() =>
@@ -39,268 +33,153 @@ class CalendarCategoriesField extends StatefulWidget {
 }
 
 class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
-  static final RegExp _splitter = RegExp(_categoriesSplitPattern);
-  late final TextEditingController _controller;
+  static final RegExp _splitter = RegExp(r'[,\n]');
+  final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   late bool _expanded;
+  String? _editingCategory;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController();
-    _focusNode.addListener(_handleFocusChanged);
-    _expanded = _shouldStartExpanded(widget);
-  }
-
-  @override
-  void dispose() {
-    _focusNode.removeListener(_handleFocusChanged);
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
+    _expanded = widget.categories.isNotEmpty;
   }
 
   @override
   void didUpdateWidget(covariant CalendarCategoriesField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_expanded && _shouldStartExpanded(widget)) {
-      setState(() => _expanded = true);
+    if (oldWidget.categories.isEmpty && widget.categories.isNotEmpty) {
+      _expanded = true;
     }
   }
 
-  void _handleFocusChanged() {
-    if (_focusNode.hasFocus || !widget.enabled) {
-      return;
-    }
-    _submitInput(requestFocus: false);
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
   }
 
-  void _submitInput({bool requestFocus = true}) {
-    if (!widget.enabled) {
-      return;
+  void _submitInput() {
+    if (!widget.enabled) return;
+    final additions = _controller.text
+        .split(_splitter)
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    if (additions.isEmpty) return;
+    final next = List<String>.from(widget.categories);
+    final editing = _editingCategory;
+    var index = next.length;
+    if (editing != null) {
+      index = next.indexOf(editing);
+      if (index < 0) return;
+      next.removeAt(index);
     }
-    final String raw = _controller.text.trim();
-    if (raw.isEmpty) {
-      return;
-    }
-    final List<String> additions = _splitCategories(raw);
-    if (additions.isEmpty) {
-      return;
-    }
-    final List<String> next = _mergeCategories(
-      existing: widget.categories,
-      additions: additions,
+    final seen = next.map((value) => value.toLowerCase()).toSet();
+    next.insertAll(
+      index,
+      additions.where((value) => seen.add(value.toLowerCase())),
     );
-    if (next.length == widget.categories.length) {
-      _controller.clear();
-      _maybeRequestFocus(requestFocus);
-      return;
-    }
     widget.onChanged(next);
+    setState(() => _editingCategory = null);
     _controller.clear();
-    _maybeRequestFocus(requestFocus);
   }
 
-  void _maybeRequestFocus(bool requestFocus) {
-    if (!requestFocus) {
-      return;
-    }
+  void _editCategory(String category) {
+    setState(() => _editingCategory = category);
+    _controller.text = category;
     _focusNode.requestFocus();
   }
 
-  List<String> _splitCategories(String input) {
-    return input
-        .split(_splitter)
-        .map((segment) => segment.trim())
-        .where((segment) => segment.isNotEmpty)
-        .toList();
-  }
-
-  List<String> _mergeCategories({
-    required List<String> existing,
-    required List<String> additions,
-  }) {
-    final List<String> merged = <String>[];
-    final Set<String> seen = <String>{};
-    for (final String category in existing) {
-      final String trimmed = category.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final String key = trimmed.toLowerCase();
-      if (!seen.add(key)) {
-        continue;
-      }
-      merged.add(trimmed);
-    }
-    for (final String category in additions) {
-      final String trimmed = category.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final String key = trimmed.toLowerCase();
-      if (!seen.add(key)) {
-        continue;
-      }
-      merged.add(trimmed);
-    }
-    return merged;
+  void _cancelEdit() {
+    setState(() => _editingCategory = null);
+    _controller.clear();
   }
 
   void _removeCategory(String category) {
-    final List<String> next = List<String>.from(widget.categories)
-      ..remove(category);
+    final next = List<String>.from(widget.categories)..remove(category);
     widget.onChanged(next);
-  }
-
-  bool _shouldStartExpanded(CalendarCategoriesField widget) {
-    return widget.categories.isNotEmpty;
+    if (_editingCategory == category) _cancelEdit();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colorScheme;
-    final Color barBackground = widget.surfaceColor ?? calendarContainerColor;
-    final List<Widget> chipWidgets = <Widget>[
-      ...widget.categories.map(
-        (category) => _CategoryChip(
-          label: category,
-          backgroundColor: barBackground,
-          onRemove: widget.enabled ? () => _removeCategory(category) : null,
-        ),
-      ),
-      _CategoryInputField(
-        controller: _controller,
-        focusNode: _focusNode,
-        hintText: widget.hintText ?? l10n.calendarCategoriesHint,
-        onSubmitted: _submitInput,
-        enabled: widget.enabled,
-      ),
-    ];
-    final Widget content = ChipsBarSurface(
-      backgroundColor: barBackground,
-      borderSide: BorderSide(color: calendarBorderColor),
-      includeTopBorder: false,
-      padding: EdgeInsets.all(context.spacing.m),
-      child: Wrap(
-        spacing: context.spacing.s,
-        runSpacing: context.spacing.s,
-        children: chipWidgets,
-      ),
-    );
-    final Widget? badge = widget.categories.isEmpty
-        ? null
-        : ChipsBarCountBadge(
-            count: widget.categories.length,
-            expanded: _expanded,
-            colors: colors,
-          );
     return TaskSectionExpander(
       title: widget.title ?? l10n.calendarCategoriesSectionTitle,
       headerSize: widget.headerSize,
       isExpanded: _expanded,
       onToggle: () => setState(() => _expanded = !_expanded),
-      badge: badge,
       enabled: widget.enabled,
-      child: content,
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  const _CategoryChip({
-    required this.label,
-    required this.backgroundColor,
-    this.onRemove,
-  });
-
-  final String label;
-  final Color backgroundColor;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = context.textTheme;
-    final colors = context.colorScheme;
-    final TextStyle labelStyle = textTheme.small.copyWith(
-      color: colors.foreground,
-    );
-    return InputChip(
-      shape: const StadiumBorder(),
-      showCheckmark: false,
-      backgroundColor: backgroundColor,
-      selectedColor: backgroundColor,
-      side: context.borderSide,
-      labelStyle: labelStyle,
-      label: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _categoryChipMaxWidth),
-        child: Text(label, overflow: TextOverflow.ellipsis),
-      ),
-      deleteIcon: onRemove == null
-          ? null
-          : Icon(
-              Icons.close,
-              size: context.spacing.m,
-              color: colors.mutedForeground,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final category in widget.categories)
+            Row(
+              children: [
+                Expanded(child: Text(category, style: context.textTheme.small)),
+                AxiIconButton.ghost(
+                  iconData: Icons.edit_outlined,
+                  semanticLabel: l10n.chatActionEdit,
+                  tooltip: l10n.chatActionEdit,
+                  onPressed: widget.enabled
+                      ? () => _editCategory(category)
+                      : null,
+                ),
+                SizedBox(width: context.spacing.xs),
+                AxiIconButton.ghost(
+                  iconData: Icons.close,
+                  semanticLabel: l10n.commonRemove,
+                  tooltip: l10n.commonRemove,
+                  onPressed: widget.enabled
+                      ? () => _removeCategory(category)
+                      : null,
+                ),
+              ],
             ),
-      onDeleted: onRemove,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.s,
-        vertical: context.spacing.xxs,
-      ),
-      labelPadding: EdgeInsets.symmetric(horizontal: context.spacing.xxs),
-    );
-  }
-}
-
-class _CategoryInputField extends StatelessWidget {
-  const _CategoryInputField({
-    required this.controller,
-    required this.focusNode,
-    required this.hintText,
-    required this.onSubmitted,
-    required this.enabled,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final String hintText;
-  final VoidCallback onSubmitted;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final Color hintColor = colors.mutedForeground.withValues(alpha: 0.8);
-    final TextStyle textStyle = context.textTheme.small.copyWith(
-      color: colors.foreground,
-    );
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: _categoryInputMinWidth,
-        maxWidth: _categoryInputMaxWidth,
-      ),
-      child: SizedBox(
-        height: chipsBarHeight,
-        child: AxiTextInput(
-          semanticsLabel: hintText,
-          controller: controller,
-          focusNode: focusNode,
-          maxLines: 1,
-          enabled: enabled,
-          textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.words,
-          variant: AxiInputVariant.ghost,
-          placeholder: Text(hintText),
-          placeholderStyle: textStyle.copyWith(color: hintColor),
-          style: textStyle,
-          strutStyle: StrutStyle.fromTextStyle(textStyle),
-          onSubmitted: (_) => onSubmitted(),
-        ),
+          TaskTextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            labelText: l10n.calendarCategoriesSectionTitle,
+            hintText: widget.hintText ?? l10n.calendarCategoriesHint,
+            helperText: l10n.calendarCategoriesFormatHint,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
+            ),
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submitInput(),
+            enabled: widget.enabled,
+          ),
+          SizedBox(height: context.spacing.s),
+          Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (context, value, _) => AxiButton.outline(
+                  onPressed: widget.enabled && value.text.trim().isNotEmpty
+                      ? _submitInput
+                      : null,
+                  leading: Icon(
+                    _editingCategory == null ? Icons.add : Icons.check,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  child: Text(
+                    _editingCategory == null ? l10n.commonAdd : l10n.commonSave,
+                  ),
+                ),
+              ),
+              if (_editingCategory != null)
+                AxiButton.ghost(
+                  onPressed: widget.enabled ? _cancelEdit : null,
+                  child: Text(l10n.commonCancel),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
