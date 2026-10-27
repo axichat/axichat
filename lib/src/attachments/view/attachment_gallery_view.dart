@@ -1124,7 +1124,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       report: declaredReport,
       confirmLabel: l10n.chatAttachmentDownload,
     );
-    if (!mounted || !allowed) return null;
+    if (!mounted) return null;
+    if (!allowed) throw const ExportCancelledException();
     final downloaded = await widget.downloadDelegate?.download() ?? false;
     if (!mounted || !downloaded) {
       if (mounted) {
@@ -1169,6 +1170,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     updateKeepAlive();
     try {
       await operation();
+    } on ExportCancelledException {
     } on XmppFileTooBigException {
       if (!mounted) return;
       _reportFailure(context.l10n.chatAttachmentUnavailable);

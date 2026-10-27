@@ -60,6 +60,8 @@ class TaskContextAction {
     required this.label,
     required this.onSelected,
     this.destructive = false,
+    this.isEnabled,
+    this.enabledListenable,
   });
 
   final Object key;
@@ -67,6 +69,10 @@ class TaskContextAction {
   final String label;
   final VoidCallback onSelected;
   final bool destructive;
+  final bool Function()? isEnabled;
+  final Listenable? enabledListenable;
+
+  bool get enabled => isEnabled?.call() ?? true;
 }
 
 enum OccurrenceUpdateScope {
@@ -1595,33 +1601,43 @@ class _EditTaskActionsMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<AxiMenuAction> menuActions = actions
-        .map(
-          (action) => AxiMenuAction(
-            key: action.key,
-            icon: action.icon,
-            label: action.label,
-            destructive: action.destructive,
-            onPressed: () {
-              controller.hide();
-              action.onSelected();
-            },
-          ),
-        )
-        .toList(growable: false);
-    return AxiPopover(
-      controller: controller,
-      closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
-      decoration: ShadDecoration.none,
-      shadows: const <BoxShadow>[],
-      popover: (context) => AxiMenu(actions: menuActions),
-      child: AxiIconButton.outline(
-        iconData: Icons.more_vert,
-        semanticLabel: context.l10n.commonMoreOptions,
-        tooltip: context.l10n.commonMoreOptions,
-        onPressed: controller.toggle,
+    return ListenableBuilder(
+      listenable: Listenable.merge(
+        actions.map((action) => action.enabledListenable).toList(),
       ),
+      builder: (context, _) {
+        final List<AxiMenuAction> menuActions = actions
+            .map(
+              (action) => AxiMenuAction(
+                key: action.key,
+                icon: action.icon,
+                label: action.label,
+                destructive: action.destructive,
+                enabled: action.enabled,
+                onPressed: !action.enabled
+                    ? null
+                    : () {
+                        controller.hide();
+                        action.onSelected();
+                      },
+              ),
+            )
+            .toList(growable: false);
+        return AxiPopover(
+          controller: controller,
+          closeOnTapOutside: true,
+          padding: EdgeInsets.zero,
+          decoration: ShadDecoration.none,
+          shadows: const <BoxShadow>[],
+          popover: (context) => AxiMenu(actions: menuActions),
+          child: AxiIconButton.outline(
+            iconData: Icons.more_vert,
+            semanticLabel: context.l10n.commonMoreOptions,
+            tooltip: context.l10n.commonMoreOptions,
+            onPressed: controller.toggle,
+          ),
+        );
+      },
     );
   }
 }

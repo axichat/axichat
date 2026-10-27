@@ -223,118 +223,115 @@ class MessageExporter {
     required List<Chat> xmppChats,
     required List<Chat> emailChats,
   }) async {
-    final xmppResult = await exportXmppMessages(
-      chats: xmppChats,
-      fileLabel: 'xmpp-messages',
-      messageFilter: _isXmppTranscriptMessage,
-    );
-    final emailResult = await exportEmailMessages(chats: emailChats);
-    final warnings = _mixedExportWarnings(
-      xmppResult: xmppResult,
-      emailResult: emailResult,
-    );
-    final incompleteWithFile =
-        xmppResult.outcome == MessageExportOutcome.incomplete ||
-        emailResult.outcome == MessageExportOutcome.incomplete ||
-        xmppResult.outcome == MessageExportOutcome.failure ||
-        emailResult.outcome == MessageExportOutcome.failure;
     final parts = <({String path, File file})>[];
-    if (xmppResult.file case final File file) {
-      parts.add((path: 'xmpp/${p.basename(file.path)}', file: file));
-    }
-    if (emailResult.file case final File file) {
-      parts.add((path: 'email/${p.basename(file.path)}', file: file));
-    }
-    if (parts.isEmpty) {
-      if (xmppResult.outcome == MessageExportOutcome.failure ||
-          emailResult.outcome == MessageExportOutcome.failure) {
-        return const MessageExportResult.failure();
-      }
-      if (xmppResult.outcome == MessageExportOutcome.incomplete ||
-          emailResult.outcome == MessageExportOutcome.incomplete) {
-        return MessageExportResult.incomplete(warnings: warnings);
-      }
-      return const MessageExportResult.empty();
-    }
-    final directory = await appOwnedTemporaryDirectory(
-      messageExportTempDirectoryName,
-    );
-    if (!await directory.exists()) {
-      await directory.create(recursive: true);
-    }
-    final timestamp = const Uuid().v4();
-    final zipFile = File(p.join(directory.path, 'messages-$timestamp.zip'));
-    final warningsFile = File(
-      p.join(directory.path, 'warnings-$timestamp.txt'),
-    );
-    final encoder = ZipFileEncoder();
-    var zipOpen = false;
-    var encoded = false;
     try {
-      _onProgress?.call(ExportStage.encoding, null, null);
-      encoder.create(zipFile.path);
-      zipOpen = true;
-      for (final part in parts) {
-        await encoder.addFile(part.file, part.path);
+      final xmppResult = await exportXmppMessages(
+        chats: xmppChats,
+        fileLabel: 'xmpp-messages',
+        messageFilter: _isXmppTranscriptMessage,
+      );
+      if (xmppResult.file case final File file) {
+        parts.add((path: 'xmpp/${p.basename(file.path)}', file: file));
       }
-      if (incompleteWithFile) {
-        await writeExportWarningsFile(
-          file: warningsFile,
-          header: 'Axichat message export warnings',
-          warnings: warnings,
-        );
-        await encoder.addFile(warningsFile, 'warnings.txt');
+      final emailResult = await exportEmailMessages(chats: emailChats);
+      if (emailResult.file case final File file) {
+        parts.add((path: 'email/${p.basename(file.path)}', file: file));
       }
-      await encoder.close();
-      zipOpen = false;
-      encoded = true;
-    } on FileSystemException {
-      return const MessageExportResult.failure();
-    } finally {
-      if (zipOpen) {
+      final warnings = _mixedExportWarnings(
+        xmppResult: xmppResult,
+        emailResult: emailResult,
+      );
+      final incompleteWithFile =
+          xmppResult.outcome == MessageExportOutcome.incomplete ||
+          emailResult.outcome == MessageExportOutcome.incomplete ||
+          xmppResult.outcome == MessageExportOutcome.failure ||
+          emailResult.outcome == MessageExportOutcome.failure;
+      if (parts.isEmpty) {
+        if (xmppResult.outcome == MessageExportOutcome.failure ||
+            emailResult.outcome == MessageExportOutcome.failure) {
+          return const MessageExportResult.failure();
+        }
+        if (xmppResult.outcome == MessageExportOutcome.incomplete ||
+            emailResult.outcome == MessageExportOutcome.incomplete) {
+          return MessageExportResult.incomplete(warnings: warnings);
+        }
+        return const MessageExportResult.empty();
+      }
+      final directory = await appOwnedTemporaryDirectory(
+        messageExportTempDirectoryName,
+      );
+      if (!await directory.exists()) {
+        await directory.create(recursive: true);
+      }
+      final timestamp = const Uuid().v4();
+      final zipFile = File(p.join(directory.path, 'messages-$timestamp.zip'));
+      final warningsFile = File(
+        p.join(directory.path, 'warnings-$timestamp.txt'),
+      );
+      final encoder = ZipFileEncoder();
+      var zipOpen = false;
+      var encoded = false;
+      try {
+        _onProgress?.call(ExportStage.encoding, null, null);
+        encoder.create(zipFile.path);
+        zipOpen = true;
+        for (final part in parts) {
+          await encoder.addFile(part.file, part.path);
+        }
+        if (incompleteWithFile) {
+          await writeExportWarningsFile(
+            file: warningsFile,
+            header: 'Axichat message export warnings',
+            warnings: warnings,
+          );
+          await encoder.addFile(warningsFile, 'warnings.txt');
+        }
+        await encoder.close();
+        zipOpen = false;
+        encoded = true;
+      } on FileSystemException {
+        return const MessageExportResult.failure();
+      } finally {
+        if (zipOpen) {
+          try {
+            await encoder.close();
+          } on FileSystemException {
+            // Preserve the export failure.
+          }
+        }
         try {
-          await encoder.close();
+          if (!encoded && await zipFile.exists()) {
+            await zipFile.delete();
+          }
         } on FileSystemException {
           // Preserve the export failure.
         }
-      }
-      try {
-        if (!encoded && await zipFile.exists()) {
-          await zipFile.delete();
-        }
-      } on FileSystemException {
-        // Preserve the export failure.
-      }
-      try {
-        if (await warningsFile.exists()) {
-          await warningsFile.delete();
-        }
-      } on FileSystemException {
-        // Best-effort temp cleanup.
-      }
-      for (final part in parts) {
         try {
-          if (await part.file.exists()) {
-            await part.file.delete();
+          if (await warningsFile.exists()) {
+            await warningsFile.delete();
           }
         } on FileSystemException {
           // Best-effort temp cleanup.
         }
       }
-    }
-    final itemCount = xmppResult.itemCount + emailResult.itemCount;
-    if (incompleteWithFile) {
-      return MessageExportResult.incomplete(
+      final itemCount = xmppResult.itemCount + emailResult.itemCount;
+      if (incompleteWithFile) {
+        return MessageExportResult.incomplete(
+          file: zipFile,
+          itemCount: itemCount,
+          warnings: warnings,
+        );
+      }
+      return MessageExportResult.success(
         file: zipFile,
         itemCount: itemCount,
         warnings: warnings,
       );
+    } finally {
+      for (final part in parts) {
+        await ChatHistoryExporter.cleanupExportFile(part.file);
+      }
     }
-    return MessageExportResult.success(
-      file: zipFile,
-      itemCount: itemCount,
-      warnings: warnings,
-    );
   }
 
   bool _isXmppTranscriptMessage(Message message) => !message.isEmailBacked;

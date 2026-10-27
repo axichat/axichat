@@ -88,28 +88,30 @@ Future<ExportSaveResult> savePreparedExport({
   }
 
   File? source;
+  var destinationLocation = destination.location;
   var written = false;
   try {
     report(ExportStage.preparing, null, null);
     source = await prepare(report);
     if (source == null) return const ExportSaveResult(ExportSaveOutcome.empty);
-    await destination.write(
+    final saved = await destination.write(
       source,
       onProgress: (completed, total) {
         report(ExportStage.writing, completed, total);
       },
     );
+    destinationLocation = saved.location;
     written = true;
     notifications.completeTransferNotification(
       id: notificationId,
       title: l10n.transferSaved,
-      filename: destination.filename,
-      destination: destination.location,
+      filename: saved.filename,
+      destination: saved.location,
     );
     return ExportSaveResult(
       ExportSaveOutcome.saved,
-      filename: destination.filename,
-      destination: destination.location,
+      filename: saved.filename,
+      destination: saved.location,
     );
   } on ExportCancelledException {
     return const ExportSaveResult(ExportSaveOutcome.cancelled);
@@ -126,7 +128,7 @@ Future<ExportSaveResult> savePreparedExport({
         source != null &&
         !p.equals(
           source.absolute.path,
-          File(destination.location).absolute.path,
+          File(destinationLocation).absolute.path,
         )) {
       try {
         if (await source.exists()) await source.delete();
@@ -191,7 +193,10 @@ class ExportDestination {
     );
   }
 
-  Future<void> write(File source, {void Function(int, int)? onProgress}) async {
+  Future<({String filename, String location})> write(
+    File source, {
+    void Function(int, int)? onProgress,
+  }) async {
     final total = await source.length();
     var completed = 0;
     onProgress?.call(completed, total);
@@ -210,15 +215,23 @@ class ExportDestination {
       _nativeProgress[handle] = (completed) =>
           onProgress?.call(completed, total);
       try {
-        await _channel.invokeMethod<void>('writeFile', {
-          'handle': handle,
-          'sourcePath': source.path,
-        });
+        final saved = await _channel.invokeMapMethod<String, String>(
+          'writeFile',
+          {'handle': handle, 'sourcePath': source.path},
+        );
+        final name = saved?['filename'];
+        final location = saved?['location'];
+        if (name == null ||
+            name.isEmpty ||
+            location == null ||
+            location.isEmpty) {
+          throw PlatformException(code: 'invalid_saved_destination');
+        }
         onProgress?.call(total, total);
+        return (filename: name, location: location);
       } finally {
         _nativeProgress.remove(handle);
       }
-      return;
     }
     if (exportSaveShouldWriteBytes(_platform)) {
       final handle = _handle;
@@ -233,9 +246,11 @@ class ExportDestination {
         onProgress?.call(completed, total);
       }
       await _channel.invokeMethod<void>('finish', {'handle': handle});
-      return;
+      return (filename: filename, location: location);
     }
-    if (p.equals(source.absolute.path, File(location).absolute.path)) return;
+    if (p.equals(source.absolute.path, File(location).absolute.path)) {
+      return (filename: filename, location: location);
+    }
     final staging = File(
       p.join(p.dirname(location), '.axichat-${const Uuid().v4()}.part'),
     );
@@ -252,6 +267,7 @@ class ExportDestination {
         await output.close();
       }
       await staging.rename(location);
+      return (filename: filename, location: location);
     } finally {
       if (await staging.exists()) await staging.delete();
     }

@@ -401,6 +401,17 @@ class NotificationService {
           if (!cancel) await _clearTransferNotification(id);
         } on SocketException {
           if (!cancel) await _clearTransferNotification(id);
+        } on Exception catch (error) {
+          if (_plugin
+                      .resolvePlatformSpecificImplementation<
+                        FlutterLocalNotificationsWindows
+                      >() ==
+                  null ||
+              error.toString() !=
+                  'Exception: Flutter Local Notifications could not show notification') {
+            rethrow;
+          }
+          if (!cancel) await _clearTransferNotification(id);
         } finally {
           if (terminal) _transfers.remove(id);
         }
@@ -409,6 +420,7 @@ class NotificationService {
   }
 
   Future<void> _clearTransferNotification(int id) async {
+    if (!_initialized) return;
     try {
       if (_plugin
                   .resolvePlatformSpecificImplementation<
@@ -561,12 +573,15 @@ class NotificationService {
             windows: initializationSettingsWindows,
           );
 
-      await _plugin.initialize(
+      final initialized = await _plugin.initialize(
         settings: initializationSettings,
         onDidReceiveNotificationResponse: handleNotificationResponse,
         onDidReceiveBackgroundNotificationResponse:
             handleBackgroundNotificationResponse,
       );
+      if (initialized == false) {
+        throw PlatformException(code: 'notification_initialization_failed');
+      }
 
       await _ensureTimeZones(force: true);
 

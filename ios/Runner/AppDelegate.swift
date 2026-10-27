@@ -27,7 +27,7 @@ final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate 
   private let io = DispatchQueue(label: "im.axi.axichat.exports")
   private struct Destination {
     let folder: URL
-    let file: URL
+    var file: URL
     var created = false
     var completed = false
   }
@@ -72,33 +72,50 @@ final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate 
           guard let source = arguments?["sourcePath"] as? String else {
             throw CocoaError(.fileReadUnknown)
           }
-          var coordinationError: NSError?
-          var writeError: Error?
-          NSFileCoordinator().coordinate(writingItemAt: destination.file, options: [], error: &coordinationError) { url in
-            do {
-              let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
-              guard fd >= 0 else { throw CocoaError(.fileWriteFileExists) }
-              destination.created = true
-              let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-              defer { try? output.close() }
-              let input = try FileHandle(forReadingFrom: URL(fileURLWithPath: source))
-              defer { try? input.close() }
-              var completed: Int64 = 0
-              while let bytes = try input.read(upToCount: 64 * 1024), !bytes.isEmpty {
-                try output.write(contentsOf: bytes)
-                completed += Int64(bytes.count)
-                let written = completed
-                DispatchQueue.main.async {
-                  self.channel?.invokeMethod("progress", arguments: ["handle": handle, "completed": written])
+          let requestedName = destination.file.lastPathComponent
+          var copyNumber = 0
+          while true {
+            var coordinationError: NSError?
+            var writeError: Error?
+            var collision = false
+            NSFileCoordinator().coordinate(writingItemAt: destination.file, options: [], error: &coordinationError) { url in
+              do {
+                let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+                guard fd >= 0 else {
+                  let code = errno
+                  if code == EEXIST {
+                    collision = true
+                    return
+                  }
+                  throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
                 }
-              }
-              try output.synchronize()
-              try output.close()
-              destination.completed = true
-            } catch { writeError = error }
+                destination.file = url
+                destination.created = true
+                let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                defer { try? output.close() }
+                let input = try FileHandle(forReadingFrom: URL(fileURLWithPath: source))
+                defer { try? input.close() }
+                var completed: Int64 = 0
+                while let bytes = try input.read(upToCount: 64 * 1024), !bytes.isEmpty {
+                  try output.write(contentsOf: bytes)
+                  completed += Int64(bytes.count)
+                  let written = completed
+                  DispatchQueue.main.async {
+                    self.channel?.invokeMethod("progress", arguments: ["handle": handle, "completed": written])
+                  }
+                }
+                try output.synchronize()
+                try output.close()
+                destination.completed = true
+              } catch { writeError = error }
+            }
+            if let coordinationError { throw coordinationError }
+            if let writeError { throw writeError }
+            if !collision { break }
+            copyNumber += 1
+            destination.file = destination.folder.appendingPathComponent(
+              Self.copyFilename(requestedName, number: copyNumber))
           }
-          if let coordinationError { throw coordinationError }
-          if let writeError { throw writeError }
         case "release":
           defer {
             destination.folder.stopAccessingSecurityScopedResource()
@@ -114,12 +131,22 @@ final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate 
           return
         }
         self.destinations[handle] = destination
-        result(nil)
+        result(["filename": destination.file.lastPathComponent, "location": destination.file.path])
       } catch {
         if call.method != "release" { self.destinations[handle] = destination }
         result(FlutterError(code: "write_failed", message: "Unable to write the selected destination", details: nil))
       }
     }
+  }
+
+  private static func copyFilename(_ name: String, number: Int) -> String {
+    let extensionName = (name as NSString).pathExtension
+    let suffix = " (\(number))" + (extensionName.isEmpty ? "" : "." + extensionName)
+    var stem = (name as NSString).deletingPathExtension
+    while !stem.isEmpty && stem.utf8.count + suffix.utf8.count > Int(NAME_MAX) {
+      stem.removeLast()
+    }
+    return stem + suffix
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
