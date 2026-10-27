@@ -1196,6 +1196,9 @@ class EmailService {
       activeAccount == null ? null : _transport.primaryAccountId;
 
   Future<List<int>> configuredDeltaAccountIds() async {
+    if (kEnableDemoChats) {
+      return const <int>[];
+    }
     await _ensureReady();
     return List<int>.unmodifiable(
       _usableDeltaAccountIds(
