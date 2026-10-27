@@ -150,9 +150,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
           onUrgentChanged: _onUserUrgentChanged,
           onRemindersChanged: _onRemindersChanged,
           onReminderPermissionsRequested: _requestReminderPermissions,
-          onCategoriesChanged: _onCategoriesChanged,
-          onUrlChanged: _onUrlChanged,
-          onGeoChanged: _onGeoChanged,
           fallbackDate: widget.prefilledDateTime,
           onAddToCriticalPath: _queueCriticalPathForDraft,
           queuedPaths: _queuedPaths(state),
@@ -237,21 +234,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
         const CalendarEvent.reminderPermissionsRequested(),
       );
     }
-  }
-
-  void _onCategoriesChanged(List<String> value) {
-    if (_submission != null) return;
-    _formController.setCategories(value);
-  }
-
-  void _onUrlChanged(String? value) {
-    if (_submission != null) return;
-    _formController.setUrl(value);
-  }
-
-  void _onGeoChanged(CalendarGeo? value) {
-    if (_submission != null) return;
-    _formController.setGeo(value);
   }
 
   List<CalendarCriticalPath> _queuedPaths(CalendarState? state) {
@@ -351,6 +333,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
       _taskNameFocusNode.requestFocus();
       return;
     }
+
+    if (!_formController.metadata.validate()) return;
 
     final List<String> queuedPathIds = List<String>.from(
       _queuedCriticalPathIds,
@@ -545,9 +529,6 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.onUrgentChanged,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
-    required this.onCategoriesChanged,
-    required this.onUrlChanged,
-    required this.onGeoChanged,
     required this.fallbackDate,
     required this.onAddToCriticalPath,
     required this.queuedPaths,
@@ -581,9 +562,6 @@ class _QuickAddModalContent extends StatelessWidget {
   final void Function(ReminderPreferences, List<CalendarAlarm>)
   onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
-  final ValueChanged<List<String>> onCategoriesChanged;
-  final ValueChanged<String?> onUrlChanged;
-  final ValueChanged<CalendarGeo?> onGeoChanged;
   final DateTime? fallbackDate;
   final Future<void> Function() onAddToCriticalPath;
   final List<CalendarCriticalPath> queuedPaths;
@@ -763,29 +741,15 @@ class _QuickAddModalContent extends StatelessWidget {
               ),
             ),
             AxiSheetSection(
-              child: AnimatedBuilder(
-                animation: formController,
-                builder: (context, _) {
-                  return CalendarCategoriesField(
-                    enabled: !isSubmitting,
-                    categories: formController.categories,
-                    onChanged: onCategoriesChanged,
-                  );
-                },
+              child: CalendarCategoriesField(
+                enabled: !isSubmitting,
+                controller: formController.metadata,
               ),
             ),
             AxiSheetSection(
-              child: AnimatedBuilder(
-                animation: formController,
-                builder: (context, _) {
-                  return CalendarLinkGeoFields(
-                    enabled: !isSubmitting,
-                    url: formController.url,
-                    geo: formController.geo,
-                    onUrlChanged: onUrlChanged,
-                    onGeoChanged: onGeoChanged,
-                  );
-                },
+              child: CalendarLinkGeoFields(
+                enabled: !isSubmitting,
+                controller: formController.metadata,
               ),
             ),
             AxiSheetSection(

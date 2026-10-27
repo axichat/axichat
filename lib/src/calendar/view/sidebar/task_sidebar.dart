@@ -284,9 +284,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _draftController.reminders != ReminderPreferences.defaults() ||
       _draftController.status != null ||
       _draftController.transparency != null ||
-      _draftController.categories.isNotEmpty ||
-      _draftController.url != null ||
-      _draftController.geo != null;
+      _draftController.metadata.hasValues;
 
   void handleExternalGridDragStarted({required bool isTouchMode}) {
     if (_externalGridDragActive) {
@@ -454,18 +452,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   void _onRemindersChanged(ReminderPreferences value) {
     _draftController.setReminders(value);
-  }
-
-  void _onCategoriesChanged(List<String> value) {
-    _draftController.setCategories(value);
-  }
-
-  void _onUrlChanged(String? value) {
-    _draftController.setUrl(value);
-  }
-
-  void _onGeoChanged(CalendarGeo? value) {
-    _draftController.setGeo(value);
   }
 
   void _pruneTaskPopovers(CalendarState state) {
@@ -974,9 +960,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   context.read<B>().add(
                                     const CalendarEvent.reminderPermissionsRequested(),
                                   ),
-                              onCategoriesChanged: _onCategoriesChanged,
-                              onUrlChanged: _onUrlChanged,
-                              onGeoChanged: _onGeoChanged,
                               queuedCriticalPaths: queuedCriticalPaths,
                               onRemoveQueuedCriticalPath:
                                   _removeQueuedCriticalPath,
@@ -3188,6 +3171,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
 
+    if (!_draftController.metadata.validate()) {
+      if (!_sidebarController.state.showAdvancedOptions) {
+        _sidebarController.toggleAdvancedOptions();
+      }
+      return;
+    }
+
     final rawTitle = _titleController.text.trim();
     if (rawTitle.isEmpty) return;
     if (_quickTaskError != null) {
@@ -4584,9 +4574,6 @@ class _AddTaskSection extends StatelessWidget {
     required this.onAddToCriticalPath,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
-    required this.onCategoriesChanged,
-    required this.onUrlChanged,
-    required this.onGeoChanged,
     required this.queuedCriticalPaths,
     required this.onRemoveQueuedCriticalPath,
   });
@@ -4623,9 +4610,6 @@ class _AddTaskSection extends StatelessWidget {
   final Future<void> Function() onAddToCriticalPath;
   final ValueChanged<ReminderPreferences> onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
-  final ValueChanged<List<String>> onCategoriesChanged;
-  final ValueChanged<String?> onUrlChanged;
-  final ValueChanged<CalendarGeo?> onGeoChanged;
   final List<CalendarCriticalPath> queuedCriticalPaths;
   final ValueChanged<String> onRemoveQueuedCriticalPath;
 
@@ -4745,9 +4729,6 @@ class _AddTaskSection extends StatelessWidget {
                   onRemindersChanged: onRemindersChanged,
                   onReminderPermissionsRequested:
                       onReminderPermissionsRequested,
-                  onCategoriesChanged: onCategoriesChanged,
-                  onUrlChanged: onUrlChanged,
-                  onGeoChanged: onGeoChanged,
                   queuedPaths: queuedCriticalPaths,
                   onRemoveQueuedPath: onRemoveQueuedCriticalPath,
                 ),
@@ -4800,9 +4781,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.onRecurrenceChanged,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
-    required this.onCategoriesChanged,
-    required this.onUrlChanged,
-    required this.onGeoChanged,
     required this.onAddTask,
     required this.isTaskFormActionLocked,
     required this.isTaskCreationSubmitting,
@@ -4878,9 +4856,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final ValueChanged<RecurrenceFormValue> onRecurrenceChanged;
   final ValueChanged<ReminderPreferences> onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
-  final ValueChanged<List<String>> onCategoriesChanged;
-  final ValueChanged<String?> onUrlChanged;
-  final ValueChanged<CalendarGeo?> onGeoChanged;
   final ValueChanged<bool> onAddTask;
   final bool isTaskFormActionLocked;
   final bool isTaskCreationSubmitting;
@@ -4979,9 +4954,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
             onAddToCriticalPath: onAddToCriticalPath,
             onRemindersChanged: onRemindersChanged,
             onReminderPermissionsRequested: onReminderPermissionsRequested,
-            onCategoriesChanged: onCategoriesChanged,
-            onUrlChanged: onUrlChanged,
-            onGeoChanged: onGeoChanged,
             queuedCriticalPaths: queuedCriticalPaths,
             onRemoveQueuedCriticalPath: onRemoveQueuedCriticalPath,
           ),
@@ -6888,9 +6860,6 @@ class _AdvancedOptions extends StatelessWidget {
     required this.onAddToCriticalPath,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
-    required this.onCategoriesChanged,
-    required this.onUrlChanged,
-    required this.onGeoChanged,
     required this.queuedPaths,
     required this.onRemoveQueuedPath,
   });
@@ -6910,9 +6879,6 @@ class _AdvancedOptions extends StatelessWidget {
   final Future<void> Function() onAddToCriticalPath;
   final ValueChanged<ReminderPreferences> onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
-  final ValueChanged<List<String>> onCategoriesChanged;
-  final ValueChanged<String?> onUrlChanged;
-  final ValueChanged<CalendarGeo?> onGeoChanged;
   final List<CalendarCriticalPath> queuedPaths;
   final ValueChanged<String> onRemoveQueuedPath;
 
@@ -7054,29 +7020,15 @@ class _AdvancedOptions extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AnimatedBuilder(
-                animation: draftController,
-                builder: (context, _) {
-                  return CalendarCategoriesField(
-                    categories: draftController.categories,
-                    headerSize: TaskSectionLabelSize.small,
-                    onChanged: onCategoriesChanged,
-                  );
-                },
+              CalendarCategoriesField(
+                controller: draftController.metadata,
+                headerSize: TaskSectionLabelSize.small,
               ),
               SizedBox(height: context.spacing.m),
-              AnimatedBuilder(
-                animation: draftController,
-                builder: (context, _) {
-                  return CalendarLinkGeoFields(
-                    url: draftController.url,
-                    geo: draftController.geo,
-                    headerSize: TaskSectionLabelSize.small,
-                    inputVariant: AxiInputVariant.ghost,
-                    onUrlChanged: onUrlChanged,
-                    onGeoChanged: onGeoChanged,
-                  );
-                },
+              CalendarLinkGeoFields(
+                controller: draftController.metadata,
+                headerSize: TaskSectionLabelSize.small,
+                inputVariant: AxiInputVariant.ghost,
               ),
             ],
           ),

@@ -9,6 +9,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_metadata_draft_controller.dart';
 
 class TaskDraftController extends ChangeNotifier {
   static const List<String> _emptyCategories = <String>[];
@@ -38,10 +39,14 @@ class TaskDraftController extends ChangeNotifier {
            .normalized(),
        _status = initialStatus,
        _transparency = initialTransparency,
-       _categories = _normalizeCategories(initialCategories),
-       _url = _normalizeUrl(initialUrl),
-       _geo = initialGeo,
-       _advancedAlarms = List<CalendarAlarm>.from(initialAdvancedAlarms);
+       metadata = CalendarMetadataDraftController(
+         categories: initialCategories,
+         url: initialUrl,
+         geo: initialGeo,
+       ),
+       _advancedAlarms = List<CalendarAlarm>.from(initialAdvancedAlarms) {
+    metadata.addListener(notifyListeners);
+  }
 
   bool _isImportant;
   bool _isUrgent;
@@ -52,9 +57,7 @@ class TaskDraftController extends ChangeNotifier {
   ReminderPreferences _reminders;
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
-  List<String> _categories;
-  String? _url;
-  CalendarGeo? _geo;
+  final CalendarMetadataDraftController metadata;
   List<CalendarAlarm> _advancedAlarms;
 
   bool get isImportant => _isImportant;
@@ -81,9 +84,9 @@ class TaskDraftController extends ChangeNotifier {
   );
   CalendarIcsStatus? get status => _status;
   CalendarTransparency? get transparency => _transparency;
-  List<String> get categories => List<String>.unmodifiable(_categories);
-  String? get url => _url;
-  CalendarGeo? get geo => _geo;
+  List<String> get categories => metadata.categories;
+  String? get url => metadata.url;
+  CalendarGeo? get geo => metadata.geo;
   List<CalendarAlarm> get advancedAlarms =>
       List<CalendarAlarm>.unmodifiable(_advancedAlarms);
 
@@ -186,32 +189,6 @@ class TaskDraftController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setCategories(List<String> value) {
-    final List<String> normalized = _normalizeCategories(value);
-    if (listEquals(_categories, normalized)) {
-      return;
-    }
-    _categories = normalized;
-    notifyListeners();
-  }
-
-  void setUrl(String? value) {
-    final String? normalized = _normalizeUrl(value);
-    if (_url == normalized) {
-      return;
-    }
-    _url = normalized;
-    notifyListeners();
-  }
-
-  void setGeo(CalendarGeo? value) {
-    if (_geo == value) {
-      return;
-    }
-    _geo = value;
-    notifyListeners();
-  }
-
   TaskPriority get selectedPriority {
     if (_isImportant && _isUrgent) {
       return TaskPriority.critical;
@@ -252,9 +229,7 @@ class TaskDraftController extends ChangeNotifier {
         _reminders != ReminderPreferences.defaults() ||
         _status != null ||
         _transparency != null ||
-        _categories.isNotEmpty ||
-        _url != null ||
-        _geo != null ||
+        metadata.hasValues ||
         _advancedAlarms.isNotEmpty;
 
     _isImportant = false;
@@ -266,9 +241,7 @@ class TaskDraftController extends ChangeNotifier {
     _reminders = ReminderPreferences.defaults();
     _status = null;
     _transparency = null;
-    _categories = _emptyCategories;
-    _url = null;
-    _geo = null;
+    metadata.reset();
     _advancedAlarms = _emptyAdvancedAlarms;
 
     if (didChange) {
@@ -277,31 +250,11 @@ class TaskDraftController extends ChangeNotifier {
     return didChange;
   }
 
-  static List<String> _normalizeCategories(List<String> categories) {
-    if (categories.isEmpty) {
-      return _emptyCategories;
-    }
-    final List<String> normalized = <String>[];
-    final Set<String> seen = <String>{};
-    for (final String category in categories) {
-      final String trimmed = category.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final String key = trimmed.toLowerCase();
-      if (!seen.add(key)) {
-        continue;
-      }
-      normalized.add(trimmed);
-    }
-    return normalized;
-  }
-
-  static String? _normalizeUrl(String? value) {
-    final String trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) {
-      return null;
-    }
-    return trimmed;
+  @override
+  void dispose() {
+    metadata
+      ..removeListener(notifyListeners)
+      ..dispose();
+    super.dispose();
   }
 }

@@ -14,6 +14,7 @@ import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_attachments_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_metadata_draft_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_invitation_status_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
@@ -131,9 +132,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   bool _exporting = false;
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
-  List<String> _categories = _emptyCategories;
-  String? _url;
-  CalendarGeo? _geo;
+  late final CalendarMetadataDraftController _metadata;
   List<CalendarAttachment> _attachments = _emptyAttachments;
   List<CalendarAlarm>? _draftAlarms;
 
@@ -151,11 +150,11 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     }
     _status = widget.existing?.icsMeta?.status;
     _transparency = widget.existing?.icsMeta?.transparency;
-    _categories = List<String>.from(
-      widget.existing?.icsMeta?.categories ?? _emptyCategories,
+    _metadata = CalendarMetadataDraftController(
+      categories: widget.existing?.icsMeta?.categories ?? _emptyCategories,
+      url: widget.existing?.icsMeta?.url,
+      geo: widget.existing?.icsMeta?.geo,
     );
-    _url = widget.existing?.icsMeta?.url;
-    _geo = widget.existing?.icsMeta?.geo;
     _attachments = List<CalendarAttachment>.from(
       widget.existing?.icsMeta?.attachments ?? _emptyAttachments,
     );
@@ -169,6 +168,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _metadata.dispose();
     _titleFocusNode.dispose();
     super.dispose();
   }
@@ -355,18 +355,10 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                     ),
             ),
             AxiSheetSection(
-              child: CalendarCategoriesField(
-                categories: _categories,
-                onChanged: (value) => setState(() => _categories = value),
-              ),
+              child: CalendarCategoriesField(controller: _metadata),
             ),
             AxiSheetSection(
-              child: CalendarLinkGeoFields(
-                url: _url,
-                geo: _geo,
-                onUrlChanged: (value) => setState(() => _url = value),
-                onGeoChanged: (value) => setState(() => _geo = value),
-              ),
+              child: CalendarLinkGeoFields(controller: _metadata),
             ),
             if (showInvitationStatus || showImportedParticipants)
               AxiSheetSection(
@@ -406,9 +398,8 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       _endDate.month,
       _endDate.day,
     );
-    final List<String>? categories = resolveCategoryOverride(
-      base: widget.existing?.icsMeta,
-      categories: _categories,
+    final CalendarIcsMeta? metadata = _metadata.applyTo(
+      widget.existing?.icsMeta,
     );
     final List<CalendarAlarm>? mergedAlarms = _draftReminders
         ?.mergeWithAdvancedAlarms(_draftAlarms!);
@@ -419,13 +410,12 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
             alarms: mergedAlarms,
           );
     final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
-      base: widget.existing?.icsMeta,
+      base: metadata,
       status: _status,
       transparency: _transparency,
-      categories: categories,
-      url: _url,
-      geo: _geo,
-      organizer: widget.existing?.icsMeta?.organizer,
+      url: metadata?.url,
+      geo: metadata?.geo,
+      organizer: metadata?.organizer,
       alarms: alarms,
     );
     return DayEventDraft(
@@ -445,6 +435,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       _titleFocusNode.requestFocus();
       return;
     }
+    if (!_metadata.validate()) return;
     final DayEventDraft draft = _currentDraft();
     Navigator.of(context).pop(DayEventEditorResult.save(draft));
   }
@@ -471,6 +462,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       _titleFocusNode.requestFocus();
       return;
     }
+    if (!_metadata.validate()) return;
     final l10n = context.l10n;
     setState(() => _exporting = true);
     try {
