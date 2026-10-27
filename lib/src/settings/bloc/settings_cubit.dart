@@ -1437,12 +1437,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     final key = id.jsonKey;
     if (accounts is! Map || accountKey == null || key == null) return false;
     final saved = accounts[accountKey];
-    return saved is Map &&
-        saved.containsKey(key) &&
-        const DeepCollectionEquality().equals(
-          saved[key],
-          state.syncedSettingsJson[key],
-        );
+    const equality = DeepCollectionEquality();
+    if (saved is! Map ||
+        !saved.containsKey(key) ||
+        !equality.equals(saved[key], state.syncedSettingsJson[key])) {
+      return false;
+    }
+    if (!state.settingsSyncPendingPatch.containsKey(key)) return true;
+    final savedPending = saved['settings_sync_pending_patch'];
+    return savedPending is Map &&
+        savedPending.containsKey(key) &&
+        equality.equals(savedPending[key], state.settingsSyncPendingPatch[key]);
   }
 
   Future<void> _handlePersistedSettings(
