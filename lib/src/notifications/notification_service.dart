@@ -227,6 +227,10 @@ class NotificationService {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int _messageNotificationHistoryLimit = 8;
+  static const String _windowsAppUserModelId = 'Im.Axi.Axichat';
+  static const MethodChannel _windowsNotificationChannel = MethodChannel(
+    'im.axi.axichat/notifications',
+  );
   static int _nextTransferId = 0x40000000 + Random().nextInt(0x3fffffff);
   final Map<int, _TransferNotification> _transfers = {};
 
@@ -295,7 +299,7 @@ class NotificationService {
         if (!identical(transfer.revision, revision)) return;
         try {
           if (cancel || mute || !await hasNotificationDisplayPermission()) {
-            await _plugin.cancel(id: id);
+            await _clearTransferNotification(id);
             return;
           }
           await _ensureInitialized();
@@ -406,6 +410,18 @@ class NotificationService {
 
   Future<void> _clearTransferNotification(int id) async {
     try {
+      if (_plugin
+                  .resolvePlatformSpecificImplementation<
+                    FlutterLocalNotificationsWindows
+                  >() !=
+              null &&
+          !MsixUtils.hasPackageIdentity()) {
+        await _windowsNotificationChannel.invokeMethod<void>('cancelTransfer', {
+          'id': id,
+          'appUserModelId': _windowsAppUserModelId,
+        });
+        return;
+      }
       await _plugin.cancel(id: id);
     } on PlatformException {
     } on MissingPluginException {
@@ -532,7 +548,7 @@ class NotificationService {
       final WindowsInitializationSettings initializationSettingsWindows =
           WindowsInitializationSettings(
             appName: _l10n.appTitle,
-            appUserModelId: 'Im.Axi.Axichat',
+            appUserModelId: _windowsAppUserModelId,
             guid: '24d51912-a1fd-4f78-a72a-fd3333feb675',
           );
 
