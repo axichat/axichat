@@ -15963,12 +15963,6 @@ abstract class AppLocalizations {
   /// **'Quick add meeting'**
   String get calendarQuickAddMeeting;
 
-  /// No description provided for @calendarCategoriesFormatHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Separate categories with commas.'**
-  String get calendarCategoriesFormatHint;
-
   /// No description provided for @calendarLinkFormatHint.
   ///
   /// In en, this message translates to:

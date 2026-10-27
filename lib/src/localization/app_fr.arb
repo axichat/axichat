@@ -4025,7 +4025,6 @@
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "Ajout rapide",
   "calendarQuickAddMeeting": "Ajouter une réunion rapidement",
-  "calendarCategoriesFormatHint": "Séparez les catégories par des virgules.",
   "calendarLinkFormatHint": "Incluez le schéma du lien, par exemple https://example.com.",
   "calendarLatitudeFormatHint": "Degrés décimaux, de −90 à 90.",
   "calendarLongitudeFormatHint": "Degrés décimaux, de −180 à 180.",

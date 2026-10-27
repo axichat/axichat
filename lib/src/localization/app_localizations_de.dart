@@ -9414,9 +9414,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarQuickAddMeeting => 'Besprechung schnell hinzufügen';
 
   @override
-  String get calendarCategoriesFormatHint => 'Kategorien durch Kommas trennen.';
-
-  @override
   String get calendarLinkFormatHint =>
       'Mit URL-Schema, zum Beispiel https://example.com.';
 

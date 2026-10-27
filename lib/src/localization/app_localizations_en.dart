@@ -9242,9 +9242,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarQuickAddMeeting => 'Quick add meeting';
 
   @override
-  String get calendarCategoriesFormatHint => 'Separate categories with commas.';
-
-  @override
   String get calendarLinkFormatHint =>
       'Include the link scheme, for example https://example.com.';
 

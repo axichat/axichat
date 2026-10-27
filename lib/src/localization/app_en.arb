@@ -4201,7 +4201,6 @@
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "Quick add",
   "calendarQuickAddMeeting": "Quick add meeting",
-  "calendarCategoriesFormatHint": "Separate categories with commas.",
   "calendarLinkFormatHint": "Include the link scheme, for example https://example.com.",
   "calendarLatitudeFormatHint": "Decimal degrees, −90 to 90.",
   "calendarLongitudeFormatHint": "Decimal degrees, −180 to 180.",

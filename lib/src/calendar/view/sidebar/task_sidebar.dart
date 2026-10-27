@@ -3230,6 +3230,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       restoreTitleFocus: restoreTitleFocus,
       submittedTitleText: _titleController.text,
     );
+    if (restoreTitleFocus) {
+      _titleFocusNode.requestFocus();
+    }
 
     if (!hasLocation && !hasSchedule && !hasRecurrence && !hasIcsMeta) {
       locate<B>().add(
@@ -6519,9 +6522,6 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
   void _submit({required bool restoreTitleFocus}) {
     _titleFocusedAtPointerDown = null;
     widget.onAdd(restoreTitleFocus);
-    if (restoreTitleFocus) {
-      widget.focusNode.requestFocus();
-    }
   }
 
   void _submitFromKeyboard() {

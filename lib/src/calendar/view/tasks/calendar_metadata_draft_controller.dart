@@ -14,7 +14,6 @@ class CalendarMetadataDraftController extends ChangeNotifier {
     reset(categories: categories, url: url, geo: geo);
   }
 
-  static final RegExp _categorySeparator = RegExp(r'[,\n]');
   final TextEditingController pendingCategory = TextEditingController();
   final TextEditingController urlInput = TextEditingController();
   final TextEditingController latitudeInput = TextEditingController();
@@ -57,7 +56,7 @@ class CalendarMetadataDraftController extends ChangeNotifier {
     return [
       for (final value in [
         ..._categoryEntries.map((entry) => entry.text),
-        ...pendingCategory.text.split(_categorySeparator),
+        pendingCategory.text,
       ])
         if (value.trim().isNotEmpty && seen.add(value.trim().toLowerCase()))
           value.trim(),
@@ -134,12 +133,11 @@ class CalendarMetadataDraftController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final seen = _categoryEntries
-        .map((entry) => entry.text.trim().toLowerCase())
-        .toSet();
-    for (final value in pendingCategory.text.split(_categorySeparator)) {
-      final text = value.trim();
-      if (text.isEmpty || !seen.add(text.toLowerCase())) continue;
+    final text = pendingCategory.text.trim();
+    if (text.isNotEmpty &&
+        !_categoryEntries.any(
+          (entry) => entry.text.trim().toLowerCase() == text.toLowerCase(),
+        )) {
       _categoryEntries.add(
         TextEditingController(text: text)..addListener(notifyListeners),
       );

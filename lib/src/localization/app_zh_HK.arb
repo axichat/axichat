@@ -4025,7 +4025,6 @@
   "@chatsLinkedThrough": {"placeholders": {"address": {"type": "String"}}},
   "calendarQuickAddTitle": "快速新增",
   "calendarQuickAddMeeting": "快速新增會議",
-  "calendarCategoriesFormatHint": "以逗號分隔類別。",
   "calendarLinkFormatHint": "包含連結協定，例如 https://example.com。",
   "calendarLatitudeFormatHint": "十進制度數，−90 至 90。",
   "calendarLongitudeFormatHint": "十進制度數，−180 至 180。",

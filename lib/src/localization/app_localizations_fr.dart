@@ -9442,10 +9442,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarQuickAddMeeting => 'Ajouter une réunion rapidement';
 
   @override
-  String get calendarCategoriesFormatHint =>
-      'Séparez les catégories par des virgules.';
-
-  @override
   String get calendarLinkFormatHint =>
       'Incluez le schéma du lien, par exemple https://example.com.';
 

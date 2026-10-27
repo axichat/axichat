@@ -8787,9 +8787,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarQuickAddMeeting => '快速添加会议';
 
   @override
-  String get calendarCategoriesFormatHint => '用逗号分隔类别。';
-
-  @override
   String get calendarLinkFormatHint => '包含链接协议，例如 https://example.com。';
 
   @override
@@ -17618,9 +17615,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarQuickAddMeeting => '快速新增會議';
-
-  @override
-  String get calendarCategoriesFormatHint => '以逗號分隔類別。';
 
   @override
   String get calendarLinkFormatHint => '包含連結協定，例如 https://example.com。';

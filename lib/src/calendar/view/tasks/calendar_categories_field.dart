@@ -47,6 +47,12 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
     super.dispose();
   }
 
+  void _finishCategoryEntry() {
+    if (!widget.enabled) return;
+    widget.controller.finishCategoryEntry();
+    _focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -108,21 +114,18 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
               focusNode: _focusNode,
               labelText: l10n.calendarCategoriesSectionTitle,
               hintText: widget.hintText ?? l10n.calendarCategoriesHint,
-              helperText: l10n.calendarCategoriesFormatHint,
               contentPadding: EdgeInsets.symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
               textInputAction: TextInputAction.done,
               textCapitalization: TextCapitalization.words,
-              onSubmitted: (_) => widget.controller.finishCategoryEntry(),
+              onSubmitted: (_) => _finishCategoryEntry(),
               trailingAction: AxiIconButton.ghost(
                 iconData: Icons.add,
                 semanticLabel: l10n.commonAdd,
                 tooltip: l10n.commonAdd,
-                onPressed: widget.enabled
-                    ? widget.controller.finishCategoryEntry
-                    : null,
+                onPressed: widget.enabled ? _finishCategoryEntry : null,
               ),
               enabled: widget.enabled,
             ),
