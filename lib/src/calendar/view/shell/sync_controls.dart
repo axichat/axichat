@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -190,6 +191,20 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
   bool _exporting = false;
   Future<void>? _importRequest;
   ({int? taskCount, bool isFullModel})? _pendingImport;
+  final ValueNotifier<String> _importProgress = ValueNotifier('');
+  VoidCallback? _importNotice;
+
+  @override
+  void dispose() {
+    _dismissImportNotice();
+    _importProgress.dispose();
+    super.dispose();
+  }
+
+  void _dismissImportNotice() {
+    _importNotice?.call();
+    _importNotice = null;
+  }
 
   CalendarState get state => widget.state;
 
@@ -231,6 +246,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       return;
     }
     setState(() => _pendingImport = null);
+    _dismissImportNotice();
     final int? taskCount = pendingImport.taskCount;
     final bool importedFullModel = pendingImport.isFullModel;
     if (state.importError != null) {
@@ -289,12 +305,10 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     }
     setState(() => _exporting = true);
     try {
-      final file = await _transferService.exportIcs(model: model);
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarTransferExportReady);
+      await saveCalendarExport(
+        context: context,
+        prepare: () => _transferService.exportIcs(model: model),
+      );
     } on CalendarIcsExportFailure catch (failure) {
       if (!mounted) return;
       FeedbackSystem.showError(context, failure.message(l10n));
@@ -326,12 +340,11 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     }
     setState(() => _exporting = true);
     try {
-      final file = await _transferService.exportModel(model: model);
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarTransferExportReady);
+      await saveCalendarExport(
+        context: context,
+        extension: 'json',
+        prepare: () => _transferService.exportModel(model: model),
+      );
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(
@@ -371,6 +384,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     if (result == null || result.files.isEmpty) {
       return;
     }
+    if (!mounted) return;
     final path = result.files.single.path;
     if (path == null) {
       if (!mounted) return;
@@ -378,8 +392,16 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       return;
     }
     final file = File(path);
+    final format = path.toLowerCase().endsWith('.ics') ? 'ICS' : 'JSON';
+    _importProgress.value = '$format · ${l10n.transferStageReading}';
+    _importNotice = showTransferProgressNotice(context, _importProgress);
     try {
-      final result = await _transferService.importFromFile(file);
+      final result = await _transferService.importFromFile(
+        file,
+        onStage: (stage) {
+          if (mounted) _importProgress.value = '$format · ${stage.label(l10n)}';
+        },
+      );
       if (result.isFullModel && result.model != null) {
         final importedModel = result.model!;
         if (!importedModel.hasCalendarData) {
@@ -389,6 +411,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         }
         if (!mounted) return;
         _pendingImport = (taskCount: null, isFullModel: true);
+        _importProgress.value = '$format · ${l10n.transferStageWriting}';
         context.read<B>().add(
           CalendarEvent.modelImported(model: importedModel),
         );
@@ -402,6 +425,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       }
       if (!mounted) return;
       _pendingImport = (taskCount: tasks.length, isFullModel: false);
+      _importProgress.value = '$format · ${l10n.transferStageWriting}';
       context.read<B>().add(CalendarEvent.tasksImported(tasks: tasks));
     } catch (error) {
       if (!mounted) return;
@@ -409,6 +433,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         context,
         l10n.calendarTransferImportFailedWithError(error.toString()),
       );
+    } finally {
+      if (_pendingImport == null) _dismissImportNotice();
     }
   }
 }
@@ -637,29 +663,59 @@ class CalendarTransferMenuButton extends StatelessWidget {
         ...?CalendarTaskPageOverflowScope.maybeOf(context)?.actions,
         ...?additionalActions,
         AxiMenuAction(
+          key: 'import',
+          icon: LucideIcons.download,
+          label: l10n.calendarImportCalendar,
+          child: _CalendarTransferLabel(
+            label: l10n.calendarImportCalendar,
+            description: l10n.calendarImportFormatsDescription,
+          ),
+          enabled: canImport,
+          onPressed: canImport ? onImport : null,
+        ),
+        AxiMenuAction(
           key: 'export',
           icon: LucideIcons.upload,
-          label: l10n.calendarExportCalendar,
+          label: '${l10n.calendarExportCalendar} (.ics)',
+          child: _CalendarTransferLabel(
+            label: '${l10n.calendarExportCalendar} (.ics)',
+            description: l10n.calendarExportIcsDescription,
+          ),
           enabled: canExport,
           onPressed: canExport ? onExport : null,
         ),
         AxiMenuAction(
           key: 'backup',
           icon: LucideIcons.archive,
-          label: l10n.calendarBackupCalendar,
+          label: '${l10n.calendarBackupCalendar} (.json)',
+          child: _CalendarTransferLabel(
+            label: '${l10n.calendarBackupCalendar} (.json)',
+            description: l10n.calendarBackupJsonDescription,
+          ),
           enabled: canExport,
           onPressed: canExport ? onBackup : null,
-        ),
-        AxiMenuAction(
-          key: 'import',
-          icon: LucideIcons.download,
-          label: l10n.calendarImportCalendar,
-          enabled: canImport,
-          onPressed: canImport ? onImport : null,
         ),
       ],
       ghost: ghost,
       selected: selected,
     );
   }
+}
+
+class _CalendarTransferLabel extends StatelessWidget {
+  const _CalendarTransferLabel({
+    required this.label,
+    required this.description,
+  });
+  final String label;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: context.textTheme.small),
+      Text(description, style: context.textTheme.muted),
+    ],
+  );
 }

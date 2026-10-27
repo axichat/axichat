@@ -19,7 +19,7 @@ import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -1224,18 +1224,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   Future<void> _exportTaskIcs(CalendarTask task) async {
     final l10n = context.l10n;
     try {
-      final file = await context.read<T>().exportSavedTasksIcs(
-        taskIds: [task.id],
+      final export = context.read<T>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(taskIds: [task.id]),
       );
-      if (!mounted) {
-        return;
-      }
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) {
-        return;
-      }
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) {
         return;

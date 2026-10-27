@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -11,6 +13,9 @@ import 'package:axichat/src/chats/utils/email_eml_exporter.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
+
+part 'profile_export_state.dart';
 
 enum ProfileExportKind {
   xmppMessages,
@@ -79,38 +84,6 @@ class ProfileExportResult {
   bool get hasFile => file != null;
 }
 
-class ProfileExportState {
-  const ProfileExportState({
-    this.status = RequestStatus.none,
-    this.activeKind,
-    this.completedItems = 0,
-    this.totalItems = 0,
-  });
-
-  final RequestStatus status;
-  final ProfileExportKind? activeKind;
-  final int completedItems;
-  final int totalItems;
-
-  bool get isBusy => status.isLoading;
-
-  ProfileExportState copyWith({
-    RequestStatus? status,
-    ProfileExportKind? activeKind,
-    int? completedItems,
-    int? totalItems,
-    bool clearActiveKind = false,
-    bool clearProgress = false,
-  }) {
-    return ProfileExportState(
-      status: status ?? this.status,
-      activeKind: clearActiveKind ? null : activeKind ?? this.activeKind,
-      completedItems: clearProgress ? 0 : completedItems ?? this.completedItems,
-      totalItems: clearProgress ? 0 : totalItems ?? this.totalItems,
-    );
-  }
-}
-
 class ProfileExportCubit extends Cubit<ProfileExportState> {
   ProfileExportCubit({
     required XmppService xmppService,
@@ -121,13 +94,27 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
 
   final XmppService _xmppService;
   final EmailService? _emailService;
+  Future<void>? _exportCompletion;
 
-  Future<ProfileExportResult> exportXmppMessages() => _runExport(
+  @override
+  Future<void> close() async {
+    await _exportCompletion;
+    return super.close();
+  }
+
+  Future<ProfileExportResult> exportXmppMessages({
+    void Function(ExportStage, int?, int?)? onProgress,
+  }) => _runExport(
     kind: ProfileExportKind.xmppMessages,
-    operation: _exportXmppMessageTranscript,
+    operation: () async {
+      onProgress?.call(ExportStage.reading, null, null);
+      return _exportXmppMessageTranscript(onProgress);
+    },
   );
 
-  Future<ProfileExportResult> exportEmailMessages() async {
+  Future<ProfileExportResult> exportEmailMessages({
+    void Function(ExportStage, int?, int?)? onProgress,
+  }) async {
     if (_emailService == null) {
       return const ProfileExportResult.failure(
         kind: ProfileExportKind.emailMessages,
@@ -135,33 +122,37 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     }
     return _runExport(
       kind: ProfileExportKind.emailMessages,
-      operation: _exportEmailEmlMessages,
+      operation: () => _exportEmailEmlMessages(onProgress),
     );
   }
 
   Future<ProfileExportResult> exportXmppContacts(
     ContactExportFormat format,
-    ContactExportLabels labels,
-  ) => _runExport(
+    ContactExportLabels labels, {
+    void Function(ExportStage, int?, int?)? onProgress,
+  }) => _runExport(
     kind: ProfileExportKind.xmppContacts,
-    operation: () => _exportXmppContacts(format, labels),
+    operation: () => _exportXmppContacts(format, labels, onProgress),
   );
 
   Future<ProfileExportResult> exportEmailContacts(
     ContactExportFormat format,
-    ContactExportLabels labels,
-  ) => _runExport(
+    ContactExportLabels labels, {
+    void Function(ExportStage, int?, int?)? onProgress,
+  }) => _runExport(
     kind: ProfileExportKind.emailContacts,
-    operation: () => _exportEmailContacts(format, labels),
+    operation: () => _exportEmailContacts(format, labels, onProgress),
   );
 
   Future<ProfileExportResult> _runExport({
     required ProfileExportKind kind,
     required Future<ProfileExportResult> Function() operation,
   }) async {
-    if (state.isBusy) {
+    if (_exportCompletion != null) {
       return ProfileExportResult.failure(kind: kind);
     }
+    final completion = Completer<void>();
+    _exportCompletion = completion.future;
     emit(
       state.copyWith(
         status: RequestStatus.loading,
@@ -171,37 +162,23 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
       ),
     );
     try {
-      final result = await operation();
-      emit(
-        state.copyWith(
-          status: RequestStatus.none,
-          clearActiveKind: true,
-          clearProgress: true,
-        ),
-      );
-      return result;
+      return await operation();
     } on EmailEmlExportEmptyException {
-      emit(
-        state.copyWith(
-          status: RequestStatus.none,
-          clearActiveKind: true,
-          clearProgress: true,
-        ),
-      );
       return ProfileExportResult.empty(kind: kind);
     } on EmailEmlExportIncompleteException catch (error) {
-      emit(
-        state.copyWith(
-          status: RequestStatus.none,
-          clearActiveKind: true,
-          clearProgress: true,
-        ),
-      );
       return ProfileExportResult.incomplete(
         kind: kind,
         warnings: error.warnings,
       );
-    } on Exception {
+    } on FileSystemException {
+      return ProfileExportResult.failure(kind: kind);
+    } on PlatformException {
+      return ProfileExportResult.failure(kind: kind);
+    } on XmppException {
+      return ProfileExportResult.failure(kind: kind);
+    } on TimeoutException {
+      return ProfileExportResult.failure(kind: kind);
+    } finally {
       emit(
         state.copyWith(
           status: RequestStatus.none,
@@ -209,31 +186,45 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
           clearProgress: true,
         ),
       );
-      return ProfileExportResult.failure(kind: kind);
+      _exportCompletion = null;
+      completion.complete();
     }
   }
 
-  Future<ProfileExportResult> _exportXmppMessageTranscript() async {
-    final result = await _messageExporter().exportAllXmppMessages();
+  Future<ProfileExportResult> _exportXmppMessageTranscript(
+    void Function(ExportStage, int?, int?)? onProgress,
+  ) async {
+    final result = await MessageExporter(
+      xmppService: _xmppService,
+      onProgress: onProgress,
+    ).exportAllXmppMessages();
     return _profileResultFromMessageExport(
       kind: ProfileExportKind.xmppMessages,
       result: result,
     );
   }
 
-  Future<ProfileExportResult> _exportEmailEmlMessages() async {
-    final result = await _messageExporter().exportAllEmailMessages();
+  Future<ProfileExportResult> _exportEmailEmlMessages(
+    void Function(ExportStage, int?, int?)? onProgress,
+  ) async {
+    onProgress?.call(ExportStage.reading, null, null);
+    final result = await MessageExporter(
+      xmppService: _xmppService,
+      emailService: _emailService,
+      onEmailProgress: (progress) {
+        _updateEmailExportProgress(progress);
+        onProgress?.call(
+          progress.stage,
+          progress.completedItems,
+          progress.totalItems,
+        );
+      },
+    ).exportAllEmailMessages();
     return _profileResultFromMessageExport(
       kind: ProfileExportKind.emailMessages,
       result: result,
     );
   }
-
-  MessageExporter _messageExporter() => MessageExporter(
-    xmppService: _xmppService,
-    emailService: _emailService,
-    onEmailProgress: _updateEmailExportProgress,
-  );
 
   ProfileExportResult _profileResultFromMessageExport({
     required ProfileExportKind kind,
@@ -271,23 +262,27 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
   Future<ProfileExportResult> _exportXmppContacts(
     ContactExportFormat format,
     ContactExportLabels labels,
+    void Function(ExportStage, int?, int?)? onProgress,
   ) => _exportContacts(
     kind: ProfileExportKind.xmppContacts,
     transport: MessageTransport.xmpp,
     format: format,
     labels: labels,
     fileLabel: 'xmpp-contacts',
+    onProgress: onProgress,
   );
 
   Future<ProfileExportResult> _exportEmailContacts(
     ContactExportFormat format,
     ContactExportLabels labels,
+    void Function(ExportStage, int?, int?)? onProgress,
   ) => _exportContacts(
     kind: ProfileExportKind.emailContacts,
     transport: MessageTransport.email,
     format: format,
     labels: labels,
     fileLabel: 'email-contacts',
+    onProgress: onProgress,
   );
 
   Future<ProfileExportResult> _exportContacts({
@@ -296,7 +291,9 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     required ContactExportFormat format,
     required ContactExportLabels labels,
     required String fileLabel,
+    void Function(ExportStage, int?, int?)? onProgress,
   }) async {
+    onProgress?.call(ExportStage.reading, null, null);
     final directory = await _xmppService.loadContactDirectorySnapshot();
     final contacts = _sortedContacts(
       directory
@@ -317,11 +314,14 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     if (contacts.isEmpty) {
       return ProfileExportResult.empty(kind: kind);
     }
+    onProgress?.call(ExportStage.encoding, null, null);
     final file = await ContactExporter.exportContacts(
       contacts: contacts,
       format: format,
       fileLabel: fileLabel,
       labels: labels,
+      onProgress: (completed, total) =>
+          onProgress?.call(ExportStage.encoding, completed, total),
     );
     return ProfileExportResult.success(
       kind: kind,

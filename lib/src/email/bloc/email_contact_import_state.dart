@@ -15,7 +15,16 @@ final class EmailContactImportInitial extends EmailContactImportState {
 }
 
 final class EmailContactImportInProgress extends EmailContactImportState {
-  const EmailContactImportInProgress();
+  const EmailContactImportInProgress({
+    this.stage = ExportStage.reading,
+    this.completed,
+    this.total,
+  });
+  final ExportStage stage;
+  final int? completed;
+  final int? total;
+  @override
+  List<Object?> get props => [stage, completed, total];
 }
 
 final class EmailContactImportSuccess extends EmailContactImportState {

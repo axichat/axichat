@@ -9,6 +9,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get notificationChannelTransfers => '传输';
+
+  @override
   String get calendarPriorityLabel => '优先级';
 
   @override
@@ -5770,6 +5773,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get languageChineseHongKongFlag => '🇭🇰';
 
   @override
+  String get transferStageSelecting => '选择保存位置';
+
+  @override
+  String get transferStageReading => '正在读取';
+
+  @override
+  String get transferStageDecoding => '正在解码';
+
+  @override
+  String get transferStagePreparing => '正在准备';
+
+  @override
+  String get transferStageEncoding => '正在编码';
+
+  @override
+  String get transferStageWriting => '正在写入';
+
+  @override
+  String get transferCancelled => '已取消';
+
+  @override
+  String get transferSaved => '已保存';
+
+  @override
+  String get transferFailed => '无法保存';
+
+  @override
+  String get calendarImportFormatsDescription =>
+      '导入 .ics 日历或恢复 Axichat .json 备份。';
+
+  @override
+  String get calendarExportIcsDescription => '用于其他日历应用。';
+
+  @override
+  String get calendarBackupJsonDescription => '更完整的 Axichat 备份，可在此恢复。';
+
+  @override
   String get calendarTransferNoDataExport => '没有可导出的日历数据。';
 
   @override
@@ -8790,6 +8830,9 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get notificationChannelTransfers => '傳輸';
 
   @override
   String get calendarPriorityLabel => '優先級';
@@ -14553,6 +14596,43 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get languageChineseHongKongFlag => '🇭🇰';
+
+  @override
+  String get transferStageSelecting => '選擇儲存位置';
+
+  @override
+  String get transferStageReading => '正在讀取';
+
+  @override
+  String get transferStageDecoding => '正在解碼';
+
+  @override
+  String get transferStagePreparing => '正在準備';
+
+  @override
+  String get transferStageEncoding => '正在編碼';
+
+  @override
+  String get transferStageWriting => '正在寫入';
+
+  @override
+  String get transferCancelled => '已取消';
+
+  @override
+  String get transferSaved => '已儲存';
+
+  @override
+  String get transferFailed => '無法儲存';
+
+  @override
+  String get calendarImportFormatsDescription =>
+      '匯入 .ics 日曆或還原 Axichat .json 備份。';
+
+  @override
+  String get calendarExportIcsDescription => '用於其他日曆應用程式。';
+
+  @override
+  String get calendarBackupJsonDescription => '較完整的 Axichat 備份，可在此還原。';
 
   @override
   String get calendarTransferNoDataExport => '沒有可匯出的日曆資料。';

@@ -5,7 +5,9 @@ import 'dart:io';
 
 import 'package:axichat/src/chats/utils/export_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:intl/intl.dart' as intl;
+import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/storage/models.dart';
 
@@ -47,6 +49,7 @@ class ChatHistoryExporter {
     })?
     loadHistoryPage,
     bool Function(Message message)? messageFilter,
+    void Function(ExportStage)? onStage,
   }) async {
     if (chats.isEmpty) return const ChatExportResult.empty();
     final format = dateFormat ?? intl.DateFormat('y-MM-dd HH:mm');
@@ -54,29 +57,39 @@ class ChatHistoryExporter {
         fileLabel ??
         _defaultFileLabel(chats, chats.length == 1 ? chats.first : null);
     final file = await _createExportFile(initialLabel);
-    final sink = file.openWrite();
+    final sink = await file.open(mode: FileMode.writeOnly);
     var exportedChats = 0;
     var exportedMessages = 0;
-    for (final chat in chats) {
-      final appended = await _writeChatHistory(
-        sink: sink,
-        chat: chat,
-        format: format,
-        loadHistory: loadHistory,
-        countHistory: countHistory,
-        loadHistoryPage: loadHistoryPage,
-        lineFormatter: lineFormatter,
-        messageFilter: messageFilter,
-      );
-      if (appended == 0) {
-        continue;
+    var encoded = false;
+    try {
+      for (final chat in chats) {
+        final appended = await _writeChatHistory(
+          sink: sink,
+          chat: chat,
+          format: format,
+          loadHistory: loadHistory,
+          countHistory: countHistory,
+          loadHistoryPage: loadHistoryPage,
+          lineFormatter: lineFormatter,
+          messageFilter: messageFilter,
+          onStage: onStage,
+        );
+        if (appended == 0) {
+          continue;
+        }
+        exportedChats++;
+        exportedMessages += appended;
+        await sink.writeString('\n');
       }
-      exportedChats++;
-      exportedMessages += appended;
-      sink.writeln();
+      await sink.flush();
+      encoded = true;
+    } finally {
+      try {
+        await sink.close();
+      } finally {
+        if (!encoded) await cleanupExportFile(file);
+      }
     }
-    await sink.flush();
-    await sink.close();
     if (exportedMessages == 0) {
       await cleanupExportFile(file);
       return const ChatExportResult.empty();
@@ -99,7 +112,7 @@ class ChatHistoryExporter {
       if (await file.exists()) {
         await file.delete();
       }
-    } on Exception {
+    } on FileSystemException {
       return;
     }
   }
@@ -117,29 +130,22 @@ class ChatHistoryExporter {
     if (!await tempDir.exists()) {
       await tempDir.create(recursive: true);
     }
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final fileName = '${sanitizeLabel(label)}-$timestamp.txt';
+    final exportToken = const Uuid().v4();
+    final fileName = '${sanitizeLabel(label)}-$exportToken.txt';
     return File('${tempDir.path}/$fileName');
   }
 
   static Future<File> _renameExportFile(File file, String label) async {
     try {
-      final tempDir = await appOwnedTemporaryDirectory(
-        chatHistoryExportTempDirectoryName,
-      );
-      if (!await tempDir.exists()) {
-        await tempDir.create(recursive: true);
-      }
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final fileName = '${sanitizeLabel(label)}-$timestamp.txt';
-      return await file.rename('${tempDir.path}/$fileName');
-    } on Exception {
+      final destination = await _createExportFile(label);
+      return await file.rename(destination.path);
+    } on FileSystemException {
       return file;
     }
   }
 
   static Future<int> _writeChatHistory({
-    required IOSink sink,
+    required RandomAccessFile sink,
     required Chat chat,
     required intl.DateFormat format,
     required Future<List<Message>> Function(String jid) loadHistory,
@@ -157,6 +163,7 @@ class ChatHistoryExporter {
     })?
     lineFormatter,
     bool Function(Message message)? messageFilter,
+    void Function(ExportStage)? onStage,
   }) async {
     final pages = loadHistoryPage != null && countHistory != null
         ? exportHistoryPages(
@@ -167,7 +174,9 @@ class ChatHistoryExporter {
         : Stream<List<Message>>.fromFuture(loadHistory(chat.chatId));
     var appended = 0;
     var wroteHeader = false;
+    onStage?.call(ExportStage.reading);
     await for (final page in pages) {
+      onStage?.call(ExportStage.encoding);
       for (final message in page) {
         if (messageFilter != null && !messageFilter(message)) {
           continue;
@@ -180,20 +189,19 @@ class ChatHistoryExporter {
         final content = line ?? _defaultMessageLine(message, format: format);
         if (content == null || content.isEmpty) continue;
         if (!wroteHeader) {
-          _writeChatHeader(sink, chat);
+          await _writeChatHeader(sink, chat);
           wroteHeader = true;
         }
-        sink.writeln(content);
+        await sink.writeString('$content\n');
         appended++;
       }
+      onStage?.call(ExportStage.reading);
     }
     return appended;
   }
 
-  static void _writeChatHeader(IOSink sink, Chat chat) {
-    sink
-      ..writeln('=== ${chat.title} (${chat.chatId}) ===')
-      ..writeln();
+  static Future<void> _writeChatHeader(RandomAccessFile sink, Chat chat) async {
+    await sink.writeString('=== ${chat.title} (${chat.chatId}) ===\n\n');
   }
 
   static String? _defaultMessageLine(

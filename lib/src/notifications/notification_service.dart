@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
@@ -26,6 +27,14 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 const String _androidIconPath = '@mipmap/ic_launcher';
+
+class _TransferNotification {
+  _TransferNotification(this.channelName);
+  final String channelName;
+  final AsyncQueue queue = AsyncQueue();
+  Object? revision;
+  bool terminal = false;
+}
 
 enum MessageNotificationChannel {
   chat,
@@ -216,6 +225,140 @@ class NotificationService {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int _messageNotificationHistoryLimit = 8;
+  static int _nextTransferId = 0x40000000 + Random().nextInt(0x3fffffff);
+  final Map<int, _TransferNotification> _transfers = {};
+
+  int beginTransferNotification({
+    required String title,
+    required String body,
+    required String channelName,
+  }) {
+    final id = _nextTransferId;
+    _nextTransferId = 0x40000000 + ((_nextTransferId + 1) & 0x3fffffff);
+    _transfers[id] = _TransferNotification(channelName);
+    updateTransferNotification(id: id, title: title, body: body);
+    return id;
+  }
+
+  void updateTransferNotification({
+    required int id,
+    required String title,
+    required String body,
+    int? completed,
+    int? total,
+  }) => _queueTransferNotification(
+    id: id,
+    title: title,
+    body: body,
+    completed: completed,
+    total: total,
+  );
+
+  void completeTransferNotification({
+    required int id,
+    required String title,
+    required String filename,
+    required String destination,
+  }) => _queueTransferNotification(
+    id: id,
+    title: title,
+    body: '$filename\n$destination',
+    terminal: true,
+  );
+
+  void cancelTransferNotification(int id) => _queueTransferNotification(
+    id: id,
+    title: '',
+    body: '',
+    terminal: true,
+    cancel: true,
+  );
+
+  void _queueTransferNotification({
+    required int id,
+    required String title,
+    required String body,
+    int? completed,
+    int? total,
+    bool terminal = false,
+    bool cancel = false,
+  }) {
+    final transfer = _transfers[id];
+    if (transfer == null || transfer.terminal) return;
+    transfer.terminal = terminal;
+    final revision = Object();
+    transfer.revision = revision;
+    unawaited(
+      transfer.queue.run(() async {
+        if (!identical(transfer.revision, revision)) return;
+        try {
+          if (cancel || mute || !await hasNotificationDisplayPermission()) {
+            await _plugin.cancel(id: id);
+            return;
+          }
+          await _ensureInitialized();
+          if (!identical(transfer.revision, revision)) return;
+          final measured = total != null && total > 0 && completed != null;
+          await _showNotification(
+            id: id,
+            title: title,
+            body: body,
+            notificationDetails: NotificationDetails(
+              android: AndroidNotificationDetails(
+                'axichat.transfers',
+                transfer.channelName,
+                icon: _androidIconPath,
+                importance: Importance.low,
+                priority: Priority.low,
+                playSound: false,
+                enableVibration: false,
+                onlyAlertOnce: true,
+                ongoing: !terminal,
+                autoCancel: terminal,
+                showProgress: !terminal,
+                indeterminate: !measured,
+                maxProgress: 100,
+                progress: measured
+                    ? (completed * 100 ~/ total).clamp(0, 100)
+                    : 0,
+                visibility: NotificationVisibility.private,
+              ),
+              iOS: DarwinNotificationDetails(
+                presentAlert: terminal,
+                presentBanner: terminal,
+                presentList: true,
+                presentSound: false,
+                presentBadge: false,
+              ),
+              macOS: DarwinNotificationDetails(
+                presentAlert: terminal,
+                presentBanner: terminal,
+                presentList: true,
+                presentSound: false,
+                presentBadge: false,
+              ),
+              linux: const LinuxNotificationDetails(),
+              windows: const WindowsNotificationDetails(),
+            ),
+          );
+        } on PlatformException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on MissingPluginException {
+          if (!cancel) await _clearTransferNotification(id);
+        } finally {
+          if (terminal) _transfers.remove(id);
+        }
+      }),
+    );
+  }
+
+  Future<void> _clearTransferNotification(int id) async {
+    try {
+      await _plugin.cancel(id: id);
+    } on PlatformException {
+    } on MissingPluginException {
+    }
+  }
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
@@ -227,7 +370,7 @@ class NotificationService {
   final Map<int, Timer> _inAppTimers = {};
   final Map<int, PendingNotificationReference> _inAppNotificationReferences =
       {};
-  Completer<void>? _initializationCompleter;
+  Future<void>? _initializationFuture;
   bool _foregroundCheckUnavailable = false;
   final WindowRateLimiter _messageNotificationGlobalLimiter = WindowRateLimiter(
     messageNotificationGlobalRateLimit,
@@ -308,17 +451,14 @@ class NotificationService {
     return null;
   }
 
-  Future<void> _ensureInitialized() async {
+  Future<void> _ensureInitialized() {
     if (_initialized) {
-      return;
+      return Future<void>.value();
     }
-    if (_initializationCompleter != null) {
-      return _initializationCompleter!.future;
-    }
+    return _initializationFuture ??= _initialize();
+  }
 
-    final completer = Completer<void>();
-    _initializationCompleter = completer;
-
+  Future<void> _initialize() async {
     try {
       if (Platform.isAndroid) {
         FlutterForegroundTask.initCommunicationPort();
@@ -365,11 +505,8 @@ class NotificationService {
       }
 
       _initialized = true;
-      completer.complete();
-    } catch (error, stackTrace) {
-      _initializationCompleter = null;
-      completer.completeError(error, stackTrace);
-      rethrow;
+    } finally {
+      _initializationFuture = null;
     }
   }
 

@@ -25,6 +25,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/notifications/view/notification_request.dart';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/utils/contact_exporter.dart';
@@ -41,7 +42,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/link.dart';
 import 'package:delta_ffi/delta_safe.dart';
@@ -92,20 +92,16 @@ class ProfileExportSaveFileTooLargeException implements Exception {
 enum _ProfileExportStatus {
   empty,
   failed,
-  tooLarge,
-  incomplete,
-  ready;
+  incomplete;
 
-  bool get isError => this == failed || this == tooLarge;
+  bool get isError => this == failed;
 
   String resolve(AppLocalizations l10n, ProfileExportKind kind) {
     final label = kind.label(l10n);
     return switch (this) {
       empty => l10n.profileExportEmptyMessage(label),
       failed => l10n.profileExportFailedMessage(label),
-      tooLarge => l10n.profileExportTooLargeForDeviceMessage(label),
       incomplete => l10n.profileExportIncompleteMessage(label),
-      ready => l10n.profileExportReadyMessage(label),
     };
   }
 }
@@ -174,7 +170,6 @@ class SettingsControls extends StatefulWidget {
 
 class _SettingsControlsState extends State<SettingsControls> {
   Future<void>? _exportOperation;
-  ({ProfileExportKind kind, _ProfileExportStatus status})? _exportFeedback;
   bool _historyImportFailed = false;
 
   @override
@@ -402,21 +397,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   : (format) async =>
                         await _handleEmailContactsExport(context, format),
             ),
-            if (_exportFeedback case final feedback?)
-              Padding(
-                padding: compactTilePadding,
-                child: Semantics(
-                  liveRegion: true,
-                  child: feedback.status.isError
-                      ? AxiErrorText(
-                          feedback.status.resolve(context.l10n, feedback.kind),
-                        )
-                      : Text(
-                          feedback.status.resolve(context.l10n, feedback.kind),
-                          style: context.textTheme.small,
-                        ),
-                ),
-              ),
             if (_historyImportFailed)
               Padding(
                 padding: compactTilePadding,
@@ -1032,42 +1012,94 @@ class _SettingsControlsState extends State<SettingsControls> {
   }
 
   Future<void> _handleXmppMessageExport(BuildContext context) async {
+    final locate = context.read;
     await _runExport(
-      context.read<ProfileExportCubit>().exportXmppMessages,
+      (report) =>
+          locate<ProfileExportCubit>().exportXmppMessages(onProgress: report),
+      kind: ProfileExportKind.xmppMessages,
+      extension: 'txt',
       confirmMessages: true,
     );
   }
 
   Future<void> _handleEmailMessageExport(BuildContext context) async {
+    final locate = context.read;
     await _runExport(
-      context.read<ProfileExportCubit>().exportEmailMessages,
+      (report) =>
+          locate<ProfileExportCubit>().exportEmailMessages(onProgress: report),
+      kind: ProfileExportKind.emailMessages,
+      extension: 'zip',
       confirmMessages: true,
     );
   }
 
   Future<void> _runExport(
-    Future<ProfileExportResult> Function() export, {
+    Future<ProfileExportResult> Function(
+      void Function(ExportStage, int?, int?) report,
+    )
+    export, {
+    required ProfileExportKind kind,
+    required String extension,
     bool confirmMessages = false,
   }) {
     if (_exportOperation case final pending?) return pending;
-    final operation = _completeExport(export, confirmMessages: confirmMessages);
+    final operation = _completeExport(
+      export,
+      kind: kind,
+      extension: extension,
+      confirmMessages: confirmMessages,
+    );
     setState(() {
       _exportOperation = operation;
-      _exportFeedback = null;
     });
     return operation;
   }
 
   Future<void> _completeExport(
-    Future<ProfileExportResult> Function() export, {
+    Future<ProfileExportResult> Function(
+      void Function(ExportStage, int?, int?) report,
+    )
+    export, {
+    required ProfileExportKind kind,
+    required String extension,
     required bool confirmMessages,
   }) async {
     try {
       if (confirmMessages && !await _confirmMessageExport(context)) return;
       if (!mounted) return;
-      final result = await export();
-      if (!mounted) return;
-      await _handleExportResult(result);
+      ProfileExportResult? result;
+      await saveExportWithProgress(
+        context,
+        filename:
+            '${kind.name}-${DateTime.now().microsecondsSinceEpoch}.$extension',
+        format: kind == ProfileExportKind.emailMessages
+            ? 'EML / ZIP'
+            : extension.toUpperCase(),
+        prepare: (report) async {
+          result = await export(report);
+          return result!.file;
+        },
+      );
+      if (result case final exported?) {
+        if (exported.outcome.isEmpty) {
+          _setExportFeedback(kind, _ProfileExportStatus.empty);
+        }
+        if (exported.outcome.isFailure) {
+          _setExportFeedback(kind, _ProfileExportStatus.failed);
+        }
+        if (exported.outcome.isIncomplete) {
+          _setExportFeedback(
+            kind,
+            exported.hasFile
+                ? _ProfileExportStatus.incomplete
+                : _ProfileExportStatus.failed,
+          );
+        }
+      }
+    } on FileSystemException {
+      _setExportFeedback(kind, _ProfileExportStatus.failed);
+    } on PlatformException {
+      _setExportFeedback(kind, _ProfileExportStatus.failed);
     } finally {
       if (mounted) setState(() => _exportOperation = null);
     }
@@ -1118,7 +1150,13 @@ class _SettingsControlsState extends State<SettingsControls> {
     );
     final locate = context.read;
     await _runExport(
-      () => locate<ProfileExportCubit>().exportXmppContacts(format, labels),
+      (report) => locate<ProfileExportCubit>().exportXmppContacts(
+        format,
+        labels,
+        onProgress: report,
+      ),
+      kind: ProfileExportKind.xmppContacts,
+      extension: format.fileExtension,
     );
   }
 
@@ -1133,7 +1171,13 @@ class _SettingsControlsState extends State<SettingsControls> {
     );
     final locate = context.read;
     await _runExport(
-      () => locate<ProfileExportCubit>().exportEmailContacts(format, labels),
+      (report) => locate<ProfileExportCubit>().exportEmailContacts(
+        format,
+        labels,
+        onProgress: report,
+      ),
+      kind: ProfileExportKind.emailContacts,
+      extension: format.fileExtension,
     );
   }
 
@@ -1151,46 +1195,12 @@ class _SettingsControlsState extends State<SettingsControls> {
 
   void _setExportFeedback(ProfileExportKind kind, _ProfileExportStatus status) {
     if (mounted) {
-      setState(() => _exportFeedback = (kind: kind, status: status));
-    }
-  }
-
-  Future<void> _handleExportResult(ProfileExportResult result) async {
-    if (result.outcome.isEmpty) {
-      _setExportFeedback(result.kind, _ProfileExportStatus.empty);
-      return;
-    }
-    final exportFile = result.file;
-    if (result.outcome.isFailure || exportFile == null) {
-      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
-      return;
-    }
-    try {
-      if (!await exportFile.exists()) {
-        _setExportFeedback(result.kind, _ProfileExportStatus.failed);
-        return;
-      }
-      if (!mounted) return;
-      final savePath = await saveExportFileWithPicker(
-        file: exportFile,
-        filename: p.basename(exportFile.path),
-        platform: defaultTargetPlatform,
-        maxBytesForBytesSave: profileExportPickerBytesMaxSize,
-        deleteSource: true,
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast(
+          tone: status.isError ? FeedbackTone.error : FeedbackTone.info,
+          message: status.resolve(context.l10n, kind),
+        ),
       );
-      if (savePath == null || savePath.trim().isEmpty) return;
-      _setExportFeedback(
-        result.kind,
-        result.outcome.isIncomplete
-            ? _ProfileExportStatus.incomplete
-            : _ProfileExportStatus.ready,
-      );
-    } on ExportSaveFileTooLargeException {
-      _setExportFeedback(result.kind, _ProfileExportStatus.tooLarge);
-    } on FileSystemException {
-      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
-    } on PlatformException {
-      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
     }
   }
 

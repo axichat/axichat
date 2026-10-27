@@ -9,6 +9,7 @@ import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/service/email_contact_import_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -103,6 +104,15 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
   String? _selectedFileName;
   Future<void>? _filePicker;
   String? _fileError;
+  final ValueNotifier<String> _progress = ValueNotifier('');
+  VoidCallback? _dismissProgress;
+
+  @override
+  void dispose() {
+    _dismissProgress?.call();
+    _progress.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickFile() async {
     if (_filePicker != null) return;
@@ -154,12 +164,12 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
     );
   }
 
-  void _startImport() {
+  Future<void> _startImport() async {
     final file = _selectedFile;
     if (file == null) {
       return;
     }
-    context.read<EmailContactImportCubit>().importContacts(
+    await context.read<EmailContactImportCubit>().importContacts(
       file: file,
       format: _format,
     );
@@ -171,6 +181,16 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
     final spacing = context.spacing;
     return BlocConsumer<EmailContactImportCubit, EmailContactImportState>(
       listener: (context, state) {
+        if (state is EmailContactImportInProgress) {
+          _progress.value =
+              '${_format.allowedExtensions.first.toUpperCase()} · '
+              '${state.stage.label(context.l10n)}'
+              '${state.total == null ? '' : ' ${state.completed}/${state.total}'}';
+          _dismissProgress ??= showTransferProgressNotice(context, _progress);
+        } else {
+          _dismissProgress?.call();
+          _dismissProgress = null;
+        }
         final showToast = ShadToaster.maybeOf(context)?.show;
         if (state is EmailContactImportSuccess) {
           final summary = state.summary;

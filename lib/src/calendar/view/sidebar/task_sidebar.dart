@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
@@ -10,7 +9,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -1240,15 +1239,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
     try {
-      final File file = await context.read<B>().exportSavedTasksIcs(
-        taskIds: tasks.map((task) => task.id),
-        fileNamePrefix: l10n.calendarExportTasksFilePrefix,
+      final export = context.read<B>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(
+          taskIds: tasks.map((task) => task.id),
+          fileNamePrefix: l10n.calendarExportTasksFilePrefix,
+        ),
       );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
@@ -1258,14 +1256,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   Future<void> _exportTaskIcs(CalendarTask task) async {
     final l10n = context.l10n;
     try {
-      final File file = await context.read<B>().exportSavedTasksIcs(
-        taskIds: [task.id],
+      final export = context.read<B>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(taskIds: [task.id]),
       );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));

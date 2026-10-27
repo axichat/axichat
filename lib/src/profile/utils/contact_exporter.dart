@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:io';
+import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -51,10 +52,12 @@ class ContactExporter {
     required ContactExportFormat format,
     required String fileLabel,
     required ContactExportLabels labels,
+    void Function(int completed, int total)? onProgress,
   }) async {
+    onProgress?.call(0, contacts.length);
     final String exportBody = format.isCsv
-        ? _buildCsv(contacts, labels)
-        : _buildVcard(contacts);
+        ? _buildCsv(contacts, labels, onProgress)
+        : _buildVcard(contacts, onProgress);
     final String sanitizedLabel = _sanitizeLabel(
       fileLabel,
       labels.fallbackLabel,
@@ -66,24 +69,31 @@ class ContactExporter {
 String _buildCsv(
   List<ContactExportEntry> contacts,
   ContactExportLabels labels,
+  void Function(int, int)? onProgress,
 ) {
   final String csvHeaderLine =
       '${_escapeCsvField(labels.csvHeaderName)},${_escapeCsvField(labels.csvHeaderAddress)}';
   final StringBuffer buffer = StringBuffer()..writeln(csvHeaderLine);
-  for (final contact in contacts) {
+  for (var index = 0; index < contacts.length; index++) {
+    final contact = contacts[index];
     final String name = contact.displayName?.trim() ?? '';
     final String address = contact.address.trim();
     buffer
       ..write(_escapeCsvField(name))
       ..write(',')
       ..writeln(_escapeCsvField(address));
+    onProgress?.call(index + 1, contacts.length);
   }
   return buffer.toString().trim();
 }
 
-String _buildVcard(List<ContactExportEntry> contacts) {
+String _buildVcard(
+  List<ContactExportEntry> contacts,
+  void Function(int, int)? onProgress,
+) {
   final StringBuffer buffer = StringBuffer();
-  for (final contact in contacts) {
+  for (var index = 0; index < contacts.length; index++) {
+    final contact = contacts[index];
     final String address = contact.address.trim();
     final String name = (contact.displayName?.trim() ?? '').isNotEmpty
         ? contact.displayName!.trim()
@@ -100,6 +110,7 @@ String _buildVcard(List<ContactExportEntry> contacts) {
       ..writeln(addressLine)
       ..writeln('END:VCARD')
       ..writeln();
+    onProgress?.call(index + 1, contacts.length);
   }
   return buffer.toString().trim();
 }
@@ -144,9 +155,15 @@ Future<File> _writeExportFile(
   if (!await tempDir.exists()) {
     await tempDir.create(recursive: true);
   }
-  final int timestamp = DateTime.now().millisecondsSinceEpoch;
-  final String fileName = '$label-$timestamp.$extension';
+  final String exportToken = const Uuid().v4();
+  final String fileName = '$label-$exportToken.$extension';
   final File file = File('${tempDir.path}/$fileName');
-  await file.writeAsString(text);
-  return file;
+  var encoded = false;
+  try {
+    await file.writeAsString(text, flush: true);
+    encoded = true;
+    return file;
+  } finally {
+    if (!encoded && await file.exists()) await file.delete();
+  }
 }

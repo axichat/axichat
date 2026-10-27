@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:axichat/src/common/export_file_saver.dart';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -237,13 +238,18 @@ class CalendarTransferService {
     return model.copyWith(checksum: model.calculateChecksum());
   }
 
-  Future<CalendarImportResult> importFromFile(File file) async {
+  Future<CalendarImportResult> importFromFile(
+    File file, {
+    void Function(ExportStage)? onStage,
+  }) async {
+    onStage?.call(ExportStage.reading);
     final String extension = p.extension(file.path).toLowerCase();
     final int sizeBytes = await file.length();
     if (sizeBytes > _calendarImportMaxBytes) {
       throw const FormatException(_calendarImportTooLargeError);
     }
     final String data = await file.readAsString();
+    onStage?.call(ExportStage.decoding);
 
     if (extension == '.ics') {
       final CalendarModel model = _icsCodec.decode(data);

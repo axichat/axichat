@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:io';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -12,11 +13,9 @@ import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatSelectionActionBar extends StatefulWidget {
@@ -29,7 +28,8 @@ class ChatSelectionActionBar extends StatefulWidget {
 }
 
 class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
-  var _exporting = false;
+  Future<void>? _exportOperation;
+  bool get _exporting => _exportOperation != null;
 
   @override
   Widget build(BuildContext context) {
@@ -119,24 +119,49 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
   }
 
   Future<void> _exportSelectedChats(BuildContext context) async {
-    if (_exporting) return;
+    if (_exportOperation case final pending?) return pending;
+    final operation = _completeExport();
+    setState(() {
+      _exportOperation = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _exportOperation = null);
+    }
+  }
+
+  Future<void> _completeExport() async {
     if (widget.selectedChats.isEmpty) return;
     final selectedChats = List<Chat>.unmodifiable(widget.selectedChats);
-    final selectedChatCount = selectedChats.length;
     final l10n = context.l10n;
     final showToast = ShadToaster.maybeOf(context)?.show;
     final chatsCubit = context.read<ChatsCubit>();
     final confirmed = await _confirmChatExport();
     if (!mounted || !confirmed) return;
-    setState(() {
-      _exporting = true;
-    });
     File? exportFile;
     try {
-      final result = await chatsCubit.exportChats(selectedChats);
-      exportFile = result.file;
-      if (result.outcome == MessageExportOutcome.failure ||
-          result.outcome == MessageExportOutcome.incomplete &&
+      MessageExportResult? result;
+      final format = chatsCubit.exportFormat(selectedChats);
+      final saved = await saveExportWithProgress(
+        context,
+        filename:
+            'chats-${DateTime.now().microsecondsSinceEpoch}.${format.extension}',
+        format: format.label,
+        prepare: (report) async {
+          result = await chatsCubit.exportChats(
+            selectedChats,
+            onProgress: report,
+          );
+          return result!.file;
+        },
+      );
+      if (saved.outcome == ExportSaveOutcome.cancelled || result == null) {
+        return;
+      }
+      exportFile = result!.file;
+      if (result!.outcome == MessageExportOutcome.failure ||
+          result!.outcome == MessageExportOutcome.incomplete &&
               exportFile == null) {
         showToast?.call(
           FeedbackToast.error(
@@ -155,27 +180,12 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
         );
         return;
       }
-      final savePath = await saveExportFileWithPicker(
-        file: exportFile,
-        filename: p.basename(exportFile.path),
-        platform: defaultTargetPlatform,
-        maxBytesForBytesSave: defaultExportPickerBytesMaxSize,
-        deleteSource: true,
-      );
       exportFile = null;
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (result.outcome == MessageExportOutcome.incomplete) {
+      if (result!.outcome == MessageExportOutcome.incomplete) {
         showToast?.call(
           FeedbackToast.warning(
             title: l10n.chatsExportIncomplete,
             message: l10n.chatsExportIncompleteMessage,
-          ),
-        );
-      } else {
-        showToast?.call(
-          FeedbackToast.success(
-            title: l10n.chatSelectionExportReadyTitle,
-            message: l10n.chatSelectionExportReadyMessage(selectedChatCount),
           ),
         );
       }
@@ -200,21 +210,6 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           message: l10n.chatSelectionExportFailedMessage,
         ),
       );
-    } finally {
-      if (exportFile != null) {
-        try {
-          if (await exportFile.exists()) {
-            await exportFile.delete();
-          }
-        } on FileSystemException {
-          // Export temp cleanup is best-effort.
-        }
-      }
-      if (mounted) {
-        setState(() {
-          _exporting = false;
-        });
-      }
     }
   }
 

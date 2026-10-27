@@ -10,7 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_attachments_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
@@ -471,15 +471,12 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     final l10n = context.l10n;
     setState(() => _exporting = true);
     try {
-      final file = await context.read<B>().exportDayEventIcs(
-        event: _currentEvent(),
-        isNew: widget.existing == null,
+      final export = context.read<B>().exportDayEventIcs;
+      final event = _currentEvent();
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(event: event, isNew: widget.existing == null),
       );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));

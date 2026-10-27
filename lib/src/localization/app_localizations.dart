@@ -105,6 +105,12 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @notificationChannelTransfers.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfers'**
+  String get notificationChannelTransfers;
+
   /// No description provided for @calendarPriorityLabel.
   ///
   /// In en, this message translates to:
@@ -10583,6 +10589,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'🇭🇰'**
   String get languageChineseHongKongFlag;
+
+  /// No description provided for @transferStageSelecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose destination'**
+  String get transferStageSelecting;
+
+  /// No description provided for @transferStageReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get transferStageReading;
+
+  /// No description provided for @transferStageDecoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoding'**
+  String get transferStageDecoding;
+
+  /// No description provided for @transferStagePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing'**
+  String get transferStagePreparing;
+
+  /// No description provided for @transferStageEncoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Encoding'**
+  String get transferStageEncoding;
+
+  /// No description provided for @transferStageWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing'**
+  String get transferStageWriting;
+
+  /// No description provided for @transferCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get transferCancelled;
+
+  /// No description provided for @transferSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get transferSaved;
+
+  /// No description provided for @transferFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to save'**
+  String get transferFailed;
+
+  /// No description provided for @calendarImportFormatsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Import .ics calendars or restore an Axichat .json backup.'**
+  String get calendarImportFormatsDescription;
+
+  /// No description provided for @calendarExportIcsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in other calendar apps.'**
+  String get calendarExportIcsDescription;
+
+  /// No description provided for @calendarBackupJsonDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Fuller Axichat backup for restoration here.'**
+  String get calendarBackupJsonDescription;
 
   /// No description provided for @calendarTransferNoDataExport.
   ///

@@ -3,11 +3,258 @@
 
 import 'dart:io';
 
+import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 const int defaultExportPickerBytesMaxSize = 256 * 1024 * 1024;
+
+enum ExportStage {
+  selecting,
+  reading,
+  decoding,
+  preparing,
+  encoding,
+  writing;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    selecting => l10n.transferStageSelecting,
+    reading => l10n.transferStageReading,
+    decoding => l10n.transferStageDecoding,
+    preparing => l10n.transferStagePreparing,
+    encoding => l10n.transferStageEncoding,
+    writing => l10n.transferStageWriting,
+  };
+}
+
+enum ExportSaveOutcome { saved, cancelled, empty }
+
+class ExportCancelledException implements Exception {
+  const ExportCancelledException();
+}
+
+class ExportSaveResult {
+  const ExportSaveResult(this.outcome, {this.filename, this.destination});
+  final ExportSaveOutcome outcome;
+  final String? filename;
+  final String? destination;
+}
+
+Future<ExportSaveResult> savePreparedExport({
+  required String filename,
+  required TargetPlatform platform,
+  required Future<File?> Function(void Function(ExportStage, int?, int?) report)
+  prepare,
+  required String format,
+  required AppLocalizations l10n,
+  required NotificationService notifications,
+  void Function(ExportStage stage, int? completed, int? total)? onProgress,
+  FilePicker? filePicker,
+  bool deleteSource = true,
+}) async {
+  onProgress?.call(ExportStage.selecting, null, null);
+  final destination = await ExportDestination.select(
+    filename: filename,
+    platform: platform,
+    filePicker: filePicker,
+  );
+  if (destination == null) {
+    return const ExportSaveResult(ExportSaveOutcome.cancelled);
+  }
+  final notificationId = notifications.beginTransferNotification(
+    title: format,
+    body: ExportStage.preparing.label(l10n),
+    channelName: l10n.notificationChannelTransfers,
+  );
+  void report(ExportStage stage, int? completed, int? total) {
+    onProgress?.call(stage, completed, total);
+    notifications.updateTransferNotification(
+      id: notificationId,
+      title: format,
+      body: total == null
+          ? stage.label(l10n)
+          : '${stage.label(l10n)} $completed/$total',
+      completed: completed,
+      total: total,
+    );
+  }
+
+  File? source;
+  var written = false;
+  try {
+    report(ExportStage.preparing, null, null);
+    source = await prepare(report);
+    if (source == null) return const ExportSaveResult(ExportSaveOutcome.empty);
+    await destination.write(
+      source,
+      onProgress: (completed, total) {
+        report(ExportStage.writing, completed, total);
+      },
+    );
+    written = true;
+    notifications.completeTransferNotification(
+      id: notificationId,
+      title: l10n.transferSaved,
+      filename: destination.filename,
+      destination: destination.location,
+    );
+    return ExportSaveResult(
+      ExportSaveOutcome.saved,
+      filename: destination.filename,
+      destination: destination.location,
+    );
+  } on ExportCancelledException {
+    return const ExportSaveResult(ExportSaveOutcome.cancelled);
+  } finally {
+    if (!written) notifications.cancelTransferNotification(notificationId);
+    try {
+      await destination.release();
+    } on PlatformException {
+    }
+    if (deleteSource &&
+        source != null &&
+        !p.equals(
+          source.absolute.path,
+          File(destination.location).absolute.path,
+        )) {
+      try {
+        if (await source.exists()) await source.delete();
+      } on FileSystemException {
+      }
+    }
+  }
+}
+
+class ExportDestination {
+  ExportDestination._({
+    required this.filename,
+    required this.location,
+    required TargetPlatform platform,
+    String? handle,
+  }) : _platform = platform,
+       _handle = handle;
+
+  static const MethodChannel _channel = MethodChannel('im.axi.axichat/exports');
+  static final Map<String, void Function(int)> _nativeProgress = {};
+  final String filename;
+  final String location;
+  final TargetPlatform _platform;
+  final String? _handle;
+
+  static Future<ExportDestination?> select({
+    required String filename,
+    required TargetPlatform platform,
+    FilePicker? filePicker,
+  }) async {
+    if (exportSaveShouldWriteBytes(platform)) {
+      final result = await _channel.invokeMapMethod<String, String>(
+        'select',
+        <String, String>{'filename': filename},
+      );
+      if (result == null) return null;
+      final handle = result['handle'];
+      final name = result['filename'];
+      final location = result['location'];
+      if (handle == null ||
+          handle.isEmpty ||
+          name == null ||
+          name.isEmpty ||
+          location == null ||
+          location.isEmpty) {
+        throw const FormatException('Invalid export destination');
+      }
+      return ExportDestination._(
+        filename: name,
+        location: location,
+        platform: platform,
+        handle: handle,
+      );
+    }
+    final picker = filePicker ?? FilePicker.platform;
+    final path = await picker.saveFile(fileName: filename);
+    if (path == null || path.isEmpty) return null;
+    return ExportDestination._(
+      filename: p.basename(path),
+      location: path,
+      platform: platform,
+    );
+  }
+
+  Future<void> write(File source, {void Function(int, int)? onProgress}) async {
+    final total = await source.length();
+    var completed = 0;
+    onProgress?.call(completed, total);
+    if (_platform == TargetPlatform.iOS) {
+      final handle = _handle;
+      if (handle == null) throw StateError('Missing destination handle');
+      _channel.setMethodCallHandler((call) async {
+        if (call.method != 'progress') return;
+        final arguments = Map<Object?, Object?>.from(call.arguments as Map);
+        final handle = arguments['handle'];
+        final completed = arguments['completed'];
+        if (handle is String && completed is int) {
+          _nativeProgress[handle]?.call(completed);
+        }
+      });
+      _nativeProgress[handle] = (completed) =>
+          onProgress?.call(completed, total);
+      try {
+        await _channel.invokeMethod<void>('writeFile', {
+          'handle': handle,
+          'sourcePath': source.path,
+        });
+        onProgress?.call(total, total);
+      } finally {
+        _nativeProgress.remove(handle);
+      }
+      return;
+    }
+    if (exportSaveShouldWriteBytes(_platform)) {
+      final handle = _handle;
+      if (handle == null) throw StateError('Missing destination handle');
+      await _channel.invokeMethod<void>('open', {'handle': handle});
+      await for (final bytes in source.openRead()) {
+        await _channel.invokeMethod<void>('write', {
+          'handle': handle,
+          'bytes': Uint8List.fromList(bytes),
+        });
+        completed += bytes.length;
+        onProgress?.call(completed, total);
+      }
+      await _channel.invokeMethod<void>('finish', {'handle': handle});
+      return;
+    }
+    if (p.equals(source.absolute.path, File(location).absolute.path)) return;
+    final staging = File('$location.axichat-${const Uuid().v4()}.part');
+    try {
+      final output = await staging.open(mode: FileMode.writeOnly);
+      try {
+        await for (final bytes in source.openRead()) {
+          await output.writeFrom(bytes);
+          completed += bytes.length;
+          onProgress?.call(completed, total);
+        }
+        await output.flush();
+      } finally {
+        await output.close();
+      }
+      await staging.rename(location);
+    } finally {
+      if (await staging.exists()) await staging.delete();
+    }
+  }
+
+  Future<void> release() async {
+    if (exportSaveShouldWriteBytes(_platform)) {
+      final handle = _handle;
+      if (handle == null) throw StateError('Missing destination handle');
+      await _channel.invokeMethod<void>('release', {'handle': handle});
+    }
+  }
+}
 
 class ExportSaveFileTooLargeException implements Exception {
   const ExportSaveFileTooLargeException({
@@ -36,9 +283,8 @@ Future<String?> saveFileWithPicker({
   FilePicker? filePicker,
   int? maxBytesForBytesSave,
 }) async {
-  final picker = filePicker ?? FilePicker.platform;
   if (!exportSaveShouldWriteBytes(platform)) {
-    return picker.saveFile(fileName: filename);
+    return (filePicker ?? FilePicker.platform).saveFile(fileName: filename);
   }
   if (maxBytesForBytesSave != null) {
     final byteCount = await file.length();
@@ -49,7 +295,10 @@ Future<String?> saveFileWithPicker({
       );
     }
   }
-  return picker.saveFile(fileName: filename, bytes: await file.readAsBytes());
+  return (filePicker ?? FilePicker.platform).saveFile(
+    fileName: filename,
+    bytes: await file.readAsBytes(),
+  );
 }
 
 Future<String?> saveExportFileWithPicker({

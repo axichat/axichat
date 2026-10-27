@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -1010,22 +1011,25 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
 
   Future<void> _saveAttachment() async {
     await _withAction(_FileTileAction.save, () async {
-      final file = await _resolveLocalFile();
-      if (!mounted || file == null) return;
-      final report = await _inspectResolvedFile(file);
-      if (!mounted) return;
-      final allowed = await confirmExportAllowed(
-        context,
-        metadata: widget.metadata,
-        report: report,
-        confirmLabel: context.l10n.chatAttachmentExportConfirm,
-      );
-      if (!mounted || !allowed) return;
       await saveAttachmentToDevice(
         context,
-        file: file,
         filename: widget.metadata.filename,
         onFailure: _reportFailure,
+        prepareFile: () async {
+          final file = await _resolveLocalFile();
+          if (!mounted || file == null) return null;
+          final report = await _inspectResolvedFile(file);
+          if (!mounted) return null;
+          final allowed = await confirmExportAllowed(
+            context,
+            metadata: widget.metadata,
+            report: report,
+            confirmLabel: context.l10n.chatAttachmentExportConfirm,
+          );
+          if (!allowed) throw const ExportCancelledException();
+          if (!mounted) return null;
+          return file;
+        },
       );
     });
   }
