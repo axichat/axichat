@@ -3,6 +3,9 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/capability.dart';
@@ -55,6 +58,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
        _ownsRecoveryClient = recoveryClient == null,
        _bootstrapState = _initialStateFor(capability),
        super(_initialStateFor(capability)) {
+    final storage = HydratedBloc.storage;
+    if (storage is CalendarStorageRegistry) {
+      _settingsPersistenceSubscription = storage
+          .completedWritesFor(
+            storage: storage.fallbackStorage,
+            key: storageToken,
+          )
+          .asyncMap(_handlePersistedSettings)
+          .listen(null);
+    }
     _initialStoredLoginJid = _readStoredLoginJid();
     _applySettingsSideEffects(state);
     _feedbackPromptLifecycleListener = AppLifecycleListener(
@@ -104,6 +117,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   late final AppLifecycleListener _feedbackPromptLifecycleListener;
   final Logger _log = Logger('SettingsCubit');
   StreamSubscription<void>? _settingsSyncSubscription;
+  StreamSubscription<void>? _settingsPersistenceSubscription;
+  Map<String, dynamic>? _persistedSettingsEnvelope;
   final Map<GlobalSettingId, Future<void>> _pendingSettingsWrites = {};
   final Completer<void> _settingsWritesDetached = Completer<void>();
   StreamSubscription<void>? _emailReadySubscription;
@@ -1351,8 +1366,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     for (final settingId in changedSettingIds) {
       _pendingSettingsWrites[settingId] = persistence;
     }
+    final failedIds = <GlobalSettingId>{};
     try {
-      await Future.any([persistence, _settingsWritesDetached.future]);
+      try {
+        await Future.any([persistence, _settingsWritesDetached.future]);
+      } on FileSystemException catch (error, stackTrace) {
+        _log.warning('Could not persist local settings.', error, stackTrace);
+        failedIds.addAll(
+          changedSettingIds.where(
+            (id) =>
+                identical(_pendingSettingsWrites[id], persistence) &&
+                !_isSettingPersisted(id, publishingAccountJid),
+          ),
+        );
+        if (failedIds.isNotEmpty) return;
+      }
       final acceptedIds = changedSettingIds.where(
         (id) => identical(_pendingSettingsWrites[id], persistence),
       );
@@ -1378,9 +1406,70 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       }
       if (completedIds.isNotEmpty &&
           sameBareAddress(service.myJid, publishingAccountJid)) {
-        emit(state.clearGlobalSettingsLoading(completedIds));
+        emit(
+          state
+              .clearGlobalSettingsLoading(completedIds)
+              .markGlobalSettingsFailed(failedIds.intersection(completedIds)),
+        );
       }
     }
+  }
+
+  Future<void> retrySettingSave(GlobalSettingId settingId) async {
+    final service = _xmppService;
+    final key = settingId.jsonKey;
+    if (service == null ||
+        key == null ||
+        !settingId.isSynced ||
+        state.globalSettingStatuses[settingId] != RequestStatus.failure) {
+      return;
+    }
+    await _publishSettingsSnapshot(
+      service: service,
+      patch: {key: state.syncedSettingsJson[key]},
+      changedSettingIds: {settingId},
+    );
+  }
+
+  bool _isSettingPersisted(GlobalSettingId id, String accountJid) {
+    final accounts = _persistedSettingsEnvelope?[_settingsEnvelopeAccountsKey];
+    final accountKey = _accountKeyForJid(accountJid);
+    final key = id.jsonKey;
+    if (accounts is! Map || accountKey == null || key == null) return false;
+    final saved = accounts[accountKey];
+    return saved is Map &&
+        saved.containsKey(key) &&
+        const DeepCollectionEquality().equals(
+          saved[key],
+          state.syncedSettingsJson[key],
+        );
+  }
+
+  Future<void> _handlePersistedSettings(
+    ({Object? value, Object? origin}) write,
+  ) async {
+    final value = write.value;
+    if (value is! Map<String, dynamic>) return;
+    _persistedSettingsEnvelope = value;
+    final service = _xmppService;
+    final accountJid = _normalizedAccountJid(service?.myJid);
+    if (service == null || accountJid == null) return;
+    final savedIds = state.globalSettingStatuses.entries
+        .where(
+          (entry) =>
+              entry.value == RequestStatus.failure &&
+              _isSettingPersisted(entry.key, accountJid),
+        )
+        .map((entry) => entry.key)
+        .toSet();
+    if (savedIds.isEmpty) return;
+    emit(state.clearGlobalSettingsLoading(savedIds));
+    final patch = <String, dynamic>{};
+    for (final id in savedIds) {
+      final key = id.jsonKey;
+      if (key != null) patch[key] = state.syncedSettingsJson[key];
+    }
+    await service.applySettingsSyncPatch(patch);
   }
 
   Future<void> _handleRemoteSettingsSync(
@@ -1996,6 +2085,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _pendingSettingsWrites.clear();
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
+    await _settingsPersistenceSubscription?.cancel();
     await _emailReadySubscription?.cancel();
     _emailReadySubscription = null;
     await _settingsSyncSubscription?.cancel();

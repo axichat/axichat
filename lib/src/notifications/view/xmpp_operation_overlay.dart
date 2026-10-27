@@ -50,6 +50,12 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   void onAxiVisibilityChanged(bool visible) {
     if (visible) {
       _syncOperations(context.read<XmppActivityCubit>().state.operations);
+    } else {
+      for (final entry in _entries) {
+        if (entry.operation.kind == XmppOperationKind.draftSave) {
+          _cancelExitTimer(entry.operation.id);
+        }
+      }
     }
   }
 
@@ -209,7 +215,8 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       if (updated == null) {
         return pending.finalOperation == null;
       }
-      return updated.status != XmppOperationStatus.inProgress;
+      return updated.status != XmppOperationStatus.inProgress &&
+          updated.kind != XmppOperationKind.draftSave;
     });
     for (var index = 0; index < _pendingInsertions.length; index += 1) {
       final pending = _pendingInsertions[index];
@@ -221,7 +228,8 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 
   void _queueInsertion(XmppOperation operation) {
-    if (operation.status != XmppOperationStatus.inProgress) {
+    if (operation.status != XmppOperationStatus.inProgress &&
+        operation.kind != XmppOperationKind.draftSave) {
       if (operation.status == XmppOperationStatus.failure) {
         _queuePendingInsertion(operation);
       }
@@ -283,12 +291,18 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   void _scheduleExit(XmppOperation operation) {
     final id = operation.id;
     _cancelExitTimer(id);
+    if (operation.kind == XmppOperationKind.draftSave && !isAxiVisible) {
+      return;
+    }
     final delay = operation.kind == XmppOperationKind.draftSave
         ? XmppActivityCubit.saveConfirmationRetention
         : _completionExitDelay;
     _exitTimers[id] = Timer(delay, () {
       if (!mounted) {
         return;
+      }
+      if (operation.kind == XmppOperationKind.draftSave) {
+        context.read<XmppActivityCubit>().dismissSaveConfirmation(id);
       }
       _queueRemoval(id);
     });

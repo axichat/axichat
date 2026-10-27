@@ -986,6 +986,7 @@
   "settingsSectionNotifications": "通知",
   "settingsSectionSecurity": "安全性",
   "settingsSyncStatusNotSynced": "未同步",
+  "settingsSaveStatusNotSaved": "未儲存",
   "settingsSyncStatusDeviceOnly": "僅此裝置",
   "settingsSyncStatusSyncing": "正在同步",
   "settingsOverridesList": "覆寫項：{chats}",

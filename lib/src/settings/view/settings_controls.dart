@@ -1863,7 +1863,7 @@ bool _appIconUpdateFailed(SettingsState previous, SettingsState current) {
       current.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure == true;
 }
 
-enum _SettingsStatusKind { notSynced, deviceOnly }
+enum _SettingsStatusKind { notSaved, notSynced, deviceOnly }
 
 class _SettingsControlRow extends StatelessWidget {
   const _SettingsControlRow({
@@ -1906,6 +1906,9 @@ class _SettingsControlRow extends StatelessWidget {
       titleChipTone: titleChipTone,
       subtitle: subtitle,
       statusKind: statusKind,
+      onRetry: statusKind == _SettingsStatusKind.notSaved
+          ? () => context.read<SettingsCubit>().retrySettingSave(settingId)
+          : null,
     );
     final control = _SettingsTrailingControl(
       loading: state.isGlobalSettingLoading(settingId),
@@ -1955,6 +1958,7 @@ class _SettingsControlText extends StatelessWidget {
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
+    this.onRetry,
   });
 
   final String title;
@@ -1962,6 +1966,7 @@ class _SettingsControlText extends StatelessWidget {
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
   final _SettingsStatusKind? statusKind;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -1991,7 +1996,19 @@ class _SettingsControlText extends StatelessWidget {
         ],
         if (statusKind != null) ...[
           SizedBox(height: spacing.s),
-          _SettingsStatusChip(kind: statusKind!),
+          Wrap(
+            spacing: spacing.s,
+            runSpacing: spacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _SettingsStatusChip(kind: statusKind!),
+              if (onRetry != null)
+                AxiButton.outline(
+                  onPressed: onRetry,
+                  child: Text(context.l10n.commonRetry),
+                ),
+            ],
+          ),
         ],
       ],
     );
@@ -2094,12 +2111,14 @@ class _SettingsStatusChip extends StatelessWidget {
     return AxiStatusChip(
       maxLines: null,
       label: switch (kind) {
+        _SettingsStatusKind.notSaved => context.l10n.settingsSaveStatusNotSaved,
         _SettingsStatusKind.notSynced =>
           context.l10n.settingsSyncStatusNotSynced,
         _SettingsStatusKind.deviceOnly =>
           context.l10n.settingsSyncStatusDeviceOnly,
       },
       tone: switch (kind) {
+        _SettingsStatusKind.notSaved => AxiStatusChipTone.warning,
         _SettingsStatusKind.notSynced => AxiStatusChipTone.warning,
         _SettingsStatusKind.deviceOnly => AxiStatusChipTone.neutral,
       },
@@ -2205,6 +2224,10 @@ _SettingsStatusKind? _settingsStatusKind(
 ) {
   if (state.isGlobalSettingLoading(settingId)) {
     return null;
+  }
+  if (settingId.isSynced &&
+      state.globalSettingStatuses[settingId] == RequestStatus.failure) {
+    return _SettingsStatusKind.notSaved;
   }
   if (settingId.isDeviceOnly) {
     return _SettingsStatusKind.deviceOnly;

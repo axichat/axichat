@@ -987,6 +987,7 @@
   "settingsSectionNotifications": "Notifications",
   "settingsSectionSecurity": "Sécurité",
   "settingsSyncStatusNotSynced": "Non synchronisé",
+  "settingsSaveStatusNotSaved": "Non enregistré",
   "settingsSyncStatusDeviceOnly": "Cet appareil uniquement",
   "settingsSyncStatusSyncing": "Synchronisation",
   "settingsOverridesList": "Remplacements : {chats}",

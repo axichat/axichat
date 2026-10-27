@@ -5058,6 +5058,12 @@ abstract class AppLocalizations {
   /// **'Not synced'**
   String get settingsSyncStatusNotSynced;
 
+  /// No description provided for @settingsSaveStatusNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved'**
+  String get settingsSaveStatusNotSaved;
+
   /// No description provided for @settingsSyncStatusDeviceOnly.
   ///
   /// In en, this message translates to:

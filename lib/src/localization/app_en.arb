@@ -1167,6 +1167,7 @@
   "settingsSectionNotifications": "Notifications",
   "settingsSectionSecurity": "Security",
   "settingsSyncStatusNotSynced": "Not synced",
+  "settingsSaveStatusNotSaved": "Not saved",
   "settingsSyncStatusDeviceOnly": "This device only",
   "settingsSyncStatusSyncing": "Syncing",
   "settingsOverridesList": "Overrides: {chats}",

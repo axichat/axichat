@@ -418,6 +418,15 @@ extension SettingsStateSync on SettingsState {
       ),
     );
   }
+
+  SettingsState markGlobalSettingsFailed(
+    Iterable<GlobalSettingId> settingIds,
+  ) => copyWith(
+    globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable({
+      ...globalSettingStatuses,
+      for (final id in settingIds) id: RequestStatus.failure,
+    }),
+  );
 }
 
 extension SettingsStateDonationPrompt on SettingsState {

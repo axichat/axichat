@@ -2867,6 +2867,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsSyncStatusNotSynced => 'No sincronizado';
 
   @override
+  String get settingsSaveStatusNotSaved => 'No guardado';
+
+  @override
   String get settingsSyncStatusDeviceOnly => 'Solo este dispositivo';
 
   @override
