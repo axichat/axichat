@@ -309,12 +309,21 @@ class NotificationService {
               .resolvePlatformSpecificImplementation<
                 FlutterLocalNotificationsWindows
               >();
+          final windowsBindings = {'transferStatus': body};
           final windowsProgress = WindowsProgressBar(
             id: 'transfer',
-            status: body,
+            status: '{transferStatus}',
             value: measured ? (completed / total).clamp(0.0, 1.0) : null,
           );
           if (windows != null && transfer.displayed && !terminal) {
+            final statusResult = await windows.updateBindings(
+              id: id,
+              bindings: windowsBindings,
+            );
+            if (statusResult != NotificationUpdateResult.success) {
+              await _clearTransferNotification(id);
+              return;
+            }
             final result = await windows.updateProgressBar(
               notificationId: id,
               progressBar: windowsProgress,
@@ -372,6 +381,7 @@ class NotificationService {
               windows: WindowsNotificationDetails(
                 audio: WindowsNotificationAudio.silent(),
                 progressBars: terminal ? const [] : [windowsProgress],
+                bindings: terminal ? const {} : windowsBindings,
               ),
             ),
           );
