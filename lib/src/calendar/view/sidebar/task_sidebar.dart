@@ -1246,6 +1246,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           taskIds: tasks.map((task) => task.id),
           fileNamePrefix: l10n.calendarExportTasksFilePrefix,
         ),
+        fileNamePrefix: l10n.calendarExportTasksFilePrefix,
       );
     } catch (error) {
       if (!mounted) return;

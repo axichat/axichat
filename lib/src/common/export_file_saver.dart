@@ -56,11 +56,16 @@ Future<ExportSaveResult> savePreparedExport({
   bool deleteSource = true,
 }) async {
   onProgress?.call(ExportStage.selecting, null, null);
-  final destination = await ExportDestination.select(
-    filename: filename,
-    platform: platform,
-    filePicker: filePicker,
-  );
+  final ExportDestination? destination;
+  try {
+    destination = await ExportDestination.select(
+      filename: filename,
+      platform: platform,
+      filePicker: filePicker,
+    );
+  } on MissingPluginException {
+    throw PlatformException(code: 'destination_unavailable');
+  }
   if (destination == null) {
     return const ExportSaveResult(ExportSaveOutcome.cancelled);
   }
@@ -108,11 +113,14 @@ Future<ExportSaveResult> savePreparedExport({
     );
   } on ExportCancelledException {
     return const ExportSaveResult(ExportSaveOutcome.cancelled);
+  } on MissingPluginException {
+    throw PlatformException(code: 'destination_unavailable');
   } finally {
     if (!written) notifications.cancelTransferNotification(notificationId);
     try {
       await destination.release();
     } on PlatformException {
+    } on MissingPluginException {
     }
     if (deleteSource &&
         source != null &&
@@ -228,7 +236,9 @@ class ExportDestination {
       return;
     }
     if (p.equals(source.absolute.path, File(location).absolute.path)) return;
-    final staging = File('$location.axichat-${const Uuid().v4()}.part');
+    final staging = File(
+      p.join(p.dirname(location), '.axichat-${const Uuid().v4()}.part'),
+    );
     try {
       final output = await staging.open(mode: FileMode.writeOnly);
       try {

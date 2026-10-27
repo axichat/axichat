@@ -121,6 +121,7 @@ class EmailEmlExporter {
     var encoded = false;
     var exportedMessages = 0;
     var completedItems = 0;
+    var encodedItems = 0;
     final warnings = <String>[];
 
     try {
@@ -204,7 +205,7 @@ class EmailEmlExporter {
 
           onProgress?.call(
             EmailEmlExportProgress(
-              completedItems: completedItems,
+              completedItems: encodedItems,
               totalItems: totalItems,
               stage: ExportStage.encoding,
             ),
@@ -213,13 +214,21 @@ class EmailEmlExporter {
             warnings.addAll(resolvedJob.warnings);
             final source = resolvedJob.source;
             if (source == null) {
+              encodedItems++;
+              onProgress?.call(
+                EmailEmlExportProgress(
+                  completedItems: encodedItems,
+                  totalItems: totalItems,
+                  stage: ExportStage.encoding,
+                ),
+              );
               continue;
             }
             final message = source.message;
             final content = source.content;
             final entryName = _emlFilename(message, exportedMessages + 1);
             final emlFile = File(
-              p.join(directory.path, '$timestamp-$entryName'),
+              p.join(directory.path, '$timestamp-$exportedMessages.eml'),
             );
             temporaryFiles.add(emlFile);
             await _writeEmlFile(
@@ -231,6 +240,14 @@ class EmailEmlExporter {
             );
             await zipEncoder.addFile(emlFile, 'messages/$entryName');
             exportedMessages++;
+            encodedItems++;
+            onProgress?.call(
+              EmailEmlExportProgress(
+                completedItems: encodedItems,
+                totalItems: totalItems,
+                stage: ExportStage.encoding,
+              ),
+            );
           }
         }
       }

@@ -145,8 +145,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
       final format = chatsCubit.exportFormat(selectedChats);
       final saved = await saveExportWithProgress(
         context,
-        filename:
-            'chats-${DateTime.now().microsecondsSinceEpoch}.${format.extension}',
+        filename: chatsCubit.exportFilename(selectedChats),
         format: format.label,
         prepare: (report) async {
           result = await chatsCubit.exportChats(
@@ -156,6 +155,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           return result!.file;
         },
       );
+      if (!mounted) return;
       if (saved.outcome == ExportSaveOutcome.cancelled || result == null) {
         return;
       }
@@ -190,6 +190,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
         );
       }
     } on ExportSaveFileTooLargeException {
+      if (!mounted) return;
       showToast?.call(
         FeedbackToast.error(
           title: l10n.chatSelectionExportFailedTitle,
@@ -197,6 +198,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
         ),
       );
     } on FileSystemException {
+      if (!mounted) return;
       showToast?.call(
         FeedbackToast.error(
           title: l10n.chatSelectionExportFailedTitle,
@@ -204,6 +206,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
         ),
       );
     } on PlatformException {
+      if (!mounted) return;
       showToast?.call(
         FeedbackToast.error(
           title: l10n.chatSelectionExportFailedTitle,

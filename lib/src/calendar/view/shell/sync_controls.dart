@@ -343,6 +343,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       await saveCalendarExport(
         context: context,
         extension: 'json',
+        fileNamePrefix: 'axichat_calendar_full',
         prepare: () => _transferService.exportModel(model: model),
       );
     } catch (error) {

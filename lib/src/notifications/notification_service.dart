@@ -14,6 +14,7 @@ import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart'
@@ -34,6 +35,7 @@ class _TransferNotification {
   final AsyncQueue queue = AsyncQueue();
   Object? revision;
   bool terminal = false;
+  bool displayed = false;
 }
 
 enum MessageNotificationChannel {
@@ -298,11 +300,34 @@ class NotificationService {
           }
           await _ensureInitialized();
           if (!identical(transfer.revision, revision)) return;
+          if (mute) {
+            await _clearTransferNotification(id);
+            return;
+          }
           final measured = total != null && total > 0 && completed != null;
-          await _showNotification(
+          final windows = _plugin
+              .resolvePlatformSpecificImplementation<
+                FlutterLocalNotificationsWindows
+              >();
+          final windowsProgress = WindowsProgressBar(
+            id: 'transfer',
+            status: body,
+            value: measured ? (completed / total).clamp(0.0, 1.0) : null,
+          );
+          if (windows != null && transfer.displayed && !terminal) {
+            final result = await windows.updateProgressBar(
+              notificationId: id,
+              progressBar: windowsProgress,
+            );
+            if (result != NotificationUpdateResult.success) {
+              await _clearTransferNotification(id);
+            }
+            return;
+          }
+          final displayed = await _showNotification(
             id: id,
             title: title,
-            body: body,
+            body: windows != null && !terminal ? null : body,
             notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails(
                 'axichat.transfers',
@@ -337,13 +362,30 @@ class NotificationService {
                 presentSound: false,
                 presentBadge: false,
               ),
-              linux: const LinuxNotificationDetails(),
-              windows: const WindowsNotificationDetails(),
+              linux: LinuxNotificationDetails(
+                suppressSound: true,
+                resident: !terminal,
+                timeout: terminal
+                    ? const LinuxNotificationTimeout.systemDefault()
+                    : const LinuxNotificationTimeout.expiresNever(),
+              ),
+              windows: WindowsNotificationDetails(
+                audio: WindowsNotificationAudio.silent(),
+                progressBars: terminal ? const [] : [windowsProgress],
+              ),
             ),
           );
+          transfer.displayed = displayed;
+          if (!displayed) await _clearTransferNotification(id);
         } on PlatformException {
           if (!cancel) await _clearTransferNotification(id);
         } on MissingPluginException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on DBusMethodResponseException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on DBusClosedException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on SocketException {
           if (!cancel) await _clearTransferNotification(id);
         } finally {
           if (terminal) _transfers.remove(id);
@@ -357,6 +399,9 @@ class NotificationService {
       await _plugin.cancel(id: id);
     } on PlatformException {
     } on MissingPluginException {
+    } on DBusMethodResponseException {
+    } on DBusClosedException {
+    } on SocketException {
     }
   }
 
@@ -1328,7 +1373,7 @@ class NotificationService {
     );
   }
 
-  Future<void> _showNotification({
+  Future<bool> _showNotification({
     required int id,
     required String title,
     String? body,
@@ -1343,10 +1388,11 @@ class NotificationService {
         notificationDetails: notificationDetails,
         payload: payload,
       );
+      return true;
     } on Exception catch (error, stackTrace) {
       if (Platform.isLinux) {
         _log.warning('Failed to show Linux notification.', error, stackTrace);
-        return;
+        return false;
       }
       rethrow;
     }

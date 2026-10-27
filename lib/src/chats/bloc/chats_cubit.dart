@@ -321,6 +321,9 @@ class ChatsCubit extends Cubit<ChatsState> {
   ({String extension, String label}) exportFormat(List<Chat> chats) =>
       MessageExporter.selectedFormat(chats);
 
+  String exportFilename(List<Chat> chats) =>
+      MessageExporter.selectedFilename(chats);
+
   Future<MessageExportResult> exportChats(
     List<Chat> chats, {
     void Function(ExportStage, int?, int?)? onProgress,

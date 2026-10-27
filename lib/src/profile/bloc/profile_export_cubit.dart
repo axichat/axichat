@@ -21,7 +21,14 @@ enum ProfileExportKind {
   xmppMessages,
   xmppContacts,
   emailMessages,
-  emailContacts,
+  emailContacts;
+
+  String get fileLabel => switch (this) {
+    xmppMessages => 'xmpp-messages',
+    xmppContacts => 'xmpp-contacts',
+    emailMessages => 'emails',
+    emailContacts => 'email-contacts',
+  };
 }
 
 enum ProfileExportOutcome { success, empty, incomplete, failure }

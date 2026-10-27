@@ -1553,8 +1553,7 @@ class _ChatListTileState extends State<ChatListTile> {
       final format = context.read<ChatsCubit>().exportFormat([chat]);
       final saved = await saveExportWithProgress(
         context,
-        filename:
-            'chat-${DateTime.now().microsecondsSinceEpoch}.${format.extension}',
+        filename: context.read<ChatsCubit>().exportFilename([chat]),
         format: format.label,
         prepare: (report) async {
           result = await export([chat], onProgress: report);

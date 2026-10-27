@@ -11,11 +11,16 @@ Future<ExportSaveResult> saveCalendarExport({
   required BuildContext context,
   required Future<File> Function() prepare,
   String extension = 'ics',
+  String fileNamePrefix = 'axichat_calendar',
 }) {
+  final timestamp = DateTime.now()
+      .toUtc()
+      .toIso8601String()
+      .replaceAll(':', '')
+      .replaceAll('-', '');
   return saveExportWithProgress(
     context,
-    filename:
-        'axichat-calendar-${DateTime.now().microsecondsSinceEpoch}.$extension',
+    filename: '$fileNamePrefix-$timestamp.$extension',
     format: extension.toUpperCase(),
     prepare: (report) async {
       report(ExportStage.encoding, null, null);

@@ -1071,7 +1071,7 @@ class _SettingsControlsState extends State<SettingsControls> {
       await saveExportWithProgress(
         context,
         filename:
-            '${kind.name}-${DateTime.now().microsecondsSinceEpoch}.$extension',
+            '${kind.fileLabel}-${DateTime.now().millisecondsSinceEpoch}.$extension',
         format: kind == ProfileExportKind.emailMessages
             ? 'EML / ZIP'
             : extension.toUpperCase(),

@@ -57,38 +57,38 @@ class ChatHistoryExporter {
         fileLabel ??
         _defaultFileLabel(chats, chats.length == 1 ? chats.first : null);
     final file = await _createExportFile(initialLabel);
-    final sink = await file.open(mode: FileMode.writeOnly);
     var exportedChats = 0;
     var exportedMessages = 0;
     var encoded = false;
     try {
-      for (final chat in chats) {
-        final appended = await _writeChatHistory(
-          sink: sink,
-          chat: chat,
-          format: format,
-          loadHistory: loadHistory,
-          countHistory: countHistory,
-          loadHistoryPage: loadHistoryPage,
-          lineFormatter: lineFormatter,
-          messageFilter: messageFilter,
-          onStage: onStage,
-        );
-        if (appended == 0) {
-          continue;
+      final sink = await file.open(mode: FileMode.writeOnly);
+      try {
+        for (final chat in chats) {
+          final appended = await _writeChatHistory(
+            sink: sink,
+            chat: chat,
+            format: format,
+            loadHistory: loadHistory,
+            countHistory: countHistory,
+            loadHistoryPage: loadHistoryPage,
+            lineFormatter: lineFormatter,
+            messageFilter: messageFilter,
+            onStage: onStage,
+          );
+          if (appended == 0) {
+            continue;
+          }
+          exportedChats++;
+          exportedMessages += appended;
+          await sink.writeString('\n');
         }
-        exportedChats++;
-        exportedMessages += appended;
-        await sink.writeString('\n');
+        await sink.flush();
+      } finally {
+        await sink.close();
       }
-      await sink.flush();
       encoded = true;
     } finally {
-      try {
-        await sink.close();
-      } finally {
-        if (!encoded) await cleanupExportFile(file);
-      }
+      if (!encoded) await cleanupExportFile(file);
     }
     if (exportedMessages == 0) {
       await cleanupExportFile(file);
@@ -130,9 +130,19 @@ class ChatHistoryExporter {
     if (!await tempDir.exists()) {
       await tempDir.create(recursive: true);
     }
-    final exportToken = const Uuid().v4();
-    final fileName = '${sanitizeLabel(label)}-$exportToken.txt';
-    return File('${tempDir.path}/$fileName');
+    return File('${tempDir.path}/${_filename(label, const Uuid().v4())}');
+  }
+
+  static String suggestedFilename(List<Chat> chats) => _filename(
+    _defaultFileLabel(chats, chats.length == 1 ? chats.single : null),
+    DateTime.now().millisecondsSinceEpoch.toString(),
+  );
+
+  static String _filename(String label, String token) {
+    final safeLabel = sanitizeLabel(label);
+    final suffix = '-$token.txt';
+    final labelLimit = 255 - suffix.length;
+    return '${safeLabel.substring(0, safeLabel.length.clamp(0, labelLimit))}$suffix';
   }
 
   static Future<File> _renameExportFile(File file, String label) async {

@@ -476,6 +476,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       await saveCalendarExport(
         context: context,
         prepare: () => export(event: event, isNew: widget.existing == null),
+        fileNamePrefix: 'calendar_event',
       );
     } catch (error) {
       if (!mounted) return;

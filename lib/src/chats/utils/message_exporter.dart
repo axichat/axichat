@@ -90,6 +90,14 @@ class MessageExporter {
     );
   }
 
+  static String selectedFilename(List<Chat> chats) {
+    if (_emailMessageChats(chats).isEmpty) {
+      return ChatHistoryExporter.suggestedFilename(chats);
+    }
+    final prefix = _xmppMessageChats(chats).isEmpty ? 'emails' : 'messages';
+    return '$prefix-${DateTime.now().millisecondsSinceEpoch}.zip';
+  }
+
   Future<MessageExportResult> exportAllXmppMessages() async {
     const int chatExportStart = 0;
     const int chatExportEnd = 0;
@@ -260,9 +268,10 @@ class MessageExporter {
       p.join(directory.path, 'warnings-$timestamp.txt'),
     );
     final encoder = ZipFileEncoder();
-    _onProgress?.call(ExportStage.encoding, null, null);
     var zipOpen = false;
+    var encoded = false;
     try {
+      _onProgress?.call(ExportStage.encoding, null, null);
       encoder.create(zipFile.path);
       zipOpen = true;
       for (final part in parts) {
@@ -278,7 +287,10 @@ class MessageExporter {
       }
       await encoder.close();
       zipOpen = false;
+      encoded = true;
     } on FileSystemException {
+      return const MessageExportResult.failure();
+    } finally {
       if (zipOpen) {
         try {
           await encoder.close();
@@ -287,14 +299,12 @@ class MessageExporter {
         }
       }
       try {
-        if (await zipFile.exists()) {
+        if (!encoded && await zipFile.exists()) {
           await zipFile.delete();
         }
       } on FileSystemException {
         // Preserve the export failure.
       }
-      return const MessageExportResult.failure();
-    } finally {
       try {
         if (await warningsFile.exists()) {
           await warningsFile.delete();

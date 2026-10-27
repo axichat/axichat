@@ -25,7 +25,7 @@ Future<ExportSaveResult> saveExportWithProgress(
   bool deleteSource = true,
 }) async {
   final l10n = context.l10n;
-  final showToast = ShadToaster.maybeOf(context)?.show;
+  final toaster = ShadToaster.maybeOf(context);
   final label = ValueNotifier('$format · ${l10n.transferStageSelecting}');
   final status = ValueNotifier(RequestStatus.loading);
   final dismiss = showTransferProgressNotice(context, label, status: status);
@@ -52,16 +52,20 @@ Future<ExportSaveResult> saveExportWithProgress(
       case ExportSaveOutcome.saved:
         status.value = RequestStatus.success;
         label.value = '$format · ${l10n.transferSaved}\n${result.filename}';
-        showToast?.call(
-          FeedbackToast.success(
-            title: l10n.transferSaved,
-            message: '${result.filename}\n${result.destination}',
-          ),
-        );
+        if (toaster != null && toaster.mounted) {
+          toaster.show(
+            FeedbackToast.success(
+              title: l10n.transferSaved,
+              message: '${result.filename}\n${result.destination}',
+            ),
+          );
+        }
       case ExportSaveOutcome.cancelled:
         status.value = RequestStatus.none;
         label.value = '$format · ${l10n.transferCancelled}';
-        showToast?.call(FeedbackToast.info(message: l10n.transferCancelled));
+        if (toaster != null && toaster.mounted) {
+          toaster.show(FeedbackToast.info(message: l10n.transferCancelled));
+        }
       case ExportSaveOutcome.empty:
         break;
     }

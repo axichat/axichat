@@ -55,6 +55,9 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
             } catch (_: ActivityNotFoundException) {
                 selection = null
                 result.error("destination_unavailable", "Document picker unavailable", null)
+            } catch (_: SecurityException) {
+                selection = null
+                result.error("permission_denied", "Document picker permission denied", null)
             }
             return
         }
@@ -87,8 +90,11 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
                         output.use { it.flush() }
                     }
                     "release" -> {
-                        outputs.remove(handle)?.close()
-                        destinations.remove(handle)
+                        try {
+                            outputs.remove(handle)?.close()
+                        } finally {
+                            destinations.remove(handle)
+                        }
                     }
                     else -> { result.notImplemented(); return@execute }
                 }
@@ -97,6 +103,8 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
                 result.error("write_failed", "Unable to write the selected destination", null)
             } catch (_: SecurityException) {
                 result.error("permission_denied", "Destination permission denied", null)
+            } catch (_: IllegalArgumentException) {
+                result.error("destination_unavailable", "Document provider cannot handle this destination", null)
             }
         }
     }
@@ -124,6 +132,8 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
                 result.error("destination_unavailable", "Unable to read destination metadata", null)
             } catch (_: SecurityException) {
                 result.error("permission_denied", "Destination permission denied", null)
+            } catch (_: IllegalArgumentException) {
+                result.error("destination_unavailable", "Unable to read destination metadata", null)
             }
         }
         return true

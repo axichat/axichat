@@ -3889,7 +3889,11 @@ Future<void> saveAttachmentToDevice(
         final File? source;
         if (prepareFile != null) {
           report(ExportStage.reading, null, null);
-          source = await prepareFile();
+          try {
+            source = await prepareFile();
+          } on _AttachmentDownloadCancelledException {
+            throw const ExportCancelledException();
+          }
         } else {
           source = file;
         }
