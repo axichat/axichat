@@ -8,6 +8,7 @@ import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 const int defaultExportPickerBytesMaxSize = 256 * 1024 * 1024;
@@ -115,6 +116,8 @@ Future<ExportSaveResult> savePreparedExport({
     );
   } on ExportCancelledException {
     return const ExportSaveResult(ExportSaveOutcome.cancelled);
+  } on MissingPlatformDirectoryException {
+    throw PlatformException(code: 'temporary_directory_unavailable');
   } on MissingPluginException {
     throw PlatformException(code: 'destination_unavailable');
   } finally {

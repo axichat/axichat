@@ -55,7 +55,8 @@ bool FlutterWindow::OnCreate() {
         }
         const auto* notification_id = std::get_if<int32_t>(&id->second);
         const auto* app_user_model_id = std::get_if<std::string>(&app_id->second);
-        if (!notification_id || *notification_id < 0x40000000 ||
+        if (!notification_id || *notification_id < -0x7fffffff ||
+            *notification_id > -0x40000000 ||
             !app_user_model_id || app_user_model_id->empty()) {
           result->Error("invalid_arguments", "Invalid transfer identity.");
           return;

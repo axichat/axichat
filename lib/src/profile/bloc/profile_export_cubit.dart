@@ -14,6 +14,7 @@ import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 part 'profile_export_state.dart';
 
@@ -178,6 +179,8 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
         warnings: error.warnings,
       );
     } on FileSystemException {
+      return ProfileExportResult.failure(kind: kind);
+    } on MissingPlatformDirectoryException {
       return ProfileExportResult.failure(kind: kind);
     } on PlatformException {
       return ProfileExportResult.failure(kind: kind);

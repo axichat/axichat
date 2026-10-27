@@ -231,7 +231,13 @@ class NotificationService {
   static const MethodChannel _windowsNotificationChannel = MethodChannel(
     'im.axi.axichat/notifications',
   );
-  static int _nextTransferId = 0x40000000 + Random().nextInt(0x3fffffff);
+  static const int _firstTransferNotificationId = -0x7fffffff;
+  static const int _lastTransferNotificationId = -0x40000000;
+  static int _nextTransferId =
+      _firstTransferNotificationId +
+      Random().nextInt(
+        _lastTransferNotificationId - _firstTransferNotificationId + 1,
+      );
   final Map<int, _TransferNotification> _transfers = {};
 
   int beginTransferNotification({
@@ -240,7 +246,9 @@ class NotificationService {
     required String channelName,
   }) {
     final id = _nextTransferId;
-    _nextTransferId = 0x40000000 + ((_nextTransferId + 1) & 0x3fffffff);
+    _nextTransferId = id == _lastTransferNotificationId
+        ? _firstTransferNotificationId
+        : id + 1;
     _transfers[id] = _TransferNotification(channelName);
     updateTransferNotification(id: id, title: title, body: body);
     return id;

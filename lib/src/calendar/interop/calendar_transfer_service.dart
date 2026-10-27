@@ -63,9 +63,7 @@ class CalendarTransferService {
         .replaceAll('-', '');
     final String path = p.join(directory.path, '$prefix-$timestamp.ics');
     final String contents = _icsCodec.encode(_modelFromTasks(tasks));
-    final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    return _writeExport(path, contents);
   }
 
   Future<File> exportTaskIcs({
@@ -154,9 +152,7 @@ class CalendarTransferService {
         .replaceAll('-', '');
     final String path = p.join(directory.path, '$prefix-$timestamp.ics');
     final String contents = _icsCodec.encode(model);
-    final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    return _writeExport(path, contents);
   }
 
   Future<File> exportModel({
@@ -180,9 +176,22 @@ class CalendarTransferService {
       'checksum': backupModel.checksum,
       'calendar_model': backupModel.toJson(),
     });
+    return _writeExport(path, contents);
+  }
+
+  Future<File> _writeExport(String path, String contents) async {
     final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    await file.create(exclusive: true);
+    try {
+      await file.writeAsString(contents, flush: true);
+      return file;
+    } on FileSystemException {
+      try {
+        await file.delete();
+      } on FileSystemException {
+      }
+      rethrow;
+    }
   }
 
   CalendarModel _modelFromTasks(
