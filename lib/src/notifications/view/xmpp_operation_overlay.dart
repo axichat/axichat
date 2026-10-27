@@ -117,7 +117,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
         );
       for (final entry in _entries) {
         if (entry.operation.status != XmppOperationStatus.inProgress) {
-          _ensureExitScheduled(entry.operation.id);
+          _ensureExitScheduled(entry.operation);
         }
       }
       return;
@@ -172,7 +172,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       _cancelExitTimer(updated.id);
       _cancelPendingRemoval(updated.id);
     } else {
-      _ensureExitScheduled(updated.id);
+      _ensureExitScheduled(updated);
     }
     return statusChanged;
   }
@@ -280,9 +280,13 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     });
   }
 
-  void _scheduleExit(String id) {
+  void _scheduleExit(XmppOperation operation) {
+    final id = operation.id;
     _cancelExitTimer(id);
-    _exitTimers[id] = Timer(_completionExitDelay, () {
+    final delay = operation.kind == XmppOperationKind.draftSave
+        ? XmppActivityCubit.saveConfirmationRetention
+        : _completionExitDelay;
+    _exitTimers[id] = Timer(delay, () {
       if (!mounted) {
         return;
       }
@@ -290,11 +294,11 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     });
   }
 
-  void _ensureExitScheduled(String id) {
-    if (_exitTimers.containsKey(id)) {
+  void _ensureExitScheduled(XmppOperation operation) {
+    if (_exitTimers.containsKey(operation.id)) {
       return;
     }
-    _scheduleExit(id);
+    _scheduleExit(operation);
   }
 
   void _cancelExitTimer(String id) {
@@ -413,7 +417,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     entry.pendingFinalOperation = null;
     _cancelStatusReveal(finalOperation.id);
     _cancelPendingRemoval(finalOperation.id);
-    _ensureExitScheduled(finalOperation.id);
+    _ensureExitScheduled(finalOperation);
     setState(() {});
   }
 

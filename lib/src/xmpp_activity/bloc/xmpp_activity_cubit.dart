@@ -12,6 +12,8 @@ import 'package:logging/logging.dart';
 part 'xmpp_activity_state.dart';
 
 class XmppActivityCubit extends Cubit<XmppActivityState> {
+  static const Duration saveConfirmationRetention = Duration(seconds: 3);
+
   XmppActivityCubit({
     required XmppBase xmppBase,
     DateTime Function()? now,
@@ -253,9 +255,13 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       _cancelRetention(operation.id);
       return;
     }
-    final retention = operation.status == XmppOperationStatus.success
+    var retention = operation.status == XmppOperationStatus.success
         ? _completedRetention
         : _failedRetention;
+    if (operation.kind == XmppOperationKind.draftSave &&
+        retention < saveConfirmationRetention) {
+      retention = saveConfirmationRetention;
+    }
     _cancelRetention(operation.id);
     _retentionTimers[operation.id] = Timer(retention, () {
       final operations = List<XmppOperation>.of(_operations)
