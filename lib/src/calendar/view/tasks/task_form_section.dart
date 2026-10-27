@@ -400,7 +400,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
-      _fieldKey.currentState?.didChange(widget.controller.text);
+      _handleControllerChanged();
     }
   }
 
@@ -412,7 +412,10 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
   }
 
   void _handleControllerChanged() {
-    _fieldKey.currentState?.didChange(widget.controller.text);
+    final field = _fieldKey.currentState;
+    if (field != null && field.value != widget.controller.text) {
+      field.didChange(widget.controller.text);
+    }
   }
 
   @override
