@@ -288,6 +288,16 @@ mixin PersonalCalendarPubSubService
     _PersonalCalendarSnapshotSyncRequest request, {
     required bool publishIfChanged,
   }) async {
+    if (!protocolActionsReady) {
+      await _notifyPersonalCalendarSnapshotStatus(
+        request,
+        CalendarSnapshotPublishStatus.pending,
+      );
+      return const _PersonalCalendarSnapshotSyncResult(
+        status: CalendarSnapshotPublishStatus.pending,
+        remoteSnapshotFound: false,
+      );
+    }
     try {
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(

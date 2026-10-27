@@ -4121,7 +4121,7 @@ class XmppService extends XmppBase
       return true;
     }
     if (!connected) {
-      const negotiationTimeout = Duration(seconds: 20);
+      const negotiationTimeout = Duration(seconds: 3);
       _xmppLogger.info(
         'Manual XMPP session sync requesting reconnect: '
         'timeout=$negotiationTimeout.',
@@ -4145,7 +4145,7 @@ class XmppService extends XmppBase
           error,
           stackTrace,
         );
-        rethrow;
+        return false;
       }
     }
 

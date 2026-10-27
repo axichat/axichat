@@ -104,6 +104,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   late final AppLifecycleListener _feedbackPromptLifecycleListener;
   final Logger _log = Logger('SettingsCubit');
   StreamSubscription<void>? _settingsSyncSubscription;
+  final Map<GlobalSettingId, Future<void>> _pendingSettingsWrites = {};
+  final Completer<void> _settingsWritesDetached = Completer<void>();
   StreamSubscription<void>? _emailReadySubscription;
   Timer? _feedbackPromptTimer;
   final RegisteredCredentialKey _storedLoginJidKey =
@@ -1345,20 +1347,38 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     emit(state.markGlobalSettingsLoading(changedSettingIds));
+    final persistence = _persistHydratedEnvelope();
+    for (final settingId in changedSettingIds) {
+      _pendingSettingsWrites[settingId] = persistence;
+    }
     try {
-      await service.applySettingsSyncPatch(patch);
+      await Future.any([persistence, _settingsWritesDetached.future]);
+      final acceptedIds = changedSettingIds.where(
+        (id) => identical(_pendingSettingsWrites[id], persistence),
+      );
+      if (!sameBareAddress(service.myJid, publishingAccountJid) ||
+          acceptedIds.isEmpty) {
+        return;
+      }
+      final acceptedPatch = <String, dynamic>{};
+      for (final id in acceptedIds) {
+        final key = id.jsonKey;
+        if (key != null) acceptedPatch[key] = patch[key];
+      }
+      await Future.any<void>([
+        service.applySettingsSyncPatch(acceptedPatch).then((_) {}),
+        _settingsWritesDetached.future,
+      ]);
     } finally {
-      if (sameBareAddress(service.myJid, publishingAccountJid)) {
-        final currentState = state;
-        final stillCurrentSettingIds = changedSettingIds.where((settingId) {
-          final key = settingId.jsonKey;
-          return key != null &&
-              const DeepCollectionEquality().equals(
-                currentState.syncedSettingsJson[key],
-                patch[key],
-              );
-        });
-        emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
+      final completedIds = changedSettingIds
+          .where((id) => identical(_pendingSettingsWrites[id], persistence))
+          .toSet();
+      for (final id in completedIds) {
+        _pendingSettingsWrites.remove(id);
+      }
+      if (completedIds.isNotEmpty &&
+          sameBareAddress(service.myJid, publishingAccountJid)) {
+        emit(state.clearGlobalSettingsLoading(completedIds));
       }
     }
   }
@@ -1970,6 +1990,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   @override
   Future<void> close() async {
+    if (!_settingsWritesDetached.isCompleted) {
+      _settingsWritesDetached.complete();
+    }
+    _pendingSettingsWrites.clear();
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
     await _emailReadySubscription?.cancel();

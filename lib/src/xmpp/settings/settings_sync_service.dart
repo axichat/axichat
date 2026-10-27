@@ -58,64 +58,66 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
   Future<void> seedSettingsSyncSnapshot(
     Map<String, dynamic> settings, {
     required Map<String, dynamic> pendingPatch,
-  }) {
+  }) async {
     final accountJid = normalizedBareAddressValue(myJid);
-    return _settingsSyncOperations.run(() async {
-      if (accountJid == null || !sameBareAddress(myJid, accountJid)) {
-        throw XmppAbortedException();
-      }
-      final seeded = SettingsSyncState(
-        current: Map<String, dynamic>.unmodifiable(settings),
-        pendingPatch: Map<String, dynamic>.unmodifiable(pendingPatch),
+    if (accountJid == null || !sameBareAddress(myJid, accountJid)) {
+      throw XmppAbortedException();
+    }
+    final seeded = SettingsSyncState(
+      current: Map<String, dynamic>.unmodifiable(settings),
+      pendingPatch: Map<String, dynamic>.unmodifiable(pendingPatch),
+    );
+    final existing = _settingsSyncAccountJid == accountJid
+        ? _settingsSyncState
+        : null;
+    var state = existing == null ? seeded : seeded.reconcile(existing.current);
+    if (existing != null && _settingsSyncServerSnapshotWasEmpty) {
+      state = SettingsSyncState(
+        current: seeded.current,
+        pendingPatch: seeded.current,
       );
-      final existing = _settingsSyncAccountJid == accountJid
-          ? _settingsSyncState
-          : null;
-      var state = existing == null
-          ? seeded
-          : seeded.reconcile(existing.current);
-      if (existing != null && _settingsSyncServerSnapshotWasEmpty) {
-        state = SettingsSyncState(
-          current: seeded.current,
-          pendingPatch: seeded.current,
-        );
-      }
-      _settingsSyncAccountJid = accountJid;
-      _settingsSyncState = state;
-      await _deleteLegacySettingsSnapshots();
-      _emitSettingsSyncState();
-      if (existing != null && state.hasPendingPatch) {
-        await _publishCurrentSettingsState(accountJid: accountJid);
-      }
-    });
+    }
+    _settingsSyncAccountJid = accountJid;
+    _settingsSyncState = state;
+    await _deleteLegacySettingsSnapshots();
+    _emitSettingsSyncState();
+    if (existing != null && state.hasPendingPatch) {
+      _scheduleSettingsPublication(accountJid);
+    }
   }
 
   @override
-  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) {
+  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) async {
     final accountJid = normalizedBareAddressValue(myJid);
-    return _settingsSyncOperations.run(() async {
-      if (accountJid == null ||
-          patch.isEmpty ||
-          !sameBareAddress(myJid, accountJid) ||
-          _settingsSyncAccountJid != accountJid) {
-        return false;
-      }
-      try {
-        final state = _settingsSyncState;
-        if (state == null) {
-          return false;
-        }
-        _settingsSyncState = state.applyLocalPatch(patch);
-        _emitSettingsSyncState();
-        if (!sameBareAddress(myJid, accountJid)) return false;
-        if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
-          return false;
-        }
-        return await _publishCurrentSettingsState(accountJid: accountJid);
-      } on XmppAbortedException {
-        return false;
-      }
-    });
+    if (accountJid == null ||
+        patch.isEmpty ||
+        !sameBareAddress(myJid, accountJid) ||
+        _settingsSyncAccountJid != accountJid) {
+      return false;
+    }
+    final state = _settingsSyncState;
+    if (state == null) {
+      return false;
+    }
+    _settingsSyncState = state.applyLocalPatch(patch);
+    _emitSettingsSyncState();
+    _scheduleSettingsPublication(accountJid);
+    return true;
+  }
+
+  void _scheduleSettingsPublication(String accountJid) {
+    if (!protocolActionsReady) return;
+    unawaited(
+      fireAndForget(
+        () => _settingsSyncOperations.run(() async {
+          if (!protocolActionsReady || !sameBareAddress(myJid, accountJid)) {
+            return;
+          }
+          await _publishCurrentSettingsState(accountJid: accountJid);
+        }),
+        operationName: 'SettingsSyncService.publishPendingSettings',
+      ),
+    );
   }
 
   Future<bool> syncSettingsSnapshot() =>

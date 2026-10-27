@@ -2072,21 +2072,13 @@ class _SettingsTrailingControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeFocusTraversal(
-      excluding: loading,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          child,
-          if (loading)
-            Padding(
-              padding: EdgeInsets.only(top: context.spacing.xs),
-              child: AxiProgressIndicator(
-                semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-              ),
-            ),
-        ],
+    if (!loading) return child;
+    return SizedBox.square(
+      dimension: context.sizing.iconButtonSize,
+      child: Center(
+        child: AxiProgressIndicator(
+          semanticsLabel: context.l10n.settingsSyncStatusSyncing,
+        ),
       ),
     );
   }
