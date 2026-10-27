@@ -204,6 +204,7 @@ class _MeetingDetailsContent extends StatelessWidget {
                       model?.collection,
                     ),
               allDay: details.isAllDay,
+              recurring: details.isRecurring,
               recurrence:
                   model?.tasks.values.firstOrNull?.effectiveRecurrence ??
                   model?.dayEvents.values.firstOrNull?.recurrence,
@@ -562,6 +563,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
     required this.displayedStart,
     required this.sourceStart,
     required this.allDay,
+    required this.recurring,
     required this.recurrence,
   });
 
@@ -569,6 +571,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
   final DateTime displayedStart;
   final CalendarDateTime? sourceStart;
   final bool allDay;
+  final bool recurring;
   final RecurrenceRule? recurrence;
 
   @override
@@ -619,13 +622,15 @@ class _MeetingScheduleSummary extends StatelessWidget {
               ),
             ],
           ],
-          if (recurrenceLabel != null) ...[
+          if (recurring) ...[
             SizedBox(height: context.spacing.xxs),
             Text(
-              context.l10n.commonRangeLabel(
-                context.l10n.calendarRepeatLabel,
-                recurrenceLabel.trim(),
-              ),
+              recurrenceLabel == null
+                  ? context.l10n.calendarRepeatLabel
+                  : context.l10n.commonRangeLabel(
+                      context.l10n.calendarRepeatLabel,
+                      recurrenceLabel.trim(),
+                    ),
               style: context.textTheme.small,
             ),
           ],
