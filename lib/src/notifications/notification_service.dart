@@ -619,7 +619,7 @@ class NotificationService {
         onDidReceiveBackgroundNotificationResponse:
             handleBackgroundNotificationResponse,
       );
-      if (initialized == false) {
+      if (Platform.isWindows && initialized == false) {
         throw PlatformException(code: 'notification_initialization_failed');
       }
 
