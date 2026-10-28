@@ -1354,7 +1354,19 @@ class _RecipientChip extends StatelessWidget {
   }
 
   String _label(BuildContext context) {
+    final account = normalizedBareAddressValue(
+      recipient.target.chat?.accountJid,
+    );
     if (showAddress) {
+      final chat = recipient.target.chat;
+      final address = chat == null
+          ? recipient.target.resolvedAddress
+          : chat.defaultTransport.isEmail
+          ? chat.emailAddress
+          : chat.peerJid;
+      if (address != null && account != null) {
+        return '$address · ${context.l10n.conversationSendingAccount}: $account';
+      }
       return recipient.target.jid;
     }
     final displayName = recipient.target.displayName.trim();
@@ -2712,6 +2724,11 @@ class _AutocompleteOption extends StatelessWidget {
           children: [
             Text(title, style: titleStyle),
             if (subtitle != null) Text(subtitle, style: subtitleStyle),
+            if (chat?.accountJid case final account?)
+              Text(
+                '${context.l10n.conversationSendingAccount}: $account',
+                style: context.textTheme.muted,
+              ),
           ],
         ),
       ),

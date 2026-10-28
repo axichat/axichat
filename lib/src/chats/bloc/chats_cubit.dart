@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:axichat/src/chats/utils/chat_history_exporter.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/request_status.dart';
@@ -13,6 +14,7 @@ import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
@@ -789,6 +791,136 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<String> ensurePrincipalChatFor(String chatId) async {
     final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
     return principalChat.chatId;
+  }
+
+  Future<List<String>> conversationAccountAddresses({
+    MessageTransport? transport,
+  }) async {
+    final accounts = <String>{};
+    if (transport == null || transport.isXmpp) {
+      accounts.addAll(await _chatsService.availableXmppConversationAccounts());
+    }
+    final emailService = _emailService;
+    if (emailService != null && (transport == null || transport.isEmail)) {
+      accounts.addAll(await emailService.availableEmailConversationAccounts());
+    }
+    return List<String>.unmodifiable(accounts);
+  }
+
+  Future<Contact> resolveConversationRecipient({
+    required Contact target,
+    required String accountAddress,
+  }) async {
+    final account = validatedBareAddress(accountAddress)?.toLowerCase();
+    final transport = target.configuredTransport;
+    if (account == null || transport == null) throw XmppMessageException();
+    final sourceChat = target.chat;
+    final String? peer;
+    if (sourceChat != null) {
+      final stored = await _xmppService.loadChat(sourceChat.chatId);
+      if (stored == null ||
+          stored.accountJid != sourceChat.accountJid ||
+          stored.peerJid != sourceChat.peerJid ||
+          stored.defaultTransport != transport ||
+          stored.isDetachedArchive) {
+        throw XmppMessageException();
+      }
+      final owner = validatedBareAddress(stored.accountJid)?.toLowerCase();
+      peer = validatedBareAddress(stored.peerJid)?.toLowerCase();
+      if (owner == null || peer == null) throw XmppMessageException();
+      if (owner == account) {
+        if (!(await conversationAccountAddresses(
+              transport: transport,
+            )).contains(account) ||
+            (stored.type == ChatType.groupChat &&
+                owner != normalizedBareAddressValue(selfJid))) {
+          throw XmppMessageException();
+        }
+        return Contact.chat(
+          chat: stored,
+          shareSignatureEnabled: target.shareSignatureEnabled,
+        );
+      }
+      if (stored.type != ChatType.chat) throw XmppMessageException();
+    } else {
+      peer = validatedBareAddress(target.address)?.toLowerCase();
+      if (peer == null) throw XmppMessageException();
+    }
+    final Chat conversation;
+    switch (transport) {
+      case MessageTransport.xmpp:
+        conversation = await _chatsService.ensureXmppChatForPeer(
+          accountJid: account,
+          peerJid: peer,
+        );
+      case MessageTransport.email:
+        final emailService = _emailService;
+        if (emailService == null) throw XmppMessageException();
+        conversation = await emailService.ensureChatForAccountAddress(
+          accountAddress: account,
+          address: peer,
+          displayName: target.displayName,
+        );
+    }
+    if (validatedBareAddress(conversation.accountJid)?.toLowerCase() !=
+            account ||
+        validatedBareAddress(conversation.peerJid)?.toLowerCase() != peer ||
+        conversation.defaultTransport != transport) {
+      throw XmppMessageException();
+    }
+    return Contact.chat(
+      chat: conversation,
+      shareSignatureEnabled: target.shareSignatureEnabled,
+    );
+  }
+
+  Future<List<String>> sendingAccountsForRecipients(
+    Iterable<Contact> recipients,
+  ) async {
+    Set<String>? accounts;
+    for (final transport
+        in recipients.map((target) => target.configuredTransport).toSet()) {
+      if (transport == null) return const [];
+      final available = (await conversationAccountAddresses(
+        transport: transport,
+      )).toSet();
+      accounts = accounts == null
+          ? available
+          : accounts.intersection(available);
+    }
+    return List<String>.unmodifiable(accounts ?? const <String>{});
+  }
+
+  Future<Chat?> resolveSystemShareTarget({
+    required String conversationId,
+    required bool smtpEnabled,
+  }) async {
+    final chat = await _xmppService.loadChat(conversationId);
+    if (chat == null ||
+        !SystemShareTargetService.isEligibleChat(
+          chat,
+          smtpEnabled: smtpEnabled,
+        )) {
+      return null;
+    }
+    final owner = validatedBareAddress(chat.accountJid)?.toLowerCase();
+    if (owner == null) return null;
+    try {
+      final target = await resolveConversationRecipient(
+        target: Contact.chat(
+          chat: chat,
+          shareSignatureEnabled: chat.shareSignatureEnabled == true,
+        ),
+        accountAddress: owner,
+      );
+      return target.chat;
+    } on XmppException {
+      return null;
+    } on EmailProvisioningException {
+      return null;
+    } on EmailServiceException {
+      return null;
+    }
   }
 
   Future<void> openImportantMessage({

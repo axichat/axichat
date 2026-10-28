@@ -379,25 +379,33 @@ class DraftComposerView extends StatelessWidget {
         },
       ),
     );
-    final suffix = Column(
+    final bodyTools = switch (bodyUndoController) {
+      final controller? => Padding(
+        padding: horizontalPadding,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: _DraftBodyUndoButtons(
+            controller: controller,
+            enabled: enabled,
+          ),
+        ),
+      ),
+      null => const SizedBox.shrink(),
+    };
+    final forwarded = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (bodyUndoController case final controller?)
-          Padding(
-            padding: horizontalPadding,
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: _DraftBodyUndoButtons(
-                controller: controller,
-                enabled: enabled,
-              ),
-            ),
-          ),
         if (forwardedPreview case final Widget preview) ...[
           SizedBox(height: sectionSpacing),
           Padding(padding: horizontalPadding, child: preview),
         ],
+      ],
+    );
+    final suffix = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         SizedBox(height: sectionSpacing),
         Padding(
           padding: horizontalPadding,
@@ -462,13 +470,15 @@ class DraftComposerView extends StatelessWidget {
         minimumHeight: minimumContentHeight!,
         prefix: prefix,
         body: body,
+        bodyTools: bodyTools,
+        forwarded: forwarded,
         suffix: suffix,
       );
     } else {
       composer = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [prefix, body, suffix],
+        children: [prefix, body, bodyTools, forwarded, suffix],
       );
     }
     final attachmentDropEnabled =
@@ -509,16 +519,33 @@ class _DraftBodyUndoButtons extends StatelessWidget {
       builder: (context, value, _) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AxiIconButton.ghost(
-            iconData: LucideIcons.undo2,
+          AxiIconButton(
+            iconData: Icons.undo_rounded,
             semanticLabel: context.l10n.draftUndo,
-            tooltip: context.l10n.draftUndo,
+            tooltip: context.l10n.commonShortcutTooltip(
+              context.l10n.draftUndo,
+              context.l10n.calendarShortcutUndo,
+            ),
+            backgroundColor: context.colorScheme.card,
+            borderColor: context.borderSide.color,
+            color: enabled && value.canUndo
+                ? context.colorScheme.primary
+                : context.colorScheme.mutedForeground,
             onPressed: enabled && value.canUndo ? controller.undo : null,
           ),
-          AxiIconButton.ghost(
-            iconData: LucideIcons.redo2,
+          SizedBox(width: context.spacing.xs),
+          AxiIconButton(
+            iconData: Icons.redo_rounded,
             semanticLabel: context.l10n.draftRedo,
-            tooltip: context.l10n.draftRedo,
+            tooltip: context.l10n.commonShortcutTooltip(
+              context.l10n.draftRedo,
+              context.l10n.calendarShortcutRedo,
+            ),
+            backgroundColor: context.colorScheme.card,
+            borderColor: context.borderSide.color,
+            color: enabled && value.canRedo
+                ? context.colorScheme.primary
+                : context.colorScheme.mutedForeground,
             onPressed: enabled && value.canRedo ? controller.redo : null,
           ),
         ],
@@ -532,10 +559,12 @@ class _DraftComposerFillLayout extends MultiChildRenderObjectWidget {
     required double minimumHeight,
     required Widget prefix,
     required Widget body,
+    required Widget bodyTools,
+    required Widget forwarded,
     required Widget suffix,
   }) : minimumHeight = minimumHeight,
        assert(minimumHeight >= 0),
-       super(children: <Widget>[prefix, body, suffix]);
+       super(children: <Widget>[prefix, body, bodyTools, forwarded, suffix]);
 
   final double minimumHeight;
 
@@ -604,24 +633,44 @@ class _RenderDraftComposerFillLayout extends RenderBox
       return constraints.constrain(Size.zero);
     }
     final body = childAfter(prefix);
-    if (body == null || identical(body, suffix) || childAfter(body) != suffix) {
+    final bodyTools = body == null ? null : childAfter(body);
+    final forwarded = bodyTools == null ? null : childAfter(bodyTools);
+    if (body == null ||
+        bodyTools == null ||
+        forwarded == null ||
+        childAfter(forwarded) != suffix) {
       return constraints.constrain(Size.zero);
     }
     final childConstraints = _constraintsForChild(constraints);
     final prefixSize = prefix.getDryLayout(childConstraints);
+    final bodyToolsSize = bodyTools.getDryLayout(childConstraints);
+    final forwardedSize = forwarded.getDryLayout(childConstraints);
     final suffixSize = suffix.getDryLayout(childConstraints);
     final targetHeight = math.max(minimumHeight, constraints.minHeight);
     final bodyMinimumHeight = math.max(
       0.0,
-      targetHeight - prefixSize.height - suffixSize.height,
+      targetHeight -
+          prefixSize.height -
+          bodyToolsSize.height -
+          suffixSize.height,
     );
     final bodySize = body.getDryLayout(
       _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
     );
     return constraints.constrain(
       Size(
-        math.max(prefixSize.width, math.max(bodySize.width, suffixSize.width)),
-        prefixSize.height + bodySize.height + suffixSize.height,
+        [
+          prefixSize,
+          bodySize,
+          bodyToolsSize,
+          forwardedSize,
+          suffixSize,
+        ].map((size) => size.width).reduce(math.max),
+        prefixSize.height +
+            bodySize.height +
+            bodyToolsSize.height +
+            forwardedSize.height +
+            suffixSize.height,
       ),
     );
   }
@@ -632,23 +681,35 @@ class _RenderDraftComposerFillLayout extends RenderBox
     final suffix = lastChild;
     assert(prefix != null && suffix != null && !identical(prefix, suffix));
     final body = prefix == null ? null : childAfter(prefix);
+    final bodyTools = body == null ? null : childAfter(body);
+    final forwarded = bodyTools == null ? null : childAfter(bodyTools);
     assert(
       body != null &&
           suffix != null &&
           !identical(body, suffix) &&
-          childAfter(body) == suffix,
+          forwarded != null &&
+          childAfter(forwarded) == suffix,
     );
-    if (prefix == null || body == null || suffix == null) {
+    if (prefix == null ||
+        body == null ||
+        bodyTools == null ||
+        forwarded == null ||
+        suffix == null) {
       size = constraints.constrain(Size.zero);
       return;
     }
     final childConstraints = _constraintsForChild(constraints);
     prefix.layout(childConstraints, parentUsesSize: true);
+    bodyTools.layout(childConstraints, parentUsesSize: true);
+    forwarded.layout(childConstraints, parentUsesSize: true);
     suffix.layout(childConstraints, parentUsesSize: true);
     final targetHeight = math.max(minimumHeight, constraints.minHeight);
     final bodyMinimumHeight = math.max(
       0.0,
-      targetHeight - prefix.size.height - suffix.size.height,
+      targetHeight -
+          prefix.size.height -
+          bodyTools.size.height -
+          suffix.size.height,
     );
     body.layout(
       _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
@@ -656,19 +717,41 @@ class _RenderDraftComposerFillLayout extends RenderBox
     );
     size = constraints.constrain(
       Size(
-        math.max(
-          prefix.size.width,
-          math.max(body.size.width, suffix.size.width),
-        ),
-        prefix.size.height + body.size.height + suffix.size.height,
+        [
+          prefix,
+          body,
+          bodyTools,
+          forwarded,
+          suffix,
+        ].map((child) => child.size.width).reduce(math.max),
+        prefix.size.height +
+            body.size.height +
+            bodyTools.size.height +
+            forwarded.size.height +
+            suffix.size.height,
       ),
     );
     final prefixParentData = prefix.parentData! as _DraftComposerFillParentData;
     final bodyParentData = body.parentData! as _DraftComposerFillParentData;
     final suffixParentData = suffix.parentData! as _DraftComposerFillParentData;
+    final bodyToolsParentData =
+        bodyTools.parentData! as _DraftComposerFillParentData;
+    final forwardedParentData =
+        forwarded.parentData! as _DraftComposerFillParentData;
     prefixParentData.offset = Offset.zero;
     bodyParentData.offset = Offset(0, prefix.size.height);
-    suffixParentData.offset = Offset(0, prefix.size.height + body.size.height);
+    bodyToolsParentData.offset = Offset(
+      0,
+      prefix.size.height + body.size.height,
+    );
+    forwardedParentData.offset = Offset(
+      0,
+      bodyToolsParentData.offset.dy + bodyTools.size.height,
+    );
+    suffixParentData.offset = Offset(
+      0,
+      forwardedParentData.offset.dy + forwarded.size.height,
+    );
   }
 
   @override
@@ -1105,9 +1188,6 @@ class _DraftSendIconButton extends StatelessWidget {
     final l10n = context.l10n;
     final disabledColor = colors.mutedForeground;
     final iconColor = readyToSend && !sending ? colors.primary : disabledColor;
-    final borderColor = sending || !readyToSend
-        ? colors.border
-        : colors.primary;
     final tooltip = sending
         ? l10n.draftSendingEllipsis
         : disabledReason ?? l10n.draftSend;
@@ -1119,7 +1199,6 @@ class _DraftSendIconButton extends StatelessWidget {
         onPressed: readyToSend && !sending ? onPressed : null,
         loading: sending,
         iconColorOverride: iconColor,
-        borderColorOverride: borderColor,
       ),
     );
   }
@@ -1246,7 +1325,6 @@ class _DraftComposerIconButton extends StatelessWidget {
     this.loading = false,
     this.busy = false,
     this.iconColorOverride,
-    this.borderColorOverride,
   });
 
   final String tooltip;
@@ -1255,7 +1333,6 @@ class _DraftComposerIconButton extends StatelessWidget {
   final bool loading;
   final bool busy;
   final Color? iconColorOverride;
-  final Color? borderColorOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -1265,7 +1342,6 @@ class _DraftComposerIconButton extends StatelessWidget {
     final iconColor =
         iconColorOverride ??
         (enabled ? colors.foreground : colors.mutedForeground);
-    final borderColor = borderColorOverride ?? colors.border;
     return AxiIconButton(
       iconData: icon,
       tooltip: tooltip,
@@ -1275,7 +1351,7 @@ class _DraftComposerIconButton extends StatelessWidget {
       busy: busy,
       color: iconColor,
       backgroundColor: colors.card,
-      borderColor: borderColor,
+      borderColor: context.borderSide.color,
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
       buttonSize: sizing.iconButtonSize,

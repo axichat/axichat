@@ -36,11 +36,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
   var _minimizing = false;
 
   Future<bool> _requestClose() async {
+    final route = ModalRoute.of(context);
+    final onReturnToSource = widget.onReturnToSource;
     final draftFormState = _draftFormKey.currentState;
-    if (draftFormState == null) {
-      return _popScreen();
+    final closed = draftFormState == null
+        ? _popScreen()
+        : await draftFormState.handleCloseRequest();
+    if (closed && route != null && onReturnToSource != null) {
+      await route.completed;
+      await onReturnToSource();
     }
-    return draftFormState.handleCloseRequest();
+    return closed;
   }
 
   bool _popScreen([int? minimizedDraftId]) {
@@ -85,16 +91,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
     }
   }
 
-  Future<void> _returnToSource() async {
-    final callback = widget.onReturnToSource;
-    final route = ModalRoute.of(context);
-    if (callback == null || route == null) return;
-    await _minimize();
-    if (!_allowPop) return;
-    await route.completed;
-    await callback();
-  }
-
   void _showMinimizeFailure() {
     if (!mounted) {
       return;
@@ -133,28 +129,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 scrolledUnderElevation: 0,
                 forceMaterialTransparency: true,
                 shape: Border(bottom: context.borderSide),
-                leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
+                leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                 leading: Navigator.canPop(context)
                     ? Padding(
                         padding: EdgeInsets.only(left: spacing.m),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AxiIconButton.ghost(
-                              iconData: LucideIcons.arrowLeft,
-                              semanticLabel: l10n.commonBack,
-                              tooltip: l10n.commonBack,
-                              onPressed: () {
-                                unawaited(_requestClose());
-                              },
-                            ),
-                            AxiIconButton.ghost(
-                              iconData: Icons.minimize,
-                              semanticLabel: l10n.draftMinimize,
-                              tooltip: l10n.draftMinimize,
-                              onPressed: _minimizing ? null : _minimize,
-                            ),
-                          ],
+                        child: AxiIconButton.ghost(
+                          iconData: LucideIcons.arrowLeft,
+                          semanticLabel: l10n.commonBack,
+                          tooltip: l10n.commonBack,
+                          onPressed: () {
+                            unawaited(_requestClose());
+                          },
                         ),
                       )
                     : null,
@@ -163,14 +148,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   style: context.pageTitleTextStyle,
                 ),
                 actions: [
-                  if (widget.onReturnToSource != null)
-                    AxiIconButton.ghost(
-                      iconData: LucideIcons.messageSquare,
-                      semanticLabel: l10n.chatHistoryReturnToMessage,
-                      tooltip: l10n.chatHistoryReturnToMessage,
-                      busy: _minimizing,
-                      onPressed: _minimizing ? null : _returnToSource,
-                    ),
+                  AxiIconButton.ghost(
+                    iconData: Icons.minimize,
+                    semanticLabel: l10n.draftMinimize,
+                    tooltip: l10n.draftMinimize,
+                    busy: _minimizing,
+                    onPressed: _minimizing ? null : _minimize,
+                  ),
                 ],
               ),
               body: LayoutBuilder(

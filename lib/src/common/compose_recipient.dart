@@ -497,6 +497,20 @@ final class SendIntentPartition {
 }
 
 extension ComposerRecipients on Iterable<ComposerRecipient> {
+  String? get sendingAccountAddress {
+    String? account;
+    for (final recipient in this) {
+      final candidate = normalizedBareAddressValue(
+        recipient.target.chat?.accountJid,
+      );
+      if (candidate == null || (account != null && account != candidate)) {
+        return null;
+      }
+      account = candidate;
+    }
+    return account;
+  }
+
   List<ComposerRecipient> get includedRecipients =>
       where((recipient) => recipient.included).toList(growable: false);
 
@@ -604,6 +618,41 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   }) => draftRecipientSelectionsByKey(
     authoritativeRecipients: authoritativeRecipients,
   ).values.toList(growable: false);
+
+  List<DraftRecipientSelection> standaloneDraftRecipientSelections({
+    Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
+        const <ComposerRecipientKey, DraftRecipientData>{},
+  }) {
+    final selections = <DraftRecipientSelection>[];
+    for (final recipient in includedRecipients) {
+      final chat = recipient.target.chat;
+      if (recipient.pinned || (chat != null && chat.type != ChatType.chat)) {
+        selections.addAll(
+          [recipient].draftRecipientSelections(
+            authoritativeRecipients: authoritativeRecipients,
+          ),
+        );
+        continue;
+      }
+      final address = chat == null ? recipient.target.address : chat.peerJid;
+      if (address == null || validatedBareAddress(address) == null) {
+        throw const FormatException(
+          'Draft recipient has no valid peer address.',
+        );
+      }
+      final stored = authoritativeRecipients[recipient.recipientKey];
+      selections.add(
+        DraftRecipientSelection.portable(
+          recipient: DraftRecipientData.address(
+            address: address,
+            role: stored == null ? 'to' : stored.role,
+            transport: recipient.target.configuredTransport,
+          ),
+        ),
+      );
+    }
+    return selections;
+  }
 
   Map<ComposerRecipientKey, DraftRecipientSelection>
   draftRecipientSelectionsByKey({

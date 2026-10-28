@@ -907,11 +907,13 @@ class _ChatState extends State<Chat> {
   Offset? _outsideTapStart;
   var _sendingAttachment = false;
   Future<void>? _inlineSendOperation;
+  Future<Contact?>? _recipientAdmission;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
   Draft? _acceptedInlineSendDraft;
   bool get _inlineComposerEditingLocked =>
       (_inlineSendDispatching && _acceptedInlineSendDraft == null) ||
+      _recipientAdmission != null ||
       _savingInlineDraft ||
       _discardingInlineDraft;
   var _inlineComposerRevision = 0;
@@ -1155,19 +1157,34 @@ class _ChatState extends State<Chat> {
   Future<bool> _handleRecipientAdded(Contact target) async {
     if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
-    final address = target.resolvedAddress;
-    if (target.needsTransportSelection &&
-        address != null &&
-        address.isNotEmpty) {
-      final transport = await _resolveAddressTransport(address);
-      if (!mounted ||
-          transport == null ||
-          revision != _inlineComposerRevision) {
-        return false;
+    final chat = context.read<ChatBloc>().state.chat;
+    final account = normalizedBareAddressValue(chat?.accountJid);
+    if (chat == null || account == null) return false;
+    final operation = selectConversationRecipient(
+      context,
+      target: target,
+      accountAddress: account,
+    );
+    setState(() {
+      _recipientAdmission = operation;
+    });
+    final Contact? recipient;
+    try {
+      recipient = await operation;
+    } finally {
+      if (mounted) {
+        setState(() => _recipientAdmission = null);
+      } else {
+        _recipientAdmission = null;
       }
-      return _applyRecipient(target.withTransport(transport));
     }
-    return _applyRecipient(target);
+    if (!mounted ||
+        recipient == null ||
+        revision != _inlineComposerRevision ||
+        context.read<ChatBloc>().state.chat?.chatId != chat.chatId) {
+      return false;
+    }
+    return _applyRecipient(recipient);
   }
 
   String? _recipientAddError(Contact target) {
@@ -1225,15 +1242,6 @@ class _ChatState extends State<Chat> {
     return true;
   }
 
-  Future<MessageTransport?> _resolveAddressTransport(String address) async {
-    final endpointConfig = context.read<SettingsCubit>().state.endpointConfig;
-    return resolveAddressTransportChoice(
-      context,
-      address: address,
-      endpointConfig: endpointConfig,
-    );
-  }
-
   void _handleRecipientRemoved(String key) {
     if (_inlineComposerEditingLocked) return;
     final updated = _recipients
@@ -1249,8 +1257,8 @@ class _ChatState extends State<Chat> {
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
 
-  bool _handleRecipientAddedFromChat(chat_models.Chat chat) {
-    return _applyRecipient(
+  Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) {
+    return _handleRecipientAdded(
       Contact.chat(
         chat: chat,
         shareSignatureEnabled:
@@ -3013,6 +3021,12 @@ class _ChatState extends State<Chat> {
         );
     final shouldRenderSelectedHtmlBody =
         isSingleSelection && normalizedHtmlBody.trim().isNotEmpty;
+    final displayedHtml = shouldRenderOriginalHtmlBody && rawHtmlBody != null
+        ? rawHtmlBody
+        : normalizedHtmlBody;
+    final displayedPreparedHtml = shouldRenderOriginalHtmlBody
+        ? emailDerivation.preparedFlutterHtml
+        : preparedHtmlBody;
     final shouldRenderHtmlBody =
         shouldRenderPreparedHtmlBody ||
         shouldRenderOriginalHtmlBody ||
@@ -3079,7 +3093,7 @@ class _ChatState extends State<Chat> {
           context.sizing.menuItemIconSize;
       final webViewHeightCacheKey = _emailWebViewHeightCacheKey(
         bubbleContentKey: bubbleContentKey,
-        html: normalizedHtmlBody,
+        html: displayedHtml,
         contentMode: emailHtmlContentMode,
         shouldLoadImages: shouldLoadImagesInWebView,
         baseFontSize: webViewBaseFontSize,
@@ -3095,8 +3109,8 @@ class _ChatState extends State<Chat> {
         shouldRenderSelectedInlineEmailWebView
             ? _MessageHtmlWebViewBody(
                 key: ValueKey<String>('${bubbleContentKey}_webview'),
-                html: normalizedHtmlBody,
-                loadingHtml: preparedHtmlBody,
+                html: displayedHtml,
+                loadingHtml: displayedPreparedHtml,
                 exceededBudget: emailDerivation.exceededBudget,
                 rawHtml: rawHtmlBody,
                 diagnosticContentKey: '${bubbleContentKey}_selected_webview',
@@ -3122,7 +3136,7 @@ class _ChatState extends State<Chat> {
               )
             : _MessageHtmlBody(
                 key: ValueKey<Object>(bubbleContentKey),
-                html: preparedHtmlBody,
+                html: displayedPreparedHtml,
                 exceededBudget: emailDerivation.exceededBudget,
                 textStyle: baseTextStyle,
                 textColor: textColor,
@@ -3206,9 +3220,20 @@ class _ChatState extends State<Chat> {
                     block.emailDisplayBody?.originalText ?? renderedText,
                 derivation: emailDerivation,
               ));
+      final shouldRenderOriginalHtmlBody =
+          shouldRenderSelectedOriginalEmailHtmlBodyForTesting(
+            isSingleSelection: isSingleSelection,
+            containsBlockedHtmlContent:
+                emailDerivation?.containsBlockedWebViewContent == true,
+            originalContentApproved: _originalEmailContentKeys.contains(
+              blockOriginalContentKey,
+            ),
+            normalizedHtmlBody: normalizedHtmlBody,
+          );
       showQuoteToggle =
           showQuoteToggle ||
-          block.emailDisplayBody?.hasCollapsedHistory == true &&
+          !shouldRenderOriginalHtmlBody &&
+              block.emailDisplayBody?.hasCollapsedHistory == true &&
               block.emailDisplayBody?.hasCollapsedHistoryFor(
                     useHtml:
                         shouldRenderHtmlBody &&
@@ -3697,6 +3722,7 @@ class _ChatState extends State<Chat> {
     final showQuoteToggle =
         groupedEmailBodyBlocks.isEmpty &&
         shouldRenderTextContent &&
+        !shouldRenderSelectedOriginalEmailHtmlBody &&
         timelineMessageItem.emailDisplayBody?.hasCollapsedHistory == true &&
         timelineMessageItem.emailDisplayBody?.hasCollapsedHistoryFor(
               useHtml:

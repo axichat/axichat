@@ -14,7 +14,7 @@ class ChatMessageDetails extends StatefulWidget {
     required this.focusedTimelineMessageItem,
   });
 
-  final bool Function(storage_models.Chat recipient)? onAddRecipient;
+  final Future<bool> Function(storage_models.Chat recipient)? onAddRecipient;
   final Set<String> loadedEmailImageMessageIds;
   final ValueChanged<String> onEmailImagesApproved;
   final Set<String> originalEmailContentKeys;
@@ -1005,7 +1005,7 @@ class _RecipientActionsChip extends StatefulWidget {
   });
 
   final storage_models.Chat chat;
-  final bool Function(storage_models.Chat recipient)? onAddRecipient;
+  final Future<bool> Function(storage_models.Chat recipient)? onAddRecipient;
   final bool canCreateEmailChat;
 
   @override
@@ -1015,6 +1015,7 @@ class _RecipientActionsChip extends StatefulWidget {
 class _RecipientActionsChipState extends State<_RecipientActionsChip> {
   final AxiPopoverController _controller = AxiPopoverController();
   bool _creatingEmailChat = false;
+  bool _addingRecipient = false;
 
   @override
   void dispose() {
@@ -1032,9 +1033,16 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
         AxiMenuAction(
           key: (widget.chat.chatId, 'add-recipient'),
           label: context.l10n.chatMessageAddRecipients,
-          enabled: !_creatingEmailChat,
-          onPressed: () {
-            if (!widget.onAddRecipient!(widget.chat)) return;
+          enabled: !_creatingEmailChat && !_addingRecipient,
+          onPressed: () async {
+            setState(() => _addingRecipient = true);
+            final bool added;
+            try {
+              added = await widget.onAddRecipient!(widget.chat);
+            } finally {
+              if (mounted) setState(() => _addingRecipient = false);
+            }
+            if (!mounted || !context.mounted || !added) return;
             _controller.hide();
             final messenger = ScaffoldMessenger.maybeOf(context);
             if (messenger == null) return;

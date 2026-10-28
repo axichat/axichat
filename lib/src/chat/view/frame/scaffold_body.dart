@@ -1075,12 +1075,19 @@ class _ChatScaffoldBody extends StatelessWidget {
                               const _BlockedContactComposerBanner();
                         }
                       }
-                      bottomContent = Column(
+                      final currentNotices = overlayNotices;
+                      overlayNotices = Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (state.showAxichatInvitePrompt && !isChatBlocked)
-                            AxichatInvitePrompt(
+                          ?currentNotices,
+                          _ComposerBannerVisibility(
+                            visible:
+                                state.showAxichatInvitePrompt && !isChatBlocked,
+                            minimumVisibleDuration: Duration.zero,
+                            slideOffset:
+                                context.motion.composerBannerSlideOffset,
+                            child: AxichatInvitePrompt(
                               onPrepare:
                                   owner._canPrepareAxichatInvitation &&
                                       !state.composerSendStatus.isLoading &&
@@ -1096,8 +1103,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                                       ),
                                     ),
                             ),
-                          _ComposerModeTransition(child: composerChild),
+                          ),
                         ],
+                      );
+                      bottomContent = _ComposerModeTransition(
+                        child: composerChild,
                       );
                     }
                     final composerContent = _ComposerSourceReturn(

@@ -6,7 +6,6 @@ import 'dart:io';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -22,6 +21,7 @@ import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/roster/view/roster_invites_list.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -81,7 +81,14 @@ Future<void> showContactDetailsSheet({
   }
   switch (action) {
     case _ContactDetailsSheetAction.openChat:
-      await context.read<ChatsCubit>().openChat(jid: contact.address);
+      await openContactConversation(
+        context,
+        target: Contact.address(
+          address: contact.address,
+          displayName: contact.displayName,
+          transport: MessageTransport.xmpp,
+        ),
+      );
     case _ContactDetailsSheetAction.composeEmail:
       openComposeDraft(
         context,
@@ -397,8 +404,12 @@ class ContactsAddButton extends StatelessWidget {
       iconData: LucideIcons.userPlus,
       label: l10n.contactsNewLabel,
       dialogBuilder: (dialogContext) {
-        return BlocProvider.value(
-          value: locate<ContactsCubit>(),
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: locate<ContactsCubit>()),
+            BlocProvider.value(value: locate<SettingsCubit>()),
+            BlocProvider.value(value: locate<ProfileCubit>()),
+          ],
           child: const _ContactsAddDialog(),
         );
       },
@@ -489,8 +500,14 @@ class _ContactListTile extends StatelessWidget {
                 key: (address, 'open-chat'),
                 label: context.l10n.commonOpen,
                 leading: const Icon(LucideIcons.messagesSquare),
-                onPressed: () =>
-                    context.read<ChatsCubit>().openChat(jid: address),
+                onPressed: () => openContactConversation(
+                  context,
+                  target: Contact.address(
+                    address: address,
+                    displayName: contact.displayName,
+                    transport: MessageTransport.xmpp,
+                  ),
+                ),
               ),
             ),
           if (_emailComposeEnabled(
@@ -617,6 +634,15 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     required bool supportsEmail,
     required bool supportsXmpp,
   }) async {
+    if (normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) ==
+        null) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+      return;
+    }
     final normalizedAddress = _normalizedContactAddress();
     if (normalizedAddress == null) {
       setState(() => _showAddressValidationError = true);
@@ -765,6 +791,8 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const PrincipalAccountActionNotice(),
+                SizedBox(height: spacing.s),
                 AddressAutocompleteField(
                   semanticsLabel: l10n.contactsAddressLabel,
                   controller: _addressController,

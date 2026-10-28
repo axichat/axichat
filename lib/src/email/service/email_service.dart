@@ -5018,6 +5018,50 @@ class EmailService {
     final _EmailAccountBinding account = await _accountBindingForScope(
       scope: scope,
     );
+    return _ensureChatForAccount(
+      scope: scope,
+      account: account,
+      address: address,
+      displayName: displayName,
+    );
+  }
+
+  Future<List<String>> availableEmailConversationAccounts() async {
+    final accounts = <String>[];
+    for (final accountId in await configuredDeltaAccountIds()) {
+      final address = normalizedAddressValue(addressForDeltaAccount(accountId));
+      if (address != null && canSendFromAddress(address)) {
+        accounts.add(address);
+      }
+    }
+    return List<String>.unmodifiable(accounts);
+  }
+
+  Future<Chat> ensureChatForAccountAddress({
+    required String accountAddress,
+    required String address,
+    String? displayName,
+  }) async {
+    await _ensureReady();
+    final scope = _requireActiveScope();
+    if (!canSendFromAddress(accountAddress)) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final account = await _accountBindingForAddress(accountAddress);
+    return _ensureChatForAccount(
+      scope: scope,
+      account: account,
+      address: address,
+      displayName: displayName,
+    );
+  }
+
+  Future<Chat> _ensureChatForAccount({
+    required String scope,
+    required _EmailAccountBinding account,
+    required String address,
+    required String? displayName,
+  }) async {
     await _ensureAccountConfigured(scope: scope, account: account);
     final chatId = await _guardDeltaOperation(
       operation: 'ensure email chat',

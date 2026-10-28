@@ -1113,6 +1113,27 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftDiscard => 'Verwerfen';
 
   @override
+  String get draftGoBack => 'Zurück';
+
+  @override
+  String get conversationSendingAccount => 'Sendekonto';
+
+  @override
+  String get conversationChooseAccount => 'Sendekonto auswählen';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'Das ausgewählte Konto ist für diese Unterhaltung nicht verfügbar.';
+
+  @override
+  String conversationPrincipalOnly(String account) {
+    return 'Diese Aktion ist nur über $account verfügbar. Verknüpfte Konten werden nicht unterstützt.';
+  }
+
+  @override
+  String get chatSettingsSafety => 'Sicherheit';
+
+  @override
   String get draftSave => 'Entwurf speichern';
 
   @override

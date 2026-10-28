@@ -853,8 +853,7 @@ class _CompactMeetingCard extends StatelessWidget {
             runSpacing: context.spacing.s,
             children: [
               if (onOpen != null)
-                AxiButton.ghost(
-                  size: AxiButtonSize.sm,
+                AxiButton.outline(
                   onPressed: onOpen,
                   child: Text(context.l10n.meetingDetailsTitle),
                 ),

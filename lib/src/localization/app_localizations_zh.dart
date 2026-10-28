@@ -1035,6 +1035,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftDiscard => '丢弃';
 
   @override
+  String get draftGoBack => '返回';
+
+  @override
+  String get conversationSendingAccount => '发送账户';
+
+  @override
+  String get conversationChooseAccount => '选择发送账户';
+
+  @override
+  String get conversationAccountUnavailable => '所选账户无法用于此对话。';
+
+  @override
+  String conversationPrincipalOnly(String account) {
+    return '此操作仅可通过 $account 使用。不支持关联账户。';
+  }
+
+  @override
+  String get chatSettingsSafety => '安全';
+
+  @override
   String get draftSave => '保存草稿';
 
   @override
@@ -9931,6 +9951,26 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftDiscard => '捨棄';
+
+  @override
+  String get draftGoBack => '返回';
+
+  @override
+  String get conversationSendingAccount => '傳送帳戶';
+
+  @override
+  String get conversationChooseAccount => '選擇傳送帳戶';
+
+  @override
+  String get conversationAccountUnavailable => '所選帳戶無法用於此對話。';
+
+  @override
+  String conversationPrincipalOnly(String account) {
+    return '此操作僅可透過 $account 使用。不支援連結帳戶。';
+  }
+
+  @override
+  String get chatSettingsSafety => '安全';
 
   @override
   String get draftSave => '儲存草稿';

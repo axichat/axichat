@@ -15,9 +15,16 @@ class _ComposerSourceReturn extends StatelessWidget {
     children: [
       child,
       if (onReturn != null)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ComposeSourceReturnButton(onReturn: onReturn!),
+        SafeArea(
+          top: false,
+          minimum: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ComposeSourceReturnButton(onReturn: onReturn!),
+          ),
         ),
     ],
   );
@@ -1865,12 +1872,12 @@ class AxichatInvitePrompt extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: spacing.m,
-          vertical: spacing.s,
+          vertical: spacing.xs,
         ),
         child: AxiModalSurface(
           padding: EdgeInsets.symmetric(
             horizontal: spacing.m,
-            vertical: spacing.s,
+            vertical: spacing.xs,
           ),
           child: AxiAdaptiveRow(
             leading: Text(

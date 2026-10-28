@@ -1269,7 +1269,13 @@ class _ChatListTileState extends State<ChatListTile> {
               children: [
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(-1),
-                  child: tile,
+                  child: Theme(
+                    data: context.materialTheme.copyWith(
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Colors.transparent,
+                    ),
+                    child: tile,
+                  ),
                 ),
                 AxiAnimatedSize(
                   duration: baseAnimationDuration,

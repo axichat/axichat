@@ -111,7 +111,6 @@ class _ComposeWindowHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final textTheme = context.textTheme;
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
@@ -160,17 +159,10 @@ class _ComposeWindowHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    l10n.composeTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.small.copyWith(color: colors.foreground),
-                  ),
-                  SizedBox(height: spacing.xxs),
-                  Text(
                     detailLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.muted.copyWith(
+                    style: context.textTheme.muted.copyWith(
                       color: colors.mutedForeground,
                     ),
                   ),
@@ -184,19 +176,21 @@ class _ComposeWindowHeader extends StatelessWidget {
               focusNode: minimizeFocusNode,
               busy: minimizeBusy,
             ),
-            SizedBox(width: gapSm),
-            _ComposeHeaderButton(
-              tooltip: expanded ? l10n.draftExitFullscreen : l10n.draftExpand,
-              icon: expandIcon,
-              onPressed: onToggleExpanded,
-            ),
-            SizedBox(width: gapSm),
-            _ComposeHeaderButton(
-              tooltip: l10n.draftCloseComposer,
-              icon: LucideIcons.x,
-              onPressed: onClose,
-              destructive: true,
-            ),
+            if (!minimized) ...[
+              SizedBox(width: gapSm),
+              _ComposeHeaderButton(
+                tooltip: expanded ? l10n.draftExitFullscreen : l10n.draftExpand,
+                icon: expandIcon,
+                onPressed: onToggleExpanded,
+              ),
+              SizedBox(width: gapSm),
+              _ComposeHeaderButton(
+                tooltip: l10n.draftCloseComposer,
+                icon: LucideIcons.x,
+                onPressed: onClose,
+                destructive: true,
+              ),
+            ],
           ],
         ),
       ),
@@ -298,7 +292,16 @@ class _ComposeWindowBody extends StatelessWidget {
           if (onReturnToSource != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: ComposeSourceReturnButton(onReturn: onReturnToSource),
+              child: ComposeSourceReturnButton(
+                onReturn: () async {
+                  final draftFormState = draftFormKey.currentState;
+                  if (draftFormState == null ||
+                      !await draftFormState.handleCloseRequest()) {
+                    return false;
+                  }
+                  return onReturnToSource();
+                },
+              ),
             ),
         ],
       ),

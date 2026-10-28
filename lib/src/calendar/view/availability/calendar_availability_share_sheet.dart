@@ -24,6 +24,7 @@ import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -31,6 +32,7 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -498,7 +500,7 @@ class _CalendarAvailabilityShareScreenState
       } else {
         _recipients = <ComposerRecipient>[
           ..._recipients,
-          ComposerRecipient(target: target),
+          ComposerRecipient(target: target, pinned: _lockedChat != null),
         ];
       }
     });
@@ -566,7 +568,24 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
-    final partition = recipients.sendPartition;
+    try {
+      final resolved = await selectDraftConversationRecipients(
+        context,
+        recipients: _recipients,
+      );
+      if (!mounted || resolved == null) return;
+      setState(() => _recipients = resolved.values.toList());
+    } on XmppException {
+      if (mounted) _showError(context.l10n.conversationAccountUnavailable);
+      return;
+    } on EmailProvisioningException {
+      if (mounted) _showError(context.l10n.conversationAccountUnavailable);
+      return;
+    } on EmailServiceException {
+      if (mounted) _showError(context.l10n.conversationAccountUnavailable);
+      return;
+    }
+    final partition = _recipients.includedRecipients.sendPartition;
     if (!partition.isSendable) {
       _showError(context.l10n.calendarAvailabilityShareFailed);
       return;

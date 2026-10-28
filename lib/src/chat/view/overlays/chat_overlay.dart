@@ -130,7 +130,7 @@ class _ChatDetailsOverlay extends StatelessWidget {
   });
 
   final VoidCallback onCloseRoute;
-  final bool Function(chat_models.Chat chat) onAddRecipient;
+  final Future<bool> Function(chat_models.Chat chat) onAddRecipient;
   final Set<String> loadedEmailImageMessageIds;
   final ValueChanged<String> onEmailImagesApproved;
   final Set<String> originalEmailContentKeys;
@@ -533,7 +533,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   final Set<String> originalEmailContentKeys;
   final Future<void> Function(BuildContext context, String contentKey)
   onOriginalEmailContentRequested;
-  final bool Function(chat_models.Chat chat) onAddRecipientFromChat;
+  final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
@@ -557,7 +557,10 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        chatMainBody,
+        TickerMode(
+          enabled: currentRoute.allowsChatInteraction,
+          child: chatMainBody,
+        ),
         AxiIosEdgeSwipeDismiss(
           enabled: currentRoute.isDismissibleSubroute,
           onDismissRequested: () {
@@ -651,7 +654,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
   final Set<String> originalEmailContentKeys;
   final Future<void> Function(BuildContext context, String contentKey)
   onOriginalEmailContentRequested;
-  final bool Function(chat_models.Chat chat) onAddRecipientFromChat;
+  final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
@@ -740,7 +743,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   final Set<String> originalEmailContentKeys;
   final Future<void> Function(BuildContext context, String contentKey)
   onOriginalEmailContentRequested;
-  final bool Function(chat_models.Chat chat) onAddRecipientFromChat;
+  final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
