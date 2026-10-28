@@ -3,12 +3,14 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:uuid/uuid.dart';
 
 import 'package:archive/archive_io.dart';
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/chats/utils/export_tools.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -71,10 +73,12 @@ class EmailEmlExportProgress {
   const EmailEmlExportProgress({
     required this.completedItems,
     required this.totalItems,
+    this.stage = ExportStage.preparing,
   });
 
   final int completedItems;
   final int totalItems;
+  final ExportStage stage;
 }
 
 class EmailEmlExporter {
@@ -109,17 +113,18 @@ class EmailEmlExporter {
     if (!await directory.exists()) {
       await directory.create(recursive: true);
     }
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final timestamp = const Uuid().v4();
     final zipFile = File(p.join(directory.path, 'emails-$timestamp.zip'));
-    final emlDirectory = Directory(p.join(directory.path, 'emails-$timestamp'));
+    final temporaryFiles = <File>[];
     final zipEncoder = ZipFileEncoder();
     var zipOpen = false;
+    var encoded = false;
     var exportedMessages = 0;
     var completedItems = 0;
+    var encodedItems = 0;
     final warnings = <String>[];
 
     try {
-      await emlDirectory.create(recursive: true);
       final totalItems = await _countEmailExportItems(
         chats: chats,
         loadHistory: loadHistory,
@@ -158,6 +163,12 @@ class EmailEmlExporter {
           if (expandedPage.isEmpty) {
             continue;
           }
+          onProgress?.call(
+            EmailEmlExportProgress(
+              completedItems: completedItems,
+              totalItems: totalItems,
+            ),
+          );
           final preparedPage = prepareEmailContentPage == null
               ? expandedPage
               : await prepareEmailContentPage(
@@ -192,20 +203,34 @@ class EmailEmlExporter {
             },
           );
 
+          onProgress?.call(
+            EmailEmlExportProgress(
+              completedItems: encodedItems,
+              totalItems: totalItems,
+              stage: ExportStage.encoding,
+            ),
+          );
           for (final resolvedJob in resolvedJobs) {
             warnings.addAll(resolvedJob.warnings);
             final source = resolvedJob.source;
             if (source == null) {
+              encodedItems++;
+              onProgress?.call(
+                EmailEmlExportProgress(
+                  completedItems: encodedItems,
+                  totalItems: totalItems,
+                  stage: ExportStage.encoding,
+                ),
+              );
               continue;
             }
             final message = source.message;
             final content = source.content;
+            final entryName = _emlFilename(message, exportedMessages + 1);
             final emlFile = File(
-              p.join(
-                emlDirectory.path,
-                _emlFilename(message, exportedMessages + 1),
-              ),
+              p.join(directory.path, '$timestamp-$exportedMessages.eml'),
             );
+            temporaryFiles.add(emlFile);
             await _writeEmlFile(
               file: emlFile,
               chat: resolvedJob.job.chat,
@@ -213,11 +238,16 @@ class EmailEmlExporter {
               content: content,
               attachments: resolvedJob.job.attachments,
             );
-            await zipEncoder.addFile(
-              emlFile,
-              'messages/${p.basename(emlFile.path)}',
-            );
+            await zipEncoder.addFile(emlFile, 'messages/$entryName');
             exportedMessages++;
+            encodedItems++;
+            onProgress?.call(
+              EmailEmlExportProgress(
+                completedItems: encodedItems,
+                totalItems: totalItems,
+                stage: ExportStage.encoding,
+              ),
+            );
           }
         }
       }
@@ -229,7 +259,10 @@ class EmailEmlExporter {
         throw const EmailEmlExportEmptyException();
       }
       if (warnings.isNotEmpty) {
-        final warningsFile = File(p.join(emlDirectory.path, 'warnings.txt'));
+        final warningsFile = File(
+          p.join(directory.path, '$timestamp-warnings.txt'),
+        );
+        temporaryFiles.add(warningsFile);
         await writeExportWarningsFile(
           file: warningsFile,
           header: 'Axichat email export warnings',
@@ -240,34 +273,32 @@ class EmailEmlExporter {
 
       await zipEncoder.close();
       zipOpen = false;
+      encoded = true;
       return EmailEmlExportResult(
         file: zipFile,
         messageCount: exportedMessages,
         warnings: warnings,
       );
-    } catch (_) {
+    } finally {
       if (zipOpen) {
         try {
           await zipEncoder.close();
-        } on Exception {
+        } on FileSystemException {
           // Keep the original export error.
         }
       }
       try {
-        if (await zipFile.exists()) {
+        if (!encoded && await zipFile.exists()) {
           await zipFile.delete();
         }
-      } on Exception {
+      } on FileSystemException {
         // Keep the original export error.
       }
-      rethrow;
-    } finally {
-      try {
-        if (await emlDirectory.exists()) {
-          await emlDirectory.delete(recursive: true);
+      for (final file in temporaryFiles) {
+        try {
+          if (await file.exists()) await file.delete();
+        } on FileSystemException {
         }
-      } on Exception {
-        // Temporary file cleanup is best-effort.
       }
     }
   }

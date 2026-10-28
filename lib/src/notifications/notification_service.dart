@@ -8,11 +8,13 @@ import 'dart:math';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart'
@@ -26,6 +28,15 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 const String _androidIconPath = '@mipmap/ic_launcher';
+
+class _TransferNotification {
+  _TransferNotification(this.channelName);
+  final String channelName;
+  final AsyncQueue queue = AsyncQueue();
+  Object? revision;
+  bool terminal = false;
+  bool displayed = false;
+}
 
 enum MessageNotificationChannel {
   chat,
@@ -216,6 +227,229 @@ class NotificationService {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int _messageNotificationHistoryLimit = 8;
+  static const String _windowsAppUserModelId = 'Im.Axi.Axichat';
+  static const MethodChannel _windowsNotificationChannel = MethodChannel(
+    'im.axi.axichat/notifications',
+  );
+  static const int _firstTransferNotificationId = -0x7fffffff;
+  static const int _lastTransferNotificationId = -0x40000000;
+  static int _nextTransferId =
+      _firstTransferNotificationId +
+      Random().nextInt(
+        _lastTransferNotificationId - _firstTransferNotificationId + 1,
+      );
+  final Map<int, _TransferNotification> _transfers = {};
+
+  int beginTransferNotification({
+    required String title,
+    required String body,
+    required String channelName,
+  }) {
+    final id = _nextTransferId;
+    _nextTransferId = id == _lastTransferNotificationId
+        ? _firstTransferNotificationId
+        : id + 1;
+    _transfers[id] = _TransferNotification(channelName);
+    updateTransferNotification(id: id, title: title, body: body);
+    return id;
+  }
+
+  void updateTransferNotification({
+    required int id,
+    required String title,
+    required String body,
+    int? completed,
+    int? total,
+  }) => _queueTransferNotification(
+    id: id,
+    title: title,
+    body: body,
+    completed: completed,
+    total: total,
+  );
+
+  void completeTransferNotification({
+    required int id,
+    required String title,
+    required String filename,
+    required String destination,
+  }) => _queueTransferNotification(
+    id: id,
+    title: title,
+    body: '$filename\n$destination',
+    terminal: true,
+  );
+
+  void cancelTransferNotification(int id) => _queueTransferNotification(
+    id: id,
+    title: '',
+    body: '',
+    terminal: true,
+    cancel: true,
+  );
+
+  void _queueTransferNotification({
+    required int id,
+    required String title,
+    required String body,
+    int? completed,
+    int? total,
+    bool terminal = false,
+    bool cancel = false,
+  }) {
+    final transfer = _transfers[id];
+    if (transfer == null || transfer.terminal) return;
+    transfer.terminal = terminal;
+    final revision = Object();
+    transfer.revision = revision;
+    unawaited(
+      transfer.queue.run(() async {
+        if (!identical(transfer.revision, revision)) return;
+        try {
+          if (cancel || mute || !await hasNotificationDisplayPermission()) {
+            await _clearTransferNotification(id);
+            return;
+          }
+          await _ensureInitialized();
+          if (!identical(transfer.revision, revision)) return;
+          if (mute) {
+            await _clearTransferNotification(id);
+            return;
+          }
+          final measured = total != null && total > 0 && completed != null;
+          final windows = _plugin
+              .resolvePlatformSpecificImplementation<
+                FlutterLocalNotificationsWindows
+              >();
+          final windowsBindings = {'transferStatus': body};
+          final windowsProgress = WindowsProgressBar(
+            id: 'transfer',
+            status: '{transferStatus}',
+            value: measured ? (completed / total).clamp(0.0, 1.0) : null,
+          );
+          if (windows != null && transfer.displayed && !terminal) {
+            final statusResult = await windows.updateBindings(
+              id: id,
+              bindings: windowsBindings,
+            );
+            if (statusResult != NotificationUpdateResult.success) {
+              await _clearTransferNotification(id);
+              return;
+            }
+            final result = await windows.updateProgressBar(
+              notificationId: id,
+              progressBar: windowsProgress,
+            );
+            if (result != NotificationUpdateResult.success) {
+              await _clearTransferNotification(id);
+            }
+            return;
+          }
+          final displayed = await _showNotification(
+            id: id,
+            title: title,
+            body: windows != null && !terminal ? null : body,
+            notificationDetails: NotificationDetails(
+              android: AndroidNotificationDetails(
+                'axichat.transfers',
+                transfer.channelName,
+                icon: _androidIconPath,
+                importance: Importance.low,
+                priority: Priority.low,
+                playSound: false,
+                enableVibration: false,
+                onlyAlertOnce: true,
+                ongoing: !terminal,
+                autoCancel: terminal,
+                showProgress: !terminal,
+                indeterminate: !measured,
+                maxProgress: 100,
+                progress: measured
+                    ? (completed * 100 ~/ total).clamp(0, 100)
+                    : 0,
+                visibility: NotificationVisibility.private,
+              ),
+              iOS: DarwinNotificationDetails(
+                presentAlert: terminal,
+                presentBanner: terminal,
+                presentList: true,
+                presentSound: false,
+                presentBadge: false,
+              ),
+              macOS: DarwinNotificationDetails(
+                presentAlert: terminal,
+                presentBanner: terminal,
+                presentList: true,
+                presentSound: false,
+                presentBadge: false,
+              ),
+              linux: LinuxNotificationDetails(
+                suppressSound: true,
+                resident: !terminal,
+                timeout: terminal
+                    ? const LinuxNotificationTimeout.systemDefault()
+                    : const LinuxNotificationTimeout.expiresNever(),
+              ),
+              windows: WindowsNotificationDetails(
+                audio: WindowsNotificationAudio.silent(),
+                progressBars: terminal ? const [] : [windowsProgress],
+                bindings: terminal ? const {} : windowsBindings,
+              ),
+            ),
+          );
+          transfer.displayed = displayed;
+          if (!displayed) await _clearTransferNotification(id);
+        } on PlatformException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on MissingPluginException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on DBusMethodResponseException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on DBusClosedException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on SocketException {
+          if (!cancel) await _clearTransferNotification(id);
+        } on Exception catch (error) {
+          if (_plugin
+                      .resolvePlatformSpecificImplementation<
+                        FlutterLocalNotificationsWindows
+                      >() ==
+                  null ||
+              error.toString() !=
+                  'Exception: Flutter Local Notifications could not show notification') {
+            rethrow;
+          }
+          if (!cancel) await _clearTransferNotification(id);
+        } finally {
+          if (terminal) _transfers.remove(id);
+        }
+      }),
+    );
+  }
+
+  Future<void> _clearTransferNotification(int id) async {
+    if (!_initialized) return;
+    try {
+      if (_plugin
+                  .resolvePlatformSpecificImplementation<
+                    FlutterLocalNotificationsWindows
+                  >() !=
+              null &&
+          !MsixUtils.hasPackageIdentity()) {
+        await _windowsNotificationChannel.invokeMethod<void>('cancelTransfer', {
+          'id': id,
+          'appUserModelId': _windowsAppUserModelId,
+        });
+        return;
+      }
+      await _plugin.cancel(id: id);
+    } on PlatformException {
+    } on MissingPluginException {
+    } on DBusMethodResponseException {
+    } on DBusClosedException {
+    } on SocketException {
+    }
+  }
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
@@ -227,7 +461,7 @@ class NotificationService {
   final Map<int, Timer> _inAppTimers = {};
   final Map<int, PendingNotificationReference> _inAppNotificationReferences =
       {};
-  Completer<void>? _initializationCompleter;
+  Future<void>? _initializationFuture;
   bool _foregroundCheckUnavailable = false;
   final WindowRateLimiter _messageNotificationGlobalLimiter = WindowRateLimiter(
     messageNotificationGlobalRateLimit,
@@ -308,17 +542,14 @@ class NotificationService {
     return null;
   }
 
-  Future<void> _ensureInitialized() async {
+  Future<void> _ensureInitialized() {
     if (_initialized) {
-      return;
+      return Future<void>.value();
     }
-    if (_initializationCompleter != null) {
-      return _initializationCompleter!.future;
-    }
+    return _initializationFuture ??= _initialize();
+  }
 
-    final completer = Completer<void>();
-    _initializationCompleter = completer;
-
+  Future<void> _initialize() async {
     try {
       if (Platform.isAndroid) {
         FlutterForegroundTask.initCommunicationPort();
@@ -337,7 +568,7 @@ class NotificationService {
       final WindowsInitializationSettings initializationSettingsWindows =
           WindowsInitializationSettings(
             appName: _l10n.appTitle,
-            appUserModelId: 'Im.Axi.Axichat',
+            appUserModelId: _windowsAppUserModelId,
             guid: '24d51912-a1fd-4f78-a72a-fd3333feb675',
           );
 
@@ -350,12 +581,15 @@ class NotificationService {
             windows: initializationSettingsWindows,
           );
 
-      await _plugin.initialize(
+      final initialized = await _plugin.initialize(
         settings: initializationSettings,
         onDidReceiveNotificationResponse: handleNotificationResponse,
         onDidReceiveBackgroundNotificationResponse:
             handleBackgroundNotificationResponse,
       );
+      if (initialized == false) {
+        throw PlatformException(code: 'notification_initialization_failed');
+      }
 
       await _ensureTimeZones(force: true);
 
@@ -365,11 +599,8 @@ class NotificationService {
       }
 
       _initialized = true;
-      completer.complete();
-    } catch (error, stackTrace) {
-      _initializationCompleter = null;
-      completer.completeError(error, stackTrace);
-      rethrow;
+    } finally {
+      _initializationFuture = null;
     }
   }
 
@@ -1191,7 +1422,7 @@ class NotificationService {
     );
   }
 
-  Future<void> _showNotification({
+  Future<bool> _showNotification({
     required int id,
     required String title,
     String? body,
@@ -1206,10 +1437,11 @@ class NotificationService {
         notificationDetails: notificationDetails,
         payload: payload,
       );
+      return true;
     } on Exception catch (error, stackTrace) {
       if (Platform.isLinux) {
         _log.warning('Failed to show Linux notification.', error, stackTrace);
-        return;
+        return false;
       }
       rethrow;
     }

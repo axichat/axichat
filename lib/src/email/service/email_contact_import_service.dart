@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'dart:typed_data';
 
 import 'package:axichat/src/common/address_tools.dart';
@@ -233,12 +234,14 @@ class EmailContactImportService {
   Future<EmailContactImportSummary> importContacts({
     required File file,
     required EmailContactImportFormat format,
+    void Function(ExportStage, int?, int?)? onProgress,
   }) async {
     if (!_emailService.hasActiveSession) {
       throw const EmailContactImportNoEmailAccountException();
     }
     _validateFileExtension(file, format: format);
-    final String content = await _readFile(file);
+    onProgress?.call(ExportStage.reading, null, null);
+    final String content = await _readFile(file, onProgress);
     if (content.trim().isEmpty) {
       throw const EmailContactImportEmptyFileException();
     }
@@ -249,7 +252,7 @@ class EmailContactImportService {
     if (contacts.isEmpty) {
       throw const EmailContactImportNoContactsException();
     }
-    return _importContacts(contacts);
+    return _importContacts(contacts, onProgress);
   }
 
   void _validateFileExtension(
@@ -268,13 +271,17 @@ class EmailContactImportService {
     }
   }
 
-  Future<String> _readFile(File file) async {
+  Future<String> _readFile(
+    File file,
+    void Function(ExportStage, int?, int?)? onProgress,
+  ) async {
     try {
       final length = await file.length();
       if (length > _maxImportBytes) {
         throw const EmailContactImportFileTooLargeException();
       }
       final List<int> bytes = await file.readAsBytes();
+      onProgress?.call(ExportStage.decoding, null, null);
       final String content = _decodeFileBytes(bytes);
       return _stripBom(content);
     } on EmailContactImportException {
@@ -767,6 +774,7 @@ class EmailContactImportService {
 
   Future<EmailContactImportSummary> _importContacts(
     List<EmailContactImportContact> contacts,
+    void Function(ExportStage, int?, int?)? onProgress,
   ) async {
     final Set<String> seen = <String>{};
     int duplicates = _startIndex;
@@ -797,6 +805,7 @@ class EmailContactImportService {
     }
 
     const int batchSize = 25;
+    onProgress?.call(ExportStage.writing, 0, toImport.length);
     for (int index = _startIndex; index < toImport.length; index += batchSize) {
       final int rawEnd = index + batchSize;
       final int end = rawEnd > toImport.length ? toImport.length : rawEnd;
@@ -815,10 +824,16 @@ class EmailContactImportService {
         } on DeltaChatException {
           failed += _nextIndex;
         }
+        onProgress?.call(
+          ExportStage.writing,
+          imported + failed,
+          toImport.length,
+        );
       }
     }
 
     if (imported > _startIndex) {
+      onProgress?.call(ExportStage.reading, null, null);
       try {
         await _emailService.syncContactsFromCore();
       } on EmailServiceException {

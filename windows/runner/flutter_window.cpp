@@ -1,5 +1,8 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <winrt/Windows.UI.Notifications.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -25,6 +28,49 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  notification_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "im.axi.axichat/notifications",
+          &flutter::StandardMethodCodec::GetInstance());
+  notification_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() != "cancelTransfer") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* arguments =
+            std::get_if<flutter::EncodableMap>(call.arguments());
+        if (!arguments) {
+          result->Error("invalid_arguments", "Expected transfer arguments.");
+          return;
+        }
+        const auto id = arguments->find(flutter::EncodableValue("id"));
+        const auto app_id =
+            arguments->find(flutter::EncodableValue("appUserModelId"));
+        if (id == arguments->end() || app_id == arguments->end()) {
+          result->Error("invalid_arguments", "Missing transfer identity.");
+          return;
+        }
+        const auto* notification_id = std::get_if<int32_t>(&id->second);
+        const auto* app_user_model_id = std::get_if<std::string>(&app_id->second);
+        if (!notification_id || *notification_id < -0x7fffffff ||
+            *notification_id > -0x40000000 ||
+            !app_user_model_id || app_user_model_id->empty()) {
+          result->Error("invalid_arguments", "Invalid transfer identity.");
+          return;
+        }
+        try {
+          winrt::Windows::UI::Notifications::ToastNotificationManager::History()
+              .Remove(winrt::to_hstring(*notification_id), L"",
+                      winrt::to_hstring(*app_user_model_id));
+          result->Success();
+        } catch (const winrt::hresult_error&) {
+          result->Error("notification_cancel_failed",
+                        "Windows could not remove the transfer notification.");
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +86,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (notification_channel_) {
+    notification_channel_->SetMethodCallHandler(nullptr);
+    notification_channel_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

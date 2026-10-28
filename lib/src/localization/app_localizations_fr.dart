@@ -9,6 +9,9 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get notificationChannelTransfers => 'Transferts';
+
+  @override
   String get calendarPriorityLabel => 'Priorité';
 
   @override
@@ -6142,6 +6145,45 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageChineseHongKongFlag => '🇭🇰';
+
+  @override
+  String get transferStageSelecting => 'Choisir la destination';
+
+  @override
+  String get transferStageReading => 'Lecture';
+
+  @override
+  String get transferStageDecoding => 'Décodage';
+
+  @override
+  String get transferStagePreparing => 'Préparation';
+
+  @override
+  String get transferStageEncoding => 'Encodage';
+
+  @override
+  String get transferStageWriting => 'Écriture';
+
+  @override
+  String get transferCancelled => 'Annulé';
+
+  @override
+  String get transferSaved => 'Enregistré';
+
+  @override
+  String get transferFailed => 'Impossible d’enregistrer';
+
+  @override
+  String get calendarImportFormatsDescription =>
+      'Importez un calendrier .ics ou restaurez une sauvegarde Axichat .json.';
+
+  @override
+  String get calendarExportIcsDescription =>
+      'Pour utiliser dans d’autres applications de calendrier.';
+
+  @override
+  String get calendarBackupJsonDescription =>
+      'Sauvegarde Axichat plus complète à restaurer ici.';
 
   @override
   String get calendarTransferNoDataExport =>

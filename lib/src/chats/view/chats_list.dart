@@ -14,6 +14,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chat/view/chat.dart' show ChatReadingEntryScope;
 import 'package:axichat/src/chats/utils/message_exporter.dart';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/env.dart';
@@ -33,7 +34,6 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, LogicalKeyboardKey, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatsList extends StatelessWidget {
@@ -935,7 +935,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
 enum _ChatTileOperation {
   editContact,
   rename,
-  export,
   favorite,
   archive,
   moveToInbox,
@@ -945,6 +944,7 @@ enum _ChatTileOperation {
 
 class _ChatListTileState extends State<ChatListTile> {
   _ChatTileOperation? _pendingOperation;
+  Future<void>? _exportOperation;
   bool _focused = false;
   bool _showActions = false;
   bool _peerAddressSelected = false;
@@ -1548,11 +1548,24 @@ class _ChatListTileState extends State<ChatListTile> {
     try {
       final confirmed = await _confirmChatExport(context);
       if (!mounted || !confirmed) return;
-      final result = await context.read<ChatsCubit>().exportChats([chat]);
-      exportFile = result.file;
+      MessageExportResult? result;
+      final export = context.read<ChatsCubit>().exportChats;
+      final format = context.read<ChatsCubit>().exportFormat([chat]);
+      final saved = await saveExportWithProgress(
+        context,
+        filename: context.read<ChatsCubit>().exportFilename([chat]),
+        format: format.label,
+        prepare: (report) async {
+          result = await export([chat], onProgress: report);
+          return result!.file;
+        },
+      );
+      if (saved.outcome == ExportSaveOutcome.cancelled) return;
+      if (result == null) return;
+      exportFile = result!.file;
       if (!mounted) return;
-      if (result.outcome == MessageExportOutcome.failure ||
-          result.outcome == MessageExportOutcome.incomplete &&
+      if (result!.outcome == MessageExportOutcome.failure ||
+          result!.outcome == MessageExportOutcome.incomplete &&
               exportFile == null) {
         _showMessage(l10n.chatsExportFailure);
         return;
@@ -1561,21 +1574,11 @@ class _ChatListTileState extends State<ChatListTile> {
         _showMessage(l10n.chatsExportNoContent);
         return;
       }
-      final savePath = await saveExportFileWithPicker(
-        file: exportFile,
-        filename: p.basename(exportFile.path),
-        platform: defaultTargetPlatform,
-        maxBytesForBytesSave: defaultExportPickerBytesMaxSize,
-        deleteSource: true,
-      );
       exportFile = null;
-      if (!mounted || savePath == null || savePath.trim().isEmpty) return;
       if (!mounted) return;
-      _showMessage(
-        result.outcome == MessageExportOutcome.incomplete
-            ? l10n.chatsExportIncomplete
-            : l10n.chatsExportSuccess,
-      );
+      if (result!.outcome == MessageExportOutcome.incomplete) {
+        _showMessage(l10n.chatsExportIncomplete);
+      }
     } on ExportSaveFileTooLargeException {
       if (!mounted) return;
       _showMessage(l10n.chatsExportTooLargeForDevice);
@@ -1585,16 +1588,6 @@ class _ChatListTileState extends State<ChatListTile> {
     } on PlatformException {
       if (!mounted) return;
       _showMessage(l10n.chatsExportFailure);
-    } finally {
-      if (exportFile != null) {
-        try {
-          if (await exportFile.exists()) {
-            await exportFile.delete();
-          }
-        } on FileSystemException {
-          // Export temp cleanup is best-effort.
-        }
-      }
     }
   }
 
@@ -1661,13 +1654,19 @@ class _ChatListTileState extends State<ChatListTile> {
         key: (chat.chatId, 'export'),
         icon: LucideIcons.share2,
         label: l10n.commonExport,
-        enabled: actionsEnabled,
-        onPressed: actionsEnabled
+        enabled: _exportOperation == null,
+        loading: _exportOperation != null,
+        onPressed: _exportOperation == null
             ? () async {
-                await _runOperation(
-                  _ChatTileOperation.export,
-                  () => _exportChatFromContextMenu(chat),
-                );
+                final operation = _exportChatFromContextMenu(chat);
+                setState(() {
+                  _exportOperation = operation;
+                });
+                try {
+                  await operation;
+                } finally {
+                  if (mounted) setState(() => _exportOperation = null);
+                }
               }
             : null,
       ),

@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
@@ -10,7 +9,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -514,6 +513,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _taskExports.dispose();
     _formActivityListenable.removeListener(_handleTaskFormActivity);
     TaskEditSessionTracker.instance.endForOwner(this);
     _titleController.dispose();
@@ -744,8 +744,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                       .toSet(),
                                 ),
                               ),
-                              onExportSelected: () =>
-                                  _exportSelectedTasks(selectionTasks),
+                              onExportSelected: _selectionExport != null
+                                  ? null
+                                  : () => _exportSelectedTasks(selectionTasks),
                               onDeleteSelected: () => context.read<B>().add(
                                 const CalendarEvent.selectionDeleted(),
                               ),
@@ -1233,42 +1234,66 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   @override
   bool get wantKeepAlive => true;
 
-  Future<void> _exportSelectedTasks(List<CalendarTask> tasks) async {
-    final l10n = context.l10n;
+  final _taskExports = ValueNotifier<Map<String, Future<void>>>({});
+  Future<void>? _selectionExport;
+
+  Future<void> _exportSelectedTasks(List<CalendarTask> tasks) {
+    if (!mounted) return Future<void>.value();
+    if (_selectionExport case final pending?) return pending;
     if (tasks.isEmpty) {
-      FeedbackSystem.showInfo(context, l10n.calendarSelectionNone);
-      return;
+      FeedbackSystem.showInfo(context, context.l10n.calendarSelectionNone);
+      return Future<void>.value();
     }
+    final operation = _completeSelectionExport(List.of(tasks));
+    setState(() {
+      _selectionExport = operation;
+    });
+    return operation;
+  }
+
+  Future<void> _completeSelectionExport(List<CalendarTask> tasks) async {
+    final l10n = context.l10n;
     try {
-      final File file = await context.read<B>().exportSavedTasksIcs(
-        taskIds: tasks.map((task) => task.id),
+      final export = context.read<B>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(
+          taskIds: tasks.map((task) => task.id),
+          fileNamePrefix: l10n.calendarExportTasksFilePrefix,
+        ),
         fileNamePrefix: l10n.calendarExportTasksFilePrefix,
       );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+    } finally {
+      if (mounted) setState(() => _selectionExport = null);
     }
   }
 
-  Future<void> _exportTaskIcs(CalendarTask task) async {
+  Future<void> _exportTaskIcs(CalendarTask task) {
+    if (!mounted) return Future<void>.value();
+    if (_taskExports.value[task.id] case final pending?) return pending;
+    final operation = _completeTaskExport(task);
+    _taskExports.value = {..._taskExports.value, task.id: operation};
+    return operation;
+  }
+
+  Future<void> _completeTaskExport(CalendarTask task) async {
     final l10n = context.l10n;
     try {
-      final File file = await context.read<B>().exportSavedTasksIcs(
-        taskIds: [task.id],
+      final export = context.read<B>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(taskIds: [task.id]),
       );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+    } finally {
+      if (mounted) {
+        _taskExports.value = {..._taskExports.value}..remove(task.id);
+      }
     }
   }
 
@@ -2368,6 +2393,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         icon: Icons.file_download_outlined,
         label: context.l10n.calendarExportFormatIcsTitle,
         onSelected: () => _exportTaskIcs(task),
+        isEnabled: () => mounted && !_taskExports.value.containsKey(task.id),
+        enabledListenable: _taskExports,
       ),
       TaskContextAction(
         key: (task.id, 'add-to-path'),
@@ -3715,7 +3742,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
   final LocationAutocompleteHelper locationHelper;
   final VoidCallback onExitSelection;
   final VoidCallback onClearSelection;
-  final VoidCallback onExportSelected;
+  final VoidCallback? onExportSelected;
   final VoidCallback onDeleteSelected;
   final TextEditingController selectionTitleController;
   final TextEditingController selectionDescriptionController;
@@ -3932,7 +3959,7 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
   final bool hasTasks;
   final List<CalendarTask> tasks;
   final VoidCallback onClearSelection;
-  final VoidCallback onExportSelected;
+  final VoidCallback? onExportSelected;
   final VoidCallback onDeleteSelected;
 
   @override
@@ -3970,7 +3997,7 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
               key: 'export-selected',
               label: l10n.calendarExportSelected,
               icon: Icons.file_download_outlined,
-              enabled: hasTasks,
+              enabled: hasTasks && onExportSelected != null,
               onPressed: hasTasks ? onExportSelected : null,
             ),
           ],

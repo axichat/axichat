@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:axichat/src/chats/utils/chat_history_exporter.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -317,10 +318,26 @@ class ChatsCubit extends Cubit<ChatsState> {
     _exportCleanupTimers.add(timer);
   }
 
-  Future<MessageExportResult> exportChats(List<Chat> chats) {
+  ({String extension, String label}) exportFormat(List<Chat> chats) =>
+      MessageExporter.selectedFormat(chats);
+
+  String exportFilename(List<Chat> chats) =>
+      MessageExporter.selectedFilename(chats);
+
+  Future<MessageExportResult> exportChats(
+    List<Chat> chats, {
+    void Function(ExportStage, int?, int?)? onProgress,
+  }) {
+    onProgress?.call(ExportStage.reading, null, null);
     return MessageExporter(
       xmppService: _xmppService,
       emailService: _emailService,
+      onProgress: onProgress,
+      onEmailProgress: (progress) => onProgress?.call(
+        progress.stage,
+        progress.completedItems,
+        progress.totalItems,
+      ),
     ).exportSelectedMessages(chats: chats);
   }
 

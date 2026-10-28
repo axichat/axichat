@@ -21,6 +21,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart'
     show XmppFileTooBigException;
@@ -28,7 +29,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -2885,35 +2885,38 @@ class _FileAttachmentState extends State<_FileAttachment>
     });
     updateKeepAlive();
     try {
-      final path = await _resolveLocalPath(
-        existingPath: _effectiveLocalPath,
-        requireConfirmation: true,
-        typeReport: widget.typeReport,
-      );
-      if (!mounted) return;
-      if (path == null || path.trim().isEmpty) {
-        _reportFailure(l10n.chatAttachmentUnavailable);
-        return;
-      }
-      final file = File(path);
-      final report = await inspectFileType(
-        file: file,
-        declaredMimeType: widget.metadata.mimeType,
-        fileName: widget.metadata.filename,
-      );
-      if (!mounted) return;
-      final allowed = await confirmExportAllowed(
-        context,
-        metadata: widget.metadata,
-        report: report,
-        confirmLabel: l10n.chatAttachmentExportConfirm,
-      );
-      if (!allowed || !mounted) return;
       await saveAttachmentToDevice(
         context,
-        file: file,
         filename: widget.metadata.filename,
         onFailure: _reportFailure,
+        prepareFile: () async {
+          final path = await _resolveLocalPath(
+            existingPath: _effectiveLocalPath,
+            requireConfirmation: true,
+            typeReport: widget.typeReport,
+          );
+          if (!mounted) return null;
+          if (path == null || path.trim().isEmpty) {
+            _reportFailure(l10n.chatAttachmentUnavailable);
+            return null;
+          }
+          final file = File(path);
+          final report = await inspectFileType(
+            file: file,
+            declaredMimeType: widget.metadata.mimeType,
+            fileName: widget.metadata.filename,
+          );
+          if (!mounted) return null;
+          final allowed = await confirmExportAllowed(
+            context,
+            metadata: widget.metadata,
+            report: report,
+            confirmLabel: l10n.chatAttachmentExportConfirm,
+          );
+          if (!allowed) throw const ExportCancelledException();
+          if (!mounted) return null;
+          return file;
+        },
       );
     } on _AttachmentDownloadCancelledException {
       return;
@@ -3844,7 +3847,8 @@ Future<void> shareAttachmentFromFile(
 
 Future<void> saveAttachmentToDevice(
   BuildContext context, {
-  required File file,
+  File? file,
+  Future<File?> Function()? prepareFile,
   required String filename,
   bool skipConfirm = false,
   required ValueChanged<String> onFailure,
@@ -3863,12 +3867,9 @@ Future<void> saveAttachmentToDevice(
       return;
     }
   }
-  if (!await file.exists()) {
-    onFailure(l10n.chatAttachmentUnavailableDevice);
-    return;
-  }
+  if (!context.mounted) return;
   final fallbackName = _resolveAttachmentFallbackName(
-    fallbackPath: file.path,
+    fallbackPath: file == null ? '' : file.path,
     fallbackName: l10n.chatAttachmentFallbackLabel,
   );
   final resolvedName = sanitizeAttachmentFileName(
@@ -3877,22 +3878,39 @@ Future<void> saveAttachmentToDevice(
     maxLength: _attachmentSaveNameMaxLength,
   );
   try {
-    final savePath = await saveFileWithPicker(
-      file: file,
+    final result = await saveExportWithProgress(
+      context,
       filename: resolvedName,
-      platform: defaultTargetPlatform,
+      format: p.extension(resolvedName).isEmpty
+          ? resolvedName
+          : p.extension(resolvedName).substring(1).toUpperCase(),
+      prepare: (report) async {
+        final File? source;
+        if (prepareFile != null) {
+          report(ExportStage.reading, null, null);
+          try {
+            source = await prepareFile();
+          } on _AttachmentDownloadCancelledException {
+            throw const ExportCancelledException();
+          }
+        } else {
+          source = file;
+        }
+        if (source == null) return null;
+        if (!await source.exists()) {
+          onFailure(l10n.chatAttachmentUnavailableDevice);
+          return null;
+        }
+        return source;
+      },
+      deleteSource: false,
     );
-    if (exportSaveShouldWriteBytes(defaultTargetPlatform)) {
-      return;
+    if (result.outcome == ExportSaveOutcome.saved &&
+        !exportSaveShouldWriteBytes(defaultTargetPlatform)) {
+      final destination = result.destination;
+      if (destination == null) throw StateError('Saved destination missing');
+      await _applyDownloadProtections(File(destination));
     }
-    if (savePath == null || savePath.trim().isEmpty) return;
-    final destination = File(savePath);
-    if (p.equals(destination.path, file.path)) return;
-    if (await destination.exists()) {
-      await destination.delete();
-    }
-    await file.copy(destination.path);
-    await _applyDownloadProtections(destination);
   } on PlatformException {
     onFailure(l10n.chatAttachmentUnavailable);
   } on FileSystemException {
@@ -3925,8 +3943,7 @@ Future<File?> _prepareShareAttachmentFile({
 }
 
 Future<Directory> _createAttachmentShareDir() async {
-  final tempDir = await getTemporaryDirectory();
-  final shareRoot = Directory(p.join(tempDir.path, _attachmentShareDirName));
+  final shareRoot = await appOwnedTemporaryDirectory(_attachmentShareDirName);
   if (!await shareRoot.exists()) {
     await shareRoot.create(recursive: true);
   }

@@ -19,7 +19,7 @@ import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -302,6 +302,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       AlwaysStoppedAnimation<int>(0);
   Ticker? _edgeAutoScrollTicker;
   final Map<String, CalendarTask> _visibleTasks = <String, CalendarTask>{};
+  final _taskExports = ValueNotifier<Map<String, Future<void>>>({});
   final Map<String, MeetingOccurrence> _visibleMeetingsByTaskId =
       <String, MeetingOccurrence>{};
   final CalendarSurfaceController _surfaceController =
@@ -978,6 +979,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   @override
   void dispose() {
     TaskEditSessionTracker.instance.endForOwner(this);
+    _taskExports.dispose();
     _viewTransitionController.dispose();
     _clockTimer?.cancel();
     _verticalController.removeListener(_handleViewportScrollChanged);
@@ -1221,26 +1223,31 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     await showCalendarTaskShareSheet(context: context, task: task);
   }
 
-  Future<void> _exportTaskIcs(CalendarTask task) async {
+  Future<void> _exportTaskIcs(CalendarTask task) {
+    if (!mounted) return Future<void>.value();
+    if (_taskExports.value[task.id] case final pending?) return pending;
+    final operation = _completeTaskExport(task);
+    _taskExports.value = {..._taskExports.value, task.id: operation};
+    return operation;
+  }
+
+  Future<void> _completeTaskExport(CalendarTask task) async {
     final l10n = context.l10n;
     try {
-      final file = await context.read<T>().exportSavedTasksIcs(
-        taskIds: [task.id],
+      final export = context.read<T>().exportSavedTasksIcs;
+      await saveCalendarExport(
+        context: context,
+        prepare: () => export(taskIds: [task.id]),
       );
-      if (!mounted) {
-        return;
-      }
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) {
-        return;
-      }
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
     } catch (error) {
       if (!mounted) {
         return;
       }
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+    } finally {
+      if (mounted) {
+        _taskExports.value = {..._taskExports.value}..remove(task.id);
+      }
     }
   }
 
@@ -3193,6 +3200,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         icon: Icons.file_download_outlined,
         label: context.l10n.calendarExportFormatIcsTitle,
         onSelected: () => _exportTaskIcs(task),
+        isEnabled: () => mounted && !_taskExports.value.containsKey(task.id),
+        enabledListenable: _taskExports,
       ),
       TaskContextAction(
         key: (task.id, 'copy-share-text'),
@@ -3422,6 +3431,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             label: _stripTaskKeyword(action.label),
             onSelected: action.onSelected,
             destructive: action.destructive,
+            isEnabled: action.isEnabled,
+            enabledListenable: action.enabledListenable,
           ),
         )
         .toList(growable: false);
@@ -3461,13 +3472,17 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       ];
       final List<Widget> menuItems = actions
           .map(
-            (action) => AxiMenuItem(
-              action: AxiMenuAction(
-                key: action.key,
-                label: action.label,
-                icon: action.icon,
-                destructive: action.destructive,
-                onPressed: action.onSelected,
+            (action) => ListenableBuilder(
+              listenable: Listenable.merge([action.enabledListenable]),
+              builder: (context, _) => AxiMenuItem(
+                action: AxiMenuAction(
+                  key: action.key,
+                  label: action.label,
+                  icon: action.icon,
+                  destructive: action.destructive,
+                  enabled: action.enabled,
+                  onPressed: action.enabled ? action.onSelected : null,
+                ),
               ),
             ),
           )

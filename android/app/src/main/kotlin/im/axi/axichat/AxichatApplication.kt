@@ -84,6 +84,7 @@ internal class MessagingRuntime(private val app: Application) :
         backgroundLaunch = fromService
         engineGeneration = UUID.randomUUID().toString()
         val created = FlutterEngine(app)
+        created.plugins.add(ExportFilePlugin())
         engine = created
         AppContextChannels(app, created)
         migrateReservedReminder(created)

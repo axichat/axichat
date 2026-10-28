@@ -3,9 +3,10 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -44,7 +45,8 @@ class CalendarImportResult {
 class CalendarTransferService {
   const CalendarTransferService({
     Future<Directory> Function()? tempDirectoryProvider,
-  }) : _tempDirectoryProvider = tempDirectoryProvider ?? getTemporaryDirectory;
+  }) : _tempDirectoryProvider =
+           tempDirectoryProvider ?? appOwnedTemporaryRootDirectory;
 
   final Future<Directory> Function() _tempDirectoryProvider;
   static const CalendarIcsCodec _icsCodec = CalendarIcsCodec();
@@ -62,9 +64,7 @@ class CalendarTransferService {
         .replaceAll('-', '');
     final String path = p.join(directory.path, '$prefix-$timestamp.ics');
     final String contents = _icsCodec.encode(_modelFromTasks(tasks));
-    final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    return _writeExport(path, contents);
   }
 
   Future<File> exportTaskIcs({
@@ -153,9 +153,7 @@ class CalendarTransferService {
         .replaceAll('-', '');
     final String path = p.join(directory.path, '$prefix-$timestamp.ics');
     final String contents = _icsCodec.encode(model);
-    final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    return _writeExport(path, contents);
   }
 
   Future<File> exportModel({
@@ -179,9 +177,22 @@ class CalendarTransferService {
       'checksum': backupModel.checksum,
       'calendar_model': backupModel.toJson(),
     });
+    return _writeExport(path, contents);
+  }
+
+  Future<File> _writeExport(String path, String contents) async {
     final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
+    await file.create(exclusive: true);
+    try {
+      await file.writeAsString(contents, flush: true);
+      return file;
+    } on FileSystemException {
+      try {
+        await file.delete();
+      } on FileSystemException {
+      }
+      rethrow;
+    }
   }
 
   CalendarModel _modelFromTasks(
@@ -237,13 +248,18 @@ class CalendarTransferService {
     return model.copyWith(checksum: model.calculateChecksum());
   }
 
-  Future<CalendarImportResult> importFromFile(File file) async {
+  Future<CalendarImportResult> importFromFile(
+    File file, {
+    void Function(ExportStage)? onStage,
+  }) async {
+    onStage?.call(ExportStage.reading);
     final String extension = p.extension(file.path).toLowerCase();
     final int sizeBytes = await file.length();
     if (sizeBytes > _calendarImportMaxBytes) {
       throw const FormatException(_calendarImportTooLargeError);
     }
     final String data = await file.readAsString();
+    onStage?.call(ExportStage.decoding);
 
     if (extension == '.ics') {
       final CalendarModel model = _icsCodec.decode(data);
