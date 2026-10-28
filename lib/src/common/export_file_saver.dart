@@ -193,6 +193,7 @@ class ExportDestination {
       filename: p.basename(path),
       location: path,
       platform: platform,
+      handle: platform == TargetPlatform.macOS ? const Uuid().v4() : null,
     );
   }
 
@@ -203,7 +204,12 @@ class ExportDestination {
     final total = await source.length();
     var completed = 0;
     onProgress?.call(completed, total);
-    if (_platform == TargetPlatform.iOS) {
+    if (!exportSaveShouldWriteBytes(_platform) &&
+        p.equals(source.absolute.path, File(location).absolute.path)) {
+      onProgress?.call(total, total);
+      return (filename: filename, location: location);
+    }
+    if (_platform == TargetPlatform.iOS || _platform == TargetPlatform.macOS) {
       final handle = _handle;
       if (handle == null) throw StateError('Missing destination handle');
       _channel.setMethodCallHandler((call) async {
@@ -218,10 +224,13 @@ class ExportDestination {
       _nativeProgress[handle] = (completed) =>
           onProgress?.call(completed, total);
       try {
-        final saved = await _channel.invokeMapMethod<String, String>(
-          'writeFile',
-          {'handle': handle, 'sourcePath': source.path},
-        );
+        final saved = await _channel
+            .invokeMapMethod<String, String>('writeFile', {
+              'handle': handle,
+              'sourcePath': source.absolute.path,
+              if (_platform == TargetPlatform.macOS)
+                'destinationPath': this.location,
+            });
         final name = saved?['filename'];
         final location = saved?['location'];
         if (name == null ||
@@ -249,9 +258,6 @@ class ExportDestination {
         onProgress?.call(completed, total);
       }
       await _channel.invokeMethod<void>('finish', {'handle': handle});
-      return (filename: filename, location: location);
-    }
-    if (p.equals(source.absolute.path, File(location).absolute.path)) {
       return (filename: filename, location: location);
     }
     final staging = File(
