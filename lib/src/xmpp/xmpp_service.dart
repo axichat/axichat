@@ -21,6 +21,8 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/reminder_service.dart';
+import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart';
+import 'package:axichat/src/xmpp/pubsub/meeting_attendance_pubsub_manager.dart';
 import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
@@ -126,6 +128,7 @@ part 'pubsub/pubsub_service.dart';
 
 part 'settings/settings_sync_service.dart';
 part 'settings/reminder_sync_service.dart';
+part 'settings/meeting_attendance_sync_service.dart';
 
 part 'chats/chats_service.dart';
 
@@ -852,6 +855,7 @@ class XmppService extends XmppBase
         PubSubService,
         SettingsSyncService,
         ReminderSyncService,
+        MeetingAttendanceSyncService,
         BlockingService,
         MessageService,
         PersonalCalendarPubSubService,

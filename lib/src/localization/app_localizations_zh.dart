@@ -8830,6 +8830,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingFloatingTimeLabel => '浮动时间（无时区）';
+
+  @override
+  String get conversationSendingAccount => '发送账户';
+
+  @override
+  String get conversationAccountUnavailable => '所选账户无法用于此对话。';
+
+  @override
+  String get meetingPrivateAttendanceHint => '你的出席选择仅对你可见，不会发送邮件。';
+
+  @override
+  String get meetingOrganizerNotNotified => '已保存出席选择，尚未通知组织者。';
+
+  @override
+  String get meetingEmailResponseAction => '通过邮件回复组织者';
+
+  @override
+  String get meetingAttendanceSaveFailed => '无法保存出席选择，请重试。';
+
+  @override
+  String get meetingAttendanceTitle => '你的出席状态';
+
+  @override
+  String get meetingOrganizerTitle => '组织者';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17660,4 +17684,28 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingFloatingTimeLabel => '浮動時間（無時區）';
+
+  @override
+  String get conversationSendingAccount => '傳送帳戶';
+
+  @override
+  String get conversationAccountUnavailable => '所選帳戶無法用於此對話。';
+
+  @override
+  String get meetingPrivateAttendanceHint => '你的出席選擇僅對你可見，不會傳送電郵。';
+
+  @override
+  String get meetingOrganizerNotNotified => '已儲存出席選擇，尚未通知主辦人。';
+
+  @override
+  String get meetingEmailResponseAction => '以電郵回覆主辦人';
+
+  @override
+  String get meetingAttendanceSaveFailed => '無法儲存出席選擇，請重試。';
+
+  @override
+  String get meetingAttendanceTitle => '你的出席狀態';
+
+  @override
+  String get meetingOrganizerTitle => '主辦人';
 }

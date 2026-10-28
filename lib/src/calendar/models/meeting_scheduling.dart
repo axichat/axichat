@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
@@ -261,11 +263,13 @@ class MeetingDetails {
     this.scheduling,
     this.requestSource,
     this.localReminderPreferences,
+    this.privateAttendance,
   });
 
   factory MeetingDetails.fromMessages({
     required List<MeetingMessage> messages,
     ReminderPreferences? localReminderPreferences,
+    Iterable<MeetingAttendanceChoice> attendance = const [],
   }) {
     if (messages.isEmpty) {
       throw ArgumentError.value(messages, 'messages', 'History is empty.');
@@ -456,6 +460,43 @@ class MeetingDetails {
       }
     }
 
+    MeetingAttendanceChoice? privateAttendance;
+    if (role.canRespond && cancellation == null) {
+      final reply =
+          repliesByAddress[normalizedAddressKeyOrEmpty(
+            appliedRequest.localAccountAddress,
+          )];
+      for (final choice in attendance) {
+        if (sameBareAddress(
+              choice.accountAddress,
+              appliedRequest.localAccountAddress,
+            ) &&
+            choice.uid == appliedRequest.key.uid &&
+            choice.sequence == appliedRequest.sequence &&
+            (reply == null || choice.updatedAt.isAfter(reply.dtStamp)) &&
+            (privateAttendance == null ||
+                choice.compareRevision(privateAttendance) > 0)) {
+          privateAttendance = choice;
+        }
+      }
+      if (privateAttendance != null) {
+        responseStatus = privateAttendance.status;
+        participants = [
+          for (final attendee in participants)
+            if (sameBareAddress(
+              attendee.address,
+              appliedRequest.localAccountAddress,
+            ))
+              attendee.copyWith(status: privateAttendance.status)
+            else
+              attendee,
+        ];
+        if (privateAttendance.updatedAt.isAfter(updatedAt)) {
+          updatedAt = privateAttendance.updatedAt;
+        }
+      }
+    }
+
     final MeetingLifecycle lifecycle;
     final CalendarMethod method;
     final int sequence;
@@ -494,6 +535,7 @@ class MeetingDetails {
       role: role,
       lifecycle: lifecycle,
       responseStatus: responseStatus,
+      privateAttendance: privateAttendance,
       method: method,
       sequence: sequence,
       dtStamp: dtStamp,
@@ -524,6 +566,17 @@ class MeetingDetails {
   final List<MeetingMessage> messages;
   final MeetingMessage? requestSource;
   final ReminderPreferences? localReminderPreferences;
+  final MeetingAttendanceChoice? privateAttendance;
+
+  bool get responseRequested {
+    final request = requestSource?.scheduling ?? scheduling;
+    return request?.attendees.any(
+          (attendee) =>
+              sameBareAddress(attendee.address, localAccountAddress) &&
+              attendee.rsvp,
+        ) ==
+        true;
+  }
 
   CalendarIcsCodec get _codec => const CalendarIcsCodec();
 

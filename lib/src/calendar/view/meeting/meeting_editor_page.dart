@@ -214,10 +214,10 @@ class MeetingEditorPage extends StatelessWidget {
     >(
       selector: (state) {
         final MeetingAccount? account;
-        if (seed.account != null) {
+        if (seed.existingMeetingKey != null && seed.account != null) {
           account = seed.account;
         } else {
-          account = state.accounts.firstOrNull;
+          account = null;
         }
         return account == null
             ? null
@@ -335,7 +335,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     super.didUpdateWidget(oldWidget);
     if (_deltaAccountId == null && widget.account != null) {
       _deltaAccountId = widget.account!.deltaAccountId;
-      _initialValues['account'] = _deltaAccountId;
     }
   }
 
@@ -371,7 +370,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     'location': _locationController.text,
     'url': _meetingUrlController.text,
     'timezone': _timeZoneController.text,
-    'account': _deltaAccountId,
     'start': _start,
     'end': _end,
     'allDay': _allDay,
@@ -450,7 +448,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                   action: _currentAction(state),
                   canSend: state.canCreateMeeting,
                   effectiveMeetingKey: effectiveMeetingKey,
-                  hasAccount: _selectedAccount(state) != null,
+                  hasAccount: _effectiveMeetingKey(state) == null
+                      ? state.accounts.isNotEmpty
+                      : _selectedAccount(state) != null,
                   projectedMeeting: effectiveMeetingKey == null
                       ? null
                       : state.meetingForKey(effectiveMeetingKey),
@@ -531,11 +531,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         null,
                                     autofocus: false,
                                     enabled: !interactionDisabled,
-                                    onAccountChanged: (deltaAccountId) {
-                                      setState(
-                                        () => _deltaAccountId = deltaAccountId,
-                                      );
-                                    },
                                   ),
                                 ),
                                 Divider(
@@ -780,10 +775,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     final title = _titleController.text.trim();
     final visibleGuests = _visibleGuests();
     final MeetingState meetingState = context.read<MeetingBloc>().state;
-    final int? deltaAccountId = _selectedAccount(meetingState)?.deltaAccountId;
+
     if (!formIsValid ||
         title.isEmpty ||
-        deltaAccountId == null ||
         visibleGuests == null ||
         !visibleGuests.any((guest) => guest.included) ||
         !timeZoneIsValid ||
@@ -791,6 +785,35 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       return;
     }
     final String? meetingKey = _effectiveMeetingKey(meetingState);
+    int? deltaAccountId;
+    if (meetingKey != null) {
+      deltaAccountId = _selectedAccount(meetingState)?.deltaAccountId;
+    } else {
+      _confirmationPending.value = true;
+      try {
+        final address = await showConversationAccountDialog(
+          context,
+          accounts: meetingState.accounts
+              .map((account) => account.address)
+              .toList(),
+        );
+        if (!mounted || address == null) return;
+        deltaAccountId = context
+            .read<MeetingBloc>()
+            .state
+            .accounts
+            .where((account) => account.address == address)
+            .singleOrNull
+            ?.deltaAccountId;
+      } finally {
+        if (mounted) _confirmationPending.value = false;
+      }
+    }
+    if (deltaAccountId == null) {
+      setState(() => _reviewFailure = MeetingFailure.sendFailed);
+      return;
+    }
+
     final List<EmailRecipientIntent> requestRecipients = visibleGuests
         .where((guest) => guest.included)
         .map((guest) => guest.recipient)
@@ -903,6 +926,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (sendRecipients.isEmpty) {
       return;
     }
+    _deltaAccountId = draft.deltaAccountId;
     _submittedRoute = ModalRoute.of(context);
     final String? seededMeetingKey = _existingMeetingKey;
     if (seededMeetingKey == null) {
@@ -1000,6 +1024,13 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     }
     final String? attemptedMeetingKey = action?.meetingKey;
     if (attemptedMeetingKey == null || attemptedMeetingKey.trim().isEmpty) {
+      return null;
+    }
+    if (state.meetingForKey(attemptedMeetingKey) == null &&
+        action!.recipientOutcomes.isNotEmpty &&
+        action.recipientOutcomes.values.every(
+          (outcome) => outcome == SendRecipientOutcome.notAttempted,
+        )) {
       return null;
     }
     return attemptedMeetingKey;
@@ -1151,7 +1182,6 @@ class _MeetingBasicsSection extends StatelessWidget {
     required this.accountLocked,
     required this.autofocus,
     required this.enabled,
-    required this.onAccountChanged,
   });
 
   final TextEditingController titleController;
@@ -1160,7 +1190,6 @@ class _MeetingBasicsSection extends StatelessWidget {
   final bool accountLocked;
   final bool autofocus;
   final bool enabled;
-  final ValueChanged<int> onAccountChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1187,14 +1216,13 @@ class _MeetingBasicsSection extends StatelessWidget {
               ? null
               : context.l10n.calendarErrorTitleEmpty,
         ),
-        SizedBox(height: context.spacing.m),
-        _MeetingAccountField(
-          selectedDeltaAccountId: selectedDeltaAccountId,
-          retainedAddress: retainedAccountAddress,
-          locked: accountLocked,
-          enabled: enabled,
-          onChanged: onAccountChanged,
-        ),
+        if (accountLocked) ...[
+          SizedBox(height: context.spacing.m),
+          _MeetingAccountField(
+            selectedDeltaAccountId: selectedDeltaAccountId,
+            retainedAddress: retainedAccountAddress,
+          ),
+        ],
       ],
     );
   }
@@ -1824,154 +1852,38 @@ class _MeetingDetailsSection extends StatelessWidget {
   }
 }
 
-class _MeetingAccountField extends StatefulWidget {
+class _MeetingAccountField extends StatelessWidget {
   const _MeetingAccountField({
     required this.selectedDeltaAccountId,
     required this.retainedAddress,
-    required this.locked,
-    required this.enabled,
-    required this.onChanged,
   });
-
   final int? selectedDeltaAccountId;
   final String? retainedAddress;
-  final bool locked;
-  final bool enabled;
-  final ValueChanged<int> onChanged;
 
   @override
-  State<_MeetingAccountField> createState() => _MeetingAccountFieldState();
-}
-
-class _MeetingAccountFieldState extends State<_MeetingAccountField> {
-  late int? _selectedDeltaAccountId = widget.selectedDeltaAccountId;
-  late String? _retainedAddress = widget.retainedAddress;
-
-  @override
-  void didUpdateWidget(covariant _MeetingAccountField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_selectedDeltaAccountId == null &&
-        widget.selectedDeltaAccountId != null) {
-      _selectedDeltaAccountId = widget.selectedDeltaAccountId;
-      _retainedAddress = widget.retainedAddress;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocSelector<MeetingBloc, MeetingState, List<MeetingAccount>>(
-      selector: (state) => state.accounts,
-      builder: (context, accounts) {
-        final MeetingAccount? effectiveAccount = _effectiveAccount(accounts);
-        final String? selectedAddress;
-        if (effectiveAccount != null) {
-          selectedAddress = effectiveAccount.address;
-        } else {
-          selectedAddress = _retainedAddress;
-        }
-        return FormField<int>(
-          initialValue: effectiveAccount?.deltaAccountId,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
-          validator: (_) => effectiveAccount == null
-              ? context.l10n.meetingAccountRequired
-              : null,
-          builder: (field) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.chatMessageDetailsSendingFromLabel,
-                style: context.textTheme.label,
-              ),
-              SizedBox(height: context.spacing.xs),
-              if (effectiveAccount == null && selectedAddress != null) ...[
-                Row(
-                  children: [
-                    Icon(
-                      Icons.alternate_email,
-                      size: context.sizing.menuItemIconSize,
-                      color: context.colorScheme.mutedForeground,
-                    ),
-                    SizedBox(width: context.spacing.s),
-                    Expanded(
-                      child: Text(
-                        selectedAddress,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.small,
-                      ),
-                    ),
-                  ],
-                ),
-              ] else if (effectiveAccount == null)
-                Text(
-                  context.l10n.meetingInvitationUnsupported,
-                  style: context.textTheme.small.copyWith(
-                    color: context.colorScheme.warning,
-                  ),
-                )
-              else
-                AxiDropdown<int>(
-                  value: effectiveAccount.deltaAccountId,
-                  enabled: widget.enabled && !widget.locked,
-                  onChanged: (deltaAccountId) {
-                    final MeetingAccount selectedAccount = accounts.singleWhere(
-                      (account) => account.deltaAccountId == deltaAccountId,
-                    );
-                    setState(() {
-                      _selectedDeltaAccountId = deltaAccountId;
-                      _retainedAddress = selectedAccount.address;
-                    });
-                    field.didChange(deltaAccountId);
-                    widget.onChanged(deltaAccountId);
-                  },
-                  widthBehavior: AxiButtonWidth.expand,
-                  options: accounts
-                      .map(
-                        (account) => AxiDropdownOption<int>(
-                          value: account.deltaAccountId,
-                          label: account.address,
-                          leading: Icon(
-                            Icons.alternate_email,
-                            size: context.sizing.menuItemIconSize,
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              if (effectiveAccount == null &&
-                  _selectedDeltaAccountId != null) ...[
-                Padding(
-                  padding: inputSubtextInsets,
-                  child: AxiErrorText(context.l10n.meetingAccountUnavailable),
-                ),
-              ] else if (field.errorText != null) ...[
-                Padding(
-                  padding: inputSubtextInsets,
-                  child: AxiErrorText(
-                    widget.locked
-                        ? context.l10n.meetingAccountUnavailable
-                        : field.errorText!,
-                  ),
-                ),
-              ],
+  Widget build(BuildContext context) =>
+      BlocSelector<MeetingBloc, MeetingState, MeetingAccount?>(
+        selector: (state) => selectedDeltaAccountId == null
+            ? null
+            : state.accountFor(selectedDeltaAccountId!),
+        builder: (context, account) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.chatMessageDetailsSendingFromLabel,
+              style: context.textTheme.label,
+            ),
+            SizedBox(height: context.spacing.xs),
+            if (account != null)
+              Text(account.address, style: context.textTheme.small)
+            else ...[
+              if (retainedAddress != null)
+                Text(retainedAddress!, style: context.textTheme.small),
+              AxiErrorText(context.l10n.meetingAccountUnavailable),
             ],
-          ),
-        );
-      },
-    );
-  }
-
-  MeetingAccount? _effectiveAccount(List<MeetingAccount> accounts) {
-    final int? selectedDeltaAccountId = _selectedDeltaAccountId;
-    if (selectedDeltaAccountId != null) {
-      for (final MeetingAccount account in accounts) {
-        if (account.deltaAccountId == selectedDeltaAccountId) {
-          return account;
-        }
-      }
-    }
-    return null;
-  }
+          ],
+        ),
+      );
 }
 
 class _MeetingGuestRoles extends StatelessWidget {

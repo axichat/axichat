@@ -4039,5 +4039,13 @@
   "meetingInvitationStatusLabel": "Statut de l’invitation",
   "meetingDisplayedTimeZoneLabel": "Fuseau horaire affiché",
   "meetingInvitationTimeZoneLabel": "Fuseau horaire de l’invitation",
-  "meetingFloatingTimeLabel": "Heure flottante (sans fuseau horaire)"
+  "meetingFloatingTimeLabel": "Heure flottante (sans fuseau horaire)",
+  "conversationSendingAccount": "Compte d’envoi",
+  "conversationAccountUnavailable": "Le compte sélectionné n’est pas disponible pour cette conversation.",
+  "meetingPrivateAttendanceHint": "Votre participation est privée. Aucun e-mail ne sera envoyé.",
+  "meetingOrganizerNotNotified": "Participation enregistrée. Organisateur non averti.",
+  "meetingEmailResponseAction": "Envoyer la réponse par e-mail à l’organisateur",
+  "meetingAttendanceSaveFailed": "Impossible d’enregistrer votre participation. Réessayez.",
+  "meetingAttendanceTitle": "Votre participation",
+  "meetingOrganizerTitle": "Organisateur"
 }

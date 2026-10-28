@@ -51,6 +51,7 @@ class MeetingCard extends StatelessWidget {
     this.compactSourceText,
     this.sourceMessage,
     this.responseRecipient,
+    this.responseNotice,
     this.actionsEnabled = false,
     this.onResponse,
     this.onCancel,
@@ -64,6 +65,7 @@ class MeetingCard extends StatelessWidget {
   final String? compactSourceText;
   final MeetingMessage? sourceMessage;
   final ComposerRecipient? responseRecipient;
+  final Widget? responseNotice;
   final bool actionsEnabled;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final VoidCallback? onCancel;
@@ -101,6 +103,7 @@ class MeetingCard extends StatelessWidget {
                 : details.isAllDay,
           );
     final bool responding =
+        details.responseRequested &&
         action?.status.isSending == true &&
         action?.kind == MeetingActionKind.response;
     final bool canRespond =
@@ -125,6 +128,7 @@ class MeetingCard extends StatelessWidget {
             details.hasSenderIdentityWarning,
         action: action,
         responseRecipient: responseRecipient,
+        responseNotice: responseNotice,
         canRespond: canRespond,
         canManage: canManage,
         onResponse: onResponse,
@@ -141,6 +145,7 @@ class MeetingCard extends StatelessWidget {
       attendees: attendees,
       action: action,
       responseRecipient: responseRecipient,
+      responseNotice: responseNotice,
       canRespond: canRespond,
       canManage: canManage,
       responding: responding,
@@ -161,6 +166,7 @@ class _MeetingDetailsContent extends StatelessWidget {
     required this.attendees,
     required this.action,
     required this.responseRecipient,
+    required this.responseNotice,
     required this.canRespond,
     required this.canManage,
     required this.responding,
@@ -177,6 +183,7 @@ class _MeetingDetailsContent extends StatelessWidget {
   final List<CalendarAttendee> attendees;
   final MeetingActionState? action;
   final ComposerRecipient? responseRecipient;
+  final Widget? responseNotice;
   final bool canRespond;
   final bool canManage;
   final bool responding;
@@ -240,12 +247,21 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
         if (canRespond)
           _MeetingSection(
-            title: context.l10n.meetingYourResponseTitle,
+            title: details.responseRequested
+                ? context.l10n.meetingYourResponseTitle
+                : context.l10n.meetingAttendanceTitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (responseNotice != null) ...[
+                  responseNotice!,
+                  SizedBox(height: context.spacing.s),
+                ],
                 if (canRespond && responseRecipient != null) ...[
                   _MeetingRecipientsSummary(
+                    label: responseNotice == null
+                        ? null
+                        : context.l10n.meetingOrganizerTitle,
                     recipients: <ComposerRecipient>[responseRecipient!],
                   ),
                   SizedBox(height: context.spacing.s),
@@ -742,6 +758,7 @@ class _CompactMeetingCard extends StatelessWidget {
     required this.hasWarning,
     required this.action,
     required this.responseRecipient,
+    required this.responseNotice,
     required this.canRespond,
     required this.canManage,
     required this.onResponse,
@@ -755,6 +772,7 @@ class _CompactMeetingCard extends StatelessWidget {
   final bool hasWarning;
   final MeetingActionState? action;
   final ComposerRecipient? responseRecipient;
+  final Widget? responseNotice;
   final bool canRespond;
   final bool canManage;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
@@ -822,8 +840,12 @@ class _CompactMeetingCard extends StatelessWidget {
                 ),
               ],
             ),
+          ?responseNotice,
           if (canRespond && responseRecipient != null)
             _MeetingRecipientsSummary(
+              label: responseNotice == null
+                  ? null
+                  : context.l10n.meetingOrganizerTitle,
               recipients: <ComposerRecipient>[responseRecipient!],
             ),
           Wrap(
@@ -845,6 +867,7 @@ class _CompactMeetingCard extends StatelessWidget {
                   _MeetingResponseButton(
                     status: response,
                     loading:
+                        responseNotice == null &&
                         action?.status.isSending == true &&
                         action?.kind == MeetingActionKind.response &&
                         action?.responseStatus == response,
@@ -935,6 +958,41 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
               )
             : null;
         return MeetingCard(
+          responseNotice:
+              widget.meetingDetails.canSendResponse &&
+                  !widget.meetingDetails.responseRequested
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.meetingDetails.privateAttendance == null
+                          ? context.l10n.meetingPrivateAttendanceHint
+                          : context.l10n.meetingOrganizerNotNotified,
+                      style: context.textTheme.small,
+                    ),
+                    if (widget.meetingDetails.privateAttendance != null &&
+                        responseRecipient != null)
+                      AxiButton.outline(
+                        loading:
+                            presentation.action?.status.isSending == true &&
+                            presentation.action?.kind ==
+                                MeetingActionKind.response,
+                        onPressed:
+                            widget.actionsEnabled &&
+                                presentation.canSend &&
+                                presentation.action?.status.isSending != true &&
+                                _confirmingResponse == null
+                            ? () => _sendResponse(
+                                widget.meetingDetails.privateAttendance!.status,
+                                responseRecipient,
+                                notifyOrganizer: true,
+                              )
+                            : null,
+                        child: Text(context.l10n.meetingEmailResponseAction),
+                      ),
+                  ],
+                )
+              : null,
           managementAction: widget.managementAction,
           meetingDetails: widget.meetingDetails,
           compact: widget.compact,
@@ -971,21 +1029,31 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
       final MeetingMessage? sourceMessage = widget.sourceMessage;
       return sourceMessage != null &&
               widget.meetingDetails.isCurrentIncomingRequest(sourceMessage) &&
-              action?.kind == MeetingActionKind.response
+              action?.kind.isResponse == true
           ? action
           : null;
     }
     if (widget.meetingDetails.role.canRespond) {
-      return action?.kind == MeetingActionKind.response ? action : null;
+      return action?.kind.isResponse == true ? action : null;
     }
     return action?.kind == MeetingActionKind.cancellation ? action : null;
   }
 
   Future<void> _sendResponse(
     CalendarParticipantStatus status,
-    ComposerRecipient organizer,
-  ) async {
+    ComposerRecipient organizer, {
+    bool notifyOrganizer = false,
+  }) async {
     if (_confirmingResponse != null) {
+      return;
+    }
+    if (!widget.meetingDetails.responseRequested && !notifyOrganizer) {
+      context.read<MeetingBloc>().add(
+        MeetingAttendanceChanged(
+          meetingKey: widget.meetingDetails.key.value,
+          status: status,
+        ),
+      );
       return;
     }
     final List<EmailRecipientIntent>? recipients = _visibleEmailRecipients(
@@ -1020,6 +1088,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
       MeetingResponseSendRequested(
         meetingKey: widget.meetingDetails.key.value,
         status: status,
+        explicitlyNotifyOrganizer: notifyOrganizer,
         visibleRecipients: recipients,
         subject: context.l10n.meetingResponseSubject(title),
         body: body,
@@ -1209,7 +1278,9 @@ class _MeetingResponseButton extends StatelessWidget {
 }
 
 class _MeetingRecipientsSummary extends StatelessWidget {
-  const _MeetingRecipientsSummary({required this.recipients});
+  const _MeetingRecipientsSummary({required this.recipients, this.label});
+
+  final String? label;
 
   final List<ComposerRecipient> recipients;
 
@@ -1218,7 +1289,10 @@ class _MeetingRecipientsSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(context.l10n.commonRecipients, style: context.textTheme.label),
+        Text(
+          label ?? context.l10n.commonRecipients,
+          style: context.textTheme.label,
+        ),
         SizedBox(height: context.spacing.s),
         for (final ComposerRecipient recipient in recipients) ...[
           Row(

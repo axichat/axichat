@@ -1110,6 +1110,7 @@ class HomeRouteHost extends StatelessWidget {
         databaseBuilder: () => locate<XmppService>().database,
         emailService: locate<EmailService>(),
         reminderService: locate<XmppService>(),
+        attendanceService: locate<XmppService>(),
         localStorage: storage,
       ),
       dispose: (service) => service.close(),

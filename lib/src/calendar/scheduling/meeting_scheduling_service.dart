@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart';
 
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -66,6 +67,7 @@ final class MeetingSchedulingService {
     required Future<XmppDatabase> Function() databaseBuilder,
     required EmailService emailService,
     required ReminderService reminderService,
+    required MeetingAttendanceService attendanceService,
     Storage? localStorage,
     CalendarIcsCodec codec = const CalendarIcsCodec(),
     DateTime Function()? now,
@@ -75,6 +77,7 @@ final class MeetingSchedulingService {
   }) : _databaseBuilder = databaseBuilder,
        _emailService = emailService,
        _reminderService = reminderService,
+       _attendanceService = attendanceService,
        _localStorage = localStorage,
        _codec = codec,
        _now = now ?? DateTime.timestamp,
@@ -96,6 +99,7 @@ final class MeetingSchedulingService {
   final Future<XmppDatabase> Function() _databaseBuilder;
   final EmailService _emailService;
   final ReminderService _reminderService;
+  final MeetingAttendanceService _attendanceService;
   final Storage? _localStorage;
   final CalendarIcsCodec _codec;
   final DateTime Function() _now;
@@ -127,7 +131,12 @@ final class MeetingSchedulingService {
           )
           .combineLatest(
             _reminderService.watchReminderRules(),
-            _meetingsFromMessages,
+            (messages, reminders) => (messages, reminders),
+          )
+          .combineLatest(
+            _attendanceService.watchMeetingAttendance(),
+            (snapshot, attendance) =>
+                _meetingsFromMessages(snapshot.$1, snapshot.$2, attendance),
           );
 
   void _startOrResumeMeetingDetails() {
@@ -369,6 +378,52 @@ final class MeetingSchedulingService {
     }
   }
 
+  DateTime _responseTimestamp(MeetingDetails meeting, {bool forEmail = false}) {
+    var stamp = _now().toUtc();
+    final privateChoice = meeting.privateAttendance;
+    if (privateChoice != null && !stamp.isAfter(privateChoice.updatedAt)) {
+      stamp = privateChoice.updatedAt.add(const Duration(microseconds: 1));
+    }
+    for (final message in meeting.messages) {
+      if (message.method.isReply &&
+          message.authoredLocally &&
+          message.sequence == meeting.sequence &&
+          !stamp.isAfter(message.dtStamp)) {
+        stamp = message.dtStamp.add(const Duration(microseconds: 1));
+      }
+    }
+    if (forEmail) {
+      return DateTime.fromMicrosecondsSinceEpoch(
+        ((stamp.microsecondsSinceEpoch + Duration.microsecondsPerSecond - 1) ~/
+                Duration.microsecondsPerSecond) *
+            Duration.microsecondsPerSecond,
+        isUtc: true,
+      );
+    }
+    return stamp;
+  }
+
+  Future<void> saveAttendance({
+    required MeetingDetails meeting,
+    required CalendarParticipantStatus status,
+  }) async {
+    if ((!status.isAccepted && !status.isTentative && !status.isDeclined) ||
+        !meeting.canSendResponse ||
+        meeting.responseRequested ||
+        meeting.requestSource?.hasBlockingWarning == true) {
+      throw const MeetingSchedulingInvalidResponseException();
+    }
+    await _attendanceService.saveMeetingAttendance(
+      MeetingAttendanceChoice(
+        accountAddress: meeting.localAccountAddress,
+        uid: meeting.key.uid,
+        sequence: meeting.sequence,
+        status: status,
+        updatedAt: _responseTimestamp(meeting),
+      ),
+    );
+  }
+
   Future<void> setReminderPreferences({
     required MeetingDetails meeting,
     required ReminderPreferences reminders,
@@ -404,6 +459,7 @@ final class MeetingSchedulingService {
   List<MeetingDetails> _meetingsFromMessages(
     List<MeetingMessage> messages,
     Map<ReminderTarget, ReminderRule> reminderRules,
+    Map<String, MeetingAttendanceChoice> attendance,
   ) {
     final Map<String, List<MeetingMessage>> histories =
         <String, List<MeetingMessage>>{};
@@ -424,6 +480,7 @@ final class MeetingSchedulingService {
             )];
         return MeetingDetails.fromMessages(
           messages: history,
+          attendance: attendance.values,
           localReminderPreferences: rule == null
               ? legacyPreferences[source.key.value]
               : rule.preferences,
@@ -1122,6 +1179,7 @@ final class MeetingSchedulingService {
     required String subject,
     required String body,
     String? htmlBody,
+    bool explicitlyNotifyOrganizer = false,
   }) async {
     if (!status.isAccepted && !status.isTentative && !status.isDeclined) {
       throw const MeetingSchedulingInvalidResponseException();
@@ -1130,6 +1188,9 @@ final class MeetingSchedulingService {
         meeting.lifecycle == MeetingLifecycle.cancelled ||
         meeting.lifecycle == MeetingLifecycle.invalid) {
       throw const MeetingSchedulingNotFoundException();
+    }
+    if (!meeting.responseRequested && !explicitlyNotifyOrganizer) {
+      throw const MeetingSchedulingInvalidResponseException();
     }
     final recipients = _validatedRecipients(visibleRecipients);
     if (recipients.length != 1 ||
@@ -1154,7 +1215,7 @@ final class MeetingSchedulingService {
     if (requestedAttendee == null) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final DateTime respondedAt = _now().toUtc();
+    final DateTime respondedAt = _responseTimestamp(meeting, forEmail: true);
     final CalendarAttendee replyAttendee = CalendarAttendee(
       address: localAddress,
       role:

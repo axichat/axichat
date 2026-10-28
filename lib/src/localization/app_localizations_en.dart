@@ -9287,4 +9287,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingFloatingTimeLabel => 'Floating time (no time zone)';
+
+  @override
+  String get conversationSendingAccount => 'Sending account';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'The selected account is unavailable for this conversation.';
+
+  @override
+  String get meetingPrivateAttendanceHint =>
+      'Your attendance is private. No email will be sent.';
+
+  @override
+  String get meetingOrganizerNotNotified =>
+      'Attendance saved. Organizer not notified.';
+
+  @override
+  String get meetingEmailResponseAction => 'Email response to organizer';
+
+  @override
+  String get meetingAttendanceSaveFailed =>
+      'Could not save your attendance. Try again.';
+
+  @override
+  String get meetingAttendanceTitle => 'Your attendance';
+
+  @override
+  String get meetingOrganizerTitle => 'Organizer';
 }

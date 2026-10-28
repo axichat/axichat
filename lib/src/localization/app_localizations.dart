@@ -16052,6 +16052,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Floating time (no time zone)'**
   String get meetingFloatingTimeLabel;
+
+  /// No description provided for @conversationSendingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending account'**
+  String get conversationSendingAccount;
+
+  /// No description provided for @conversationAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected account is unavailable for this conversation.'**
+  String get conversationAccountUnavailable;
+
+  /// No description provided for @meetingPrivateAttendanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your attendance is private. No email will be sent.'**
+  String get meetingPrivateAttendanceHint;
+
+  /// No description provided for @meetingOrganizerNotNotified.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance saved. Organizer not notified.'**
+  String get meetingOrganizerNotNotified;
+
+  /// No description provided for @meetingEmailResponseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Email response to organizer'**
+  String get meetingEmailResponseAction;
+
+  /// No description provided for @meetingAttendanceSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your attendance. Try again.'**
+  String get meetingAttendanceSaveFailed;
+
+  /// No description provided for @meetingAttendanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your attendance'**
+  String get meetingAttendanceTitle;
+
+  /// No description provided for @meetingOrganizerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizer'**
+  String get meetingOrganizerTitle;
 }
 
 class _AppLocalizationsDelegate

@@ -4039,5 +4039,13 @@
   "meetingInvitationStatusLabel": "邀请状态",
   "meetingDisplayedTimeZoneLabel": "显示时间的时区",
   "meetingInvitationTimeZoneLabel": "邀请时区",
-  "meetingFloatingTimeLabel": "浮动时间（无时区）"
+  "meetingFloatingTimeLabel": "浮动时间（无时区）",
+  "conversationSendingAccount": "发送账户",
+  "conversationAccountUnavailable": "所选账户无法用于此对话。",
+  "meetingPrivateAttendanceHint": "你的出席选择仅对你可见，不会发送邮件。",
+  "meetingOrganizerNotNotified": "已保存出席选择，尚未通知组织者。",
+  "meetingEmailResponseAction": "通过邮件回复组织者",
+  "meetingAttendanceSaveFailed": "无法保存出席选择，请重试。",
+  "meetingAttendanceTitle": "你的出席状态",
+  "meetingOrganizerTitle": "组织者"
 }

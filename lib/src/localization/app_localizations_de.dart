@@ -9460,4 +9460,33 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get meetingFloatingTimeLabel =>
       'Ortsunabhängige Uhrzeit (ohne Zeitzone)';
+
+  @override
+  String get conversationSendingAccount => 'Sendekonto';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'Das ausgewählte Konto ist für diese Unterhaltung nicht verfügbar.';
+
+  @override
+  String get meetingPrivateAttendanceHint =>
+      'Deine Teilnahme ist privat. Es wird keine E-Mail gesendet.';
+
+  @override
+  String get meetingOrganizerNotNotified =>
+      'Teilnahme gespeichert. Organisator nicht benachrichtigt.';
+
+  @override
+  String get meetingEmailResponseAction =>
+      'Antwort per E-Mail an den Organisator senden';
+
+  @override
+  String get meetingAttendanceSaveFailed =>
+      'Deine Teilnahme konnte nicht gespeichert werden. Versuche es erneut.';
+
+  @override
+  String get meetingAttendanceTitle => 'Deine Teilnahme';
+
+  @override
+  String get meetingOrganizerTitle => 'Organisator';
 }

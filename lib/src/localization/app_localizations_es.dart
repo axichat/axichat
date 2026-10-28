@@ -9447,4 +9447,33 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingFloatingTimeLabel => 'Hora flotante (sin zona horaria)';
+
+  @override
+  String get conversationSendingAccount => 'Cuenta de envío';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'La cuenta seleccionada no está disponible para esta conversación.';
+
+  @override
+  String get meetingPrivateAttendanceHint =>
+      'Tu asistencia es privada. No se enviará ningún correo.';
+
+  @override
+  String get meetingOrganizerNotNotified =>
+      'Asistencia guardada. No se ha notificado al organizador.';
+
+  @override
+  String get meetingEmailResponseAction =>
+      'Enviar respuesta por correo al organizador';
+
+  @override
+  String get meetingAttendanceSaveFailed =>
+      'No se pudo guardar tu asistencia. Inténtalo de nuevo.';
+
+  @override
+  String get meetingAttendanceTitle => 'Tu asistencia';
+
+  @override
+  String get meetingOrganizerTitle => 'Organizador';
 }
