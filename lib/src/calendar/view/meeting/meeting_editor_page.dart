@@ -781,7 +781,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         visibleGuests == null ||
         !visibleGuests.any((guest) => guest.included) ||
         !timeZoneIsValid ||
-        (_allDay ? _end.isBefore(_start) : !_end.isAfter(_start))) {
+        (_allDay
+            ? DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start))
+            : !_end.isAfter(_start))) {
       return;
     }
     final String? meetingKey = _effectiveMeetingKey(meetingState);
@@ -1737,8 +1739,9 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     );
   }
 
-  bool get _dateRangeIsValid =>
-      _allDay ? !_end.isBefore(_start) : _end.isAfter(_start);
+  bool get _dateRangeIsValid => _allDay
+      ? !DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start))
+      : _end.isAfter(_start);
 
   void _setStart(DateTime? value, FormFieldState<void> field) {
     if (value == null) {

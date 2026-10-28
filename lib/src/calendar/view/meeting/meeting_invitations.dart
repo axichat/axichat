@@ -1056,6 +1056,12 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
       );
       return;
     }
+    final meeting = widget.meetingDetails;
+    final reviewedRequest = meeting.requestSource?.scheduling;
+    if (reviewedRequest == null) {
+      FeedbackSystem.showError(context, context.l10n.meetingReviewOutdated);
+      return;
+    }
     final List<EmailRecipientIntent>? recipients = _visibleEmailRecipients(
       context,
       <ComposerRecipient>[organizer],
@@ -1086,7 +1092,8 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
     }
     context.read<MeetingBloc>().add(
       MeetingResponseSendRequested(
-        meetingKey: widget.meetingDetails.key.value,
+        meetingKey: meeting.key.value,
+        reviewedRequest: reviewedRequest,
         status: status,
         explicitlyNotifyOrganizer: notifyOrganizer,
         visibleRecipients: recipients,

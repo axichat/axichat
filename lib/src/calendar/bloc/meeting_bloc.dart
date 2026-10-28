@@ -277,6 +277,26 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
+    if (event is MeetingResponseSendRequested) {
+      final meeting = state.meetingForKey(event.meetingKey);
+      final current = meeting?.requestSource?.scheduling;
+      final reviewed = event.reviewedRequest;
+      if (meeting == null ||
+          meeting.lifecycle == MeetingLifecycle.cancelled ||
+          meeting.lifecycle == MeetingLifecycle.invalid ||
+          current == null ||
+          current.uid != reviewed.uid ||
+          current.sequence != reviewed.sequence ||
+          current.dtStamp != reviewed.dtStamp) {
+        _emitFailure(
+          emit,
+          event,
+          MeetingFailure.reviewOutdated,
+          recipientOutcomes,
+        );
+        return;
+      }
+    }
     if (event is MeetingInvitationSendRequested ||
         event is MeetingUpdateSendRequested) {
       final current = event.targetMeetingKey == null

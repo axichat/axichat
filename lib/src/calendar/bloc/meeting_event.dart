@@ -168,6 +168,7 @@ final class MeetingRescheduleSendRequested extends MeetingSendRequested {
 final class MeetingResponseSendRequested extends MeetingSendRequested {
   const MeetingResponseSendRequested({
     required this.meetingKey,
+    required this.reviewedRequest,
     required this.status,
     required this.visibleRecipients,
     required this.subject,
@@ -177,6 +178,8 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
   });
 
   final String meetingKey;
+  @override
+  final CalendarSchedulingMessage reviewedRequest;
   final CalendarParticipantStatus status;
   final List<EmailRecipientIntent> visibleRecipients;
   final String subject;
