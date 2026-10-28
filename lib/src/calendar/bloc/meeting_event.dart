@@ -168,19 +168,24 @@ final class MeetingRescheduleSendRequested extends MeetingSendRequested {
 final class MeetingResponseSendRequested extends MeetingSendRequested {
   const MeetingResponseSendRequested({
     required this.meetingKey,
+    required this.reviewedRequest,
     required this.status,
     required this.visibleRecipients,
     required this.subject,
     required this.body,
     this.htmlBody,
+    this.explicitlyNotifyOrganizer = false,
   });
 
   final String meetingKey;
+  @override
+  final CalendarSchedulingMessage reviewedRequest;
   final CalendarParticipantStatus status;
   final List<EmailRecipientIntent> visibleRecipients;
   final String subject;
   final String body;
   final String? htmlBody;
+  final bool explicitlyNotifyOrganizer;
 }
 
 final class MeetingCancellationSendRequested extends MeetingSendRequested {
@@ -199,4 +204,13 @@ final class MeetingCancellationSendRequested extends MeetingSendRequested {
   final String subject;
   final String body;
   final String? htmlBody;
+}
+
+final class MeetingAttendanceChanged extends MeetingEvent {
+  const MeetingAttendanceChanged({
+    required this.meetingKey,
+    required this.status,
+  });
+  final String meetingKey;
+  final CalendarParticipantStatus status;
 }

@@ -8162,7 +8162,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarRecurrenceEndModeUntil => '指定日期';
 
   @override
-  String get calendarRecurrenceEndModeCount => '之后';
+  String get calendarRecurrenceEndModeCount => '重复 N 次后';
 
   @override
   String get calendarRecurrenceOccurrences => '次';
@@ -8831,6 +8831,75 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileConnectEmailAccounts => '连接现有电子邮件账户';
+
+  @override
+  String get calendarLinkFormatHint => '包含链接协议，例如 https://example.com。';
+
+  @override
+  String get calendarLatitudeFormatHint => '十进制度数，−90 到 90。';
+
+  @override
+  String get calendarLongitudeFormatHint => '十进制度数，−180 到 180。';
+
+  @override
+  String get calendarCoordinatesInvalid => '请输入两项坐标，数值须在所示范围内。';
+
+  @override
+  String get meetingTimedLabel => '指定时间';
+
+  @override
+  String get meetingWhenLabel => '时间';
+
+  @override
+  String get meetingWhereLabel => '地点与加入方式';
+
+  @override
+  String get meetingLocalAccountLabel => '你的账户';
+
+  @override
+  String get meetingAttendeesTitle => '参加者';
+
+  @override
+  String get meetingYourResponseTitle => '回复邀请';
+
+  @override
+  String get meetingManageTitle => '管理会议';
+
+  @override
+  String get meetingInvitationStatusLabel => '邀请状态';
+
+  @override
+  String get meetingDisplayedTimeZoneLabel => '显示时间的时区';
+
+  @override
+  String get meetingInvitationTimeZoneLabel => '邀请时区';
+
+  @override
+  String get meetingFloatingTimeLabel => '浮动时间（无时区）';
+
+  @override
+  String get conversationSendingAccount => '发送账户';
+
+  @override
+  String get conversationAccountUnavailable => '所选账户无法用于此对话。';
+
+  @override
+  String get meetingPrivateAttendanceHint => '你的出席选择仅对你可见，不会发送邮件。';
+
+  @override
+  String get meetingOrganizerNotNotified => '已保存出席选择，尚未通知组织者。';
+
+  @override
+  String get meetingEmailResponseAction => '通过邮件回复组织者';
+
+  @override
+  String get meetingAttendanceSaveFailed => '无法保存出席选择，请重试。';
+
+  @override
+  String get meetingAttendanceTitle => '你的出席状态';
+
+  @override
+  String get meetingOrganizerTitle => '组织者';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -16993,7 +17062,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarRecurrenceEndModeUntil => '指定日期';
 
   @override
-  String get calendarRecurrenceEndModeCount => '之後';
+  String get calendarRecurrenceEndModeCount => '重複 N 次後';
 
   @override
   String get calendarRecurrenceOccurrences => '次';
@@ -17662,4 +17731,73 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get profileConnectEmailAccounts => '連接現有電郵帳戶';
+
+  @override
+  String get calendarLinkFormatHint => '包含連結協定，例如 https://example.com。';
+
+  @override
+  String get calendarLatitudeFormatHint => '十進制度數，−90 至 90。';
+
+  @override
+  String get calendarLongitudeFormatHint => '十進制度數，−180 至 180。';
+
+  @override
+  String get calendarCoordinatesInvalid => '請輸入兩項座標，數值須在所示範圍內。';
+
+  @override
+  String get meetingTimedLabel => '指定時間';
+
+  @override
+  String get meetingWhenLabel => '時間';
+
+  @override
+  String get meetingWhereLabel => '地點與加入方式';
+
+  @override
+  String get meetingLocalAccountLabel => '你的帳戶';
+
+  @override
+  String get meetingAttendeesTitle => '參加者';
+
+  @override
+  String get meetingYourResponseTitle => '回覆邀請';
+
+  @override
+  String get meetingManageTitle => '管理會議';
+
+  @override
+  String get meetingInvitationStatusLabel => '邀請狀態';
+
+  @override
+  String get meetingDisplayedTimeZoneLabel => '顯示時間的時區';
+
+  @override
+  String get meetingInvitationTimeZoneLabel => '邀請時區';
+
+  @override
+  String get meetingFloatingTimeLabel => '浮動時間（無時區）';
+
+  @override
+  String get conversationSendingAccount => '傳送帳戶';
+
+  @override
+  String get conversationAccountUnavailable => '所選帳戶無法用於此對話。';
+
+  @override
+  String get meetingPrivateAttendanceHint => '你的出席選擇僅對你可見，不會傳送電郵。';
+
+  @override
+  String get meetingOrganizerNotNotified => '已儲存出席選擇，尚未通知主辦人。';
+
+  @override
+  String get meetingEmailResponseAction => '以電郵回覆主辦人';
+
+  @override
+  String get meetingAttendanceSaveFailed => '無法儲存出席選擇，請重試。';
+
+  @override
+  String get meetingAttendanceTitle => '你的出席狀態';
+
+  @override
+  String get meetingOrganizerTitle => '主辦人';
 }

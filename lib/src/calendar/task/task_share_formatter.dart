@@ -41,7 +41,7 @@ class TaskShareFormatter {
     if (schedule != null && schedule.isNotEmpty) {
       buffer.write(schedule);
     }
-    final String? recurrence = _recurrenceClause(
+    final String? recurrence = describeRecurrence(
       l10n,
       task.effectiveRecurrence,
       reference,
@@ -108,7 +108,7 @@ class TaskShareFormatter {
     return null;
   }
 
-  static String? _recurrenceClause(
+  static String? describeRecurrence(
     AppLocalizations l10n,
     RecurrenceRule recurrence,
     DateTime reference,

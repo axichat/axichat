@@ -6,6 +6,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_exclude.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_completion_checkbox.dart';
 import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -142,6 +143,53 @@ class CalendarTaskListTile extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class CalendarTaskListTileSurface extends StatelessWidget {
+  const CalendarTaskListTileSurface({
+    super.key,
+    required this.task,
+    required this.decoration,
+    required this.leadingStripeColor,
+    required this.compact,
+    this.metadata,
+    this.trailing,
+    this.onToggleCompletion,
+    this.onTap,
+  });
+
+  final CalendarTask task;
+  final BoxDecoration decoration;
+  final Color leadingStripeColor;
+  final bool compact;
+  final Widget? metadata;
+  final Widget? trailing;
+  final ValueChanged<bool>? onToggleCompletion;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget tile = CalendarTaskListTile(
+      task: task,
+      metadata: metadata,
+      trailing: trailing,
+      onToggleCompletion: onToggleCompletion,
+      compact: compact,
+    );
+    return TaskTileSurface(
+      margin: EdgeInsets.only(
+        bottom: compact ? context.spacing.xs : context.spacing.s,
+      ),
+      decoration: decoration,
+      leadingStripeColor: leadingStripeColor,
+      leadingStripeWidth: context.spacing.xs,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.only(left: context.spacing.xs),
+        child: tile,
       ),
     );
   }

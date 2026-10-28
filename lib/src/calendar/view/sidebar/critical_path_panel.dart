@@ -108,7 +108,6 @@ class CriticalPathPanel extends StatelessWidget {
     required this.onCreatePath,
     required this.onRenamePath,
     required this.onDeletePath,
-    required this.onSharePath,
     required this.onFocusPath,
     required this.onOpenPath,
     required this.onReorderPath,
@@ -131,8 +130,6 @@ class CriticalPathPanel extends StatelessWidget {
   final VoidCallback onCreatePath;
   final void Function(CalendarCriticalPath path) onRenamePath;
   final void Function(CalendarCriticalPath path) onDeletePath;
-  final void Function(CalendarCriticalPath path, List<CalendarTask> tasks)
-  onSharePath;
   final void Function(CalendarCriticalPath? path) onFocusPath;
   final void Function(CalendarCriticalPath path) onOpenPath;
   final void Function(String pathId, List<String> orderedTaskIds) onReorderPath;
@@ -140,6 +137,7 @@ class CriticalPathPanel extends StatelessWidget {
     CalendarTask task,
     Widget? trailing, {
     bool requiresLongPress,
+    bool enableInteraction,
   })
   taskTileBuilder;
   final bool isExpanded;
@@ -173,7 +171,7 @@ class CriticalPathPanel extends StatelessWidget {
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
+        horizontal: context.spacing.s,
         vertical: isExpanded ? context.spacing.m : context.spacing.s,
       ),
       child: Column(
@@ -315,8 +313,6 @@ class CriticalPathPanel extends StatelessWidget {
                                 ),
                                 onRename: () => onRenamePath(path),
                                 onDelete: () => onDeletePath(path),
-                                onShare: () =>
-                                    onSharePath(path, _tasksForPath(path)),
                                 onAddTask: onAddTaskToPath == null
                                     ? null
                                     : () => unawaited(onAddTaskToPath!(path)),
@@ -441,7 +437,6 @@ class CriticalPathCard extends StatelessWidget {
     required this.onFocus,
     required this.onRename,
     required this.onDelete,
-    required this.onShare,
     this.onAddTask,
     required this.onOpen,
   });
@@ -453,7 +448,6 @@ class CriticalPathCard extends StatelessWidget {
   final VoidCallback onFocus;
   final VoidCallback onRename;
   final VoidCallback onDelete;
-  final VoidCallback onShare;
   final VoidCallback? onAddTask;
   final VoidCallback onOpen;
 
@@ -482,12 +476,6 @@ class CriticalPathCard extends StatelessWidget {
         label: l10n.commonRename,
         icon: Icons.drive_file_rename_outline,
         onPressed: onRename,
-      ),
-      AxiMenuAction(
-        key: (path.id, 'share'),
-        label: l10n.calendarCriticalPathShareAction,
-        icon: Icons.send,
-        onPressed: onShare,
       ),
       AxiMenuAction(
         key: (path.id, 'delete'),
@@ -672,6 +660,7 @@ class _FocusedPathTasks extends StatelessWidget {
     CalendarTask task,
     Widget? trailing, {
     bool requiresLongPress,
+    bool enableInteraction,
   })
   taskTileBuilder;
   final bool requiresLongPressForReorder;
@@ -729,9 +718,19 @@ class _FocusedPathTasks extends StatelessWidget {
                   itemCount: tasks.length,
                   buildDefaultDragHandles: false,
                   onReorderItem: onReorder,
-                  proxyDecorator: (child, _, _) {
-                    return Material(color: Colors.transparent, child: child);
-                  },
+                  proxyDecorator: (_, index, _) => IgnorePointer(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: taskTileBuilder(
+                        tasks[index],
+                        TaskListReorderHandle(
+                          index: index,
+                          requiresLongPress: requiresLongPressForReorder,
+                        ),
+                        enableInteraction: false,
+                      ),
+                    ),
+                  ),
                   itemBuilder: (context, index) {
                     final CalendarTask task = tasks[index];
                     final actions = taskListReorderActions(

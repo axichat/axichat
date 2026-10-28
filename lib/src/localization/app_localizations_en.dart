@@ -8585,7 +8585,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarRecurrenceEndModeUntil => 'On date';
 
   @override
-  String get calendarRecurrenceEndModeCount => 'After';
+  String get calendarRecurrenceEndModeCount => 'After N occurrences';
 
   @override
   String get calendarRecurrenceOccurrences => 'occurrences';
@@ -9287,4 +9287,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileConnectEmailAccounts => 'Connect existing email accounts';
+
+  @override
+  String get calendarLinkFormatHint =>
+      'Include the link scheme, for example https://example.com.';
+
+  @override
+  String get calendarLatitudeFormatHint => 'Decimal degrees, −90 to 90.';
+
+  @override
+  String get calendarLongitudeFormatHint => 'Decimal degrees, −180 to 180.';
+
+  @override
+  String get calendarCoordinatesInvalid =>
+      'Enter both coordinates within the indicated ranges.';
+
+  @override
+  String get meetingTimedLabel => 'Timed';
+
+  @override
+  String get meetingWhenLabel => 'When';
+
+  @override
+  String get meetingWhereLabel => 'Location and joining';
+
+  @override
+  String get meetingLocalAccountLabel => 'Your account';
+
+  @override
+  String get meetingAttendeesTitle => 'Attendees';
+
+  @override
+  String get meetingYourResponseTitle => 'Respond to invitation';
+
+  @override
+  String get meetingManageTitle => 'Manage meeting';
+
+  @override
+  String get meetingInvitationStatusLabel => 'Invitation status';
+
+  @override
+  String get meetingDisplayedTimeZoneLabel => 'Displayed time zone';
+
+  @override
+  String get meetingInvitationTimeZoneLabel => 'Invitation time zone';
+
+  @override
+  String get meetingFloatingTimeLabel => 'Floating time (no time zone)';
+
+  @override
+  String get conversationSendingAccount => 'Sending account';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'The selected account is unavailable for this conversation.';
+
+  @override
+  String get meetingPrivateAttendanceHint =>
+      'Your attendance is private. No email will be sent.';
+
+  @override
+  String get meetingOrganizerNotNotified =>
+      'Attendance saved. Organizer not notified.';
+
+  @override
+  String get meetingEmailResponseAction => 'Email response to organizer';
+
+  @override
+  String get meetingAttendanceSaveFailed =>
+      'Could not save your attendance. Try again.';
+
+  @override
+  String get meetingAttendanceTitle => 'Your attendance';
+
+  @override
+  String get meetingOrganizerTitle => 'Organizer';
 }

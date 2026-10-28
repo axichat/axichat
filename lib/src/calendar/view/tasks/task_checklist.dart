@@ -369,6 +369,11 @@ class _ChecklistItemRow extends StatelessWidget {
               readOnly: !enabled,
             ),
           ),
+          SizedBox(width: context.spacing.s),
+          if (enabled) ...[
+            TaskListReorderHandle(index: index, requiresLongPress: false),
+            SizedBox(width: context.spacing.s),
+          ],
           AxiIconButton(
             iconData: Icons.close,
             iconSize: iconSize,
@@ -383,9 +388,6 @@ class _ChecklistItemRow extends StatelessWidget {
             tooltip: context.l10n.calendarRemoveItem,
             onPressed: enabled ? onRemove : null,
           ),
-          SizedBox(width: context.spacing.xxs),
-          if (enabled)
-            TaskListReorderHandle(index: index, requiresLongPress: false),
         ],
       ),
     );

@@ -356,10 +356,12 @@ class _GuestCalendarWidgetState
     final TaskSidebarState<GuestCalendarBloc>? sidebarState =
         sidebarKey.currentState;
     await showCalendarTaskSearch(
+      clipboardController: taskClipboardController,
       context: context,
       bloc: bloc,
       locate: locate,
       requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
+      onTaskSelected: sidebarState?.showTaskEditor,
       taskTileBuilder: sidebarState == null
           ? null
           : (

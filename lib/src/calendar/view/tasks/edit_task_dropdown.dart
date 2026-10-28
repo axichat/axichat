@@ -25,7 +25,6 @@ import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
@@ -36,6 +35,7 @@ import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_invitation_status_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_metadata_draft_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_attachments_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
@@ -101,9 +101,6 @@ enum _TaskEditField {
   schedule,
   deadline,
   recurrence,
-  categories,
-  url,
-  geo,
   checklist,
 }
 
@@ -223,9 +220,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   DateTime? _deadline;
 
   RecurrenceFormValue _recurrence = const RecurrenceFormValue();
-  List<String> _categories = _emptyCategories;
-  String? _url;
-  CalendarGeo? _geo;
+  final CalendarMetadataDraftController _metadata =
+      CalendarMetadataDraftController();
   List<CalendarAttachment> _attachments = _emptyAttachments;
 
   @override
@@ -238,10 +234,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ..addListener(_refresh)
       ..addListener(_handleChecklistChanged);
     _hydrateFromTask(widget.task, rebuild: false);
+    _metadata.addListener(_handleMetadataChanged);
     widget.closeController?._attach(_confirmPassiveClose);
     switch (widget.initialFocus) {
       case EditTaskInitialFocus.title:
-        _titleFocusNode.requestFocus();
+        break;
       case EditTaskInitialFocus.schedule:
         _scheduleFocusNode.requestFocus();
       case EditTaskInitialFocus.deadline:
@@ -255,6 +252,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     _titleController.dispose();
     _descriptionController.dispose();
     _locationController.dispose();
+    _metadata
+      ..removeListener(_handleMetadataChanged)
+      ..dispose();
     _contentScrollController.dispose();
     _taskActionsController.dispose();
     _checklistController
@@ -273,6 +273,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return;
     }
     setState(() {});
+  }
+
+  void _handleMetadataChanged() {
+    if (_suppressFieldTracking) return;
+    _refresh();
   }
 
   void _bumpPopoverRevision() {
@@ -337,11 +342,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _recurrence = RecurrenceFormValue.fromRule(
         task.recurrence,
       ).normalizeLimitFields();
-      _categories = List<String>.from(
-        task.icsMeta?.categories ?? _emptyCategories,
+      _metadata.reset(
+        categories: task.icsMeta?.categories ?? _emptyCategories,
+        url: task.icsMeta?.url,
+        geo: task.icsMeta?.geo,
       );
-      _url = task.icsMeta?.url;
-      _geo = task.icsMeta?.geo;
       _attachments = List<CalendarAttachment>.from(
         task.icsMeta?.attachments ?? _emptyAttachments,
       );
@@ -511,7 +516,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   bool get _hasUnsavedChanges {
     final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
-    if (baseTask == null) return _touchedFields.isNotEmpty;
+    if (baseTask == null) {
+      return _touchedFields.isNotEmpty || _metadata.hasChanges;
+    }
     if (_titleController.text.trim() != baseTask.title) {
       return true;
     }
@@ -544,16 +551,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         !listEquals(_checklistController.items, baseTask.checklist)) {
       return true;
     }
-    if (!listEquals(
-      _categories,
-      baseTask.icsMeta?.categories ?? _emptyCategories,
-    )) {
-      return true;
-    }
-    if (_url != baseTask.icsMeta?.url || _geo != baseTask.icsMeta?.geo) {
-      return true;
-    }
-    return false;
+    return _metadata.hasChanges;
   }
 
   String? _optionalText(String value) {
@@ -866,27 +864,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               ),
               AxiSheetSection(
                 child: CalendarCategoriesField(
-                  categories: _categories,
-                  onChanged: (value) => _updateDraft(() {
-                    _markTouched(_TaskEditField.categories);
-                    _categories = value;
-                  }),
-                  surfaceColor: background,
+                  controller: _metadata,
                   enabled: true,
                 ),
               ),
               AxiSheetSection(
                 child: CalendarLinkGeoFields(
-                  url: _url,
-                  geo: _geo,
-                  onUrlChanged: (value) => _updateDraft(() {
-                    _markTouched(_TaskEditField.url);
-                    _url = value;
-                  }),
-                  onGeoChanged: (value) => _updateDraft(() {
-                    _markTouched(_TaskEditField.geo);
-                    _geo = value;
-                  }),
+                  controller: _metadata,
                   enabled: true,
                 ),
               ),
@@ -1065,28 +1049,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                             CalendarCategoriesField(
-                              categories: _categories,
-                              onChanged: (value) => _updateDraft(() {
-                                _markTouched(_TaskEditField.categories);
-                                _categories = value;
-                              }),
-                              surfaceColor: background,
+                              controller: _metadata,
                               enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                             CalendarLinkGeoFields(
-                              url: _url,
-                              geo: _geo,
-                              onUrlChanged: (value) => _updateDraft(() {
-                                _markTouched(_TaskEditField.url);
-                                _url = value;
-                              }),
-                              onGeoChanged: (value) => _updateDraft(() {
-                                _markTouched(_TaskEditField.geo);
-                                _geo = value;
-                              }),
+                              controller: _metadata,
                               enabled: true,
                             ),
                             if (showInvitationStatus ||
@@ -1279,6 +1249,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _titleFocusNode.requestFocus();
       return false;
     }
+    if (!_metadata.validate()) return false;
 
     final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
     final CalendarTask? seriesTask = isOccurrenceEdit
@@ -1372,28 +1343,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ? checklistItems
         : baseTask.checklist;
 
-    final bool categoriesTouched = _isTouched(_TaskEditField.categories);
-    final bool urlTouched = _isTouched(_TaskEditField.url);
-    final bool geoTouched = _isTouched(_TaskEditField.geo);
-    CalendarIcsMeta? resolveIcsMeta(CalendarIcsMeta? base) {
-      final bool shouldUpdateIcsMeta =
-          categoriesTouched || urlTouched || geoTouched;
-      if (!shouldUpdateIcsMeta) {
-        return base;
-      }
-      final List<String>? categoriesOverride = categoriesTouched
-          ? resolveCategoryOverride(base: base, categories: _categories)
-          : null;
-      return applyIcsMetaOverrides(
-        base: base,
-        categories: categoriesOverride,
-        url: urlTouched ? _url : null,
-        geo: geoTouched ? _geo : null,
-        organizer: base?.organizer,
-      );
-    }
-
-    final CalendarIcsMeta? icsMeta = resolveIcsMeta(baseTask.icsMeta);
+    final CalendarIcsMeta? icsMeta = _metadata.applyTo(baseTask.icsMeta);
 
     final CalendarTask updatedTask = baseTask.copyWith(
       title: title,
@@ -1423,7 +1373,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       }
 
       if (seriesTask != null) {
-        final CalendarIcsMeta? seriesIcsMeta = resolveIcsMeta(
+        final CalendarIcsMeta? seriesIcsMeta = _metadata.applyTo(
           seriesTask.icsMeta,
         );
         final CalendarTask seriesFieldsUpdate = seriesTask.copyWith(

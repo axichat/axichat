@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart';
 
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
@@ -45,6 +46,12 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     );
     on<_MeetingClassificationBoundaryReached>(_onClassificationBoundaryReached);
     on<MeetingReminderPreferencesChanged>(_saveReminderPreferences);
+    on<MeetingAttendanceChanged>(
+      _saveAttendance,
+      transformer: dedupeConcurrentBy(
+        (MeetingAttendanceChanged event) => event.meetingKey,
+      ),
+    );
     on<MeetingSendRequested>(
       _onSendRequested,
       transformer: dedupeConcurrentBy(
@@ -270,6 +277,26 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
+    if (event is MeetingResponseSendRequested) {
+      final meeting = state.meetingForKey(event.meetingKey);
+      final current = meeting?.requestSource?.scheduling;
+      final reviewed = event.reviewedRequest;
+      if (meeting == null ||
+          meeting.lifecycle == MeetingLifecycle.cancelled ||
+          meeting.lifecycle == MeetingLifecycle.invalid ||
+          current == null ||
+          current.uid != reviewed.uid ||
+          current.sequence != reviewed.sequence ||
+          current.dtStamp != reviewed.dtStamp) {
+        _emitFailure(
+          emit,
+          event,
+          MeetingFailure.reviewOutdated,
+          recipientOutcomes,
+        );
+        return;
+      }
+    }
     if (event is MeetingInvitationSendRequested ||
         event is MeetingUpdateSendRequested) {
       final current = event.targetMeetingKey == null
@@ -398,6 +425,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         subject: event.subject,
         body: event.body,
         htmlBody: event.htmlBody,
+        explicitlyNotifyOrganizer: event.explicitlyNotifyOrganizer,
       ),
       MeetingCancellationSendRequested() => await _schedulingService.cancel(
         meeting: _meetingForSend(event.meetingKey),
@@ -526,6 +554,42 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     await Future.wait([
       for (final edit in edits) _saveReminderPreferences(edit, emit),
     ]);
+  }
+
+  Future<void> _saveAttendance(
+    MeetingAttendanceChanged event,
+    Emitter<MeetingState> emit,
+  ) async {
+    void update(MeetingActionStatus status) => emit(
+      state.copyWith(
+        actionsByKey: {
+          ...state.actionsByKey,
+          event.meetingKey: MeetingActionState(
+            kind: MeetingActionKind.attendance,
+            status: status,
+            meetingKey: event.meetingKey,
+            responseStatus: event.status,
+            failure: status.isFailure
+                ? MeetingFailure.attendanceSaveFailed
+                : null,
+          ),
+        },
+      ),
+    );
+    update(MeetingActionStatus.sending);
+    var status = MeetingActionStatus.failure;
+    try {
+      await _schedulingService.saveAttendance(
+        meeting: _meetingForSend(event.meetingKey),
+        status: event.status,
+      );
+      status = MeetingActionStatus.success;
+    } on FileSystemException {
+    } on MeetingAttendanceSaveException {
+    } on MeetingSchedulingException {
+    } finally {
+      if (!emit.isDone) update(status);
+    }
   }
 
   Future<void> _saveReminderPreferences(

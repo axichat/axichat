@@ -210,9 +210,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
     final List<Duration> selected = usesDeadline
         ? resolvedValue.deadlineOffsets
         : resolvedValue.startOffsets;
-    final String sectionLabel = usesDeadline
-        ? l10n.calendarReminderBeforeDeadlineLabel
-        : l10n.calendarReminderBeforeStartLabel;
     final String zeroLabel = usesDeadline
         ? l10n.calendarReminderAtDeadlineLabel
         : l10n.calendarReminderAtStartLabel;
@@ -239,7 +236,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? resolvedValue.startOffsets.isNotEmpty
                 : resolvedValue.deadlineOffsets.isNotEmpty))
           _ReminderSection(
-            label: sectionLabel,
             options: options,
             selected: selected,
             onPermissionRequested: widget.onPermissionRequested,
@@ -250,14 +246,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
               );
             },
             mixed: widget.mixed || widget.mixedAnchors.contains(widget.anchor),
-            inactiveLabel:
-                (usesDeadline
-                    ? widget.deadlineAvailable
-                    : widget.startAvailable)
-                ? null
-                : usesDeadline
-                ? l10n.calendarReminderInactiveDeadline
-                : l10n.calendarReminderInactiveStart,
             zeroLabel: zeroLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -266,7 +254,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           )
         else ...[
           _ReminderSection(
-            label: l10n.calendarReminderBeforeStartLabel,
+            label: l10n.commonStart,
             options: widget.startOptions,
             selected: resolvedValue.startOffsets,
             onPermissionRequested: widget.onPermissionRequested,
@@ -279,9 +267,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             mixed:
                 widget.mixed ||
                 widget.mixedAnchors.contains(ReminderAnchor.start),
-            inactiveLabel: widget.startAvailable
-                ? null
-                : l10n.calendarReminderInactiveStart,
             zeroLabel: l10n.calendarReminderAtStartLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -290,7 +275,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           ),
           SizedBox(height: context.spacing.m),
           _ReminderSection(
-            label: l10n.calendarReminderBeforeDeadlineLabel,
+            label: l10n.calendarDeadlineLabel,
             options: widget.deadlineOptions,
             selected: resolvedValue.deadlineOffsets,
             onPermissionRequested: widget.onPermissionRequested,
@@ -307,9 +292,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             mixed:
                 widget.mixed ||
                 widget.mixedAnchors.contains(ReminderAnchor.deadline),
-            inactiveLabel: widget.deadlineAvailable
-                ? null
-                : l10n.calendarReminderInactiveDeadline,
             zeroLabel: l10n.calendarReminderAtDeadlineLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -469,25 +451,23 @@ class _ReminderAdvancedActiveBadge extends StatelessWidget {
 
 class _ReminderSection extends StatelessWidget {
   const _ReminderSection({
-    required this.label,
+    this.label,
     required this.options,
     required this.selected,
     this.onPermissionRequested,
-    this.inactiveLabel,
     required this.onOptionToggled,
     required this.zeroLabel,
     this.mixed = false,
     this.chipPadding,
   });
 
-  final String label;
+  final String? label;
   final List<Duration> options;
   final List<Duration> selected;
   final VoidCallback? onPermissionRequested;
   final ValueChanged<Duration> onOptionToggled;
   final bool mixed;
   final String zeroLabel;
-  final String? inactiveLabel;
   final EdgeInsets? chipPadding;
 
   @override
@@ -505,7 +485,7 @@ class _ReminderSection extends StatelessWidget {
           spacing: spacing.s,
           runSpacing: spacing.xs,
           children: [
-            Text(label.toUpperCase(), style: labelStyle),
+            if (label != null) Text(label!.toUpperCase(), style: labelStyle),
             if (mixed)
               Container(
                 padding: EdgeInsets.symmetric(
@@ -526,10 +506,6 @@ class _ReminderSection extends StatelessWidget {
           ],
         ),
         SizedBox(height: spacing.xs),
-        if (inactiveLabel != null) ...[
-          Text(inactiveLabel!, style: context.textTheme.muted),
-          SizedBox(height: spacing.xs),
-        ],
         Wrap(
           spacing: spacing.s,
           runSpacing: spacing.s,

@@ -17,17 +17,21 @@ enum MeetingActionStatus {
 }
 
 enum MeetingActionKind {
+  attendance,
   reminders,
   invitation,
   update,
   reschedule,
   response,
-  cancellation,
+  cancellation;
+
+  bool get isResponse => this == response || this == attendance;
 }
 
 enum MeetingFailure {
   reviewOutdated,
   reminderSaveFailed,
+  attendanceSaveFailed,
   notFound,
   invalidMeeting,
   invalidRecipients,
@@ -38,6 +42,7 @@ enum MeetingFailure {
     invalidMeeting => l10n.meetingScheduleRequired,
     reviewOutdated => l10n.meetingReviewOutdated,
     reminderSaveFailed => l10n.meetingReminderSaveFailed,
+    attendanceSaveFailed => l10n.meetingAttendanceSaveFailed,
     notFound ||
     invalidRecipients ||
     invalidResponse ||
