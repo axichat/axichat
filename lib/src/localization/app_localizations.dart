@@ -16077,12 +16077,6 @@ abstract class AppLocalizations {
   /// **'Attendance saved. Organizer not notified.'**
   String get meetingOrganizerNotNotified;
 
-  /// No description provided for @meetingEmailResponseAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Email response to organizer'**
-  String get meetingEmailResponseAction;
-
   /// No description provided for @meetingAttendanceSaveFailed.
   ///
   /// In en, this message translates to:

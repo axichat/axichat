@@ -1179,7 +1179,6 @@ final class MeetingSchedulingService {
     required String subject,
     required String body,
     String? htmlBody,
-    bool explicitlyNotifyOrganizer = false,
   }) async {
     if (!status.isAccepted && !status.isTentative && !status.isDeclined) {
       throw const MeetingSchedulingInvalidResponseException();
@@ -1189,7 +1188,7 @@ final class MeetingSchedulingService {
         meeting.lifecycle == MeetingLifecycle.invalid) {
       throw const MeetingSchedulingNotFoundException();
     }
-    if (!meeting.responseRequested && !explicitlyNotifyOrganizer) {
+    if (!meeting.responseRequested) {
       throw const MeetingSchedulingInvalidResponseException();
     }
     final recipients = _validatedRecipients(visibleRecipients);

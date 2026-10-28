@@ -961,36 +961,11 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseNotice:
               widget.meetingDetails.canSendResponse &&
                   !widget.meetingDetails.responseRequested
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.meetingDetails.privateAttendance == null
-                          ? context.l10n.meetingPrivateAttendanceHint
-                          : context.l10n.meetingOrganizerNotNotified,
-                      style: context.textTheme.small,
-                    ),
-                    if (widget.meetingDetails.privateAttendance != null &&
-                        responseRecipient != null)
-                      AxiButton.outline(
-                        loading:
-                            presentation.action?.status.isSending == true &&
-                            presentation.action?.kind ==
-                                MeetingActionKind.response,
-                        onPressed:
-                            widget.actionsEnabled &&
-                                presentation.canSend &&
-                                presentation.action?.status.isSending != true &&
-                                _confirmingResponse == null
-                            ? () => _sendResponse(
-                                widget.meetingDetails.privateAttendance!.status,
-                                responseRecipient,
-                                notifyOrganizer: true,
-                              )
-                            : null,
-                        child: Text(context.l10n.meetingEmailResponseAction),
-                      ),
-                  ],
+              ? Text(
+                  widget.meetingDetails.privateAttendance == null
+                      ? context.l10n.meetingPrivateAttendanceHint
+                      : context.l10n.meetingOrganizerNotNotified,
+                  style: context.textTheme.small,
                 )
               : null,
           managementAction: widget.managementAction,
@@ -1002,7 +977,9 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseRecipient: responseRecipient,
           actionsEnabled:
               widget.actionsEnabled &&
-              presentation.canSend &&
+              (presentation.canSend ||
+                  (widget.meetingDetails.canSendResponse &&
+                      !widget.meetingDetails.responseRequested)) &&
               _confirmingResponse == null,
           onResponse: responseRecipient == null
               ? null
@@ -1041,13 +1018,12 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
 
   Future<void> _sendResponse(
     CalendarParticipantStatus status,
-    ComposerRecipient organizer, {
-    bool notifyOrganizer = false,
-  }) async {
+    ComposerRecipient organizer,
+  ) async {
     if (_confirmingResponse != null) {
       return;
     }
-    if (!widget.meetingDetails.responseRequested && !notifyOrganizer) {
+    if (!widget.meetingDetails.responseRequested) {
       context.read<MeetingBloc>().add(
         MeetingAttendanceChanged(
           meetingKey: widget.meetingDetails.key.value,
@@ -1095,7 +1071,6 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
         meetingKey: meeting.key.value,
         reviewedRequest: reviewedRequest,
         status: status,
-        explicitlyNotifyOrganizer: notifyOrganizer,
         visibleRecipients: recipients,
         subject: context.l10n.meetingResponseSubject(title),
         body: body,

@@ -9477,10 +9477,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Teilnahme gespeichert. Organisator nicht benachrichtigt.';
 
   @override
-  String get meetingEmailResponseAction =>
-      'Antwort per E-Mail an den Organisator senden';
-
-  @override
   String get meetingAttendanceSaveFailed =>
       'Deine Teilnahme konnte nicht gespeichert werden. Versuche es erneut.';
 
