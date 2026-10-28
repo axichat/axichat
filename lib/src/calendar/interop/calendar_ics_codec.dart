@@ -1943,7 +1943,10 @@ CalendarIcsMeta _parseMeta(CalendarRawComponent component) {
     _firstPropertyValue(properties, _icsPropertyTransp),
   );
   final List<String> categories = _parseCategories(
-    _firstPropertyValue(properties, _icsPropertyCategories),
+    _propertiesByName(
+      properties,
+      _icsPropertyCategories,
+    ).firstOrNull?.encodedValue,
   );
   final String? url = _firstPropertyValue(properties, _icsPropertyUrl);
   final CalendarGeo? geo = _parseGeo(
@@ -2204,8 +2207,19 @@ List<String> _parseCategories(String? value) {
   if (value == null || value.isEmpty) {
     return const <String>[];
   }
-  return value
-      .split(_icsValueComma)
+  final List<String> values = <String>[];
+  var start = 0;
+  for (var index = 0; index < value.length; index++) {
+    if (value[index] == _icsValueBackslash) {
+      index++;
+    } else if (value[index] == _icsValueComma) {
+      values.add(value.substring(start, index));
+      start = index + 1;
+    }
+  }
+  values.add(value.substring(start));
+  return values
+      .map(_unescapeText)
       .map((item) => item.trim())
       .where((item) => item.isNotEmpty)
       .toList(growable: false);
