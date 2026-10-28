@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Notifications.h>
 
 #include <optional>
@@ -36,12 +38,16 @@ bool FlutterWindow::OnCreate() {
   notification_channel_->SetMethodCallHandler(
       [](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        if (call.method_name() != "cancelTransfer") {
+        const auto& method = call.method_name();
+        if (method != "cancelTransfer" && method != "showTransfer" &&
+            method != "updateTransfer") {
           result->NotImplemented();
           return;
         }
         const auto* arguments =
-            std::get_if<flutter::EncodableMap>(call.arguments());
+            call.arguments()
+                ? std::get_if<flutter::EncodableMap>(call.arguments())
+                : nullptr;
         if (!arguments) {
           result->Error("invalid_arguments", "Expected transfer arguments.");
           return;
@@ -49,26 +55,81 @@ bool FlutterWindow::OnCreate() {
         const auto id = arguments->find(flutter::EncodableValue("id"));
         const auto app_id =
             arguments->find(flutter::EncodableValue("appUserModelId"));
-        if (id == arguments->end() || app_id == arguments->end()) {
+        const auto group = arguments->find(flutter::EncodableValue("group"));
+        if (id == arguments->end() || app_id == arguments->end() ||
+            group == arguments->end()) {
           result->Error("invalid_arguments", "Missing transfer identity.");
           return;
         }
         const auto* notification_id = std::get_if<int32_t>(&id->second);
         const auto* app_user_model_id = std::get_if<std::string>(&app_id->second);
+        const auto* notification_group = std::get_if<std::string>(&group->second);
         if (!notification_id || *notification_id < -0x7fffffff ||
             *notification_id > -0x40000000 ||
-            !app_user_model_id || app_user_model_id->empty()) {
+            !app_user_model_id || app_user_model_id->empty() ||
+            !notification_group || notification_group->empty()) {
           result->Error("invalid_arguments", "Invalid transfer identity.");
           return;
         }
         try {
-          winrt::Windows::UI::Notifications::ToastNotificationManager::History()
-              .Remove(winrt::to_hstring(*notification_id), L"",
-                      winrt::to_hstring(*app_user_model_id));
+          using namespace winrt::Windows::UI::Notifications;
+          const auto tag = winrt::to_hstring(*notification_id);
+          const auto toast_group = winrt::to_hstring(*notification_group);
+          const auto aumid = winrt::to_hstring(*app_user_model_id);
+          if (method == "cancelTransfer") {
+            ToastNotificationManager::History().Remove(tag, toast_group, aumid);
+            result->Success();
+            return;
+          }
+          const auto bindings =
+              arguments->find(flutter::EncodableValue("bindings"));
+          const auto* values =
+              bindings == arguments->end()
+                  ? nullptr
+                  : std::get_if<flutter::EncodableMap>(&bindings->second);
+          if (!values) {
+            result->Error("invalid_arguments", "Missing transfer bindings.");
+            return;
+          }
+          NotificationData data;
+          data.SequenceNumber(0);
+          for (const auto& pair : *values) {
+            const auto* key = std::get_if<std::string>(&pair.first);
+            const auto* value = std::get_if<std::string>(&pair.second);
+            if (!key || !value) {
+              result->Error("invalid_arguments", "Invalid transfer bindings.");
+              return;
+            }
+            data.Values().Insert(winrt::to_hstring(*key),
+                                 winrt::to_hstring(*value));
+          }
+          const auto notifier =
+              ToastNotificationManager::CreateToastNotifier(aumid);
+          if (method == "updateTransfer") {
+            const auto updated = notifier.Update(data, tag, toast_group);
+            result->Success(flutter::EncodableValue(
+                updated == NotificationUpdateResult::Succeeded));
+            return;
+          }
+          const auto xml = arguments->find(flutter::EncodableValue("xml"));
+          const auto* content = xml == arguments->end()
+                                    ? nullptr
+                                    : std::get_if<std::string>(&xml->second);
+          if (!content) {
+            result->Error("invalid_arguments", "Missing transfer content.");
+            return;
+          }
+          winrt::Windows::Data::Xml::Dom::XmlDocument document;
+          document.LoadXml(winrt::to_hstring(*content));
+          ToastNotification notification(document);
+          notification.Tag(tag);
+          notification.Group(toast_group);
+          notification.Data(data);
+          notifier.Show(notification);
           result->Success();
         } catch (const winrt::hresult_error&) {
-          result->Error("notification_cancel_failed",
-                        "Windows could not remove the transfer notification.");
+          result->Error("notification_transfer_failed",
+                        "Windows could not process the transfer notification.");
         }
       });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());

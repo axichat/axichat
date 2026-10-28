@@ -731,7 +731,7 @@ packages:
     source: hosted
     version: "10.0.0"
   flutter_local_notifications_windows:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: flutter_local_notifications_windows
       sha256: "7ddd964fa85b6a23e96956c5b63ef55cdb9e5947b71b95712204db42ad46da61"
