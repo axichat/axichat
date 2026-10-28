@@ -153,7 +153,22 @@ Future<bool> appOwnedTemporaryPathIsChildOf({
   required String candidatePath,
 }) async {
   final normalizedName = normalizeAppOwnedPathSegment(directoryName);
-  final legacyRoot = await getTemporaryDirectory();
+  final Directory legacyRoot;
+  try {
+    legacyRoot = await getTemporaryDirectory();
+  } on FileSystemException {
+    if (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows) {
+      final directory = await _desktopTemporaryRootDirectory();
+      if (appOwnedPathIsChildOf(
+        rootPath: p.join(directory.path, normalizedName),
+        candidatePath: candidatePath,
+      )) {
+        return true;
+      }
+    }
+    rethrow;
+  }
   if (appOwnedPathIsChildOf(
     rootPath: p.join(legacyRoot.path, normalizedName),
     candidatePath: candidatePath,
