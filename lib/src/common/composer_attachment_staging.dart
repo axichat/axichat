@@ -328,20 +328,18 @@ Future<void> deleteComposerStagedAttachment(
 
 Future<void> deleteComposerStagedAttachmentPath(String path) async {
   try {
-    final directory = await appOwnedTemporaryDirectory(
-      composerAttachmentStagingDirectoryName,
-    );
-    await _deleteFileIfChild(file: File(path), directory: directory);
+    if (!await isComposerStagedAttachmentPath(path)) return;
+    await deleteAppOwnedFile(file: File(path), expectedPath: path);
   } on Exception {
     // Best-effort cleanup for app-owned composer staging.
   }
 }
 
 Future<bool> isComposerStagedAttachmentPath(String path) async {
-  final directory = await appOwnedTemporaryDirectory(
-    composerAttachmentStagingDirectoryName,
+  return appOwnedTemporaryPathIsChildOf(
+    directoryName: composerAttachmentStagingDirectoryName,
+    candidatePath: path,
   );
-  return appOwnedPathIsChildOf(rootPath: directory.path, candidatePath: path);
 }
 
 bool _mayOptimizeBelowLimit(Attachment attachment) {

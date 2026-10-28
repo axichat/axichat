@@ -29,7 +29,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -3944,8 +3943,7 @@ Future<File?> _prepareShareAttachmentFile({
 }
 
 Future<Directory> _createAttachmentShareDir() async {
-  final tempDir = await getTemporaryDirectory();
-  final shareRoot = Directory(p.join(tempDir.path, _attachmentShareDirName));
+  final shareRoot = await appOwnedTemporaryDirectory(_attachmentShareDirName);
   if (!await shareRoot.exists()) {
     await shareRoot.create(recursive: true);
   }

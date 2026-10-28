@@ -9,7 +9,6 @@ import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 class EmailAttachmentOptimizer {
   const EmailAttachmentOptimizer._();
@@ -58,7 +57,7 @@ class EmailAttachmentOptimizer {
       return attachment;
     }
     try {
-      final Directory tempDir = await getTemporaryDirectory();
+      final Directory tempDir = await appOwnedTemporaryRootDirectory();
       final Map<String, Object?> request = <String, Object?>{}
         ..[_requestPathKey] = attachment.path
         ..[_requestFileNameKey] = attachment.fileName

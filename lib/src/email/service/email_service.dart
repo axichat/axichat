@@ -2518,11 +2518,8 @@ class EmailService {
     if (normalizedPath.isEmpty || !p.isAbsolute(normalizedPath)) {
       return;
     }
-    final root = await appOwnedTemporaryDirectory(
-      emailEncryptionKeyTempDirectoryName,
-    );
-    if (!appOwnedPathIsChildOf(
-      rootPath: root.path,
+    if (!await appOwnedTemporaryPathIsChildOf(
+      directoryName: emailEncryptionKeyTempDirectoryName,
       candidatePath: normalizedPath,
     )) {
       return;

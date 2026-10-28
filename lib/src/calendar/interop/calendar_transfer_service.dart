@@ -3,10 +3,10 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -45,7 +45,8 @@ class CalendarImportResult {
 class CalendarTransferService {
   const CalendarTransferService({
     Future<Directory> Function()? tempDirectoryProvider,
-  }) : _tempDirectoryProvider = tempDirectoryProvider ?? getTemporaryDirectory;
+  }) : _tempDirectoryProvider =
+           tempDirectoryProvider ?? appOwnedTemporaryRootDirectory;
 
   final Future<Directory> Function() _tempDirectoryProvider;
   static const CalendarIcsCodec _icsCodec = CalendarIcsCodec();

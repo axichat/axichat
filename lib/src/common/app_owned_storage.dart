@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -33,13 +35,140 @@ Future<Directory> appOwnedTemporaryDirectory(
   final normalizedChildName = childDirectoryName == null
       ? null
       : normalizeAppOwnedPathSegment(childDirectoryName);
-  final tempDirectory = await getTemporaryDirectory();
+  final tempDirectory = await appOwnedTemporaryRootDirectory();
   final pathSegments = <String>[
     tempDirectory.path,
     normalizedName,
     ?normalizedChildName,
   ];
   return Directory(p.joinAll(pathSegments));
+}
+
+Future<Directory> appOwnedTemporaryRootDirectory() async {
+  if (defaultTargetPlatform != TargetPlatform.linux &&
+      defaultTargetPlatform != TargetPlatform.windows) {
+    return getTemporaryDirectory();
+  }
+  final directory = await _desktopTemporaryRootDirectory();
+  await directory.parent.create(recursive: true);
+  final type = await FileSystemEntity.type(directory.path, followLinks: false);
+  if (type != FileSystemEntityType.notFound &&
+      type != FileSystemEntityType.directory) {
+    throw FileSystemException(
+      'Invalid private temporary directory.',
+      directory.path,
+    );
+  }
+  if (defaultTargetPlatform == TargetPlatform.linux) {
+    if (type == FileSystemEntityType.notFound) {
+      final exitCode = await _runTemporaryDirectoryCommand(directory, 'mkdir', [
+        '-m',
+        '700',
+        directory.path,
+      ]);
+      if (exitCode != 0 &&
+          await FileSystemEntity.type(directory.path, followLinks: false) !=
+              FileSystemEntityType.directory) {
+        throw FileSystemException(
+          'Cannot create private temporary directory.',
+          directory.path,
+        );
+      }
+    }
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Invalid private temporary directory.',
+        directory.path,
+      );
+    }
+    final exitCode = await _runTemporaryDirectoryCommand(directory, 'chmod', [
+      '700',
+      directory.path,
+    ]);
+    const privateDirectoryMode = 0x1c0;
+    const permissionMask = 0x1ff;
+    final stat = await directory.stat();
+    if (exitCode != 0 ||
+        stat.type != FileSystemEntityType.directory ||
+        stat.mode & permissionMask != privateDirectoryMode) {
+      throw FileSystemException(
+        'Cannot protect private temporary directory.',
+        directory.path,
+      );
+    }
+  } else {
+    await directory.create();
+  }
+  return directory;
+}
+
+Future<Directory> _desktopTemporaryRootDirectory() async {
+  final Directory cacheDirectory;
+  try {
+    cacheDirectory = await getApplicationCacheDirectory();
+  } on MissingPlatformDirectoryException {
+    throw const FileSystemException('Application cache directory unavailable.');
+  }
+  if (!p.isAbsolute(cacheDirectory.path)) {
+    throw const FileSystemException('Application cache path is not absolute.');
+  }
+  return Directory(p.join(cacheDirectory.path, 'private_temporary'));
+}
+
+Future<int> _runTemporaryDirectoryCommand(
+  Directory directory,
+  String executable,
+  List<String> arguments,
+) async {
+  const timeout = Duration(seconds: 5);
+  try {
+    final process = await Process.start(executable, arguments);
+    final output = Future.wait<void>([
+      process.stdout.drain<void>(),
+      process.stderr.drain<void>(),
+    ]);
+    try {
+      return await process.exitCode.timeout(timeout);
+    } on TimeoutException {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+      throw FileSystemException(
+        'Private temporary directory command timed out.',
+        directory.path,
+      );
+    } finally {
+      await output;
+    }
+  } on ProcessException {
+    throw FileSystemException(
+      'Private temporary directory command unavailable.',
+      directory.path,
+    );
+  }
+}
+
+Future<bool> appOwnedTemporaryPathIsChildOf({
+  required String directoryName,
+  required String candidatePath,
+}) async {
+  final normalizedName = normalizeAppOwnedPathSegment(directoryName);
+  final legacyRoot = await getTemporaryDirectory();
+  if (appOwnedPathIsChildOf(
+    rootPath: p.join(legacyRoot.path, normalizedName),
+    candidatePath: candidatePath,
+  )) {
+    return true;
+  }
+  if (defaultTargetPlatform != TargetPlatform.linux &&
+      defaultTargetPlatform != TargetPlatform.windows) {
+    return false;
+  }
+  final directory = await _desktopTemporaryRootDirectory();
+  return appOwnedPathIsChildOf(
+    rootPath: p.join(directory.path, normalizedName),
+    candidatePath: candidatePath,
+  );
 }
 
 Future<Directory> appOwnedAttachmentStorageDirectory(
