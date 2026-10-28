@@ -170,39 +170,6 @@ Future<void> openContactConversation(
   await context.read<ChatsCubit>().openChat(jid: chat.chatId);
 }
 
-Future<String?> showConversationAccountDialog(
-  BuildContext context, {
-  required List<String> accounts,
-}) => showFadeScaleDialog<String>(
-  context: context,
-  builder: (context) => AxiDialog(
-    constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-    title: Text(
-      context.l10n.conversationSendingAccount,
-      style: context.modalHeaderTextStyle,
-    ),
-    actions: [
-      AxiButton.outline(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(context.l10n.commonCancel),
-      ),
-    ],
-    child: accounts.isEmpty
-        ? AxiErrorText(context.l10n.conversationAccountUnavailable)
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final account in accounts)
-                AxiListButton(
-                  onPressed: () => Navigator.of(context).pop(account),
-                  child: Text(account, style: context.textTheme.p),
-                ),
-            ],
-          ),
-  ),
-);
-
 Future<MessageTransport?> resolveAddressTransportChoice(
   BuildContext context, {
   required String address,

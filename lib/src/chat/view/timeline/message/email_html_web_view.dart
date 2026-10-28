@@ -4556,6 +4556,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
           ),
         if (webView != null && webViewVisibility.includeWebView)
           Positioned.fill(
+            key: const ValueKey('email-webview-content'),
             child: IgnorePointer(
               ignoring: !webViewVisibility.visible,
               child: Visibility(

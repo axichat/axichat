@@ -4061,8 +4061,6 @@
   "meetingDisplayedTimeZoneLabel": "Zona horaria mostrada",
   "meetingInvitationTimeZoneLabel": "Zona horaria de la invitación",
   "meetingFloatingTimeLabel": "Hora flotante (sin zona horaria)",
-  "conversationSendingAccount": "Cuenta de envío",
-  "conversationAccountUnavailable": "La cuenta seleccionada no está disponible para esta conversación.",
   "meetingPrivateAttendanceHint": "Tu asistencia es privada. No se enviará ningún correo.",
   "meetingOrganizerNotNotified": "Asistencia guardada. No se ha notificado al organizador.",
   "meetingEmailResponseAction": "Enviar respuesta por correo al organizador",

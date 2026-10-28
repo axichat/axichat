@@ -4238,8 +4238,6 @@
   "meetingDisplayedTimeZoneLabel": "Displayed time zone",
   "meetingInvitationTimeZoneLabel": "Invitation time zone",
   "meetingFloatingTimeLabel": "Floating time (no time zone)",
-  "conversationSendingAccount": "Sending account",
-  "conversationAccountUnavailable": "The selected account is unavailable for this conversation.",
   "meetingPrivateAttendanceHint": "Your attendance is private. No email will be sent.",
   "meetingOrganizerNotNotified": "Attendance saved. Organizer not notified.",
   "meetingEmailResponseAction": "Email response to organizer",
