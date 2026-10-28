@@ -4068,5 +4068,8 @@
   "meetingEmailResponseAction": "以電郵回覆主辦人",
   "meetingAttendanceSaveFailed": "無法儲存出席選擇，請重試。",
   "meetingAttendanceTitle": "你的出席狀態",
-  "meetingOrganizerTitle": "主辦人"
+  "meetingOrganizerTitle": "主辦人",
+  "chatFoldersTitle": "聊天資料夾",
+  "chatFoldersDescription": "包含此對話現有及未來的訊息。移除時保留個別歸檔的訊息和聯絡人規則。",
+  "folderPickerChatRuleDerived": "由聊天規則套用"
 }

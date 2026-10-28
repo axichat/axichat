@@ -4068,5 +4068,8 @@
   "meetingEmailResponseAction": "Antwort per E-Mail an den Organisator senden",
   "meetingAttendanceSaveFailed": "Deine Teilnahme konnte nicht gespeichert werden. Versuche es erneut.",
   "meetingAttendanceTitle": "Deine Teilnahme",
-  "meetingOrganizerTitle": "Organisator"
+  "meetingOrganizerTitle": "Organisator",
+  "chatFoldersTitle": "Chat-Ordner",
+  "chatFoldersDescription": "Vorhandene und zukünftige Nachrichten dieser Unterhaltung einschließen. Einzeln abgelegte Nachrichten und Kontaktregeln bleiben beim Entfernen erhalten.",
+  "folderPickerChatRuleDerived": "Durch Chat-Regel zugewiesen"
 }

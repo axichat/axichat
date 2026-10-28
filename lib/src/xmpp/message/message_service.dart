@@ -3353,6 +3353,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       manager.cacheSnapshot(snapshot.items, isComplete: snapshot.isComplete);
       for (final remote in snapshot.items) {
         switch (remote) {
+          case ChatFolderRuleSyncPayload():
+            await _applyChatFolderRuleSyncUpdate(remote);
           case MessageCollectionRecordSyncPayload():
             if (SystemMessageCollection.isSystemId(remote.collectionId)) {
               continue;
@@ -3401,6 +3403,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               );
             }
         }
+      }
+
+      for (final payload in (await _localChatFolderRulePayloads()).values) {
+        await _queueMessageCollectionPublish(payload.itemId);
       }
 
       for (final local in localRecordsByItemId.values) {
@@ -6997,6 +7003,104 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return entry;
   }
 
+  Stream<List<ChatFolderRule>> chatFolderRulesStream() =>
+      createSingleItemStream<List<ChatFolderRule>, XmppDatabase>(
+        watchFunction: (db) async => db.watchChatFolderRules(),
+      );
+
+  Future<bool> setChatFolderRule({
+    required String chatId,
+    required String collectionId,
+    required bool active,
+  }) async {
+    final chat = await loadChat(chatId);
+    final collection =
+        await _dbOpReturning<XmppDatabase, MessageCollectionEntry?>(
+          (db) => db.getMessageCollection(collectionId),
+        );
+    if (chat == null ||
+        chat.isDetachedArchive ||
+        collection?.active != true ||
+        validatedBareAddress(chat.accountJid) == null ||
+        validatedBareAddress(chat.peerJid) == null) {
+      return false;
+    }
+    final updatedAt = DateTime.timestamp().toUtc();
+    await _dbOp<XmppDatabase>(
+      (db) => db.applyChatFolderRule(
+        chatId: chatId,
+        collectionId: collectionId,
+        updatedAt: updatedAt,
+        active: active,
+      ),
+    );
+    final payload = await _chatFolderRulePayload(
+      ChatFolderRule(
+        chatId: chatId,
+        collectionId: collectionId,
+        updatedAt: updatedAt,
+        active: active,
+      ),
+    );
+    if (payload == null) return false;
+    await _queueMessageCollectionPublish(payload.itemId);
+    if (protocolActionsReady) {
+      fireAndForget(
+        _flushPendingMessageCollectionSync,
+        operationName: 'MessageService.publishChatFolderRule',
+      );
+    }
+    return true;
+  }
+
+  Future<ChatFolderRuleSyncPayload?> _chatFolderRulePayload(
+    ChatFolderRule rule,
+  ) async {
+    final chat = await loadChat(rule.chatId);
+    if (chat == null || chat.isDetachedArchive) return null;
+    final account = validatedBareAddress(chat.accountJid)?.toLowerCase();
+    final peer = validatedBareAddress(chat.peerJid)?.toLowerCase();
+    if (account == null || peer == null) return null;
+    return ChatFolderRuleSyncPayload(
+      collectionId: rule.collectionId,
+      accountJid: account,
+      peerJid: peer,
+      updatedAt: rule.updatedAt,
+      active: rule.active,
+    );
+  }
+
+  Future<Map<String, ChatFolderRuleSyncPayload>>
+  _localChatFolderRulePayloads() async {
+    final rules = await _dbOpReturning<XmppDatabase, List<ChatFolderRule>>(
+      (db) => db.getChatFolderRules(),
+    );
+    final payloads = <String, ChatFolderRuleSyncPayload>{};
+    for (final rule in rules) {
+      final payload = await _chatFolderRulePayload(rule);
+      if (payload != null) payloads[payload.itemId] = payload;
+    }
+    return payloads;
+  }
+
+  Future<void> _applyChatFolderRuleSyncUpdate(
+    ChatFolderRuleSyncPayload payload,
+  ) async {
+    await _dbOp<XmppDatabase>((db) async {
+      final chatId = await db.chatIdForFolderRule(
+        accountJid: payload.accountJid,
+        peerJid: payload.peerJid,
+      );
+      if (chatId == null) return;
+      await db.applyChatFolderRule(
+        chatId: chatId,
+        collectionId: payload.collectionId,
+        updatedAt: payload.updatedAt,
+        active: payload.active,
+      );
+    });
+  }
+
   Future<bool> setMessageCollectionMembership({
     required String collectionId,
     required String chatId,
@@ -7071,7 +7175,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> removeMessageCollectionMembership(FolderMessageItem item) async {
-    if (item.isContactRuleDerived) {
+    if (item.isRuleDerived) {
       return false;
     }
     final normalizedCollectionId = item.collectionId.trim();
@@ -7945,6 +8049,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final peerJid = validatedBareAddress(chat.peerJid)?.toLowerCase();
     if (principalJid == null || accountJid == null || peerJid == null) return;
     for (final payload in manager.cache.values.toList(growable: false)) {
+      if (payload is ChatFolderRuleSyncPayload) {
+        if (payload.accountJid == accountJid && payload.peerJid == peerJid) {
+          await _applyChatFolderRuleSyncUpdate(payload);
+        }
+        continue;
+      }
       if (payload is! MessageCollectionSyncPayload ||
           payload.chatId != peerJid) {
         continue;
@@ -8324,10 +8434,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         MessageCollectionRecordSyncPayload.itemIdFor(collectionId: entry.id):
             entry,
     };
+    final chatRules = await _localChatFolderRulePayloads();
     final pendingPublishes = _pendingMessageCollectionPublishes.toList(
       growable: false,
     );
     for (final itemId in pendingPublishes) {
+      final chatRule = chatRules[itemId];
+      if (chatRule != null) {
+        if (await manager.publishEntry(chatRule)) {
+          _pendingMessageCollectionPublishes.remove(itemId);
+        }
+        continue;
+      }
       final recordEntry = localRecordsByItemId[itemId];
       if (recordEntry != null) {
         final published = await manager.publishEntry(
@@ -8486,6 +8604,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ..registerHandler<MessageCollectionSyncUpdatedEvent>((event) async {
         final payload = event.payload;
         switch (payload) {
+          case ChatFolderRuleSyncPayload():
+            await _applyChatFolderRuleSyncUpdate(payload);
           case MessageCollectionRecordSyncPayload():
             await _applyMessageCollectionDefinitionSyncUpdate(payload);
           case MessageCollectionSyncPayload():

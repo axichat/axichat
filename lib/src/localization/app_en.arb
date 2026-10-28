@@ -4245,5 +4245,8 @@
   "meetingEmailResponseAction": "Email response to organizer",
   "meetingAttendanceSaveFailed": "Could not save your attendance. Try again.",
   "meetingAttendanceTitle": "Your attendance",
-  "meetingOrganizerTitle": "Organizer"
+  "meetingOrganizerTitle": "Organizer",
+  "chatFoldersTitle": "Chat folders",
+  "chatFoldersDescription": "Include existing and future messages from this conversation. Independently filed messages and contact rules are preserved when removing it.",
+  "folderPickerChatRuleDerived": "Applied by chat rule"
 }

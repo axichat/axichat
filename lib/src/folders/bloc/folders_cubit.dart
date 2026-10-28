@@ -45,6 +45,9 @@ class FoldersCubit extends Cubit<FoldersState> {
     _membershipsSubscription = _xmppService
         .allMessageCollectionMembershipsStream(chatId: chatId)
         .listen(_handleMemberships);
+    _chatFolderRulesSubscription = _xmppService.chatFolderRulesStream().listen(
+      (rules) => emit(state.copyWith(chatRules: rules)),
+    );
     _contactFolderRulesSubscription = _xmppService
         .contactFolderRulesStream()
         .listen(_handleContactFolderRules);
@@ -53,6 +56,8 @@ class FoldersCubit extends Cubit<FoldersState> {
         .listen(_handleUnreadChats);
   }
 
+  late final StreamSubscription<List<ChatFolderRule>>
+  _chatFolderRulesSubscription;
   final XmppService _xmppService;
   final String collectionId;
   final String? chatId;
@@ -210,11 +215,78 @@ class FoldersCubit extends Cubit<FoldersState> {
     }
   }
 
+  final _chatRuleOperations = <Future<void>>{};
+
+  Future<void> setChatRule({
+    required String chatId,
+    required String collectionId,
+    required bool active,
+  }) {
+    final operation = _setChatRule(
+      chatId: chatId,
+      collectionId: collectionId,
+      active: active,
+    );
+    _chatRuleOperations.add(operation);
+    return operation.whenComplete(() => _chatRuleOperations.remove(operation));
+  }
+
+  Future<void> _setChatRule({
+    required String chatId,
+    required String collectionId,
+    required bool active,
+  }) async {
+    if (!allowMutations) return;
+    final loading = FoldersActionLoading(
+      action: FoldersActionType.setChatRule,
+      chatId: chatId,
+      collectionId: collectionId,
+    );
+    if (state.isFolderActionLoading(loading)) return;
+    emit(state.markFolderActionLoading(loading));
+    try {
+      final applied = await _xmppService.setChatFolderRule(
+        chatId: chatId,
+        collectionId: collectionId,
+        active: active,
+      );
+      emit(
+        state.copyWith(
+          actionState: applied
+              ? FoldersActionSuccess(
+                  action: FoldersActionType.setChatRule,
+                  chatId: chatId,
+                  collectionId: collectionId,
+                )
+              : FoldersActionFailure(
+                  action: FoldersActionType.setChatRule,
+                  reason: FoldersFailureReason.ruleFailed,
+                  chatId: chatId,
+                  collectionId: collectionId,
+                ),
+        ),
+      );
+    } on XmppException {
+      emit(
+        state.copyWith(
+          actionState: FoldersActionFailure(
+            action: FoldersActionType.setChatRule,
+            reason: FoldersFailureReason.ruleFailed,
+            chatId: chatId,
+            collectionId: collectionId,
+          ),
+        ),
+      );
+    } finally {
+      emit(state.clearFolderActionLoading(loading));
+    }
+  }
+
   Future<bool> removeItem(FolderMessageItem item) async {
     if (!allowMutations) {
       return false;
     }
-    if (item.isContactRuleDerived) {
+    if (item.isRuleDerived) {
       return false;
     }
     final collectionId = item.collectionId.trim();
@@ -281,9 +353,11 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   @override
   Future<void> close() async {
+    await Future.wait(_chatRuleOperations);
     await _itemsSubscription.cancel();
     await _collectionsSubscription.cancel();
     await _membershipsSubscription.cancel();
+    await _chatFolderRulesSubscription.cancel();
     await _contactFolderRulesSubscription.cancel();
     await _unreadChatsSubscription.cancel();
     return super.close();

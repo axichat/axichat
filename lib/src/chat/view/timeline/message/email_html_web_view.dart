@@ -4527,10 +4527,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     final webViewVisibility = _resolveEmailHtmlWebViewVisibility(
       hasWebView: webView != null,
       paintWebView: !_contentFailed && loadingLayout.paintWebView,
-      paintContent:
-          widget.paintContent &&
-          TickerMode.valuesOf(context).enabled &&
-          ModalRoute.isCurrentOf(context) != false,
+      paintContent: widget.paintContent && TickerMode.valuesOf(context).enabled,
     );
     final webViewStack = Stack(
       children: [

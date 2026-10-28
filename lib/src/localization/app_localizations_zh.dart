@@ -8898,12 +8898,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingFloatingTimeLabel => '浮动时间（无时区）';
 
   @override
-  String get conversationSendingAccount => '发送账户';
-
-  @override
-  String get conversationAccountUnavailable => '所选账户无法用于此对话。';
-
-  @override
   String get meetingPrivateAttendanceHint => '你的出席选择仅对你可见，不会发送邮件。';
 
   @override
@@ -8920,6 +8914,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => '组织者';
+
+  @override
+  String get chatFoldersTitle => '聊天文件夹';
+
+  @override
+  String get chatFoldersDescription => '包含此对话现有及未来的消息。移除时保留单独归档的消息和联系人规则。';
+
+  @override
+  String get folderPickerChatRuleDerived => '由聊天规则应用';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17818,12 +17821,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingFloatingTimeLabel => '浮動時間（無時區）';
 
   @override
-  String get conversationSendingAccount => '傳送帳戶';
-
-  @override
-  String get conversationAccountUnavailable => '所選帳戶無法用於此對話。';
-
-  @override
   String get meetingPrivateAttendanceHint => '你的出席選擇僅對你可見，不會傳送電郵。';
 
   @override
@@ -17840,4 +17837,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingOrganizerTitle => '主辦人';
+
+  @override
+  String get chatFoldersTitle => '聊天資料夾';
+
+  @override
+  String get chatFoldersDescription => '包含此對話現有及未來的訊息。移除時保留個別歸檔的訊息和聯絡人規則。';
+
+  @override
+  String get folderPickerChatRuleDerived => '由聊天規則套用';
 }

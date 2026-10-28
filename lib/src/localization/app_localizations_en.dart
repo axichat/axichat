@@ -9357,13 +9357,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingFloatingTimeLabel => 'Floating time (no time zone)';
 
   @override
-  String get conversationSendingAccount => 'Sending account';
-
-  @override
-  String get conversationAccountUnavailable =>
-      'The selected account is unavailable for this conversation.';
-
-  @override
   String get meetingPrivateAttendanceHint =>
       'Your attendance is private. No email will be sent.';
 
@@ -9383,4 +9376,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organizer';
+
+  @override
+  String get chatFoldersTitle => 'Chat folders';
+
+  @override
+  String get chatFoldersDescription =>
+      'Include existing and future messages from this conversation. Independently filed messages and contact rules are preserved when removing it.';
+
+  @override
+  String get folderPickerChatRuleDerived => 'Applied by chat rule';
 }

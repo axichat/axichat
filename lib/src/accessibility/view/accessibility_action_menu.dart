@@ -3073,7 +3073,7 @@ Future<void> _handleMenuAction(
   if (action case AccessibilityCommandAction(
     command: AccessibilityCommand.openChat,
     contact: final contact?,
-  )) {
+  ) when contact.target.chat == null) {
     final resolved = await selectConversationRecipient(
       context,
       target: contact.target,

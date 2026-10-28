@@ -4068,5 +4068,8 @@
   "meetingEmailResponseAction": "Enviar respuesta por correo al organizador",
   "meetingAttendanceSaveFailed": "No se pudo guardar tu asistencia. Inténtalo de nuevo.",
   "meetingAttendanceTitle": "Tu asistencia",
-  "meetingOrganizerTitle": "Organizador"
+  "meetingOrganizerTitle": "Organizador",
+  "chatFoldersTitle": "Carpetas del chat",
+  "chatFoldersDescription": "Incluir los mensajes existentes y futuros de esta conversación. Al quitarla, se conservan los mensajes archivados individualmente y las reglas del contacto.",
+  "folderPickerChatRuleDerived": "Aplicado por una regla del chat"
 }

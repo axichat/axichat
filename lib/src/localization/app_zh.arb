@@ -4068,5 +4068,8 @@
   "meetingEmailResponseAction": "通过邮件回复组织者",
   "meetingAttendanceSaveFailed": "无法保存出席选择，请重试。",
   "meetingAttendanceTitle": "你的出席状态",
-  "meetingOrganizerTitle": "组织者"
+  "meetingOrganizerTitle": "组织者",
+  "chatFoldersTitle": "聊天文件夹",
+  "chatFoldersDescription": "包含此对话现有及未来的消息。移除时保留单独归档的消息和联系人规则。",
+  "folderPickerChatRuleDerived": "由聊天规则应用"
 }

@@ -16179,18 +16179,6 @@ abstract class AppLocalizations {
   /// **'Floating time (no time zone)'**
   String get meetingFloatingTimeLabel;
 
-  /// No description provided for @conversationSendingAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Sending account'**
-  String get conversationSendingAccount;
-
-  /// No description provided for @conversationAccountUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'The selected account is unavailable for this conversation.'**
-  String get conversationAccountUnavailable;
-
   /// No description provided for @meetingPrivateAttendanceHint.
   ///
   /// In en, this message translates to:
@@ -16226,6 +16214,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Organizer'**
   String get meetingOrganizerTitle;
+
+  /// No description provided for @chatFoldersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat folders'**
+  String get chatFoldersTitle;
+
+  /// No description provided for @chatFoldersDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Include existing and future messages from this conversation. Independently filed messages and contact rules are preserved when removing it.'**
+  String get chatFoldersDescription;
+
+  /// No description provided for @folderPickerChatRuleDerived.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied by chat rule'**
+  String get folderPickerChatRuleDerived;
 }
 
 class _AppLocalizationsDelegate

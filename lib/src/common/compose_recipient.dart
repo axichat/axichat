@@ -358,6 +358,7 @@ class ComposerRecipient extends Equatable {
         Contact.chat(
           chat: resolvedChat,
           shareSignatureEnabled: resolvedChat.shareSignatureEnabled ?? enabled,
+          transport: target.configuredTransport,
         ),
       );
     }
@@ -441,6 +442,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
             chat: resolvedChat,
             shareSignatureEnabled:
                 resolvedChat.shareSignatureEnabled ?? shareSignatureEnabled,
+            transport: recipient.transport,
           );
     return ComposerRecipient(
       target: target,

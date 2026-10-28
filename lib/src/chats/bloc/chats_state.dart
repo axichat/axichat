@@ -25,6 +25,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(SearchSortOrder.newestFirst) SearchSortOrder spamSearchSortOrder,
     @Default(<String>{}) Set<String> rosterContacts,
     @Default(<String, String>{}) Map<String, String> contactFolderRules,
+    @Default(<ChatFolderRule>[]) List<ChatFolderRule> chatFolderRules,
     @Default(<Chat>[]) List<Chat> visibleItems,
     @Default(<Chat>[]) List<Chat> archivedItems,
     @Default(<Chat>[]) List<Chat> selectedChats,

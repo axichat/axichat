@@ -149,6 +149,17 @@ class MessageCollectionMemberships extends Table {
   };
 }
 
+@DataClassName('ChatFolderRule')
+class ChatFolderRules extends Table {
+  TextColumn get collectionId => text()();
+  TextColumn get chatId => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+  BoolColumn get active => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {collectionId, chatId};
+}
+
 class FolderMessageItem extends Equatable {
   const FolderMessageItem({
     required this.collectionId,
@@ -159,6 +170,7 @@ class FolderMessageItem extends Equatable {
     required this.message,
     required this.chat,
     this.isContactRuleDerived = false,
+    this.isChatRuleDerived = false,
     this.messageStanzaId,
     this.messageOriginId,
     this.messageMucStanzaId,
@@ -179,6 +191,9 @@ class FolderMessageItem extends Equatable {
   final Message? message;
   final Chat? chat;
   final bool isContactRuleDerived;
+  final bool isChatRuleDerived;
+
+  bool get isRuleDerived => isContactRuleDerived || isChatRuleDerived;
 
   DateTime get markedAt => addedAt;
 
@@ -199,5 +214,6 @@ class FolderMessageItem extends Equatable {
     message,
     chat,
     isContactRuleDerived,
+    isChatRuleDerived,
   ];
 }

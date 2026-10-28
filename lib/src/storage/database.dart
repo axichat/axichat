@@ -774,6 +774,19 @@ abstract interface class XmppDatabase implements Database {
 
   Future<MessageCollectionEntry?> getMessageCollection(String collectionId);
 
+  Stream<List<ChatFolderRule>> watchChatFolderRules();
+  Future<List<ChatFolderRule>> getChatFolderRules();
+  Future<void> applyChatFolderRule({
+    required String chatId,
+    required String collectionId,
+    required DateTime updatedAt,
+    required bool active,
+  });
+  Future<String?> chatIdForFolderRule({
+    required String accountJid,
+    required String peerJid,
+  });
+
   Future<void> applyMessageCollectionDefinitionMutation({
     required String collectionId,
     required DateTime updatedAt,
@@ -1713,6 +1726,7 @@ extension SpamXmppDatabase on XmppDatabase {
     MdsDisplayedCursors,
     MessageCollections,
     MessageCollectionMemberships,
+    ChatFolderRules,
     PinnedMessages,
     MessagePins,
     MessageAttachments,
@@ -3408,11 +3422,11 @@ ORDER BY
     final ftsClause = hasQuery ? 'AND fts.body MATCH ?' : '';
     final collectionClause = hasCollectionFilter
         ? '''
-        AND EXISTS (
+        AND (EXISTS (
           SELECT 1
           FROM message_collection_memberships mcm
           WHERE mcm.collection_id = ?
-            AND mcm.chat_jid = m.chat_jid
+            AND mcm.chat_id = m.chat_jid
             AND mcm.active = 1
             AND (
               mcm.message_reference_id = m.stanza_i_d OR
@@ -3437,7 +3451,7 @@ ORDER BY
                 m.delta_account_id = mcm.delta_account_id
               )
             )
-        )
+        ) OR EXISTS (SELECT 1 FROM chat_folder_rules cfr WHERE cfr.collection_id = ? AND cfr.chat_id = m.chat_jid AND cfr.active = 1))
         '''
         : '';
     final selectable = customSelect(
@@ -3476,7 +3490,10 @@ ORDER BY
         Variable<String>(jid),
         Variable<String>(jid),
         if (hasQuery) Variable<String>(ftsQuery),
-        if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
+        if (hasCollectionFilter) ...[
+          Variable<String>(normalizedCollectionId),
+          Variable<String>(normalizedCollectionId),
+        ],
         Variable<int>(filterValue),
         Variable<int>(hasSubject ? 1 : 0),
         Variable<int>(excludeSubject ? 1 : 0),
@@ -3490,6 +3507,7 @@ ORDER BY
         messageShares,
         messageParticipants,
         messageCollectionMemberships,
+        chatFolderRules,
       },
     );
     return selectable
@@ -9197,6 +9215,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
               messageCollectionMemberships,
             ).watch().listen((_) => emitItems()),
           )
+          ..add(select(chatFolderRules).watch().listen((_) => emitItems()))
           ..add(select(messages).watch().listen((_) => emitItems()))
           ..add(select(chats).watch().listen((_) => emitItems()))
           ..add(
@@ -9213,6 +9232,115 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       },
     );
     return controller.stream;
+  }
+
+  @override
+  Stream<List<ChatFolderRule>> watchChatFolderRules() =>
+      select(chatFolderRules).watch();
+
+  @override
+  Future<List<ChatFolderRule>> getChatFolderRules() =>
+      select(chatFolderRules).get();
+
+  @override
+  Future<String?> chatIdForFolderRule({
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    final query = select(chats)
+      ..where(
+        (row) =>
+            row.accountJid.equals(accountJid) &
+            row.peerJid.equals(peerJid) &
+            row.archiveSourceChatId.isNull(),
+      );
+    final matches = await query.get();
+    return matches.length == 1 ? matches.single.chatId : null;
+  }
+
+  @override
+  Future<void> applyChatFolderRule({
+    required String chatId,
+    required String collectionId,
+    required DateTime updatedAt,
+    required bool active,
+  }) async {
+    final chat = await getChat(chatId);
+    if (chat == null ||
+        chat.isDetachedArchive ||
+        validatedBareAddress(chat.accountJid) == null ||
+        validatedBareAddress(chat.peerJid) == null) {
+      throw StateError(
+        'Chat folder rule requires an exact stored conversation.',
+      );
+    }
+    await transaction(() async {
+      final existing =
+          await (select(chatFolderRules)..where(
+                (row) =>
+                    row.chatId.equals(chatId) &
+                    row.collectionId.equals(collectionId),
+              ))
+              .getSingleOrNull();
+      if (existing != null &&
+          (existing.updatedAt.isAfter(updatedAt) ||
+              (existing.updatedAt.isAtSameMomentAs(updatedAt) &&
+                  !existing.active))) {
+        return;
+      }
+      await into(chatFolderRules).insertOnConflictUpdate(
+        ChatFolderRule(
+          chatId: chatId,
+          collectionId: collectionId,
+          updatedAt: updatedAt.toUtc(),
+          active: active,
+        ),
+      );
+    });
+  }
+
+  Future<List<FolderMessageItem>> _chatRuleDerivedFolderMessageItems(
+    String collectionId, {
+    String? chatId,
+  }) async {
+    final collection = await getMessageCollection(collectionId);
+    if (collection?.active != true) return const [];
+    final query =
+        select(messages).join([
+          innerJoin(
+            chatFolderRules,
+            chatFolderRules.chatId.equalsExp(messages.chatId),
+          ),
+          innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
+        ])..where(
+          chatFolderRules.collectionId.equals(collectionId) &
+              chatFolderRules.active.equals(true) &
+              messages.retracted.equals(false),
+        );
+    if (chatId != null) query.where(messages.chatId.equals(chatId));
+    final items = <FolderMessageItem>[];
+    for (final row in await query.get()) {
+      final message = row.readTable(messages);
+      final chat = row.readTable(chats);
+      final reference = message.collectionReference(
+        isGroupChat: chat.type == ChatType.groupChat,
+      );
+      final timestamp = message.timestamp;
+      if (reference == null || timestamp == null) continue;
+      items.add(
+        FolderMessageItem(
+          collectionId: collectionId,
+          chatId: chat.chatId,
+          messageReferenceId: reference.value,
+          addedAt: timestamp,
+          active: true,
+          message: message,
+          chat: chat,
+          isChatRuleDerived: true,
+        ),
+      );
+    }
+    return items;
   }
 
   @override
@@ -9257,10 +9385,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     if (includeInactive) {
       return explicitItems;
     }
-    return _mergeFolderMessageItems(
-      explicitItems,
-      await _contactRuleDerivedFolderMessageItems(collectionId, chatId: chatId),
-    );
+    return _mergeFolderMessageItems(explicitItems, [
+      ...await _contactRuleDerivedFolderMessageItems(
+        collectionId,
+        chatId: chatId,
+      ),
+      ...await _chatRuleDerivedFolderMessageItems(collectionId, chatId: chatId),
+    ]);
   }
 
   @override

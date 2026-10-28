@@ -9561,13 +9561,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Heure flottante (sans fuseau horaire)';
 
   @override
-  String get conversationSendingAccount => 'Compte d’envoi';
-
-  @override
-  String get conversationAccountUnavailable =>
-      'Le compte sélectionné n’est pas disponible pour cette conversation.';
-
-  @override
   String get meetingPrivateAttendanceHint =>
       'Votre participation est privée. Aucun e-mail ne sera envoyé.';
 
@@ -9588,4 +9581,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organisateur';
+
+  @override
+  String get chatFoldersTitle => 'Dossiers de la discussion';
+
+  @override
+  String get chatFoldersDescription =>
+      'Inclure les messages existants et futurs de cette conversation. Le retrait conserve les messages classés individuellement et les règles du contact.';
+
+  @override
+  String get folderPickerChatRuleDerived =>
+      'Appliqué par une règle de discussion';
 }
