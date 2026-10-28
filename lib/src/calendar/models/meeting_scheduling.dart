@@ -269,7 +269,7 @@ class MeetingDetails {
   factory MeetingDetails.fromMessages({
     required List<MeetingMessage> messages,
     ReminderPreferences? localReminderPreferences,
-    Iterable<MeetingAttendanceChoice> attendance = const [],
+    Map<String, MeetingAttendanceChoice> attendance = const {},
   }) {
     if (messages.isEmpty) {
       throw ArgumentError.value(messages, 'messages', 'History is empty.');
@@ -466,18 +466,21 @@ class MeetingDetails {
           repliesByAddress[normalizedAddressKeyOrEmpty(
             appliedRequest.localAccountAddress,
           )];
-      for (final choice in attendance) {
-        if (sameBareAddress(
-              choice.accountAddress,
-              appliedRequest.localAccountAddress,
-            ) &&
-            choice.uid == appliedRequest.key.uid &&
-            choice.sequence == appliedRequest.sequence &&
-            (reply == null || choice.updatedAt.isAfter(reply.dtStamp)) &&
-            (privateAttendance == null ||
-                choice.compareRevision(privateAttendance) > 0)) {
-          privateAttendance = choice;
-        }
+      final choice =
+          attendance[MeetingAttendanceChoice.keyFor(
+            accountAddress: appliedRequest.localAccountAddress,
+            uid: appliedRequest.key.uid,
+            sequence: appliedRequest.sequence,
+          )];
+      if (choice != null &&
+          sameBareAddress(
+            choice.accountAddress,
+            appliedRequest.localAccountAddress,
+          ) &&
+          choice.uid == appliedRequest.key.uid &&
+          choice.sequence == appliedRequest.sequence &&
+          (reply == null || choice.updatedAt.isAfter(reply.dtStamp))) {
+        privateAttendance = choice;
       }
       if (privateAttendance != null) {
         responseStatus = privateAttendance.status;

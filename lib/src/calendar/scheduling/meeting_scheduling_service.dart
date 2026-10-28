@@ -480,7 +480,7 @@ final class MeetingSchedulingService {
             )];
         return MeetingDetails.fromMessages(
           messages: history,
-          attendance: attendance.values,
+          attendance: attendance,
           localReminderPreferences: rule == null
               ? legacyPreferences[source.key.value]
               : rule.preferences,

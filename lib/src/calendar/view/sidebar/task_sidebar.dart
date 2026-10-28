@@ -6287,7 +6287,25 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                           !state.model.tasks.containsKey(task.id) &&
                           displayTask.isOccurrence;
                       final List<TaskContextAction> inlineActions = host
-                          ._sidebarInlineActions(displayTask, state);
+                          ._sidebarInlineActions(
+                            displayTask,
+                            state,
+                            onSelectionRequested: (event) async {
+                              if (!await host._canCloseTaskPopover(task.id) ||
+                                  !context.mounted ||
+                                  !host.mounted ||
+                                  !controller.isOpen ||
+                                  host
+                                          ._sidebarController
+                                          .state
+                                          .activePopoverAnchorToken !=
+                                      _anchorToken) {
+                                return;
+                              }
+                              context.read<B>().add(event);
+                              host._closeTaskPopover(task.id);
+                            },
+                          );
 
                       return EditTaskDropdown<B>(
                         task: displayTask,
