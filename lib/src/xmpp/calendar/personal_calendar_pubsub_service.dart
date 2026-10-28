@@ -463,7 +463,13 @@ mixin PersonalCalendarPubSubService
   ) async {
     final notify = request.onSnapshotPublishStatusChanged;
     if (notify != null) {
-      await notify(status);
+      await notify(
+        status == CalendarSnapshotPublishStatus.idle &&
+                (_personalCalendarSnapshotPublishRequested ||
+                    _personalCalendarSnapshotRefreshRequested)
+            ? CalendarSnapshotPublishStatus.pending
+            : status,
+      );
     }
   }
 
