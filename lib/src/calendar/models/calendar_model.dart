@@ -618,6 +618,7 @@ bool _shouldPreferRemote({
   required DateTime remoteModifiedAt,
   required CalendarIcsMeta? localMeta,
   required CalendarIcsMeta? remoteMeta,
+  int Function()? compareTiedContent,
 }) {
   final int timestampComparison = _compareSyncInstants(
     remoteModifiedAt,
@@ -631,7 +632,35 @@ bool _shouldPreferRemote({
   }
   final int localSequence = localMeta?.sequence ?? _calendarSequenceDefault;
   final int remoteSequence = remoteMeta?.sequence ?? _calendarSequenceDefault;
-  return remoteSequence > localSequence;
+  if (remoteSequence != localSequence) {
+    return remoteSequence > localSequence;
+  }
+  if (compareTiedContent == null) {
+    return false;
+  }
+  return compareTiedContent() > 0;
+}
+
+int _compareTaskContent(CalendarTask remote, CalendarTask local) {
+  if (remote == local) {
+    return 0;
+  }
+  Object? canonicalize(Object? value) {
+    if (value is Map<String, dynamic>) {
+      return <String, Object?>{
+        for (final key in value.keys.toList()..sort())
+          key: canonicalize(value[key]),
+      };
+    }
+    if (value is List) {
+      return value.map(canonicalize).toList(growable: false);
+    }
+    return value;
+  }
+
+  return jsonEncode(
+    canonicalize(remote.toJson()),
+  ).compareTo(jsonEncode(canonicalize(local.toJson())));
 }
 
 extension CalendarModelRemoteMerge on CalendarModel {
@@ -657,6 +686,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
         remoteModifiedAt: remoteTask.modifiedAt,
         localMeta: localTask.icsMeta,
         remoteMeta: remoteTask.icsMeta,
+        compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
       )) {
         return _mergeResult(this);
       }
@@ -1020,6 +1050,7 @@ extension CalendarModelMerge on CalendarModel {
           remoteModifiedAt: remoteTask.modifiedAt,
           localMeta: localTask.icsMeta,
           remoteMeta: remoteTask.icsMeta,
+          compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
         );
         selectedTask = preferRemote ? remoteTask : localTask;
       }
