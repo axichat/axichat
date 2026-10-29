@@ -1010,6 +1010,7 @@
   "settingsSectionNotifications": "Benachrichtigungen",
   "settingsSectionSecurity": "Sicherheit",
   "settingsSyncStatusNotSynced": "Nicht synchronisiert",
+  "settingsSaveStatusNotSaved": "Nicht gespeichert",
   "settingsSyncStatusDeviceOnly": "Nur dieses Gerät",
   "settingsSyncStatusSyncing": "Synchronisieren",
   "settingsOverridesList": "Überschreibungen: {chats}",

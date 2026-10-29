@@ -34,6 +34,7 @@ import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1882,7 +1883,7 @@ bool _appIconUpdateFailed(SettingsState previous, SettingsState current) {
       current.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure == true;
 }
 
-enum _SettingsStatusKind { notSynced, deviceOnly }
+enum _SettingsStatusKind { notSaved, notSynced, deviceOnly }
 
 class _SettingsControlRow extends StatelessWidget {
   const _SettingsControlRow({
@@ -1925,6 +1926,9 @@ class _SettingsControlRow extends StatelessWidget {
       titleChipTone: titleChipTone,
       subtitle: subtitle,
       statusKind: statusKind,
+      onRetry: statusKind == _SettingsStatusKind.notSaved
+          ? () => context.read<SettingsCubit>().retrySettingSave(settingId)
+          : null,
     );
     final control = _SettingsTrailingControl(
       loading: state.isGlobalSettingLoading(settingId),
@@ -1952,13 +1956,14 @@ class _SettingsControlRow extends StatelessWidget {
                     children: [text, control],
                   ),
           ),
-          if (overrideChats.isNotEmpty) ...[
-            SizedBox(height: spacing.s),
+          if (chatSettingId != null)
             _SettingsOverrideSummary(
               chats: overrideChats,
               resetSettingId: chatSettingId,
+              hasPendingSync: chats.any(
+                (chat) => chat.isChatSettingNotSynced(chatSettingId),
+              ),
             ),
-          ],
         ],
       ),
       minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
@@ -1974,6 +1979,7 @@ class _SettingsControlText extends StatelessWidget {
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
+    this.onRetry,
   });
 
   final String title;
@@ -1981,6 +1987,7 @@ class _SettingsControlText extends StatelessWidget {
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
   final _SettingsStatusKind? statusKind;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -2010,7 +2017,19 @@ class _SettingsControlText extends StatelessWidget {
         ],
         if (statusKind != null) ...[
           SizedBox(height: spacing.s),
-          _SettingsStatusChip(kind: statusKind!),
+          Wrap(
+            spacing: spacing.s,
+            runSpacing: spacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _SettingsStatusChip(kind: statusKind!),
+              if (onRetry != null)
+                AxiButton.outline(
+                  onPressed: onRetry,
+                  child: Text(context.l10n.commonRetry),
+                ),
+            ],
+          ),
         ],
       ],
     );
@@ -2021,10 +2040,12 @@ class _SettingsOverrideSummary extends StatefulWidget {
   const _SettingsOverrideSummary({
     required this.chats,
     required this.resetSettingId,
+    required this.hasPendingSync,
   });
 
   final List<Chat> chats;
   final ChatSettingId? resetSettingId;
+  final bool hasPendingSync;
 
   @override
   State<_SettingsOverrideSummary> createState() =>
@@ -2033,46 +2054,78 @@ class _SettingsOverrideSummary extends StatefulWidget {
 
 class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
   bool _resetting = false;
+  bool _resetFailed = false;
 
   @override
   Widget build(BuildContext context) {
+    if (widget.chats.isEmpty &&
+        !_resetting &&
+        !_resetFailed &&
+        !widget.hasPendingSync) {
+      return const SizedBox.shrink();
+    }
     final spacing = context.spacing;
     final chatNames = widget.chats.map(_chatOverrideLabel).join(', ');
-    return Wrap(
-      spacing: spacing.s,
-      runSpacing: spacing.s,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          context.l10n.settingsOverridesList(chatNames),
-          style: context.textTheme.muted.copyWith(
-            color: context.colorScheme.mutedForeground,
-          ),
-        ),
-        if (widget.resetSettingId != null)
-          AxiButton.outline(
-            size: AxiButtonSize.sm,
-            loading: _resetting,
-            onPressed: _resetting ? null : _resetOverrides,
-            child: Text(context.l10n.settingsOverridesResetAll),
-          ),
-      ],
+    return Padding(
+      padding: EdgeInsets.only(top: spacing.s),
+      child: Wrap(
+        spacing: spacing.s,
+        runSpacing: spacing.s,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (widget.chats.isNotEmpty)
+            Text(
+              context.l10n.settingsOverridesList(chatNames),
+              style: context.textTheme.muted.copyWith(
+                color: context.colorScheme.mutedForeground,
+              ),
+            ),
+          if (!_resetting && (_resetFailed || widget.hasPendingSync))
+            _SettingsStatusChip(
+              kind: _resetFailed
+                  ? _SettingsStatusKind.notSaved
+                  : _SettingsStatusKind.notSynced,
+            ),
+          if (widget.resetSettingId != null &&
+              (widget.chats.isNotEmpty || _resetting))
+            AxiButton.outline(
+              size: AxiButtonSize.sm,
+              loading: _resetting,
+              onPressed: _resetting ? null : _resetOverrides,
+              child: Text(context.l10n.settingsOverridesResetAll),
+            ),
+        ],
+      ),
     );
   }
 
   Future<void> _resetOverrides() async {
     final settingId = widget.resetSettingId;
-    if (settingId == null) {
+    if (settingId == null || widget.chats.isEmpty || _resetting) {
       return;
     }
     setState(() {
       _resetting = true;
+      _resetFailed = false;
     });
     try {
       await context.read<ChatsCubit>().resetChatSettingOverrides(
         settingId,
         chatIds: widget.chats.map((chat) => chat.chatId),
       );
+    } on XmppUnknownException catch (error) {
+      if (error.wrapped is! FileSystemException) rethrow;
+      if (mounted) {
+        setState(() {
+          _resetFailed = true;
+        });
+      }
+    } on FileSystemException {
+      if (mounted) {
+        setState(() {
+          _resetFailed = true;
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -2091,21 +2144,13 @@ class _SettingsTrailingControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeFocusTraversal(
-      excluding: loading,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          child,
-          if (loading)
-            Padding(
-              padding: EdgeInsets.only(top: context.spacing.xs),
-              child: AxiProgressIndicator(
-                semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-              ),
-            ),
-        ],
+    if (!loading) return child;
+    return SizedBox.square(
+      dimension: context.sizing.iconButtonSize,
+      child: Center(
+        child: AxiProgressIndicator(
+          semanticsLabel: context.l10n.settingsSyncStatusSyncing,
+        ),
       ),
     );
   }
@@ -2121,12 +2166,14 @@ class _SettingsStatusChip extends StatelessWidget {
     return AxiStatusChip(
       maxLines: null,
       label: switch (kind) {
+        _SettingsStatusKind.notSaved => context.l10n.settingsSaveStatusNotSaved,
         _SettingsStatusKind.notSynced =>
           context.l10n.settingsSyncStatusNotSynced,
         _SettingsStatusKind.deviceOnly =>
           context.l10n.settingsSyncStatusDeviceOnly,
       },
       tone: switch (kind) {
+        _SettingsStatusKind.notSaved => AxiStatusChipTone.warning,
         _SettingsStatusKind.notSynced => AxiStatusChipTone.warning,
         _SettingsStatusKind.deviceOnly => AxiStatusChipTone.neutral,
       },
@@ -2232,6 +2279,10 @@ _SettingsStatusKind? _settingsStatusKind(
 ) {
   if (state.isGlobalSettingLoading(settingId)) {
     return null;
+  }
+  if (settingId.isSynced &&
+      state.globalSettingStatuses[settingId] == RequestStatus.failure) {
+    return _SettingsStatusKind.notSaved;
   }
   if (settingId.isDeviceOnly) {
     return _SettingsStatusKind.deviceOnly;

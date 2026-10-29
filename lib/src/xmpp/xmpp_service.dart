@@ -191,6 +191,8 @@ final class XmppUnknownException extends XmppException {
 
 final class XmppAbortedException extends XmppException {}
 
+final class XmppSyncIncompleteException extends XmppException {}
+
 final class XmppMessageException extends XmppException {
   XmppMessageException([super.wrapped]);
 }
@@ -529,6 +531,56 @@ abstract interface class XmppBase {
   });
 
   Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch);
+
+  Future<bool> applySettingsSyncPatchAndWait(Map<String, dynamic> patch);
+
+  Future<bool> _waitForSettingsConfirmation(
+    Stream<bool?> confirmations, {
+    Future<bool>? publication,
+  }) async {
+    final result = Completer<bool>();
+    void complete(bool value) {
+      if (!result.isCompleted) result.complete(value);
+    }
+
+    void fail(Object error, StackTrace stackTrace) {
+      if (!result.isCompleted) {
+        result.completeError(error, stackTrace);
+      } else if (error is! Exception) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
+    }
+
+    final subscription = confirmations.listen(
+      (value) {
+        if (value != null) complete(value);
+      },
+      onDone: () => complete(false),
+      onError: fail,
+    );
+    final attempt = publication;
+    if (attempt != null) {
+      unawaited(
+        attempt.then((confirmed) {
+          complete(confirmed);
+        }, onError: fail),
+      );
+    }
+    try {
+      return await result.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => false,
+      );
+    } on XmppException {
+      return false;
+    } on TimeoutException {
+      return false;
+    } on FileSystemException {
+      return false;
+    } finally {
+      await subscription.cancel();
+    }
+  }
 
   Future<Chat?> applyStoredChatSettings(Chat? chat);
 
@@ -4149,7 +4201,7 @@ class XmppService extends XmppBase
           error,
           stackTrace,
         );
-        rethrow;
+        return false;
       }
     }
 
@@ -4217,9 +4269,9 @@ class XmppService extends XmppBase
       case MamGlobalSyncOutcome.completed:
       case MamGlobalSyncOutcome.skippedUnsupported:
       case MamGlobalSyncOutcome.skippedDenied:
-      case MamGlobalSyncOutcome.skippedInFlight:
       case MamGlobalSyncOutcome.skippedResumed:
         return true;
+      case MamGlobalSyncOutcome.skippedInFlight:
       case MamGlobalSyncOutcome.failed:
         return false;
     }

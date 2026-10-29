@@ -63,8 +63,6 @@ const int _calendarSequenceDefault = 0;
 @freezed
 @HiveType(typeId: 33)
 abstract class CalendarModel with _$CalendarModel {
-  static const Duration _tombstoneRetention = Duration(days: 30);
-
   const factory CalendarModel({
     @HiveField(0) @Default({}) Map<String, CalendarTask> tasks,
     @HiveField(1) required DateTime lastModified,
@@ -134,7 +132,7 @@ abstract class CalendarModel with _$CalendarModel {
     final now = DateTime.now();
     final String baseId = baseTaskIdFrom(taskId);
     final bool shouldPrunePaths = !updatedTasks.containsKey(baseId);
-    final updatedDeletedTaskIds = _purgeStaleTombstones(deletedTaskIds, now);
+    final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds);
     updatedDeletedTaskIds[taskId] = now;
     final updated = copyWith(
       tasks: updatedTasks,
@@ -182,9 +180,8 @@ abstract class CalendarModel with _$CalendarModel {
       dayEvents,
     )..remove(eventId);
     final DateTime now = DateTime.now();
-    final updatedDeletedDayEventIds = _purgeStaleTombstones(
+    final updatedDeletedDayEventIds = Map<String, DateTime>.from(
       deletedDayEventIds,
-      now,
     );
     updatedDeletedDayEventIds[eventId] = now;
     final CalendarModel updated = copyWith(
@@ -289,9 +286,8 @@ abstract class CalendarModel with _$CalendarModel {
     final Map<String, CalendarJournal> updatedJournals =
         Map<String, CalendarJournal>.from(journals)..remove(journalId);
     final DateTime now = DateTime.now();
-    final updatedDeletedJournalIds = _purgeStaleTombstones(
+    final updatedDeletedJournalIds = Map<String, DateTime>.from(
       deletedJournalIds,
-      now,
     );
     updatedDeletedJournalIds[journalId] = now;
     final CalendarModel updated = copyWith(
@@ -328,7 +324,7 @@ abstract class CalendarModel with _$CalendarModel {
       return this;
     }
     final now = DateTime.now();
-    final updatedDeletedTaskIds = _purgeStaleTombstones(deletedTaskIds, now);
+    final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds);
     for (final id in removedIds) {
       updatedDeletedTaskIds[id] = now;
     }
@@ -504,20 +500,6 @@ abstract class CalendarModel with _$CalendarModel {
     }
     return changed ? next : criticalPaths;
   }
-
-  Map<String, DateTime> _purgeStaleTombstones(
-    Map<String, DateTime> tombstones,
-    DateTime now,
-  ) {
-    final cutoff = now.subtract(_tombstoneRetention);
-    final result = <String, DateTime>{};
-    for (final entry in tombstones.entries) {
-      if (entry.value.isAfter(cutoff)) {
-        result[entry.key] = entry.value;
-      }
-    }
-    return result;
-  }
 }
 
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
@@ -636,6 +618,7 @@ bool _shouldPreferRemote({
   required DateTime remoteModifiedAt,
   required CalendarIcsMeta? localMeta,
   required CalendarIcsMeta? remoteMeta,
+  int Function()? compareTiedContent,
 }) {
   final int timestampComparison = _compareSyncInstants(
     remoteModifiedAt,
@@ -649,7 +632,35 @@ bool _shouldPreferRemote({
   }
   final int localSequence = localMeta?.sequence ?? _calendarSequenceDefault;
   final int remoteSequence = remoteMeta?.sequence ?? _calendarSequenceDefault;
-  return remoteSequence > localSequence;
+  if (remoteSequence != localSequence) {
+    return remoteSequence > localSequence;
+  }
+  if (compareTiedContent == null) {
+    return false;
+  }
+  return compareTiedContent() > 0;
+}
+
+int _compareTaskContent(CalendarTask remote, CalendarTask local) {
+  if (remote == local) {
+    return 0;
+  }
+  Object? canonicalize(Object? value) {
+    if (value is Map<String, dynamic>) {
+      return <String, Object?>{
+        for (final key in value.keys.toList()..sort())
+          key: canonicalize(value[key]),
+      };
+    }
+    if (value is List) {
+      return value.map(canonicalize).toList(growable: false);
+    }
+    return value;
+  }
+
+  return jsonEncode(
+    canonicalize(remote.toJson()),
+  ).compareTo(jsonEncode(canonicalize(local.toJson())));
 }
 
 extension CalendarModelRemoteMerge on CalendarModel {
@@ -675,6 +686,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
         remoteModifiedAt: remoteTask.modifiedAt,
         localMeta: localTask.icsMeta,
         remoteMeta: remoteTask.icsMeta,
+        compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
       )) {
         return _mergeResult(this);
       }
@@ -1038,6 +1050,7 @@ extension CalendarModelMerge on CalendarModel {
           remoteModifiedAt: remoteTask.modifiedAt,
           localMeta: localTask.icsMeta,
           remoteMeta: remoteTask.icsMeta,
+          compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
         );
         selectedTask = preferRemote ? remoteTask : localTask;
       }

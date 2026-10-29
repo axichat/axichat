@@ -16,6 +16,13 @@ final class SettingsSyncState {
 
   bool get hasPendingPatch => pendingPatch.isNotEmpty;
 
+  bool confirmsPatch(Map<String, dynamic> patch) => patch.entries.every(
+    (entry) =>
+        current.containsKey(entry.key) &&
+        !pendingPatch.containsKey(entry.key) &&
+        const DeepCollectionEquality().equals(current[entry.key], entry.value),
+  );
+
   SettingsSyncState applyLocalPatch(Map<String, dynamic> patch) {
     if (patch.isEmpty) {
       return this;

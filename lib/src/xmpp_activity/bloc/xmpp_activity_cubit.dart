@@ -12,6 +12,8 @@ import 'package:logging/logging.dart';
 part 'xmpp_activity_state.dart';
 
 class XmppActivityCubit extends Cubit<XmppActivityState> {
+  static const Duration saveConfirmationRetention = Duration(seconds: 3);
+
   XmppActivityCubit({
     required XmppBase xmppBase,
     DateTime Function()? now,
@@ -22,6 +24,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
        _completedRetention = completedRetention,
        _failedRetention = failedRetention,
        super(const XmppActivityState()) {
+    _lifecycleEpoch = _xmppBase.lifecycleEpoch;
     _subscription = _xmppBase.xmppOperationStream.listen(_handleEvent);
     _connectivitySubscription = _xmppBase.connectivityStream.listen(
       _handleConnectionState,
@@ -49,6 +52,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   late final StreamSubscription<XmppOperationEvent> _subscription;
   late final StreamSubscription<ConnectionState> _connectivitySubscription;
   Timer? _staleOperationTimer;
+  late int _lifecycleEpoch;
 
   static final _logger = Logger('XmppActivityCubit');
 
@@ -62,6 +66,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }
 
   void _handleConnectionState(ConnectionState connectionState) {
+    _discardPreviousSessionConfirmations();
     if (connectionState == ConnectionState.connected ||
         _xmppBase.demoOfflineMode) {
       return;
@@ -70,6 +75,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }
 
   void _handleEvent(XmppOperationEvent event) {
+    _discardPreviousSessionConfirmations();
     if (event.stage.isStart &&
         _xmppBase.connectionState != ConnectionState.connected &&
         !_xmppBase.demoOfflineMode &&
@@ -253,6 +259,9 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       _cancelRetention(operation.id);
       return;
     }
+    if (operation.kind == XmppOperationKind.draftSave) {
+      return;
+    }
     final retention = operation.status == XmppOperationStatus.success
         ? _completedRetention
         : _failedRetention;
@@ -263,6 +272,30 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       _setOperations(operations);
       _retentionTimers.remove(operation.id);
     });
+  }
+
+  void dismissSaveConfirmation(String id) {
+    _setOperations(
+      _operations
+          .where(
+            (operation) =>
+                operation.id != id ||
+                operation.kind != XmppOperationKind.draftSave ||
+                operation.status == XmppOperationStatus.inProgress,
+          )
+          .toList(growable: false),
+    );
+  }
+
+  void _discardPreviousSessionConfirmations() {
+    if (_lifecycleEpoch == _xmppBase.lifecycleEpoch) return;
+    _lifecycleEpoch = _xmppBase.lifecycleEpoch;
+    _clearInProgressOperations();
+    _setOperations(
+      _operations
+          .where((operation) => operation.kind != XmppOperationKind.draftSave)
+          .toList(growable: false),
+    );
   }
 
   void _cancelRetention(String id) {

@@ -278,6 +278,9 @@ final class CalendarSnapshotPubSubManager
   bool get treatMissingNodeAsEmptySnapshot => true;
 
   @override
+  bool get failOnUnparsedItems => true;
+
+  @override
   Future<void> close() async {
     if (_updatesController.isClosed) {
       return;

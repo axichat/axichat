@@ -1201,7 +1201,10 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final result = await super.getItems(jid, node, maxItems: maxItems);
+      final request = super.getItems(jid, node, maxItems: maxItems);
+      final result = await (node == _calendarSnapshotNode
+          ? request.timeout(itemRequestTimeout)
+          : request);
       success = !result.isType<mox.PubSubError>();
       if (!success) {
         logger.fine(

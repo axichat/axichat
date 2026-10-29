@@ -7105,24 +7105,24 @@ class EmailService {
     if (!await recoverForHomeRefresh()) {
       return false;
     }
-    await _runBestEffortSessionSync(() async {
+    final blocklistSynced = await _runBestEffortSessionSync(() async {
       await _reconcileEmailBlocklistCoreState();
       return true;
     });
-    await Future.wait<void>([
+    final results = await Future.wait<bool>([
       _runBestEffortSessionSync(syncContactsForHomeRefresh),
       _runBestEffortSessionSync(refreshHistoryForHomeRefresh),
     ]);
-    return true;
+    return blocklistSynced && results.every((result) => result);
   }
 
-  Future<void> _runBestEffortSessionSync(
+  Future<bool> _runBestEffortSessionSync(
     Future<bool> Function() operation,
   ) async {
     try {
-      await operation();
+      return await operation();
     } on Exception {
-      // Home refresh is best-effort once session recovery succeeded.
+      return false;
     }
   }
 

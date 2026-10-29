@@ -503,6 +503,13 @@ extension ChatStateSettingsSync on ChatState {
       ),
     );
   }
+
+  ChatState markChatSettingFailed(ChatSettingId settingId) => copyWith(
+    chatSettingStatuses: Map<ChatSettingId, RequestStatus>.unmodifiable({
+      ...chatSettingStatuses,
+      settingId: RequestStatus.failure,
+    }),
+  );
 }
 
 extension ChatStateResendLoading on ChatState {

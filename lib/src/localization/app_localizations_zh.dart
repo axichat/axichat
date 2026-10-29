@@ -2713,6 +2713,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSyncStatusNotSynced => '未同步';
 
   @override
+  String get settingsSaveStatusNotSaved => '未保存';
+
+  @override
   String get settingsSyncStatusDeviceOnly => '仅此设备';
 
   @override
@@ -11621,6 +11624,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsSyncStatusNotSynced => '未同步';
+
+  @override
+  String get settingsSaveStatusNotSaved => '未儲存';
 
   @override
   String get settingsSyncStatusDeviceOnly => '僅此裝置';

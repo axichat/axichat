@@ -1010,6 +1010,7 @@
   "settingsSectionNotifications": "通知",
   "settingsSectionSecurity": "安全",
   "settingsSyncStatusNotSynced": "未同步",
+  "settingsSaveStatusNotSaved": "未保存",
   "settingsSyncStatusDeviceOnly": "仅此设备",
   "settingsSyncStatusSyncing": "正在同步",
   "settingsOverridesList": "覆盖项：{chats}",
