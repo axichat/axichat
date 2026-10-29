@@ -1222,10 +1222,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         _emailDeltaRpcMethod(op),
         _encodeEmailDeltaRpcValue(payload),
       );
-      result =
-          op == 'waitForConfigurationCompletion' ||
-              (op == 'configureAccount' &&
-                  payload['waitForNativeCompletion'] == true)
+      result = op == 'waitForConfigurationCompletion'
           ? await request
           : await request.timeout(timeout ?? _requestTimeout);
     } on TimeoutException catch (error, stackTrace) {
@@ -1445,14 +1442,12 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
-    bool waitForNativeCompletion = false,
   }) async {
     await _invoke<void>('configureAccount', {
       'address': address,
       'password': password,
       'additional': additional,
       'accountId': accountId,
-      'waitForNativeCompletion': waitForNativeCompletion,
     }, timeout: const Duration(seconds: 90));
     await _refreshState();
     if (accountId != null) {
@@ -1471,6 +1466,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   @override
   Future<void> waitForConfigurationCompletion() =>
       _invoke<void>('waitForConfigurationCompletion', const {});
+
+  @override
+  Future<void> cancelConfiguration() =>
+      _invoke<void>('cancelConfiguration', const {});
 
   @override
   Future<void> start() async {
@@ -2371,11 +2370,13 @@ final class _EmailDeltaWorkerServer {
           password: payload['password'] as String,
           additional: (payload['additional'] as Map).cast<String, String>(),
           accountId: payload['accountId'] as int?,
-          waitForNativeCompletion: payload['waitForNativeCompletion'] == true,
         );
         return null;
       case 'waitForConfigurationCompletion':
         await _transport.waitForConfigurationCompletion();
+        return null;
+      case 'cancelConfiguration':
+        await _transport.cancelConfiguration();
         return null;
       case 'start':
         await _transport.start();

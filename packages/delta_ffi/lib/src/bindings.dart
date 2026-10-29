@@ -503,6 +503,21 @@ class DeltaChatBindings {
   late final _dc_configure =
       _dc_configurePtr.asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
+  ffi.Pointer<ffi.Char> axichat_dc_configure_wait(
+    ffi.Pointer<dc_context_t> ctx,
+  ) {
+    return _axichat_dc_configure_wait(
+      ctx,
+    );
+  }
+
+  late final _axichat_dc_configure_waitPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+              ffi.Pointer<dc_context_t>)>>('axichat_dc_configure_wait');
+  late final _axichat_dc_configure_wait = _axichat_dc_configure_waitPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>)>();
+
   int dc_set_config(
     ffi.Pointer<dc_context_t> ctx,
     ffi.Pointer<ffi.Char> key,

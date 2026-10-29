@@ -189,7 +189,7 @@
 
 - [ ] 2026: Voice and video calling
 - [ ] 2026: End-to-end encryption
-- [ ] 2026: Third-party email OAuth
+- [ ] Third-party email OAuth (no release date announced)
 
 ---
 
@@ -205,6 +205,7 @@
   provider to your new `@axi.im` address. See the [Gmail](https://support.google.com/mail/answer/10957)
   or [Outlook](https://support.microsoft.com/en-US/Outlook/mail/turn-automatic-forwarding-on-or-off-in-outlook)
   instructions.
+- **Can I connect an existing mailbox?** Compatible password-based IMAP/SMTP accounts can be linked using provider presets or manual TLS settings. Provider restrictions and app-password requirements apply. Direct Outlook and Microsoft 365 linking is not supported.
 - **Is it FOSS?** Yes. Axichat is free and open-source software; its source is available on
   [GitHub](https://github.com/axichat/axichat) and [GitLab](https://gitlab.com/axichat).
 - **Does Axichat have ads or trackers, or sell personal data?** No. Axichat has no ads or trackers

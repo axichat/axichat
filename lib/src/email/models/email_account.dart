@@ -4,6 +4,7 @@
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:equatable/equatable.dart';
+import 'package:axichat/src/email/models/email_provider.dart';
 
 class EmailAccount {
   const EmailAccount({required this.address, required this.password});
@@ -19,19 +20,28 @@ enum EmailSendingAvailability {
   unavailable,
 }
 
-enum ExternalEmailAccountStatus { connected, authenticationRequired }
+enum ExternalEmailAccountStatus {
+  configured,
+  connecting,
+  connected,
+  offline,
+  authenticationRequired,
+  error,
+}
 
 final class ExternalEmailAccountSummary extends Equatable {
   const ExternalEmailAccountSummary({
     required this.address,
     required this.status,
+    this.settings = const ExternalEmailSettings.automatic(),
   });
 
   final String address;
   final ExternalEmailAccountStatus status;
+  final ExternalEmailSettings settings;
 
   @override
-  List<Object?> get props => <Object?>[address, status];
+  List<Object?> get props => <Object?>[address, status, settings];
 }
 
 final class ExternalEmailAccountsSnapshot extends Equatable {
@@ -63,9 +73,31 @@ enum ExternalEmailAccountFailure implements Exception {
   principalAddress,
   authentication,
   configuration,
+  unsupported,
+  invalidSettings,
+  network,
+  timeout,
+  certificate,
+  storage,
+  busy,
+  cancelled,
+  recoveryRequired,
   unavailable;
 
   String resolve(AppLocalizations l10n) => switch (this) {
+    ExternalEmailAccountFailure.unsupported =>
+      l10n.emailProviderMicrosoftUnsupported,
+    ExternalEmailAccountFailure.invalidSettings =>
+      l10n.emailSetupInvalidSettings,
+    ExternalEmailAccountFailure.network => l10n.emailSetupNetworkError,
+    ExternalEmailAccountFailure.timeout => l10n.emailSetupTimeout,
+    ExternalEmailAccountFailure.certificate => l10n.emailSetupCertificateError,
+    ExternalEmailAccountFailure.storage => l10n.emailSetupStorageError,
+    ExternalEmailAccountFailure.busy => l10n.emailSetupBusy,
+    ExternalEmailAccountFailure.cancelled => l10n.emailSetupCancelled,
+    ExternalEmailAccountFailure.recoveryRequired =>
+      l10n.emailSetupRecoveryRequired,
+
     ExternalEmailAccountFailure.invalidAddress =>
       l10n.externalEmailAccountInvalidAddress,
     ExternalEmailAccountFailure.missingPassword =>

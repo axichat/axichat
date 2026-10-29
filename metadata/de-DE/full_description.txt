@@ -1,5 +1,7 @@
 Axichat ist ein Open-Source-Client für E-Mail und Chat, mit First-Party-Push-Benachrichtigungen (niemals FCM) und einer gesprächszentrierten Oberfläche.
 
+Verknüpfe kompatible IMAP/SMTP-E-Mail-Konten mit Anbietervorgaben, Einrichtungshilfe oder manuellen TLS-Einstellungen. Der Anbieter muss passwortbasierten Zugriff erlauben und kann ein App-Passwort oder einen geeigneten Tarif verlangen. Direkte Verbindungen mit Outlook und Microsoft 365 werden nicht unterstützt. Die Weiterleitung an deine axi.im-Adresse bleibt möglich; sie synchronisiert das ursprüngliche Postfach nicht.
+
 Hol dir deine username@axi.im-Adresse auf https://axi.chat/register.
 
 Für zusätzliche Privatsphäre und Sicherheit kannst du deinen eigenen Server betreiben – folge dazu der Anleitung auf https://github.com/axichat/selfhost.

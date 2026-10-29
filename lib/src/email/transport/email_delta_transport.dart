@@ -31,7 +31,6 @@ part 'email_delta_transport_migration.dart';
 
 const _deltaConfigClearedValue = '';
 const _deltaConfigKeyAddress = 'addr';
-const _deltaConfigKeyMailPassword = 'mail_pw';
 const _deltaConfigKeySendPassword = 'send_pw';
 const _deltaConfigKeyMailServer = 'mail_server';
 const _deltaConfigKeyMailPort = 'mail_port';
@@ -41,7 +40,6 @@ const _deltaConfigKeySendServer = 'send_server';
 const _deltaConfigKeySendPort = 'send_port';
 const _deltaConfigKeySendSecurity = 'send_security';
 const _deltaConfigKeySendUser = 'send_user';
-const _deltaConfigKeySystemConfigKeys = 'sys.config_keys';
 const String _deltaSecurityModeAutomatic = 'automatic';
 const String _deltaSecurityModeAuto = 'auto';
 const String _deltaSecurityModeSsl = 'ssl';
@@ -51,39 +49,16 @@ const String _deltaSecurityModeAutoNumeric = '0';
 const String _deltaSecurityModeSslNumeric = '1';
 const String _deltaSecurityModeStartTlsNumeric = '2';
 const String _deltaSecurityModePlainNumeric = '3';
-const int _imapImplicitTlsPort = 993;
-const int _smtpImplicitTlsPort = 465;
-const String _mailTransportLabel = 'mail';
-const String _sendTransportLabel = 'send';
 const String _emailSecurityModePlainError =
     'Cleartext email security modes are not allowed.';
-const String _emailSecurityModeUnknownPrefix =
-    'Unsupported email security mode for ';
-const String _emailSecurityModeUnknownSuffix = ' connections.';
 const String _accountHydrationFailedLog =
     'Failed to hydrate email account address.';
 const int _deltaMessageIdUnset = DeltaMessageId.none;
 const bool _defaultScheduleAccountHydration = true;
-const Set<String> _deltaSensitiveConfigKeys = <String>{
-  _deltaConfigKeyMailPassword,
-  _deltaConfigKeySendPassword,
-};
 
 enum _DeltaSecurityModeResolution { auto, ssl, startTls, plain, unknown }
 
 enum _DeltaEventDeliveryBlockReason { stopped, logout }
-
-Map<String, String> _sanitizeDeltaConfigForLog(Map<String, String> config) {
-  final sanitized = <String, String>{};
-  final sortedKeys = config.keys.toList()..sort();
-  for (final key in sortedKeys) {
-    final normalized = key.trim().toLowerCase();
-    sanitized[key] = _deltaSensitiveConfigKeys.contains(normalized)
-        ? '<redacted>'
-        : config[key] ?? '';
-  }
-  return sanitized;
-}
 
 const _deltaOverrideConfigKeys = <String>[
   _deltaConfigKeySendPassword,
@@ -211,10 +186,11 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
-    bool waitForNativeCompletion = false,
   });
 
   Future<void> waitForConfigurationCompletion();
+
+  Future<void> cancelConfiguration();
   Future<void> stopEventDeliveryForLogout();
   Future<bool> bootstrapFromCore({int? accountId});
   Future<void> refreshChatlistSnapshot({int? accountId});
@@ -667,7 +643,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
-    bool waitForNativeCompletion = false,
   }) async {
     _requireConfigurationComplete();
     if (_context == null) {
@@ -689,131 +664,92 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       );
     }
     _requireConfigurationComplete();
-    final completion = Completer<void>();
-    final callerFinished = Completer<void>();
-    _configurationCompletions[resolvedAccountId] = completion.future;
-    final overrideKeys = additional.keys.toSet();
-    final configureLogConfig = _sanitizeDeltaConfigForLog(<String, String>{
-      _deltaConfigKeyAddress: address,
-      ...additional,
-    });
-    _log.warning(
-      'Delta configure start. accountId=$resolvedAccountId '
-      'config=$configureLogConfig',
-    );
-    final terminal = Completer<DeltaCoreEvent>();
-    StreamSubscription<DeltaCoreEvent>? subscription;
-    Future<void>? nativeCompletion;
-    String? lastErrorDetail;
-    try {
+    final elapsed = Stopwatch()..start();
+    _log.fine('Email configuration: preparing settings.');
+    final operation = () async {
+      final secured = Map<String, String>.of(additional);
+      for (final key in [
+        _deltaConfigKeyMailSecurity,
+        _deltaConfigKeySendSecurity,
+      ]) {
+        final value = secured[key];
+        if (value == null || value.isEmpty) {
+          secured[key] = _deltaSecurityModeSslNumeric;
+          continue;
+        }
+        final mode = _resolveSecurityMode(_normalizeSecurityMode(value));
+        secured[key] = switch (mode) {
+          _DeltaSecurityModeResolution.ssl => _deltaSecurityModeSslNumeric,
+          _DeltaSecurityModeResolution.startTls =>
+            _deltaSecurityModeStartTlsNumeric,
+          _DeltaSecurityModeResolution.auto => _deltaSecurityModeSslNumeric,
+          _DeltaSecurityModeResolution.plain ||
+          _DeltaSecurityModeResolution.unknown =>
+            throw const DeltaTransportSecurityException(
+              _emailSecurityModePlainError,
+            ),
+        };
+      }
+      final overrideKeys = secured.keys.toSet();
       for (final key in _deltaOverrideConfigKeys) {
         if (!overrideKeys.contains(key)) {
           await context.setConfig(key: key, value: _deltaConfigClearedValue);
         }
       }
-      subscription = context.events().listen((event) {
-        final eventType = DeltaEventType.fromCode(event.type);
-        if (eventType == null) {
-          return;
-        }
-        if (eventType == DeltaEventType.error) {
-          lastErrorDetail = event.data2Text ?? event.data1Text;
-          return;
-        }
-        if (terminal.isCompleted ||
-            eventType != DeltaEventType.configureProgress) {
-          return;
-        }
-        if (event.data1 == 1000 || event.data1 == 0) {
-          terminal.complete(event);
-        }
-      });
+      secured['imap_certificate_checks'] = '1';
+      _log.fine('Email configuration: native call started.');
       await context.configureAccount(
         address: address,
         password: password,
-        additional: additional,
+        additional: secured,
       );
-      final configurationSubscription = subscription;
-      final configured = terminal.future.then((result) async {
-        if (result.data1 == 0) {
-          throw DeltaOperationException(
-            result.data2Text ??
-                lastErrorDetail ??
-                'Failed to configure email account',
-          );
+    }();
+    final completion = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        if (error is! DeltaSafeException) {
+          Error.throwWithStackTrace(error, stack);
         }
-        await _enforceTransportSecurity(context: context);
-      });
-      nativeCompletion = (() async {
-        try {
-          await configured;
-        } on DeltaSafeException {
-        } finally {
-          await configurationSubscription.cancel();
-          await callerFinished.future;
-          completion.complete();
-          if (identical(
-            _configurationCompletions[resolvedAccountId],
-            completion.future,
-          )) {
-            _configurationCompletions.remove(resolvedAccountId);
-          }
+      },
+    );
+    _configurationCompletions[resolvedAccountId] = completion;
+    unawaited(
+      completion.whenComplete(() {
+        if (identical(
+          _configurationCompletions[resolvedAccountId],
+          completion,
+        )) {
+          _configurationCompletions.remove(resolvedAccountId);
         }
-      })();
-      try {
-        await configured.timeout(_configurationTimeout);
-      } on TimeoutException {
-        try {
-          await (() async {
-            await context.stopOngoingProcess();
-            await terminal.future;
-          })().timeout(_configurationCancellationTimeout);
-        } on TimeoutException {}
-        if (waitForNativeCompletion) {
-          await configured;
-          return;
-        }
-        throw const DeltaConfigurationTimeoutException();
-      }
-    } on DeltaSafeException catch (error, stackTrace) {
-      String? supportedConfigKeys;
-      try {
-        supportedConfigKeys = await context.getConfig(
-          _deltaConfigKeySystemConfigKeys,
-        );
-      } on Exception catch (configError, configStackTrace) {
-        _log.fine(
-          'Failed to read Delta config keys after configure failure.',
-          configError,
-          configStackTrace,
-        );
-      }
-      _log.warning(
-        'Delta configure failed. accountId=$resolvedAccountId '
-        'message=${error.message} '
-        'config=$configureLogConfig '
-        'supportedKeys=${supportedConfigKeys ?? '<unavailable>'}',
-        null,
-        stackTrace,
+      }),
+    );
+    try {
+      await operation.timeout(_configurationTimeout);
+      _log.fine(
+        'Email configuration succeeded in ${elapsed.elapsedMilliseconds} ms.',
+      );
+    } on DeltaSafeException catch (error) {
+      _log.fine(
+        'Email configuration failed (${error.runtimeType}) after ${elapsed.elapsedMilliseconds} ms.',
       );
       rethrow;
-    } finally {
-      callerFinished.complete();
-      if (nativeCompletion == null) {
-        try {
-          await subscription?.cancel();
-        } finally {
-          completion.complete();
-          if (identical(
-            _configurationCompletions[resolvedAccountId],
-            completion.future,
-          )) {
-            _configurationCompletions.remove(resolvedAccountId);
-          }
-        }
-      } else if (terminal.isCompleted) {
-        await nativeCompletion;
-      }
+    } on TimeoutException {
+      _log.fine(
+        'Email configuration deadline reached after ${elapsed.elapsedMilliseconds} ms.',
+      );
+      await cancelConfiguration();
+      try {
+        await completion.timeout(_configurationCancellationTimeout);
+      } on TimeoutException {}
+      throw const DeltaConfigurationTimeoutException();
+    }
+  }
+
+  @override
+  Future<void> cancelConfiguration() async {
+    for (final id in _configurationCompletions.keys.toList(growable: false)) {
+      final session = _accountSessions[id];
+      if (session != null) await session.context.stopOngoingProcess();
     }
   }
 
@@ -848,87 +784,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     _ioRunning = true;
   }
 
-  Future<void> _enforceTransportSecurity({
-    required DeltaContextHandle context,
-  }) async {
-    await _enforceSecurityMode(
-      context: context,
-      securityKey: _deltaConfigKeyMailSecurity,
-      portKey: _deltaConfigKeyMailPort,
-      implicitTlsPort: _imapImplicitTlsPort,
-      transportLabel: _mailTransportLabel,
-    );
-    await _enforceSecurityMode(
-      context: context,
-      securityKey: _deltaConfigKeySendSecurity,
-      portKey: _deltaConfigKeySendPort,
-      implicitTlsPort: _smtpImplicitTlsPort,
-      transportLabel: _sendTransportLabel,
-    );
-  }
-
-  Future<void> _enforceSecurityMode({
-    required DeltaContextHandle context,
-    required String securityKey,
-    required String portKey,
-    required int implicitTlsPort,
-    required String transportLabel,
-  }) async {
-    final rawMode = await context.getConfig(securityKey);
-    final normalizedMode = _normalizeSecurityMode(rawMode);
-    if (normalizedMode.isEmpty) {
-      final fallbackMode = await _fallbackSecurityMode(
-        context: context,
-        portKey: portKey,
-        implicitTlsPort: implicitTlsPort,
-      );
-      await context.setConfig(key: securityKey, value: fallbackMode);
-      return;
-    }
-    final resolvedMode = _resolveSecurityMode(normalizedMode);
-    switch (resolvedMode) {
-      case _DeltaSecurityModeResolution.auto:
-        final fallbackMode = await _fallbackSecurityMode(
-          context: context,
-          portKey: portKey,
-          implicitTlsPort: implicitTlsPort,
-        );
-        await context.setConfig(key: securityKey, value: fallbackMode);
-        return;
-      case _DeltaSecurityModeResolution.ssl:
-      case _DeltaSecurityModeResolution.startTls:
-        final mappedMode = resolvedMode == _DeltaSecurityModeResolution.ssl
-            ? _deltaSecurityModeSsl
-            : _deltaSecurityModeStartTls;
-        if (normalizedMode != mappedMode) {
-          await context.setConfig(key: securityKey, value: mappedMode);
-        }
-        return;
-      case _DeltaSecurityModeResolution.plain:
-        throw const DeltaTransportSecurityException(
-          _emailSecurityModePlainError,
-        );
-      case _DeltaSecurityModeResolution.unknown:
-        throw DeltaTransportSecurityException(
-          '$_emailSecurityModeUnknownPrefix$transportLabel'
-          '$_emailSecurityModeUnknownSuffix',
-        );
-    }
-  }
-
-  Future<String> _fallbackSecurityMode({
-    required DeltaContextHandle context,
-    required String portKey,
-    required int implicitTlsPort,
-  }) async {
-    final rawPort = await context.getConfig(portKey);
-    final port = _parsePort(rawPort);
-    if (port == implicitTlsPort) {
-      return _deltaSecurityModeSsl;
-    }
-    return _deltaSecurityModeStartTls;
-  }
-
   String _normalizeSecurityMode(String? value) {
     final trimmed = value?.trim().toLowerCase();
     return trimmed ?? '';
@@ -952,11 +807,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       default:
         return _DeltaSecurityModeResolution.unknown;
     }
-  }
-
-  int? _parsePort(String? value) {
-    if (value == null) return null;
-    return int.tryParse(value.trim());
   }
 
   @override

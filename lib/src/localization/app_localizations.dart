@@ -2103,6 +2103,10 @@ abstract class AppLocalizations {
   /// **'Save draft'**
   String get draftSave;
 
+  /// No description provided for @draftGroupUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving drafts isn’t available for group chats.'**
   String get draftGroupUnsupported;
 
   /// No description provided for @draftDuplicate.
@@ -4637,7 +4641,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.'**
+  /// **'Connect a compatible email account using the password required by your provider. This device retrieves and sends mail directly through the provider.'**
   String get externalEmailAccountsDescription;
 
   /// No description provided for @externalEmailAccountsDeviceNotice.
@@ -4661,7 +4665,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountUpdatePassword.
   ///
   /// In en, this message translates to:
-  /// **'Update app password'**
+  /// **'Edit account settings'**
   String get externalEmailAccountUpdatePassword;
 
   /// No description provided for @externalEmailAccountAddressLabel.
@@ -4697,7 +4701,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountStatusAuthenticationRequired.
   ///
   /// In en, this message translates to:
-  /// **'App password required'**
+  /// **'Sign-in required'**
   String get externalEmailAccountStatusAuthenticationRequired;
 
   /// No description provided for @externalEmailAccountRemoveTitle.
@@ -4721,7 +4725,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountMissingPassword.
   ///
   /// In en, this message translates to:
-  /// **'Enter an app password.'**
+  /// **'Enter the password required by your provider.'**
   String get externalEmailAccountMissingPassword;
 
   /// No description provided for @externalEmailAccountDuplicate.
@@ -4739,7 +4743,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountAuthenticationFailed.
   ///
   /// In en, this message translates to:
-  /// **'The provider rejected that app password. Create or enter a valid app password and try again.'**
+  /// **'The provider rejected sign-in. Check your login name, password, and the provider’s setup instructions.'**
   String get externalEmailAccountAuthenticationFailed;
 
   /// No description provided for @externalEmailAccountConfigurationFailed.
@@ -8504,6 +8508,10 @@ abstract class AppLocalizations {
   /// **'This device key changed. Check the new fingerprint before verifying it.'**
   String get verificationFingerprintChanged;
 
+  /// No description provided for @verificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update encryption. Please try again.'**
   String get verificationFailed;
 
   /// No description provided for @verificationCurrentDevice.
@@ -9763,7 +9771,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailForwardingGuideTitle.
   ///
   /// In en, this message translates to:
-  /// **'Connect existing email'**
+  /// **'Forward existing email'**
   String get emailForwardingGuideTitle;
 
   /// No description provided for @emailForwardingGuideSubtitle.
@@ -9781,13 +9789,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailForwardingGuideIntro.
   ///
   /// In en, this message translates to:
-  /// **'Keep your existing inbox and forward mail into Axichat.'**
+  /// **'Receive forwarded messages at your Axichat address. Forwarding does not synchronize the original mailbox or send as that address.'**
   String get emailForwardingGuideIntro;
 
   /// No description provided for @emailForwardingGuideLinkExistingEmailTitle.
   ///
   /// In en, this message translates to:
-  /// **'Link existing email'**
+  /// **'Set up email forwarding'**
   String get emailForwardingGuideLinkExistingEmailTitle;
 
   /// No description provided for @emailForwardingGuideAddressHint.
@@ -16195,45 +16203,341 @@ abstract class AppLocalizations {
   /// **'Organizer'**
   String get meetingOrganizerTitle;
 
+  /// No description provided for @verificationAdvancedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced encryption'**
   String get verificationAdvancedTitle;
 
+  /// No description provided for @verificationCompareDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare device fingerprints in person or through another trusted channel. Mark a device verified only when its fingerprint matches. Verification decisions apply to this installation.'**
   String get verificationCompareDescription;
 
+  /// No description provided for @verificationRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh devices'**
   String get verificationRefresh;
 
+  /// No description provided for @verificationOwnDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Your devices'**
   String get verificationOwnDevices;
 
+  /// No description provided for @verificationContactDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact’s devices'**
   String get verificationContactDevices;
 
+  /// No description provided for @verificationInactiveDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive devices'**
   String get verificationInactiveDevices;
 
+  /// No description provided for @verificationInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive'**
   String get verificationInactive;
 
+  /// No description provided for @verificationNeedsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs review'**
   String get verificationNeedsReview;
 
+  /// No description provided for @verificationAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed, not verified'**
   String get verificationAllowed;
 
+  /// No description provided for @verificationBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
   String get verificationBlocked;
 
+  /// No description provided for @verificationCompromised.
+  ///
+  /// In en, this message translates to:
+  /// **'Compromised'**
   String get verificationCompromised;
 
+  /// No description provided for @verificationMarkVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark verified'**
   String get verificationMarkVerified;
 
+  /// No description provided for @verificationAllowUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow without verification'**
   String get verificationAllowUnverified;
 
+  /// No description provided for @verificationBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Block device'**
   String get verificationBlock;
 
+  /// No description provided for @verificationRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair encryption'**
   String get verificationRepair;
 
+  /// No description provided for @verificationKeyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption key unavailable. Refresh devices to try again.'**
   String get verificationKeyUnavailable;
 
+  /// No description provided for @verificationReviewNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'New encryption device needs review'**
   String get verificationReviewNotice;
 
+  /// No description provided for @messageErrorOmemoSessionRepairRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not decrypt this message.'**
   String get messageErrorOmemoSessionRepairRequired;
 
+  /// No description provided for @verificationRepairDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair reconnects this device’s encryption session. It cannot recover messages that were never encrypted for this device.'**
   String get verificationRepairDescription;
 
+  /// No description provided for @verificationRepairRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair requested'**
   String get verificationRepairRequested;
+
+  /// No description provided for @emailProviderOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other / custom domain'**
+  String get emailProviderOther;
+
+  /// No description provided for @emailChooseProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your email provider'**
+  String get emailChooseProvider;
+
+  /// No description provided for @emailProviderHelpLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider setup and troubleshooting'**
+  String get emailProviderHelpLink;
+
+  /// No description provided for @emailProviderGmailHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an app password with 2-Step Verification. Some managed accounts and Advanced Protection accounts cannot create app passwords.'**
+  String get emailProviderGmailHelp;
+
+  /// No description provided for @emailProviderFastmailHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an app password with mail access. The Basic plan does not include IMAP/SMTP access.'**
+  String get emailProviderFastmailHelp;
+
+  /// No description provided for @emailProviderAppPasswordHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a password for this email app in your provider’s security settings. Enable IMAP access if required. See the provider’s instructions for account restrictions.'**
+  String get emailProviderAppPasswordHelp;
+
+  /// No description provided for @emailProviderEnableImapHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable IMAP in your provider’s settings. Use an app password where required. Check regional server settings in the provider’s guide.'**
+  String get emailProviderEnableImapHelp;
+
+  /// No description provided for @emailProviderMailComHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'IMAP/SMTP requires mail.com Premium and must be enabled in mailbox settings. Use an app password if your account requires one.'**
+  String get emailProviderMailComHelp;
+
+  /// No description provided for @emailProviderZohoHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This preset uses Zoho’s US personal-account servers. For organization accounts or another region, use manual settings with the server names shown in Zoho Mail. Enable IMAP and check your plan’s eligibility.'**
+  String get emailProviderZohoHelp;
+
+  /// No description provided for @emailProviderTelekomHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Telekom’s separate password for email programs, not your web login password.'**
+  String get emailProviderTelekomHelp;
+
+  /// No description provided for @emailProviderPasswordHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the credentials specified by your provider. With two-factor authentication, a separate app password may be required. For aliases or custom domains, check the required login name.'**
+  String get emailProviderPasswordHelp;
+
+  /// No description provided for @emailProviderMicrosoftUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Outlook and Microsoft 365 connections are not supported yet. You can forward incoming mail to your axi.im address instead. Forwarding does not synchronize the original mailbox.'**
+  String get emailProviderMicrosoftUnsupported;
+
+  /// No description provided for @emailProviderOtherHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a provider that allows password-based IMAP and SMTP over TLS. Automatic setup tries TLS servers. For STARTTLS or different server names, enter the provider’s settings manually.'**
+  String get emailProviderOtherHelp;
+
+  /// No description provided for @emailSetupAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic TLS setup'**
+  String get emailSetupAutomatic;
+
+  /// No description provided for @emailSetupPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider preset'**
+  String get emailSetupPreset;
+
+  /// No description provided for @emailSetupManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual settings'**
+  String get emailSetupManual;
+
+  /// No description provided for @emailServerSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings'**
+  String get emailServerSettings;
+
+  /// No description provided for @emailIncomingServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming mail (IMAP)'**
+  String get emailIncomingServer;
+
+  /// No description provided for @emailOutgoingServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Outgoing mail (SMTP)'**
+  String get emailOutgoingServer;
+
+  /// No description provided for @emailServerHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Server hostname'**
+  String get emailServerHost;
+
+  /// No description provided for @emailServerPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get emailServerPort;
+
+  /// No description provided for @emailServerUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Login name'**
+  String get emailServerUsername;
+
+  /// No description provided for @emailSameCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the incoming password for outgoing mail'**
+  String get emailSameCredentials;
+
+  /// No description provided for @emailOutgoingPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Outgoing mail password'**
+  String get emailOutgoingPassword;
+
+  /// No description provided for @emailAccountConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured'**
+  String get emailAccountConfigured;
+
+  /// No description provided for @emailAccountConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get emailAccountConnecting;
+
+  /// No description provided for @emailAccountOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get emailAccountOffline;
+
+  /// No description provided for @emailAccountError.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection error'**
+  String get emailAccountError;
+
+  /// No description provided for @emailSetupInvalidSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Check both server names, ports, security modes, and login names.'**
+  String get emailSetupInvalidSettings;
+
+  /// No description provided for @emailSetupNetworkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the mail server. Check your connection and server settings, then try again.'**
+  String get emailSetupNetworkError;
+
+  /// No description provided for @emailSetupTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection attempt timed out. Check your settings and try again.'**
+  String get emailSetupTimeout;
+
+  /// No description provided for @emailSetupCertificateError.
+  ///
+  /// In en, this message translates to:
+  /// **'The server’s secure connection could not be verified. Check the server name and certificate with your provider.'**
+  String get emailSetupCertificateError;
+
+  /// No description provided for @emailSetupStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Account settings could not be saved. Check available storage and try again.'**
+  String get emailSetupStorageError;
+
+  /// No description provided for @emailSetupBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another account operation is still running. Please wait for it to finish.'**
+  String get emailSetupBusy;
+
+  /// No description provided for @emailSetupCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection cancelled. Your input has been kept.'**
+  String get emailSetupCancelled;
+
+  /// No description provided for @emailSetupRecoveryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Email is still finishing the previous operation. Account changes are unavailable until it finishes. If this persists, restart Axichat.'**
+  String get emailSetupRecoveryRequired;
 }
 
 class _AppLocalizationsDelegate

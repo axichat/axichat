@@ -1,5 +1,7 @@
 Axichat is a free, open-source, cross-platform email, chat, and calendar client with first-party push notifications (without FCM) and a conversation-focused interface.
 
+Link compatible IMAP/SMTP email accounts with provider presets, setup help, or manual TLS settings. Your provider must allow password-based access and may require an app password or eligible plan. Direct Outlook and Microsoft 365 linking is not supported. Forwarding mail to your axi.im address remains available; it does not synchronize the original mailbox.
+
 Claim your name@axi.im. Register here: https://axi.chat/register/
 
 Your chat address (JID) and email address are the same.

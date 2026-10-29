@@ -19,6 +19,7 @@ import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/models/email_account.dart';
+import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
@@ -612,6 +613,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> connectExternalEmailAccount({
     required String address,
     required String appPassword,
+    ExternalEmailSettings? settings,
+    String? outgoingPassword,
   }) => _runExternalEmailAccountAction(
     action: ExternalEmailAccountAction.connecting,
     address: address,
@@ -619,12 +622,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         emailService.connectExternalAccount(
           address: normalizedAddress,
           appPassword: appPassword,
+          settings: settings,
+          outgoingPassword: outgoingPassword,
         ),
   );
 
   Future<bool> updateExternalEmailAccountPassword({
     required String address,
     required String appPassword,
+    ExternalEmailSettings? settings,
+    String? outgoingPassword,
   }) => _runExternalEmailAccountAction(
     action: ExternalEmailAccountAction.updatingPassword,
     address: address,
@@ -632,6 +639,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         emailService.updateExternalAccountPassword(
           address: normalizedAddress,
           appPassword: appPassword,
+          settings: settings,
+          outgoingPassword: outgoingPassword,
         ),
   );
 
@@ -643,7 +652,34 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             emailService.removeExternalAccount(normalizedAddress),
       );
 
+  Future<bool>? _externalEmailActionTask;
+
+  Future<void> cancelExternalEmailAccountAction() async {
+    await _emailService?.cancelExternalAccountAction();
+  }
+
   Future<bool> _runExternalEmailAccountAction({
+    required ExternalEmailAccountAction action,
+    required String address,
+    required Future<void> Function(EmailService, String) operation,
+  }) async {
+    if (_externalEmailActionTask != null) return false;
+    final task = _executeExternalEmailAccountAction(
+      action: action,
+      address: address,
+      operation: operation,
+    );
+    _externalEmailActionTask = task;
+    try {
+      return await task;
+    } finally {
+      if (identical(_externalEmailActionTask, task)) {
+        _externalEmailActionTask = null;
+      }
+    }
+  }
+
+  Future<bool> _executeExternalEmailAccountAction({
     required ExternalEmailAccountAction action,
     required String address,
     required Future<void> Function(EmailService, String) operation,

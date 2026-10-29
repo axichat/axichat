@@ -11,17 +11,28 @@ class DeltaErrorMapper {
       return MessageError.emailSendFailure;
     }
     final lower = reason.toLowerCase();
-    if (_matchesAny(lower, const ['auth', 'login', 'password'])) {
+    if (_matchesAny(lower, const [
+      'authentication failed',
+      'authenticationfailed',
+      'invalid credentials',
+      'login failed',
+      '535 ',
+    ])) {
       return MessageError.emailAuthenticationFailed;
     }
-    if (_matchesAny(lower, const ['too large', 'size', 'quota'])) {
+    if (_matchesAny(lower, const [
+      'too large',
+      'message size exceeds',
+      'maximum message size',
+      '5.3.4',
+    ])) {
       return MessageError.emailAttachmentTooLarge;
     }
     if (_matchesAny(lower, const [
-      'recipient',
-      'address',
-      'invalid',
-      'unknown',
+      'recipient rejected',
+      'unknown recipient',
+      'user unknown',
+      '5.1.1',
     ])) {
       return MessageError.emailRecipientRejected;
     }

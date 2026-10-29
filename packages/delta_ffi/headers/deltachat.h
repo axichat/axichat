@@ -219,6 +219,7 @@ int32_t dc_context_is_open(dc_context_t* ctx);
 char* dc_get_blobdir(dc_context_t* ctx);
 int32_t dc_is_configured(dc_context_t* ctx);
 void dc_configure(dc_context_t* ctx);
+char* axichat_dc_configure_wait(dc_context_t* ctx);
 int32_t dc_set_config(dc_context_t* ctx, const char* key, const char* value);
 void dc_imex(dc_context_t* ctx, int what, const char* param1, const char* param2);
 void dc_stop_ongoing_process(dc_context_t* ctx);

@@ -127,6 +127,42 @@ Future<bool> _runNativeContextBackgroundFetch({
   });
 }
 
+Future<void> _runNativeConfiguration(int contextAddress) async {
+  final error = await Isolate.run(() {
+    final bindings = DeltaChatBindings(loadDeltaLibrary());
+    final context = ffi.Pointer<dc_context_t>.fromAddress(contextAddress);
+    return _takeString(
+      bindings.axichat_dc_configure_wait(context),
+      bindings: bindings,
+    );
+  });
+  if (error == null) {
+    throw const DeltaOperationException('Missing native configuration result');
+  }
+  if (error.isNotEmpty) throw DeltaOperationException(error);
+}
+
+Future<void> _runNativeIo(int address,
+        {required bool accounts, required bool start}) =>
+    Isolate.run(() {
+      final bindings = DeltaChatBindings(loadDeltaLibrary());
+      if (accounts) {
+        final pointer = ffi.Pointer<dc_accounts_t>.fromAddress(address);
+        if (start) {
+          bindings.dc_accounts_start_io(pointer);
+        } else {
+          bindings.dc_accounts_stop_io(pointer);
+        }
+      } else {
+        final pointer = ffi.Pointer<dc_context_t>.fromAddress(address);
+        if (start) {
+          bindings.dc_start_io(pointer);
+        } else {
+          bindings.dc_stop_io(pointer);
+        }
+      }
+    });
+
 typedef _DcGetConfigNative = ffi.Pointer<ffi.Char> Function(
   ffi.Pointer<dc_context_t>,
   ffi.Pointer<ffi.Char>,
@@ -1006,6 +1042,8 @@ class DeltaContextHandle {
   _DeltaEventLoop? _eventLoop;
   Future<void>? _idleEventLoopDisposal;
   Future<bool>? _activeBackgroundFetch;
+  Future<void> _ioOperations = Future<void>.value();
+  Future<void>? _activeConfiguration;
 
   bool _opened = false;
   bool _closed = false;
@@ -1053,8 +1091,23 @@ class DeltaContextHandle {
     required String password,
     Map<String, String> additional = const {},
   }) async {
-    _ensureState(_opened, 'configure account');
+    _ensureState(_opened && !_closed, 'configure account');
+    if (_activeConfiguration != null) {
+      throw const DeltaOperationException('Configuration is already running');
+    }
+    final operation = _configureAccount(address, password, additional);
+    _activeConfiguration = operation;
+    try {
+      await operation;
+    } finally {
+      if (identical(_activeConfiguration, operation)) {
+        _activeConfiguration = null;
+      }
+    }
+  }
 
+  Future<void> _configureAccount(
+      String address, String password, Map<String, String> additional) async {
     await _setConfig('addr', address);
     await _setConfig('mail_pw', password);
 
@@ -1062,7 +1115,7 @@ class DeltaContextHandle {
       await _setConfig(entry.key, entry.value);
     }
 
-    _bindings.dc_configure(_context);
+    await _runNativeConfiguration(_context.address);
   }
 
   Future<void> setConfig({required String key, required String value}) async {
@@ -1110,15 +1163,13 @@ class DeltaContextHandle {
   }
 
   Future<void> startIo() async {
-    _ensureState(_opened, 'start IO');
+    _ensureState(_opened && !_closed, 'start IO');
     final owner = _accountsOwner;
     if (owner != null) {
       await owner.startIo();
       return;
     }
-    if (_ioRunning) return;
-    _bindings.dc_start_io(_context);
-    _ioRunning = true;
+    await _setIoRunning(true);
   }
 
   Future<void> stopIo() async {
@@ -1132,14 +1183,23 @@ class DeltaContextHandle {
       await _signalActiveBackgroundFetch(activeFetch);
     } finally {
       try {
-        if (_ioRunning) {
-          _bindings.dc_stop_io(_context);
-          _ioRunning = false;
-        }
+        await _setIoRunning(false);
       } finally {
         await _awaitActiveBackgroundFetch(activeFetch);
       }
     }
+  }
+
+  Future<void> _setIoRunning(bool start) {
+    final previous = _ioOperations;
+    final operation = () async {
+      await previous;
+      if (_ioRunning == start) return;
+      await _runNativeIo(_context.address, accounts: false, start: start);
+      _ioRunning = start;
+    }();
+    _ioOperations = operation;
+    return operation;
   }
 
   Future<void> maybeNetworkAvailable() async {
@@ -2489,6 +2549,13 @@ class DeltaContextHandle {
       return;
     }
     _closed = true;
+    final configuration = _activeConfiguration;
+    if (configuration != null) {
+      await stopOngoingProcess();
+      try {
+        await configuration;
+      } on DeltaSafeException {}
+    }
     final idleEventLoopDisposal = _idleEventLoopDisposal;
     final eventLoop = _eventLoop;
     _eventLoop = null;
@@ -2708,6 +2775,8 @@ class DeltaAccountsHandle {
   _DeltaEventLoop? _eventLoop;
   Future<void>? _idleEventLoopDisposal;
   Future<bool>? _activeBackgroundFetch;
+  Future<void> _ioOperations = Future<void>.value();
+  Future<bool>? _activeRemoval;
   bool _ioRunning = false;
   bool _disposed = false;
 
@@ -2752,8 +2821,20 @@ class DeltaAccountsHandle {
   }
 
   Future<bool> removeAccount(int accountId) async {
-    final result = _bindings.dc_accounts_remove_account(_accounts, accountId);
-    return result != 0;
+    _ensureState(!_disposed && _activeRemoval == null, 'remove account');
+    final address = _accounts.address;
+    final operation = Isolate.run(() {
+      final bindings = DeltaChatBindings(loadDeltaLibrary());
+      return bindings.dc_accounts_remove_account(
+              ffi.Pointer<dc_accounts_t>.fromAddress(address), accountId) !=
+          0;
+    });
+    _activeRemoval = operation;
+    try {
+      return await operation;
+    } finally {
+      if (identical(_activeRemoval, operation)) _activeRemoval = null;
+    }
   }
 
   DeltaContextHandle contextFor(int accountId) {
@@ -2786,9 +2867,8 @@ class DeltaAccountsHandle {
   }
 
   Future<void> startIo() async {
-    if (_ioRunning) return;
-    _bindings.dc_accounts_start_io(_accounts);
-    _ioRunning = true;
+    _ensureState(!_disposed, 'start accounts IO');
+    await _setIoRunning(true);
   }
 
   Future<void> stopIo() async {
@@ -2797,14 +2877,23 @@ class DeltaAccountsHandle {
       await _signalActiveBackgroundFetch(activeFetch);
     } finally {
       try {
-        if (_ioRunning) {
-          _bindings.dc_accounts_stop_io(_accounts);
-          _ioRunning = false;
-        }
+        await _setIoRunning(false);
       } finally {
         await _awaitActiveBackgroundFetch(activeFetch);
       }
     }
+  }
+
+  Future<void> _setIoRunning(bool start) {
+    final previous = _ioOperations;
+    final operation = () async {
+      await previous;
+      if (_ioRunning == start) return;
+      await _runNativeIo(_accounts.address, accounts: true, start: start);
+      _ioRunning = start;
+    }();
+    _ioOperations = operation;
+    return operation;
   }
 
   Future<void> maybeNetworkAvailable() async {
@@ -2869,10 +2958,8 @@ class DeltaAccountsHandle {
         try {
           await _awaitActiveBackgroundFetch(activeFetch);
         } finally {
-          if (_ioRunning) {
-            _bindings.dc_accounts_stop_io(_accounts);
-            _ioRunning = false;
-          }
+          await _activeRemoval;
+          await _setIoRunning(false);
           try {
             await idleEventLoopDisposal;
           } finally {

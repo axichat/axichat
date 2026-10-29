@@ -2620,7 +2620,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get externalEmailAccountsDescription =>
-      'Connectez un compte de messagerie existant à l’aide d’un mot de passe d’application. Cet appareil reçoit et envoie les e-mails directement auprès du fournisseur ; OAuth n’est pas utilisé.';
+      'Associez un compte compatible avec le mot de passe exigé par votre fournisseur. Cet appareil reçoit et envoie les messages directement via le fournisseur.';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
@@ -2635,7 +2635,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get externalEmailAccountUpdatePassword =>
-      'Mettre à jour le mot de passe d’application';
+      'Modifier les paramètres du compte';
 
   @override
   String get externalEmailAccountAddressLabel => 'Adresse e-mail';
@@ -2657,7 +2657,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get externalEmailAccountStatusAuthenticationRequired =>
-      'Mot de passe d’application requis';
+      'Connexion requise';
 
   @override
   String get externalEmailAccountRemoveTitle =>
@@ -2674,7 +2674,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get externalEmailAccountMissingPassword =>
-      'Saisissez un mot de passe d’application.';
+      'Saisissez le mot de passe exigé par votre fournisseur.';
 
   @override
   String get externalEmailAccountDuplicate =>
@@ -2686,7 +2686,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
-      'Le fournisseur a refusé ce mot de passe d’application. Créez ou saisissez un mot de passe d’application valide, puis réessayez.';
+      'Le fournisseur a refusé la connexion. Vérifiez votre identifiant, votre mot de passe et les instructions de configuration.';
 
   @override
   String get externalEmailAccountConfigurationFailed =>
@@ -5633,7 +5633,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le jeton de partage est invalide.';
 
   @override
-  String get emailForwardingGuideTitle => 'Connecter un e-mail existant';
+  String get emailForwardingGuideTitle => 'Transférer les e-mails existants';
 
   @override
   String get emailForwardingGuideSubtitle =>
@@ -5644,11 +5644,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailForwardingGuideIntro =>
-      'Conservez votre boîte de réception actuelle et transférez les e-mails vers Axichat.';
+      'Recevez les messages transférés à votre adresse Axichat. Le transfert ne synchronise pas la boîte d’origine et ne permet pas d’envoyer depuis cette adresse.';
 
   @override
   String get emailForwardingGuideLinkExistingEmailTitle =>
-      'Lier un e-mail existant';
+      'Configurer le transfert';
 
   @override
   String get emailForwardingGuideAddressHint =>
@@ -9639,4 +9639,132 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => 'Réparation demandée';
+
+  @override
+  String get emailProviderOther => 'Autre / domaine personnalisé';
+
+  @override
+  String get emailChooseProvider =>
+      'Choisissez votre fournisseur de messagerie';
+
+  @override
+  String get emailProviderHelpLink => 'Configuration et aide du fournisseur';
+
+  @override
+  String get emailProviderGmailHelp =>
+      'Utilisez un mot de passe d’application avec la validation en deux étapes. Certains comptes gérés ou sous Protection Avancée ne permettent pas d’en créer.';
+
+  @override
+  String get emailProviderFastmailHelp =>
+      'Créez un mot de passe d’application autorisant le courrier. L’offre Basic n’inclut pas l’accès IMAP/SMTP.';
+
+  @override
+  String get emailProviderAppPasswordHelp =>
+      'Créez un mot de passe pour cette application dans les paramètres de sécurité du fournisseur. Activez IMAP si nécessaire. Consultez ses instructions sur les restrictions de compte.';
+
+  @override
+  String get emailProviderEnableImapHelp =>
+      'Activez IMAP et utilisez un mot de passe d’application si nécessaire. Vérifiez les serveurs de votre région dans le guide du fournisseur.';
+
+  @override
+  String get emailProviderMailComHelp =>
+      'IMAP/SMTP nécessite mail.com Premium et son activation dans les paramètres de la boîte. Utilisez un mot de passe d’application si nécessaire.';
+
+  @override
+  String get emailProviderZohoHelp =>
+      'Ce préréglage utilise les serveurs américains de Zoho pour les comptes personnels. Pour les organisations ou une autre région, saisissez les serveurs indiqués dans Zoho Mail. Activez IMAP et vérifiez votre offre.';
+
+  @override
+  String get emailProviderTelekomHelp =>
+      'Utilisez le mot de passe Telekom dédié aux logiciels de messagerie, différent du mot de passe web.';
+
+  @override
+  String get emailProviderPasswordHelp =>
+      'Utilisez les identifiants indiqués par le fournisseur. Avec l’authentification à deux facteurs, un mot de passe d’application peut être nécessaire. Vérifiez le nom de connexion pour les alias et domaines personnalisés.';
+
+  @override
+  String get emailProviderMicrosoftUnsupported =>
+      'Les connexions directes à Outlook et Microsoft 365 ne sont pas encore prises en charge. Vous pouvez transférer les messages entrants vers votre adresse axi.im. Cela ne synchronise pas la boîte d’origine.';
+
+  @override
+  String get emailProviderOtherHelp =>
+      'Choisissez un fournisseur autorisant IMAP et SMTP avec mot de passe et TLS. La configuration automatique essaie les serveurs TLS. Pour STARTTLS ou d’autres serveurs, saisissez les paramètres manuellement.';
+
+  @override
+  String get emailSetupAutomatic => 'Configuration TLS automatique';
+
+  @override
+  String get emailSetupPreset => 'Préréglage du fournisseur';
+
+  @override
+  String get emailSetupManual => 'Configuration manuelle';
+
+  @override
+  String get emailServerSettings => 'Paramètres des serveurs';
+
+  @override
+  String get emailIncomingServer => 'Courrier entrant (IMAP)';
+
+  @override
+  String get emailOutgoingServer => 'Courrier sortant (SMTP)';
+
+  @override
+  String get emailServerHost => 'Nom du serveur';
+
+  @override
+  String get emailServerPort => 'Port';
+
+  @override
+  String get emailServerUsername => 'Identifiant de connexion';
+
+  @override
+  String get emailSameCredentials =>
+      'Utiliser le mot de passe entrant pour l’envoi';
+
+  @override
+  String get emailOutgoingPassword => 'Mot de passe du courrier sortant';
+
+  @override
+  String get emailAccountConfigured => 'Configuré';
+
+  @override
+  String get emailAccountConnecting => 'Connexion en cours';
+
+  @override
+  String get emailAccountOffline => 'Hors ligne';
+
+  @override
+  String get emailAccountError => 'Erreur de connexion';
+
+  @override
+  String get emailSetupInvalidSettings =>
+      'Vérifiez les serveurs, ports, modes de sécurité et identifiants.';
+
+  @override
+  String get emailSetupNetworkError =>
+      'Impossible de joindre le serveur. Vérifiez la connexion et les paramètres, puis réessayez.';
+
+  @override
+  String get emailSetupTimeout =>
+      'Le délai de connexion a expiré. Vérifiez les paramètres et réessayez.';
+
+  @override
+  String get emailSetupCertificateError =>
+      'La connexion sécurisée n’a pas pu être vérifiée. Vérifiez le nom du serveur et le certificat auprès du fournisseur.';
+
+  @override
+  String get emailSetupStorageError =>
+      'Impossible d’enregistrer les paramètres. Vérifiez l’espace disponible et réessayez.';
+
+  @override
+  String get emailSetupBusy =>
+      'Une autre opération de compte est en cours. Attendez sa fin.';
+
+  @override
+  String get emailSetupCancelled =>
+      'Connexion annulée. Votre saisie a été conservée.';
+
+  @override
+  String get emailSetupRecoveryRequired =>
+      'La messagerie termine encore l’opération précédente. Les modifications de compte restent indisponibles jusque-là. Si cela persiste, redémarrez Axichat.';
 }

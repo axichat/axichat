@@ -100,10 +100,21 @@ class DeltaChatExceptionMapper {
         message: resolvedMessage,
       );
     }
-    if (_matchesAny(lower, const ['auth', 'password', 'login', 'credential'])) {
+    if (_matchesAny(lower, const [
+      'authentication failed',
+      'authenticationfailed',
+      'invalid credentials',
+      'login failed',
+      '535 ',
+    ])) {
       return DeltaAuthException(operation: operation, message: resolvedMessage);
     }
-    if (_matchesAny(lower, const ['too large', 'quota', 'attachment'])) {
+    if (_matchesAny(lower, const [
+      'too large',
+      'message size exceeds',
+      'maximum message size',
+      '5.3.4',
+    ])) {
       return DeltaAttachmentTooLargeException(
         operation: operation,
         message: resolvedMessage,

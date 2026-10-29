@@ -2442,7 +2442,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get externalEmailAccountsDescription =>
-      '使用应用专用密码连接现有的电子邮件帐户。此设备会直接通过邮件服务商接收和发送邮件，不使用 OAuth。';
+      '使用服务商要求的密码连接兼容的邮箱。此设备直接通过服务商收发邮件。';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
@@ -2455,7 +2455,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalEmailAccountAdd => '连接电子邮件帐户';
 
   @override
-  String get externalEmailAccountUpdatePassword => '更新应用专用密码';
+  String get externalEmailAccountUpdatePassword => '编辑账号设置';
 
   @override
   String get externalEmailAccountAddressLabel => '电子邮件地址';
@@ -2475,7 +2475,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalEmailAccountStatusConnected => '已连接';
 
   @override
-  String get externalEmailAccountStatusAuthenticationRequired => '需要应用专用密码';
+  String get externalEmailAccountStatusAuthenticationRequired => '需要登录';
 
   @override
   String get externalEmailAccountRemoveTitle => '从此设备移除电子邮件帐户？';
@@ -2489,7 +2489,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalEmailAccountInvalidAddress => '请输入有效的电子邮件地址。';
 
   @override
-  String get externalEmailAccountMissingPassword => '请输入应用专用密码。';
+  String get externalEmailAccountMissingPassword => '请输入服务商要求的密码。';
 
   @override
   String get externalEmailAccountDuplicate => '该电子邮件帐户已在此设备上连接。';
@@ -2499,7 +2499,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
-      '邮件服务商拒绝了此应用专用密码。请创建或输入有效的应用专用密码，然后重试。';
+      '服务商拒绝了登录。请检查登录名、密码及服务商的设置说明。';
 
   @override
   String get externalEmailAccountConfigurationFailed =>
@@ -5277,7 +5277,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fanOutErrorInvalidShareToken => '分享令牌无效。';
 
   @override
-  String get emailForwardingGuideTitle => '连接现有邮箱';
+  String get emailForwardingGuideTitle => '转发现有邮件';
 
   @override
   String get emailForwardingGuideSubtitle => '从 Gmail、Outlook 或任何服务商转发邮件。';
@@ -5286,10 +5286,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailForwardingWelcomeTitle => '欢迎使用 Axichat';
 
   @override
-  String get emailForwardingGuideIntro => '保留你现有的收件箱，并将邮件转发到 Axichat。';
+  String get emailForwardingGuideIntro =>
+      '在 Axichat 地址接收转发的邮件。转发不会同步原邮箱，也不能使用原地址发送邮件。';
 
   @override
-  String get emailForwardingGuideLinkExistingEmailTitle => '关联现有邮箱';
+  String get emailForwardingGuideLinkExistingEmailTitle => '设置邮件转发';
 
   @override
   String get emailForwardingGuideAddressHint => '在你的服务商转发设置中填写此地址。';
@@ -8970,6 +8971,124 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => '已请求修复';
+
+  @override
+  String get emailProviderOther => '其他／自定义域名';
+
+  @override
+  String get emailChooseProvider => '选择邮箱服务商';
+
+  @override
+  String get emailProviderHelpLink => '服务商设置与故障排除';
+
+  @override
+  String get emailProviderGmailHelp =>
+      '请启用两步验证并使用应用专用密码。部分受管理账号和高级保护账号无法创建应用专用密码。';
+
+  @override
+  String get emailProviderFastmailHelp =>
+      '请创建具有邮件访问权限的应用密码。Basic 套餐不支持 IMAP/SMTP。';
+
+  @override
+  String get emailProviderAppPasswordHelp =>
+      '请在服务商的安全设置中为此应用创建密码，并按要求启用 IMAP。账号限制请参阅服务商说明。';
+
+  @override
+  String get emailProviderEnableImapHelp =>
+      '请启用 IMAP，并按要求使用应用密码。请参阅服务商指南，确认所在地区的服务器设置。';
+
+  @override
+  String get emailProviderMailComHelp =>
+      'IMAP/SMTP 需要 mail.com Premium，并须在邮箱设置中启用。若账号要求，请使用应用密码。';
+
+  @override
+  String get emailProviderZohoHelp =>
+      '此预设使用 Zoho 美国个人账户服务器。组织账户或其他地区请使用手动设置，填写 Zoho Mail 中显示的服务器名称。请启用 IMAP 并确认套餐支持。';
+
+  @override
+  String get emailProviderTelekomHelp => '请使用 Telekom 的独立邮件程序密码，而非网页登录密码。';
+
+  @override
+  String get emailProviderPasswordHelp =>
+      '请使用服务商指定的凭据。启用双重验证后可能需要应用密码。使用别名或自定义域名时，请确认登录用户名。';
+
+  @override
+  String get emailProviderMicrosoftUnsupported =>
+      '暂不支持直接连接 Outlook 和 Microsoft 365。您可将收到的邮件转发至 axi.im 地址。转发不会同步原邮箱。';
+
+  @override
+  String get emailProviderOtherHelp =>
+      '请选择支持密码验证及 TLS 加密 IMAP/SMTP 的服务商。自动设置会尝试 TLS 服务器。如需 STARTTLS 或其他服务器名称，请手动输入服务商的设置。';
+
+  @override
+  String get emailSetupAutomatic => '自动 TLS 设置';
+
+  @override
+  String get emailSetupPreset => '服务商预设';
+
+  @override
+  String get emailSetupManual => '手动设置';
+
+  @override
+  String get emailServerSettings => '服务器设置';
+
+  @override
+  String get emailIncomingServer => '收件服务器（IMAP）';
+
+  @override
+  String get emailOutgoingServer => '发件服务器（SMTP）';
+
+  @override
+  String get emailServerHost => '服务器主机名';
+
+  @override
+  String get emailServerPort => '端口';
+
+  @override
+  String get emailServerUsername => '登录用户名';
+
+  @override
+  String get emailSameCredentials => '发件使用相同的收件密码';
+
+  @override
+  String get emailOutgoingPassword => '发件密码';
+
+  @override
+  String get emailAccountConfigured => '已配置';
+
+  @override
+  String get emailAccountConnecting => '正在连接';
+
+  @override
+  String get emailAccountOffline => '离线';
+
+  @override
+  String get emailAccountError => '连接错误';
+
+  @override
+  String get emailSetupInvalidSettings => '请检查两组服务器名称、端口、安全模式和登录用户名。';
+
+  @override
+  String get emailSetupNetworkError => '无法连接邮件服务器。请检查网络和服务器设置后重试。';
+
+  @override
+  String get emailSetupTimeout => '连接尝试超时。请检查设置后重试。';
+
+  @override
+  String get emailSetupCertificateError => '无法验证服务器的安全连接。请向服务商确认服务器名称及证书。';
+
+  @override
+  String get emailSetupStorageError => '无法保存账号设置。请检查可用存储空间后重试。';
+
+  @override
+  String get emailSetupBusy => '另一项账号操作仍在进行，请等待完成。';
+
+  @override
+  String get emailSetupCancelled => '连接已取消，已保留输入内容。';
+
+  @override
+  String get emailSetupRecoveryRequired =>
+      '邮件服务仍在完成上一项操作。在操作完成前无法更改账号。如果问题持续，请重启 Axichat。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -11411,7 +11530,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get externalEmailAccountsDescription =>
-      '使用應用程式密碼連接現有的電郵帳戶。此裝置會直接透過郵件服務供應商接收和傳送郵件，不使用 OAuth。';
+      '使用供應商要求的密碼連接相容的郵箱。此裝置直接透過供應商收發郵件。';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
@@ -11424,7 +11543,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get externalEmailAccountAdd => '連接電郵帳戶';
 
   @override
-  String get externalEmailAccountUpdatePassword => '更新應用程式密碼';
+  String get externalEmailAccountUpdatePassword => '編輯帳戶設定';
 
   @override
   String get externalEmailAccountAddressLabel => '電郵地址';
@@ -11444,7 +11563,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get externalEmailAccountStatusConnected => '已連接';
 
   @override
-  String get externalEmailAccountStatusAuthenticationRequired => '需要應用程式密碼';
+  String get externalEmailAccountStatusAuthenticationRequired => '需要登入';
 
   @override
   String get externalEmailAccountRemoveTitle => '從此裝置移除電郵帳戶？';
@@ -11458,7 +11577,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get externalEmailAccountInvalidAddress => '請輸入有效的電郵地址。';
 
   @override
-  String get externalEmailAccountMissingPassword => '請輸入應用程式密碼。';
+  String get externalEmailAccountMissingPassword => '請輸入供應商要求的密碼。';
 
   @override
   String get externalEmailAccountDuplicate => '此電郵帳戶已在此裝置上連接。';
@@ -11468,7 +11587,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
-      '郵件服務供應商拒絕了此應用程式密碼。請建立或輸入有效的應用程式密碼，然後再試。';
+      '供應商拒絕了登入。請檢查登入名稱、密碼及供應商的設定說明。';
 
   @override
   String get externalEmailAccountConfigurationFailed =>
@@ -14247,7 +14366,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get fanOutErrorInvalidShareToken => '分享權杖無效。';
 
   @override
-  String get emailForwardingGuideTitle => '連結現有電郵';
+  String get emailForwardingGuideTitle => '轉寄現有郵件';
 
   @override
   String get emailForwardingGuideSubtitle => '從 Gmail、Outlook 或任何服務供應商轉寄郵件。';
@@ -14256,10 +14375,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailForwardingWelcomeTitle => '歡迎使用 Axichat';
 
   @override
-  String get emailForwardingGuideIntro => '保留你現有的收件匣，並將郵件轉寄到 Axichat。';
+  String get emailForwardingGuideIntro =>
+      '在 Axichat 地址接收轉寄的郵件。轉寄不會同步原有郵箱，亦不能使用原有地址寄件。';
 
   @override
-  String get emailForwardingGuideLinkExistingEmailTitle => '連結現有電郵';
+  String get emailForwardingGuideLinkExistingEmailTitle => '設定郵件轉寄';
 
   @override
   String get emailForwardingGuideAddressHint => '在你的服務供應商轉寄設定中輸入此地址。';
@@ -17940,4 +18060,122 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get verificationRepairRequested => '已請求修復';
+
+  @override
+  String get emailProviderOther => '其他／自訂網域';
+
+  @override
+  String get emailChooseProvider => '選擇電郵服務供應商';
+
+  @override
+  String get emailProviderHelpLink => '供應商設定及疑難排解';
+
+  @override
+  String get emailProviderGmailHelp =>
+      '請啟用兩步驗證並使用應用程式密碼。部分受管理帳戶及進階保護帳戶無法建立應用程式密碼。';
+
+  @override
+  String get emailProviderFastmailHelp =>
+      '請建立可存取郵件的應用程式密碼。Basic 方案不支援 IMAP/SMTP。';
+
+  @override
+  String get emailProviderAppPasswordHelp =>
+      '請在供應商的保安設定中為此應用程式建立密碼，並按要求啟用 IMAP。帳戶限制請參閱供應商說明。';
+
+  @override
+  String get emailProviderEnableImapHelp =>
+      '請啟用 IMAP，並按要求使用應用程式密碼。請參閱供應商指南，確認所在地區的伺服器設定。';
+
+  @override
+  String get emailProviderMailComHelp =>
+      'IMAP/SMTP 需要 mail.com Premium，並須在郵箱設定中啟用。如帳戶要求，請使用應用程式密碼。';
+
+  @override
+  String get emailProviderZohoHelp =>
+      '此預設使用 Zoho 美國個人帳戶伺服器。組織帳戶或其他地區請使用手動設定，填寫 Zoho Mail 顯示的伺服器名稱。請啟用 IMAP 並確認方案支援。';
+
+  @override
+  String get emailProviderTelekomHelp => '請使用 Telekom 的獨立電郵程式密碼，而非網頁登入密碼。';
+
+  @override
+  String get emailProviderPasswordHelp =>
+      '請使用供應商指定的憑證。啟用雙重驗證後可能需要應用程式密碼。使用別名或自訂網域時，請確認登入名稱。';
+
+  @override
+  String get emailProviderMicrosoftUnsupported =>
+      '暫不支援直接連接 Outlook 及 Microsoft 365。你可將收到的郵件轉寄至 axi.im 地址。轉寄不會同步原有郵箱。';
+
+  @override
+  String get emailProviderOtherHelp =>
+      '請選擇支援密碼驗證及 TLS 加密 IMAP/SMTP 的供應商。自動設定會嘗試 TLS 伺服器。如需 STARTTLS 或其他伺服器名稱，請手動輸入供應商的設定。';
+
+  @override
+  String get emailSetupAutomatic => '自動 TLS 設定';
+
+  @override
+  String get emailSetupPreset => '供應商預設';
+
+  @override
+  String get emailSetupManual => '手動設定';
+
+  @override
+  String get emailServerSettings => '伺服器設定';
+
+  @override
+  String get emailIncomingServer => '收件伺服器（IMAP）';
+
+  @override
+  String get emailOutgoingServer => '寄件伺服器（SMTP）';
+
+  @override
+  String get emailServerHost => '伺服器主機名稱';
+
+  @override
+  String get emailServerPort => '連接埠';
+
+  @override
+  String get emailServerUsername => '登入名稱';
+
+  @override
+  String get emailSameCredentials => '寄件使用相同的收件密碼';
+
+  @override
+  String get emailOutgoingPassword => '寄件密碼';
+
+  @override
+  String get emailAccountConfigured => '已設定';
+
+  @override
+  String get emailAccountConnecting => '正在連線';
+
+  @override
+  String get emailAccountOffline => '離線';
+
+  @override
+  String get emailAccountError => '連線錯誤';
+
+  @override
+  String get emailSetupInvalidSettings => '請檢查兩組伺服器名稱、連接埠、安全模式及登入名稱。';
+
+  @override
+  String get emailSetupNetworkError => '無法連接郵件伺服器。請檢查網絡及伺服器設定後重試。';
+
+  @override
+  String get emailSetupTimeout => '連線嘗試逾時。請檢查設定後重試。';
+
+  @override
+  String get emailSetupCertificateError => '無法驗證伺服器的安全連線。請向供應商確認伺服器名稱及憑證。';
+
+  @override
+  String get emailSetupStorageError => '無法儲存帳戶設定。請檢查可用儲存空間後重試。';
+
+  @override
+  String get emailSetupBusy => '另一項帳戶操作仍在進行，請等待完成。';
+
+  @override
+  String get emailSetupCancelled => '連線已取消，已保留輸入內容。';
+
+  @override
+  String get emailSetupRecoveryRequired =>
+      '郵件服務仍在完成上一項操作。在操作完成前無法更改帳戶。如問題持續，請重新啟動 Axichat。';
 }

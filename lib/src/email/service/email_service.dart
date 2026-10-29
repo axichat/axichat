@@ -36,6 +36,7 @@ import 'package:delta_ffi/delta_safe.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:uuid/uuid.dart';
 
+import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/models/email_imap_capabilities.dart';
@@ -737,10 +738,16 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getChat(chatId, accountId: _accountId);
 }
 
-final class _EmailAccountConfigurationTimedOut implements Exception {
-  const _EmailAccountConfigurationTimedOut(this.completion);
-
-  final Future<void> completion;
+final class _ExternalEmailAccountOperation {
+  _ExternalEmailAccountOperation(this.timeout);
+  final Duration timeout;
+  final cancelled = Completer<void>();
+  final elapsed = Stopwatch()..start();
+  Future<void>? configuration;
+  void check() {
+    if (cancelled.isCompleted) throw ExternalEmailAccountFailure.cancelled;
+    if (elapsed.elapsed >= timeout) throw ExternalEmailAccountFailure.timeout;
+  }
 }
 
 sealed class EmailProvisioningException implements Exception {
@@ -956,8 +963,8 @@ class EmailService {
   );
   static const int _coreDraftMessageId = 0;
   static const int _deltaEventMessageUnset = 0;
-  static const String _securityModeSsl = 'ssl';
-  static const String _securityModeStartTls = 'starttls';
+  static const String _securityModeSsl = '1';
+  static const String _securityModeStartTls = '2';
   static const String _unknownEmailPassword = '';
   static const String _emailBootstrapKeyPrefix = 'email_bootstrap_v1';
   static const String _connectionOverrideKeyPrefix =
@@ -1100,8 +1107,7 @@ class EmailService {
     String? Function()? xmppSelfJidProvider,
     Future<Chat?> Function(Chat?)? applyStoredChatSettings,
     Stream<Object?>? mailPushHints,
-    Duration accountConfigurationTimeout =
-        EmailDeltaTransport.configurationResponseTimeout,
+    Duration accountConfigurationTimeout = const Duration(seconds: 60),
   }) : _credentialStore = credentialStore,
        _accountConfigurationTimeout = accountConfigurationTimeout,
        _databaseBuilder = databaseBuilder,
@@ -1272,7 +1278,9 @@ class EmailService {
   ExternalEmailAccountsSnapshot _externalAccounts =
       ExternalEmailAccountsSnapshot.empty;
   final Set<String> _externalAccountsRequiringAuthentication = <String>{};
+  final Map<String, ExternalEmailAccountFailure> _externalAccountFailures = {};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
+  _ExternalEmailAccountOperation? _externalAccountOperation;
   bool _externalEmailSendingEntitled = false;
   bool _foregroundKeepaliveEnabled = false;
   bool _foregroundKeepaliveLeaseAcquired = false;
@@ -2707,6 +2715,15 @@ class EmailService {
     if (trimmed.isEmpty) {
       return null;
     }
+    if (key == _mailSecurityConfigKey || key == _sendSecurityConfigKey) {
+      return switch (trimmed.toLowerCase()) {
+        'ssl' || '1' => '1',
+        'starttls' || '2' => '2',
+        'auto' || '0' => '0',
+        'plain' || '3' => '3',
+        final value => value,
+      };
+    }
     if (_isPortConfigKey(key)) {
       final parsed = int.tryParse(trimmed);
       if (parsed == null || parsed <= _portUnsetValue) {
@@ -2824,8 +2841,11 @@ class EmailService {
       return EmailSendingAvailability.subscriptionRequired;
     }
     return switch (account.status) {
-      ExternalEmailAccountStatus.connected =>
-        EmailSendingAvailability.available,
+      ExternalEmailAccountStatus.connected ||
+      ExternalEmailAccountStatus.configured ||
+      ExternalEmailAccountStatus.connecting ||
+      ExternalEmailAccountStatus.offline ||
+      ExternalEmailAccountStatus.error => EmailSendingAvailability.available,
       ExternalEmailAccountStatus.authenticationRequired =>
         EmailSendingAvailability.authenticationRequired,
     };
@@ -2864,30 +2884,100 @@ class EmailService {
     });
   }
 
-  Future<void> _runExternalAccountManagement(Future<void> Function() action) =>
-      _externalAccountQueue.run(() async {
-        try {
-          await action();
-        } on EmailDeltaWorkerRuntimeException {
-          throw ExternalEmailAccountFailure.unavailable;
+  Future<void> cancelExternalAccountAction() async {
+    final operation = _externalAccountOperation;
+    if (operation == null) return;
+    if (!operation.cancelled.isCompleted) operation.cancelled.complete();
+    if (operation.configuration != null) await _transport.cancelConfiguration();
+  }
+
+  Future<void> _runExternalAccountManagement(
+    Future<void> Function(_ExternalEmailAccountOperation) action,
+  ) async {
+    final active = _externalAccountOperation;
+    if (active != null) {
+      throw active.cancelled.isCompleted
+          ? ExternalEmailAccountFailure.recoveryRequired
+          : ExternalEmailAccountFailure.busy;
+    }
+    final operation = _ExternalEmailAccountOperation(
+      _accountConfigurationTimeout,
+    );
+    _externalAccountOperation = operation;
+    final work = _externalAccountQueue.run(() async {
+      try {
+        operation.check();
+        await action(operation);
+      } on EmailDeltaWorkerRuntimeException {
+        throw ExternalEmailAccountFailure.unavailable;
+      } on FileSystemException {
+        throw ExternalEmailAccountFailure.storage;
+      } on PlatformException {
+        throw ExternalEmailAccountFailure.storage;
+      } finally {
+        if (identical(_externalAccountOperation, operation)) {
+          _externalAccountOperation = null;
         }
-      });
+      }
+    });
+    try {
+      await Future.any<void>([
+        work,
+        operation.cancelled.future.then<void>(
+          (_) => throw ExternalEmailAccountFailure.cancelled,
+        ),
+      ]).timeout(_accountConfigurationTimeout);
+    } on TimeoutException {
+      await cancelExternalAccountAction();
+      await _settleExternalAccountAction(
+        work,
+        ExternalEmailAccountFailure.timeout,
+      );
+    } on ExternalEmailAccountFailure catch (failure) {
+      if (failure != ExternalEmailAccountFailure.cancelled) rethrow;
+      await _settleExternalAccountAction(work, failure);
+    }
+  }
+
+  Future<void> _settleExternalAccountAction(
+    Future<void> work,
+    ExternalEmailAccountFailure failure,
+  ) async {
+    try {
+      await work.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      throw ExternalEmailAccountFailure.recoveryRequired;
+    } on ExternalEmailAccountFailure {
+    }
+    throw failure;
+  }
 
   Future<void> connectExternalAccount({
     required String address,
     required String appPassword,
+    ExternalEmailSettings? settings,
+    String? outgoingPassword,
   }) {
     final generation = _credentialSession.generation;
-    return _runExternalAccountManagement(() async {
-      await _ensureExternalAccountManagementReady(generation: generation);
+    return _runExternalAccountManagement((operation) async {
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
-      final password = appPassword.trim();
+      final password = appPassword;
+      if (ExternalEmailProvider.isMicrosoftAddress(normalizedAddress)) {
+        throw ExternalEmailAccountFailure.unsupported;
+      }
       if (password.isEmpty) {
         throw ExternalEmailAccountFailure.missingPassword;
       }
+      final setup = settings ?? const ExternalEmailSettings.automatic();
+      setup.configuration(
+        password: password,
+        outgoingPassword: outgoingPassword,
+      );
+      await _ensureExternalAccountManagementReady(generation: generation);
+      operation.check();
       final principalAddress = _requiredPrincipalAddress();
       if (sameBareAddress(principalAddress, normalizedAddress)) {
         throw ExternalEmailAccountFailure.principalAddress;
@@ -2904,52 +2994,55 @@ class EmailService {
       if (_externalAccounts.accountFor(normalizedAddress) != null) {
         throw ExternalEmailAccountFailure.duplicate;
       }
+      operation.check();
       final transport = _transport;
-      int? pendingCreatedAccountId;
       try {
-        final accountId = await _runAccountMutation(
-          () async {
-            final createdAccountId = await transport.createAccount(
-              closed: true,
+        final accountId = await _runAccountMutation(() async {
+          operation.check();
+          final createdAccountId = await transport.createAccount(closed: true);
+          if (createdAccountId == DeltaAccountDefaults.legacyId) {
+            throw ExternalEmailAccountFailure.unavailable;
+          }
+          try {
+            await _transport.ensureAccountSession(createdAccountId);
+            await transport.setCoreConfig(
+              key: ExternalEmailProvider.pendingLinkConfigKey,
+              value: '1',
+              accountId: createdAccountId,
             );
-            pendingCreatedAccountId = createdAccountId;
-            if (createdAccountId == DeltaAccountDefaults.legacyId) {
-              throw ExternalEmailAccountFailure.unavailable;
-            }
-            try {
-              await _transport.ensureAccountSession(createdAccountId);
-              await _configureExternalAccount(
-                address: normalizedAddress,
-                password: password,
-                accountId: createdAccountId,
-              );
-              await _ensureExistingHistoryImportJournal(
-                scope: scope,
-                accountId: createdAccountId,
-                resetProjection: true,
-              );
-              return createdAccountId;
-            } on _EmailAccountConfigurationTimedOut {
-              rethrow;
-            } on DeltaSafeException {
-              await _rollbackExternalDeltaAccount(transport, createdAccountId);
-              rethrow;
-            } on EmailProvisioningException {
-              await _rollbackExternalDeltaAccount(transport, createdAccountId);
-              rethrow;
-            }
-          },
-          generation: generation,
-          afterConfigurationTimeout: (transport) async {
-            final createdAccountId = pendingCreatedAccountId;
-            if (createdAccountId == null) {
-              throw StateError(
-                'Timed-out link has no allocated Delta account.',
-              );
-            }
+            operation.check();
+            await _configureExternalAccount(
+              address: normalizedAddress,
+              password: password,
+              accountId: createdAccountId,
+              settings: setup,
+              outgoingPassword: outgoingPassword,
+              operation: operation,
+            );
+            operation.check();
+            await _ensureExistingHistoryImportJournal(
+              scope: scope,
+              accountId: createdAccountId,
+              resetProjection: true,
+            );
+            operation.check();
+            await transport.setCoreConfig(
+              key: ExternalEmailProvider.pendingLinkConfigKey,
+              value: '',
+              accountId: createdAccountId,
+            );
+            return createdAccountId;
+          } on ExternalEmailAccountFailure {
             await _rollbackExternalDeltaAccount(transport, createdAccountId);
-          },
-        );
+            rethrow;
+          } on DeltaSafeException {
+            await _rollbackExternalDeltaAccount(transport, createdAccountId);
+            rethrow;
+          } on EmailProvisioningException {
+            await _rollbackExternalDeltaAccount(transport, createdAccountId);
+            rethrow;
+          }
+        }, generation: generation);
         if (!_externalAccountSessionIsCurrent(
           generation: generation,
           scope: scope,
@@ -2963,8 +3056,6 @@ class EmailService {
           accountId,
           generation: generation,
         );
-      } on _EmailAccountConfigurationTimedOut {
-        throw ExternalEmailAccountFailure.configuration;
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
       } on EmailProvisioningException {
@@ -2984,21 +3075,38 @@ class EmailService {
   Future<void> updateExternalAccountPassword({
     required String address,
     required String appPassword,
+    ExternalEmailSettings? settings,
+    String? outgoingPassword,
   }) {
     final generation = _credentialSession.generation;
-    return _runExternalAccountManagement(() async {
-      await _ensureExternalAccountManagementReady(generation: generation);
+    return _runExternalAccountManagement((operation) async {
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
-      final password = appPassword.trim();
+      final password = appPassword;
+      if (ExternalEmailProvider.isMicrosoftAddress(normalizedAddress)) {
+        throw ExternalEmailAccountFailure.unsupported;
+      }
       if (password.isEmpty) {
         throw ExternalEmailAccountFailure.missingPassword;
       }
+      settings?.configuration(
+        password: password,
+        outgoingPassword: outgoingPassword,
+      );
+      await _ensureExternalAccountManagementReady(generation: generation);
+      operation.check();
       final scope = _requireActiveScope();
       final principalAddress = _requiredPrincipalAddress();
       final binding = await _externalAccountBinding(normalizedAddress);
+      final setup =
+          settings ?? await _readExternalEmailSettings(binding.deltaAccountId);
+      setup.configuration(
+        password: password,
+        outgoingPassword: outgoingPassword,
+      );
+      operation.check();
       Future<void> finishConfiguration() async {
         if (!_externalAccountSessionIsCurrent(
           generation: generation,
@@ -3037,9 +3145,11 @@ class EmailService {
             address: binding.address,
             password: password,
             accountId: binding.deltaAccountId,
+            settings: setup,
+            outgoingPassword: outgoingPassword,
+            operation: operation,
           ),
           generation: generation,
-          afterLateConfigurationSuccess: finishConfiguration,
         );
         if (!_externalAccountSessionIsCurrent(
           generation: generation,
@@ -3049,8 +3159,6 @@ class EmailService {
           throw ExternalEmailAccountFailure.unavailable;
         }
         await finishConfiguration();
-      } on _EmailAccountConfigurationTimedOut {
-        throw ExternalEmailAccountFailure.configuration;
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
       } on EmailProvisioningException {
@@ -3069,7 +3177,7 @@ class EmailService {
 
   Future<void> removeExternalAccount(String address) {
     final generation = _credentialSession.generation;
-    return _runExternalAccountManagement(() async {
+    return _runExternalAccountManagement((operation) async {
       await _ensureExternalAccountManagementReady(generation: generation);
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null) {
@@ -3095,6 +3203,7 @@ class EmailService {
           await _preserveExternalAccountAttachments(
             deltaAccountId: binding.deltaAccountId,
           );
+          operation.check();
           if (!await _transport.removeAccount(binding.deltaAccountId)) {
             throw ExternalEmailAccountFailure.unavailable;
           }
@@ -3138,9 +3247,6 @@ class EmailService {
   Future<T> _runAccountMutation<T>(
     Future<T> Function() operation, {
     required int generation,
-    Future<void> Function(EmailDeltaRuntime transport)?
-    afterConfigurationTimeout,
-    Future<void> Function()? afterLateConfigurationSuccess,
   }) async {
     if (generation != _credentialSession.generation ||
         _nativeCleanupPending ||
@@ -3170,9 +3276,9 @@ class EmailService {
       }
     }
 
-    await stop();
     Future<void>? timedOutConfiguration;
     try {
+      await stop();
       if (!_externalAccountSessionIsCurrent(
             generation: generation,
             scope: scope,
@@ -3182,43 +3288,31 @@ class EmailService {
         throw const EmailProvisioningAccountUnavailableException();
       }
       return await operation();
-    } on _EmailAccountConfigurationTimedOut catch (error) {
-      timedOutConfiguration = error.completion;
-      rethrow;
     } on DeltaConfigurationTimeoutException {
       timedOutConfiguration = transport.waitForConfigurationCompletion();
       rethrow;
     } finally {
       final completion = timedOutConfiguration;
       if (completion != null) {
-        fireAndForget(
-          () => _externalAccountQueue.run(() async {
-            try {
-              await completion;
-              if (isCurrent()) await afterLateConfigurationSuccess?.call();
-            } on DeltaSafeException catch (error, stackTrace) {
-              _log.fine(
-                'Delayed email configuration failed.',
-                error,
-                stackTrace,
-              );
-            } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-              _log.fine(
-                'Delayed email worker configuration failed.',
-                error,
-                stackTrace,
-              );
-            } finally {
-              await transport.waitForConfigurationCompletion();
-              await afterConfigurationTimeout?.call(transport);
-              await restoreRuntime();
-              if (isCurrent() && _acceptsRuntimeWork) {
-                await _refreshExternalAccountsSnapshot();
-              }
+        fireAndForget(() async {
+          try {
+            await completion;
+          } on DeltaSafeException catch (error, stackTrace) {
+            _log.fine('Delayed email configuration failed.', error, stackTrace);
+          } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+            _log.fine(
+              'Delayed email worker configuration failed.',
+              error,
+              stackTrace,
+            );
+          } finally {
+            await transport.waitForConfigurationCompletion();
+            await restoreRuntime();
+            if (isCurrent() && _acceptsRuntimeWork) {
+              await _refreshExternalAccountsSnapshot();
             }
-          }),
-          operationName: 'EmailService.resumeAfterConfigurationTimeout',
-        );
+          }
+        }, operationName: 'EmailService.resumeAfterConfigurationTimeout');
       } else {
         await restoreRuntime();
       }
@@ -3281,25 +3375,101 @@ class EmailService {
     required String address,
     required String password,
     required int accountId,
+    required ExternalEmailSettings settings,
+    required _ExternalEmailAccountOperation operation,
+    String? outgoingPassword,
   }) async {
+    operation.check();
     _transport.hydrateAccountAddress(address: address, accountId: accountId);
     await _prepareAccountConfiguration(
       _EmailAccountBinding(address: address, deltaAccountId: accountId),
     );
+    operation.check();
     final completion = _transport.configureAccount(
       address: address,
       password: password,
-      additional: _buildExternalConfigureAccountOverrides(password),
-      accountId: accountId,
-      waitForNativeCompletion: true,
-    );
-    await completion.timeout(
-      _accountConfigurationTimeout,
-      onTimeout: () {
-        throw _EmailAccountConfigurationTimedOut(completion);
+      additional: {
+        ..._buildExternalConfigureAccountOverrides(password),
+        ...settings.configuration(
+          password: password,
+          outgoingPassword: outgoingPassword,
+        ),
       },
+      accountId: accountId,
     );
+    operation.configuration = completion;
+    try {
+      await completion;
+    } on DeltaConfigurationTimeoutException {
+      await _transport.waitForConfigurationCompletion();
+      throw ExternalEmailAccountFailure.timeout;
+    } finally {
+      await _transport.waitForConfigurationCompletion();
+      operation.configuration = null;
+    }
+    operation.check();
+    for (final entry in {
+      ExternalEmailProvider.configKey: settings.provider.name,
+      ExternalEmailProvider.modeConfigKey: settings.mode.name,
+      ExternalEmailProvider.sharedCredentialsConfigKey:
+          settings.sharedCredentials ? '1' : '0',
+    }.entries) {
+      await _transport.setCoreConfig(
+        key: entry.key,
+        value: entry.value,
+        accountId: accountId,
+      );
+    }
     await _hydrateAccountAddress(address: address, deltaAccountId: accountId);
+  }
+
+  Future<ExternalEmailSettings> _readExternalEmailSettings(
+    int accountId,
+  ) async {
+    Future<String?> read(String key) =>
+        _transport.getCoreConfig(key, accountId: accountId);
+    final provider = ExternalEmailProvider.fromStored(
+      await read(ExternalEmailProvider.configKey),
+    );
+    final mode = await read(ExternalEmailProvider.modeConfigKey);
+    final imapHost = await read('mail_server');
+    final smtpHost = await read('send_server');
+    if (mode == ExternalEmailSetupMode.automatic.name ||
+        ((mode == null || mode.isEmpty) &&
+            (imapHost == null || imapHost.isEmpty) &&
+            (smtpHost == null || smtpHost.isEmpty))) {
+      return ExternalEmailSettings.automatic(provider: provider);
+    }
+    Future<EmailServerSettings?> server(String prefix, String? host) async {
+      final port = int.tryParse(await read('${prefix}_port') ?? '');
+      final username = await read('${prefix}_user');
+      if (host == null || port == null || username == null) return null;
+      final EmailServerSecurity security;
+      try {
+        security = EmailServerSecurity.fromStored(
+          await read('${prefix}_security'),
+        );
+      } on ExternalEmailAccountFailure {
+        return null;
+      }
+      return EmailServerSettings(
+        host: host,
+        port: port,
+        security: security,
+        username: username,
+      );
+    }
+
+    return ExternalEmailSettings(
+      provider: provider,
+      mode: mode == ExternalEmailSetupMode.preset.name
+          ? ExternalEmailSetupMode.preset
+          : ExternalEmailSetupMode.manual,
+      incoming: await server('mail', imapHost),
+      outgoing: await server('send', smtpHost),
+      sharedCredentials:
+          await read(ExternalEmailProvider.sharedCredentialsConfigKey) != '0',
+    );
   }
 
   Future<void> _rollbackExternalDeltaAccount(
@@ -3356,14 +3526,43 @@ class EmailService {
   ExternalEmailAccountFailure _externalAccountFailure(
     DeltaSafeException error,
   ) {
-    final mapped = DeltaChatExceptionMapper.fromDeltaSafe(
-      error,
-      operation: 'external email account',
-    );
-    return mapped.code == DeltaChatErrorCode.auth ||
-            mapped.code == DeltaChatErrorCode.permission
-        ? ExternalEmailAccountFailure.authentication
-        : ExternalEmailAccountFailure.configuration;
+    if (error is DeltaConfigurationTimeoutException) {
+      return ExternalEmailAccountFailure.timeout;
+    }
+    if (error is DeltaTransportSecurityException) {
+      return ExternalEmailAccountFailure.certificate;
+    }
+    final text = error.message.toLowerCase();
+    if (text.contains('certificate') ||
+        text.contains('unknown issuer') ||
+        text.contains('tls handshake')) {
+      return ExternalEmailAccountFailure.certificate;
+    }
+    if (text.contains('no space left') ||
+        text.contains('disk full') ||
+        text.contains('disk is full') ||
+        text.contains('database is locked')) {
+      return ExternalEmailAccountFailure.storage;
+    }
+    if (text.contains('timed out') || text.contains('timeout')) {
+      return ExternalEmailAccountFailure.timeout;
+    }
+    if (text.contains('dns') ||
+        text.contains('could not resolve') ||
+        text.contains('failed to lookup') ||
+        text.contains('name or service not known') ||
+        text.contains('connection refused') ||
+        text.contains('network') ||
+        text.contains('unreachable')) {
+      return ExternalEmailAccountFailure.network;
+    }
+    if (text.contains('authentication failed') ||
+        text.contains('invalid credentials') ||
+        text.contains('login failed') ||
+        text.contains('535 ')) {
+      return ExternalEmailAccountFailure.authentication;
+    }
+    return ExternalEmailAccountFailure.configuration;
   }
 
   Map<String, String> _buildExternalConfigureAccountOverrides(
@@ -3392,6 +3591,8 @@ class EmailService {
       generation: generation,
     );
     final coreAddresses = <String>{};
+    final settingsByAddress = <String, ExternalEmailSettings>{};
+    final statusByAddress = <String, ExternalEmailAccountStatus>{};
     final requiringAuthentication = <String>{};
     final pendingImports = <int>[];
     for (final accountId in _usableDeltaAccountIds(
@@ -3402,6 +3603,13 @@ class EmailService {
         accountId: accountId,
         operation: 'refresh external email account status',
         body: () async {
+          if (await _transport.getCoreConfig(
+                ExternalEmailProvider.pendingLinkConfigKey,
+                accountId: accountId,
+              ) ==
+              '1') {
+            return;
+          }
           final address = await _validatedDeltaAccountAddress(accountId);
           if (!isCurrent()) return;
           final configured = await _transport.isConfigured(
@@ -3420,6 +3628,27 @@ class EmailService {
             }
           }
           if (sameBareAddress(address, principalAddress)) return;
+          settingsByAddress[address] = await _readExternalEmailSettings(
+            accountId,
+          );
+          final connectivity = await _transport.connectivity(
+            accountId: accountId,
+          );
+          if (connectivity != null && connectivity >= _connectivityWorkingMin) {
+            _externalAccountFailures.remove(address);
+          }
+          statusByAddress[address] =
+              _externalAccountFailures.containsKey(address)
+              ? ExternalEmailAccountStatus.error
+              : switch (connectivity) {
+                  final int value when value >= _connectivityWorkingMin =>
+                    ExternalEmailAccountStatus.connected,
+                  final int value when value >= _connectivityConnectingMin =>
+                    ExternalEmailAccountStatus.connecting,
+                  final int value when value > 0 =>
+                    ExternalEmailAccountStatus.offline,
+                  _ => ExternalEmailAccountStatus.configured,
+                };
           coreAddresses.add(address);
           if (!configured) requiringAuthentication.add(address);
         },
@@ -3429,6 +3658,9 @@ class EmailService {
     _externalAccountsRequiringAuthentication
       ..addAll(requiringAuthentication)
       ..removeWhere((address) => !coreAddresses.contains(address));
+    _externalAccountFailures.removeWhere(
+      (address, _) => !coreAddresses.contains(address),
+    );
     for (final accountId in pendingImports) {
       _scheduleExistingHistoryImportForAccount(
         accountId,
@@ -3440,10 +3672,11 @@ class EmailService {
             .map(
               (address) => ExternalEmailAccountSummary(
                 address: address,
+                settings: settingsByAddress[address]!,
                 status:
                     _externalAccountsRequiringAuthentication.contains(address)
                     ? ExternalEmailAccountStatus.authenticationRequired
-                    : ExternalEmailAccountStatus.connected,
+                    : statusByAddress[address]!,
               ),
             )
             .toList()
@@ -4065,7 +4298,7 @@ class EmailService {
         );
         final errorType = error.runtimeType;
         _log.warning(
-          'Failed to configure email account ($errorType): ${error.message}',
+          'Failed to configure email account ($errorType).',
           null,
           stackTrace,
         );
@@ -4415,6 +4648,15 @@ class EmailService {
         body: () async {
           await _transport.ensureAccountSession(accountId);
           if (accountId != principalAccountId &&
+              await _transport.getCoreConfig(
+                    ExternalEmailProvider.pendingLinkConfigKey,
+                    accountId: accountId,
+                  ) ==
+                  '1') {
+            await _rollbackExternalDeltaAccount(_transport, accountId);
+            return;
+          }
+          if (accountId != principalAccountId &&
               !await _transport.isConfigured(accountId: accountId)) {
             return;
           }
@@ -4434,6 +4676,10 @@ class EmailService {
     try {
       await body();
       return true;
+    } on ExternalEmailAccountFailure catch (error, stackTrace) {
+      if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
+      _logLinkedAccountFailure(operation, accountId, error, stackTrace);
+      return false;
     } on DeltaSafeException catch (error, stackTrace) {
       if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
       _logLinkedAccountFailure(operation, accountId, error, stackTrace);
@@ -4772,6 +5018,7 @@ class EmailService {
     _credentialSession.generation += 1;
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
     _externalAccountsRequiringAuthentication.clear();
+    _externalAccountFailures.clear();
     _externalEmailSendingEntitled = false;
     _publishExternalAccounts();
   }
@@ -9962,6 +10209,7 @@ class EmailService {
           await _refreshConnectivityState(
             source: _EmailSyncSource.connectivityChangedEvent,
           );
+          await _refreshExternalAccountsSnapshot();
           break;
         case DeltaEventType.channelOverflow:
           await _handleChannelOverflow();
@@ -10571,8 +10819,11 @@ class EmailService {
       if (exception.code == DeltaChatErrorCode.auth ||
           exception.code == DeltaChatErrorCode.permission) {
         _externalAccountsRequiringAuthentication.add(accountAddress);
-        await _refreshExternalAccountsSnapshot();
+      } else {
+        _externalAccountFailures[accountAddress] =
+            ExternalEmailAccountFailure.configuration;
       }
+      await _refreshExternalAccountsSnapshot();
       return;
     }
     if (exception.code == DeltaChatErrorCode.auth ||
@@ -11172,6 +11423,9 @@ class EmailService {
   bool _shouldDropConnectivityChangedEvent(DeltaCoreEvent event) {
     if (DeltaEventType.fromCode(event.type) !=
         DeltaEventType.connectivityChanged) {
+      return false;
+    }
+    if (event.accountId != _transport.primaryAccountId) {
       return false;
     }
     if (_connectivityRefreshTask != null ||
@@ -13263,7 +13517,7 @@ class EmailService {
       );
       final errorType = error.runtimeType;
       _log.warning(
-        'Failed to configure email account ($errorType): ${error.message}',
+        'Failed to configure email account ($errorType).',
         null,
         stackTrace,
       );

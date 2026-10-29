@@ -86,6 +86,20 @@ fn _block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     _RUNTIME.block_on(future)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_configure_wait(context: *mut dc_context_t) -> *mut c_char {
+    let Some(context) = context.as_ref() else {
+        return _string_to_c("Missing configuration context".to_string());
+    };
+    let context = context.clone();
+    #[allow(deprecated)]
+    let result = _block_on(context.configure());
+    _string_to_c(match result {
+        Ok(()) => String::new(),
+        Err(error) => format!("{error:#}"),
+    })
+}
+
 #[allow(non_camel_case_types)]
 pub struct axichat_dc_event_wait_t {
     emitter: Box<dc_event_emitter_t>,
