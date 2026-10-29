@@ -9645,10 +9645,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailProviderOtherHelp =>
-      'Usa un proveedor que permita IMAP y SMTP con contraseña y TLS. La configuración automática prueba servidores TLS. Para STARTTLS u otros servidores, introduce los ajustes del proveedor manualmente.';
-
-  @override
-  String get emailSetupAutomatic => 'Configuración TLS automática';
+      'Usa un proveedor que permita IMAP y SMTP con contraseña y TLS o STARTTLS. Abre Ajustes avanzados e introduce los servidores indicados por tu proveedor. La detección automática no está disponible.';
 
   @override
   String get emailSetupPreset => 'Ajustes del proveedor';
@@ -9695,7 +9692,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailSetupInvalidSettings =>
-      'Revisa los servidores, puertos, modos de seguridad y nombres de usuario.';
+      'Abre Ajustes avanzados y revisa los servidores, puertos, modos de seguridad y nombres de usuario.';
 
   @override
   String get emailSetupNetworkError =>
@@ -9718,10 +9715,33 @@ class AppLocalizationsEs extends AppLocalizations {
       'Hay otra operación de cuenta en curso. Espera a que termine.';
 
   @override
-  String get emailSetupCancelled =>
-      'Conexión cancelada. Se han conservado tus datos.';
+  String get emailSetupRecoveryRequired =>
+      'La operación de cuenta sigue en curso. Aún no se conoce el resultado. Espera antes de realizar otro cambio. Si persiste, reinicia Axichat y comprueba los ajustes de la cuenta.';
 
   @override
-  String get emailSetupRecoveryRequired =>
-      'El correo sigue finalizando la operación anterior. No se pueden modificar cuentas hasta que termine. Si persiste, reinicia Axichat.';
+  String get emailAdvancedSettings => 'Ajustes avanzados';
+
+  @override
+  String get emailDeviceOffline =>
+      'Tu dispositivo está sin conexión. El correo saliente guardado se enviará cuando vuelvas a conectarte.';
+
+  @override
+  String emailProviderNotConnected(String provider, String address) {
+    return 'No se puede conectar con $provider para $address. El correo saliente guardado espera una conexión.';
+  }
+
+  @override
+  String emailProviderConnectionError(String provider, String address) {
+    return 'Hay un problema de conexión con $provider para $address. Comprueba los ajustes del servidor de esta cuenta.';
+  }
+
+  @override
+  String emailProviderSignInRequired(String provider, String address) {
+    return 'Vuelve a iniciar sesión en $provider para $address en los ajustes de cuentas de correo.';
+  }
+
+  @override
+  String emailAccountFailure(String provider, String address, String message) {
+    return '$provider ($address): $message';
+  }
 }

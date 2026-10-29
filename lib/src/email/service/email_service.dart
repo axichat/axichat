@@ -741,11 +741,9 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
 final class _ExternalEmailAccountOperation {
   _ExternalEmailAccountOperation(this.timeout);
   final Duration timeout;
-  final cancelled = Completer<void>();
   final elapsed = Stopwatch()..start();
   Future<void>? configuration;
   void check() {
-    if (cancelled.isCompleted) throw ExternalEmailAccountFailure.cancelled;
     if (elapsed.elapsed >= timeout) throw ExternalEmailAccountFailure.timeout;
   }
 }
@@ -2884,21 +2882,12 @@ class EmailService {
     });
   }
 
-  Future<void> cancelExternalAccountAction() async {
-    final operation = _externalAccountOperation;
-    if (operation == null) return;
-    if (!operation.cancelled.isCompleted) operation.cancelled.complete();
-    if (operation.configuration != null) await _transport.cancelConfiguration();
-  }
-
   Future<void> _runExternalAccountManagement(
-    Future<void> Function(_ExternalEmailAccountOperation) action,
-  ) async {
-    final active = _externalAccountOperation;
-    if (active != null) {
-      throw active.cancelled.isCompleted
-          ? ExternalEmailAccountFailure.recoveryRequired
-          : ExternalEmailAccountFailure.busy;
+    Future<void> Function(_ExternalEmailAccountOperation) action, {
+    void Function()? onTimeout,
+  }) async {
+    if (_externalAccountOperation != null) {
+      throw ExternalEmailAccountFailure.busy;
     }
     final operation = _ExternalEmailAccountOperation(
       _accountConfigurationTimeout,
@@ -2921,35 +2910,14 @@ class EmailService {
       }
     });
     try {
-      await Future.any<void>([
-        work,
-        operation.cancelled.future.then<void>(
-          (_) => throw ExternalEmailAccountFailure.cancelled,
-        ),
-      ]).timeout(_accountConfigurationTimeout);
+      await work.timeout(_accountConfigurationTimeout);
     } on TimeoutException {
-      await cancelExternalAccountAction();
-      await _settleExternalAccountAction(
-        work,
-        ExternalEmailAccountFailure.timeout,
-      );
-    } on ExternalEmailAccountFailure catch (failure) {
-      if (failure != ExternalEmailAccountFailure.cancelled) rethrow;
-      await _settleExternalAccountAction(work, failure);
+      onTimeout?.call();
+      if (operation.configuration != null) {
+        await _transport.cancelConfiguration();
+      }
+      await work;
     }
-  }
-
-  Future<void> _settleExternalAccountAction(
-    Future<void> work,
-    ExternalEmailAccountFailure failure,
-  ) async {
-    try {
-      await work.timeout(const Duration(seconds: 5));
-    } on TimeoutException {
-      throw ExternalEmailAccountFailure.recoveryRequired;
-    } on ExternalEmailAccountFailure {
-    }
-    throw failure;
   }
 
   Future<void> connectExternalAccount({
@@ -2957,6 +2925,7 @@ class EmailService {
     required String appPassword,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
+    void Function()? onTimeout,
   }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
@@ -2971,7 +2940,7 @@ class EmailService {
       if (password.isEmpty) {
         throw ExternalEmailAccountFailure.missingPassword;
       }
-      final setup = settings ?? const ExternalEmailSettings.automatic();
+      final setup = settings ?? const ExternalEmailSettings.unconfigured();
       setup.configuration(
         password: password,
         outgoingPassword: outgoingPassword,
@@ -3019,13 +2988,11 @@ class EmailService {
               outgoingPassword: outgoingPassword,
               operation: operation,
             );
-            operation.check();
             await _ensureExistingHistoryImportJournal(
               scope: scope,
               accountId: createdAccountId,
               resetProjection: true,
             );
-            operation.check();
             await transport.setCoreConfig(
               key: ExternalEmailProvider.pendingLinkConfigKey,
               value: '',
@@ -3069,7 +3036,7 @@ class EmailService {
           await _refreshExternalAccountsSnapshot();
         }
       }
-    });
+    }, onTimeout: onTimeout);
   }
 
   Future<void> updateExternalAccountPassword({
@@ -3077,6 +3044,7 @@ class EmailService {
     required String appPassword,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
+    void Function()? onTimeout,
   }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
@@ -3172,10 +3140,13 @@ class EmailService {
           await _refreshExternalAccountsSnapshot();
         }
       }
-    });
+    }, onTimeout: onTimeout);
   }
 
-  Future<void> removeExternalAccount(String address) {
+  Future<void> removeExternalAccount(
+    String address, {
+    void Function()? onTimeout,
+  }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
       await _ensureExternalAccountManagementReady(generation: generation);
@@ -3241,7 +3212,7 @@ class EmailService {
           await _refreshExternalAccountsSnapshot();
         }
       }
-    });
+    }, onTimeout: onTimeout);
   }
 
   Future<T> _runAccountMutation<T>(
@@ -3396,18 +3367,21 @@ class EmailService {
         ),
       },
       accountId: accountId,
+      waitForNativeCompletion: true,
     );
     operation.configuration = completion;
     try {
       await completion;
-    } on DeltaConfigurationTimeoutException {
-      await _transport.waitForConfigurationCompletion();
-      throw ExternalEmailAccountFailure.timeout;
+    } on DeltaOperationException catch (error) {
+      if (error.message == 'Canceled' &&
+          operation.elapsed.elapsed >= operation.timeout) {
+        throw ExternalEmailAccountFailure.timeout;
+      }
+      rethrow;
     } finally {
       await _transport.waitForConfigurationCompletion();
       operation.configuration = null;
     }
-    operation.check();
     for (final entry in {
       ExternalEmailProvider.configKey: settings.provider.name,
       ExternalEmailProvider.modeConfigKey: settings.mode.name,
@@ -3432,15 +3406,8 @@ class EmailService {
       await read(ExternalEmailProvider.configKey),
     );
     final mode = await read(ExternalEmailProvider.modeConfigKey);
-    final imapHost = await read('mail_server');
-    final smtpHost = await read('send_server');
-    if (mode == ExternalEmailSetupMode.automatic.name ||
-        ((mode == null || mode.isEmpty) &&
-            (imapHost == null || imapHost.isEmpty) &&
-            (smtpHost == null || smtpHost.isEmpty))) {
-      return ExternalEmailSettings.automatic(provider: provider);
-    }
-    Future<EmailServerSettings?> server(String prefix, String? host) async {
+    Future<EmailServerSettings?> server(String prefix) async {
+      final host = await read('${prefix}_server');
       final port = int.tryParse(await read('${prefix}_port') ?? '');
       final username = await read('${prefix}_user');
       if (host == null || port == null || username == null) return null;
@@ -3465,8 +3432,8 @@ class EmailService {
       mode: mode == ExternalEmailSetupMode.preset.name
           ? ExternalEmailSetupMode.preset
           : ExternalEmailSetupMode.manual,
-      incoming: await server('mail', imapHost),
-      outgoing: await server('send', smtpHost),
+      incoming: await server('mail'),
+      outgoing: await server('send'),
       sharedCredentials:
           await read(ExternalEmailProvider.sharedCredentialsConfigKey) != '0',
     );

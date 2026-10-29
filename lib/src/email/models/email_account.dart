@@ -33,12 +33,37 @@ final class ExternalEmailAccountSummary extends Equatable {
   const ExternalEmailAccountSummary({
     required this.address,
     required this.status,
-    this.settings = const ExternalEmailSettings.automatic(),
+    this.settings = const ExternalEmailSettings.unconfigured(),
   });
 
   final String address;
   final ExternalEmailAccountStatus status;
   final ExternalEmailSettings settings;
+
+  String? connectionMessage(
+    AppLocalizations l10n, {
+    required bool deviceOffline,
+  }) {
+    if (deviceOffline) return l10n.emailDeviceOffline;
+    return switch (status) {
+      ExternalEmailAccountStatus.offline => l10n.emailProviderNotConnected(
+        settings.provider.label(l10n),
+        address,
+      ),
+      ExternalEmailAccountStatus.error => l10n.emailProviderConnectionError(
+        settings.provider.label(l10n),
+        address,
+      ),
+      ExternalEmailAccountStatus.authenticationRequired =>
+        l10n.emailProviderSignInRequired(
+          settings.provider.label(l10n),
+          address,
+        ),
+      ExternalEmailAccountStatus.configured ||
+      ExternalEmailAccountStatus.connecting ||
+      ExternalEmailAccountStatus.connected => null,
+    };
+  }
 
   @override
   List<Object?> get props => <Object?>[address, status, settings];
@@ -80,7 +105,6 @@ enum ExternalEmailAccountFailure implements Exception {
   certificate,
   storage,
   busy,
-  cancelled,
   recoveryRequired,
   unavailable;
 
@@ -94,7 +118,6 @@ enum ExternalEmailAccountFailure implements Exception {
     ExternalEmailAccountFailure.certificate => l10n.emailSetupCertificateError,
     ExternalEmailAccountFailure.storage => l10n.emailSetupStorageError,
     ExternalEmailAccountFailure.busy => l10n.emailSetupBusy,
-    ExternalEmailAccountFailure.cancelled => l10n.emailSetupCancelled,
     ExternalEmailAccountFailure.recoveryRequired =>
       l10n.emailSetupRecoveryRequired,
 

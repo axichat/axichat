@@ -618,12 +618,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }) => _runExternalEmailAccountAction(
     action: ExternalEmailAccountAction.connecting,
     address: address,
-    operation: (emailService, normalizedAddress) =>
+    operation: (emailService, normalizedAddress, onTimeout) =>
         emailService.connectExternalAccount(
           address: normalizedAddress,
           appPassword: appPassword,
           settings: settings,
           outgoingPassword: outgoingPassword,
+          onTimeout: onTimeout,
         ),
   );
 
@@ -635,12 +636,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }) => _runExternalEmailAccountAction(
     action: ExternalEmailAccountAction.updatingPassword,
     address: address,
-    operation: (emailService, normalizedAddress) =>
+    operation: (emailService, normalizedAddress, onTimeout) =>
         emailService.updateExternalAccountPassword(
           address: normalizedAddress,
           appPassword: appPassword,
           settings: settings,
           outgoingPassword: outgoingPassword,
+          onTimeout: onTimeout,
         ),
   );
 
@@ -648,20 +650,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _runExternalEmailAccountAction(
         action: ExternalEmailAccountAction.removing,
         address: address,
-        operation: (emailService, normalizedAddress) =>
-            emailService.removeExternalAccount(normalizedAddress),
+        operation: (emailService, normalizedAddress, onTimeout) => emailService
+            .removeExternalAccount(normalizedAddress, onTimeout: onTimeout),
       );
 
   Future<bool>? _externalEmailActionTask;
 
-  Future<void> cancelExternalEmailAccountAction() async {
-    await _emailService?.cancelExternalAccountAction();
-  }
-
   Future<bool> _runExternalEmailAccountAction({
     required ExternalEmailAccountAction action,
     required String address,
-    required Future<void> Function(EmailService, String) operation,
+    required Future<void> Function(EmailService, String, void Function())
+    operation,
   }) async {
     if (_externalEmailActionTask != null) return false;
     final task = _executeExternalEmailAccountAction(
@@ -682,7 +681,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _executeExternalEmailAccountAction({
     required ExternalEmailAccountAction action,
     required String address,
-    required Future<void> Function(EmailService, String) operation,
+    required Future<void> Function(EmailService, String, void Function())
+    operation,
   }) async {
     final emailService = _emailService;
     final management = _externalEmailAccountManagement;
@@ -709,7 +709,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
     final generation = _emailReconnectGeneration;
     try {
-      await operation(emailService, normalizedAddress);
+      await operation(emailService, normalizedAddress, () {
+        if (!_emailReconnectGenerationIsCurrent(generation)) return;
+        final current = _externalEmailAccountManagement;
+        if (current != null) {
+          _replaceExternalEmailAccountManagement(
+            current.copyWith(
+              actionAddress: current.actionAddress,
+              failure: ExternalEmailAccountFailure.recoveryRequired,
+            ),
+          );
+        }
+      });
       if (!_emailReconnectGenerationIsCurrent(generation)) return false;
       final current = _externalEmailAccountManagement;
       if (current != null) {

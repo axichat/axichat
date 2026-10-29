@@ -112,7 +112,7 @@ enum ExternalEmailProvider {
     if (this == microsoft || isMicrosoftAddress(normalized)) {
       throw ExternalEmailAccountFailure.unsupported;
     }
-    if (this == other) return const ExternalEmailSettings.automatic();
+    if (this == other) return const ExternalEmailSettings.unconfigured();
     final (imapHost, smtpHost, smtpPort) = switch (this) {
       gmail => ('imap.gmail.com', 'smtp.gmail.com', 465),
       fastmail => ('imap.fastmail.com', 'smtp.fastmail.com', 465),
@@ -151,12 +151,10 @@ enum ExternalEmailProvider {
 }
 
 enum ExternalEmailSetupMode {
-  automatic,
   preset,
   manual;
 
   String label(AppLocalizations l10n) => switch (this) {
-    automatic => l10n.emailSetupAutomatic,
     preset => l10n.emailSetupPreset,
     manual => l10n.emailSetupManual,
   };
@@ -213,9 +211,9 @@ final class ExternalEmailSettings extends Equatable {
     required this.outgoing,
     this.sharedCredentials = true,
   });
-  const ExternalEmailSettings.automatic({
+  const ExternalEmailSettings.unconfigured({
     this.provider = ExternalEmailProvider.other,
-  }) : mode = ExternalEmailSetupMode.automatic,
+  }) : mode = ExternalEmailSetupMode.manual,
        incoming = null,
        outgoing = null,
        sharedCredentials = true;
@@ -240,12 +238,6 @@ final class ExternalEmailSettings extends Equatable {
     final result = <String, String>{
       'send_pw': sharedCredentials ? password : outgoingPassword!,
     };
-    if (mode == ExternalEmailSetupMode.automatic) {
-      if (incoming != null || outgoing != null) {
-        throw ExternalEmailAccountFailure.invalidSettings;
-      }
-      return result;
-    }
     final imap = incoming;
     final smtp = outgoing;
     if (imap == null || smtp == null) {

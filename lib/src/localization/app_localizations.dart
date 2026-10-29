@@ -16398,14 +16398,8 @@ abstract class AppLocalizations {
   /// No description provided for @emailProviderOtherHelp.
   ///
   /// In en, this message translates to:
-  /// **'Use a provider that allows password-based IMAP and SMTP over TLS. Automatic setup tries TLS servers. For STARTTLS or different server names, enter the provider’s settings manually.'**
+  /// **'Use a provider that allows password-based IMAP and SMTP with TLS or STARTTLS. Open Advanced settings and enter the server details supplied by your provider. Automatic discovery is not available.'**
   String get emailProviderOtherHelp;
-
-  /// No description provided for @emailSetupAutomatic.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic TLS setup'**
-  String get emailSetupAutomatic;
 
   /// No description provided for @emailSetupPreset.
   ///
@@ -16482,7 +16476,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailAccountOffline.
   ///
   /// In en, this message translates to:
-  /// **'Offline'**
+  /// **'Not connected'**
   String get emailAccountOffline;
 
   /// No description provided for @emailAccountError.
@@ -16494,7 +16488,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailSetupInvalidSettings.
   ///
   /// In en, this message translates to:
-  /// **'Check both server names, ports, security modes, and login names.'**
+  /// **'Open Advanced settings and check both server names, ports, security modes, and login names.'**
   String get emailSetupInvalidSettings;
 
   /// No description provided for @emailSetupNetworkError.
@@ -16527,17 +16521,47 @@ abstract class AppLocalizations {
   /// **'Another account operation is still running. Please wait for it to finish.'**
   String get emailSetupBusy;
 
-  /// No description provided for @emailSetupCancelled.
-  ///
-  /// In en, this message translates to:
-  /// **'Connection cancelled. Your input has been kept.'**
-  String get emailSetupCancelled;
-
   /// No description provided for @emailSetupRecoveryRequired.
   ///
   /// In en, this message translates to:
-  /// **'Email is still finishing the previous operation. Account changes are unavailable until it finishes. If this persists, restart Axichat.'**
+  /// **'The account operation is still finishing. Its result is not yet known. Wait before making another change. If this persists, restart Axichat and check the account settings.'**
   String get emailSetupRecoveryRequired;
+
+  /// No description provided for @emailAdvancedSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced settings'**
+  String get emailAdvancedSettings;
+
+  /// No description provided for @emailDeviceOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your device is offline. Saved outgoing email will send when you reconnect.'**
+  String get emailDeviceOffline;
+
+  /// No description provided for @emailProviderNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect to {provider} for {address}. Saved outgoing email is waiting for a connection.'**
+  String emailProviderNotConnected(String provider, String address);
+
+  /// No description provided for @emailProviderConnectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'There is a connection problem with {provider} for {address}. Check this account’s server settings.'**
+  String emailProviderConnectionError(String provider, String address);
+
+  /// No description provided for @emailProviderSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again to {provider} for {address} in email account settings.'**
+  String emailProviderSignInRequired(String provider, String address);
+
+  /// No description provided for @emailAccountFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} ({address}): {message}'**
+  String emailAccountFailure(String provider, String address, String message);
 }
 
 class _AppLocalizationsDelegate

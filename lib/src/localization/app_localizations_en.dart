@@ -9483,10 +9483,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailProviderOtherHelp =>
-      'Use a provider that allows password-based IMAP and SMTP over TLS. Automatic setup tries TLS servers. For STARTTLS or different server names, enter the provider’s settings manually.';
-
-  @override
-  String get emailSetupAutomatic => 'Automatic TLS setup';
+      'Use a provider that allows password-based IMAP and SMTP with TLS or STARTTLS. Open Advanced settings and enter the server details supplied by your provider. Automatic discovery is not available.';
 
   @override
   String get emailSetupPreset => 'Provider preset';
@@ -9526,14 +9523,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailAccountConnecting => 'Connecting';
 
   @override
-  String get emailAccountOffline => 'Offline';
+  String get emailAccountOffline => 'Not connected';
 
   @override
   String get emailAccountError => 'Connection error';
 
   @override
   String get emailSetupInvalidSettings =>
-      'Check both server names, ports, security modes, and login names.';
+      'Open Advanced settings and check both server names, ports, security modes, and login names.';
 
   @override
   String get emailSetupNetworkError =>
@@ -9556,10 +9553,33 @@ class AppLocalizationsEn extends AppLocalizations {
       'Another account operation is still running. Please wait for it to finish.';
 
   @override
-  String get emailSetupCancelled =>
-      'Connection cancelled. Your input has been kept.';
+  String get emailSetupRecoveryRequired =>
+      'The account operation is still finishing. Its result is not yet known. Wait before making another change. If this persists, restart Axichat and check the account settings.';
 
   @override
-  String get emailSetupRecoveryRequired =>
-      'Email is still finishing the previous operation. Account changes are unavailable until it finishes. If this persists, restart Axichat.';
+  String get emailAdvancedSettings => 'Advanced settings';
+
+  @override
+  String get emailDeviceOffline =>
+      'Your device is offline. Saved outgoing email will send when you reconnect.';
+
+  @override
+  String emailProviderNotConnected(String provider, String address) {
+    return 'Cannot connect to $provider for $address. Saved outgoing email is waiting for a connection.';
+  }
+
+  @override
+  String emailProviderConnectionError(String provider, String address) {
+    return 'There is a connection problem with $provider for $address. Check this account’s server settings.';
+  }
+
+  @override
+  String emailProviderSignInRequired(String provider, String address) {
+    return 'Sign in again to $provider for $address in email account settings.';
+  }
+
+  @override
+  String emailAccountFailure(String provider, String address, String message) {
+    return '$provider ($address): $message';
+  }
 }

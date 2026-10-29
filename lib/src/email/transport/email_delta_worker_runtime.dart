@@ -1222,7 +1222,11 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         _emailDeltaRpcMethod(op),
         _encodeEmailDeltaRpcValue(payload),
       );
-      result = op == 'waitForConfigurationCompletion'
+      result =
+          op == 'waitForConfigurationCompletion' ||
+              (op == 'configureAccount' &&
+                  payload['waitForNativeCompletion'] == true) ||
+              op == 'removeAccount'
           ? await request
           : await request.timeout(timeout ?? _requestTimeout);
     } on TimeoutException catch (error, stackTrace) {
@@ -1442,12 +1446,14 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
+    bool waitForNativeCompletion = false,
   }) async {
     await _invoke<void>('configureAccount', {
       'address': address,
       'password': password,
       'additional': additional,
       'accountId': accountId,
+      'waitForNativeCompletion': waitForNativeCompletion,
     }, timeout: const Duration(seconds: 90));
     await _refreshState();
     if (accountId != null) {
@@ -2370,6 +2376,7 @@ final class _EmailDeltaWorkerServer {
           password: payload['password'] as String,
           additional: (payload['additional'] as Map).cast<String, String>(),
           accountId: payload['accountId'] as int?,
+          waitForNativeCompletion: payload['waitForNativeCompletion'] == true,
         );
         return null;
       case 'waitForConfigurationCompletion':

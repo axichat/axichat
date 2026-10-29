@@ -1128,8 +1128,16 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ),
                         ],
                       );
-                      bottomContent = _ComposerModeTransition(
-                        child: composerChild,
+                      bottomContent = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _ComposerModeTransition(child: composerChild),
+                          if (isLinkedEmailChat)
+                            ExternalEmailConnectionNotice(
+                              address: chatEntity!.accountJid!,
+                            ),
+                        ],
                       );
                     }
                     final composerContent = _ComposerSourceReturn(

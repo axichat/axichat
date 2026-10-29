@@ -101,6 +101,7 @@ import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_account.dart';
+import 'package:axichat/src/email/view/external_email_accounts.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';

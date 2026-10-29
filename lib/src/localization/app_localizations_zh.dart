@@ -9018,10 +9018,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailProviderOtherHelp =>
-      '请选择支持密码验证及 TLS 加密 IMAP/SMTP 的服务商。自动设置会尝试 TLS 服务器。如需 STARTTLS 或其他服务器名称，请手动输入服务商的设置。';
-
-  @override
-  String get emailSetupAutomatic => '自动 TLS 设置';
+      '请使用支持密码验证及 TLS 或 STARTTLS 加密 IMAP/SMTP 的服务商。打开高级设置，输入服务商提供的服务器信息。暂不提供自动发现。';
 
   @override
   String get emailSetupPreset => '服务商预设';
@@ -9060,13 +9057,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailAccountConnecting => '正在连接';
 
   @override
-  String get emailAccountOffline => '离线';
+  String get emailAccountOffline => '未连接';
 
   @override
   String get emailAccountError => '连接错误';
 
   @override
-  String get emailSetupInvalidSettings => '请检查两组服务器名称、端口、安全模式和登录用户名。';
+  String get emailSetupInvalidSettings => '请打开高级设置，检查两组服务器名称、端口、安全模式和登录用户名。';
 
   @override
   String get emailSetupNetworkError => '无法连接邮件服务器。请检查网络和服务器设置后重试。';
@@ -9084,11 +9081,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailSetupBusy => '另一项账号操作仍在进行，请等待完成。';
 
   @override
-  String get emailSetupCancelled => '连接已取消，已保留输入内容。';
+  String get emailSetupRecoveryRequired =>
+      '账号操作仍在进行，结果尚未确定。请等待完成后再更改设置。如果问题持续，请重启 Axichat 并检查账号设置。';
 
   @override
-  String get emailSetupRecoveryRequired =>
-      '邮件服务仍在完成上一项操作。在操作完成前无法更改账号。如果问题持续，请重启 Axichat。';
+  String get emailAdvancedSettings => '高级设置';
+
+  @override
+  String get emailDeviceOffline => '您的设备已离线。重新连接后将发送已保存的待发邮件。';
+
+  @override
+  String emailProviderNotConnected(String provider, String address) {
+    return '无法为 $address 连接 $provider。已保存的待发邮件正在等待连接。';
+  }
+
+  @override
+  String emailProviderConnectionError(String provider, String address) {
+    return '$address 连接 $provider 时出现问题。请检查此账号的服务器设置。';
+  }
+
+  @override
+  String emailProviderSignInRequired(String provider, String address) {
+    return '请在邮件账号设置中为 $address 重新登录 $provider。';
+  }
+
+  @override
+  String emailAccountFailure(String provider, String address, String message) {
+    return '$provider（$address）：$message';
+  }
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -18107,10 +18127,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailProviderOtherHelp =>
-      '請選擇支援密碼驗證及 TLS 加密 IMAP/SMTP 的供應商。自動設定會嘗試 TLS 伺服器。如需 STARTTLS 或其他伺服器名稱，請手動輸入供應商的設定。';
-
-  @override
-  String get emailSetupAutomatic => '自動 TLS 設定';
+      '請使用支援密碼驗證及 TLS 或 STARTTLS 加密 IMAP/SMTP 的供應商。開啟進階設定，輸入供應商提供的伺服器資料。暫不提供自動偵測。';
 
   @override
   String get emailSetupPreset => '供應商預設';
@@ -18149,13 +18166,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailAccountConnecting => '正在連線';
 
   @override
-  String get emailAccountOffline => '離線';
+  String get emailAccountOffline => '未連線';
 
   @override
   String get emailAccountError => '連線錯誤';
 
   @override
-  String get emailSetupInvalidSettings => '請檢查兩組伺服器名稱、連接埠、安全模式及登入名稱。';
+  String get emailSetupInvalidSettings => '請開啟進階設定，檢查兩組伺服器名稱、連接埠、安全模式及登入名稱。';
 
   @override
   String get emailSetupNetworkError => '無法連接郵件伺服器。請檢查網絡及伺服器設定後重試。';
@@ -18173,9 +18190,32 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailSetupBusy => '另一項帳戶操作仍在進行，請等待完成。';
 
   @override
-  String get emailSetupCancelled => '連線已取消，已保留輸入內容。';
+  String get emailSetupRecoveryRequired =>
+      '帳戶操作仍在進行，結果尚未確定。請等待完成後再更改設定。如問題持續，請重新啟動 Axichat 並檢查帳戶設定。';
 
   @override
-  String get emailSetupRecoveryRequired =>
-      '郵件服務仍在完成上一項操作。在操作完成前無法更改帳戶。如問題持續，請重新啟動 Axichat。';
+  String get emailAdvancedSettings => '進階設定';
+
+  @override
+  String get emailDeviceOffline => '你的裝置已離線。重新連線後會傳送已儲存的待寄郵件。';
+
+  @override
+  String emailProviderNotConnected(String provider, String address) {
+    return '無法為 $address 連接 $provider。已儲存的待寄郵件正在等待連線。';
+  }
+
+  @override
+  String emailProviderConnectionError(String provider, String address) {
+    return '$address 連接 $provider 時出現問題。請檢查此帳戶的伺服器設定。';
+  }
+
+  @override
+  String emailProviderSignInRequired(String provider, String address) {
+    return '請在郵件帳戶設定中為 $address 重新登入 $provider。';
+  }
+
+  @override
+  String emailAccountFailure(String provider, String address, String message) {
+    return '$provider（$address）：$message';
+  }
 }

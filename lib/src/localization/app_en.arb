@@ -4274,8 +4274,7 @@
   "emailProviderTelekomHelp": "Use Telekom’s separate password for email programs, not your web login password.",
   "emailProviderPasswordHelp": "Use the credentials specified by your provider. With two-factor authentication, a separate app password may be required. For aliases or custom domains, check the required login name.",
   "emailProviderMicrosoftUnsupported": "Direct Outlook and Microsoft 365 connections are not supported yet. You can forward incoming mail to your axi.im address instead. Forwarding does not synchronize the original mailbox.",
-  "emailProviderOtherHelp": "Use a provider that allows password-based IMAP and SMTP over TLS. Automatic setup tries TLS servers. For STARTTLS or different server names, enter the provider’s settings manually.",
-  "emailSetupAutomatic": "Automatic TLS setup",
+  "emailProviderOtherHelp": "Use a provider that allows password-based IMAP and SMTP with TLS or STARTTLS. Open Advanced settings and enter the server details supplied by your provider. Automatic discovery is not available.",
   "emailSetupPreset": "Provider preset",
   "emailSetupManual": "Manual settings",
   "emailServerSettings": "Server settings",
@@ -4288,14 +4287,62 @@
   "emailOutgoingPassword": "Outgoing mail password",
   "emailAccountConfigured": "Configured",
   "emailAccountConnecting": "Connecting",
-  "emailAccountOffline": "Offline",
+  "emailAccountOffline": "Not connected",
   "emailAccountError": "Connection error",
-  "emailSetupInvalidSettings": "Check both server names, ports, security modes, and login names.",
+  "emailSetupInvalidSettings": "Open Advanced settings and check both server names, ports, security modes, and login names.",
   "emailSetupNetworkError": "Could not reach the mail server. Check your connection and server settings, then try again.",
   "emailSetupTimeout": "The connection attempt timed out. Check your settings and try again.",
   "emailSetupCertificateError": "The server’s secure connection could not be verified. Check the server name and certificate with your provider.",
   "emailSetupStorageError": "Account settings could not be saved. Check available storage and try again.",
   "emailSetupBusy": "Another account operation is still running. Please wait for it to finish.",
-  "emailSetupCancelled": "Connection cancelled. Your input has been kept.",
-  "emailSetupRecoveryRequired": "Email is still finishing the previous operation. Account changes are unavailable until it finishes. If this persists, restart Axichat."
+  "emailSetupRecoveryRequired": "The account operation is still finishing. Its result is not yet known. Wait before making another change. If this persists, restart Axichat and check the account settings.",
+  "emailAdvancedSettings": "Advanced settings",
+  "emailDeviceOffline": "Your device is offline. Saved outgoing email will send when you reconnect.",
+  "emailProviderNotConnected": "Cannot connect to {provider} for {address}. Saved outgoing email is waiting for a connection.",
+  "@emailProviderNotConnected": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "emailProviderConnectionError": "There is a connection problem with {provider} for {address}. Check this account’s server settings.",
+  "@emailProviderConnectionError": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "emailProviderSignInRequired": "Sign in again to {provider} for {address} in email account settings.",
+  "@emailProviderSignInRequired": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "emailAccountFailure": "{provider} ({address}): {message}",
+  "@emailAccountFailure": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -186,6 +186,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
+    bool waitForNativeCompletion = false,
   });
 
   Future<void> waitForConfigurationCompletion();
@@ -643,6 +644,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
+    bool waitForNativeCompletion = false,
   }) async {
     _requireConfigurationComplete();
     if (_context == null) {
@@ -738,8 +740,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         'Email configuration deadline reached after ${elapsed.elapsedMilliseconds} ms.',
       );
       await cancelConfiguration();
+      if (waitForNativeCompletion) {
+        await operation;
+        return;
+      }
       try {
-        await completion.timeout(_configurationCancellationTimeout);
+        await operation.timeout(_configurationCancellationTimeout);
+        return;
       } on TimeoutException {}
       throw const DeltaConfigurationTimeoutException();
     }

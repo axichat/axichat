@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -254,7 +255,8 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   Future<bool?>? _operation;
   bool _failed = false;
   ExternalEmailProvider? _provider;
-  ExternalEmailSetupMode _setupMode = ExternalEmailSetupMode.automatic;
+  ExternalEmailSetupMode _setupMode = ExternalEmailSetupMode.manual;
+  bool _advanced = false;
   final _imapHost = TextEditingController();
   final _imapPort = TextEditingController(text: '993');
   final _imapUser = TextEditingController();
@@ -266,7 +268,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   EmailServerSecurity _smtpSecurity = EmailServerSecurity.tls;
   bool _sharedCredentials = true;
   ExternalEmailAccountFailure? _validationFailure;
-  Future<void>? _cancellation;
 
   void _applySettings(ExternalEmailSettings settings) {
     _setupMode = settings.mode;
@@ -294,8 +295,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       _smtpHost.clear();
       _imapUser.clear();
       _smtpUser.clear();
+      _imapPort.text = '993';
+      _smtpPort.text = '465';
+      _imapSecurity = EmailServerSecurity.tls;
+      _smtpSecurity = EmailServerSecurity.tls;
+      _sharedCredentials = true;
+      _advanced = false;
       _setupMode = provider == ExternalEmailProvider.other
-          ? ExternalEmailSetupMode.automatic
+          ? ExternalEmailSetupMode.manual
           : ExternalEmailSetupMode.preset;
       _validationFailure = null;
     });
@@ -305,9 +312,13 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     final provider = _provider;
     if (provider == null) throw ExternalEmailAccountFailure.invalidSettings;
     switch (_setupMode) {
-      case ExternalEmailSetupMode.automatic:
-        return ExternalEmailSettings.automatic(provider: provider);
       case ExternalEmailSetupMode.preset:
+        final saved = widget.account?.settings;
+        if (saved != null &&
+            saved.provider == provider &&
+            saved.mode == ExternalEmailSetupMode.preset) {
+          return saved;
+        }
         return provider.settingsFor(_addressController.text);
       case ExternalEmailSetupMode.manual:
         final imapPort = int.tryParse(_imapPort.text);
@@ -340,7 +351,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       if (mode == ExternalEmailSetupMode.manual &&
           _setupMode == ExternalEmailSetupMode.preset &&
           _provider != null) {
-        _applySettings(_provider!.settingsFor(_addressController.text));
+        _applySettings(_settings());
       }
       setState(() {
         _setupMode = mode;
@@ -348,19 +359,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       });
     } on ExternalEmailAccountFailure catch (failure) {
       setState(() => _validationFailure = failure);
-    }
-  }
-
-  Future<void> _cancel() async {
-    if (_cancellation != null) return;
-    final cancellation = context
-        .read<AuthenticationCubit>()
-        .cancelExternalEmailAccountAction();
-    setState(() => _cancellation = cancellation);
-    try {
-      await cancellation;
-    } finally {
-      if (mounted) setState(() => _cancellation = null);
     }
   }
 
@@ -375,9 +373,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     if (widget.account case final account?) {
       _provider = account.settings.provider;
       _applySettings(account.settings);
-      if (_setupMode == ExternalEmailSetupMode.preset) {
-        _setupMode = ExternalEmailSetupMode.manual;
-      }
     }
   }
 
@@ -597,67 +592,87 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                   onSubmitted: _busy ? null : (_) => _save(),
                 ),
               ),
-              AxiDropdown<ExternalEmailSetupMode>(
-                value: _setupMode,
-                semanticLabel: context.l10n.emailServerSettings,
-                options: [
-                  for (final mode in ExternalEmailSetupMode.values)
-                    AxiDropdownOption(
-                      value: mode,
-                      label: mode.label(context.l10n),
-                      enabled:
-                          mode != ExternalEmailSetupMode.preset ||
-                          provider != ExternalEmailProvider.other,
+              AxiButton.outline(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _advanced = !_advanced),
+                leading: Icon(
+                  _advanced ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                child: Text(context.l10n.emailAdvancedSettings),
+              ),
+              if (_advanced) ...[
+                AxiDropdown<ExternalEmailSetupMode>(
+                  value: _setupMode,
+                  semanticLabel: context.l10n.emailServerSettings,
+                  options: [
+                    for (final mode in ExternalEmailSetupMode.values)
+                      AxiDropdownOption(
+                        value: mode,
+                        label: mode.label(context.l10n),
+                        enabled:
+                            mode != ExternalEmailSetupMode.preset ||
+                            provider != ExternalEmailProvider.other,
+                      ),
+                  ],
+                  onChanged: _busy ? null : _changeMode,
+                ),
+                if (_setupMode == ExternalEmailSetupMode.manual) ...[
+                  _EmailServerFields(
+                    title: context.l10n.emailIncomingServer,
+                    host: _imapHost,
+                    port: _imapPort,
+                    username: _imapUser,
+                    security: _imapSecurity,
+                    busy: _busy,
+                    onSecurity: (value) =>
+                        setState(() => _imapSecurity = value),
+                  ),
+                  _EmailServerFields(
+                    title: context.l10n.emailOutgoingServer,
+                    host: _smtpHost,
+                    port: _smtpPort,
+                    username: _smtpUser,
+                    security: _smtpSecurity,
+                    busy: _busy,
+                    onSecurity: (value) =>
+                        setState(() => _smtpSecurity = value),
+                  ),
+                  AxiCheckboxFormField(
+                    key: ValueKey(_sharedCredentials),
+                    initialValue: _sharedCredentials,
+                    enabled: !_busy,
+                    inputLabel: Text(context.l10n.emailSameCredentials),
+                    onChanged: (value) =>
+                        setState(() => _sharedCredentials = value),
+                  ),
+                  if (!_sharedCredentials)
+                    PasswordInput(
+                      controller: _smtpPassword,
+                      readOnly: _busy,
+                      placeholder: context.l10n.emailOutgoingPassword,
+                      semanticsLabel: context.l10n.emailOutgoingPassword,
+                      confirmValidator: _validatePassword,
                     ),
                 ],
-                onChanged: _busy ? null : _changeMode,
-              ),
-              if (_setupMode == ExternalEmailSetupMode.manual) ...[
-                _EmailServerFields(
-                  title: context.l10n.emailIncomingServer,
-                  host: _imapHost,
-                  port: _imapPort,
-                  username: _imapUser,
-                  security: _imapSecurity,
-                  busy: _busy,
-                  onSecurity: (value) => setState(() => _imapSecurity = value),
-                ),
-                _EmailServerFields(
-                  title: context.l10n.emailOutgoingServer,
-                  host: _smtpHost,
-                  port: _smtpPort,
-                  username: _smtpUser,
-                  security: _smtpSecurity,
-                  busy: _busy,
-                  onSecurity: (value) => setState(() => _smtpSecurity = value),
-                ),
-                AxiCheckboxFormField(
-                  key: ValueKey(_sharedCredentials),
-                  initialValue: _sharedCredentials,
-                  enabled: !_busy,
-                  inputLabel: Text(context.l10n.emailSameCredentials),
-                  onChanged: (value) =>
-                      setState(() => _sharedCredentials = value),
-                ),
-                if (!_sharedCredentials)
-                  PasswordInput(
-                    controller: _smtpPassword,
-                    readOnly: _busy,
-                    placeholder: context.l10n.emailOutgoingPassword,
-                    semanticsLabel: context.l10n.emailOutgoingPassword,
-                    confirmValidator: _validatePassword,
-                  ),
               ],
             ],
           ],
           if (_validationFailure case final failure?)
             Text(failure.resolve(context.l10n), style: context.textTheme.small),
-          if (_failed)
+          if (_failed ||
+              widget.management.failure ==
+                  ExternalEmailAccountFailure.recoveryRequired)
             Semantics(
               liveRegion: true,
               child: Text(
-                widget.management.failure?.resolve(context.l10n) ??
-                    context.l10n.authGenericError,
+                context.l10n.emailAccountFailure(
+                  provider.label(context.l10n),
+                  _addressController.text,
+                  widget.management.failure?.resolve(context.l10n) ??
+                      context.l10n.authGenericError,
+                ),
                 style: context.textTheme.small,
               ),
             ),
@@ -667,10 +682,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             runSpacing: spacing.s,
             children: [
               AxiButton.outline(
-                loading: _cancellation != null,
-                onPressed: _busy
-                    ? (_cancellation == null ? _cancel : null)
-                    : widget.onCancel,
+                onPressed: _busy ? null : widget.onCancel,
                 child: Text(context.l10n.commonCancel),
               ),
               AxiButton.primary(
@@ -714,6 +726,47 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class ExternalEmailConnectionNotice extends StatelessWidget {
+  const ExternalEmailConnectionNotice({super.key, required this.address});
+
+  final String address;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<
+      AuthenticationCubit,
+      AuthenticationState,
+      ExternalEmailAccountSummary?
+    >(
+      selector: (state) => switch (state) {
+        AuthenticationComplete(:final externalEmailAccounts) =>
+          externalEmailAccounts.accounts.accountFor(address),
+        _ => null,
+      },
+      builder: (context, account) {
+        if (account == null) return const SizedBox.shrink();
+        return BlocSelector<ConnectivityCubit, ConnectivityState, bool>(
+          selector: (state) => state.isNetworkUnavailable,
+          builder: (context, deviceOffline) {
+            final message = account.connectionMessage(
+              context.l10n,
+              deviceOffline: deviceOffline,
+            );
+            if (message == null) return const SizedBox.shrink();
+            return Padding(
+              padding: EdgeInsets.all(context.spacing.s),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(message, style: context.textTheme.small),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

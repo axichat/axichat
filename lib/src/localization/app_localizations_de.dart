@@ -9660,10 +9660,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailProviderOtherHelp =>
-      'Der Anbieter muss passwortbasiertes IMAP und SMTP über TLS erlauben. Die automatische Einrichtung versucht TLS-Server. Trage für STARTTLS oder andere Servernamen die Angaben des Anbieters manuell ein.';
-
-  @override
-  String get emailSetupAutomatic => 'Automatische TLS-Einrichtung';
+      'Nutze einen Anbieter mit passwortbasiertem IMAP und SMTP über TLS oder STARTTLS. Öffne die erweiterten Einstellungen und gib die Serverdaten des Anbieters ein. Automatische Erkennung ist nicht verfügbar.';
 
   @override
   String get emailSetupPreset => 'Anbietervorgabe';
@@ -9703,14 +9700,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailAccountConnecting => 'Verbindung wird hergestellt';
 
   @override
-  String get emailAccountOffline => 'Offline';
+  String get emailAccountOffline => 'Nicht verbunden';
 
   @override
   String get emailAccountError => 'Verbindungsfehler';
 
   @override
   String get emailSetupInvalidSettings =>
-      'Prüfe beide Servernamen, Ports, Verschlüsselungsarten und Anmeldenamen.';
+      'Öffne die erweiterten Einstellungen und prüfe beide Servernamen, Ports, Verschlüsselungsarten und Anmeldenamen.';
 
   @override
   String get emailSetupNetworkError =>
@@ -9733,10 +9730,33 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ein anderer Kontovorgang läuft noch. Warte, bis er abgeschlossen ist.';
 
   @override
-  String get emailSetupCancelled =>
-      'Verbindung abgebrochen. Deine Eingaben bleiben erhalten.';
+  String get emailSetupRecoveryRequired =>
+      'Der Kontovorgang läuft noch. Das Ergebnis steht noch nicht fest. Warte vor einer weiteren Änderung. Falls das Problem bleibt, starte Axichat neu und prüfe die Kontoeinstellungen.';
 
   @override
-  String get emailSetupRecoveryRequired =>
-      'E-Mail schließt den vorherigen Vorgang noch ab. Kontoänderungen sind bis dahin nicht verfügbar. Falls das Problem bleibt, starte Axichat neu.';
+  String get emailAdvancedSettings => 'Erweiterte Einstellungen';
+
+  @override
+  String get emailDeviceOffline =>
+      'Dein Gerät ist offline. Gespeicherte ausgehende E-Mails werden gesendet, sobald die Verbindung wiederhergestellt ist.';
+
+  @override
+  String emailProviderNotConnected(String provider, String address) {
+    return 'Keine Verbindung zu $provider für $address. Gespeicherte ausgehende E-Mails warten auf eine Verbindung.';
+  }
+
+  @override
+  String emailProviderConnectionError(String provider, String address) {
+    return 'Verbindungsproblem mit $provider für $address. Prüfe die Servereinstellungen dieses Kontos.';
+  }
+
+  @override
+  String emailProviderSignInRequired(String provider, String address) {
+    return 'Melde dich in den E-Mail-Kontoeinstellungen erneut bei $provider für $address an.';
+  }
+
+  @override
+  String emailAccountFailure(String provider, String address, String message) {
+    return '$provider ($address): $message';
+  }
 }
