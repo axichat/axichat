@@ -90,9 +90,14 @@ final class ExportFilePlugin: NSObject, FlutterPlugin {
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
         var completed: Int64 = 0
-        while let bytes = try input.read(upToCount: 64 * 1024), !bytes.isEmpty {
-          try output.write(contentsOf: bytes)
-          completed += Int64(bytes.count)
+        while true {
+          let bytesWritten = try autoreleasepool { () throws -> Int in
+            guard let bytes = try input.read(upToCount: 64 * 1024), !bytes.isEmpty else { return 0 }
+            try output.write(contentsOf: bytes)
+            return bytes.count
+          }
+          guard bytesWritten > 0 else { break }
+          completed += Int64(bytesWritten)
           onProgress(completed)
         }
         try output.synchronize()
