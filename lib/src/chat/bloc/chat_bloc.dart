@@ -739,6 +739,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   var _chatStarted = false;
   var _initialChatSideEffectsStarted = false;
   var _isClosing = false;
+  final _chatSettingActionsDetached = Completer<void>();
   String? _retainedMucRoomJid;
   AppLifecycleListener? _lifecycleListener;
   var _currentMessageLimit = messageBatchSize;
@@ -2191,6 +2192,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   @override
   Future<void> close() async {
     _isClosing = true;
+    _chatSettingActionsDetached.complete();
     _clearVisibleEmailContentMessagesForCurrentChat();
     _restageUnresolvedUnreadBoundarySeed();
     _releaseRetainedMucPresence();
@@ -7879,15 +7881,32 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required ChatSettingId settingId,
     required Future<bool> Function() mutation,
   }) async {
-    if (!sessionMode.allowsRemoteActivity) {
+    if (_chatSettingActionsDetached.isCompleted ||
+        !sessionMode.allowsRemoteActivity) {
       return;
     }
     if (state.isChatSettingLoading(settingId)) return;
     emit(state.markChatSettingLoading(settingId));
     try {
-      await mutation();
+      await Future.any<void>([
+        mutation().then((_) {}),
+        _chatSettingActionsDetached.future,
+      ]);
+    } on XmppUnknownException catch (error) {
+      if (error.wrapped is! FileSystemException) rethrow;
+      if (!_chatSettingActionsDetached.isCompleted && !emit.isDone) {
+        emit(state.markChatSettingFailed(settingId));
+      }
+    } on FileSystemException {
+      if (!_chatSettingActionsDetached.isCompleted && !emit.isDone) {
+        emit(state.markChatSettingFailed(settingId));
+      }
     } finally {
-      emit(state.clearChatSettingLoading(settingId));
+      if (!_chatSettingActionsDetached.isCompleted &&
+          !emit.isDone &&
+          state.isChatSettingLoading(settingId)) {
+        emit(state.clearChatSettingLoading(settingId));
+      }
     }
   }
 

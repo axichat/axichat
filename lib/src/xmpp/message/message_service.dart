@@ -7653,7 +7653,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _stableKeyLimit = 500;
   static const _mamDiscoChatLimit = 500;
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
-  bool _mamGlobalSyncInFlight = false;
+  Future<MamGlobalSyncOutcome>? _mamGlobalSyncFuture;
+  bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
   Object? _mamGlobalSyncOwner;
   final Set<Completer<mox.MAMQueryResult?>> _mamStreamAbortWaiters =
       <Completer<mox.MAMQueryResult?>>{};
@@ -8665,7 +8666,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.info('Global MAM sync skipped: already in flight.');
       return MamGlobalSyncOutcome.skippedInFlight;
     }
-    _mamGlobalSyncInFlight = true;
+    final operation = _performGlobalMamCatchUp(pageSize: pageSize);
+    _mamGlobalSyncFuture = operation;
+    try {
+      return await operation;
+    } finally {
+      if (identical(_mamGlobalSyncFuture, operation)) {
+        _mamGlobalSyncFuture = null;
+      }
+    }
+  }
+
+  Future<MamGlobalSyncOutcome> _performGlobalMamCatchUp({
+    required int pageSize,
+  }) async {
     final operationEpoch = lifecycleEpoch;
     final syncOwner = Object();
     _mamGlobalSyncOwner = syncOwner;
@@ -8843,7 +8857,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (identical(_mamGlobalSyncOwner, syncOwner)) {
         _mamGlobalSyncOwner = null;
       }
-      _mamGlobalSyncInFlight = false;
       if (started) {
         emitXmppOperation(
           success ? _mamGlobalSuccessEvent : _mamGlobalFailureEvent,
@@ -12079,6 +12092,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.info('Global MAM refresh skipped: no negotiated stream.');
       return MamGlobalSyncOutcome.failed;
     }
+    final activeSync = _mamGlobalSyncFuture;
+    if (activeSync != null && _mamGlobalSyncOwner != null) return activeSync;
     if (_mamNegotiationResumed) {
       _log.info('Global MAM refresh skipped: stream resumed.');
       return MamGlobalSyncOutcome.skippedResumed;
@@ -14130,7 +14145,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await super._reset();
 
     await _resetMessageStreams();
-    _mamGlobalSyncInFlight = false;
+    _mamGlobalSyncFuture = null;
     _mdsDisplayedSnapshotInFlight = false;
     _clearMamNegotiationState();
     _mamGlobalDeniedUntil = null;

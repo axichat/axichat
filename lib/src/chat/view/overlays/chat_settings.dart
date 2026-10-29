@@ -566,7 +566,7 @@ class _ChatSettingsRow extends StatelessWidget {
   }
 }
 
-enum _ChatSettingStatusKind { notSynced }
+enum _ChatSettingStatusKind { notSynced, notSaved }
 
 class _ChatSettingStatusText extends StatelessWidget {
   const _ChatSettingStatusText({required this.kind});
@@ -578,6 +578,8 @@ class _ChatSettingStatusText extends StatelessWidget {
     final label = switch (kind) {
       _ChatSettingStatusKind.notSynced =>
         context.l10n.settingsSyncStatusNotSynced,
+      _ChatSettingStatusKind.notSaved =>
+        context.l10n.settingsSaveStatusNotSaved,
     };
     return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
   }
@@ -1107,6 +1109,9 @@ _ChatSettingStatusKind? _chatSettingStatusKind(
 ) {
   if (state.isChatSettingLoading(settingId)) {
     return null;
+  }
+  if (state.chatSettingStatuses[settingId] == RequestStatus.failure) {
+    return _ChatSettingStatusKind.notSaved;
   }
   if (state.chat?.isChatSettingNotSynced(settingId) ?? false) {
     return _ChatSettingStatusKind.notSynced;

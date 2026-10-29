@@ -398,7 +398,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     if (xmppOutcome.isFailure) {
       return _HomeRefreshOutcome.xmppFailure;
     }
-    if (emailOutcome.isFailure && xmppOutcome.isSkipped) {
+    if (emailOutcome.isFailure) {
       return _HomeRefreshOutcome.emailFailure;
     }
     return _HomeRefreshOutcome.success;

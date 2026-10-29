@@ -440,9 +440,12 @@ mixin PersonalCalendarPubSubService
   }
 
   Future<void> _syncPersonalCalendarSnapshotOnBootstrap() async {
-    await _requestPersonalCalendarSnapshotSyncFromBloc(
+    final status = await _requestPersonalCalendarSnapshotSyncFromBloc(
       PersonalCalendarSnapshotSyncSignalKind.bootstrap,
     );
+    if (status != CalendarSnapshotPublishStatus.idle) {
+      throw XmppSyncIncompleteException();
+    }
   }
 
   bool _canSeedPersonalCalendarPubSubAfterMam(CalendarMamOutcome outcome) {

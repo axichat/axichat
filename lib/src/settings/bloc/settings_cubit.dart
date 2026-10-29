@@ -1394,7 +1394,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         if (key != null) acceptedPatch[key] = patch[key];
       }
       await Future.any<void>([
-        service.applySettingsSyncPatch(acceptedPatch).then((_) {}),
+        service.applySettingsSyncPatchAndWait(acceptedPatch).then((_) {}),
         _settingsWritesDetached.future,
       ]);
     } finally {

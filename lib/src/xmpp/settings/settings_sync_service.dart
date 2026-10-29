@@ -87,7 +87,17 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
   }
 
   @override
-  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) async {
+  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) =>
+      _applySettingsSyncPatch(patch, waitForConfirmation: false);
+
+  @override
+  Future<bool> applySettingsSyncPatchAndWait(Map<String, dynamic> patch) =>
+      _applySettingsSyncPatch(patch, waitForConfirmation: true);
+
+  Future<bool> _applySettingsSyncPatch(
+    Map<String, dynamic> patch, {
+    required bool waitForConfirmation,
+  }) async {
     final accountJid = normalizedBareAddressValue(myJid);
     if (accountJid == null ||
         patch.isEmpty ||
@@ -101,23 +111,47 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     }
     _settingsSyncState = state.applyLocalPatch(patch);
     _emitSettingsSyncState();
-    _scheduleSettingsPublication(accountJid);
+    final publication = _scheduleSettingsPublication(accountJid);
+    if (waitForConfirmation) {
+      return _waitForSettingsConfirmation(
+        settingsSyncUpdateStream.map((update) {
+          if (update.accountJid != accountJid ||
+              !sameBareAddress(myJid, accountJid)) {
+            return false;
+          }
+          return SettingsSyncState(
+                current: update.current,
+                pendingPatch: update.pendingPatch,
+              ).confirmsPatch(patch)
+              ? true
+              : null;
+        }),
+        publication: publication?.then(
+          (published) =>
+              published &&
+              sameBareAddress(myJid, accountJid) &&
+              _settingsSyncAccountJid == accountJid &&
+              _settingsSyncState?.confirmsPatch(patch) == true,
+        ),
+      );
+    }
     return true;
   }
 
-  void _scheduleSettingsPublication(String accountJid) {
-    if (!protocolActionsReady) return;
+  Future<bool>? _scheduleSettingsPublication(String accountJid) {
+    if (!protocolActionsReady) return null;
+    final publication = _settingsSyncOperations.run(() async {
+      if (!protocolActionsReady || !sameBareAddress(myJid, accountJid)) {
+        return false;
+      }
+      return _publishCurrentSettingsState(accountJid: accountJid);
+    });
     unawaited(
-      fireAndForget(
-        () => _settingsSyncOperations.run(() async {
-          if (!protocolActionsReady || !sameBareAddress(myJid, accountJid)) {
-            return;
-          }
-          await _publishCurrentSettingsState(accountJid: accountJid);
-        }),
-        operationName: 'SettingsSyncService.publishPendingSettings',
-      ),
+      fireAndForget(() async {
+        await publication;
+      }, operationName: 'SettingsSyncService.publishPendingSettings'),
     );
+    return publication;
   }
 
   Future<bool> syncSettingsSnapshot() =>
@@ -327,7 +361,9 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
         },
         operationName: _settingsSyncSnapshotBootstrapOperationName,
         run: () async {
-          await syncSettingsSnapshot();
+          if (!await syncSettingsSnapshot()) {
+            throw XmppSyncIncompleteException();
+          }
         },
       ),
     );
