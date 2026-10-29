@@ -259,6 +259,11 @@ abstract interface class XmppDatabase implements Database {
     required String accountJid,
   });
 
+  Stream<String?> watchLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  });
+
   Future<void> saveLegacyOmemoState({
     required String principalJid,
     required String accountJid,
@@ -1943,6 +1948,22 @@ class XmppDrift extends _$XmppDrift
             .getSingleOrNull();
     return row?.stateJson;
   }
+
+  @override
+  Stream<String?> watchLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  }) =>
+      (select(legacyOmemoStates)..where(
+            (row) =>
+                row.principalJid.equals(
+                  _normalizeXmppAccountJid(principalJid),
+                ) &
+                row.accountJid.equals(_normalizeXmppAccountJid(accountJid)),
+          ))
+          .watchSingleOrNull()
+          .map((row) => row?.stateJson)
+          .distinct();
 
   @override
   Future<void> saveLegacyOmemoState({

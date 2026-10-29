@@ -4,6 +4,89 @@
 part of 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 
 final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
+  static LegacyOmemoDevices readDevices({
+    required String accountJid,
+    required String peerJid,
+    required String? stateJson,
+  }) {
+    final account = _normalizedLegacyOmemoBareJid(accountJid);
+    final peer = _normalizedLegacyOmemoBareJid(peerJid);
+    final state = stateJson == null
+        ? _LegacyOmemoStoreState.empty()
+        : _LegacyOmemoStoreState.fromJson(stateJson);
+    List<LegacyOmemoDevice> devicesFor(String jid) {
+      final devices = <LegacyOmemoDevice>[];
+      final local = state.localDevice;
+      final localFingerprint = local == null
+          ? null
+          : signal.IdentityKeyPair.fromSerialized(
+              local.identityKeyPair,
+            ).getPublicKey().getFingerprint();
+      for (final trust in state.trusts.values.where(
+        (trust) => trust.address.jid == jid,
+      )) {
+        if (jid == account &&
+            local?.deviceId == trust.address.deviceId &&
+            trust.fingerprint == localFingerprint) {
+          continue;
+        }
+        devices.add(
+          LegacyOmemoDevice(
+            address: trust.address,
+            active: trust.active,
+            trust: trust,
+          ),
+        );
+      }
+      for (final id in state.deviceLists[jid]?.deviceIds ?? const <int>{}) {
+        if (jid == account && local?.deviceId == id) continue;
+        if (devices.any(
+          (device) => device.address.deviceId == id && device.active,
+        )) {
+          continue;
+        }
+        devices.add(
+          LegacyOmemoDevice(
+            address: LegacyOmemoDeviceAddress(jid: jid, deviceId: id),
+            active: true,
+          ),
+        );
+      }
+      if (jid == account && local != null) {
+        final address = LegacyOmemoDeviceAddress(
+          jid: account,
+          deviceId: local.deviceId,
+        );
+        devices.add(
+          LegacyOmemoDevice(
+            address: address,
+            active: true,
+            current: true,
+            trust: LegacyOmemoTrust(
+              address: address,
+              fingerprint: localFingerprint!,
+              level: LegacyOmemoTrustLevel.trusted,
+              active: true,
+            ),
+          ),
+        );
+      }
+      devices.sort((a, b) {
+        if (a.current != b.current) return a.current ? -1 : 1;
+        if (a.active != b.active) return a.active ? -1 : 1;
+        return a.address.deviceId.compareTo(b.address.deviceId);
+      });
+      return devices;
+    }
+
+    return LegacyOmemoDevices(
+      accountJid: account,
+      peerJid: peer,
+      ownDevices: devicesFor(account),
+      peerDevices: devicesFor(peer),
+    );
+  }
+
   LegacyOmemoJsonStore({
     required this.accountJid,
     required Future<String?> Function() loadState,

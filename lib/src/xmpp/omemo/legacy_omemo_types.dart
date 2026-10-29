@@ -32,6 +32,8 @@ enum LegacyOmemoFailure {
   decryptionFailed,
   recipientKeyUnavailable,
   snapshotKeyUnavailable,
+  sessionRepairRequired,
+  duplicateMessage,
 }
 
 final class LegacyOmemoException implements Exception {
@@ -135,7 +137,7 @@ final class LegacyOmemoLocalDevice {
       );
 }
 
-final class LegacyOmemoTrust {
+final class LegacyOmemoTrust extends Equatable {
   const LegacyOmemoTrust({
     required this.address,
     required this.fingerprint,
@@ -152,6 +154,9 @@ final class LegacyOmemoTrust {
 
   bool get permitsEncryption => active && level.permitsEncryption;
 
+  @override
+  List<Object?> get props => [address, fingerprint, level, active, label];
+
   LegacyOmemoTrust copyWith({
     LegacyOmemoTrustLevel? level,
     bool? active,
@@ -163,6 +168,71 @@ final class LegacyOmemoTrust {
     active: active ?? this.active,
     label: label ?? this.label,
   );
+}
+
+final class LegacyOmemoDevice extends Equatable {
+  const LegacyOmemoDevice({
+    required this.address,
+    required this.active,
+    this.trust,
+    this.current = false,
+  });
+
+  final LegacyOmemoDeviceAddress address;
+  final LegacyOmemoTrust? trust;
+  final bool active;
+  final bool current;
+
+  bool get needsReview =>
+      active && trust?.level == LegacyOmemoTrustLevel.undecided;
+  bool get canManage => active && !current && trust != null;
+  bool get canRepair => canManage && trust!.permitsEncryption;
+
+  @override
+  List<Object?> get props => [address, trust, active, current];
+}
+
+final class LegacyOmemoDevices extends Equatable {
+  LegacyOmemoDevices({
+    required this.accountJid,
+    required this.peerJid,
+    required Iterable<LegacyOmemoDevice> ownDevices,
+    required Iterable<LegacyOmemoDevice> peerDevices,
+  }) : ownDevices = List.unmodifiable(ownDevices),
+       peerDevices = List.unmodifiable(peerDevices);
+
+  final String accountJid;
+  final String peerJid;
+  final List<LegacyOmemoDevice> ownDevices;
+  final List<LegacyOmemoDevice> peerDevices;
+
+  bool get needsReview =>
+      ownDevices.any((device) => device.needsReview) ||
+      peerDevices.any((device) => device.needsReview);
+
+  bool isVerified({
+    required String senderJid,
+    required int deviceId,
+    required String fingerprint,
+  }) {
+    final List<LegacyOmemoDevice> devices;
+    if (senderJid == accountJid) {
+      devices = ownDevices;
+    } else if (senderJid == peerJid) {
+      devices = peerDevices;
+    } else {
+      return false;
+    }
+    return devices.any(
+      (device) =>
+          device.address.deviceId == deviceId &&
+          device.trust?.fingerprint == fingerprint &&
+          device.trust?.level == LegacyOmemoTrustLevel.verified,
+    );
+  }
+
+  @override
+  List<Object?> get props => [accountJid, peerJid, ownDevices, peerDevices];
 }
 
 final class LegacyOmemoEncryptedKey {
@@ -281,6 +351,9 @@ final class LegacyOmemoBundle {
       }
     }
   }
+
+  String get identityFingerprint =>
+      signal.IdentityKey.fromBytes(_identityKey, 0).getFingerprint();
 
   static bool isValidKeyId(int keyId) =>
       keyId > 0 && keyId <= LegacyOmemoDeviceAddress.maxDeviceId;

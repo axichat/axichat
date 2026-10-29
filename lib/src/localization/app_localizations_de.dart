@@ -9545,4 +9545,70 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organisator';
+
+  @override
+  String get verificationAdvancedTitle => 'Erweiterte Verschlüsselung';
+
+  @override
+  String get verificationCompareDescription =>
+      'Vergleiche die Geräte-Fingerabdrücke persönlich oder über einen anderen vertrauenswürdigen Kanal. Markiere ein Gerät nur dann als verifiziert, wenn sein Fingerabdruck übereinstimmt. Verifizierungen gelten für diese Installation.';
+
+  @override
+  String get verificationRefresh => 'Geräte aktualisieren';
+
+  @override
+  String get verificationOwnDevices => 'Deine Geräte';
+
+  @override
+  String get verificationContactDevices => 'Geräte des Kontakts';
+
+  @override
+  String get verificationInactiveDevices => 'Inaktive Geräte';
+
+  @override
+  String get verificationInactive => 'Inaktiv';
+
+  @override
+  String get verificationNeedsReview => 'Prüfung erforderlich';
+
+  @override
+  String get verificationAllowed => 'Zugelassen, nicht verifiziert';
+
+  @override
+  String get verificationBlocked => 'Blockiert';
+
+  @override
+  String get verificationCompromised => 'Kompromittiert';
+
+  @override
+  String get verificationMarkVerified => 'Als verifiziert markieren';
+
+  @override
+  String get verificationAllowUnverified => 'Ohne Verifizierung zulassen';
+
+  @override
+  String get verificationBlock => 'Gerät blockieren';
+
+  @override
+  String get verificationRepair => 'Verschlüsselung reparieren';
+
+  @override
+  String get verificationKeyUnavailable =>
+      'Verschlüsselungsschlüssel nicht verfügbar. Aktualisiere die Geräte, um es erneut zu versuchen.';
+
+  @override
+  String get verificationReviewNotice =>
+      'Neues Verschlüsselungsgerät muss geprüft werden';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      'Die Verschlüsselungssitzung konnte diese Nachricht nicht entschlüsseln. Repariere die Verschlüsselung für künftige Nachrichten.';
+
+  @override
+  String get verificationRepairDescription =>
+      'Die Reparatur stellt die Verschlüsselungssitzung dieses Geräts wieder her. Nachrichten, die nie für dieses Gerät verschlüsselt wurden, können nicht wiederhergestellt werden.';
+
+  @override
+  String get verificationRepairSuccess =>
+      'Verschlüsselungssitzung erneuert. Künftige Nachrichten können sie verwenden; diese Nachricht bleibt möglicherweise unlesbar.';
 }

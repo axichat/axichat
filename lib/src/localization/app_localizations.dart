@@ -16198,6 +16198,46 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Organizer'**
   String get meetingOrganizerTitle;
+
+  String get verificationAdvancedTitle;
+
+  String get verificationCompareDescription;
+
+  String get verificationRefresh;
+
+  String get verificationOwnDevices;
+
+  String get verificationContactDevices;
+
+  String get verificationInactiveDevices;
+
+  String get verificationInactive;
+
+  String get verificationNeedsReview;
+
+  String get verificationAllowed;
+
+  String get verificationBlocked;
+
+  String get verificationCompromised;
+
+  String get verificationMarkVerified;
+
+  String get verificationAllowUnverified;
+
+  String get verificationBlock;
+
+  String get verificationRepair;
+
+  String get verificationKeyUnavailable;
+
+  String get verificationReviewNotice;
+
+  String get messageErrorOmemoSessionRepairRequired;
+
+  String get verificationRepairDescription;
+
+  String get verificationRepairSuccess;
 }
 
 class _AppLocalizationsDelegate

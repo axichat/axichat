@@ -47,6 +47,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   final Set<String> _refreshedDeviceLists = <String>{};
   final Map<LegacyOmemoDeviceAddress, Future<bool>> _sessionPreparations =
       <LegacyOmemoDeviceAddress, Future<bool>>{};
+  final Map<LegacyOmemoDeviceAddress, ({String fingerprint, Future<void> work})>
+  _repairs = {};
+  final Set<LegacyOmemoDeviceAddress> _automaticRepairAttempts = {};
+  final Map<String, Set<LegacyOmemoDeviceAddress>> _postponedRepairs = {};
   final AsyncQueue _publicationQueue = AsyncQueue();
   final Set<Completer<void>> _pepRequestAbortWaiters = <Completer<void>>{};
   ({int streamRevision, Future<void> operation})? _ownDevicePublication;
@@ -133,6 +137,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       _activePepStreamRevision = _streamRevision;
       _clearOwnDevicePublicationState();
       _refreshedDeviceLists.clear();
+      _automaticRepairAttempts.clear();
+      _postponedRepairs.clear();
       if (_bundleRevision > _publishedBundleRevision) {
         _scheduleBundlePublication();
       }
@@ -142,6 +148,17 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         _activePepStreamRevision != null) {
       _abortPepStream();
       _clearOwnDevicePublicationState();
+    }
+    if (event is mox.MAMQueryCompleteEvent) {
+      final queryId = event.queryId;
+      if (queryId != null) {
+        final postponed = _postponedRepairs.remove(queryId);
+        if (postponed != null) {
+          for (final address in postponed) {
+            unawaited(_automaticallyRepair(address));
+          }
+        }
+      }
     }
     if (event is mox.PubSubNotificationEvent &&
         event.item.node == LegacyOmemoPepCodec.deviceListNode &&
@@ -529,17 +546,32 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _recipientsFor(normalizedPeerJid);
   }
 
-  Future<void> refreshTrust(String peerJid) async {
+  Future<void> refreshTrust(String peerJid, {bool refresh = false}) async {
     for (final jid in <String>{
       _normalizedLegacyOmemoManagerJid(peerJid),
       _engine.accountJid,
     }) {
-      final devices = await _deviceListForRecipients(jid, allowMissing: true);
+      final devices = refresh
+          ? await fetchDeviceList(jid, allowMissing: true)
+          : await _deviceListForRecipients(jid, allowMissing: true);
       for (final deviceId in devices.deviceIds) {
         if (jid == _engine.accountJid && deviceId == _engine.deviceId) continue;
-        await _prepareRecipientSession(
-          LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId),
-        );
+        final address = LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId);
+        if (refresh) {
+          final bundle = await _fetchBundle(address);
+          if (bundle == null) continue;
+          final trust = await _engine.trustFor(address);
+          if (trust == null ||
+              trust.fingerprint != bundle.identityFingerprint) {
+            await _engine.buildSession(
+              address: address,
+              bundle: bundle,
+              rebuild: true,
+            );
+            continue;
+          }
+        }
+        await _prepareRecipientSession(address);
       }
     }
   }
@@ -644,6 +676,117 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     expectedFingerprint: expectedFingerprint,
     label: label,
   );
+
+  Future<void> repairSession(
+    LegacyOmemoDeviceAddress address, {
+    required String expectedFingerprint,
+  }) async {
+    final pending = _repairs[address];
+    if (pending != null) {
+      if (pending.fingerprint != expectedFingerprint) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.staleFingerprint,
+          address: address,
+        );
+      }
+      return pending.work;
+    }
+    final operation = _runWithActivity(
+      mox.OmemoActivityOperation.resetSession,
+      () => _repairSessionOnce(address, expectedFingerprint),
+      jid: address.jid,
+      deviceId: address.deviceId,
+    );
+    _repairs[address] = (fingerprint: expectedFingerprint, work: operation);
+    try {
+      await operation;
+    } finally {
+      if (identical(_repairs[address]?.work, operation)) {
+        _repairs.remove(address);
+      }
+    }
+  }
+
+  Future<void> _repairSessionOnce(
+    LegacyOmemoDeviceAddress address,
+    String expectedFingerprint,
+  ) async {
+    if (address == _engine.ownAddress) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final revision = _currentPepStreamRevision();
+    final trust = await _engine.trustFor(address);
+    if (trust == null || trust.fingerprint != expectedFingerprint) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
+        address: address,
+      );
+    }
+    if (!trust.permitsEncryption) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.untrustedDevice,
+        address: address,
+      );
+    }
+    final bundle = await _fetchBundle(address);
+    if (bundle == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.recipientKeyUnavailable,
+        address: address,
+      );
+    }
+    if (bundle.identityFingerprint != expectedFingerprint) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
+        address: address,
+      );
+    }
+    _requirePepStream(revision);
+    await _engine.buildSession(
+      address: address,
+      bundle: bundle,
+      rebuild: true,
+      expectedFingerprint: expectedFingerprint,
+    );
+    final envelope = await _engine.encryptKeyTransport(address);
+    _requirePepStream(revision);
+    await _awaitPepRequest(
+      () => getAttributes().sendStanza(
+        mox.StanzaDetails(
+          mox.Stanza.message(
+            to: address.jid,
+            type: 'chat',
+            children: [
+              _codec.encode(envelope),
+              mox.XMLNode.xmlns(tag: 'store', xmlns: 'urn:xmpp:hints'),
+            ],
+          ),
+          awaitable: false,
+          encrypted: true,
+          shouldEncrypt: false,
+        ),
+      ),
+      streamRevision: revision,
+    );
+  }
+
+  Future<void> _automaticallyRepair(LegacyOmemoDeviceAddress address) async {
+    try {
+      final trust = await _engine.trustFor(address);
+      if (trust == null ||
+          !trust.permitsEncryption ||
+          !_automaticRepairAttempts.add(address)) {
+        return;
+      }
+      await repairSession(address, expectedFingerprint: trust.fingerprint);
+    } on LegacyOmemoException catch (error, stackTrace) {
+      logger.fine(
+        'Legacy OMEMO session needs explicit repair.',
+        error,
+        stackTrace,
+      );
+    }
+  }
 
   Future<void> removeSessions(String bareJid) => _runWithActivity(
     mox.OmemoActivityOperation.resetAllSessions,
@@ -997,6 +1140,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         senderJid: fromJid.toBare().toString(),
         envelope: envelope,
       );
+      _automaticRepairAttempts.remove(decryption.sender);
+      for (final devices in _postponedRepairs.values) {
+        devices.remove(decryption.sender);
+      }
       if (decryption.consumedPreKeyId != null) {
         _bundleRevision += 1;
         _scheduleBundlePublication();
@@ -1026,6 +1173,24 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..encrypted = true
         ..encryptionError = null;
     } on LegacyOmemoException catch (error, stackTrace) {
+      if (error.failure == LegacyOmemoFailure.duplicateMessage) return state;
+      final address = error.address;
+      if (!isKeyTransport &&
+          error.failure == LegacyOmemoFailure.sessionRepairRequired &&
+          address != null) {
+        final trust = await _engine.trustFor(address);
+        if (trust != null && trust.permitsEncryption) {
+          final archive = state.extensions.get<mox.MAMContextData>();
+          if (archive?.isFromMAM == true) {
+            final queryId = archive!.queryId;
+            if (queryId != null) {
+              _postponedRepairs.putIfAbsent(queryId, () => {}).add(address);
+            }
+          } else {
+            unawaited(_automaticallyRepair(address));
+          }
+        }
+      }
       if (isKeyTransport) {
         logger.fine(
           'Skipping an undecryptable legacy OMEMO key transport.',

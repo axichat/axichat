@@ -737,10 +737,11 @@ final class ChatEncryptionChanged extends ChatEvent {
 }
 
 final class ChatEncryptionRepaired extends ChatEvent {
-  const ChatEncryptionRepaired();
+  const ChatEncryptionRepaired({required this.messageId});
+  final String messageId;
 
   @override
-  List<Object?> get props => const [];
+  List<Object?> get props => [messageId];
 }
 
 final class ChatCapabilitiesRequested extends ChatEvent {
@@ -1157,4 +1158,25 @@ final class ChatContactRenameRequested extends ChatEvent {
     failureMessage,
     completer,
   ];
+}
+
+final class _ChatEncryptionDevicesUpdated extends ChatEvent {
+  const _ChatEncryptionDevicesUpdated(this.devices);
+  final LegacyOmemoDevices devices;
+  @override
+  List<Object?> get props => [devices];
+}
+
+final class _ChatEncryptionFailed extends ChatEvent {
+  const _ChatEncryptionFailed(this.failure);
+  final LegacyOmemoFailure failure;
+  @override
+  List<Object?> get props => [failure];
+}
+
+final class _ChatEncryptionRepairUpdated extends ChatEvent {
+  const _ChatEncryptionRepairUpdated(this.operation);
+  final XmppOperationEvent operation;
+  @override
+  List<Object?> get props => [operation];
 }

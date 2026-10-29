@@ -122,13 +122,16 @@ enum MessageError {
   omemoRecipientUnavailable,
   omemoRecipientKeyUnavailable,
   omemoUntrustedDevice,
-  omemoCompromisedDevice;
+  omemoCompromisedDevice,
+  omemoSessionRepairRequired;
 
   bool get isNone => this == none;
 
   bool get isNotNone => this != none;
 
   static MessageError fromOmemo(Object? error) => switch (error) {
+    LegacyOmemoException(failure: LegacyOmemoFailure.sessionRepairRequired) =>
+      omemoSessionRepairRequired,
     LegacyOmemoException(failure: LegacyOmemoFailure.malformedEnvelope) =>
       invalidEnvelope,
     LegacyOmemoException(failure: LegacyOmemoFailure.invalidBundle) =>
@@ -232,6 +235,8 @@ extension MessageErrorLocalization on MessageError {
     MessageError.omemoRecipientKeyUnavailable =>
       l10n.messageErrorOmemoRecipientKeyUnavailable,
     MessageError.omemoUntrustedDevice => l10n.messageErrorOmemoUntrustedDevice,
+    MessageError.omemoSessionRepairRequired =>
+      l10n.messageErrorOmemoSessionRepairRequired,
     MessageError.omemoCompromisedDevice =>
       l10n.messageErrorOmemoCompromisedDevice,
     _ => l10n.messageErrorUnknown,
@@ -607,7 +612,17 @@ abstract class Message with _$Message implements Insertable<Message> {
       encryptionProtocol: event.encrypted
           ? EncryptionProtocol.omemo
           : EncryptionProtocol.none,
-      deviceID: legacyOmemoData?.sender.deviceId ?? get<OmemoDeviceData>()?.id,
+      deviceID: switch (event.encryptionError) {
+        LegacyOmemoException(
+          failure: LegacyOmemoFailure.sessionRepairRequired,
+          :final address,
+        ) =>
+          address?.deviceId,
+        _ =>
+          legacyOmemoData == null
+              ? get<OmemoDeviceData>()?.id
+              : legacyOmemoData.sender.deviceId,
+      },
       omemoFingerprint:
           legacyOmemoFingerprint == null || legacyOmemoFingerprint.isEmpty
           ? null

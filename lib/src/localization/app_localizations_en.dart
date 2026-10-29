@@ -9370,4 +9370,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organizer';
+
+  @override
+  String get verificationAdvancedTitle => 'Advanced encryption';
+
+  @override
+  String get verificationCompareDescription =>
+      'Compare device fingerprints in person or through another trusted channel. Mark a device verified only when its fingerprint matches. Verification decisions apply to this installation.';
+
+  @override
+  String get verificationRefresh => 'Refresh devices';
+
+  @override
+  String get verificationOwnDevices => 'Your devices';
+
+  @override
+  String get verificationContactDevices => 'Contact’s devices';
+
+  @override
+  String get verificationInactiveDevices => 'Inactive devices';
+
+  @override
+  String get verificationInactive => 'Inactive';
+
+  @override
+  String get verificationNeedsReview => 'Needs review';
+
+  @override
+  String get verificationAllowed => 'Allowed, not verified';
+
+  @override
+  String get verificationBlocked => 'Blocked';
+
+  @override
+  String get verificationCompromised => 'Compromised';
+
+  @override
+  String get verificationMarkVerified => 'Mark verified';
+
+  @override
+  String get verificationAllowUnverified => 'Allow without verification';
+
+  @override
+  String get verificationBlock => 'Block device';
+
+  @override
+  String get verificationRepair => 'Repair encryption';
+
+  @override
+  String get verificationKeyUnavailable =>
+      'Encryption key unavailable. Refresh devices to try again.';
+
+  @override
+  String get verificationReviewNotice => 'New encryption device needs review';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      'The encryption session could not decrypt this message. Repair encryption for future messages.';
+
+  @override
+  String get verificationRepairDescription =>
+      'Repair reconnects this device’s encryption session. It cannot recover messages that were never encrypted for this device.';
+
+  @override
+  String get verificationRepairSuccess =>
+      'Encryption session renewed. Future messages can use it; this message may remain unreadable.';
 }

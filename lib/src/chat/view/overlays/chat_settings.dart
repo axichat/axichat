@@ -161,6 +161,19 @@ class _ChatSettingsButtons extends StatelessWidget {
                 ),
               ),
             ),
+          if (encryptionControlAvailability.isVisible &&
+              chat.type == ChatType.chat)
+            Padding(
+              padding: itemPadding,
+              child: AxiListButton(
+                leading: Icon(
+                  LucideIcons.shieldCheck,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                onPressed: () => showAdvancedEncryption(context, chat.chatId),
+                child: Text(l10n.verificationAdvancedTitle),
+              ),
+            ),
           if (chat.defaultTransport.isXmpp)
             Padding(
               padding: itemPadding,

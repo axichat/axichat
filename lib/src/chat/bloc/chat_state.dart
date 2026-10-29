@@ -291,6 +291,13 @@ abstract class ChatState with _$ChatState {
     EmailSendingAvailability emailSendingAvailability,
     String? emailSelfJid,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
+    LegacyOmemoDevices? encryptionDevices,
+    LegacyOmemoFailure? encryptionFailure,
+    String? encryptionFailureMessageId,
+    @Default(<LegacyOmemoDeviceAddress, RequestStatus>{})
+    Map<LegacyOmemoDeviceAddress, RequestStatus> encryptionRepairs,
+    String? encryptionRepairMessageId,
+    @Default(<String>{}) Set<String> repairedEncryptionMessages,
     @Default(false) bool canAddContact,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
@@ -548,4 +555,59 @@ extension ChatStateResendLoading on ChatState {
       ),
     );
   }
+}
+
+extension ChatStateEncryption on ChatState {
+  bool isMessageVerified(Message message) {
+    final devices = encryptionDevices;
+    final currentChat = chat;
+    final id = message.deviceID;
+    final fingerprint = message.omemoFingerprint;
+    if (devices == null ||
+        currentChat == null ||
+        id == null ||
+        fingerprint == null ||
+        message.chatId != currentChat.chatId ||
+        currentChat.accountJid != devices.accountJid ||
+        currentChat.peerJid != devices.peerJid ||
+        !currentChat.defaultTransport.isXmpp) {
+      return false;
+    }
+    return devices.isVerified(
+      senderJid: message.senderJid,
+      deviceId: id,
+      fingerprint: fingerprint,
+    );
+  }
+
+  RequestStatus encryptionRepairStatus(Message message) {
+    final deviceId = message.deviceID;
+    if (deviceId == null || message.chatId != chat?.chatId) {
+      return RequestStatus.none;
+    }
+    return encryptionRepairs[LegacyOmemoDeviceAddress(
+          jid: message.senderJid,
+          deviceId: deviceId,
+        )] ??
+        RequestStatus.none;
+  }
+
+  bool canRepairMessageEncryption(Message message) =>
+      sessionMode.allowsRemoteActivity &&
+      message.chatId == chat?.chatId &&
+      message.error == MessageError.omemoSessionRepairRequired &&
+      message.deviceID != null &&
+      !repairedEncryptionMessages.contains(message.stanzaID) &&
+      !encryptionRepairStatus(message).isSuccess;
+
+  bool canRetryFailedEncryptionMessage(Message message) =>
+      sessionMode.allowsRemoteActivity &&
+      message.chatId == chat?.chatId &&
+      message.senderJid == chat?.accountJid &&
+      message.error == MessageError.omemoRecipientUnavailable;
+
+  bool canSwitchFailedMessageToPlaintext(Message message) =>
+      canRetryFailedEncryptionMessage(message) &&
+      chat?.encryptionProtocol.isOmemo == true &&
+      canSelectEncryptionProtocol(EncryptionProtocol.none);
 }

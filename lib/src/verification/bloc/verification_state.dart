@@ -5,11 +5,27 @@ part of 'verification_cubit.dart';
 
 @freezed
 abstract class VerificationState with _$VerificationState {
+  const VerificationState._();
   const factory VerificationState({
-    @Default([]) List<OmemoFingerprint> fingerprints,
-    @Default([]) List<OmemoFingerprint> myFingerprints,
-    OmemoFingerprint? currentFingerprint,
+    LegacyOmemoDevices? devices,
     LegacyOmemoFailure? error,
-    @Default(false) bool loading,
+    @Default(VerificationAction.none) VerificationAction action,
+    LegacyOmemoDeviceAddress? pendingDevice,
   }) = _VerificationState;
+
+  bool get busy => action != VerificationAction.none;
+  List<LegacyOmemoDevice> get ownDevices =>
+      devices?.ownDevices
+          .where((device) => device.active)
+          .toList(growable: false) ??
+      const [];
+  List<LegacyOmemoDevice> get peerDevices =>
+      devices?.peerDevices
+          .where((device) => device.active)
+          .toList(growable: false) ??
+      const [];
+  List<LegacyOmemoDevice> get inactiveDevices => [
+    ...?devices?.ownDevices.where((device) => !device.active),
+    ...?devices?.peerDevices.where((device) => !device.active),
+  ];
 }

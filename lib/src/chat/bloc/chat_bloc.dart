@@ -56,6 +56,8 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
+import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
@@ -425,6 +427,36 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
          ),
        ) {
     on<_ChatUpdated>(_onChatUpdated, transformer: restartable());
+    on<_ChatEncryptionDevicesUpdated>(
+      (event, emit) => emit(state.copyWith(encryptionDevices: event.devices)),
+    );
+    on<_ChatEncryptionRepairUpdated>((event, emit) {
+      final target = event.operation.trackingTarget;
+      final jid = target?.jid;
+      final deviceId = target?.deviceId;
+      if (jid == null || deviceId == null) return;
+      final address = LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId);
+      emit(
+        state.copyWith(
+          encryptionRepairs: {
+            ...state.encryptionRepairs,
+            address: event.operation.stage.isStart
+                ? RequestStatus.loading
+                : event.operation.isSuccess
+                ? RequestStatus.success
+                : RequestStatus.failure,
+          },
+        ),
+      );
+    });
+    on<_ChatEncryptionFailed>(
+      (event, emit) => emit(
+        state.copyWith(
+          encryptionFailure: event.failure,
+          encryptionFailureMessageId: null,
+        ),
+      ),
+    );
     on<_ChatStarted>(_onChatStarted);
     on<_ChatMessagesUpdated>(
       _onChatMessagesUpdated,
@@ -524,7 +556,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatEmailSendConfirmationChanged>(_onChatEmailSendConfirmationChanged);
     on<ChatEmailComposerWatermarkChanged>(_onChatEmailComposerWatermarkChanged);
     on<ChatEncryptionChanged>(_onChatEncryptionChanged);
-    on<ChatEncryptionRepaired>(_onChatEncryptionRepaired);
+    on<ChatEncryptionRepaired>(
+      _onChatEncryptionRepaired,
+      transformer: droppable(),
+    );
     on<ChatCapabilitiesRequested>(_onChatCapabilitiesRequested);
     on<ChatAlertHidden>(_onChatAlertHidden);
     on<ChatContactAddRequested>(
@@ -694,6 +729,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _readStateSyncQueue = Future<void>.value();
 
   StreamSubscription<Chat?>? _chatSubscription;
+  StreamSubscription<LegacyOmemoDevices>? _encryptionDevicesSubscription;
+  StreamSubscription<XmppOperationEvent>? _encryptionRepairsSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;
@@ -2161,6 +2198,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _restageUnresolvedUnreadBoundarySeed();
     _releaseRetainedMucPresence();
     await _detachAndCancelSubscription(_chatSubscription);
+    await _detachAndCancelSubscription(_encryptionDevicesSubscription);
+    await _detachAndCancelSubscription(_encryptionRepairsSubscription);
     final messageSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(messageSubscription);
@@ -2252,6 +2291,37 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _assertOwnsChat(event.chat);
+    if (_encryptionDevicesSubscription == null &&
+        _omemoService != null &&
+        sessionMode.allowsRemoteActivity &&
+        event.chat.defaultTransport.isXmpp &&
+        event.chat.type == ChatType.chat) {
+      _encryptionDevicesSubscription = _omemoService
+          .encryptionDevicesStream(event.chat.chatId)
+          .listen(
+            (devices) => add(_ChatEncryptionDevicesUpdated(devices)),
+            onError: (Object error, StackTrace stack) {
+              if (error is! LegacyOmemoException) {
+                Error.throwWithStackTrace(error, stack);
+              }
+              add(_ChatEncryptionFailed(error.failure));
+            },
+          );
+    }
+    if (_encryptionDevicesSubscription != null &&
+        _encryptionRepairsSubscription == null) {
+      _encryptionRepairsSubscription = _omemoService!
+          .encryptionRepairsStream(event.chat.chatId)
+          .listen(
+            (operation) => add(_ChatEncryptionRepairUpdated(operation)),
+            onError: (Object error, StackTrace stack) {
+              if (error is! LegacyOmemoException) {
+                Error.throwWithStackTrace(error, stack);
+              }
+              add(_ChatEncryptionFailed(error.failure));
+            },
+          );
+    }
     final chatWasUninitialized = state.chat == null;
     if (chatWasUninitialized || state.chat?.chatId != event.chat.chatId) {
       if (!chatWasUninitialized) {
@@ -8223,20 +8293,41 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatEncryptionRepaired event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
     final chat = state.chat;
-    if (chat == null) {
+    final omemo = _omemoService;
+    if (!sessionMode.allowsRemoteActivity || chat == null || omemo == null) {
       return;
     }
-    if (_isLinkedXmppChat(chat)) {
-      await _linkedXmppAccountService?.recreateSessionsForChat(chat);
-      return;
+    emit(
+      state.copyWith(
+        encryptionRepairMessageId: event.messageId,
+        encryptionFailure: null,
+        encryptionFailureMessageId: null,
+      ),
+    );
+    try {
+      await omemo.repairMessageEncryption(
+        chatId: chat.chatId,
+        messageId: event.messageId,
+      );
+      emit(
+        state.copyWith(
+          repairedEncryptionMessages: {
+            ...state.repairedEncryptionMessages,
+            event.messageId,
+          },
+        ),
+      );
+    } on LegacyOmemoException catch (error) {
+      emit(
+        state.copyWith(
+          encryptionFailure: error.failure,
+          encryptionFailureMessageId: event.messageId,
+        ),
+      );
+    } finally {
+      emit(state.copyWith(encryptionRepairMessageId: null));
     }
-    final peerJid = chat.peerJid;
-    if (peerJid == null) return;
-    await _omemoService?.recreateSessions(jid: peerJid);
   }
 
   Future<void> _onChatLoadEarlier(

@@ -470,6 +470,29 @@ class _ChatScaffoldBody extends StatelessWidget {
         final chatMainBody = Column(
           children: [
             const ChatAlert(),
+            if (!readOnly &&
+                state.encryptionFailureMessageId == null &&
+                chatEntity?.encryptionProtocol.isOmemo == true)
+              if (state.encryptionFailure case final failure?)
+                Padding(
+                  padding: EdgeInsets.all(context.spacing.s),
+                  child: AxiErrorText(failure.label(context.l10n)),
+                ),
+            if (!readOnly &&
+                state.encryptionDevices?.needsReview == true &&
+                chatEntity?.encryptionProtocol.isOmemo == true)
+              Padding(
+                padding: EdgeInsets.all(context.spacing.s),
+                child: AxiListButton(
+                  leading: Icon(
+                    LucideIcons.shieldQuestionMark,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  onPressed: () =>
+                      showAdvancedEncryption(context, chatEntity!.chatId),
+                  child: Text(context.l10n.verificationReviewNotice),
+                ),
+              ),
             _UnknownSenderBanner(
               readOnly: readOnly,
               isSelfChat: isSelfChat,

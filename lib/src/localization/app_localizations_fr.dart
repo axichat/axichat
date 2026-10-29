@@ -9574,4 +9574,70 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organisateur';
+
+  @override
+  String get verificationAdvancedTitle => 'Chiffrement avancé';
+
+  @override
+  String get verificationCompareDescription =>
+      'Comparez les empreintes des appareils en personne ou par un autre canal de confiance. Marquez un appareil comme vérifié uniquement si son empreinte correspond. Les décisions de vérification s’appliquent à cette installation.';
+
+  @override
+  String get verificationRefresh => 'Actualiser les appareils';
+
+  @override
+  String get verificationOwnDevices => 'Vos appareils';
+
+  @override
+  String get verificationContactDevices => 'Appareils du contact';
+
+  @override
+  String get verificationInactiveDevices => 'Appareils inactifs';
+
+  @override
+  String get verificationInactive => 'Inactif';
+
+  @override
+  String get verificationNeedsReview => 'À examiner';
+
+  @override
+  String get verificationAllowed => 'Autorisé, non vérifié';
+
+  @override
+  String get verificationBlocked => 'Bloqué';
+
+  @override
+  String get verificationCompromised => 'Compromis';
+
+  @override
+  String get verificationMarkVerified => 'Marquer comme vérifié';
+
+  @override
+  String get verificationAllowUnverified => 'Autoriser sans vérification';
+
+  @override
+  String get verificationBlock => 'Bloquer l’appareil';
+
+  @override
+  String get verificationRepair => 'Réparer le chiffrement';
+
+  @override
+  String get verificationKeyUnavailable =>
+      'Clé de chiffrement indisponible. Actualisez les appareils pour réessayer.';
+
+  @override
+  String get verificationReviewNotice =>
+      'Un nouvel appareil de chiffrement doit être examiné';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      'La session de chiffrement n’a pas pu déchiffrer ce message. Réparez le chiffrement pour les prochains messages.';
+
+  @override
+  String get verificationRepairDescription =>
+      'La réparation rétablit la session de chiffrement de cet appareil. Elle ne peut pas récupérer les messages qui n’ont jamais été chiffrés pour cet appareil.';
+
+  @override
+  String get verificationRepairSuccess =>
+      'Session de chiffrement renouvelée. Les prochains messages pourront l’utiliser ; ce message peut rester illisible.';
 }

@@ -295,9 +295,33 @@ final class LegacyOmemoEngine {
     required LegacyOmemoDeviceAddress address,
     required LegacyOmemoBundle bundle,
     int? preKeyId,
+    bool rebuild = false,
+    String? expectedFingerprint,
   }) => _run(() async {
-    if (await _signalStore.containsSession(address.signalAddress)) return;
     _validateLegacyOmemoBundleKeys(bundle);
+    if (expectedFingerprint != null) {
+      final identity = await _signalStore.getIdentity(address.signalAddress);
+      if (identity?.getFingerprint() != expectedFingerprint ||
+          bundle.identityFingerprint != expectedFingerprint) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.staleFingerprint,
+          address: address,
+        );
+      }
+      final trust = await _store.loadTrust(
+        address: address,
+        fingerprint: expectedFingerprint,
+      );
+      if (trust == null || !trust.permitsEncryption) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.untrustedDevice,
+          address: address,
+        );
+      }
+    }
+    if (!rebuild && await _signalStore.containsSession(address.signalAddress)) {
+      return;
+    }
     final availablePreKeyIds = bundle._preKeys.keys.toList()..sort();
     final selectedPreKeyId =
         preKeyId ??
@@ -441,6 +465,22 @@ final class LegacyOmemoEngine {
       ),
     );
   });
+
+  Future<LegacyOmemoEnvelope> encryptKeyTransport(
+    LegacyOmemoDeviceAddress recipient,
+  ) => _run(
+    () async => LegacyOmemoEnvelope(
+      senderDeviceId: deviceId,
+      keys: await _encryptKeyForRecipients(
+        keyMaterial: signal.generateRandomBytes(
+          LegacyOmemoCodec.contentKeyLength,
+        ),
+        recipients: [recipient],
+      ),
+      iv: signal.generateRandomBytes(LegacyOmemoCodec.ivLength),
+      payload: null,
+    ),
+  );
 
   Future<LegacyOmemoEnvelope> encryptText({
     required String plaintext,
@@ -896,11 +936,28 @@ final class LegacyOmemoEngine {
     }
 
     _LegacyOmemoUnwrappedKey? unwrapped;
+    LegacyOmemoException? sessionFailure;
+    LegacyOmemoException? duplicate;
     for (final candidate in candidates) {
-      unwrapped = await _tryDecryptKey(sender: sender, encryptedKey: candidate);
-      if (unwrapped != null) break;
+      try {
+        unwrapped = await _tryDecryptKey(
+          sender: sender,
+          encryptedKey: candidate,
+        );
+        if (unwrapped != null) break;
+      } on LegacyOmemoException catch (error) {
+        if (error.failure == LegacyOmemoFailure.sessionRepairRequired) {
+          sessionFailure = error;
+        } else if (error.failure == LegacyOmemoFailure.duplicateMessage) {
+          duplicate = error;
+        } else {
+          rethrow;
+        }
+      }
     }
     if (unwrapped == null) {
+      if (duplicate != null) throw duplicate;
+      if (sessionFailure != null) throw sessionFailure;
       throw LegacyOmemoException(
         LegacyOmemoFailure.decryptionFailed,
         address: sender,
@@ -1046,8 +1103,18 @@ final class LegacyOmemoEngine {
         );
       }
 
+      if (encryptedKey._data.length <= 1 + signal.SignalMessage.macLength) {
+        return null;
+      }
+      final message = signal.SignalMessage.fromSerialized(encryptedKey._data);
+      _validateLegacyOmemoSignalMessage(message);
       final identity = await _signalStore.getIdentity(sender.signalAddress);
-      if (identity == null) return null;
+      if (identity == null) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.sessionRepairRequired,
+          address: sender,
+        );
+      }
       final storedTrust = await _store.loadTrust(
         address: sender,
         fingerprint: identity.getFingerprint(),
@@ -1058,13 +1125,24 @@ final class LegacyOmemoEngine {
           address: sender,
         );
       }
-      if (encryptedKey._data.length <= 1 + signal.SignalMessage.macLength) {
-        return null;
+      late final Uint8List keyMaterial;
+      try {
+        keyMaterial = await cipher.decryptFromSignal(message);
+      } on signal_error.InvalidMessageException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.sessionRepairRequired,
+          address: sender,
+          cause: error,
+        );
+      } on signal.NoSessionException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.sessionRepairRequired,
+          address: sender,
+          cause: error,
+        );
       }
-      final message = signal.SignalMessage.fromSerialized(encryptedKey._data);
-      _validateLegacyOmemoSignalMessage(message);
       return _LegacyOmemoUnwrappedKey(
-        keyMaterial: await cipher.decryptFromSignal(message),
+        keyMaterial: keyMaterial,
         identity: identity,
         consumedPreKeyId: null,
       );
@@ -1074,8 +1152,12 @@ final class LegacyOmemoEngine {
       return null;
     } on signal.LegacyMessageException {
       return null;
-    } on signal.DuplicateMessageException {
-      return null;
+    } on signal.DuplicateMessageException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.duplicateMessage,
+        address: sender,
+        cause: error,
+      );
     } on signal.InvalidKeyIdException {
       return null;
     } on signal.UntrustedIdentityException {

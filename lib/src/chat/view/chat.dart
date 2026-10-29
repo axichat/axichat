@@ -11,6 +11,8 @@ import 'package:async/async.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
+import 'package:axichat/src/verification/view/verification_selector.dart';
+import 'package:axichat/src/verification/bloc/verification_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
@@ -3962,20 +3964,39 @@ class _ChatState extends State<Chat> {
           )
         : null;
     final trusted = timelineMessageItem.trusted;
-    final verification = trusted == null
-        ? null
-        : iconDetailSpan(
-            trusted.toShieldIcon,
-            trusted ? axiGreen : colors.destructive,
-            baseStyle: detailStyle,
-          );
-    final surfaceVerification = trusted == null
-        ? null
-        : iconDetailSpan(
-            trusted.toShieldIcon,
-            trusted ? axiGreen : colors.destructive,
-            baseStyle: surfaceDetailStyle,
-          );
+    final verified = context.select<ChatBloc, bool>(
+      (bloc) => bloc.state.isMessageVerified(timelineMessageItem.messageModel),
+    );
+    final verification = isEmailMessage
+        ? (trusted == null
+              ? null
+              : iconDetailSpan(
+                  trusted.toShieldIcon,
+                  trusted ? axiGreen : colors.destructive,
+                  baseStyle: detailStyle,
+                ))
+        : (verified
+              ? iconDetailSpan(
+                  LucideIcons.shieldCheck,
+                  axiGreen,
+                  baseStyle: detailStyle,
+                )
+              : null);
+    final surfaceVerification = isEmailMessage
+        ? (trusted == null
+              ? null
+              : iconDetailSpan(
+                  trusted.toShieldIcon,
+                  trusted ? axiGreen : colors.destructive,
+                  baseStyle: surfaceDetailStyle,
+                ))
+        : (verified
+              ? iconDetailSpan(
+                  LucideIcons.shieldCheck,
+                  axiGreen,
+                  baseStyle: surfaceDetailStyle,
+                )
+              : null);
     final pinnedDetail = isPinned
         ? iconDetailSpan(LucideIcons.pin, textColor, baseStyle: detailStyle)
         : null;

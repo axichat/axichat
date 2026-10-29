@@ -250,6 +250,161 @@ mixin OmemoService on XmppBase, MucService {
     return managers;
   }
 
+  Future<Chat> _encryptionChat(String chatId) async {
+    final db = await owner.database;
+    final chat = await db.getChat(chatId);
+    if (myJid == null ||
+        chat == null ||
+        chat.type != ChatType.chat ||
+        !chat.defaultTransport.isXmpp ||
+        chat.accountJid == null ||
+        chat.peerJid == null ||
+        normalizedBareAddressValue(chat.accountJid) != chat.accountJid ||
+        normalizedBareAddressValue(chat.peerJid) != chat.peerJid) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    return chat;
+  }
+
+  Stream<LegacyOmemoDevices> encryptionDevicesStream(String chatId) async* {
+    final chat = await _encryptionChat(chatId);
+    final principal = myJid;
+    if (principal == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final db = await owner.database;
+    yield* db
+        .watchLegacyOmemoState(
+          principalJid: principal,
+          accountJid: chat.accountJid!,
+        )
+        .map(
+          (json) => LegacyOmemoJsonStore.readDevices(
+            accountJid: chat.accountJid!,
+            peerJid: chat.peerJid!,
+            stateJson: json,
+          ),
+        )
+        .distinct();
+  }
+
+  Stream<XmppOperationEvent> encryptionRepairsStream(String chatId) async* {
+    final chat = await _encryptionChat(chatId);
+    yield* owner.xmppOperationStream.where(
+      (event) =>
+          event.kind == XmppOperationKind.omemoSessionRepair &&
+          event.accountJid == chat.accountJid &&
+          (event.trackingTarget?.jid == chat.peerJid ||
+              event.trackingTarget?.jid == chat.accountJid),
+    );
+  }
+
+  Future<T> _withChatEncryption<T>(
+    String chatId,
+    Future<T> Function(LegacyOmemoManager manager, Chat chat) action,
+  ) async {
+    final chat = await _encryptionChat(chatId);
+    final messageService = owner;
+    if (messageService is! MessageService) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final _XmppChatSendContext context;
+    try {
+      context = await messageService._resolveXmppChatSendContext(chatId);
+    } on XmppMessageException {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+    final manager = context.connection.getManager<LegacyOmemoManager>();
+    if (manager == null || !manager.isInitialized) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+    return action(manager, chat);
+  }
+
+  Future<void> refreshEncryptionDevices(String chatId) => _withChatEncryption(
+    chatId,
+    (manager, chat) => manager.refreshTrust(chat.peerJid!, refresh: true),
+  );
+
+  void _requireEncryptionDevice(Chat chat, LegacyOmemoDeviceAddress address) {
+    if (address.jid != chat.accountJid && address.jid != chat.peerJid) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+  }
+
+  Future<void> updateEncryptionTrust({
+    required String chatId,
+    required LegacyOmemoTrust device,
+    required LegacyOmemoTrustLevel level,
+  }) => _withChatEncryption(chatId, (manager, chat) {
+    _requireEncryptionDevice(chat, device.address);
+    return manager.setTrust(
+      address: device.address,
+      expectedFingerprint: device.fingerprint,
+      level: level,
+    );
+  });
+
+  Future<void> updateEncryptionDeviceLabel({
+    required String chatId,
+    required LegacyOmemoTrust device,
+    required String label,
+  }) => _withChatEncryption(chatId, (manager, chat) {
+    _requireEncryptionDevice(chat, device.address);
+    return manager.setLabel(
+      address: device.address,
+      expectedFingerprint: device.fingerprint,
+      label: label,
+    );
+  });
+
+  Future<void> repairEncryptionDevice({
+    required String chatId,
+    required LegacyOmemoTrust device,
+  }) => _withChatEncryption(chatId, (manager, chat) {
+    _requireEncryptionDevice(chat, device.address);
+    return manager.repairSession(
+      device.address,
+      expectedFingerprint: device.fingerprint,
+    );
+  });
+
+  Future<void> repairMessageEncryption({
+    required String chatId,
+    required String messageId,
+  }) => _withChatEncryption(chatId, (manager, chat) async {
+    final db = await owner.database;
+    final message = await db.getMessageByAccountStanzaId(
+      accountJid: chat.accountJid!,
+      stanzaId: messageId,
+    );
+    if (message == null ||
+        message.chatId != chatId ||
+        message.error != MessageError.omemoSessionRepairRequired ||
+        message.deviceID == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final address = LegacyOmemoDeviceAddress(
+      jid: message.senderJid,
+      deviceId: message.deviceID!,
+    );
+    _requireEncryptionDevice(chat, address);
+    var trust = await manager.engine.trustFor(address);
+    if (trust == null) {
+      await manager.refreshTrust(address.jid, refresh: true);
+      trust = await manager.engine.trustFor(address);
+    }
+    if (trust == null) {
+      throw const LegacyOmemoException(
+        LegacyOmemoFailure.recipientKeyUnavailable,
+      );
+    }
+    await manager.repairSession(
+      address,
+      expectedFingerprint: trust.fingerprint,
+    );
+  });
+
   Future<OmemoFingerprint?> getCurrentFingerprint() async {
     final accountJid = myJid;
     if (accountJid == null || !isDatabaseReady) return null;

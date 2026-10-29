@@ -9533,4 +9533,70 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organizador';
+
+  @override
+  String get verificationAdvancedTitle => 'Cifrado avanzado';
+
+  @override
+  String get verificationCompareDescription =>
+      'Compara las huellas de los dispositivos en persona o por otro canal de confianza. Marca un dispositivo como verificado solo si su huella coincide. Las decisiones de verificación se aplican a esta instalación.';
+
+  @override
+  String get verificationRefresh => 'Actualizar dispositivos';
+
+  @override
+  String get verificationOwnDevices => 'Tus dispositivos';
+
+  @override
+  String get verificationContactDevices => 'Dispositivos del contacto';
+
+  @override
+  String get verificationInactiveDevices => 'Dispositivos inactivos';
+
+  @override
+  String get verificationInactive => 'Inactivo';
+
+  @override
+  String get verificationNeedsReview => 'Requiere revisión';
+
+  @override
+  String get verificationAllowed => 'Permitido, sin verificar';
+
+  @override
+  String get verificationBlocked => 'Bloqueado';
+
+  @override
+  String get verificationCompromised => 'Comprometido';
+
+  @override
+  String get verificationMarkVerified => 'Marcar como verificado';
+
+  @override
+  String get verificationAllowUnverified => 'Permitir sin verificar';
+
+  @override
+  String get verificationBlock => 'Bloquear dispositivo';
+
+  @override
+  String get verificationRepair => 'Reparar cifrado';
+
+  @override
+  String get verificationKeyUnavailable =>
+      'Clave de cifrado no disponible. Actualiza los dispositivos para volver a intentarlo.';
+
+  @override
+  String get verificationReviewNotice =>
+      'Un nuevo dispositivo de cifrado requiere revisión';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      'La sesión de cifrado no pudo descifrar este mensaje. Repara el cifrado para los próximos mensajes.';
+
+  @override
+  String get verificationRepairDescription =>
+      'La reparación restablece la sesión de cifrado de este dispositivo. No puede recuperar mensajes que nunca se cifraron para este dispositivo.';
+
+  @override
+  String get verificationRepairSuccess =>
+      'Sesión de cifrado renovada. Los próximos mensajes podrán usarla; este mensaje podría seguir siendo ilegible.';
 }

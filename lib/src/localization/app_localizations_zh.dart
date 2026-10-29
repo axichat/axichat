@@ -8908,6 +8908,69 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => '组织者';
+
+  @override
+  String get verificationAdvancedTitle => '高级加密';
+
+  @override
+  String get verificationCompareDescription =>
+      '请当面或通过其他可信渠道比对设备指纹。仅在指纹匹配时将设备标记为已验证。验证决定仅适用于此安装。';
+
+  @override
+  String get verificationRefresh => '刷新设备';
+
+  @override
+  String get verificationOwnDevices => '你的设备';
+
+  @override
+  String get verificationContactDevices => '联系人的设备';
+
+  @override
+  String get verificationInactiveDevices => '非活跃设备';
+
+  @override
+  String get verificationInactive => '非活跃';
+
+  @override
+  String get verificationNeedsReview => '需要检查';
+
+  @override
+  String get verificationAllowed => '已允许，未验证';
+
+  @override
+  String get verificationBlocked => '已屏蔽';
+
+  @override
+  String get verificationCompromised => '已泄露';
+
+  @override
+  String get verificationMarkVerified => '标记为已验证';
+
+  @override
+  String get verificationAllowUnverified => '无需验证即可允许';
+
+  @override
+  String get verificationBlock => '屏蔽设备';
+
+  @override
+  String get verificationRepair => '修复加密';
+
+  @override
+  String get verificationKeyUnavailable => '加密密钥不可用。请刷新设备后重试。';
+
+  @override
+  String get verificationReviewNotice => '新的加密设备需要检查';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      '加密会话无法解密此消息。请修复加密，以便接收后续消息。';
+
+  @override
+  String get verificationRepairDescription =>
+      '修复会重新建立此设备的加密会话，但无法恢复从未为此设备加密的消息。';
+
+  @override
+  String get verificationRepairSuccess => '加密会话已更新。后续消息可以使用此会话，但此消息可能仍无法读取。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17816,4 +17879,68 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingOrganizerTitle => '主辦人';
+
+  @override
+  String get verificationAdvancedTitle => '進階加密';
+
+  @override
+  String get verificationCompareDescription =>
+      '請當面或透過其他可信渠道比對裝置指紋。只有指紋相符時，才將裝置標記為已驗證。驗證決定只適用於此安裝。';
+
+  @override
+  String get verificationRefresh => '重新整理裝置';
+
+  @override
+  String get verificationOwnDevices => '你的裝置';
+
+  @override
+  String get verificationContactDevices => '聯絡人的裝置';
+
+  @override
+  String get verificationInactiveDevices => '非活躍裝置';
+
+  @override
+  String get verificationInactive => '非活躍';
+
+  @override
+  String get verificationNeedsReview => '需要檢查';
+
+  @override
+  String get verificationAllowed => '已允許，未驗證';
+
+  @override
+  String get verificationBlocked => '已封鎖';
+
+  @override
+  String get verificationCompromised => '已洩露';
+
+  @override
+  String get verificationMarkVerified => '標記為已驗證';
+
+  @override
+  String get verificationAllowUnverified => '毋須驗證即可允許';
+
+  @override
+  String get verificationBlock => '封鎖裝置';
+
+  @override
+  String get verificationRepair => '修復加密';
+
+  @override
+  String get verificationKeyUnavailable => '加密金鑰無法使用。請重新整理裝置後再試。';
+
+  @override
+  String get verificationReviewNotice => '新的加密裝置需要檢查';
+
+  @override
+  String get messageErrorOmemoSessionRepairRequired =>
+      '加密工作階段無法解密此訊息。請修復加密，以便接收之後的訊息。';
+
+  @override
+  String get verificationRepairDescription =>
+      '修復會重新建立此裝置的加密工作階段，但無法復原從未為此裝置加密的訊息。';
+
+  @override
+  String get verificationRepairSuccess =>
+      '加密工作階段已更新。之後的訊息可以使用此工作階段，但此訊息可能仍無法讀取。';
 }
