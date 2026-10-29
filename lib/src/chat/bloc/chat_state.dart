@@ -297,7 +297,6 @@ abstract class ChatState with _$ChatState {
     @Default(<LegacyOmemoDeviceAddress, RequestStatus>{})
     Map<LegacyOmemoDeviceAddress, RequestStatus> encryptionRepairs,
     String? encryptionRepairMessageId,
-    @Default(<String>{}) Set<String> repairedEncryptionMessages,
     @Default(false) bool canAddContact,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
@@ -596,9 +595,7 @@ extension ChatStateEncryption on ChatState {
       sessionMode.allowsRemoteActivity &&
       message.chatId == chat?.chatId &&
       message.error == MessageError.omemoSessionRepairRequired &&
-      message.deviceID != null &&
-      !repairedEncryptionMessages.contains(message.stanzaID) &&
-      !encryptionRepairStatus(message).isSuccess;
+      message.deviceID != null;
 
   bool canRetryFailedEncryptionMessage(Message message) =>
       sessionMode.allowsRemoteActivity &&

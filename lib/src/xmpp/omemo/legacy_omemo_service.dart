@@ -73,11 +73,26 @@ mixin OmemoService on XmppBase, MucService {
     _legacyOmemoManager = LegacyOmemoManager(
       fallbackBody: localizations.omemoFallbackBody,
       isMucJid: _isLegacyOmemoMucJid,
+      canAutomaticallyRepair: _canAutomaticallyRepairLegacyOmemo,
     );
   }
 
   bool _isLegacyOmemoMucJid(String jid) =>
       roomStateFor(jid) != null || _isMucChatJid(jid);
+
+  Future<bool> _canAutomaticallyRepairLegacyOmemo(
+    String accountJid,
+    String peerJid,
+  ) async {
+    final principalJid = myJid;
+    if (principalJid == null) return false;
+    if (accountJid == peerJid) return true;
+    final db = await owner.database;
+    if (accountJid == principalJid && await db.getRosterItem(peerJid) != null) {
+      return true;
+    }
+    return db.hasSentXmppMessage(accountJid: accountJid, peerJid: peerJid);
+  }
 
   Future<LegacyOmemoEngine> _legacyOmemoEngineFor({
     required String principalJid,
@@ -187,6 +202,7 @@ mixin OmemoService on XmppBase, MucService {
         engine: engine,
         fallbackBody: localizations.omemoFallbackBody,
         isMucJid: (_) => false,
+        canAutomaticallyRepair: _canAutomaticallyRepairLegacyOmemo,
       ),
     ];
   }
@@ -389,19 +405,10 @@ mixin OmemoService on XmppBase, MucService {
       deviceId: message.deviceID!,
     );
     _requireEncryptionDevice(chat, address);
-    var trust = await manager.engine.trustFor(address);
-    if (trust == null) {
-      await manager.refreshTrust(address.jid, refresh: true);
-      trust = await manager.engine.trustFor(address);
-    }
-    if (trust == null) {
-      throw const LegacyOmemoException(
-        LegacyOmemoFailure.recipientKeyUnavailable,
-      );
-    }
+    final trust = await manager.engine.trustFor(address);
     await manager.repairSession(
       address,
-      expectedFingerprint: trust.fingerprint,
+      expectedFingerprint: trust?.fingerprint,
     );
   });
 

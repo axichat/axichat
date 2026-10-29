@@ -667,9 +667,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       quotedPreview: quotedPreview,
       attachmentsAligned: attachments,
       extrasAligned: extrasAligned,
-      encryptionRecovery: readOnly || isEmailMessage
-          ? null
-          : _ChatEncryptionRecovery(message: messageModel),
       showExtras: bubbleContentData.bubbleExtraChildren.isNotEmpty,
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,

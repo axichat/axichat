@@ -4886,7 +4886,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get verificationFailed =>
-      'No se pudo actualizar la verificación del dispositivo. Inténtalo de nuevo.';
+      'No se pudo actualizar el cifrado. Inténtalo de nuevo.';
 
   @override
   String get verificationCurrentDevice => 'Dispositivo actual';
@@ -9590,13 +9590,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get messageErrorOmemoSessionRepairRequired =>
-      'La sesión de cifrado no pudo descifrar este mensaje. Repara el cifrado para los próximos mensajes.';
+      'No se pudo descifrar este mensaje.';
 
   @override
   String get verificationRepairDescription =>
       'La reparación restablece la sesión de cifrado de este dispositivo. No puede recuperar mensajes que nunca se cifraron para este dispositivo.';
 
   @override
-  String get verificationRepairSuccess =>
-      'Sesión de cifrado renovada. Los próximos mensajes podrán usarla; este mensaje podría seguir siendo ilegible.';
+  String get verificationRepairRequested => 'Reparación solicitada';
 }

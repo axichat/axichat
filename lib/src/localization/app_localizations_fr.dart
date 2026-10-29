@@ -4903,7 +4903,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get verificationFailed =>
-      'Impossible de mettre à jour la vérification de l’appareil. Veuillez réessayer.';
+      'Impossible de mettre à jour le chiffrement. Réessayez.';
 
   @override
   String get verificationCurrentDevice => 'Appareil actuel';
@@ -9631,13 +9631,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get messageErrorOmemoSessionRepairRequired =>
-      'La session de chiffrement n’a pas pu déchiffrer ce message. Réparez le chiffrement pour les prochains messages.';
+      'Impossible de déchiffrer ce message.';
 
   @override
   String get verificationRepairDescription =>
       'La réparation rétablit la session de chiffrement de cet appareil. Elle ne peut pas récupérer les messages qui n’ont jamais été chiffrés pour cet appareil.';
 
   @override
-  String get verificationRepairSuccess =>
-      'Session de chiffrement renouvelée. Les prochains messages pourront l’utiliser ; ce message peut rester illisible.';
+  String get verificationRepairRequested => 'Réparation demandée';
 }

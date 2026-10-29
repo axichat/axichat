@@ -8311,11 +8311,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         messageId: event.messageId,
       );
       emit(
-        state.copyWith(
-          repairedEncryptionMessages: {
-            ...state.repairedEncryptionMessages,
-            event.messageId,
-          },
+        _attachToast(
+          state,
+          const ChatToast(message: ChatMessageKey.verificationRepairRequested),
         ),
       );
     } on LegacyOmemoException catch (error) {

@@ -296,29 +296,22 @@ final class LegacyOmemoEngine {
     required LegacyOmemoBundle bundle,
     int? preKeyId,
     bool rebuild = false,
-    String? expectedFingerprint,
-  }) => _run(() async {
+  }) => _run(
+    () => _buildSession(
+      address: address,
+      bundle: bundle,
+      preKeyId: preKeyId,
+      rebuild: rebuild,
+    ),
+  );
+
+  Future<void> _buildSession({
+    required LegacyOmemoDeviceAddress address,
+    required LegacyOmemoBundle bundle,
+    int? preKeyId,
+    bool rebuild = false,
+  }) async {
     _validateLegacyOmemoBundleKeys(bundle);
-    if (expectedFingerprint != null) {
-      final identity = await _signalStore.getIdentity(address.signalAddress);
-      if (identity?.getFingerprint() != expectedFingerprint ||
-          bundle.identityFingerprint != expectedFingerprint) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.staleFingerprint,
-          address: address,
-        );
-      }
-      final trust = await _store.loadTrust(
-        address: address,
-        fingerprint: expectedFingerprint,
-      );
-      if (trust == null || !trust.permitsEncryption) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.untrustedDevice,
-          address: address,
-        );
-      }
-    }
     if (!rebuild && await _signalStore.containsSession(address.signalAddress)) {
       return;
     }
@@ -362,7 +355,7 @@ final class LegacyOmemoEngine {
         cause: error,
       );
     }
-  });
+  }
 
   Future<bool> hasSession(LegacyOmemoDeviceAddress address) =>
       _run(() => _signalStore.containsSession(address.signalAddress));
@@ -466,21 +459,47 @@ final class LegacyOmemoEngine {
     );
   });
 
-  Future<LegacyOmemoEnvelope> encryptKeyTransport(
-    LegacyOmemoDeviceAddress recipient,
-  ) => _run(
-    () async => LegacyOmemoEnvelope(
+  Future<LegacyOmemoEnvelope> repairSession({
+    required LegacyOmemoDeviceAddress address,
+    required LegacyOmemoBundle bundle,
+    String? expectedFingerprint,
+  }) => _run(() async {
+    if (address == ownAddress) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final identity = await _signalStore.getIdentity(address.signalAddress);
+    if ((expectedFingerprint != null &&
+            bundle.identityFingerprint != expectedFingerprint) ||
+        (identity != null &&
+            identity.getFingerprint() != bundle.identityFingerprint)) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
+        address: address,
+      );
+    }
+    final trust = await _store.loadTrust(
+      address: address,
+      fingerprint: bundle.identityFingerprint,
+    );
+    if (trust?.level == LegacyOmemoTrustLevel.compromised) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.compromisedDevice,
+        address: address,
+      );
+    }
+    await _buildSession(address: address, bundle: bundle, rebuild: true);
+    return LegacyOmemoEnvelope(
       senderDeviceId: deviceId,
-      keys: await _encryptKeyForRecipients(
-        keyMaterial: signal.generateRandomBytes(
-          LegacyOmemoCodec.contentKeyLength,
+      keys: [
+        await _encryptKey(
+          address,
+          signal.generateRandomBytes(LegacyOmemoCodec.contentKeyLength),
         ),
-        recipients: [recipient],
-      ),
+      ],
       iv: signal.generateRandomBytes(LegacyOmemoCodec.ivLength),
       payload: null,
-    ),
-  );
+    );
+  });
 
   Future<LegacyOmemoEnvelope> encryptText({
     required String plaintext,
@@ -830,47 +849,51 @@ final class LegacyOmemoEngine {
       await _validateRecipient(recipient);
     }
 
-    final encryptedKeys = <LegacyOmemoEncryptedKey>[];
-    for (final recipient in uniqueRecipients) {
-      try {
-        final encrypted = await signal.SessionCipher.fromStore(
-          _signalStore,
-          recipient.signalAddress,
-        ).encrypt(keyMaterial);
-        encryptedKeys.add(
-          LegacyOmemoEncryptedKey(
-            recipientDeviceId: recipient.deviceId,
-            data: encrypted.serialize(),
-            preKey: encrypted.getType() == signal.CiphertextMessage.prekeyType,
-          ),
-        );
-      } on signal.UntrustedIdentityException catch (error) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.untrustedDevice,
-          address: recipient,
-          cause: error,
-        );
-      } on signal.InvalidKeyException catch (error) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.missingSession,
-          address: recipient,
-          cause: error,
-        );
-      } on signal_error.InvalidMessageException catch (error) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.missingSession,
-          address: recipient,
-          cause: error,
-        );
-      } on signal.NoSessionException catch (error) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.missingSession,
-          address: recipient,
-          cause: error,
-        );
-      }
+    return [
+      for (final recipient in uniqueRecipients)
+        await _encryptKey(recipient, keyMaterial),
+    ];
+  }
+
+  Future<LegacyOmemoEncryptedKey> _encryptKey(
+    LegacyOmemoDeviceAddress recipient,
+    Uint8List keyMaterial,
+  ) async {
+    try {
+      final encrypted = await signal.SessionCipher.fromStore(
+        _signalStore,
+        recipient.signalAddress,
+      ).encrypt(keyMaterial);
+      return LegacyOmemoEncryptedKey(
+        recipientDeviceId: recipient.deviceId,
+        data: encrypted.serialize(),
+        preKey: encrypted.getType() == signal.CiphertextMessage.prekeyType,
+      );
+    } on signal.UntrustedIdentityException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.untrustedDevice,
+        address: recipient,
+        cause: error,
+      );
+    } on signal.InvalidKeyException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: recipient,
+        cause: error,
+      );
+    } on signal_error.InvalidMessageException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: recipient,
+        cause: error,
+      );
+    } on signal.NoSessionException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: recipient,
+        cause: error,
+      );
     }
-    return encryptedKeys;
   }
 
   Future<void> _validateRecipient(LegacyOmemoDeviceAddress recipient) async {

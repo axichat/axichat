@@ -2034,7 +2034,7 @@
   "emailDemoTitle": "Email Transport Demo",
   "verificationAddLabelPlaceholder": "Add label",
   "verificationFingerprintChanged": "This device key changed. Check the new fingerprint before verifying it.",
-  "verificationFailed": "Could not update device verification. Please try again.",
+  "verificationFailed": "Could not update encryption. Please try again.",
   "verificationCurrentDevice": "Current device",
   "verificationDeviceIdLabel": "ID: {id}",
   "verificationNotTrusted": "Not trusted",
@@ -4259,7 +4259,7 @@
   "verificationRepair": "Repair encryption",
   "verificationKeyUnavailable": "Encryption key unavailable. Refresh devices to try again.",
   "verificationReviewNotice": "New encryption device needs review",
-  "messageErrorOmemoSessionRepairRequired": "The encryption session could not decrypt this message. Repair encryption for future messages.",
+  "messageErrorOmemoSessionRepairRequired": "Could not decrypt this message.",
   "verificationRepairDescription": "Repair reconnects this device’s encryption session. It cannot recover messages that were never encrypted for this device.",
-  "verificationRepairSuccess": "Encryption session renewed. Future messages can use it; this message may remain unreadable."
+  "verificationRepairRequested": "Repair requested"
 }

@@ -186,7 +186,8 @@ final class LegacyOmemoDevice extends Equatable {
   bool get needsReview =>
       active && trust?.level == LegacyOmemoTrustLevel.undecided;
   bool get canManage => active && !current && trust != null;
-  bool get canRepair => canManage && trust!.permitsEncryption;
+  bool get canRepair =>
+      canManage && trust!.level != LegacyOmemoTrustLevel.compromised;
 
   @override
   List<Object?> get props => [address, trust, active, current];
@@ -206,9 +207,11 @@ final class LegacyOmemoDevices extends Equatable {
   final List<LegacyOmemoDevice> ownDevices;
   final List<LegacyOmemoDevice> peerDevices;
 
-  bool get needsReview =>
-      ownDevices.any((device) => device.needsReview) ||
-      peerDevices.any((device) => device.needsReview);
+  bool get needsReview => _needsReview(ownDevices) || _needsReview(peerDevices);
+
+  bool _needsReview(List<LegacyOmemoDevice> devices) =>
+      devices.any((device) => device.trust?.level.isVerified == true) &&
+      devices.any((device) => device.needsReview);
 
   bool isVerified({
     required String senderJid,

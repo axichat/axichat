@@ -4247,6 +4247,12 @@ class _ChatState extends State<Chat> {
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
+      if (!widget.readOnly &&
+          !isEmailMessage &&
+          (state.canRepairMessageEncryption(messageModel) ||
+              state.canRetryFailedEncryptionMessage(messageModel))) {
+        bubbleTextChildren.add(_ChatEncryptionRecovery(message: messageModel));
+      }
     } else if (isInviteMessage || isInviteRevocationMessage) {
       _appendInviteBubbleContent(
         context: context,

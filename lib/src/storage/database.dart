@@ -362,6 +362,11 @@ abstract interface class XmppDatabase implements Database {
     bool includePseudoMessages = true,
   });
 
+  Future<bool> hasSentXmppMessage({
+    required String accountJid,
+    required String peerJid,
+  });
+
   Future<bool> hasDisplayableMessagesForChat(String jid);
 
   Future<int> countEmailBackedChatMessages(
@@ -2974,6 +2979,35 @@ ORDER BY
     }
     final row = await query.getSingle();
     return row.read(countExpression) ?? 0;
+  }
+
+  @override
+  Future<bool> hasSentXmppMessage({
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    final account = _normalizeXmppAccountJid(accountJid);
+    final peer = _normalizeXmppAccountJid(peerJid);
+    final query = selectOnly(messages)
+      ..addColumns([messages.rowId])
+      ..join([
+        innerJoin(
+          chats,
+          chats.chatId.equalsExp(messages.chatId),
+          useColumns: false,
+        ),
+      ])
+      ..where(
+        chats.accountJid.equals(account) &
+            chats.peerJid.equals(peer) &
+            chats.type.equalsValue(ChatType.chat) &
+            messages.senderJid.equals(account) &
+            messages.deltaMsgId.isNull() &
+            messages.deltaChatId.isNull() &
+            messages.pseudoMessageType.isNull(),
+      )
+      ..limit(1);
+    return await query.getSingleOrNull() != null;
   }
 
   @override

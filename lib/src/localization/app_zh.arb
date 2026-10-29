@@ -1804,7 +1804,7 @@
   "emailDemoTitle": "邮件传输演示",
   "verificationAddLabelPlaceholder": "添加标签",
   "verificationFingerprintChanged": "此设备的密钥已更改。请先检查新指纹，再进行验证。",
-  "verificationFailed": "无法更新设备验证状态。请重试。",
+  "verificationFailed": "无法更新加密设置。请重试。",
   "verificationCurrentDevice": "当前设备",
   "verificationDeviceIdLabel": "ID：{id}",
   "verificationNotTrusted": "不受信任",
@@ -4082,7 +4082,7 @@
   "verificationRepair": "修复加密",
   "verificationKeyUnavailable": "加密密钥不可用。请刷新设备后重试。",
   "verificationReviewNotice": "新的加密设备需要检查",
-  "messageErrorOmemoSessionRepairRequired": "加密会话无法解密此消息。请修复加密，以便接收后续消息。",
+  "messageErrorOmemoSessionRepairRequired": "无法解密此消息。",
   "verificationRepairDescription": "修复会重新建立此设备的加密会话，但无法恢复从未为此设备加密的消息。",
-  "verificationRepairSuccess": "加密会话已更新。后续消息可以使用此会话，但此消息可能仍无法读取。"
+  "verificationRepairRequested": "已请求修复"
 }

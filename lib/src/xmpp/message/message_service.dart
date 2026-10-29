@@ -13019,6 +13019,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final streamAbort = Completer<mox.MAMQueryResult?>();
     _mamStreamAbortWaiters.add(streamAbort);
+    final queryId = options.queryId;
+    final omemoManager = _connection.getManager<LegacyOmemoManager>();
+    if (queryId != null) omemoManager?.beginArchiveQuery(queryId);
     try {
       return await Future.any<mox.MAMQueryResult?>(
         <Future<mox.MAMQueryResult?>>[
@@ -13038,6 +13041,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       rethrow;
     } finally {
       _mamStreamAbortWaiters.remove(streamAbort);
+      if (queryId != null) omemoManager?.finishArchiveQuery(queryId);
     }
   }
 

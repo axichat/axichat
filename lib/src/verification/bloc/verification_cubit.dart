@@ -127,8 +127,6 @@ extension VerificationTrustLabel on LegacyOmemoTrustLevel {
 extension VerificationFailureLabel on LegacyOmemoFailure {
   String label(AppLocalizations l10n) => switch (this) {
     LegacyOmemoFailure.staleFingerprint => l10n.verificationFingerprintChanged,
-    LegacyOmemoFailure.pepUnavailable || LegacyOmemoFailure.invalidAccount =>
-      l10n.messageErrorOmemoOwnDeviceUnavailable,
     LegacyOmemoFailure.recipientKeyUnavailable ||
     LegacyOmemoFailure.invalidBundle =>
       l10n.messageErrorOmemoRecipientKeyUnavailable,

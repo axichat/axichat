@@ -1800,7 +1800,7 @@
   "emailDemoTitle": "Démo du transport e-mail",
   "verificationAddLabelPlaceholder": "Ajouter un libellé",
   "verificationFingerprintChanged": "La clé de cet appareil a changé. Contrôlez la nouvelle empreinte avant de vérifier la clé.",
-  "verificationFailed": "Impossible de mettre à jour la vérification de l’appareil. Veuillez réessayer.",
+  "verificationFailed": "Impossible de mettre à jour le chiffrement. Réessayez.",
   "verificationCurrentDevice": "Appareil actuel",
   "verificationDeviceIdLabel": "ID : {id}",
   "verificationNotTrusted": "Non fiable",
@@ -4082,7 +4082,7 @@
   "verificationRepair": "Réparer le chiffrement",
   "verificationKeyUnavailable": "Clé de chiffrement indisponible. Actualisez les appareils pour réessayer.",
   "verificationReviewNotice": "Un nouvel appareil de chiffrement doit être examiné",
-  "messageErrorOmemoSessionRepairRequired": "La session de chiffrement n’a pas pu déchiffrer ce message. Réparez le chiffrement pour les prochains messages.",
+  "messageErrorOmemoSessionRepairRequired": "Impossible de déchiffrer ce message.",
   "verificationRepairDescription": "La réparation rétablit la session de chiffrement de cet appareil. Elle ne peut pas récupérer les messages qui n’ont jamais été chiffrés pour cet appareil.",
-  "verificationRepairSuccess": "Session de chiffrement renouvelée. Les prochains messages pourront l’utiliser ; ce message peut rester illisible."
+  "verificationRepairRequested": "Réparation demandée"
 }

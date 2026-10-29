@@ -8504,10 +8504,6 @@ abstract class AppLocalizations {
   /// **'This device key changed. Check the new fingerprint before verifying it.'**
   String get verificationFingerprintChanged;
 
-  /// No description provided for @verificationFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not update device verification. Please try again.'**
   String get verificationFailed;
 
   /// No description provided for @verificationCurrentDevice.
@@ -16237,7 +16233,7 @@ abstract class AppLocalizations {
 
   String get verificationRepairDescription;
 
-  String get verificationRepairSuccess;
+  String get verificationRepairRequested;
 }
 
 class _AppLocalizationsDelegate

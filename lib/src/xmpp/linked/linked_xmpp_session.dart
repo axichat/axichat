@@ -906,6 +906,8 @@ final class _LinkedXmppSession {
     final pageCompletion = Completer<void>();
     _mamQueries[queryId] = purpose;
     _mamPageCompletions[queryId] = pageCompletion;
+    final omemoManager = connection.getManager<LegacyOmemoManager>();
+    omemoManager?.beginArchiveQuery(queryId);
     try {
       final result = await _untilStopped(
         manager
@@ -992,6 +994,7 @@ final class _LinkedXmppSession {
       throw LinkedXmppAccountException(LinkedXmppAccountFailure.archive, error);
     } finally {
       _mamQueries.remove(queryId);
+      omemoManager?.finishArchiveQuery(queryId);
       _mamIngestionBarrier.finishQuery(queryId);
       if (identical(_mamPageCompletions[queryId], pageCompletion)) {
         _mamPageCompletions.remove(queryId);

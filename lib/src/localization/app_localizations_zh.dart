@@ -4603,7 +4603,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get verificationFingerprintChanged => '此设备的密钥已更改。请先检查新指纹，再进行验证。';
 
   @override
-  String get verificationFailed => '无法更新设备验证状态。请重试。';
+  String get verificationFailed => '无法更新加密设置。请重试。';
 
   @override
   String get verificationCurrentDevice => '当前设备';
@@ -8962,15 +8962,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get verificationReviewNotice => '新的加密设备需要检查';
 
   @override
-  String get messageErrorOmemoSessionRepairRequired =>
-      '加密会话无法解密此消息。请修复加密，以便接收后续消息。';
+  String get messageErrorOmemoSessionRepairRequired => '无法解密此消息。';
 
   @override
   String get verificationRepairDescription =>
       '修复会重新建立此设备的加密会话，但无法恢复从未为此设备加密的消息。';
 
   @override
-  String get verificationRepairSuccess => '加密会话已更新。后续消息可以使用此会话，但此消息可能仍无法读取。';
+  String get verificationRepairRequested => '已请求修复';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -13574,7 +13573,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get verificationFingerprintChanged => '此裝置的金鑰已變更。請先檢查新指紋，再進行驗證。';
 
   @override
-  String get verificationFailed => '無法更新裝置驗證狀態。請重試。';
+  String get verificationFailed => '無法更新加密設定。請重試。';
 
   @override
   String get verificationCurrentDevice => '目前裝置';
@@ -17933,14 +17932,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get verificationReviewNotice => '新的加密裝置需要檢查';
 
   @override
-  String get messageErrorOmemoSessionRepairRequired =>
-      '加密工作階段無法解密此訊息。請修復加密，以便接收之後的訊息。';
+  String get messageErrorOmemoSessionRepairRequired => '無法解密此訊息。';
 
   @override
   String get verificationRepairDescription =>
       '修復會重新建立此裝置的加密工作階段，但無法復原從未為此裝置加密的訊息。';
 
   @override
-  String get verificationRepairSuccess =>
-      '加密工作階段已更新。之後的訊息可以使用此工作階段，但此訊息可能仍無法讀取。';
+  String get verificationRepairRequested => '已請求修復';
 }

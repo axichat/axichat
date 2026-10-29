@@ -9,6 +9,7 @@ import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 Future<void> showAdvancedEncryption(BuildContext context, String chatId) {
   final locate = context.read;
@@ -32,7 +33,14 @@ class VerificationSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocBuilder<VerificationCubit, VerificationState>(
+    return BlocConsumer<VerificationCubit, VerificationState>(
+      listenWhen: (previous, current) =>
+          previous.action == VerificationAction.repair &&
+          current.action == VerificationAction.none &&
+          current.error == null,
+      listener: (context, state) => ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.info(title: context.l10n.verificationRepairRequested),
+      ),
       builder: (context, state) => AxiModalSurface(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(context.spacing.m),
@@ -44,6 +52,10 @@ class VerificationSheet extends StatelessWidget {
               Text(l10n.verificationAdvancedTitle, style: context.textTheme.h3),
               Text(
                 l10n.verificationCompareDescription,
+                style: context.textTheme.muted,
+              ),
+              Text(
+                l10n.verificationRepairDescription,
                 style: context.textTheme.muted,
               ),
               if (state.error case final error?)

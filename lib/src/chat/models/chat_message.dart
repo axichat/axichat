@@ -5,6 +5,7 @@ import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 
 enum ChatMessageKey {
+  verificationRepairRequested,
   messageErrorServiceUnavailable,
   messageErrorServerNotFound,
   messageErrorServerTimeout,
@@ -104,6 +105,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     String? moderationAction,
     String? moderationTarget,
   }) => switch (this) {
+    ChatMessageKey.verificationRepairRequested =>
+      l10n.verificationRepairRequested,
     ChatMessageKey.messageErrorServiceUnavailable =>
       l10n.messageErrorServiceUnavailable,
     ChatMessageKey.messageErrorServerNotFound =>

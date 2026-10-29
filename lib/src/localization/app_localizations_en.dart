@@ -4797,7 +4797,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verificationFailed =>
-      'Could not update device verification. Please try again.';
+      'Could not update encryption. Please try again.';
 
   @override
   String get verificationCurrentDevice => 'Current device';
@@ -9426,13 +9426,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageErrorOmemoSessionRepairRequired =>
-      'The encryption session could not decrypt this message. Repair encryption for future messages.';
+      'Could not decrypt this message.';
 
   @override
   String get verificationRepairDescription =>
       'Repair reconnects this device’s encryption session. It cannot recover messages that were never encrypted for this device.';
 
   @override
-  String get verificationRepairSuccess =>
-      'Encryption session renewed. Future messages can use it; this message may remain unreadable.';
+  String get verificationRepairRequested => 'Repair requested';
 }

@@ -1797,7 +1797,7 @@
   "emailDemoTitle": "電郵傳輸示範",
   "verificationAddLabelPlaceholder": "新增標籤",
   "verificationFingerprintChanged": "此裝置的金鑰已變更。請先檢查新指紋，再進行驗證。",
-  "verificationFailed": "無法更新裝置驗證狀態。請重試。",
+  "verificationFailed": "無法更新加密設定。請重試。",
   "verificationCurrentDevice": "目前裝置",
   "verificationDeviceIdLabel": "ID：{id}",
   "verificationNotTrusted": "不受信任",
@@ -4082,7 +4082,7 @@
   "verificationRepair": "修復加密",
   "verificationKeyUnavailable": "加密金鑰無法使用。請重新整理裝置後再試。",
   "verificationReviewNotice": "新的加密裝置需要檢查",
-  "messageErrorOmemoSessionRepairRequired": "加密工作階段無法解密此訊息。請修復加密，以便接收之後的訊息。",
+  "messageErrorOmemoSessionRepairRequired": "無法解密此訊息。",
   "verificationRepairDescription": "修復會重新建立此裝置的加密工作階段，但無法復原從未為此裝置加密的訊息。",
-  "verificationRepairSuccess": "加密工作階段已更新。之後的訊息可以使用此工作階段，但此訊息可能仍無法讀取。"
+  "verificationRepairRequested": "已請求修復"
 }

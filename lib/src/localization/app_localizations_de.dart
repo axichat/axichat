@@ -4890,7 +4890,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get verificationFailed =>
-      'Die Geräteverifizierung konnte nicht aktualisiert werden. Bitte versuche es erneut.';
+      'Die Verschlüsselung konnte nicht aktualisiert werden. Bitte versuche es erneut.';
 
   @override
   String get verificationCurrentDevice => 'Aktuelles Gerät';
@@ -9602,13 +9602,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get messageErrorOmemoSessionRepairRequired =>
-      'Die Verschlüsselungssitzung konnte diese Nachricht nicht entschlüsseln. Repariere die Verschlüsselung für künftige Nachrichten.';
+      'Diese Nachricht konnte nicht entschlüsselt werden.';
 
   @override
   String get verificationRepairDescription =>
       'Die Reparatur stellt die Verschlüsselungssitzung dieses Geräts wieder her. Nachrichten, die nie für dieses Gerät verschlüsselt wurden, können nicht wiederhergestellt werden.';
 
   @override
-  String get verificationRepairSuccess =>
-      'Verschlüsselungssitzung erneuert. Künftige Nachrichten können sie verwenden; diese Nachricht bleibt möglicherweise unlesbar.';
+  String get verificationRepairRequested => 'Reparatur angefordert';
 }

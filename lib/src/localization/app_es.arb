@@ -1800,7 +1800,7 @@
   "emailDemoTitle": "Demostración de transporte de correo",
   "verificationAddLabelPlaceholder": "Añadir etiqueta",
   "verificationFingerprintChanged": "La clave de este dispositivo ha cambiado. Comprueba la nueva huella antes de verificar la clave.",
-  "verificationFailed": "No se pudo actualizar la verificación del dispositivo. Inténtalo de nuevo.",
+  "verificationFailed": "No se pudo actualizar el cifrado. Inténtalo de nuevo.",
   "verificationCurrentDevice": "Dispositivo actual",
   "verificationDeviceIdLabel": "ID: {id}",
   "verificationNotTrusted": "No confiable",
@@ -4082,7 +4082,7 @@
   "verificationRepair": "Reparar cifrado",
   "verificationKeyUnavailable": "Clave de cifrado no disponible. Actualiza los dispositivos para volver a intentarlo.",
   "verificationReviewNotice": "Un nuevo dispositivo de cifrado requiere revisión",
-  "messageErrorOmemoSessionRepairRequired": "La sesión de cifrado no pudo descifrar este mensaje. Repara el cifrado para los próximos mensajes.",
+  "messageErrorOmemoSessionRepairRequired": "No se pudo descifrar este mensaje.",
   "verificationRepairDescription": "La reparación restablece la sesión de cifrado de este dispositivo. No puede recuperar mensajes que nunca se cifraron para este dispositivo.",
-  "verificationRepairSuccess": "Sesión de cifrado renovada. Los próximos mensajes podrán usarla; este mensaje podría seguir siendo ilegible."
+  "verificationRepairRequested": "Reparación solicitada"
 }

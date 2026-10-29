@@ -1804,7 +1804,7 @@
   "emailDemoTitle": "E-Mail-Transport-Demo",
   "verificationAddLabelPlaceholder": "Label hinzufügen",
   "verificationFingerprintChanged": "Der Schlüssel dieses Geräts hat sich geändert. Prüfe vor der Verifizierung den neuen Fingerabdruck.",
-  "verificationFailed": "Die Geräteverifizierung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+  "verificationFailed": "Die Verschlüsselung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
   "verificationCurrentDevice": "Aktuelles Gerät",
   "verificationDeviceIdLabel": "Geräte-ID: {id}",
   "verificationNotTrusted": "Nicht vertrauenswürdig",
@@ -4082,7 +4082,7 @@
   "verificationRepair": "Verschlüsselung reparieren",
   "verificationKeyUnavailable": "Verschlüsselungsschlüssel nicht verfügbar. Aktualisiere die Geräte, um es erneut zu versuchen.",
   "verificationReviewNotice": "Neues Verschlüsselungsgerät muss geprüft werden",
-  "messageErrorOmemoSessionRepairRequired": "Die Verschlüsselungssitzung konnte diese Nachricht nicht entschlüsseln. Repariere die Verschlüsselung für künftige Nachrichten.",
+  "messageErrorOmemoSessionRepairRequired": "Diese Nachricht konnte nicht entschlüsselt werden.",
   "verificationRepairDescription": "Die Reparatur stellt die Verschlüsselungssitzung dieses Geräts wieder her. Nachrichten, die nie für dieses Gerät verschlüsselt wurden, können nicht wiederhergestellt werden.",
-  "verificationRepairSuccess": "Verschlüsselungssitzung erneuert. Künftige Nachrichten können sie verwenden; diese Nachricht bleibt möglicherweise unlesbar."
+  "verificationRepairRequested": "Reparatur angefordert"
 }

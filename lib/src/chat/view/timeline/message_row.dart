@@ -139,7 +139,6 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
     this.onTapOutside,
-    this.encryptionRecovery,
   });
 
   final String messageId;
@@ -167,7 +166,6 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   final ValueChanged<Size> onBubbleSizeChanged;
   final VoidCallback onBubbleLayoutAnimationEnd;
   final TapRegionCallback? onTapOutside;
-  final Widget? encryptionRecovery;
 
   @override
   Widget build(BuildContext context) {
@@ -240,7 +238,6 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
           registry: bubbleTopAnchorRegistry,
         ),
         animatedBubbleStackWithReply,
-        if (encryptionRecovery case final Widget recovery) recovery,
         if (showExtras) extrasAligned,
       ],
     );
@@ -610,77 +607,63 @@ class _ChatEncryptionRecovery extends StatelessWidget {
     final l10n = context.l10n;
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
-        if (!state.canRepairMessageEncryption(message) &&
-            !state.canRetryFailedEncryptionMessage(message) &&
-            !state.repairedEncryptionMessages.contains(message.stanzaID) &&
-            !(message.error == MessageError.omemoSessionRepairRequired &&
-                state.encryptionRepairStatus(message).isSuccess)) {
-          return const SizedBox.shrink();
-        }
-        return Padding(
-          padding: EdgeInsets.all(context.spacing.s),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: context.spacing.s,
-            children: [
-              if (state.repairedEncryptionMessages.contains(message.stanzaID) ||
-                  state.encryptionRepairStatus(message).isSuccess)
-                Text(
-                  l10n.verificationRepairSuccess,
-                  style: context.textTheme.muted,
-                )
-              else if (state.canRepairMessageEncryption(message)) ...[
-                Text(
-                  l10n.verificationRepairDescription,
-                  style: context.textTheme.muted,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.xs,
+          children: [
+            if (state.encryptionFailureMessageId == message.stanzaID)
+              if (state.encryptionFailure case final failure?)
+                AxiErrorText(
+                  failure.label(l10n),
+                  foregroundColor: context.colorScheme.destructiveForeground,
                 ),
-                if (state.encryptionFailureMessageId == message.stanzaID)
-                  if (state.encryptionFailure case final failure?)
-                    AxiErrorText(failure.label(l10n)),
-                AxiButton.secondary(
-                  loading:
-                      state.encryptionRepairMessageId == message.stanzaID ||
-                      state.encryptionRepairStatus(message).isLoading,
-                  onPressed:
-                      state.encryptionRepairMessageId != null ||
-                          state.encryptionRepairStatus(message).isLoading
-                      ? null
-                      : () => context.read<ChatBloc>().add(
-                          ChatEncryptionRepaired(messageId: message.stanzaID),
-                        ),
-                  child: Text(l10n.verificationRepair),
-                ),
-              ] else
-                Wrap(
-                  spacing: context.spacing.s,
-                  runSpacing: context.spacing.s,
-                  children: [
+            if (state.canRepairMessageEncryption(message))
+              AxiButton.secondary(
+                size: AxiButtonSize.sm,
+                loading:
+                    state.encryptionRepairMessageId == message.stanzaID ||
+                    state.encryptionRepairStatus(message).isLoading,
+                onPressed:
+                    state.encryptionRepairMessageId != null ||
+                        state.encryptionRepairStatus(message).isLoading
+                    ? null
+                    : () => context.read<ChatBloc>().add(
+                        ChatEncryptionRepaired(messageId: message.stanzaID),
+                      ),
+                child: Text(l10n.verificationRepair),
+              )
+            else if (state.canRetryFailedEncryptionMessage(message))
+              Wrap(
+                spacing: context.spacing.s,
+                runSpacing: context.spacing.xs,
+                children: [
+                  AxiButton.secondary(
+                    size: AxiButtonSize.sm,
+                    loading: state.isMessageResendLoading(message.stanzaID),
+                    onPressed: state.isMessageResendLoading(message.stanzaID)
+                        ? null
+                        : () => context.read<ChatBloc>().add(
+                            ChatMessageResendRequested(message: message),
+                          ),
+                    child: Text(l10n.commonRetry),
+                  ),
+                  if (state.canSwitchFailedMessageToPlaintext(message))
                     AxiButton.secondary(
-                      loading: state.isMessageResendLoading(message.stanzaID),
-                      onPressed: state.isMessageResendLoading(message.stanzaID)
+                      size: AxiButtonSize.sm,
+                      loading: state.chatEncryptionStatus.isLoading,
+                      onPressed: state.chatEncryptionStatus.isLoading
                           ? null
                           : () => context.read<ChatBloc>().add(
-                              ChatMessageResendRequested(message: message),
-                            ),
-                      child: Text(l10n.commonRetry),
-                    ),
-                    if (state.canSwitchFailedMessageToPlaintext(message))
-                      AxiButton.secondary(
-                        loading: state.chatEncryptionStatus.isLoading,
-                        onPressed: state.chatEncryptionStatus.isLoading
-                            ? null
-                            : () => context.read<ChatBloc>().add(
-                                const ChatEncryptionChanged(
-                                  protocol: EncryptionProtocol.none,
-                                ),
+                              const ChatEncryptionChanged(
+                                protocol: EncryptionProtocol.none,
                               ),
-                        child: Text(l10n.chatEncryptionDisableAction),
-                      ),
-                  ],
-                ),
-            ],
-          ),
+                            ),
+                      child: Text(l10n.chatEncryptionDisableAction),
+                    ),
+                ],
+              ),
+          ],
         );
       },
     );
