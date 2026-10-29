@@ -100,13 +100,7 @@ class DeltaChatExceptionMapper {
         message: resolvedMessage,
       );
     }
-    if (_matchesAny(lower, const [
-      'authentication failed',
-      'authenticationfailed',
-      'invalid credentials',
-      'login failed',
-      '535 ',
-    ])) {
+    if (isAuthenticationFailure(lower)) {
       return DeltaAuthException(operation: operation, message: resolvedMessage);
     }
     if (_matchesAny(lower, const [
@@ -142,6 +136,18 @@ class DeltaChatExceptionMapper {
       operation: operation,
       message: resolvedMessage,
     );
+  }
+
+  static bool isAuthenticationFailure(String message) {
+    final lower = message.toLowerCase();
+    return _matchesAny(lower, const [
+          'authentication failed',
+          'authenticationfailed',
+          'invalid credentials',
+          'login failed',
+          '535 ',
+        ]) ||
+        RegExp(r'\b5\.7\.8\b').hasMatch(lower);
   }
 
   static bool _matchesAny(String input, List<String> needles) =>

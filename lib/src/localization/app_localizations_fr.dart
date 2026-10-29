@@ -9734,6 +9734,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailAccountError => 'Erreur de connexion';
 
   @override
+  String get emailSetupMissingOutgoingPassword =>
+      'Saisissez le mot de passe du courrier sortant dans les paramètres avancés.';
+
+  @override
   String get emailSetupInvalidSettings =>
       'Ouvrez les paramètres avancés et vérifiez les serveurs, ports, modes de sécurité et identifiants.';
 

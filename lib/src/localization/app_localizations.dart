@@ -16485,6 +16485,12 @@ abstract class AppLocalizations {
   /// **'Connection error'**
   String get emailAccountError;
 
+  /// No description provided for @emailSetupMissingOutgoingPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the outgoing mail password in Advanced settings.'**
+  String get emailSetupMissingOutgoingPassword;
+
   /// No description provided for @emailSetupInvalidSettings.
   ///
   /// In en, this message translates to:

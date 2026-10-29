@@ -4112,6 +4112,7 @@
   "emailAccountConnecting": "正在连接",
   "emailAccountOffline": "未连接",
   "emailAccountError": "连接错误",
+  "emailSetupMissingOutgoingPassword": "请在高级设置中输入发件密码。",
   "emailSetupInvalidSettings": "请打开高级设置，检查两组服务器名称、端口、安全模式和登录用户名。",
   "emailSetupNetworkError": "无法连接邮件服务器。请检查网络和服务器设置后重试。",
   "emailSetupTimeout": "连接尝试超时。请检查设置后重试。",

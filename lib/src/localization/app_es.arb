@@ -4112,6 +4112,7 @@
   "emailAccountConnecting": "Conectando",
   "emailAccountOffline": "Sin conexión",
   "emailAccountError": "Error de conexión",
+  "emailSetupMissingOutgoingPassword": "Introduce la contraseña del correo saliente en Ajustes avanzados.",
   "emailSetupInvalidSettings": "Abre Ajustes avanzados y revisa los servidores, puertos, modos de seguridad y nombres de usuario.",
   "emailSetupNetworkError": "No se pudo conectar al servidor. Comprueba la conexión y los ajustes e inténtalo de nuevo.",
   "emailSetupTimeout": "Se agotó el tiempo de conexión. Comprueba los ajustes e inténtalo de nuevo.",

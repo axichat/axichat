@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 
 class DeltaErrorMapper {
@@ -11,13 +12,7 @@ class DeltaErrorMapper {
       return MessageError.emailSendFailure;
     }
     final lower = reason.toLowerCase();
-    if (_matchesAny(lower, const [
-      'authentication failed',
-      'authenticationfailed',
-      'invalid credentials',
-      'login failed',
-      '535 ',
-    ])) {
+    if (DeltaChatExceptionMapper.isAuthenticationFailure(lower)) {
       return MessageError.emailAuthenticationFailed;
     }
     if (_matchesAny(lower, const [

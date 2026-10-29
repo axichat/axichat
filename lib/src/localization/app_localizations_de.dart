@@ -9706,6 +9706,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailAccountError => 'Verbindungsfehler';
 
   @override
+  String get emailSetupMissingOutgoingPassword =>
+      'Gib das Passwort für ausgehende E-Mails in den erweiterten Einstellungen ein.';
+
+  @override
   String get emailSetupInvalidSettings =>
       'Öffne die erweiterten Einstellungen und prüfe beide Servernamen, Ports, Verschlüsselungsarten und Anmeldenamen.';
 

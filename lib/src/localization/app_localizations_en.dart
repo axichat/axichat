@@ -9529,6 +9529,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailAccountError => 'Connection error';
 
   @override
+  String get emailSetupMissingOutgoingPassword =>
+      'Enter the outgoing mail password in Advanced settings.';
+
+  @override
   String get emailSetupInvalidSettings =>
       'Open Advanced settings and check both server names, ports, security modes, and login names.';
 

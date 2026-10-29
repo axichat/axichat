@@ -4112,6 +4112,7 @@
   "emailAccountConnecting": "Verbindung wird hergestellt",
   "emailAccountOffline": "Nicht verbunden",
   "emailAccountError": "Verbindungsfehler",
+  "emailSetupMissingOutgoingPassword": "Gib das Passwort für ausgehende E-Mails in den erweiterten Einstellungen ein.",
   "emailSetupInvalidSettings": "Öffne die erweiterten Einstellungen und prüfe beide Servernamen, Ports, Verschlüsselungsarten und Anmeldenamen.",
   "emailSetupNetworkError": "Der Mailserver ist nicht erreichbar. Prüfe Verbindung und Servereinstellungen und versuche es erneut.",
   "emailSetupTimeout": "Zeitüberschreitung beim Verbindungsversuch. Prüfe deine Einstellungen und versuche es erneut.",

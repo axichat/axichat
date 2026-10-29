@@ -9691,6 +9691,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get emailAccountError => 'Error de conexión';
 
   @override
+  String get emailSetupMissingOutgoingPassword =>
+      'Introduce la contraseña del correo saliente en Ajustes avanzados.';
+
+  @override
   String get emailSetupInvalidSettings =>
       'Abre Ajustes avanzados y revisa los servidores, puertos, modos de seguridad y nombres de usuario.';
 

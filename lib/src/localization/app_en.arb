@@ -4289,6 +4289,7 @@
   "emailAccountConnecting": "Connecting",
   "emailAccountOffline": "Not connected",
   "emailAccountError": "Connection error",
+  "emailSetupMissingOutgoingPassword": "Enter the outgoing mail password in Advanced settings.",
   "emailSetupInvalidSettings": "Open Advanced settings and check both server names, ports, security modes, and login names.",
   "emailSetupNetworkError": "Could not reach the mail server. Check your connection and server settings, then try again.",
   "emailSetupTimeout": "The connection attempt timed out. Check your settings and try again.",

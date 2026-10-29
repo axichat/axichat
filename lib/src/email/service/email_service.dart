@@ -2914,7 +2914,17 @@ class EmailService {
     } on TimeoutException {
       onTimeout?.call();
       if (operation.configuration != null) {
-        await _transport.cancelConfiguration();
+        try {
+          await _transport.cancelConfiguration();
+        } on EmailDeltaWorkerRuntimeException {
+          _log.fine(
+            'Email worker cancellation request failed; awaiting the account operation.',
+          );
+        } on DeltaSafeException {
+          _log.fine(
+            'Native email cancellation request failed; awaiting the account operation.',
+          );
+        }
       }
       await work;
     }
@@ -3373,7 +3383,8 @@ class EmailService {
     try {
       await completion;
     } on DeltaOperationException catch (error) {
-      if (error.message == 'Canceled' &&
+      const nativeCancellationMessages = {'Canceled', 'Error:\n\n“Canceled”'};
+      if (nativeCancellationMessages.contains(error.message) &&
           operation.elapsed.elapsed >= operation.timeout) {
         throw ExternalEmailAccountFailure.timeout;
       }
@@ -3523,10 +3534,7 @@ class EmailService {
         text.contains('unreachable')) {
       return ExternalEmailAccountFailure.network;
     }
-    if (text.contains('authentication failed') ||
-        text.contains('invalid credentials') ||
-        text.contains('login failed') ||
-        text.contains('535 ')) {
+    if (DeltaChatExceptionMapper.isAuthenticationFailure(text)) {
       return ExternalEmailAccountFailure.authentication;
     }
     return ExternalEmailAccountFailure.configuration;

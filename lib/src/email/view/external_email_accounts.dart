@@ -653,7 +653,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       readOnly: _busy,
                       placeholder: context.l10n.emailOutgoingPassword,
                       semanticsLabel: context.l10n.emailOutgoingPassword,
-                      confirmValidator: _validatePassword,
+                      confirmValidator: (value) => value.isEmpty
+                          ? context.l10n.emailSetupMissingOutgoingPassword
+                          : null,
                     ),
                 ],
               ],

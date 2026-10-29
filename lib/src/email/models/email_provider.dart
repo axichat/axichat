@@ -230,10 +230,12 @@ final class ExternalEmailSettings extends Equatable {
     if (provider == ExternalEmailProvider.microsoft) {
       throw ExternalEmailAccountFailure.unsupported;
     }
-    if (password.isEmpty ||
-        (!sharedCredentials &&
-            (outgoingPassword == null || outgoingPassword.isEmpty))) {
+    if (password.isEmpty) {
       throw ExternalEmailAccountFailure.missingPassword;
+    }
+    if (!sharedCredentials &&
+        (outgoingPassword == null || outgoingPassword.isEmpty)) {
+      throw ExternalEmailAccountFailure.missingOutgoingPassword;
     }
     final result = <String, String>{
       'send_pw': sharedCredentials ? password : outgoingPassword!,

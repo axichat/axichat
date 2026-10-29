@@ -9063,6 +9063,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailAccountError => '连接错误';
 
   @override
+  String get emailSetupMissingOutgoingPassword => '请在高级设置中输入发件密码。';
+
+  @override
   String get emailSetupInvalidSettings => '请打开高级设置，检查两组服务器名称、端口、安全模式和登录用户名。';
 
   @override
@@ -18170,6 +18173,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailAccountError => '連線錯誤';
+
+  @override
+  String get emailSetupMissingOutgoingPassword => '請在進階設定中輸入寄件密碼。';
 
   @override
   String get emailSetupInvalidSettings => '請開啟進階設定，檢查兩組伺服器名稱、連接埠、安全模式及登入名稱。';
