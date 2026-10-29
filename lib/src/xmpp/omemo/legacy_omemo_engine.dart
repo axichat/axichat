@@ -328,6 +328,7 @@ final class LegacyOmemoEngine {
       _validateLegacyOmemoAgreementKey(bundle._identityKey);
       _validateLegacyOmemoAgreementKey(bundle._signedPreKeyPublic);
       _validateLegacyOmemoAgreementKey(selectedPreKey);
+      final identity = signal.IdentityKey.fromBytes(bundle._identityKey, 0);
       final signalBundle = signal.PreKeyBundle(
         0,
         address.deviceId,
@@ -336,12 +337,18 @@ final class LegacyOmemoEngine {
         bundle.signedPreKeyId,
         signal.Curve.decodePoint(bundle._signedPreKeyPublic, 0),
         bundle.signedPreKeySignature,
-        signal.IdentityKey.fromBytes(bundle._identityKey, 0),
+        identity,
       );
       await signal.SessionBuilder.fromSignalStore(
         _signalStore,
         address.signalAddress,
       ).processPreKeyBundle(signalBundle);
+      final trust = await _signalStore.ensureTrust(address, identity);
+      final deviceList = await _store.loadDeviceList(address.jid);
+      final active = deviceList?.deviceIds.contains(address.deviceId) ?? false;
+      if (trust.active != active) {
+        await _store.saveTrust(trust.copyWith(active: active));
+      }
     } on signal.InvalidKeyException catch (error) {
       throw LegacyOmemoException(
         LegacyOmemoFailure.invalidBundle,
@@ -1131,20 +1138,9 @@ final class LegacyOmemoEngine {
       }
       final message = signal.SignalMessage.fromSerialized(encryptedKey._data);
       _validateLegacyOmemoSignalMessage(message);
-      final identity = await _signalStore.getIdentity(sender.signalAddress);
-      if (identity == null) {
+      if (await _signalStore.getIdentity(sender.signalAddress) == null) {
         throw LegacyOmemoException(
           LegacyOmemoFailure.sessionRepairRequired,
-          address: sender,
-        );
-      }
-      final storedTrust = await _store.loadTrust(
-        address: sender,
-        fingerprint: identity.getFingerprint(),
-      );
-      if (storedTrust?.level == LegacyOmemoTrustLevel.compromised) {
-        throw LegacyOmemoException(
-          LegacyOmemoFailure.compromisedDevice,
           address: sender,
         );
       }
@@ -1162,6 +1158,14 @@ final class LegacyOmemoEngine {
           LegacyOmemoFailure.sessionRepairRequired,
           address: sender,
           cause: error,
+        );
+      }
+      final session = await _signalStore.loadSession(sender.signalAddress);
+      final identity = session.sessionState.getRemoteIdentityKey();
+      if (identity == null) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.decryptionFailed,
+          address: sender,
         );
       }
       return _LegacyOmemoUnwrappedKey(
