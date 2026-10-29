@@ -9540,14 +9540,4 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organizador';
-
-  @override
-  String get chatFoldersTitle => 'Carpetas del chat';
-
-  @override
-  String get chatFoldersDescription =>
-      'Incluir los mensajes existentes y futuros de esta conversación. Al quitarla, se conservan los mensajes archivados individualmente y las reglas del contacto.';
-
-  @override
-  String get folderPickerChatRuleDerived => 'Aplicado por una regla del chat';
 }

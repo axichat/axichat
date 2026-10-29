@@ -320,83 +320,6 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   }
 }
 
-final class ChatFolderRuleSyncPayload extends MessageCollectionSyncItem {
-  const ChatFolderRuleSyncPayload({
-    required this.collectionId,
-    required this.accountJid,
-    required this.peerJid,
-    required this.updatedAt,
-    required this.active,
-  });
-  static const tag = 'chat-rule';
-  @override
-  final String collectionId;
-  final String accountJid;
-  final String peerJid;
-  @override
-  final DateTime updatedAt;
-  @override
-  final bool active;
-  @override
-  String get itemId => crypto.sha256
-      .convert(
-        utf8.encode(jsonEncode([tag, collectionId, accountJid, peerJid])),
-      )
-      .toString();
-
-  static ChatFolderRuleSyncPayload? fromXml(
-    mox.XMLNode node, {
-    String? itemId,
-  }) {
-    if (node.tag != tag ||
-        node.attributes['xmlns'] != messageCollectionsPubSubNode) {
-      return null;
-    }
-    final collection = MessageCollectionSyncPayload._normalizeCollectionId(
-      node.attributes[_collectionIdAttr]?.toString(),
-    );
-    final account = MessageCollectionSyncPayload._normalizeChatJid(
-      node.attributes['account_jid']?.toString(),
-    )?.toLowerCase();
-    final peer = MessageCollectionSyncPayload._normalizeChatJid(
-      node.attributes['peer_jid']?.toString(),
-    )?.toLowerCase();
-    final updated = DateTime.tryParse(
-      node.attributes[_updatedAtAttr]?.toString() ?? '',
-    );
-    final active = MessageCollectionSyncPayload._parseBoolAttr(
-      node.attributes[_activeAttr],
-    );
-    if (collection == null ||
-        account == null ||
-        peer == null ||
-        updated == null ||
-        active == null) {
-      return null;
-    }
-    final result = ChatFolderRuleSyncPayload(
-      collectionId: collection,
-      accountJid: account,
-      peerJid: peer,
-      updatedAt: updated.toUtc(),
-      active: active,
-    );
-    return itemId == null || itemId == result.itemId ? result : null;
-  }
-
-  mox.XMLNode toXml() => mox.XMLNode.xmlns(
-    tag: tag,
-    xmlns: messageCollectionsPubSubNode,
-    attributes: {
-      _collectionIdAttr: collectionId,
-      'account_jid': accountJid,
-      'peer_jid': peerJid,
-      _updatedAtAttr: updatedAt.toUtc().toIso8601String(),
-      _activeAttr: active.toString(),
-    },
-  );
-}
-
 final class MessageCollectionRecordSyncPayload
     extends MessageCollectionSyncItem {
   const MessageCollectionRecordSyncPayload({
@@ -535,10 +458,6 @@ final class MessageCollectionsPubSubManager
     String? itemId,
   }) {
     return switch (payload.tag) {
-      ChatFolderRuleSyncPayload.tag => ChatFolderRuleSyncPayload.fromXml(
-        payload,
-        itemId: itemId,
-      ),
       _entryTag => MessageCollectionSyncPayload.fromXml(
         payload,
         itemId: itemId,
@@ -557,7 +476,6 @@ final class MessageCollectionsPubSubManager
   @override
   mox.XMLNode payloadToXml(MessageCollectionSyncItem payload) {
     return switch (payload) {
-      ChatFolderRuleSyncPayload() => payload.toXml(),
       MessageCollectionSyncPayload() => payload.toXml(),
       MessageCollectionRecordSyncPayload() => payload.toXml(),
     };

@@ -129,17 +129,29 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 scrolledUnderElevation: 0,
                 forceMaterialTransparency: true,
                 shape: Border(bottom: context.borderSide),
-                leadingWidth: sizing.iconButtonTapTarget + spacing.m,
+                leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
                 leading: Navigator.canPop(context)
                     ? Padding(
                         padding: EdgeInsets.only(left: spacing.m),
-                        child: AxiIconButton.ghost(
-                          iconData: LucideIcons.arrowLeft,
-                          semanticLabel: l10n.commonBack,
-                          tooltip: l10n.commonBack,
-                          onPressed: () {
-                            unawaited(_requestClose());
-                          },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AxiIconButton.ghost(
+                              iconData: LucideIcons.arrowLeft,
+                              semanticLabel: l10n.commonBack,
+                              tooltip: l10n.commonBack,
+                              onPressed: () {
+                                unawaited(_requestClose());
+                              },
+                            ),
+                            AxiIconButton.ghost(
+                              iconData: Icons.minimize,
+                              semanticLabel: l10n.draftMinimize,
+                              tooltip: l10n.draftMinimize,
+                              busy: _minimizing,
+                              onPressed: _minimizing ? null : _minimize,
+                            ),
+                          ],
                         ),
                       )
                     : null,
@@ -147,15 +159,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   l10n.composeTitle,
                   style: context.pageTitleTextStyle,
                 ),
-                actions: [
-                  AxiIconButton.ghost(
-                    iconData: Icons.minimize,
-                    semanticLabel: l10n.draftMinimize,
-                    tooltip: l10n.draftMinimize,
-                    busy: _minimizing,
-                    onPressed: _minimizing ? null : _minimize,
-                  ),
-                ],
               ),
               body: LayoutBuilder(
                 builder: (context, constraints) {

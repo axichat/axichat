@@ -8914,15 +8914,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => '组织者';
-
-  @override
-  String get chatFoldersTitle => '聊天文件夹';
-
-  @override
-  String get chatFoldersDescription => '包含此对话现有及未来的消息。移除时保留单独归档的消息和联系人规则。';
-
-  @override
-  String get folderPickerChatRuleDerived => '由聊天规则应用';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -17837,13 +17828,4 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingOrganizerTitle => '主辦人';
-
-  @override
-  String get chatFoldersTitle => '聊天資料夾';
-
-  @override
-  String get chatFoldersDescription => '包含此對話現有及未來的訊息。移除時保留個別歸檔的訊息和聯絡人規則。';
-
-  @override
-  String get folderPickerChatRuleDerived => '由聊天規則套用';
 }

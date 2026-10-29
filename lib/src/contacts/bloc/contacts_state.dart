@@ -118,6 +118,17 @@ final class ContactsState extends Equatable {
   final Set<ContactActionLoading> loadingActions;
   final int actionId;
 
+  String? folderCollectionForAddress(String address) {
+    final addressKey = contactDirectoryAddressKey(address);
+    if (addressKey.isEmpty) return null;
+    for (final contact in items ?? const <ContactDirectoryEntry>[]) {
+      if (contactDirectoryAddressKey(contact.address) == addressKey) {
+        return contact.folderCollectionId;
+      }
+    }
+    return null;
+  }
+
   ContactsState copyWith({
     List<ContactDirectoryEntry>? items,
     List<ContactDirectoryEntry>? visibleItems,

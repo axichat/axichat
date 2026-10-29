@@ -15,7 +15,6 @@ import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -539,7 +538,12 @@ class _DraftListTileState extends State<_DraftListTile> {
                     maxHeight: textScaler.scale(sizing.iconButtonTapTarget),
                   ),
                   leading: widget.leading,
-                  titleWidget: _DraftTileTitle(draft: widget.draft),
+                  titleWidget: Text(
+                    '${_subjectLabel(context, widget.draft)} — ${_recipientLabel(context, widget.draft)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.small.strong,
+                  ),
                   minTileHeight: textScaler.scale(sizing.chatTileMinHeight),
                   horizontalTitleGap: textScaler.scale(spacing.s),
                   subtitle: widget.draft.hasConflict
@@ -552,59 +556,6 @@ class _DraftListTileState extends State<_DraftListTile> {
           ),
         ),
       ).withTapBounce(),
-    );
-  }
-}
-
-class _DraftTileTitle extends StatelessWidget {
-  const _DraftTileTitle({required this.draft});
-
-  final Draft draft;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocSelector<ProfileCubit, ProfileState, String>(
-      selector: (state) => state.jid,
-      builder: (context, principalJid) {
-        final accountAddress = draft.recipients.sendingAccountAddress;
-        return Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${_subjectLabel(context, draft)} — ${_recipientLabel(context, draft)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small.strong,
-              ),
-            ),
-            if (accountAddress != null &&
-                normalizedBareAddressValue(principalJid) != null &&
-                !sameBareAddress(accountAddress, principalJid)) ...[
-              SizedBox(width: context.spacing.s),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: AxiTooltip(
-                    triggerMode: TooltipTriggerMode.manual,
-                    builder: (context) =>
-                        Text(context.l10n.chatsLinkedThrough(accountAddress)),
-                    child: Text(
-                      context.l10n.chatsThruAccount(accountAddress),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      semanticsLabel: context.l10n.chatsLinkedThrough(
-                        accountAddress,
-                      ),
-                      style: context.textTheme.muted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

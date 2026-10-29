@@ -3,14 +3,9 @@
 
 part of 'folders_cubit.dart';
 
-enum FoldersActionType { createFolder, removeMembership, setChatRule }
+enum FoldersActionType { createFolder, removeMembership }
 
-enum FoldersFailureReason {
-  invalidName,
-  createFailed,
-  removeFailed,
-  ruleFailed,
-}
+enum FoldersFailureReason { invalidName, createFailed, removeFailed }
 
 sealed class FoldersActionState extends Equatable {
   const FoldersActionState();
@@ -95,7 +90,6 @@ class FoldersState extends Equatable {
     required this.unreadChats,
     required this.items,
     required this.visibleItems,
-    this.chatRules = const [],
     this.query = '',
     this.sortOrder = SearchSortOrder.newestFirst,
     this.actionState = const FoldersActionIdle(),
@@ -111,13 +105,6 @@ class FoldersState extends Equatable {
   final List<Chat>? unreadChats;
   final List<FolderMessageItem>? items;
   final List<FolderMessageItem>? visibleItems;
-  final List<ChatFolderRule> chatRules;
-
-  Set<String> chatCollectionIds(String chatId) => chatRules
-      .where((rule) => rule.chatId == chatId && rule.active)
-      .map((rule) => rule.collectionId)
-      .toSet();
-
   final String query;
   final SearchSortOrder sortOrder;
   final FoldersActionState actionState;
@@ -176,20 +163,10 @@ class FoldersState extends Equatable {
     required Chat chat,
     required Message message,
   }) {
-    if (message.collectionReference(
-          isGroupChat: chat.type == ChatType.groupChat,
-        ) ==
-        null) {
-      return const {};
+    if (chat.type == ChatType.groupChat ||
+        message.collectionReference(isGroupChat: false) == null) {
+      return const <String>{};
     }
-    return {
-      ...chatCollectionIds(chat.chatId),
-      ...contactRuleCollectionIdsForChat(chat),
-    };
-  }
-
-  Set<String> contactRuleCollectionIdsForChat(Chat chat) {
-    if (chat.type == ChatType.groupChat) return const {};
     final activeCollectionIds = activeCollections
         .map((collection) => collection.id)
         .toSet();
@@ -226,7 +203,6 @@ class FoldersState extends Equatable {
     List<Chat>? unreadChats,
     List<FolderMessageItem>? items,
     List<FolderMessageItem>? visibleItems,
-    List<ChatFolderRule>? chatRules,
     String? query,
     SearchSortOrder? sortOrder,
     FoldersActionState? actionState,
@@ -243,7 +219,6 @@ class FoldersState extends Equatable {
       unreadChats: unreadChats ?? this.unreadChats,
       items: items ?? this.items,
       visibleItems: visibleItems ?? this.visibleItems,
-      chatRules: chatRules ?? this.chatRules,
       query: query ?? this.query,
       sortOrder: sortOrder ?? this.sortOrder,
       actionState: nextActionState,
@@ -264,7 +239,6 @@ class FoldersState extends Equatable {
     collections,
     memberships,
     contactFolderRules,
-    chatRules,
     unreadChats,
     items,
     visibleItems,

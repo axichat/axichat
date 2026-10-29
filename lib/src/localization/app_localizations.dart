@@ -16214,24 +16214,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Organizer'**
   String get meetingOrganizerTitle;
-
-  /// No description provided for @chatFoldersTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Chat folders'**
-  String get chatFoldersTitle;
-
-  /// No description provided for @chatFoldersDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Include existing and future messages from this conversation. Independently filed messages and contact rules are preserved when removing it.'**
-  String get chatFoldersDescription;
-
-  /// No description provided for @folderPickerChatRuleDerived.
-  ///
-  /// In en, this message translates to:
-  /// **'Applied by chat rule'**
-  String get folderPickerChatRuleDerived;
 }
 
 class _AppLocalizationsDelegate

@@ -707,10 +707,10 @@ class ContactsCubit extends Cubit<ContactsState> {
   }
 
   Future<void> setContactFolderRule({
-    required ContactDirectoryEntry contact,
+    required String address,
     required String collectionId,
   }) async {
-    final normalized = contactDirectoryAddressKey(contact.address);
+    final normalized = contactDirectoryAddressKey(address);
     final trimmedCollectionId = collectionId.trim();
     if (normalized.isEmpty || trimmedCollectionId.isEmpty) {
       emit(
@@ -765,10 +765,9 @@ class ContactsCubit extends Cubit<ContactsState> {
     );
   }
 
-  Future<void> clearContactFolderRule({
-    required ContactDirectoryEntry contact,
-  }) async {
-    final normalized = contactDirectoryAddressKey(contact.address);
+  Future<void> clearContactFolderRule({required String address}) async {
+    final normalized = contactDirectoryAddressKey(address);
+    final collectionId = state.folderCollectionForAddress(normalized);
     if (normalized.isEmpty) {
       emit(
         state.copyWith(
@@ -784,7 +783,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     final loading = ContactActionLoading(
       action: ContactActionType.clearFolderRule,
       address: normalized,
-      collectionId: contact.folderCollectionId,
+      collectionId: collectionId,
     );
     if (state.isContactAddressLoading(normalized)) return;
     emit(state.markContactActionLoading(loading));
@@ -798,7 +797,7 @@ class ContactsCubit extends Cubit<ContactsState> {
               actionState: ContactActionFailure(
                 action: ContactActionType.clearFolderRule,
                 address: normalized,
-                collectionId: contact.folderCollectionId,
+                collectionId: collectionId,
                 reason: ContactFailureReason.updateFailed,
               ),
             ),
@@ -812,7 +811,7 @@ class ContactsCubit extends Cubit<ContactsState> {
             actionState: ContactActionSuccess(
               action: ContactActionType.clearFolderRule,
               address: normalized,
-              collectionId: contact.folderCollectionId,
+              collectionId: collectionId,
             ),
           ),
     );

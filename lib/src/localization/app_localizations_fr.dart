@@ -9581,15 +9581,4 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organisateur';
-
-  @override
-  String get chatFoldersTitle => 'Dossiers de la discussion';
-
-  @override
-  String get chatFoldersDescription =>
-      'Inclure les messages existants et futurs de cette conversation. Le retrait conserve les messages classés individuellement et les règles du contact.';
-
-  @override
-  String get folderPickerChatRuleDerived =>
-      'Appliqué par une règle de discussion';
 }

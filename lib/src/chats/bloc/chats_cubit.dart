@@ -16,7 +16,6 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/storage/database.dart' show ChatFolderRule;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
@@ -106,20 +105,11 @@ enum ChatsCreateRoomFailure {
   };
 }
 
-bool chatMatchesFolderRule({
+bool chatMatchesContactFolderRule({
   required Chat chat,
   required Map<String, String> contactFolderRules,
   required String collectionId,
-  List<ChatFolderRule> chatFolderRules = const [],
 }) {
-  if (chatFolderRules.any(
-    (rule) =>
-        rule.active &&
-        rule.chatId == chat.chatId &&
-        rule.collectionId == collectionId,
-  )) {
-    return true;
-  }
   if (chat.type == ChatType.groupChat) {
     return false;
   }
@@ -152,9 +142,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         .listen(_updateRecipientAddressSuggestions);
     _demoResetSubscription = _xmppService.demoResetStream.listen(
       (_) => _handleDemoReset(),
-    );
-    _chatFolderRulesSubscription = _xmppService.chatFolderRulesStream().listen(
-      _updateChatFolderRules,
     );
     _contactFolderRulesSubscription = _xmppService
         .contactFolderRulesStream()
@@ -223,12 +210,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     _emailService = emailService;
   }
 
-  late final StreamSubscription<List<ChatFolderRule>>
-  _chatFolderRulesSubscription;
-
   @override
   Future<void> close() async {
-    await _chatFolderRulesSubscription.cancel();
     for (final timer in _exportCleanupTimers) {
       timer.cancel();
     }
@@ -368,7 +351,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       searchFilter: state.searchFilter,
@@ -412,7 +394,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: normalizedQuery,
       searchActive: active,
       unreadOnly: state.unreadOnly,
@@ -447,7 +428,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: unreadOnly,
@@ -513,7 +493,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: contacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -531,30 +510,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  void _updateChatFolderRules(List<ChatFolderRule> rules) {
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const [],
-      rosterContacts: state.rosterContacts,
-      contactFolderRules: state.contactFolderRules,
-      chatFolderRules: rules,
-      searchQuery: state.searchQuery,
-      searchActive: state.searchActive,
-      unreadOnly: state.unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: state.selectedJids,
-    );
-    emit(
-      state.copyWith(
-        chatFolderRules: rules,
-        visibleItems: derived.visibleItems,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
-      ),
-    );
-  }
-
   void _updateContactFolderRules(Map<String, String> rules) {
     if (mapEquals(state.contactFolderRules, rules)) {
       return;
@@ -564,7 +519,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: rules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -586,7 +540,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     required List<Chat> items,
     required Set<String> rosterContacts,
     required Map<String, String> contactFolderRules,
-    List<ChatFolderRule> chatFolderRules = const [],
     required String searchQuery,
     required bool searchActive,
     required bool unreadOnly,
@@ -615,34 +568,30 @@ class ChatsCubit extends Cubit<ChatsState> {
         SearchFilterId.email => !chat.hidden && chat.transport.isEmail,
         SearchFilterId.contactFolderImportant =>
           !chat.hidden &&
-              chatMatchesFolderRule(
+              chatMatchesContactFolderRule(
                 chat: chat,
                 contactFolderRules: contactFolderRules,
-                chatFolderRules: chatFolderRules,
                 collectionId: SystemMessageCollection.important.id,
               ),
         SearchFilterId.contactFolderReceipts =>
           !chat.hidden &&
-              chatMatchesFolderRule(
+              chatMatchesContactFolderRule(
                 chat: chat,
                 contactFolderRules: contactFolderRules,
-                chatFolderRules: chatFolderRules,
                 collectionId: SystemMessageCollection.receipts.id,
               ),
         SearchFilterId.contactFolderMarketing =>
           !chat.hidden &&
-              chatMatchesFolderRule(
+              chatMatchesContactFolderRule(
                 chat: chat,
                 contactFolderRules: contactFolderRules,
-                chatFolderRules: chatFolderRules,
                 collectionId: SystemMessageCollection.marketing.id,
               ),
         SearchFilterId.contactFolderNewsletters =>
           !chat.hidden &&
-              chatMatchesFolderRule(
+              chatMatchesContactFolderRule(
                 chat: chat,
                 contactFolderRules: contactFolderRules,
-                chatFolderRules: chatFolderRules,
                 collectionId: SystemMessageCollection.newsletters.id,
               ),
         SearchFilterId.hidden => chat.hidden,
@@ -782,7 +731,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -1358,7 +1306,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      chatFolderRules: state.chatFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,

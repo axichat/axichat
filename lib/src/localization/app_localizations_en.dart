@@ -9376,14 +9376,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organizer';
-
-  @override
-  String get chatFoldersTitle => 'Chat folders';
-
-  @override
-  String get chatFoldersDescription =>
-      'Include existing and future messages from this conversation. Independently filed messages and contact rules are preserved when removing it.';
-
-  @override
-  String get folderPickerChatRuleDerived => 'Applied by chat rule';
 }

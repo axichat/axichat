@@ -4066,8 +4066,5 @@
   "meetingEmailResponseAction": "Envoyer la réponse par e-mail à l’organisateur",
   "meetingAttendanceSaveFailed": "Impossible d’enregistrer votre participation. Réessayez.",
   "meetingAttendanceTitle": "Votre participation",
-  "meetingOrganizerTitle": "Organisateur",
-  "chatFoldersTitle": "Dossiers de la discussion",
-  "chatFoldersDescription": "Inclure les messages existants et futurs de cette conversation. Le retrait conserve les messages classés individuellement et les règles du contact.",
-  "folderPickerChatRuleDerived": "Appliqué par une règle de discussion"
+  "meetingOrganizerTitle": "Organisateur"
 }

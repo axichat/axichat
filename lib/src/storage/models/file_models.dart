@@ -988,26 +988,6 @@ final class DraftRecipients {
   List<DraftRecipientData> get storedRecipients =>
       List<DraftRecipientData>.unmodifiable(values);
 
-  String? get sendingAccountAddress {
-    String? account;
-    for (final recipient in values) {
-      final candidate = switch (recipient.kind) {
-        DraftRecipientKind.xmpp => normalizedBareAddressValue(
-          recipient.accountJid,
-        ),
-        DraftRecipientKind.email => normalizedAddressValue(
-          recipient.accountAddress,
-        ),
-        DraftRecipientKind.address || DraftRecipientKind.legacy => null,
-      };
-      if (candidate == null || (account != null && account != candidate)) {
-        return null;
-      }
-      account = candidate;
-    }
-    return account;
-  }
-
   @Deprecated('Use values.')
   List<DraftRecipientData> resolvedStoredRecipients() {
     return values;

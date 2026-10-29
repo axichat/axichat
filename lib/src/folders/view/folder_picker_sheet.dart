@@ -43,110 +43,21 @@ Future<void> showAddToFolderSheet(
   );
 }
 
-Future<void> showChatFolderRuleSheet(
-  BuildContext context, {
-  required Chat chat,
-}) {
-  final locate = context.read;
-  final theme = ShadTheme.of(context);
-  return showAdaptiveBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
-    builder: (_) => ShadTheme(
-      data: theme,
-      child: BlocProvider.value(
-        value: locate<FoldersCubit>(),
-        child: _ChatFolderRuleSheet(chat: chat),
-      ),
-    ),
-  );
-}
-
-class _ChatFolderRuleSheet extends StatelessWidget {
-  const _ChatFolderRuleSheet({required this.chat});
-  final Chat chat;
-
-  @override
-  Widget build(
-    BuildContext context,
-  ) => BlocConsumer<FoldersCubit, FoldersState>(
-    listenWhen: (previous, current) => previous.actionId != current.actionId,
-    listener: (context, state) {
-      if (state.actionState case FoldersActionFailure(
-        action: FoldersActionType.setChatRule,
-        chatId: final failedChatId,
-      ) when failedChatId == chat.chatId) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.contactFolderRuleFailed),
-        );
-      }
-    },
-    builder: (context, state) {
-      String? loadingCollectionId;
-      for (final action in state.loadingActions) {
-        if (action.action == FoldersActionType.setChatRule &&
-            action.chatId == chat.chatId) {
-          loadingCollectionId = action.collectionId;
-        }
-      }
-      return AxiSheetScaffold.scroll(
-        header: AxiSheetHeader(
-          title: Text(context.l10n.chatFoldersTitle),
-          subtitle: Text(context.l10n.chatFoldersDescription),
-          onClose: () => Navigator.of(context).maybePop(),
-        ),
-        footer: AxiSheetActions(
-          children: [
-            AxiButton.outline(
-              onPressed: loadingCollectionId == null
-                  ? () async {
-                      final collection = await showFolderCreateDialog(context);
-                      if (!context.mounted || collection == null) return;
-                      await context.read<FoldersCubit>().setChatRule(
-                        chatId: chat.chatId,
-                        collectionId: collection.id,
-                        active: true,
-                      );
-                    }
-                  : null,
-              child: Text(context.l10n.folderCreateTitle),
-            ),
-          ],
-        ),
-        children: [
-          Text(
-            '${chat.displayName} · ${chat.accountJid}',
-            style: context.textTheme.muted,
-          ),
-          SizedBox(height: context.spacing.m),
-          if (state.collections == null)
-            const AxiProgressIndicator()
-          else
-            _FolderCollectionList(
-              collections: state.activeCollections,
-              explicitActiveCollectionIds: state.chatCollectionIds(chat.chatId),
-              ruleDerivedCollectionIds: state.contactRuleCollectionIdsForChat(
-                chat,
-              ),
-              loadingCollectionId: loadingCollectionId,
-              onToggleFolder: (collection, active) =>
-                  context.read<FoldersCubit>().setChatRule(
-                    chatId: chat.chatId,
-                    collectionId: collection.id,
-                    active: active,
-                  ),
-            ),
-        ],
-      );
-    },
-  );
-}
-
 Future<void> showContactFolderRuleSheet(
   BuildContext context, {
   required ContactDirectoryEntry contact,
+}) => showFolderRuleSheet(
+  context,
+  address: contact.address,
+  displayName: contact.displayName,
+  title: _contactFolderRuleTitle(context.l10n, contact),
+);
+
+Future<void> showFolderRuleSheet(
+  BuildContext context, {
+  required String address,
+  required String displayName,
+  required String title,
 }) {
   final locate = context.read;
   final shadTheme = ShadTheme.of(context);
@@ -157,7 +68,11 @@ Future<void> showContactFolderRuleSheet(
         BlocProvider.value(value: locate<FoldersCubit>()),
         BlocProvider.value(value: locate<ContactsCubit>()),
       ],
-      child: _ContactFolderRuleSheet(contact: contact),
+      child: _ContactFolderRuleSheet(
+        address: address,
+        displayName: displayName,
+        title: title,
+      ),
     ),
   );
   return showAdaptiveBottomSheet<void>(
@@ -296,8 +211,6 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
                     collections: collections,
                     explicitActiveCollectionIds: explicitCollectionIds,
                     ruleDerivedCollectionIds: ruleDerivedCollectionIds,
-                    chatRuleDerivedCollectionIds: foldersState
-                        .chatCollectionIds(widget.chat.chatId),
                     loadingCollectionId:
                         actionState is ChatCollectionActionLoading &&
                             actionState.messageReferenceId == reference?.value
@@ -316,9 +229,15 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
 }
 
 class _ContactFolderRuleSheet extends StatefulWidget {
-  const _ContactFolderRuleSheet({required this.contact});
+  const _ContactFolderRuleSheet({
+    required this.address,
+    required this.displayName,
+    required this.title,
+  });
 
-  final ContactDirectoryEntry contact;
+  final String address;
+  final String displayName;
+  final String title;
 
   @override
   State<_ContactFolderRuleSheet> createState() =>
@@ -328,22 +247,20 @@ class _ContactFolderRuleSheet extends StatefulWidget {
 class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
   int _handledFailureId = 0;
 
-  void _setRule(
-    ContactDirectoryEntry contact,
-    MessageCollectionEntry collection,
-    bool active,
-  ) {
+  void _setRule(MessageCollectionEntry collection, bool active) {
     if (active) {
       unawaited(
         context.read<ContactsCubit>().setContactFolderRule(
-          contact: contact,
+          address: widget.address,
           collectionId: collection.id,
         ),
       );
       return;
     }
     unawaited(
-      context.read<ContactsCubit>().clearContactFolderRule(contact: contact),
+      context.read<ContactsCubit>().clearContactFolderRule(
+        address: widget.address,
+      ),
     );
   }
 
@@ -352,7 +269,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
     if (!mounted || collection == null) {
       return;
     }
-    _setRule(widget.contact, collection, true);
+    _setRule(collection, true);
   }
 
   @override
@@ -363,9 +280,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
           previous.actionState != current.actionState,
       listener: (context, state) {
         final actionState = state.actionState;
-        final contactAddressKey = contactDirectoryAddressKey(
-          widget.contact.address,
-        );
+        final contactAddressKey = contactDirectoryAddressKey(widget.address);
         if (actionState is! ContactActionFailure ||
             contactDirectoryAddressKey(actionState.address) !=
                 contactAddressKey ||
@@ -381,8 +296,8 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
       },
       child: AxiSheetScaffold.scroll(
         header: AxiSheetHeader(
-          title: Text(_contactFolderRuleTitle(l10n, widget.contact)),
-          subtitle: Text(widget.contact.displayName),
+          title: Text(widget.title),
+          subtitle: Text(widget.displayName),
           onClose: () => Navigator.of(context).maybePop(),
         ),
         footer: BlocBuilder<ContactsCubit, ContactsState>(
@@ -393,11 +308,11 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
             final loading =
                 contactsState.isContactActionLoading(
                   action: ContactActionType.setFolderRule,
-                  address: widget.contact.address,
+                  address: widget.address,
                 ) ||
                 contactsState.isContactActionLoading(
                   action: ContactActionType.clearFolderRule,
-                  address: widget.contact.address,
+                  address: widget.address,
                 );
             return AxiSheetActions(
               children: [
@@ -438,16 +353,17 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                     previous.loadingActions != current.loadingActions,
                 builder: (context, contactsState) {
                   final contactAddressKey = contactDirectoryAddressKey(
-                    widget.contact.address,
+                    widget.address,
                   );
-                  final currentContact = contactsState.items?.firstWhere(
-                    (item) =>
-                        contactDirectoryAddressKey(item.address) ==
-                        contactAddressKey,
-                    orElse: () => widget.contact,
-                  );
-                  final activeCollectionId = currentContact?.folderCollectionId
-                      ?.trim();
+                  if (contactsState.items == null) {
+                    return Center(
+                      child: AxiProgressIndicator(
+                        color: context.colorScheme.foreground,
+                      ),
+                    );
+                  }
+                  final activeCollectionId = contactsState
+                      .folderCollectionForAddress(widget.address);
                   String? loadingCollectionId;
                   for (final action in contactsState.loadingActions) {
                     if (contactDirectoryAddressKey(action.address) ==
@@ -468,11 +384,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                     },
                     ruleDerivedCollectionIds: const <String>{},
                     loadingCollectionId: loadingCollectionId,
-                    onToggleFolder: (collection, active) => _setRule(
-                      currentContact ?? widget.contact,
-                      collection,
-                      active,
-                    ),
+                    onToggleFolder: _setRule,
                   );
                 },
               );
@@ -490,14 +402,12 @@ class _FolderCollectionList extends StatelessWidget {
     required this.explicitActiveCollectionIds,
     required this.ruleDerivedCollectionIds,
     required this.onToggleFolder,
-    this.chatRuleDerivedCollectionIds = const {},
     this.loadingCollectionId,
   });
 
   final List<MessageCollectionEntry> collections;
   final Set<String> explicitActiveCollectionIds;
   final Set<String> ruleDerivedCollectionIds;
-  final Set<String> chatRuleDerivedCollectionIds;
   final String? loadingCollectionId;
   final void Function(MessageCollectionEntry collection, bool active)
   onToggleFolder;
@@ -521,9 +431,6 @@ class _FolderCollectionList extends StatelessWidget {
                   collection.id,
                 ),
                 ruleDerived: ruleDerivedCollectionIds.contains(collection.id),
-                chatRuleDerived: chatRuleDerivedCollectionIds.contains(
-                  collection.id,
-                ),
                 loading: loadingCollectionId == collection.id,
                 disabled: loadingCollectionId != null,
                 onPressed: onToggleFolder,
@@ -544,7 +451,6 @@ class _FolderCollectionButton extends StatelessWidget {
     required this.focusNode,
     required this.explicitActive,
     required this.ruleDerived,
-    required this.chatRuleDerived,
     required this.loading,
     required this.disabled,
     required this.onPressed,
@@ -554,7 +460,6 @@ class _FolderCollectionButton extends StatelessWidget {
   final FocusNode focusNode;
   final bool explicitActive;
   final bool ruleDerived;
-  final bool chatRuleDerived;
   final bool loading;
   final bool disabled;
   final void Function(MessageCollectionEntry collection, bool active) onPressed;
@@ -563,9 +468,6 @@ class _FolderCollectionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = explicitActive || ruleDerived;
     final readOnly = ruleDerived && !explicitActive;
-    final ruleLabel = chatRuleDerived
-        ? context.l10n.folderPickerChatRuleDerived
-        : context.l10n.folderPickerRuleDerived;
     return AxiListButton(
       focusNode: focusNode,
       skipTraversal: true,
@@ -577,7 +479,7 @@ class _FolderCollectionButton extends StatelessWidget {
           ? const Icon(LucideIcons.check)
           : ruleDerived
           ? AxiTooltip(
-              builder: (_) => Text(ruleLabel),
+              builder: (_) => Text(context.l10n.folderPickerRuleDerived),
               child: const Icon(LucideIcons.workflow),
             )
           : null,
@@ -592,7 +494,11 @@ class _FolderCollectionButton extends StatelessWidget {
             _folderCollectionLabel(context, collection),
             overflow: TextOverflow.ellipsis,
           ),
-          if (ruleDerived) Text(ruleLabel, style: context.textTheme.muted),
+          if (ruleDerived)
+            Text(
+              context.l10n.folderPickerRuleDerived,
+              style: context.textTheme.muted,
+            ),
         ],
       ),
     );

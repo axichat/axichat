@@ -200,7 +200,6 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
   required List<db.MessageCollectionEntry> collections,
   required List<db.MessageCollectionMembershipEntry> memberships,
   required Map<String, String> contactFolderRules,
-  List<db.ChatFolderRule> chatFolderRules = const [],
 }) {
   final activeCollectionIds = collections
       .where((collection) => collection.active)
@@ -240,10 +239,9 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
       ...?explicitCollectionIdsByChat[chat.chatId],
     };
     for (final collectionId in activeCollectionIds) {
-      if (chatMatchesFolderRule(
+      if (chatMatchesContactFolderRule(
         chat: chat,
         contactFolderRules: contactFolderRules,
-        chatFolderRules: chatFolderRules,
         collectionId: collectionId,
       )) {
         collectionIds.add(collectionId);
@@ -267,14 +265,12 @@ resolveFolderUnreadBadgeCountsForTesting({
   required List<db.MessageCollectionEntry> collections,
   required List<db.MessageCollectionMembershipEntry> memberships,
   required Map<String, String> contactFolderRules,
-  List<db.ChatFolderRule> chatFolderRules = const [],
 }) {
   return _resolveFolderUnreadBadgeCounts(
     chats: chats,
     collections: collections,
     memberships: memberships,
     contactFolderRules: contactFolderRules,
-    chatFolderRules: chatFolderRules,
   );
 }
 
@@ -697,7 +693,6 @@ class _FoldersOverviewPage extends StatelessWidget {
           folderState.memberships ??
           const <db.MessageCollectionMembershipEntry>[],
       contactFolderRules: folderState.contactFolderRules,
-      chatFolderRules: folderState.chatRules,
     );
     final messageCollectionRows = collections
         .where((collection) => collection.active)
@@ -861,7 +856,6 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           const <db.MessageCollectionMembershipEntry>[],
       contactFolderRules:
           folderState?.contactFolderRules ?? const <String, String>{},
-      chatFolderRules: folderState?.chatRules ?? const [],
     );
     final collectionId = folder.collectionId;
     final badgeCount = folder.isSpam

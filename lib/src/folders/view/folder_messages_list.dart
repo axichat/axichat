@@ -104,7 +104,9 @@ class FolderMessagesList extends StatelessWidget {
                   ),
                 ),
                 onPressed: onPressed == null ? null : () => onPressed!(item),
-                onRemovePressed: item.isRuleDerived ? null : onRemovePressed,
+                onRemovePressed: item.isContactRuleDerived
+                    ? null
+                    : onRemovePressed,
               );
             },
           );

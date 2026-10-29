@@ -9552,14 +9552,4 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingOrganizerTitle => 'Organisator';
-
-  @override
-  String get chatFoldersTitle => 'Chat-Ordner';
-
-  @override
-  String get chatFoldersDescription =>
-      'Vorhandene und zukünftige Nachrichten dieser Unterhaltung einschließen. Einzeln abgelegte Nachrichten und Kontaktregeln bleiben beim Entfernen erhalten.';
-
-  @override
-  String get folderPickerChatRuleDerived => 'Durch Chat-Regel zugewiesen';
 }

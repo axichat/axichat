@@ -81,15 +81,21 @@ class _ChatSettingsButtons extends StatelessWidget {
         label: l10n.accessibilityConversationLabel,
         showDivider: false,
         children: [
-          if (!chat.isDetachedArchive &&
-              chat.accountJid != null &&
-              chat.peerJid != null)
+          if (chat.type == ChatType.chat &&
+              !chat.isDetachedArchive &&
+              !chat.isAxichatWelcomeThread &&
+              validatedBareAddress(chat.peerJid) != null)
             Padding(
               padding: itemPadding,
               child: AxiListButton(
                 leading: const Icon(LucideIcons.folder),
-                onPressed: () => showChatFolderRuleSheet(context, chat: chat),
-                child: Text(l10n.chatFoldersTitle),
+                onPressed: () => showFolderRuleSheet(
+                  context,
+                  address: chat.peerJid!,
+                  displayName: chat.title,
+                  title: l10n.contactFolderRuleTitle,
+                ),
+                child: Text(l10n.contactFolderRuleTitle),
               ),
             ),
           if (canRenameContact && onRenameContact != null)
