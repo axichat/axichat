@@ -425,7 +425,6 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         subject: event.subject,
         body: event.body,
         htmlBody: event.htmlBody,
-        explicitlyNotifyOrganizer: event.explicitlyNotifyOrganizer,
       ),
       MeetingCancellationSendRequested() => await _schedulingService.cancel(
         meeting: _meetingForSend(event.meetingKey),

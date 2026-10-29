@@ -9555,10 +9555,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Participation enregistrée. Organisateur non averti.';
 
   @override
-  String get meetingEmailResponseAction =>
-      'Envoyer la réponse par e-mail à l’organisateur';
-
-  @override
   String get meetingAttendanceSaveFailed =>
       'Impossible d’enregistrer votre participation. Réessayez.';
 

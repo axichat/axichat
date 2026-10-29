@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 }
 
 final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate {
-  private weak var controller: UIViewController?
+  private var registrar: FlutterPluginRegistrar?
   private var selection: FlutterResult?
   private var filename: String?
   private var channel: FlutterMethodChannel?
@@ -35,7 +35,7 @@ final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate 
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = ExportFilePlugin()
-    plugin.controller = registrar.viewController
+    plugin.registrar = registrar
     let channel = FlutterMethodChannel(name: "im.axi.axichat/exports", binaryMessenger: registrar.messenger())
     plugin.channel = channel
     registrar.addMethodCallDelegate(plugin, channel: channel)
@@ -46,7 +46,7 @@ final class ExportFilePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate 
     if call.method == "select" {
       guard selection == nil, let name = arguments?["filename"] as? String,
             !name.isEmpty, name == (name as NSString).lastPathComponent,
-            let controller else {
+            let controller = registrar?.viewController else {
         result(FlutterError(code: "destination_unavailable", message: "Cannot select a destination", details: nil))
         return
       }

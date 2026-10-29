@@ -9514,10 +9514,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Asistencia guardada. No se ha notificado al organizador.';
 
   @override
-  String get meetingEmailResponseAction =>
-      'Enviar respuesta por correo al organizador';
-
-  @override
   String get meetingAttendanceSaveFailed =>
       'No se pudo guardar tu asistencia. Inténtalo de nuevo.';
 

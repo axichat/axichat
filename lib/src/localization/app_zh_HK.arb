@@ -4059,7 +4059,6 @@
   "conversationAccountUnavailable": "所選帳戶無法用於此對話。",
   "meetingPrivateAttendanceHint": "你的出席選擇僅對你可見，不會傳送電郵。",
   "meetingOrganizerNotNotified": "已儲存出席選擇，尚未通知主辦人。",
-  "meetingEmailResponseAction": "以電郵回覆主辦人",
   "meetingAttendanceSaveFailed": "無法儲存出席選擇，請重試。",
   "meetingAttendanceTitle": "你的出席狀態",
   "meetingOrganizerTitle": "主辦人"

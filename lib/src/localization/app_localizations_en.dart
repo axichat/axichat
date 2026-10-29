@@ -9351,9 +9351,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Attendance saved. Organizer not notified.';
 
   @override
-  String get meetingEmailResponseAction => 'Email response to organizer';
-
-  @override
   String get meetingAttendanceSaveFailed =>
       'Could not save your attendance. Try again.';
 

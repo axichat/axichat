@@ -8890,9 +8890,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingOrganizerNotNotified => '已保存出席选择，尚未通知组织者。';
 
   @override
-  String get meetingEmailResponseAction => '通过邮件回复组织者';
-
-  @override
   String get meetingAttendanceSaveFailed => '无法保存出席选择，请重试。';
 
   @override
@@ -17788,9 +17785,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingOrganizerNotNotified => '已儲存出席選擇，尚未通知主辦人。';
-
-  @override
-  String get meetingEmailResponseAction => '以電郵回覆主辦人';
 
   @override
   String get meetingAttendanceSaveFailed => '無法儲存出席選擇，請重試。';

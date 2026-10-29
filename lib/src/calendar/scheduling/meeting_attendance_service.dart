@@ -42,9 +42,17 @@ final class MeetingAttendanceChoice {
     return account;
   }
 
-  String get key => base64Url.encode(
-    utf8.encode(jsonEncode([accountAddress, uid, sequence])),
+  String get key =>
+      keyFor(accountAddress: accountAddress, uid: uid, sequence: sequence);
+
+  static String keyFor({
+    required String accountAddress,
+    required String uid,
+    required int sequence,
+  }) => base64Url.encode(
+    utf8.encode(jsonEncode([_account(accountAddress), uid, sequence])),
   );
+
   Map<String, Object> toJson() => {
     'account': accountAddress,
     'uid': uid,

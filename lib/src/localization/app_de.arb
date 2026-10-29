@@ -4059,7 +4059,6 @@
   "conversationAccountUnavailable": "Das ausgewählte Konto ist für diese Unterhaltung nicht verfügbar.",
   "meetingPrivateAttendanceHint": "Deine Teilnahme ist privat. Es wird keine E-Mail gesendet.",
   "meetingOrganizerNotNotified": "Teilnahme gespeichert. Organisator nicht benachrichtigt.",
-  "meetingEmailResponseAction": "Antwort per E-Mail an den Organisator senden",
   "meetingAttendanceSaveFailed": "Deine Teilnahme konnte nicht gespeichert werden. Versuche es erneut.",
   "meetingAttendanceTitle": "Deine Teilnahme",
   "meetingOrganizerTitle": "Organisator"

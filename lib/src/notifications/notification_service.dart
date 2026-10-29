@@ -20,6 +20,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart'
     hide NotificationVisibility;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+// ignore: implementation_imports
+import 'package:flutter_local_notifications_windows/src/details/notification_to_xml.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -228,6 +230,7 @@ class NotificationService {
 
   static const int _messageNotificationHistoryLimit = 8;
   static const String _windowsAppUserModelId = 'Im.Axi.Axichat';
+  static const String _windowsTransferGroup = 'axi.transfers';
   static const MethodChannel _windowsNotificationChannel = MethodChannel(
     'im.axi.axichat/notifications',
   );
@@ -327,6 +330,38 @@ class NotificationService {
             status: '{transferStatus}',
             value: measured ? (completed / total).clamp(0.0, 1.0) : null,
           );
+          final windowsDetails = WindowsNotificationDetails(
+            audio: WindowsNotificationAudio.silent(),
+            progressBars: terminal ? const [] : [windowsProgress],
+            bindings: terminal ? const {} : windowsBindings,
+          );
+          if (windows != null && !MsixUtils.hasPackageIdentity()) {
+            final arguments = <String, Object>{
+              'id': id,
+              'appUserModelId': _windowsAppUserModelId,
+              'group': _windowsTransferGroup,
+              'bindings': terminal
+                  ? <String, String>{}
+                  : {...windowsBindings, ...windowsProgress.data},
+            };
+            if (transfer.displayed && !terminal) {
+              final updated = await _windowsNotificationChannel
+                  .invokeMethod<bool>('updateTransfer', arguments);
+              if (updated != true) await _clearTransferNotification(id);
+            } else {
+              arguments['xml'] = notificationToXml(
+                title: title,
+                body: terminal ? body : null,
+                notificationDetails: windowsDetails,
+              );
+              await _windowsNotificationChannel.invokeMethod<void>(
+                'showTransfer',
+                arguments,
+              );
+              transfer.displayed = true;
+            }
+            return;
+          }
           if (windows != null && transfer.displayed && !terminal) {
             final statusResult = await windows.updateBindings(
               id: id,
@@ -390,11 +425,7 @@ class NotificationService {
                     ? const LinuxNotificationTimeout.systemDefault()
                     : const LinuxNotificationTimeout.expiresNever(),
               ),
-              windows: WindowsNotificationDetails(
-                audio: WindowsNotificationAudio.silent(),
-                progressBars: terminal ? const [] : [windowsProgress],
-                bindings: terminal ? const {} : windowsBindings,
-              ),
+              windows: windowsDetails,
             ),
           );
           transfer.displayed = displayed;
@@ -439,6 +470,7 @@ class NotificationService {
         await _windowsNotificationChannel.invokeMethod<void>('cancelTransfer', {
           'id': id,
           'appUserModelId': _windowsAppUserModelId,
+          'group': _windowsTransferGroup,
         });
         return;
       }
@@ -587,7 +619,7 @@ class NotificationService {
         onDidReceiveBackgroundNotificationResponse:
             handleBackgroundNotificationResponse,
       );
-      if (initialized == false) {
+      if (Platform.isWindows && initialized == false) {
         throw PlatformException(code: 'notification_initialization_failed');
       }
 

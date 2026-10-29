@@ -174,7 +174,6 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
     required this.subject,
     required this.body,
     this.htmlBody,
-    this.explicitlyNotifyOrganizer = false,
   });
 
   final String meetingKey;
@@ -185,7 +184,6 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
   final String subject;
   final String body;
   final String? htmlBody;
-  final bool explicitlyNotifyOrganizer;
 }
 
 final class MeetingCancellationSendRequested extends MeetingSendRequested {
