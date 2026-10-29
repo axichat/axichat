@@ -12,6 +12,7 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -35,6 +36,7 @@ class ChatsAddButton extends StatelessWidget {
         return MultiBlocProvider(
           providers: [
             BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+            BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
             BlocProvider<AvatarEditorCubit>(
               create: (_) => AvatarEditorCubit(
                 xmppService: locate<XmppService>(),
@@ -172,6 +174,13 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
   }
 
   Future<void> _createRoom(String title) async {
+    if (normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) ==
+        null) {
+      setState(
+        () => _validationError = context.l10n.conversationAccountUnavailable,
+      );
+      return;
+    }
     context.read<AvatarEditorCubit>().pauseCarousel();
     final avatarPayload = await context
         .read<AvatarEditorCubit>()
@@ -230,6 +239,8 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      const PrincipalAccountActionNotice(),
+                      SizedBox(height: spacing.s),
                       Padding(
                         padding: fieldPadding,
                         child: Row(

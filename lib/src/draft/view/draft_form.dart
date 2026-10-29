@@ -24,6 +24,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -858,7 +859,6 @@ class DraftFormState extends State<DraftForm> {
                           (pending) => pending.isPreparing,
                         );
                         final activeRecipients = _recipients.includedRecipients;
-                        final sendPartition = activeRecipients.sendPartition;
                         final hasActiveRecipients = activeRecipients.isNotEmpty;
                         final hasEmailRecipients =
                             activeRecipients.hasEmailRecipients;
@@ -894,7 +894,10 @@ class DraftFormState extends State<DraftForm> {
                         );
                         final sendBlocker = switch (draftRevisionCurrent) {
                           false => l10n.draftConflictSendBlocked,
-                          true when sendPartition.unresolved.isNotEmpty =>
+                          true
+                              when activeRecipients.any(
+                                (recipient) => !recipient.available,
+                              ) =>
                             l10n.chatComposerDraftRecipientsUnavailable,
                           true => _sendValidationMessage(
                             hasActiveRecipients: hasActiveRecipients,
@@ -1276,6 +1279,64 @@ class DraftFormState extends State<DraftForm> {
       _notifyRecipientSelectionChanged();
     }
     return true;
+  }
+
+  List<DraftRecipientSelection> _savedRecipientSelections() =>
+      _recipients.standaloneDraftRecipientSelections(
+        authoritativeRecipients: _draftRecipientsByKey,
+      );
+
+  Future<bool> _resolveRecipientsForSend({required bool forceEmail}) async {
+    if (!forceEmail && !await _ensureRecipientTransports()) return false;
+    if (!mounted) return false;
+    final candidates = <ComposerRecipient, Contact>{};
+    for (final recipient in _recipients.includedRecipients) {
+      if (!recipient.available) return false;
+      var target = recipient.target;
+      if (forceEmail && target.configuredTransport != MessageTransport.email) {
+        if (recipient.pinned || target.chatType != ChatType.chat) return false;
+        final address = target.preferredEmailAddress;
+        if (address == null) return false;
+        target = Contact.address(
+          address: address,
+          displayName: target.displayName,
+          shareSignatureEnabled: target.shareSignatureEnabled,
+          transport: MessageTransport.email,
+        );
+      }
+      candidates[recipient] = target;
+    }
+    if (candidates.isEmpty) return false;
+    try {
+      final resolved = await selectDraftConversationRecipients(
+        context,
+        recipients: [
+          for (final entry in candidates.entries)
+            entry.key.withTarget(entry.value),
+          ..._recipients.where((recipient) => !recipient.included),
+        ],
+      );
+      if (!mounted || resolved == null) return false;
+      setState(() {
+        _recipients = resolved.values.toList();
+        _draftRecipientsByKey = {
+          for (final entry in resolved.entries)
+            entry.value.recipientKey: ?_draftRecipientsByKey[entry.key],
+        };
+      });
+      _notifyRecipientSelectionChanged();
+      return true;
+    } on XmppException {
+      if (!mounted) return false;
+    } on EmailProvisioningException {
+      if (!mounted) return false;
+    } on EmailServiceException {
+      if (!mounted) return false;
+    }
+    setState(
+      () => _sendErrorMessage = context.l10n.conversationAccountUnavailable,
+    );
+    return false;
   }
 
   bool _canForceSendRecipientsAsEmail({
@@ -1948,6 +2009,11 @@ class DraftFormState extends State<DraftForm> {
         reason: reason,
         onDraftPersisted: persistedDraft.complete,
       );
+    } on FormatException {
+      if (mounted) {
+        _showToast(context.l10n.chatComposerDraftRecipientsUnavailable);
+      }
+      return null;
     } finally {
       if (!persistedDraft.isCompleted) {
         persistedDraft.complete(null);
@@ -1986,9 +2052,7 @@ class DraftFormState extends State<DraftForm> {
       ...includedRecipients.map((recipient) => recipient.key),
       ...includedRecipients.recipientTransportSignatures,
     ];
-    final recipients = includedRecipients.draftRecipientSelections(
-      authoritativeRecipients: _draftRecipientsByKey,
-    );
+    final recipients = _savedRecipientSelections();
     _syncConvertedForwardBlocksFromBody();
     final String body = _draftIntroText();
     final String subject = _subjectTextController.text;
@@ -2666,9 +2730,7 @@ class DraftFormState extends State<DraftForm> {
       await context.read<DraftCubit>().duplicateDraftSnapshot(
         sourceDraftId: draftId,
         sourceCausalToken: causalToken,
-        recipients: _recipients.includedRecipients.draftRecipientSelections(
-          authoritativeRecipients: _draftRecipientsByKey,
-        ),
+        recipients: _savedRecipientSelections(),
         body: _draftIntroText(),
         subject: _subjectTextController.text,
         quoteTarget: widget.quoteTarget,
@@ -2692,6 +2754,10 @@ class DraftFormState extends State<DraftForm> {
       ShadToaster.maybeOf(
         context,
       )?.show(FeedbackToast.success(title: context.l10n.draftDuplicated));
+    } on FormatException {
+      if (mounted) {
+        _showToast(context.l10n.chatComposerDraftRecipientsUnavailable);
+      }
     } on XmppException {
       if (mounted) {
         _showToast(context.l10n.draftDuplicateFailed);
@@ -2908,10 +2974,9 @@ class DraftFormState extends State<DraftForm> {
               onPressed: () => pop(_DraftFormCloseAction.discard),
               child: Text(l10n.draftDiscard),
             ),
-            const Spacer(),
             AxiButton.outline(
               onPressed: () => pop(_DraftFormCloseAction.cancel),
-              child: Text(l10n.commonCancel),
+              child: Text(l10n.draftGoBack),
             ),
             if (allowSave)
               AxiButton.primary(
@@ -3109,17 +3174,15 @@ class DraftFormState extends State<DraftForm> {
         .read<SettingsCubit>()
         .toggleEmailSendConfirmation;
     final endpointConfig = settingsState.endpointConfig;
-    if (!forceEmail) {
-      final transportsReady = await _ensureRecipientTransports();
-      if (!mounted) {
-        return;
-      }
-      if (!transportsReady) {
-        setState(() {
-          _pendingAttachments = _resetUploadingPendingAttachments();
-        });
-        return;
-      }
+    final recipientsReady = await _resolveRecipientsForSend(
+      forceEmail: forceEmail,
+    );
+    if (!mounted) return;
+    if (!recipientsReady) {
+      setState(() {
+        _pendingAttachments = _resetUploadingPendingAttachments();
+      });
+      return;
     }
     _syncConvertedForwardBlocksFromBody();
     final includedRecipients = _recipients.includedRecipients;
@@ -3700,19 +3763,16 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        Text(
+          originalSubject?.isNotEmpty == true
+              ? originalSubject!
+              : context.l10n.chatForwardedMessageHeader,
+          style: context.textTheme.small,
+        ),
+        SizedBox(height: spacing.s),
+        Wrap(
+          alignment: WrapAlignment.end,
           children: [
-            Expanded(
-              child: Text(
-                originalSubject?.isNotEmpty == true
-                    ? originalSubject!
-                    : context.l10n.chatForwardedMessageHeader,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small,
-              ),
-            ),
-            SizedBox(width: spacing.s),
             if (block.isConverted)
               AxiButton.outline(
                 size: AxiButtonSize.sm,

@@ -3412,7 +3412,7 @@ ORDER BY
           SELECT 1
           FROM message_collection_memberships mcm
           WHERE mcm.collection_id = ?
-            AND mcm.chat_jid = m.chat_jid
+            AND mcm.chat_id = m.chat_jid
             AND mcm.active = 1
             AND (
               mcm.message_reference_id = m.stanza_i_d OR

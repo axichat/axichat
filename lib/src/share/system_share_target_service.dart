@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
@@ -357,7 +358,10 @@ class SystemShareTargetService {
   }
 
   static bool isEligibleChat(Chat chat, {required bool smtpEnabled}) {
-    if (chat.hidden ||
+    if (validatedBareAddress(chat.accountJid) == null ||
+        validatedBareAddress(chat.peerJid) == null ||
+        chat.isDetachedArchive ||
+        chat.hidden ||
         chat.archived ||
         chat.spam ||
         chat.isAxichatWelcomeThread) {
@@ -393,9 +397,9 @@ class SystemShareTargetService {
   static String _targetLabelFor(Chat chat) {
     final label = chat.displayName.trim();
     if (label.isNotEmpty) {
-      return label;
+      return '$label · ${chat.accountJid}';
     }
-    return chat.chatId;
+    return '${chat.peerJid} · ${chat.accountJid}';
   }
 
   static String? _targetAvatarPathFor(Chat chat) {

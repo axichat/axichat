@@ -1204,9 +1204,70 @@ pre, code {
         nodes.removeRange(index, nodes.length);
         return;
       }
+      final layout = _nestedFlutterLayoutTable(nodes[index]);
+      if (layout != null) {
+        for (var removed = 1; removed < layout.removedNodes; removed++) {
+          if (!budget.allow(depth)) {
+            nodes.removeRange(index, nodes.length);
+            return;
+          }
+        }
+        nodes[index] = layout.table;
+        continue;
+      }
       _boundHtmlNodes(nodes[index].nodes, budget, depth + 1);
       index += 1;
     }
+  }
+
+  static ({dom.Element table, int removedNodes})? _nestedFlutterLayoutTable(
+    dom.Node node,
+  ) {
+    if (node is! dom.Element ||
+        node.localName != 'table' ||
+        !const {
+          'presentation',
+          'none',
+        }.contains(node.attributes['role']?.trim().toLowerCase())) {
+      return null;
+    }
+    var wrapper = node;
+    var removedNodes = 0;
+    for (final tags in const [
+      {'tbody', 'thead', 'tfoot', 'tr'},
+      {'tr', 'td'},
+      {'td', 'table'},
+      {'table'},
+    ]) {
+      if (_isHiddenEmailElement(wrapper) ||
+          _hasRecoverableEmailHidingStyle(wrapper.attributes['style']) ||
+          wrapper.attributes.keys.any((attribute) {
+            final name = attribute.toString().toLowerCase();
+            return name.startsWith('aria-') ||
+                (name != 'role' &&
+                    _shouldKeepFlutterHtmlAttribute(wrapper.localName!, name));
+          }) ||
+          wrapper.nodes.length > _maxHtmlNodeCount) {
+        return null;
+      }
+      dom.Element? child;
+      for (final candidate in wrapper.nodes) {
+        if (candidate is dom.Comment ||
+            (candidate is dom.Text && candidate.text.trim().isEmpty)) {
+          continue;
+        }
+        if (candidate is! dom.Element || child != null) return null;
+        child = candidate;
+      }
+      if (child == null || !tags.contains(child.localName)) return null;
+      removedNodes += wrapper.nodes.length;
+      if (child.localName == 'table') {
+        if (wrapper.localName != 'td') return null;
+        return (table: child, removedNodes: removedNodes);
+      }
+      wrapper = child;
+    }
+    return null;
   }
 
   static void _prepareStaticEmailContentNodes(

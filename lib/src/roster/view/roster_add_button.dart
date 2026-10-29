@@ -2,8 +2,10 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -28,6 +30,7 @@ class RosterAddButton extends StatelessWidget {
           providers: [
             BlocProvider.value(value: locate<RosterCubit>()),
             BlocProvider.value(value: locate<AuthenticationCubit>()),
+            BlocProvider.value(value: locate<ProfileCubit>()),
           ],
           child: StatefulBuilder(
             builder: (context, setState) {
@@ -36,6 +39,8 @@ class RosterAddButton extends StatelessWidget {
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    const PrincipalAccountActionNotice(),
+                    SizedBox(height: context.spacing.s),
                     BlocConsumer<RosterCubit, RosterState>(
                       listenWhen: (previous, current) =>
                           previous.actionState != current.actionState,
@@ -96,10 +101,24 @@ class RosterAddButton extends StatelessWidget {
                 ),
                 callback: jid.isEmpty
                     ? null
-                    : () => context.read<RosterCubit>().addContact(
-                        jid: jid,
-                        title: title,
-                      ),
+                    : () async {
+                        if (normalizedBareAddressValue(
+                              context.read<ProfileCubit>().state.jid,
+                            ) ==
+                            null) {
+                          ShadToaster.maybeOf(context)?.show(
+                            FeedbackToast.error(
+                              message:
+                                  context.l10n.conversationAccountUnavailable,
+                            ),
+                          );
+                          return;
+                        }
+                        await context.read<RosterCubit>().addContact(
+                          jid: jid,
+                          title: title,
+                        );
+                      },
               );
             },
           ),

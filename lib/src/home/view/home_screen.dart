@@ -64,7 +64,6 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
-import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/spam/view/spam_list.dart';
 import 'package:axichat/src/storage/database.dart' as db;
 import 'package:axichat/src/storage/models.dart' as m;
@@ -1892,25 +1891,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final String body = payload.text?.trim() ?? _emptyShareBody;
     final String? targetJid;
-    if (payload.conversationIdentifier != null) {
-      var chats = locate<ChatsCubit>().state.items;
-      chats ??= await locate<ChatsCubit>().stream
-          .map((state) => state.items)
-          .firstWhere((items) => items != null);
+    final conversationId = payload.conversationIdentifier;
+    if (conversationId != null) {
+      final chat = await locate<ChatsCubit>().resolveSystemShareTarget(
+        conversationId: conversationId,
+        smtpEnabled: locate<SettingsCubit>().state.endpointConfig.smtpEnabled,
+      );
       if (!mounted) {
         return;
       }
       if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
         return;
       }
-      if (chats == null) {
+      if (chat == null) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(
+            message: context.l10n.conversationAccountUnavailable,
+          ),
+        );
         return;
       }
-      targetJid = SystemShareTargetService.resolveConversationTargetJid(
-        conversationIdentifier: payload.conversationIdentifier,
-        chats: chats,
-        smtpEnabled: locate<SettingsCubit>().state.endpointConfig.smtpEnabled,
-      );
+      targetJid = chat.chatId;
     } else {
       targetJid = null;
     }

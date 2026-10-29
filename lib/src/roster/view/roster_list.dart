@@ -101,8 +101,13 @@ class _RosterListBody extends StatelessWidget {
               return ListItemPadding(
                 child: AxiListTile(
                   key: Key(item.jid),
-                  onTap: () =>
-                      context.read<ChatsCubit>().openChat(jid: item.jid),
+                  onTap: () => openContactConversation(
+                    context,
+                    target: Contact.address(
+                      address: item.jid,
+                      transport: MessageTransport.xmpp,
+                    ),
+                  ),
                   menuItems: [
                     AxiMenuItem(
                       action: AxiMenuAction(

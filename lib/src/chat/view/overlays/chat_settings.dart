@@ -77,266 +77,362 @@ class _ChatSettingsButtons extends StatelessWidget {
         (isChatBlocked ? hasBlockEntry : hasBlockAddress);
     final encryptionControlAvailability = state.encryptionControlAvailability;
     final List<Widget> tiles = [
-      if (canRenameContact && onRenameContact != null)
-        Padding(
-          padding: itemPadding,
-          child: AxiListButton(
-            leading: Icon(
-              LucideIcons.pencilLine,
-              size: context.sizing.menuItemIconSize,
-            ),
-            onPressed: onRenameContact,
-            child: Text(l10n.chatContactRenameTooltip),
-          ),
-        ),
-      if (showXmppCapabilities)
-        Padding(
-          padding: itemPadding,
-          child: _ChatCapabilitiesSection(
-            capabilities: state.xmppCapabilities,
-            isGroupChat: chat.type == ChatType.groupChat,
-          ),
-        ),
-      if (encryptionControlAvailability.isVisible)
-        Padding(
-          padding: itemPadding,
-          child: _ChatEncryptionControl(
-            protocol: chat.encryptionProtocol,
-            selectableProtocols: state.selectableEncryptionProtocols,
-            enabled: encryptionControlAvailability.canConfigure,
-            loading: state.chatEncryptionStatus.isLoading,
-            onChanged: (protocol) => context.read<ChatBloc>().add(
-              ChatEncryptionChanged(protocol: protocol),
-            ),
-          ),
-        ),
-      if (state.canOfferEmailOutboundOverride)
-        Padding(
-          padding: itemPadding,
-          child: _ChatSettingsSwitchRow(
-            title: l10n.chatEmailOutboundOverrideTitle,
-            subtitle: l10n.chatEmailOutboundOverrideSubtitle,
-            value: state.usesSavedEmailTransportOverride,
-            loading: state.savedTransportOverrideStatus.isLoading,
-            onChanged: state.savedTransportOverrideStatus.isLoading
-                ? null
-                : (enabled) => context.read<ChatBloc>().add(
-                    ChatSavedTransportOverrideChanged(
-                      chatId: chat.chatId,
-                      transport: enabled ? MessageTransport.email : null,
-                    ),
-                  ),
-          ),
-        ),
-      if (showAttachmentToggle)
-        Padding(
-          padding: itemPadding,
-          child: _ChatAttachmentTrustToggle(state: state, chat: chat),
-        ),
-      if (chat.defaultTransport.isXmpp)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.readReceipts,
-            title: l10n.settingsChatReadReceipts,
-            subtitle: l10n.settingsChatReadReceiptsDescription,
-            inheritedValue: settingsState.chatReadReceipts,
-            value: chat.markerResponsive,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatResponsivityChanged(chatId: chat.chatId, responsive: value),
-            ),
-          ),
-        ),
-      if (chat.defaultTransport.isXmpp)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.typingIndicators,
-            title: l10n.settingsTypingIndicators,
-            subtitle: l10n.settingsTypingIndicatorsDescription,
-            inheritedValue: settingsState.indicateTyping,
-            value: chat.typingIndicatorsEnabled,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatTypingIndicatorsChanged(chatId: chat.chatId, enabled: value),
-            ),
-          ),
-        ),
-      if (chat.defaultTransport.isEmail)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.emailImageAutoload,
-            title: l10n.settingsAutoLoadEmailImages,
-            subtitle: l10n.settingsAutoLoadEmailImagesDescription,
-            inheritedValue: settingsState.autoLoadEmailImages,
-            value: chat.emailRemoteImagesEnabled,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: value),
-            ),
-          ),
-        ),
-      if (chat.defaultTransport.isEmail)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.emailSendConfirmation,
-            title: l10n.settingsEmailSendConfirmation,
-            subtitle: l10n.settingsEmailSendConfirmationDescription,
-            inheritedValue: settingsState.emailSendConfirmationEnabled,
-            value: chat.emailSendConfirmationEnabled,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailSendConfirmationChanged(
-                chatId: chat.chatId,
-                enabled: value,
+      _ChatSettingsSection(
+        label: l10n.accessibilityConversationLabel,
+        showDivider: false,
+        children: [
+          if (chat.type == ChatType.chat &&
+              !chat.isDetachedArchive &&
+              !chat.isAxichatWelcomeThread &&
+              validatedBareAddress(chat.peerJid) != null)
+            Padding(
+              padding: itemPadding,
+              child: AxiListButton(
+                leading: const Icon(LucideIcons.folder),
+                onPressed: () => showFolderRuleSheet(
+                  context,
+                  address: chat.peerJid!,
+                  displayName: chat.title,
+                  title: l10n.contactFolderRuleTitle,
+                ),
+                child: Text(l10n.contactFolderRuleTitle),
               ),
             ),
-          ),
-        ),
-      if (chat.defaultTransport.isEmail)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.emailComposerWatermark,
-            title: l10n.settingsEmailComposerWatermark,
-            subtitle: l10n.settingsEmailComposerWatermarkDescription,
-            inheritedValue: settingsState.emailComposerWatermarkEnabled,
-            value: chat.emailComposerWatermarkEnabled,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailComposerWatermarkChanged(
-                chatId: chat.chatId,
-                enabled: value,
+          if (canRenameContact && onRenameContact != null)
+            Padding(
+              padding: itemPadding,
+              child: AxiListButton(
+                leading: Icon(
+                  LucideIcons.pencilLine,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                onPressed: onRenameContact,
+                child: Text(l10n.chatContactRenameTooltip),
               ),
             ),
-          ),
-        ),
-      if (chat.defaultTransport.isEmail)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.emailReadReceipts,
-            title: l10n.settingsEmailReadReceipts,
-            subtitle: l10n.settingsEmailReadReceiptsDescription,
-            inheritedValue: settingsState.emailReadReceipts,
-            value: chat.emailReadReceiptsEnabled,
-            onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailReadReceiptsChanged(chatId: chat.chatId, enabled: value),
+          Padding(
+            padding: itemPadding,
+            child: _ChatViewFilterControl(
+              filter: state.viewFilter,
+              onChanged: onViewFilterChanged,
             ),
           ),
-        ),
-      Padding(
-        padding: itemPadding,
-        child: _ChatViewFilterControl(
-          filter: state.viewFilter,
-          onChanged: onViewFilterChanged,
-        ),
-      ),
-      Padding(
-        padding: itemPadding,
-        child: _ChatNotificationBehaviorControl(
-          state: state,
-          behavior: chat.effectiveNotificationBehavior,
-          inheritedMuted: blockTransport.isEmail
-              ? settingsState.emailNotificationsMuted
-              : settingsState.chatNotificationsMuted,
-          onChanged: onNotificationBehaviorChanged,
-        ),
-      ),
-      if (defaultTargetPlatform.supportsNotificationPreviewControls)
-        Padding(
-          padding: itemPadding,
-          child: _ChatNotificationPreviewControl(
-            state: state,
-            setting: chat.notificationPreviewSetting,
-            inheritedPreviewsEnabled: settingsState.notificationPreviewsEnabled,
-            onChanged: (setting) => context.read<ChatBloc>().add(
-              ChatNotificationPreviewSettingChanged(
-                chat: chat,
-                setting: setting,
+          if (showXmppCapabilities)
+            Padding(
+              padding: itemPadding,
+              child: _ChatCapabilitiesSection(
+                capabilities: state.xmppCapabilities,
+                isGroupChat: chat.type == ChatType.groupChat,
               ),
             ),
-          ),
-        ),
-      if (chat.defaultTransport.isEmail)
-        Padding(
-          padding: itemPadding,
-          child: _ChatInheritedBoolControl(
-            state: state,
-            settingId: ChatSettingId.shareSignature,
-            title: l10n.chatSignatureToggleLabel,
-            subtitle: '$signatureHint $signatureWarning',
-            inheritedValue: settingsState.shareTokenSignatureEnabled,
-            value: chat.shareSignatureEnabled,
-            onChanged: (enabled) => context.read<ChatBloc>().add(
-              ChatShareSignatureToggled(chat: chat, enabled: enabled),
-            ),
-          ),
-        ),
-      if (state.canReportSpam)
-        Padding(
-          padding: itemPadding,
-          child: _ChatSettingsSwitchRow(
-            title: spamLabel,
-            titleColor: destructiveColor,
-            checkedTrackColor: destructiveColor,
-            value: isSpamChat,
-            loading: spamActionInFlight,
-            onChanged: spamActionInFlight ? null : onSpamToggle,
-          ),
-        ),
-      if (state.canManageBlock)
-        Padding(
-          padding: itemPadding,
-          child: _ChatSettingsSwitchRow(
-            title: l10n.blocklistBlock,
-            titleColor: destructiveColor,
-            checkedTrackColor: destructiveColor,
-            value: isChatBlocked,
-            loading: blockActionInFlight,
-            onChanged: blockSwitchEnabled
-                ? (blocked) {
-                    if (blocked == isChatBlocked) {
-                      return;
-                    }
-                    if (blocked) {
-                      if (blockTransport.isXmpp) {
-                        context.read<BlocklistCubit>().blockChat(
+          if (state.canOfferEmailOutboundOverride)
+            Padding(
+              padding: itemPadding,
+              child: _ChatSettingsSwitchRow(
+                title: l10n.chatEmailOutboundOverrideTitle,
+                subtitle: l10n.chatEmailOutboundOverrideSubtitle,
+                value: state.usesSavedEmailTransportOverride,
+                loading: state.savedTransportOverrideStatus.isLoading,
+                onChanged: state.savedTransportOverrideStatus.isLoading
+                    ? null
+                    : (enabled) => context.read<ChatBloc>().add(
+                        ChatSavedTransportOverrideChanged(
                           chatId: chat.chatId,
-                        );
-                        return;
-                      }
-                      final address = resolvedBlockAddress;
-                      if (address == null || address.isEmpty) {
-                        return;
-                      }
-                      context.read<BlocklistCubit>().block(
-                        address: address,
-                        transport: blockTransport,
-                      );
-                      return;
-                    }
-                    final entry = blocklistEntry;
-                    if (entry == null) {
-                      return;
-                    }
-                    if (blockTransport.isXmpp) {
-                      context.read<BlocklistCubit>().unblockChat(
-                        chatId: chat.chatId,
-                      );
-                      return;
-                    }
-                    context.read<BlocklistCubit>().unblock(entry: entry);
-                  }
-                : null,
+                          transport: enabled ? MessageTransport.email : null,
+                        ),
+                      ),
+              ),
+            ),
+          if (chat.defaultTransport.isEmail)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.emailComposerWatermark,
+                title: l10n.settingsEmailComposerWatermark,
+                subtitle: l10n.settingsEmailComposerWatermarkDescription,
+                inheritedValue: settingsState.emailComposerWatermarkEnabled,
+                value: chat.emailComposerWatermarkEnabled,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatEmailComposerWatermarkChanged(
+                    chatId: chat.chatId,
+                    enabled: value,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      _ChatSettingsSection(
+        label: l10n.settingsPrivacyLabel,
+        children: [
+          if (encryptionControlAvailability.isVisible)
+            Padding(
+              padding: itemPadding,
+              child: _ChatEncryptionControl(
+                protocol: chat.encryptionProtocol,
+                selectableProtocols: state.selectableEncryptionProtocols,
+                enabled: encryptionControlAvailability.canConfigure,
+                loading: state.chatEncryptionStatus.isLoading,
+                onChanged: (protocol) => context.read<ChatBloc>().add(
+                  ChatEncryptionChanged(protocol: protocol),
+                ),
+              ),
+            ),
+          if (chat.defaultTransport.isXmpp)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.readReceipts,
+                title: l10n.settingsChatReadReceipts,
+                subtitle: l10n.settingsChatReadReceiptsDescription,
+                inheritedValue: settingsState.chatReadReceipts,
+                value: chat.markerResponsive,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatResponsivityChanged(
+                    chatId: chat.chatId,
+                    responsive: value,
+                  ),
+                ),
+              ),
+            ),
+          if (chat.defaultTransport.isXmpp)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.typingIndicators,
+                title: l10n.settingsTypingIndicators,
+                subtitle: l10n.settingsTypingIndicatorsDescription,
+                inheritedValue: settingsState.indicateTyping,
+                value: chat.typingIndicatorsEnabled,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatTypingIndicatorsChanged(
+                    chatId: chat.chatId,
+                    enabled: value,
+                  ),
+                ),
+              ),
+            ),
+          if (chat.defaultTransport.isEmail)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.emailImageAutoload,
+                title: l10n.settingsAutoLoadEmailImages,
+                subtitle: l10n.settingsAutoLoadEmailImagesDescription,
+                inheritedValue: settingsState.autoLoadEmailImages,
+                value: chat.emailRemoteImagesEnabled,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatEmailRemoteImagesChanged(
+                    chatId: chat.chatId,
+                    enabled: value,
+                  ),
+                ),
+              ),
+            ),
+          if (chat.defaultTransport.isEmail)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.emailReadReceipts,
+                title: l10n.settingsEmailReadReceipts,
+                subtitle: l10n.settingsEmailReadReceiptsDescription,
+                inheritedValue: settingsState.emailReadReceipts,
+                value: chat.emailReadReceiptsEnabled,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatEmailReadReceiptsChanged(
+                    chatId: chat.chatId,
+                    enabled: value,
+                  ),
+                ),
+              ),
+            ),
+          if (chat.defaultTransport.isEmail)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.shareSignature,
+                title: l10n.chatSignatureToggleLabel,
+                subtitle: '$signatureHint $signatureWarning',
+                inheritedValue: settingsState.shareTokenSignatureEnabled,
+                value: chat.shareSignatureEnabled,
+                onChanged: (enabled) => context.read<ChatBloc>().add(
+                  ChatShareSignatureToggled(chat: chat, enabled: enabled),
+                ),
+              ),
+            ),
+        ],
+      ),
+      _ChatSettingsSection(
+        label: l10n.settingsSectionNotifications,
+        children: [
+          Padding(
+            padding: itemPadding,
+            child: _ChatNotificationBehaviorControl(
+              state: state,
+              behavior: chat.effectiveNotificationBehavior,
+              inheritedMuted: blockTransport.isEmail
+                  ? settingsState.emailNotificationsMuted
+                  : settingsState.chatNotificationsMuted,
+              onChanged: onNotificationBehaviorChanged,
+            ),
           ),
-        ),
+          if (defaultTargetPlatform.supportsNotificationPreviewControls)
+            Padding(
+              padding: itemPadding,
+              child: _ChatNotificationPreviewControl(
+                state: state,
+                setting: chat.notificationPreviewSetting,
+                inheritedPreviewsEnabled:
+                    settingsState.notificationPreviewsEnabled,
+                onChanged: (setting) => context.read<ChatBloc>().add(
+                  ChatNotificationPreviewSettingChanged(
+                    chat: chat,
+                    setting: setting,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      _ChatSettingsSection(
+        label: l10n.chatSettingsSafety,
+        children: [
+          if (showAttachmentToggle)
+            Padding(
+              padding: itemPadding,
+              child: _ChatAttachmentTrustToggle(state: state, chat: chat),
+            ),
+          if (chat.defaultTransport.isEmail)
+            Padding(
+              padding: itemPadding,
+              child: _ChatInheritedBoolControl(
+                state: state,
+                settingId: ChatSettingId.emailSendConfirmation,
+                title: l10n.settingsEmailSendConfirmation,
+                subtitle: l10n.settingsEmailSendConfirmationDescription,
+                inheritedValue: settingsState.emailSendConfirmationEnabled,
+                value: chat.emailSendConfirmationEnabled,
+                onChanged: (value) => context.read<ChatBloc>().add(
+                  ChatEmailSendConfirmationChanged(
+                    chatId: chat.chatId,
+                    enabled: value,
+                  ),
+                ),
+              ),
+            ),
+          if (state.canReportSpam)
+            Padding(
+              padding: itemPadding,
+              child: _ChatSettingsSwitchRow(
+                title: spamLabel,
+                titleColor: destructiveColor,
+                checkedTrackColor: destructiveColor,
+                value: isSpamChat,
+                loading: spamActionInFlight,
+                onChanged: spamActionInFlight ? null : onSpamToggle,
+              ),
+            ),
+          if (state.canManageBlock)
+            Padding(
+              padding: itemPadding,
+              child: _ChatSettingsSwitchRow(
+                title: l10n.blocklistBlock,
+                titleColor: destructiveColor,
+                checkedTrackColor: destructiveColor,
+                value: isChatBlocked,
+                loading: blockActionInFlight,
+                onChanged: blockSwitchEnabled
+                    ? (blocked) {
+                        if (blocked == isChatBlocked) {
+                          return;
+                        }
+                        if (blocked) {
+                          if (blockTransport.isXmpp) {
+                            context.read<BlocklistCubit>().blockChat(
+                              chatId: chat.chatId,
+                            );
+                            return;
+                          }
+                          final address = resolvedBlockAddress;
+                          if (address == null || address.isEmpty) {
+                            return;
+                          }
+                          context.read<BlocklistCubit>().block(
+                            address: address,
+                            transport: blockTransport,
+                          );
+                          return;
+                        }
+                        final entry = blocklistEntry;
+                        if (entry == null) {
+                          return;
+                        }
+                        if (blockTransport.isXmpp) {
+                          context.read<BlocklistCubit>().unblockChat(
+                            chatId: chat.chatId,
+                          );
+                          return;
+                        }
+                        context.read<BlocklistCubit>().unblock(entry: entry);
+                      }
+                    : null,
+              ),
+            ),
+        ],
+      ),
     ];
     return ListView(padding: EdgeInsets.zero, children: tiles);
+  }
+}
+
+class _ChatSettingsSection extends StatelessWidget {
+  const _ChatSettingsSection({
+    required this.label,
+    required this.children,
+    this.showDivider = true,
+  });
+
+  final String label;
+  final List<Widget> children;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    final spacing = context.spacing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showDivider) ...[
+          SizedBox(height: spacing.m),
+          ShadSeparator.horizontal(
+            color: context.borderSide.color,
+            thickness: context.borderSide.width,
+            margin: EdgeInsets.symmetric(horizontal: spacing.m * 2),
+          ),
+        ],
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.m,
+            vertical: spacing.s,
+          ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              label.toUpperCase(),
+              style: context.textTheme.sectionLabelM,
+            ),
+          ),
+        ),
+        ...children,
+      ],
+    );
   }
 }
 
@@ -548,20 +644,20 @@ class _ChatSettingsRow extends StatelessWidget {
           child: _ChatSettingStatusText(kind: statusKind!),
         ),
     ];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
+    return MergeSemantics(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: spacing.m,
+        overflowSpacing: spacing.s,
+        overflowAlignment: OverflowBarAlignment.end,
+        children: [
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: textChildren,
           ),
-        ),
-        SizedBox(width: spacing.s),
-        Flexible(
-          child: _ChatSettingTrailingControl(loading: loading, child: trailing),
-        ),
-      ],
+          _ChatSettingTrailingControl(loading: loading, child: trailing),
+        ],
+      ),
     );
   }
 }

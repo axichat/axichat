@@ -46,6 +46,18 @@ Future<void> showAddToFolderSheet(
 Future<void> showContactFolderRuleSheet(
   BuildContext context, {
   required ContactDirectoryEntry contact,
+}) => showFolderRuleSheet(
+  context,
+  address: contact.address,
+  displayName: contact.displayName,
+  title: _contactFolderRuleTitle(context.l10n, contact),
+);
+
+Future<void> showFolderRuleSheet(
+  BuildContext context, {
+  required String address,
+  required String displayName,
+  required String title,
 }) {
   final locate = context.read;
   final shadTheme = ShadTheme.of(context);
@@ -56,7 +68,11 @@ Future<void> showContactFolderRuleSheet(
         BlocProvider.value(value: locate<FoldersCubit>()),
         BlocProvider.value(value: locate<ContactsCubit>()),
       ],
-      child: _ContactFolderRuleSheet(contact: contact),
+      child: _ContactFolderRuleSheet(
+        address: address,
+        displayName: displayName,
+        title: title,
+      ),
     ),
   );
   return showAdaptiveBottomSheet<void>(
@@ -213,9 +229,15 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
 }
 
 class _ContactFolderRuleSheet extends StatefulWidget {
-  const _ContactFolderRuleSheet({required this.contact});
+  const _ContactFolderRuleSheet({
+    required this.address,
+    required this.displayName,
+    required this.title,
+  });
 
-  final ContactDirectoryEntry contact;
+  final String address;
+  final String displayName;
+  final String title;
 
   @override
   State<_ContactFolderRuleSheet> createState() =>
@@ -225,22 +247,20 @@ class _ContactFolderRuleSheet extends StatefulWidget {
 class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
   int _handledFailureId = 0;
 
-  void _setRule(
-    ContactDirectoryEntry contact,
-    MessageCollectionEntry collection,
-    bool active,
-  ) {
+  void _setRule(MessageCollectionEntry collection, bool active) {
     if (active) {
       unawaited(
         context.read<ContactsCubit>().setContactFolderRule(
-          contact: contact,
+          address: widget.address,
           collectionId: collection.id,
         ),
       );
       return;
     }
     unawaited(
-      context.read<ContactsCubit>().clearContactFolderRule(contact: contact),
+      context.read<ContactsCubit>().clearContactFolderRule(
+        address: widget.address,
+      ),
     );
   }
 
@@ -249,7 +269,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
     if (!mounted || collection == null) {
       return;
     }
-    _setRule(widget.contact, collection, true);
+    _setRule(collection, true);
   }
 
   @override
@@ -260,9 +280,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
           previous.actionState != current.actionState,
       listener: (context, state) {
         final actionState = state.actionState;
-        final contactAddressKey = contactDirectoryAddressKey(
-          widget.contact.address,
-        );
+        final contactAddressKey = contactDirectoryAddressKey(widget.address);
         if (actionState is! ContactActionFailure ||
             contactDirectoryAddressKey(actionState.address) !=
                 contactAddressKey ||
@@ -278,8 +296,8 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
       },
       child: AxiSheetScaffold.scroll(
         header: AxiSheetHeader(
-          title: Text(_contactFolderRuleTitle(l10n, widget.contact)),
-          subtitle: Text(widget.contact.displayName),
+          title: Text(widget.title),
+          subtitle: Text(widget.displayName),
           onClose: () => Navigator.of(context).maybePop(),
         ),
         footer: BlocBuilder<ContactsCubit, ContactsState>(
@@ -290,11 +308,11 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
             final loading =
                 contactsState.isContactActionLoading(
                   action: ContactActionType.setFolderRule,
-                  address: widget.contact.address,
+                  address: widget.address,
                 ) ||
                 contactsState.isContactActionLoading(
                   action: ContactActionType.clearFolderRule,
-                  address: widget.contact.address,
+                  address: widget.address,
                 );
             return AxiSheetActions(
               children: [
@@ -335,16 +353,17 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                     previous.loadingActions != current.loadingActions,
                 builder: (context, contactsState) {
                   final contactAddressKey = contactDirectoryAddressKey(
-                    widget.contact.address,
+                    widget.address,
                   );
-                  final currentContact = contactsState.items?.firstWhere(
-                    (item) =>
-                        contactDirectoryAddressKey(item.address) ==
-                        contactAddressKey,
-                    orElse: () => widget.contact,
-                  );
-                  final activeCollectionId = currentContact?.folderCollectionId
-                      ?.trim();
+                  if (contactsState.items == null) {
+                    return Center(
+                      child: AxiProgressIndicator(
+                        color: context.colorScheme.foreground,
+                      ),
+                    );
+                  }
+                  final activeCollectionId = contactsState
+                      .folderCollectionForAddress(widget.address);
                   String? loadingCollectionId;
                   for (final action in contactsState.loadingActions) {
                     if (contactDirectoryAddressKey(action.address) ==
@@ -365,11 +384,7 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                     },
                     ruleDerivedCollectionIds: const <String>{},
                     loadingCollectionId: loadingCollectionId,
-                    onToggleFolder: (collection, active) => _setRule(
-                      currentContact ?? widget.contact,
-                      collection,
-                      active,
-                    ),
+                    onToggleFolder: _setRule,
                   );
                 },
               );

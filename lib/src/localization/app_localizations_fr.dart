@@ -1114,6 +1114,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftDiscard => 'Supprimer';
 
   @override
+  String get draftGoBack => 'Revenir';
+
+  @override
+  String get conversationSendingAccount => 'Compte d’envoi';
+
+  @override
+  String get conversationChooseAccount => 'Choisir le compte d’envoi';
+
+  @override
+  String get conversationAccountUnavailable =>
+      'Le compte sélectionné n’est pas disponible pour cette conversation.';
+
+  @override
+  String conversationPrincipalOnly(String account) {
+    return 'Cette action est disponible uniquement via $account. Les comptes liés ne sont pas pris en charge.';
+  }
+
+  @override
+  String get chatSettingsSafety => 'Sécurité';
+
+  @override
   String get draftSave => 'Enregistrer le brouillon';
 
   @override
@@ -9538,13 +9559,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get meetingFloatingTimeLabel =>
       'Heure flottante (sans fuseau horaire)';
-
-  @override
-  String get conversationSendingAccount => 'Compte d’envoi';
-
-  @override
-  String get conversationAccountUnavailable =>
-      'Le compte sélectionné n’est pas disponible pour cette conversation.';
 
   @override
   String get meetingPrivateAttendanceHint =>

@@ -4527,7 +4527,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     final webViewVisibility = _resolveEmailHtmlWebViewVisibility(
       hasWebView: webView != null,
       paintWebView: !_contentFailed && loadingLayout.paintWebView,
-      paintContent: widget.paintContent,
+      paintContent: widget.paintContent && TickerMode.valuesOf(context).enabled,
     );
     final webViewStack = Stack(
       children: [
@@ -4556,6 +4556,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
           ),
         if (webView != null && webViewVisibility.includeWebView)
           Positioned.fill(
+            key: const ValueKey('email-webview-content'),
             child: IgnorePointer(
               ignoring: !webViewVisibility.visible,
               child: Visibility(

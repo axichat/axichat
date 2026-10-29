@@ -2061,6 +2061,42 @@ abstract class AppLocalizations {
   /// **'Discard'**
   String get draftDiscard;
 
+  /// No description provided for @draftGoBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Go back'**
+  String get draftGoBack;
+
+  /// No description provided for @conversationSendingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending account'**
+  String get conversationSendingAccount;
+
+  /// No description provided for @conversationChooseAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose sending account'**
+  String get conversationChooseAccount;
+
+  /// No description provided for @conversationAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected account is unavailable for this conversation.'**
+  String get conversationAccountUnavailable;
+
+  /// No description provided for @conversationPrincipalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is available only through {account}. Linked accounts are not supported.'**
+  String conversationPrincipalOnly(String account);
+
+  /// No description provided for @chatSettingsSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety'**
+  String get chatSettingsSafety;
+
   /// No description provided for @draftSave.
   ///
   /// In en, this message translates to:
@@ -16142,18 +16178,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Floating time (no time zone)'**
   String get meetingFloatingTimeLabel;
-
-  /// No description provided for @conversationSendingAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Sending account'**
-  String get conversationSendingAccount;
-
-  /// No description provided for @conversationAccountUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'The selected account is unavailable for this conversation.'**
-  String get conversationAccountUnavailable;
 
   /// No description provided for @meetingPrivateAttendanceHint.
   ///

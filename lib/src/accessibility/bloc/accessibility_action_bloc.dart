@@ -32,6 +32,19 @@ class AccessibilityActionBloc
     on<AccessibilityMenuBack>(_onMenuBack);
     on<AccessibilityMenuActionTriggered>(_onMenuActionTriggered);
     on<AccessibilityComposerChanged>(_onComposerChanged);
+    on<AccessibilityComposerRecipientsResolved>((event, emit) {
+      if (state.currentEntry != event.entry) {
+        event.accepted.complete(false);
+        return;
+      }
+      final stack = List<AccessibilityStepEntry>.of(state.stack);
+      stack[stack.length - 1] = event.entry.copyWith(
+        recipients: event.recipients,
+        authoritativeDraftRecipients: event.authoritativeDraftRecipients,
+      );
+      emit(state.copyWith(stack: stack));
+      event.accepted.complete(true);
+    });
     on<AccessibilityComposerActivityChanged>((event, emit) {
       emit(
         state.copyWith(
@@ -728,18 +741,11 @@ class AccessibilityActionBloc
     AccessibilityContact contact,
     Emitter<AccessibilityActionState> emit,
   ) async {
-    var selectedContact = contact;
-    if (contact.sendsViaXmpp && contact.chatId == null) {
-      final chat = await _chatsService.ensurePrincipalXmppChatForPeer(
-        contact.address,
-      );
-      selectedContact = _accessibilityContactForChat(chat);
-    }
     final stack = List<AccessibilityStepEntry>.of(state.stack);
     if (state.stack.last.kind == AccessibilityStepKind.contactPicker) {
       final entry = state.stack.last;
       if (entry.purpose == AccessibilityFlowPurpose.sendMessage) {
-        final recipients = _mergeRecipients(entry.recipients, selectedContact);
+        final recipients = _mergeRecipients(entry.recipients, contact);
         final nextStack = List<AccessibilityStepEntry>.of(state.stack);
         final previousIndex = nextStack.length - 2;
         if (previousIndex >= 0 &&
@@ -778,7 +784,7 @@ class AccessibilityActionBloc
         return;
       }
       if (entry.purpose == AccessibilityFlowPurpose.openChat) {
-        await _openChatMessages(selectedContact, emit);
+        await _openChatMessages(contact, emit);
         return;
       }
     }
@@ -786,10 +792,7 @@ class AccessibilityActionBloc
       final savedRecipientKeys = stack.last.recipients
           .map((recipient) => recipient.recipientKey)
           .toList(growable: false);
-      final recipients = _mergeRecipients(
-        stack.last.recipients,
-        selectedContact,
-      );
+      final recipients = _mergeRecipients(stack.last.recipients, contact);
       final composerIndex = stack.lastIndexWhere(
         (entry) => entry.kind == AccessibilityStepKind.composer,
       );
@@ -918,17 +921,14 @@ class AccessibilityActionBloc
     AccessibilityContact contact,
     Emitter<AccessibilityActionState> emit,
   ) async {
-    var selectedContact = contact;
-    var chatId = contact.chatId;
+    final chatId = contact.chatId;
     if (chatId == null) {
-      if (!contact.sendsViaXmpp) {
-        throw StateError('An email conversation must have a stored chat ID.');
-      }
-      final created = await _chatsService.ensurePrincipalXmppChatForPeer(
-        contact.address,
+      emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
       );
-      selectedContact = _accessibilityContactForChat(created);
-      chatId = created.chatId;
+      return;
     }
     Chat? chat;
     for (final entry in _chats) {
@@ -944,18 +944,18 @@ class AccessibilityActionBloc
     final newEntry = AccessibilityStepEntry(
       kind: AccessibilityStepKind.conversation,
       purpose: AccessibilityFlowPurpose.openChat,
-      recipients: [selectedContact],
+      recipients: [contact],
       savedComposerText: state.composerText,
-      savedRecipientKeys: <String>[selectedContact.recipientKey],
+      savedRecipientKeys: <String>[contact.recipientKey],
     );
     if (nextStack.isNotEmpty &&
         (nextStack.last.kind == AccessibilityStepKind.chatMessages ||
             nextStack.last.kind == AccessibilityStepKind.conversation ||
             nextStack.last.kind == AccessibilityStepKind.composer)) {
       nextStack[nextStack.length - 1] = nextStack.last.copyWith(
-        recipients: [selectedContact],
+        recipients: [contact],
         savedComposerText: state.composerText,
-        savedRecipientKeys: <String>[selectedContact.recipientKey],
+        savedRecipientKeys: <String>[contact.recipientKey],
       );
     } else {
       nextStack.add(newEntry);

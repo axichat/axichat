@@ -815,12 +815,13 @@ class Contact extends Equatable implements Insertable<Contact> {
   factory Contact.chat({
     required Chat chat,
     required bool shareSignatureEnabled,
+    MessageTransport? transport,
   }) => Contact._(
     chat: chat,
     address: chat.emailAddress,
     providedDisplayName: chat.contactDisplayName,
     shareSignatureEnabled: shareSignatureEnabled,
-    transport: chat.defaultTransport,
+    transport: transport ?? chat.defaultTransport,
   );
 
   factory Contact.address({

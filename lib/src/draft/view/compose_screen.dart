@@ -36,11 +36,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
   var _minimizing = false;
 
   Future<bool> _requestClose() async {
+    final route = ModalRoute.of(context);
+    final onReturnToSource = widget.onReturnToSource;
     final draftFormState = _draftFormKey.currentState;
-    if (draftFormState == null) {
-      return _popScreen();
+    final closed = draftFormState == null
+        ? _popScreen()
+        : await draftFormState.handleCloseRequest();
+    if (closed && route != null && onReturnToSource != null) {
+      await route.completed;
+      await onReturnToSource();
     }
-    return draftFormState.handleCloseRequest();
+    return closed;
   }
 
   bool _popScreen([int? minimizedDraftId]) {
@@ -83,16 +89,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
         setState(() => _minimizing = false);
       }
     }
-  }
-
-  Future<void> _returnToSource() async {
-    final callback = widget.onReturnToSource;
-    final route = ModalRoute.of(context);
-    if (callback == null || route == null) return;
-    await _minimize();
-    if (!_allowPop) return;
-    await route.completed;
-    await callback();
   }
 
   void _showMinimizeFailure() {
@@ -152,6 +148,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                               iconData: Icons.minimize,
                               semanticLabel: l10n.draftMinimize,
                               tooltip: l10n.draftMinimize,
+                              busy: _minimizing,
                               onPressed: _minimizing ? null : _minimize,
                             ),
                           ],
@@ -162,16 +159,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   l10n.composeTitle,
                   style: context.pageTitleTextStyle,
                 ),
-                actions: [
-                  if (widget.onReturnToSource != null)
-                    AxiIconButton.ghost(
-                      iconData: LucideIcons.messageSquare,
-                      semanticLabel: l10n.chatHistoryReturnToMessage,
-                      tooltip: l10n.chatHistoryReturnToMessage,
-                      busy: _minimizing,
-                      onPressed: _minimizing ? null : _returnToSource,
-                    ),
-                ],
               ),
               body: LayoutBuilder(
                 builder: (context, constraints) {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/accessibility/bloc/accessibility_action_bloc.dart';
 import 'package:axichat/src/accessibility/bloc/accessibility_chat_bloc.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
@@ -17,6 +19,7 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -90,9 +93,12 @@ bool _isChatStep(AccessibilityStepEntry entry) {
 }
 
 String? _activeConversationIdFor(AccessibilityStepEntry entry) {
-  if (!_isChatStep(entry)) return null;
+  if (entry.kind != AccessibilityStepKind.chatMessages &&
+      entry.kind != AccessibilityStepKind.conversation) {
+    return null;
+  }
   if (entry.recipients.isEmpty) return null;
-  return entry.recipients.first.recipientKey;
+  return entry.recipients.first.chatId;
 }
 
 int _unreadCountFor(
@@ -111,6 +117,10 @@ String? _contactSubtitleFor(
   BuildContext context,
   AccessibilityContact contact,
 ) {
+  final chat = contact.target.chat;
+  if (chat != null) {
+    return '${chat.peerJid} · ${context.l10n.conversationSendingAccount}: ${chat.accountJid}';
+  }
   final subtitle = contact.subtitle;
   if (subtitle != null && subtitle.isNotEmpty) {
     return subtitle;
@@ -2414,7 +2424,12 @@ class _AccessibilityComposerSurfaceState
                   sendEnabled:
                       widget.enabled &&
                       !operationActive &&
-                      partition.isSendable &&
+                      recipients.isNotEmpty &&
+                      recipients.every(
+                        (recipient) =>
+                            recipient.available &&
+                            !recipient.needsTransportSelection,
+                      ) &&
                       draftCanSend &&
                       widget.state.composerText.trim().isNotEmpty &&
                       (context
@@ -2447,10 +2462,16 @@ class _AccessibilityComposerSurfaceState
     return context.read<DraftCubit>().saveDraft(
       id: draftId,
       baseCausalToken: causalToken,
-      recipients: recipients.draftRecipientSelections(
-        authoritativeRecipients:
-            widget.state.currentEntry.authoritativeDraftRecipients,
-      ),
+      recipients:
+          widget.state.currentEntry.kind == AccessibilityStepKind.composer
+          ? recipients.standaloneDraftRecipientSelections(
+              authoritativeRecipients:
+                  widget.state.currentEntry.authoritativeDraftRecipients,
+            )
+          : recipients.draftRecipientSelections(
+              authoritativeRecipients:
+                  widget.state.currentEntry.authoritativeDraftRecipients,
+            ),
       body: body,
     );
   }
@@ -2482,6 +2503,14 @@ class _AccessibilityComposerSurfaceState
           status: AccessibilityActionStatus.draftSaved,
         ),
       );
+    } on FormatException {
+      if (mounted) {
+        dispatch(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftRecipientsUnavailable,
+          ),
+        );
+      }
     } on DraftMutationException {
       if (mounted) {
         dispatch(
@@ -2510,6 +2539,30 @@ class _AccessibilityComposerSurfaceState
     setState(() => _preparingSend = true);
     try {
       await _performSend();
+    } on XmppException {
+      if (mounted) {
+        dispatchActivity(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftRecipientsUnavailable,
+          ),
+        );
+      }
+    } on EmailProvisioningException {
+      if (mounted) {
+        dispatchActivity(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftRecipientsUnavailable,
+          ),
+        );
+      }
+    } on EmailServiceException {
+      if (mounted) {
+        dispatchActivity(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftRecipientsUnavailable,
+          ),
+        );
+      }
     } finally {
       dispatchActivity(const AccessibilityComposerActivityChanged(false));
       if (mounted) setState(() => _preparingSend = false);
@@ -2522,14 +2575,46 @@ class _AccessibilityComposerSurfaceState
     final causalToken = entry.draftCausalToken;
     final settings = context.read<SettingsCubit>().state;
     final body = widget.state.composerText;
-    final recipients = entry.recipients
+    var authoritativeRecipients = entry.authoritativeDraftRecipients;
+    var recipients = entry.recipients
         .map(
           (contact) => contact.recipient.withShareSignatureDefault(
             settings.shareTokenSignatureEnabled,
           ),
         )
         .toList(growable: false);
-    final partition = recipients.sendPartition;
+    if (entry.kind == AccessibilityStepKind.composer) {
+      final resolved = await selectDraftConversationRecipients(
+        context,
+        recipients: recipients,
+      );
+      if (!mounted || resolved == null) return;
+      authoritativeRecipients = {
+        for (final result in resolved.entries)
+          result.value.recipientKey:
+              ?entry.authoritativeDraftRecipients[result.key],
+      };
+      final accepted = Completer<bool>();
+      dispatch(
+        AccessibilityComposerRecipientsResolved(
+          entry: entry,
+          recipients: [
+            for (final recipient in resolved.values)
+              AccessibilityContact(
+                recipient: recipient,
+                subtitle: null,
+                source: AccessibilityContactSource.chat,
+                unreadCount: recipient.target.chat?.unreadCount ?? 0,
+              ),
+          ],
+          accepted: accepted,
+          authoritativeDraftRecipients: authoritativeRecipients,
+        ),
+      );
+      if (!await accepted.future || !mounted) return;
+      recipients = resolved.values.toList(growable: false);
+    }
+    final partition = recipients.includedRecipients.sendPartition;
     if (!partition.isSendable) {
       dispatch(
         const AccessibilityComposerFeedbackChanged(
@@ -2563,7 +2648,7 @@ class _AccessibilityComposerSurfaceState
       id: entry.draftId,
       causalToken: causalToken,
       recipientSelections: recipients.draftRecipientSelectionsByKey(
-        authoritativeRecipients: entry.authoritativeDraftRecipients,
+        authoritativeRecipients: authoritativeRecipients,
       ),
       xmppTargets: partition.xmpp,
       emailTargets: partition.email,
@@ -2717,7 +2802,18 @@ class _ComposerSection extends StatelessWidget {
                                       ),
                                     )
                               : null,
-                          child: Text(recipient.displayName),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(recipient.displayName),
+                              if (recipient.target.chat case final chat?)
+                                Text(
+                                  '${context.l10n.conversationSendingAccount}: ${chat.accountJid}',
+                                  style: context.textTheme.muted,
+                                ),
+                            ],
+                          ),
                         ),
                       )
                       .toList(),
@@ -2974,6 +3070,27 @@ Future<void> _handleMenuAction(
   BuildContext context,
   AccessibilityMenuAction action,
 ) async {
+  if (action case AccessibilityCommandAction(
+    command: AccessibilityCommand.openChat,
+    contact: final contact?,
+  ) when contact.target.chat == null) {
+    final resolved = await selectConversationRecipient(
+      context,
+      target: contact.target,
+    );
+    if (!context.mounted || resolved == null) return;
+    context.read<AccessibilityActionBloc>().add(
+      AccessibilityMenuActionTriggered(
+        AccessibilityCommandAction(
+          command: AccessibilityCommand.openChat,
+          contact: contact.copyWith(
+            recipient: contact.recipient.withTarget(resolved),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   if (action is AccessibilityCommandAction &&
       action.command == AccessibilityCommand.confirmNewContact) {
     await _confirmNewContact(context);

@@ -1115,21 +1115,27 @@ class AttachmentPreviewTapTarget extends StatefulWidget {
 class _AttachmentPreviewTapTargetState
     extends State<AttachmentPreviewTapTarget> {
   final _bounceController = AxiTapBounceController();
-  bool _focused = false;
+  final _focusNode = FocusNode(debugLabel: 'Attachment preview');
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null || widget.onLongPress != null;
+    final focusNode = AttachmentPreviewFocus.maybeOf(context) ?? _focusNode;
     return Semantics(
       label: widget.label,
       child: AxiButtonInteraction(
         enabled: enabled,
         busy: widget.busy,
         loading: widget.busy,
-        focusNode: AttachmentPreviewFocus.maybeOf(context),
+        focusNode: focusNode,
         onPressed: widget.onTap,
         onLongPress: widget.onLongPress,
-        onFocusChange: (focused) => setState(() => _focused = focused),
         child: ShadGestureDetector(
           cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           behavior: HitTestBehavior.opaque,
@@ -1142,17 +1148,21 @@ class _AttachmentPreviewTapTargetState
           child: AxiTapBounce(
             controller: _bounceController,
             enabled: enabled,
-            child: Material(
-              color: Colors.transparent,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: context.radius,
-                side: context.borderSide.copyWith(
-                  color: _focused
-                      ? context.colorScheme.ring
-                      : Colors.transparent,
+            child: ListenableBuilder(
+              listenable: focusNode,
+              builder: (context, child) => Material(
+                color: Colors.transparent,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: context.radius,
+                  side: context.borderSide.copyWith(
+                    color: focusNode.hasPrimaryFocus
+                        ? context.colorScheme.ring
+                        : Colors.transparent,
+                  ),
                 ),
+                clipBehavior: Clip.antiAlias,
+                child: child,
               ),
-              clipBehavior: Clip.antiAlias,
               child: widget.child,
             ),
           ),

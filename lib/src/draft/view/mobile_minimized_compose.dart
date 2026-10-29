@@ -285,7 +285,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final spacing = context.spacing;
     final sizing = context.sizing;
     final l10n = context.l10n;
     final animationDuration = context.reduceOrnamentalMotion
@@ -366,13 +365,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.composeTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.small,
-                    ),
-                    SizedBox(height: spacing.xxs),
-                    Text(
                       detail,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -380,16 +372,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
                     ),
                   ],
                 ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(right: spacing.s),
-              child: AxiIconButton.ghost(
-                iconData: LucideIcons.x,
-                semanticLabel: l10n.draftCloseComposer,
-                onPressed: _available
-                    ? () => widget.onDismiss(widget.draft.id)
-                    : null,
               ),
             ),
           ],

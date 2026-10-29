@@ -296,6 +296,11 @@ extension _SeparatedWidgets on List<Widget> {
 class AxiInputState extends State<AxiInput>
     with RestorationMixin
     implements AxiTextSelectionGestureDetectorBuilderDelegate {
+  static Widget _defaultContextMenuBuilder(
+    BuildContext context,
+    axi.EditableTextState editableState,
+  ) => _AxiInputContextMenu(editableTextState: editableState);
+
   // ignore: use_late_for_private_fields_and_variables
   FocusNode? _focusNode;
   FocusNode get effectiveFocusNode =>
@@ -643,21 +648,7 @@ class AxiInputState extends State<AxiInput>
         widget.selectionControls ?? defaultSelectionControls;
 
     final effectiveContextMenuBuilder =
-        widget.contextMenuBuilder ??
-        (context, editableState) {
-          final bool supportsSystemMenu =
-              AxiSystemContextMenu.isSupported(context) &&
-              !editableState.widget.readOnly;
-          if (supportsSystemMenu) {
-            return AxiSystemContextMenu.editableText(
-              editableTextState: editableState,
-            );
-          }
-          return AdaptiveTextSelectionToolbar.buttonItems(
-            anchors: editableState.contextMenuAnchors,
-            buttonItems: editableState.contextMenuButtonItems,
-          );
-        };
+        widget.contextMenuBuilder ?? _defaultContextMenuBuilder;
     final Color resolvedCursorColor =
         widget.cursorColor ?? theme.colorScheme.primary;
     final Color transparentCursorColor = resolvedCursorColor.withValues(
@@ -914,6 +905,26 @@ class AxiInputState extends State<AxiInput>
         opacity: resolvedOpacity,
         child: AbsorbPointer(absorbing: !widget.enabled, child: inputBody),
       ),
+    );
+  }
+}
+
+class _AxiInputContextMenu extends StatelessWidget {
+  const _AxiInputContextMenu({required this.editableTextState});
+
+  final axi.EditableTextState editableTextState;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AxiSystemContextMenu.isSupported(context) &&
+        !editableTextState.widget.readOnly) {
+      return AxiSystemContextMenu.editableText(
+        editableTextState: editableTextState,
+      );
+    }
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: editableTextState.contextMenuAnchors,
+      buttonItems: editableTextState.contextMenuButtonItems,
     );
   }
 }
