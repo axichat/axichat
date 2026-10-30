@@ -13,6 +13,7 @@ import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_tile_render.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporter.dart';
@@ -191,8 +192,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
                 isSelectionMode: widget.isSelectionMode,
                 isSelected: widget.isSelected,
                 highlightOnFirstInteraction: highlightOnFirstInteraction,
-                height: widget.height,
-                width: widget.width,
                 accentColor: accentColor,
                 accentWidth: _accentWidth,
                 accentPadding: _accentPadding,
@@ -421,20 +420,12 @@ class _ResizableTaskBody extends StatelessWidget {
     required this.isSelectionMode,
     required this.isSelected,
     required this.highlightOnFirstInteraction,
-    required this.height,
-    required this.width,
     required this.accentColor,
     required this.accentWidth,
     required this.accentPadding,
     required this.timeLabel,
     required this.overlay,
   });
-
-  static const double _minDescriptionHeight = 56;
-  static const double _minLocationHeight = 64;
-  static const double _minLocationWidth = 120;
-  static const double _minDeadlineHeight = 72;
-  static const double _minDeadlineWidth = 140;
 
   final CalendarTask task;
   final bool isHovering;
@@ -445,8 +436,6 @@ class _ResizableTaskBody extends StatelessWidget {
   final bool isSelectionMode;
   final bool isSelected;
   final bool highlightOnFirstInteraction;
-  final double height;
-  final double width;
   final Color accentColor;
   final double accentWidth;
   final double accentPadding;
@@ -513,186 +502,7 @@ class _ResizableTaskBody extends StatelessWidget {
       shape: shape,
       shadows: boxShadows,
     );
-    final availableHeight = (height - 4).clamp(0.0, double.infinity);
-    if (availableHeight <= 6) {
-      return Container(
-        margin: EdgeInsets.all(spacing.xxs),
-        decoration: decoration,
-        child: Stack(
-          children: [
-            _TaskAccentStripe(color: stripeColor, accentWidth: accentWidth),
-          ],
-        ),
-      );
-    }
-
-    double padding;
-    if (availableHeight >= 96) {
-      padding = spacing.s;
-    } else if (availableHeight >= 72) {
-      padding = spacing.xs;
-    } else if (availableHeight >= 48) {
-      padding = spacing.xs;
-    } else {
-      padding = spacing.xxs;
-    }
-
-    final innerHeight = (availableHeight - padding * 2).clamp(
-      0.0,
-      double.infinity,
-    );
-    final double contentEndPadding = overlay == null
-        ? padding
-        : padding + context.sizing.menuItemIconSize + spacing.xs;
-
-    if (innerHeight <= 10) {
-      final Widget compactBody = Container(
-        margin: EdgeInsets.all(spacing.xxs),
-        decoration: decoration,
-        child: Stack(
-          children: [
-            _TaskAccentStripe(color: stripeColor, accentWidth: accentWidth),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                padding + accentWidth + accentPadding,
-                padding,
-                contentEndPadding,
-                padding,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  task.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.label.strong.copyWith(
-                    color: titleColor,
-                    decoration: task.isCompleted
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-      return _ResizableTaskOverlay(overlay: overlay, child: compactBody);
-    }
-
-    final stackedTime = innerHeight >= 36;
-    final inlineTime = !stackedTime && innerHeight >= 16 && width >= 140;
-    final showTime = stackedTime || inlineTime;
-    final showDescription =
-        task.description?.isNotEmpty == true &&
-        innerHeight >= _minDescriptionHeight;
-    final bool showLocation =
-        task.location?.isNotEmpty == true &&
-        innerHeight >= _minLocationHeight &&
-        width >= _minLocationWidth;
-    final bool showDeadline =
-        task.deadline != null &&
-        innerHeight >= _minDeadlineHeight &&
-        width >= _minDeadlineWidth;
-
-    final double gap = innerHeight >= 90
-        ? spacing.s
-        : innerHeight >= 64
-        ? spacing.xs
-        : innerHeight >= 40
-        ? spacing.xxs
-        : 0.0;
-
-    final titleLines = innerHeight >= 48 ? 2 : 1;
-    final descriptionLines = showDescription
-        ? math.max(1, (innerHeight / 18).floor() - (stackedTime ? 1 : 0))
-        : 0;
-    final descriptionOverflow = descriptionLines >= 4
-        ? TextOverflow.fade
-        : TextOverflow.ellipsis;
-
-    Widget titleSection() {
-      final title = Text(
-        task.title,
-        maxLines: titleLines,
-        overflow: TextOverflow.ellipsis,
-        style: context.textTheme.label.strong.copyWith(
-          color: titleColor,
-          decoration: task.isCompleted ? TextDecoration.lineThrough : null,
-        ),
-      );
-
-      if (showTime && inlineTime) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: title),
-            SizedBox(width: spacing.s),
-            Flexible(
-              child: Text(
-                timeLabel,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: context.textTheme.label.copyWith(color: secondaryColor),
-              ),
-            ),
-          ],
-        );
-      }
-
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Expanded(child: title)],
-      );
-    }
-
-    final children = <Widget>[titleSection()];
-
-    if (showTime && !inlineTime) {
-      if (gap > 0) {
-        children.add(SizedBox(height: gap));
-      }
-      children.add(
-        Text(
-          timeLabel,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.label.copyWith(color: secondaryColor),
-        ),
-      );
-    }
-
-    if (showDescription) {
-      if (gap > 0) {
-        children.add(SizedBox(height: gap));
-      }
-      children.add(
-        Text(
-          task.description!,
-          maxLines: descriptionLines,
-          overflow: descriptionOverflow,
-          softWrap: true,
-          style: context.textTheme.labelSm.copyWith(color: secondaryColor),
-        ),
-      );
-    }
-
-    if (showDeadline) {
-      if (gap > 0) {
-        children.add(SizedBox(height: gap));
-      }
-      children.add(TaskDeadlineBadge(deadline: task.deadline!));
-    }
-
-    if (showLocation) {
-      if (gap > 0) {
-        children.add(SizedBox(height: gap));
-      }
-      children.add(_TaskLocationRow(location: task.location!));
-    }
-
-    final Widget detailedBody = Container(
+    return Container(
       margin: EdgeInsets.all(spacing.xxs),
       decoration: decoration,
       child: Stack(
@@ -700,49 +510,474 @@ class _ResizableTaskBody extends StatelessWidget {
           _TaskAccentStripe(color: stripeColor, accentWidth: accentWidth),
           ClipRect(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                padding + accentWidth + accentPadding,
-                padding,
-                contentEndPadding,
-                padding,
+              padding: EdgeInsets.only(
+                left: spacing.xs + accentWidth + accentPadding,
+                right: spacing.xs,
               ),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                clipBehavior: Clip.hardEdge,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: children,
-                ),
+              child: _TaskTileContent(
+                gap: spacing.xs,
+                verticalPadding: spacing.xs,
+                compactVerticalPadding: spacing.xxs,
+                textDirection: Directionality.of(context),
+                content: {
+                  _TaskContentSlot.title: _TaskTileText.resolve(
+                    context: context,
+                    key: ValueKey('calendar-grid-title-${task.id}'),
+                    text: task.title,
+                    style: context.textTheme.label.strong.copyWith(
+                      color: titleColor,
+                      decoration: task.isCompleted
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+                  if (timeLabel.isNotEmpty)
+                    _TaskContentSlot.time: Text(
+                      timeLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.label.copyWith(
+                        color: secondaryColor,
+                      ),
+                    ),
+                  if (task.deadline case final deadline?)
+                    _TaskContentSlot.deadline: TaskDeadlineBadge(
+                      deadline: deadline,
+                    ),
+                  if (task.location case final location?
+                      when location.isNotEmpty)
+                    _TaskContentSlot.location: _TaskLocationRow(
+                      location: location,
+                    ),
+                  if (task.description case final description?
+                      when description.isNotEmpty)
+                    _TaskContentSlot.description: _TaskTileText.resolve(
+                      context: context,
+                      key: ValueKey('calendar-grid-description-${task.id}'),
+                      text: description,
+                      style: context.textTheme.labelSm.copyWith(
+                        color: secondaryColor,
+                      ),
+                    ),
+                  _TaskContentSlot.overlay: ?overlay,
+                },
               ),
             ),
           ),
         ],
       ),
     );
-    return _ResizableTaskOverlay(overlay: overlay, child: detailedBody);
   }
 }
 
-class _ResizableTaskOverlay extends StatelessWidget {
-  const _ResizableTaskOverlay({required this.child, required this.overlay});
+enum _TaskContentSlot { title, time, description, deadline, location, overlay }
 
-  final Widget child;
-  final Widget? overlay;
+class _TaskTileContent
+    extends SlottedMultiChildRenderObjectWidget<_TaskContentSlot, RenderBox> {
+  const _TaskTileContent({
+    required this.content,
+    required this.gap,
+    required this.verticalPadding,
+    required this.compactVerticalPadding,
+    required this.textDirection,
+  });
+
+  final Map<_TaskContentSlot, Widget> content;
+  final double gap;
+  final double verticalPadding;
+  final double compactVerticalPadding;
+  final TextDirection textDirection;
 
   @override
-  Widget build(BuildContext context) {
-    if (overlay == null) {
-      return child;
+  Iterable<_TaskContentSlot> get slots => _TaskContentSlot.values;
+
+  @override
+  Widget? childForSlot(_TaskContentSlot slot) => content[slot];
+
+  @override
+  _RenderTaskTileContent createRenderObject(BuildContext context) =>
+      _RenderTaskTileContent(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTaskTileContent renderObject,
+  ) {
+    renderObject.configuration = this;
+  }
+}
+
+class _TaskContentParentData extends BoxParentData {
+  bool visible = false;
+}
+
+class _RenderTaskTileContent extends RenderBox
+    with SlottedContainerRenderObjectMixin<_TaskContentSlot, RenderBox> {
+  _RenderTaskTileContent(this._configuration);
+
+  _TaskTileContent _configuration;
+
+  set configuration(_TaskTileContent value) {
+    if (_configuration.gap != value.gap ||
+        _configuration.verticalPadding != value.verticalPadding ||
+        _configuration.compactVerticalPadding != value.compactVerticalPadding ||
+        _configuration.textDirection != value.textDirection) {
+      markNeedsLayout();
     }
-    final double overlayInset = context.spacing.xs;
-    return Stack(
-      children: [
-        child,
-        Positioned(top: overlayInset, right: overlayInset, child: overlay!),
-      ],
+    _configuration = value;
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TaskContentParentData) {
+      child.parentData = _TaskContentParentData();
+    }
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    assert(constraints.hasBoundedWidth && constraints.hasBoundedHeight);
+    size = constraints.biggest;
+    final gap = _configuration.gap;
+    for (final child in children) {
+      (child.parentData! as _TaskContentParentData)
+        ..visible = false
+        ..offset = Offset.zero;
+    }
+
+    double contentWidth = size.width;
+    final overlay = childForSlot(_TaskContentSlot.overlay);
+    if (overlay != null) {
+      overlay.layout(
+        BoxConstraints(maxWidth: size.width),
+        parentUsesSize: true,
+      );
+      contentWidth = math.max(0, size.width - overlay.size.width - gap);
+    }
+
+    final title = childForSlot(_TaskContentSlot.title)! as _RenderTaskTileText;
+    final titleHeight = title.getMinIntrinsicHeight(contentWidth);
+    final verticalPadding =
+        titleHeight + _configuration.verticalPadding * 2 <= size.height
+        ? _configuration.verticalPadding
+        : _configuration.compactVerticalPadding;
+    final contentHeight = math.max(0.0, size.height - verticalPadding * 2);
+    if (overlay != null) _place(overlay, verticalPadding, end: true);
+    final description =
+        childForSlot(_TaskContentSlot.description) as _RenderTaskTileText?;
+    final selected = <_TaskContentSlot>{};
+    double reservedHeight = 0;
+    double headerHeight = titleHeight;
+    double headerWidth = contentWidth;
+    RenderBox? inlineTime;
+
+    for (final slot in [
+      _TaskContentSlot.time,
+      _TaskContentSlot.deadline,
+      _TaskContentSlot.location,
+    ]) {
+      final child = childForSlot(slot);
+      if (child == null) continue;
+      child.layout(
+        BoxConstraints(maxWidth: contentWidth),
+        parentUsesSize: true,
+      );
+      if (contentWidth <= 0 || titleHeight > contentHeight) continue;
+      if (headerHeight + reservedHeight + gap + child.size.height <=
+          contentHeight) {
+        selected.add(slot);
+        reservedHeight += gap + child.size.height;
+      } else if (slot == _TaskContentSlot.time) {
+        final timeWidth = child.getMaxIntrinsicWidth(contentHeight);
+        if (timeWidth + gap + titleHeight <= contentWidth &&
+            math.max(titleHeight, child.size.height) <= contentHeight) {
+          child.layout(
+            BoxConstraints(maxWidth: timeWidth),
+            parentUsesSize: true,
+          );
+          inlineTime = child;
+          headerWidth = contentWidth - timeWidth - gap;
+          headerHeight = math.max(titleHeight, child.size.height);
+        }
+      }
+    }
+
+    if (description != null && contentWidth > 0) {
+      final descriptionHeight = description.getMinIntrinsicHeight(contentWidth);
+      if (headerHeight + reservedHeight + gap + descriptionHeight <=
+          contentHeight) {
+        selected.add(_TaskContentSlot.description);
+        reservedHeight += gap + descriptionHeight;
+      }
+    }
+
+    title.layout(
+      BoxConstraints(
+        maxWidth: headerWidth,
+        maxHeight: math.max(0, contentHeight - reservedHeight),
+      ),
+      parentUsesSize: true,
     );
+    _place(title, verticalPadding, width: contentWidth);
+    headerHeight = math.max(title.size.height, inlineTime?.size.height ?? 0);
+    if (inlineTime != null) {
+      _place(inlineTime, verticalPadding, width: contentWidth, end: true);
+    }
+
+    if (description != null) {
+      final descriptionHeight = selected.contains(_TaskContentSlot.description)
+          ? math.max(
+              0.0,
+              contentHeight -
+                  headerHeight -
+                  reservedHeight +
+                  description.getMinIntrinsicHeight(contentWidth),
+            )
+          : 0.0;
+      description.layout(
+        BoxConstraints(maxWidth: contentWidth, maxHeight: descriptionHeight),
+        parentUsesSize: true,
+      );
+    }
+
+    double y = verticalPadding + headerHeight;
+    for (final slot in [
+      _TaskContentSlot.time,
+      _TaskContentSlot.description,
+      _TaskContentSlot.deadline,
+      _TaskContentSlot.location,
+    ]) {
+      if (!selected.contains(slot)) continue;
+      final child = childForSlot(slot)!;
+      y += gap;
+      _place(child, y, width: contentWidth);
+      y += child.size.height;
+    }
+    markNeedsSemanticsUpdate();
+  }
+
+  void _place(RenderBox child, double y, {double? width, bool end = false}) {
+    final rightAligned =
+        (_configuration.textDirection == TextDirection.rtl) != end;
+    final contentLeft =
+        width != null && _configuration.textDirection == TextDirection.rtl
+        ? size.width - width
+        : 0.0;
+    (child.parentData! as _TaskContentParentData)
+      ..visible = !child.size.isEmpty
+      ..offset = Offset(
+        contentLeft +
+            (rightAligned ? (width ?? size.width) - child.size.width : 0),
+        y,
+      );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      final data = child.parentData! as _TaskContentParentData;
+      if (data.visible) context.paintChild(child, offset + data.offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in children.toList().reversed) {
+      final data = child.parentData! as _TaskContentParentData;
+      if (data.visible &&
+          result.addWithPaintOffset(
+            offset: data.offset,
+            position: position,
+            hitTest: (result, position) =>
+                child.hitTest(result, position: position),
+          )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    for (final child in children) {
+      if ((child.parentData! as _TaskContentParentData).visible) visitor(child);
+    }
+  }
+}
+
+class _TaskTileText extends LeafRenderObjectWidget {
+  const _TaskTileText._({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.textDirection,
+    required this.textScaler,
+    required this.locale,
+    required this.textHeightBehavior,
+    required this.textAlign,
+  });
+
+  factory _TaskTileText.resolve({
+    Key? key,
+    required BuildContext context,
+    required String text,
+    required TextStyle style,
+  }) {
+    final defaultTextStyle = DefaultTextStyle.of(context);
+    final inheritedStyle = style.inherit
+        ? defaultTextStyle.style.merge(style)
+        : style;
+    return _TaskTileText._(
+      key: key,
+      text: text,
+      style: inheritedStyle.copyWith(
+        fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+        height: MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
+        letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+        wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      textHeightBehavior:
+          defaultTextStyle.textHeightBehavior ??
+          DefaultTextHeightBehavior.maybeOf(context),
+      textAlign: defaultTextStyle.textAlign ?? TextAlign.start,
+    );
+  }
+
+  final String text;
+  final TextStyle style;
+  final TextDirection textDirection;
+  final TextScaler textScaler;
+  final Locale? locale;
+  final TextHeightBehavior? textHeightBehavior;
+  final TextAlign textAlign;
+
+  @override
+  _RenderTaskTileText createRenderObject(BuildContext context) =>
+      _RenderTaskTileText(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTaskTileText renderObject,
+  ) {
+    renderObject.configuration = this;
+  }
+}
+
+class _RenderTaskTileText extends RenderBox {
+  _RenderTaskTileText(this._configuration);
+
+  _TaskTileText _configuration;
+  late final TextPainter _painter = _createPainter();
+
+  set configuration(_TaskTileText value) {
+    if (_configuration.text != value.text ||
+        _configuration.style != value.style ||
+        _configuration.textDirection != value.textDirection ||
+        _configuration.textScaler != value.textScaler ||
+        _configuration.locale != value.locale ||
+        _configuration.textHeightBehavior != value.textHeightBehavior ||
+        _configuration.textAlign != value.textAlign) {
+      _configuration = value;
+      _painter
+        ..text = TextSpan(text: value.text, style: value.style)
+        ..textDirection = value.textDirection
+        ..textScaler = value.textScaler
+        ..locale = value.locale
+        ..textHeightBehavior = value.textHeightBehavior
+        ..textAlign = value.textAlign;
+      markNeedsLayout();
+      markNeedsSemanticsUpdate();
+    }
+  }
+
+  TextPainter _createPainter() => TextPainter(
+    text: TextSpan(text: _configuration.text, style: _configuration.style),
+    textDirection: _configuration.textDirection,
+    textScaler: _configuration.textScaler,
+    locale: _configuration.locale,
+    textHeightBehavior: _configuration.textHeightBehavior,
+    textAlign: _configuration.textAlign,
+    textWidthBasis: TextWidthBasis.longestLine,
+    ellipsis: '…',
+  );
+
+  Size _fit(TextPainter painter, BoxConstraints constraints) {
+    if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+      return Size.zero;
+    }
+    painter
+      ..maxLines = null
+      ..ellipsis = null
+      ..layout(maxWidth: constraints.maxWidth);
+    if (painter.height <= constraints.maxHeight) return painter.size;
+    int lower = 0;
+    int upper = painter.computeLineMetrics().length;
+    painter.ellipsis = '…';
+    while (lower < upper) {
+      final lines = (lower + upper + 1) ~/ 2;
+      painter
+        ..maxLines = lines
+        ..layout(maxWidth: constraints.maxWidth);
+      if (painter.height <= constraints.maxHeight) {
+        lower = lines;
+      } else {
+        upper = lines - 1;
+      }
+    }
+    if (lower == 0) return Size.zero;
+    painter
+      ..maxLines = lower
+      ..layout(maxWidth: constraints.maxWidth);
+    return painter.size;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    final painter = _createPainter()
+      ..maxLines = 1
+      ..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final painter = _createPainter();
+    final size = constraints.constrain(_fit(painter, constraints));
+    painter.dispose();
+    return size;
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.constrain(_fit(_painter, constraints));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!size.isEmpty) _painter.paint(context.canvas, offset);
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..label = _configuration.text
+      ..textDirection = _configuration.textDirection;
+  }
+
+  @override
+  void dispose() {
+    _painter.dispose();
+    super.dispose();
   }
 }
 

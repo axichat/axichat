@@ -878,7 +878,10 @@ class AxiInputState extends State<AxiInput>
               );
               if (widget.variant == AxiInputVariant.ghost &&
                   widget.padding != null &&
-                  !isMultiline &&
+                  (!isMultiline ||
+                      (widget.minLines == 1 &&
+                          widget.maxLines == null &&
+                          !widget.expands)) &&
                   widget.leading == null &&
                   widget.trailing == null) {
                 return ConstrainedBox(

@@ -4027,6 +4027,8 @@ class _SelectionBatchEditSection extends StatelessWidget {
           label: l10n.calendarBatchTitle,
           controller: titleController,
           hint: l10n.calendarBatchTitleHint,
+          maxLines: null,
+          textInputAction: TextInputAction.done,
           enabled: hasTasks,
           onChanged: onTitleChanged,
         ),
@@ -4087,7 +4089,8 @@ class _SelectionTextField extends StatelessWidget {
     required this.hint,
     required this.enabled,
     this.minLines = 1,
-    this.maxLines,
+    this.maxLines = 1,
+    this.textInputAction,
     this.onChanged,
   });
 
@@ -4097,6 +4100,7 @@ class _SelectionTextField extends StatelessWidget {
   final bool enabled;
   final int minLines;
   final int? maxLines;
+  final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -4117,7 +4121,8 @@ class _SelectionTextField extends StatelessWidget {
           hintText: hint,
           enabled: enabled,
           minLines: minLines,
-          maxLines: maxLines ?? minLines,
+          maxLines: maxLines,
+          textInputAction: textInputAction,
           onChanged: onChanged,
         ),
       ],
@@ -5861,6 +5866,9 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                 controller: widget.titleController,
                 focusNode: widget.titleFocusNode,
                 hintText: l10n.calendarTaskTitleHint,
+                minLines: 1,
+                maxLines: null,
+                keyboardType: TextInputType.text,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.done,
                 enabled: true,
@@ -6614,6 +6622,9 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
               controller: widget.controller,
               focusNode: widget.focusNode,
               hintText: l10n.calendarTaskTitleHint,
+              minLines: 1,
+              maxLines: null,
+              keyboardType: TextInputType.text,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
               enabled: widget.enabled,

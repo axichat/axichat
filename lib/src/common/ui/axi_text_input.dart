@@ -61,7 +61,7 @@ class AxiTextInput extends StatelessWidget {
   final bool autofocus;
   final bool obscureText;
   final int? minLines;
-  final int maxLines;
+  final int? maxLines;
   final bool expands;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onEditingComplete;

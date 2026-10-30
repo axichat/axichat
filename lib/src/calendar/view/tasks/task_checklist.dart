@@ -476,7 +476,10 @@ class _ChecklistTextInput extends StatelessWidget {
       focusNode: focusNode,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
-      textInputAction: textInputAction,
+      minLines: 1,
+      maxLines: null,
+      keyboardType: TextInputType.text,
+      textInputAction: textInputAction ?? TextInputAction.done,
       placeholder: Text(placeholder),
       variant: variant,
       padding: variant == AxiInputVariant.ghost

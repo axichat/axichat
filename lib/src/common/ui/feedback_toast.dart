@@ -249,14 +249,7 @@ class FeedbackToast extends ShadToast {
 }
 
 class _FeedbackToastState extends State<FeedbackToast> {
-  final hovered = ValueNotifier(false);
   final dismissibleKey = UniqueKey();
-
-  @override
-  void dispose() {
-    hovered.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -349,7 +342,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
         widget.padding ??
         EdgeInsets.symmetric(
           horizontal: context.spacing.m,
-          vertical: context.spacing.s,
+          vertical: compactWidth ? context.spacing.xs : context.spacing.s,
         );
     final effectiveCrossAxisAlignment =
         widget.crossAxisAlignment ??
@@ -371,79 +364,61 @@ class _FeedbackToastState extends State<FeedbackToast> {
 
     return Semantics(
       liveRegion: true,
-      child: MouseRegion(
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: Dismissible(
-          key: dismissibleKey,
-          direction: compactWidth
-              ? DismissDirection.up
-              : DismissDirection.horizontal,
-          resizeDuration: null,
-          background: const SizedBox.expand(),
-          secondaryBackground: const SizedBox.expand(),
-          onDismissed: (_) {
-            final dismiss = widget.onDismiss;
-            if (dismiss == null) {
-              ShadToaster.of(context).hide(animate: false);
-            } else {
-              dismiss();
-            }
-          },
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: compactWidth ? double.infinity : 0,
-              maxWidth: compactWidth
-                  ? double.infinity
-                  : context.sizing.dialogMaxWidth,
-              minHeight: context.sizing.menuItemHeight,
+      child: Dismissible(
+        key: dismissibleKey,
+        direction: compactWidth
+            ? DismissDirection.up
+            : DismissDirection.horizontal,
+        resizeDuration: null,
+        background: const SizedBox.expand(),
+        secondaryBackground: const SizedBox.expand(),
+        onDismissed: (_) {
+          final dismiss = widget.onDismiss;
+          if (dismiss == null) {
+            ShadToaster.of(context).hide(animate: false);
+          } else {
+            dismiss();
+          }
+        },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: compactWidth ? double.infinity : 0,
+            maxWidth: compactWidth
+                ? double.infinity
+                : context.sizing.dialogMaxWidth,
+            minHeight: context.sizing.menuItemHeight,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: effectiveBorder.toBorder(),
+              borderRadius: effectiveBorderRadius,
+              boxShadow: effectiveShadows,
+              color: effectiveBackgroundColor,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: effectiveBorder.toBorder(),
-                borderRadius: effectiveBorderRadius,
-                boxShadow: effectiveShadows,
-                color: effectiveBackgroundColor,
-              ),
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: effectivePadding,
-                  child: Column(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: effectivePadding,
+                child: AxiAdaptiveRow(
+                  mainAxisSize: compactWidth
+                      ? MainAxisSize.max
+                      : MainAxisSize.min,
+                  allowLeadingWrap: widget.action == null,
+                  leading: messageContent,
+                  trailing: Row(
+                    textDirection: widget.textDirection,
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: effectiveCrossAxisAlignment,
                     children: [
-                      if (compactWidth) ...[
-                        Align(
-                          alignment: Alignment.center,
-                          child: _CompactToastDismissHint(
-                            color: effectiveForegroundColor,
+                      if (widget.action != null)
+                        Flexible(
+                          child: Padding(
+                            padding: effectiveActionPadding,
+                            child: widget.action,
                           ),
                         ),
-                        SizedBox(height: context.spacing.xxs),
-                      ],
-                      AxiAdaptiveRow(
-                        mainAxisSize: compactWidth
-                            ? MainAxisSize.max
-                            : MainAxisSize.min,
-                        allowLeadingWrap: true,
-                        leading: messageContent,
-                        trailing: Row(
-                          textDirection: widget.textDirection,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: effectiveCrossAxisAlignment,
-                          children: [
-                            if (widget.action != null)
-                              Flexible(
-                                child: Padding(
-                                  padding: effectiveActionPadding,
-                                  child: widget.action,
-                                ),
-                              ),
-                            if (widget.action != null)
-                              SizedBox(width: context.spacing.s),
-                            effectiveCloseIcon,
-                          ],
-                        ),
-                      ),
+                      if (widget.action != null)
+                        SizedBox(width: context.spacing.s),
+                      effectiveCloseIcon,
                     ],
                   ),
                 ),
@@ -451,23 +426,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _CompactToastDismissHint extends StatelessWidget {
-  const _CompactToastDismissHint({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Icon(
-        LucideIcons.chevronUp,
-        size: context.sizing.inputSuffixIconSize,
-        color: color.withValues(alpha: context.motion.tapFocusAlpha),
       ),
     );
   }

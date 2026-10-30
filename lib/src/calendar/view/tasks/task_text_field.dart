@@ -18,7 +18,7 @@ class TaskTextField extends StatelessWidget {
     this.hintText,
     this.hintStyle,
     this.minLines = 1,
-    int? maxLines,
+    this.maxLines = 1,
     this.textInputAction,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.sentences,
@@ -39,7 +39,7 @@ class TaskTextField extends StatelessWidget {
     this.errorText,
     this.errorStyle,
     this.groupId,
-  }) : maxLines = maxLines ?? minLines;
+  });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
@@ -48,7 +48,7 @@ class TaskTextField extends StatelessWidget {
   final String? hintText;
   final TextStyle? hintStyle;
   final int minLines;
-  final int maxLines;
+  final int? maxLines;
   final TextInputAction? textInputAction;
   final TextInputType? keyboardType;
   final TextCapitalization textCapitalization;

@@ -334,7 +334,7 @@ class TaskTextFormField extends StatefulWidget {
     this.hintText,
     this.hintStyle,
     this.minLines = 1,
-    int? maxLines,
+    this.maxLines = 1,
     this.textInputAction,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.none,
@@ -352,7 +352,7 @@ class TaskTextFormField extends StatefulWidget {
     this.textStyle,
     this.errorText,
     this.errorStyle,
-  }) : maxLines = maxLines ?? minLines;
+  });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
@@ -361,7 +361,7 @@ class TaskTextFormField extends StatefulWidget {
   final String? hintText;
   final TextStyle? hintStyle;
   final int minLines;
-  final int maxLines;
+  final int? maxLines;
   final TextInputAction? textInputAction;
   final TextInputType? keyboardType;
   final TextCapitalization textCapitalization;
@@ -516,8 +516,11 @@ class TaskTitleField extends StatelessWidget {
       autofocus: autofocus,
       labelText: labelText,
       hintText: resolvedHint,
+      minLines: 1,
+      maxLines: null,
+      keyboardType: TextInputType.text,
       textCapitalization: TextCapitalization.sentences,
-      textInputAction: textInputAction,
+      textInputAction: textInputAction ?? TextInputAction.done,
       onChanged: onChanged,
       onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       enabled: enabled,
