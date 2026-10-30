@@ -555,6 +555,7 @@ final class DraftRecipientSelection {
   const DraftRecipientSelection.chat({
     required String this.chatId,
     required this.role,
+    this.transport,
   }) : kind = DraftRecipientSelectionKind.chat,
        portableRecipient = null;
 
@@ -563,11 +564,13 @@ final class DraftRecipientSelection {
   }) : kind = DraftRecipientSelectionKind.portable,
        chatId = null,
        role = null,
+       transport = null,
        portableRecipient = recipient;
 
   final DraftRecipientSelectionKind kind;
   final String? chatId;
   final String? role;
+  final MessageTransport? transport;
   final DraftRecipientData? portableRecipient;
 }
 

@@ -7949,16 +7949,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatSettingsCapabilitiesEmpty => 'Keine Funktionen gemeldet';
 
   @override
-  String get chatSendAsEmail => 'Als E-Mail senden';
-
-  @override
-  String get chatEmailOutboundOverrideTitle => 'Per E-Mail senden';
-
-  @override
-  String get chatEmailOutboundOverrideSubtitle =>
-      'Neue Nachrichten in diesem Chat verwenden E-Mail statt XMPP.';
-
-  @override
   String get commonChange => 'Ändern';
 
   @override

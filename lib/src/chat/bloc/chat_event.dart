@@ -353,15 +353,6 @@ final class ChatEmailServiceUpdated extends ChatEvent {
   List<Object?> get props => [emailService];
 }
 
-final class _ChatSavedTransportOverrideUpdated extends ChatEvent {
-  const _ChatSavedTransportOverrideUpdated(this.transport);
-
-  final MessageTransport? transport;
-
-  @override
-  List<Object?> get props => [transport];
-}
-
 final class ChatReadThresholdChanged extends ChatEvent {
   const ChatReadThresholdChanged(this.messageIds);
 
@@ -543,7 +534,6 @@ final class ChatMessageSent extends ChatEvent {
     this.roomState,
     this.draftId,
     this.draftCausalToken,
-    this.oneShotTransportOverride,
     this.completer,
     this.accepted,
   });
@@ -559,7 +549,6 @@ final class ChatMessageSent extends ChatEvent {
   final RoomState? roomState;
   final int? draftId;
   final DraftCausalToken? draftCausalToken;
-  final MessageTransport? oneShotTransportOverride;
   final Completer<ChatSendOutcome>? completer;
   final Completer<Draft?>? accepted;
 
@@ -576,7 +565,6 @@ final class ChatMessageSent extends ChatEvent {
     roomState,
     draftId,
     draftCausalToken,
-    oneShotTransportOverride,
     completer,
     accepted,
   ];
@@ -737,19 +725,6 @@ final class ChatEmailComposerWatermarkChanged extends ChatEvent {
 
   @override
   List<Object?> get props => [chatId, enabled];
-}
-
-final class ChatSavedTransportOverrideChanged extends ChatEvent {
-  const ChatSavedTransportOverrideChanged({
-    required this.chatId,
-    required this.transport,
-  });
-
-  final String chatId;
-  final MessageTransport? transport;
-
-  @override
-  List<Object?> get props => [chatId, transport];
 }
 
 final class ChatEncryptionChanged extends ChatEvent {

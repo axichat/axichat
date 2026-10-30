@@ -1859,7 +1859,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (chat == null) {
             throw const FormatException('Selected draft chat is unavailable.');
           }
-          if (chat.defaultTransport.isXmpp) {
+          final transport = selection.transport ?? chat.defaultTransport;
+          if (transport.isEmail
+              ? !chat.supportsEmail
+              : !chat.defaultTransport.isXmpp) {
+            throw const FormatException(
+              'Selected draft transport is unavailable.',
+            );
+          }
+          if (transport.isXmpp) {
             final accountJid = normalizedBareAddressValue(chat.accountJid);
             final peerJid = normalizedBareAddressValue(chat.peerJid);
             if (accountJid == null || peerJid == null) {
@@ -1872,7 +1880,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 accountJid: accountJid,
                 peerJid: peerJid,
                 role: role,
-                transport: chat.defaultTransport,
+                transport: transport,
               ),
             );
             continue;
@@ -1889,7 +1897,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               accountAddress: accountAddress,
               peerAddress: peerAddress,
               role: role,
-              transport: chat.defaultTransport,
+              transport: transport,
             ),
           );
         case DraftRecipientSelectionKind.portable:

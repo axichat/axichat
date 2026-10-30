@@ -3416,9 +3416,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "No se informó ninguna función",
-  "chatSendAsEmail": "Enviar como correo",
-  "chatEmailOutboundOverrideTitle": "Enviar por correo",
-  "chatEmailOutboundOverrideSubtitle": "Los mensajes nuevos en este chat usan correo en lugar de XMPP.",
   "chatSearchImportantOnly": "Solo importantes",
   "chatLeaveRoomFailed": "No se pudo salir de la sala.",
   "chatDestroyRoomFailed": "No se pudo eliminar la sala.",

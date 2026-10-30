@@ -3672,9 +3672,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "No features reported",
-  "chatSendAsEmail": "Send as email",
-  "chatEmailOutboundOverrideTitle": "Send by email",
-  "chatEmailOutboundOverrideSubtitle": "New messages in this chat use email instead of XMPP.",
   "commonChange": "Change",
   "commonRefresh": "Refresh",
   "authForgotUsernameOrPassword": "Forgot username or password?",

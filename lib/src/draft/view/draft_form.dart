@@ -15,7 +15,6 @@ import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
-import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -918,12 +917,6 @@ class DraftFormState extends State<DraftForm> {
                             !_addingAttachment &&
                             !_loadingAttachments &&
                             !hasPreparingAttachments;
-                        final canSendAsEmail =
-                            readyToSend &&
-                            _canForceSendRecipientsAsEmail(
-                              recipients: activeRecipients,
-                              endpointConfig: endpointConfig,
-                            );
                         final bool showAutosaveHint =
                             !_hasPendingRecipientInput &&
                             _autosaveEnabled &&
@@ -995,24 +988,6 @@ class DraftFormState extends State<DraftForm> {
                           sending: sendFlowActive,
                           disabledSendReason: sendBlocker,
                           onSendPressed: readyToSend ? _handleSendDraft : null,
-                          sendContextMenuActions:
-                              !editable ||
-                                  _addingAttachment ||
-                                  _loadingAttachments ||
-                                  hasPreparingAttachments ||
-                                  !canSendAsEmail
-                              ? const <AxiMenuAction>[]
-                              : [
-                                  AxiMenuAction(
-                                    key: 'send-as-email',
-                                    label: context.l10n.chatSendAsEmail,
-                                    icon: LucideIcons.mail,
-                                    onPressed: () async {
-                                      _bodyFocusNode.requestFocus();
-                                      await _handleSendDraft(forceEmail: true);
-                                    },
-                                  ),
-                                ],
                           showSendBlockerMessage: showSendBlockerMessage,
                           sendBlockerMessage: sendBlocker,
                           sendErrorMessage: sendBlocker == null
@@ -1286,35 +1261,17 @@ class DraftFormState extends State<DraftForm> {
         authoritativeRecipients: _draftRecipientsByKey,
       );
 
-  Future<bool> _resolveRecipientsForSend({required bool forceEmail}) async {
-    if (!forceEmail && !await _ensureRecipientTransports()) return false;
+  Future<bool> _resolveRecipientsForSend() async {
+    if (!await _ensureRecipientTransports()) return false;
     if (!mounted) return false;
-    final candidates = <ComposerRecipient, Contact>{};
     for (final recipient in _recipients.includedRecipients) {
       if (!recipient.available) return false;
-      var target = recipient.target;
-      if (forceEmail && target.configuredTransport != MessageTransport.email) {
-        if (recipient.pinned || target.chatType != ChatType.chat) return false;
-        final address = target.preferredEmailAddress;
-        if (address == null) return false;
-        target = Contact.address(
-          address: address,
-          displayName: target.displayName,
-          shareSignatureEnabled: target.shareSignatureEnabled,
-          transport: MessageTransport.email,
-        );
-      }
-      candidates[recipient] = target;
     }
-    if (candidates.isEmpty) return false;
+    if (_recipients.includedRecipients.isEmpty) return false;
     try {
       final resolved = await selectDraftConversationRecipients(
         context,
-        recipients: [
-          for (final entry in candidates.entries)
-            entry.key.withTarget(entry.value),
-          ..._recipients.where((recipient) => !recipient.included),
-        ],
+        recipients: _recipients,
       );
       if (!mounted || resolved == null) return false;
       setState(() {
@@ -1337,19 +1294,6 @@ class DraftFormState extends State<DraftForm> {
       () => _sendErrorMessage = context.l10n.conversationAccountUnavailable,
     );
     return false;
-  }
-
-  bool _canForceSendRecipientsAsEmail({
-    required List<ComposerRecipient> recipients,
-    required EndpointConfig endpointConfig,
-  }) {
-    if (recipients.isEmpty || !endpointConfig.smtpEnabled) {
-      return false;
-    }
-    return recipients.forcedEmailPartition(
-          emailDomain: endpointConfig.domain,
-        ) !=
-        null;
   }
 
   String? _recipientAddError(Contact target) {
@@ -3105,7 +3049,7 @@ class DraftFormState extends State<DraftForm> {
     return true;
   }
 
-  Future<void> _handleSendDraft({bool forceEmail = false}) async {
+  Future<void> _handleSendDraft() async {
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
@@ -3118,13 +3062,13 @@ class DraftFormState extends State<DraftForm> {
     }
     setState(() => _preparingSend = true);
     try {
-      await _performSendDraft(forceEmail: forceEmail);
+      await _performSendDraft();
     } finally {
       if (mounted) setState(() => _preparingSend = false);
     }
   }
 
-  Future<void> _performSendDraft({required bool forceEmail}) async {
+  Future<void> _performSendDraft() async {
     final sendComposerDraft = context.read<DraftCubit>().sendComposerDraft;
     final deleteDraftAttachmentMetadata = context
         .read<DraftCubit>()
@@ -3174,9 +3118,7 @@ class DraftFormState extends State<DraftForm> {
         .read<SettingsCubit>()
         .toggleEmailSendConfirmation;
     final endpointConfig = settingsState.endpointConfig;
-    final recipientsReady = await _resolveRecipientsForSend(
-      forceEmail: forceEmail,
-    );
+    final recipientsReady = await _resolveRecipientsForSend();
     if (!mounted) return;
     if (!recipientsReady) {
       setState(() {
@@ -3186,18 +3128,7 @@ class DraftFormState extends State<DraftForm> {
     }
     _syncConvertedForwardBlocksFromBody();
     final includedRecipients = _recipients.includedRecipients;
-    final partition = forceEmail
-        ? includedRecipients.forcedEmailPartition(
-            emailDomain: endpointConfig.domain,
-          )
-        : includedRecipients.sendPartition;
-    if (partition == null) {
-      setState(() {
-        _sendErrorMessage = context.l10n.chatComposerEmailRecipientUnavailable;
-        _pendingAttachments = _resetUploadingPendingAttachments();
-      });
-      return;
-    }
+    final partition = includedRecipients.sendPartition;
     if (partition.pending.isNotEmpty || partition.unresolved.isNotEmpty) {
       setState(() {
         _sendErrorMessage = context.l10n.chatComposerDraftRecipientsUnavailable;

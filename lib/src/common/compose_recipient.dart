@@ -541,23 +541,6 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
     );
   }
 
-  SendIntentPartition? forcedEmailPartition({required String? emailDomain}) {
-    final email = <EmailRecipientIntent>[];
-    for (final recipient in this) {
-      final forced = recipient.forcedEmailIntent(emailDomain: emailDomain);
-      if (forced == null) {
-        return null;
-      }
-      email.add(forced);
-    }
-    return SendIntentPartition(
-      xmpp: const [],
-      email: email,
-      pending: const [],
-      unresolved: const [],
-    );
-  }
-
   bool get hasEmailRecipients =>
       any((recipient) => recipient.intent is EmailRecipientIntent);
 
@@ -676,6 +659,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
           selections[recipient.recipientKey] = DraftRecipientSelection.chat(
             chatId: chatId,
             role: role,
+            transport: recipient.target.configuredTransport,
           );
         }
         continue;

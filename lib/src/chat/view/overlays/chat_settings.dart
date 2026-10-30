@@ -125,24 +125,6 @@ class _ChatSettingsButtons extends StatelessWidget {
                 isGroupChat: chat.type == ChatType.groupChat,
               ),
             ),
-          if (state.canOfferEmailOutboundOverride)
-            Padding(
-              padding: itemPadding,
-              child: _ChatSettingsSwitchRow(
-                title: l10n.chatEmailOutboundOverrideTitle,
-                subtitle: l10n.chatEmailOutboundOverrideSubtitle,
-                value: state.usesSavedEmailTransportOverride,
-                loading: state.savedTransportOverrideStatus.isLoading,
-                onChanged: state.savedTransportOverrideStatus.isLoading
-                    ? null
-                    : (enabled) => context.read<ChatBloc>().add(
-                        ChatSavedTransportOverrideChanged(
-                          chatId: chat.chatId,
-                          transport: enabled ? MessageTransport.email : null,
-                        ),
-                      ),
-              ),
-            ),
           if (chat.defaultTransport.isEmail)
             Padding(
               padding: itemPadding,

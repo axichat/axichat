@@ -13478,24 +13478,6 @@ abstract class AppLocalizations {
   /// **'No features reported'**
   String get chatSettingsCapabilitiesEmpty;
 
-  /// No description provided for @chatSendAsEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'Send as email'**
-  String get chatSendAsEmail;
-
-  /// No description provided for @chatEmailOutboundOverrideTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Send by email'**
-  String get chatEmailOutboundOverrideTitle;
-
-  /// No description provided for @chatEmailOutboundOverrideSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'New messages in this chat use email instead of XMPP.'**
-  String get chatEmailOutboundOverrideSubtitle;
-
   /// No description provided for @commonChange.
   ///
   /// In en, this message translates to:

@@ -3413,9 +3413,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "未回報任何功能",
-  "chatSendAsEmail": "以電郵傳送",
-  "chatEmailOutboundOverrideTitle": "透過電郵傳送",
-  "chatEmailOutboundOverrideSubtitle": "此聊天中的新訊息將使用電郵而不是 XMPP。",
   "chatSearchImportantOnly": "僅重要",
   "chatLeaveRoomFailed": "無法離開聊天室。",
   "chatDestroyRoomFailed": "無法刪除聊天室。",

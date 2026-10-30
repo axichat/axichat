@@ -290,8 +290,6 @@ abstract class ChatState with _$ChatState {
     @Default(EmailSendingAvailability.unavailable)
     EmailSendingAvailability emailSendingAvailability,
     String? emailSelfJid,
-    MessageTransport? savedTransportOverride,
-    @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
     @Default(false) bool canAddContact,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
@@ -404,26 +402,15 @@ extension ChatStatePinnedMessageNoticeVisibility on ChatState {
 }
 
 extension ChatStateSettingsSync on ChatState {
-  MessageTransport activeTransportForSend(
-    Chat chat, {
-    Message? quotedMessage,
-    MessageTransport? oneShotOverride,
-  }) {
+  MessageTransport activeTransportForSend(Chat chat, {Message? quotedMessage}) {
     final replyTransport = quotedMessage?.replyTransportOverride;
     if (replyTransport != null) {
       return replyTransport;
     }
-    if (oneShotOverride != null) {
-      return oneShotOverride;
-    }
-    final savedTransport = savedTransportOverride;
-    if (savedTransport != null) {
-      return savedTransport;
-    }
     return chat.defaultTransport;
   }
 
-  bool get canOfferEmailOutboundOverride {
+  bool get canReplyByEmail {
     final currentChat = chat;
     return emailServiceAvailable &&
         currentChat != null &&
@@ -432,24 +419,9 @@ extension ChatStateSettingsSync on ChatState {
         );
   }
 
-  bool get usesSavedEmailTransportOverride {
-    final currentChat = chat;
-    return canOfferEmailOutboundOverride &&
-        currentChat != null &&
-        activeTransportForSend(currentChat).isEmail;
-  }
-
-  bool forceEmailForSend(
-    Chat chat, {
-    Message? quotedMessage,
-    MessageTransport? oneShotOverride,
-  }) {
-    return canOfferEmailOutboundOverride &&
-        activeTransportForSend(
-          chat,
-          quotedMessage: quotedMessage,
-          oneShotOverride: oneShotOverride,
-        ).isEmail;
+  bool forceEmailForSend(Chat chat, {Message? quotedMessage}) {
+    return canReplyByEmail &&
+        activeTransportForSend(chat, quotedMessage: quotedMessage).isEmail;
   }
 
   ({
@@ -460,14 +432,9 @@ extension ChatStateSettingsSync on ChatState {
     required Chat chat,
     required List<ComposerRecipient> recipients,
     Message? quotedMessage,
-    MessageTransport? oneShotOverride,
   }) {
     final includedRecipients = recipients.includedRecipients;
-    if (forceEmailForSend(
-          chat,
-          quotedMessage: quotedMessage,
-          oneShotOverride: oneShotOverride,
-        ) ||
+    if (forceEmailForSend(chat, quotedMessage: quotedMessage) ||
         chat.defaultTransport.isEmail) {
       return (
         emailRecipients: includedRecipients,

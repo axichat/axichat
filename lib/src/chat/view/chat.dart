@@ -1192,7 +1192,7 @@ class _ChatState extends State<Chat> {
     final chat = chatState.chat;
     final forceEmailDomain =
         chat != null &&
-            chatState.canOfferEmailOutboundOverride &&
+            chatState.canReplyByEmail &&
             chatState
                 .activeTransportForSend(chat, quotedMessage: _quotedDraft)
                 .isEmail
@@ -4397,7 +4397,9 @@ class _ChatState extends State<Chat> {
       return Future<void>.value();
     }
     final operation = _performPrincipalContinuation(chatId);
-    setState(() => _principalContinuation = operation);
+    setState(() {
+      _principalContinuation = operation;
+    });
     return operation.whenComplete(() {
       if (mounted && identical(_principalContinuation, operation)) {
         setState(() => _principalContinuation = null);
@@ -5121,7 +5123,7 @@ class _ChatState extends State<Chat> {
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
   }) {
-    if (chatState.canOfferEmailOutboundOverride) {
+    if (chatState.forceEmailForSend(chat, quotedMessage: _quotedDraft)) {
       return true;
     }
     if (chat.defaultTransport.isEmail) {
@@ -5137,16 +5139,11 @@ class _ChatState extends State<Chat> {
     required ChatState chatState,
     required Message? quotedMessage,
     List<ComposerRecipient>? recipients,
-    MessageTransport? oneShotTransportOverride,
   }) {
     final chat = chatState.chat;
     if (chat != null) {
-      final activeTransport = chatState.canOfferEmailOutboundOverride
-          ? chatState.activeTransportForSend(
-              chat,
-              quotedMessage: quotedMessage,
-              oneShotOverride: oneShotTransportOverride,
-            )
+      final activeTransport = chatState.canReplyByEmail
+          ? chatState.activeTransportForSend(chat, quotedMessage: quotedMessage)
           : chat.defaultTransport;
       if (activeTransport.isEmail) {
         return true;
@@ -5160,14 +5157,9 @@ class _ChatState extends State<Chat> {
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
     required Message? quotedMessage,
-    MessageTransport? oneShotTransportOverride,
   }) {
-    final activeTransport = chatState.canOfferEmailOutboundOverride
-        ? chatState.activeTransportForSend(
-            chat,
-            quotedMessage: quotedMessage,
-            oneShotOverride: oneShotTransportOverride,
-          )
+    final activeTransport = chatState.canReplyByEmail
+        ? chatState.activeTransportForSend(chat, quotedMessage: quotedMessage)
         : chat.defaultTransport;
     if (activeTransport.isEmail) {
       return recipients.length;
@@ -5636,7 +5628,6 @@ class _ChatState extends State<Chat> {
     required ChatState chatState,
     required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
-    MessageTransport? oneShotTransportOverride,
   }) {
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
@@ -5655,7 +5646,6 @@ class _ChatState extends State<Chat> {
       settingsSnapshot: settingsSnapshot,
       composerHadInputFocus: composerHadInputFocus,
       restoreComposerExpanded: composerWasExpanded,
-      oneShotTransportOverride: oneShotTransportOverride,
     );
     setState(() {
       _inlineSendOperation = operation;
@@ -5676,7 +5666,6 @@ class _ChatState extends State<Chat> {
     required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
     required bool restoreComposerExpanded,
-    MessageTransport? oneShotTransportOverride,
   }) async {
     final l10n = context.l10n;
     final locate = context.read;
@@ -5730,18 +5719,12 @@ class _ChatState extends State<Chat> {
       return;
     }
     final submittedQuote = _quotedDraft;
-    final resolvedTransportOverride = chatState.activeTransportForSend(
-      chat,
-      quotedMessage: submittedQuote,
-      oneShotOverride: oneShotTransportOverride,
-    );
     final sendRecipients = _recipients.includedRecipients;
     if (_emailRecipientCountForSend(
           chatState: chatState,
           chat: chat,
           recipients: sendRecipients,
           quotedMessage: submittedQuote,
-          oneShotTransportOverride: resolvedTransportOverride,
         ) >
         composeRecipientLimit) {
       _showSnackbar(
@@ -5759,7 +5742,6 @@ class _ChatState extends State<Chat> {
       attachmentNames: queuedAttachments
           .map((pending) => pending.attachment.fileName)
           .toList(growable: false),
-      oneShotTransportOverride: resolvedTransportOverride,
     );
     if (!shouldSend ||
         !mounted ||
@@ -5794,7 +5776,6 @@ class _ChatState extends State<Chat> {
         roomState: chatState.roomState,
         draftId: inlineComposerDraftId,
         draftCausalToken: inlineComposerDraftCausalToken,
-        oneShotTransportOverride: resolvedTransportOverride,
         completer: completer,
         accepted: accepted,
       ),
@@ -5875,13 +5856,11 @@ class _ChatState extends State<Chat> {
     required Message? quotedMessage,
     required String body,
     required List<String> attachmentNames,
-    MessageTransport? oneShotTransportOverride,
   }) async {
     if (!_isEmailComposerActive(
       chatState: chatState,
       recipients: recipients,
       quotedMessage: quotedMessage,
-      oneShotTransportOverride: oneShotTransportOverride,
     )) {
       return true;
     }
@@ -6616,21 +6595,6 @@ class _ChatState extends State<Chat> {
                         await _handleInlineComposerSavePressed();
                       },
                     ),
-                    if (canSend && chatState.canOfferEmailOutboundOverride)
-                      AxiMenuAction(
-                        key: 'send-as-email',
-                        label: context.l10n.chatSendAsEmail,
-                        icon: LucideIcons.mail,
-                        onPressed: () async {
-                          _inlineComposerController.requestTextFocus();
-                          await _handleSendMessage(
-                            chatState: chatState,
-                            settingsSnapshot: settingsSnapshot,
-                            composerHadInputFocus: true,
-                            oneShotTransportOverride: MessageTransport.email,
-                          );
-                        },
-                      ),
                   ],
           ),
         ),
@@ -8993,10 +8957,8 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.savedTransportOverride !=
-                        current.savedTransportOverride ||
                     previous.emailServiceAvailable !=
-                        current.emailServiceAvailable,
+                    current.emailServiceAvailable,
                 listener: (_, state) {
                   _syncEmailComposerWatermark(chatState: state);
                 },

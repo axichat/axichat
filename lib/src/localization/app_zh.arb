@@ -3421,9 +3421,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "未报告任何功能",
-  "chatSendAsEmail": "以电子邮件发送",
-  "chatEmailOutboundOverrideTitle": "通过电子邮件发送",
-  "chatEmailOutboundOverrideSubtitle": "此聊天中的新消息将使用电子邮件而不是 XMPP。",
   "chatSearchImportantOnly": "仅重要",
   "chatLeaveRoomFailed": "无法离开群组。",
   "chatDestroyRoomFailed": "无法删除群组。",

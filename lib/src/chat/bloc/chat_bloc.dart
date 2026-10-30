@@ -496,9 +496,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<_TypingParticipantsUpdated>(_onTypingParticipantsUpdated);
     on<ChatSettingsUpdated>(_onChatSettingsUpdated);
     on<ChatEmailServiceUpdated>(_onChatEmailServiceUpdated);
-    on<_ChatSavedTransportOverrideUpdated>(
-      _onChatSavedTransportOverrideUpdated,
-    );
     on<ChatMessageSent>(
       _onChatMessageSent,
       transformer: _dedupeConcurrentChatMessageSends(),
@@ -524,10 +521,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatEmailReadReceiptsChanged>(_onChatEmailReadReceiptsChanged);
     on<ChatEmailSendConfirmationChanged>(_onChatEmailSendConfirmationChanged);
     on<ChatEmailComposerWatermarkChanged>(_onChatEmailComposerWatermarkChanged);
-    on<ChatSavedTransportOverrideChanged>(
-      _onChatSavedTransportOverrideChanged,
-      transformer: sequential(),
-    );
     on<ChatEncryptionChanged>(_onChatEncryptionChanged);
     on<ChatEncryptionRepaired>(_onChatEncryptionRepaired);
     on<ChatCapabilitiesRequested>(_onChatCapabilitiesRequested);
@@ -598,11 +591,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
         add(_ChatUpdated(chat));
       });
-      _transportPreferenceSubscription = _chatsService
-          .watchChatTransportPreference(selectedChatId)
-          .listen(
-            (transport) => add(_ChatSavedTransportOverrideUpdated(transport)),
-          );
       add(const _ChatStarted());
     }
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
@@ -728,7 +716,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<EmailOriginalContentSnapshot>?
   _emailOriginalContentSubscription;
   StreamSubscription<ConnectionState>? _connectivitySubscription;
-  StreamSubscription<MessageTransport?>? _transportPreferenceSubscription;
   StreamSubscription<Map<String, FileMetadataData?>>? _fileMetadataSubscription;
   Set<String> _trackedFileMetadataIds = const <String>{};
   final Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>
@@ -1680,29 +1667,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  Future<void> _initializeSavedTransportOverride(
-    Emitter<ChatState> emit,
-  ) async {
-    final selectedChatId = _selectedChatId;
-    if (selectedChatId == null) {
-      return;
-    }
-    final preference = await _chatsService.loadChatTransportPreference(
-      selectedChatId,
-    );
-    if (state.savedTransportOverride != null ||
-        state.savedTransportOverrideStatus.isLoading) {
-      return;
-    }
-    emit(
-      state.copyWith(
-        savedTransportOverride: preference.isExplicit
-            ? preference.transport
-            : null,
-      ),
-    );
-  }
-
   Future<void> _applyViewFilter(
     MessageTimelineFilter filter, {
     required Emitter<ChatState> emit,
@@ -1740,8 +1704,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     _chatStarted = true;
     await _initializeViewFilter(emit);
-    if (_isClosing || emit.isDone) return;
-    await _initializeSavedTransportOverride(emit);
     if (_isClosing || emit.isDone) return;
     final chat = state.chat;
     if (chat == null) {
@@ -2242,9 +2204,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final connectivitySubscription = _connectivitySubscription;
     _connectivitySubscription = null;
     await _detachAndCancelSubscription(connectivitySubscription);
-    final transportPreferenceSubscription = _transportPreferenceSubscription;
-    _transportPreferenceSubscription = null;
-    await _detachAndCancelSubscription(transportPreferenceSubscription);
     final metadataSubscription = _fileMetadataSubscription;
     _fileMetadataSubscription = null;
     _trackedFileMetadataIds = const <String>{};
@@ -6349,7 +6308,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   void _applyEmailSyncState(EmailSyncState nextState, Emitter<ChatState> emit) {
-    if (!_isEmailChat && !state.usesSavedEmailTransportOverride) {
+    if (!_isEmailChat) {
       if (state.emailSyncState != nextState) {
         emit(state.copyWith(emailSyncState: nextState));
       }
@@ -6430,13 +6389,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       messages: state.items,
       attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
     );
-  }
-
-  void _onChatSavedTransportOverrideUpdated(
-    _ChatSavedTransportOverrideUpdated event,
-    Emitter<ChatState> emit,
-  ) {
-    emit(state.copyWith(savedTransportOverride: event.transport));
   }
 
   Future<void> _onChatMessageFocused(
@@ -7232,13 +7184,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final forceEmail = state.forceEmailForSend(
       chat,
       quotedMessage: quotedDraft,
-      oneShotOverride: event.oneShotTransportOverride,
     );
     final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
       quotedMessage: quotedDraft,
-      oneShotOverride: event.oneShotTransportOverride,
     );
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
@@ -8194,48 +8144,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         enabled: event.enabled,
       ),
     );
-  }
-
-  Future<void> _onChatSavedTransportOverrideChanged(
-    ChatSavedTransportOverrideChanged event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = state.chat;
-    if (chat == null ||
-        chat.chatId != event.chatId.trim() ||
-        !state.canOfferEmailOutboundOverride) {
-      return;
-    }
-    if (state.savedTransportOverrideStatus.isLoading) return;
-    emit(state.copyWith(savedTransportOverrideStatus: RequestStatus.loading));
-    final transport = event.transport;
-    try {
-      if (transport == null || transport == chat.defaultTransport) {
-        await _chatsService.clearChatTransportPreference(jid: chat.chatId);
-        emit(
-          state.copyWith(
-            savedTransportOverride: null,
-            savedTransportOverrideStatus: RequestStatus.none,
-          ),
-        );
-        return;
-      }
-      await _chatsService.saveChatTransportPreference(
-        jid: chat.chatId,
-        transport: transport,
-      );
-      emit(
-        state.copyWith(
-          savedTransportOverride: transport,
-          savedTransportOverrideStatus: RequestStatus.none,
-        ),
-      );
-    } on XmppAbortedException {
-      emit(state.copyWith(savedTransportOverrideStatus: RequestStatus.none));
-    }
   }
 
   Future<void> _onChatEncryptionChanged(

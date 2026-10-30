@@ -3421,9 +3421,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "Keine Funktionen gemeldet",
-  "chatSendAsEmail": "Als E-Mail senden",
-  "chatEmailOutboundOverrideTitle": "Per E-Mail senden",
-  "chatEmailOutboundOverrideSubtitle": "Neue Nachrichten in diesem Chat verwenden E-Mail statt XMPP.",
   "chatSearchImportantOnly": "Nur wichtige",
   "chatLeaveRoomFailed": "Raum konnte nicht verlassen werden.",
   "chatDestroyRoomFailed": "Raum konnte nicht gelöscht werden.",

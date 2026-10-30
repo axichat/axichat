@@ -3416,9 +3416,6 @@
     }
   },
   "chatSettingsCapabilitiesEmpty": "Aucune fonctionnalité signalée",
-  "chatSendAsEmail": "Envoyer comme e-mail",
-  "chatEmailOutboundOverrideTitle": "Envoyer par e-mail",
-  "chatEmailOutboundOverrideSubtitle": "Les nouveaux messages dans ce chat utilisent l’e-mail au lieu de XMPP.",
   "chatSearchImportantOnly": "Importants uniquement",
   "chatLeaveRoomFailed": "Impossible de quitter le salon.",
   "chatDestroyRoomFailed": "Impossible de supprimer le salon.",

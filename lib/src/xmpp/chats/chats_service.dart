@@ -3,18 +3,6 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
-class ChatTransportPreference {
-  const ChatTransportPreference({
-    required this.transport,
-    required this.defaultTransport,
-    required this.isExplicit,
-  });
-
-  final MessageTransport transport;
-  final MessageTransport defaultTransport;
-  final bool isExplicit;
-}
-
 final class InboundChatStateEvent extends mox.XmppEvent {
   InboundChatStateEvent({
     required this.chatId,
@@ -111,7 +99,6 @@ final class _TypingParticipantsSession {
 
 mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   final _chatsLog = Logger('ChatsService');
-  static final _transportKeys = <String, RegisteredStateKey>{};
   static final _viewFilterKeys = <String, RegisteredStateKey>{};
   static const _typingParticipantLinger = Duration(seconds: 6);
   static const _typingParticipantMaxCount = 7;
@@ -1165,26 +1152,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
-  RegisteredStateKey _transportKeyFor(String jid) => _transportKeys.putIfAbsent(
-    jid,
-    () => XmppStateStore.registerKey('chat_transport_$jid'),
-  );
-
   RegisteredStateKey _viewFilterKeyFor(String jid) =>
       _viewFilterKeys.putIfAbsent(
         jid,
         () => XmppStateStore.registerKey('chat_view_filter_$jid'),
       );
-
-  MessageTransport? _transportFrom(Object? raw) {
-    if (raw is String) {
-      return MessageTransport.values.firstWhere(
-        (transport) => transport.name == raw,
-        orElse: () => MessageTransport.xmpp,
-      );
-    }
-    return null;
-  }
 
   MessageTimelineFilter _viewFilterFrom(Object? raw) {
     if (raw is String) {
@@ -1194,65 +1166,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       );
     }
     return MessageTimelineFilter.allWithContact;
-  }
-
-  Future<MessageTransport> _defaultTransportForChat(String jid) async {
-    try {
-      return await _dbOpReturning<XmppDatabase, MessageTransport>((db) async {
-        final chat = await db.getChat(jid);
-        return chat?.defaultTransport ?? MessageTransport.xmpp;
-      });
-    } on XmppAbortedException {
-      return MessageTransport.xmpp;
-    }
-  }
-
-  Future<ChatTransportPreference> loadChatTransportPreference(
-    String jid,
-  ) async {
-    final defaultTransport = await _defaultTransportForChat(jid);
-    try {
-      return await _dbOpReturning<XmppStateStore, ChatTransportPreference>((
-        store,
-      ) {
-        final stored = _transportFrom(store.read(key: _transportKeyFor(jid)));
-        if (stored == null) {
-          return ChatTransportPreference(
-            transport: defaultTransport,
-            defaultTransport: defaultTransport,
-            isExplicit: false,
-          );
-        }
-        return ChatTransportPreference(
-          transport: stored,
-          defaultTransport: defaultTransport,
-          isExplicit: true,
-        );
-      });
-    } on XmppAbortedException {
-      return ChatTransportPreference(
-        transport: defaultTransport,
-        defaultTransport: defaultTransport,
-        isExplicit: false,
-      );
-    }
-  }
-
-  Future<void> saveChatTransportPreference({
-    required String jid,
-    required MessageTransport transport,
-  }) async {
-    await _dbOp<XmppStateStore>(
-      (store) => store.write(key: _transportKeyFor(jid), value: transport.name),
-      awaitDatabase: true,
-    );
-  }
-
-  Future<void> clearChatTransportPreference({required String jid}) async {
-    await _dbOp<XmppStateStore>(
-      (store) => store.delete(key: _transportKeyFor(jid)),
-      awaitDatabase: true,
-    );
   }
 
   Future<void> dismissAxichatInvitePrompt({required String chatId}) async {
@@ -1284,20 +1197,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       (store) => store.write(key: _viewFilterKeyFor(jid), value: filter.name),
       awaitDatabase: true,
     );
-  }
-
-  Stream<MessageTransport?> watchChatTransportPreference(String jid) async* {
-    try {
-      final store = await _dbOpReturning<XmppStateStore, XmppStateStore>(
-        (store) => store,
-      );
-      final stream = store.watch<String?>(key: _transportKeyFor(jid));
-      if (stream != null) {
-        yield* stream.map(_transportFrom);
-      }
-    } on XmppAbortedException {
-      return;
-    }
   }
 
   Stream<List<Chat>> homeChatsStream({

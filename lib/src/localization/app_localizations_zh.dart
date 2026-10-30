@@ -7421,15 +7421,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatSettingsCapabilitiesEmpty => '未报告任何功能';
 
   @override
-  String get chatSendAsEmail => '以电子邮件发送';
-
-  @override
-  String get chatEmailOutboundOverrideTitle => '通过电子邮件发送';
-
-  @override
-  String get chatEmailOutboundOverrideSubtitle => '此聊天中的新消息将使用电子邮件而不是 XMPP。';
-
-  @override
   String get commonChange => '更改';
 
   @override
@@ -16334,15 +16325,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatSettingsCapabilitiesEmpty => '未回報任何功能';
-
-  @override
-  String get chatSendAsEmail => '以電郵傳送';
-
-  @override
-  String get chatEmailOutboundOverrideTitle => '透過電郵傳送';
-
-  @override
-  String get chatEmailOutboundOverrideSubtitle => '此聊天中的新訊息將使用電郵而不是 XMPP。';
 
   @override
   String get commonChange => '更改';
