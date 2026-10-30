@@ -3396,6 +3396,21 @@ ORDER BY
     final hasSubject = normalizedSubject.isNotEmpty;
     final hasCollectionFilter = normalizedCollectionId.isNotEmpty;
     if (!hasQuery && !hasSubject && !hasCollectionFilter) return const [];
+    final ruleChat = hasCollectionFilter ? await getChat(jid) : null;
+    final ruleAddressKeys =
+        ruleChat == null || ruleChat.type == ChatType.groupChat
+        ? const <String>{}
+        : _contactAddressKeysForChat(ruleChat);
+    final contactRules = ruleAddressKeys.isEmpty
+        ? const <PrivateContactRecord>[]
+        : await _activeContactFolderRuleRecords(
+            collectionId: normalizedCollectionId,
+          );
+    final matchesContactRule = contactRules.any(
+      (record) => ruleAddressKeys.contains(
+        contactDirectoryAddressKey(record.addressKey),
+      ),
+    );
     final ftsQuery = hasQuery ? _escapeFtsQuery(normalizedQuery) : '';
     final filterValue = filter.index;
     final orderClause = ascending ? 'ASC' : 'DESC';
@@ -3408,7 +3423,7 @@ ORDER BY
     final ftsClause = hasQuery ? 'AND fts.body MATCH ?' : '';
     final collectionClause = hasCollectionFilter
         ? '''
-        AND EXISTS (
+        AND (EXISTS (
           SELECT 1
           FROM message_collection_memberships mcm
           WHERE mcm.collection_id = ?
@@ -3437,7 +3452,7 @@ ORDER BY
                 m.delta_account_id = mcm.delta_account_id
               )
             )
-        )
+        ) OR (? = 1 AND m.retracted = 0 AND m.timestamp IS NOT NULL))
         '''
         : '';
     final selectable = customSelect(
@@ -3477,6 +3492,7 @@ ORDER BY
         Variable<String>(jid),
         if (hasQuery) Variable<String>(ftsQuery),
         if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
+        if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
         Variable<int>(filterValue),
         Variable<int>(hasSubject ? 1 : 0),
         Variable<int>(excludeSubject ? 1 : 0),

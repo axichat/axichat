@@ -33,17 +33,23 @@ class AccessibilityActionBloc
     on<AccessibilityMenuActionTriggered>(_onMenuActionTriggered);
     on<AccessibilityComposerChanged>(_onComposerChanged);
     on<AccessibilityComposerRecipientsResolved>((event, emit) {
-      if (state.currentEntry != event.entry) {
-        event.accepted.complete(false);
+      if (state.composerRevision != event.composerRevision ||
+          state.currentEntry.kind != AccessibilityStepKind.composer) {
+        emit(
+          state.copyWith(
+            errorMessage: AccessibilityActionError.draftSendFailed,
+          ),
+        );
+        event.accepted.complete(null);
         return;
       }
       final stack = List<AccessibilityStepEntry>.of(state.stack);
-      stack[stack.length - 1] = event.entry.copyWith(
+      stack[stack.length - 1] = state.currentEntry.copyWith(
         recipients: event.recipients,
         authoritativeDraftRecipients: event.authoritativeDraftRecipients,
       );
       emit(state.copyWith(stack: stack));
-      event.accepted.complete(true);
+      event.accepted.complete(state.composerRevision);
     });
     on<AccessibilityComposerActivityChanged>((event, emit) {
       emit(
@@ -441,7 +447,10 @@ class AccessibilityActionBloc
     );
     final refreshedStack = _refreshRecipientSnapshots(nextState.stack);
     if (!identical(refreshedStack, nextState.stack)) {
-      nextState = nextState.copyWith(stack: refreshedStack);
+      nextState = nextState.copyWith(
+        stack: refreshedStack,
+        composerRevision: nextState.composerRevision,
+      );
     }
     if (nextState != state) {
       emit(nextState);
@@ -503,8 +512,20 @@ class AccessibilityActionBloc
       }
       final updatedRecipients = entry.recipients.map((recipient) {
         for (final contact in _contacts) {
-          if (contact.recipientKey == recipient.recipientKey) {
-            return contact;
+          if (contact.target.key == recipient.target.key) {
+            final chat = contact.target.chat;
+            return contact.copyWith(
+              recipient: chat == null
+                  ? recipient.recipient
+                  : recipient.recipient.withTarget(
+                      Contact.chat(
+                        chat: chat,
+                        shareSignatureEnabled:
+                            recipient.target.shareSignatureEnabled,
+                        transport: recipient.target.transport,
+                      ),
+                    ),
+            );
           }
         }
         return recipient;

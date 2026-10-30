@@ -1909,9 +1909,8 @@ class _HomeScreenState extends State<HomeScreen> {
             message: context.l10n.conversationAccountUnavailable,
           ),
         );
-        return;
       }
-      targetJid = chat.chatId;
+      targetJid = chat?.chatId;
     } else {
       targetJid = null;
     }

@@ -20,6 +20,7 @@ class AccessibilityActionState extends Equatable {
     required this.statusMessage,
     required this.errorMessage,
     required this.discardWarningActive,
+    this.composerRevision = 0,
   });
 
   const AccessibilityActionState.initial()
@@ -35,7 +36,8 @@ class AccessibilityActionState extends Equatable {
       busy = false,
       statusMessage = null,
       errorMessage = null,
-      discardWarningActive = false;
+      discardWarningActive = false,
+      composerRevision = 0;
 
   final bool visible;
   final List<AccessibilityStepEntry> stack;
@@ -50,6 +52,7 @@ class AccessibilityActionState extends Equatable {
   final AccessibilityActionStatus? statusMessage;
   final AccessibilityActionError? errorMessage;
   final bool discardWarningActive;
+  final int composerRevision;
 
   AccessibilityStepEntry get currentEntry => stack.last;
 
@@ -67,6 +70,7 @@ class AccessibilityActionState extends Equatable {
     Object? statusMessage = _unset,
     Object? errorMessage = _unset,
     bool? discardWarningActive,
+    int? composerRevision,
   }) => AccessibilityActionState(
     visible: visible ?? this.visible,
     stack: stack ?? this.stack,
@@ -85,6 +89,11 @@ class AccessibilityActionState extends Equatable {
         ? this.errorMessage
         : errorMessage as AccessibilityActionError?,
     discardWarningActive: discardWarningActive ?? this.discardWarningActive,
+    composerRevision:
+        composerRevision ??
+        (stack != null || composerText != null || visible != null
+            ? this.composerRevision + 1
+            : this.composerRevision),
   );
 
   @override
@@ -102,5 +111,6 @@ class AccessibilityActionState extends Equatable {
     statusMessage,
     errorMessage,
     discardWarningActive,
+    composerRevision,
   ];
 }

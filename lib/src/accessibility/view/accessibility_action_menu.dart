@@ -2571,6 +2571,7 @@ class _AccessibilityComposerSurfaceState
 
   Future<void> _performSend() async {
     final dispatch = context.read<AccessibilityActionBloc>().add;
+    var composerRevision = widget.state.composerRevision;
     final entry = widget.state.currentEntry;
     final causalToken = entry.draftCausalToken;
     final settings = context.read<SettingsCubit>().state;
@@ -2594,10 +2595,10 @@ class _AccessibilityComposerSurfaceState
           result.value.recipientKey:
               ?entry.authoritativeDraftRecipients[result.key],
       };
-      final accepted = Completer<bool>();
+      final accepted = Completer<int?>();
       dispatch(
         AccessibilityComposerRecipientsResolved(
-          entry: entry,
+          composerRevision: composerRevision,
           recipients: [
             for (final recipient in resolved.values)
               AccessibilityContact(
@@ -2611,7 +2612,9 @@ class _AccessibilityComposerSurfaceState
           authoritativeDraftRecipients: authoritativeRecipients,
         ),
       );
-      if (!await accepted.future || !mounted) return;
+      final acceptedRevision = await accepted.future;
+      if (!mounted || acceptedRevision == null) return;
+      composerRevision = acceptedRevision;
       recipients = resolved.values.toList(growable: false);
     }
     final partition = recipients.includedRecipients.sendPartition;
@@ -2643,6 +2646,15 @@ class _AccessibilityComposerSurfaceState
         await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
         if (!mounted) return;
       }
+    }
+    if (context.read<AccessibilityActionBloc>().state.composerRevision !=
+        composerRevision) {
+      dispatch(
+        const AccessibilityComposerFeedbackChanged(
+          error: AccessibilityActionError.draftSendFailed,
+        ),
+      );
+      return;
     }
     final outcome = await context.read<DraftCubit>().sendComposerDraft(
       id: entry.draftId,
