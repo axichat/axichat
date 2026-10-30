@@ -11807,13 +11807,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (bundled.isEmpty) {
           return false;
         }
+        var allAccepted = true;
         try {
           for (var index = 0; index < bundled.length; index += 1) {
             final attachment = bundled[index];
             final captionedAttachment = index == 0 && caption != null
                 ? attachment.copyWith(caption: caption)
                 : attachment;
-            await service.sendAttachment(
+            final messageId = await service.sendAttachment(
               chatId: chat.chatId,
               attachment: captionedAttachment,
               subject: message.subject ?? shareContext?.subject,
@@ -11824,16 +11825,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               forwardedOriginalSenderLabel:
                   message.forwardedOriginalSenderLabel,
             );
+            if (messageId == null) allAccepted = false;
           }
         } finally {
           if (shouldBundle && bundled.isNotEmpty) {
             EmailAttachmentBundler.scheduleCleanup(bundled.first);
           }
         }
-        return true;
+        return allAccepted;
       }
       if (hasBody || message.subject?.isNotEmpty == true) {
-        await service.sendMessage(
+        final messageId = await service.sendMessage(
           chatId: chat.chatId,
           body: resolvedBody,
           subject: message.subject ?? shareContext?.subject,
@@ -11843,7 +11845,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           forwardedFromJid: message.forwardedFromJid,
           forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
         );
-        return true;
+        return messageId != null;
       }
     } on DeltaChatException catch (error, stackTrace) {
       _log.warning(_emailResendFailedLogMessage, error, stackTrace);

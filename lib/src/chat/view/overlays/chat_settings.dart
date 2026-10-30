@@ -689,7 +689,6 @@ class _ChatSettingTrailingControl extends StatelessWidget {
 class _ChatSettingsSwitchRow extends StatelessWidget {
   const _ChatSettingsSwitchRow({
     required this.title,
-    this.subtitle,
     this.titleColor,
     this.checkedTrackColor,
     required this.value,
@@ -698,7 +697,6 @@ class _ChatSettingsSwitchRow extends StatelessWidget {
   });
 
   final String title;
-  final String? subtitle;
   final Color? titleColor;
   final Color? checkedTrackColor;
   final bool value;
@@ -709,7 +707,6 @@ class _ChatSettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ChatSettingsRow(
       title: title,
-      subtitle: subtitle,
       titleColor: titleColor,
       loading: loading,
       trailing: ShadSwitch(
