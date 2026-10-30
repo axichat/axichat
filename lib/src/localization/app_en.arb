@@ -2571,7 +2571,7 @@
       "count": {}
     }
   },
-  "profileDeviceFingerprint": "Device Fingerprint",
+  "profileDeviceFingerprint": "OMEMO device fingerprint",
   "profileFingerprintUnavailable": "Fingerprint unavailable",
   "axiVersionCurrentFeatures": "Current features:",
   "axiVersionCurrentFeaturesList": "Messaging, presence",

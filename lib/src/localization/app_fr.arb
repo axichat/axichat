@@ -2335,7 +2335,7 @@
       "count": {}
     }
   },
-  "profileDeviceFingerprint": "Empreinte de l'appareil",
+  "profileDeviceFingerprint": "Empreinte OMEMO de l’appareil",
   "profileFingerprintUnavailable": "Empreinte indisponible",
   "axiVersionCurrentFeatures": "Fonctionnalités actuelles :",
   "axiVersionCurrentFeaturesList": "Messagerie, présence",

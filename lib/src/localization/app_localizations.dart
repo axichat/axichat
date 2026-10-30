@@ -10455,7 +10455,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeviceFingerprint.
   ///
   /// In en, this message translates to:
-  /// **'Device Fingerprint'**
+  /// **'OMEMO device fingerprint'**
   String get profileDeviceFingerprint;
 
   /// No description provided for @profileFingerprintUnavailable.

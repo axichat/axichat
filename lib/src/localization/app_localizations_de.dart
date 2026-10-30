@@ -6062,7 +6062,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get profileDeviceFingerprint => 'Geräte-Fingerabdruck';
+  String get profileDeviceFingerprint => 'OMEMO-Geräte-Fingerabdruck';
 
   @override
   String get profileFingerprintUnavailable => 'Fingerabdruck nicht verfügbar';

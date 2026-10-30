@@ -2339,7 +2339,7 @@
       "count": {}
     }
   },
-  "profileDeviceFingerprint": "Geräte-Fingerabdruck",
+  "profileDeviceFingerprint": "OMEMO-Geräte-Fingerabdruck",
   "profileFingerprintUnavailable": "Fingerabdruck nicht verfügbar",
   "axiVersionCurrentFeatures": "Aktuelle Funktionen:",
   "axiVersionCurrentFeaturesList": "Nachrichten, Präsenz",

@@ -54,6 +54,7 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
                       fingerprint.deviceID,
                     ),
                     style: context.textTheme.small,
+                    textAlign: TextAlign.center,
                   ),
                   DisplayFingerprint(fingerprint: fingerprint.fingerprint),
                 ],

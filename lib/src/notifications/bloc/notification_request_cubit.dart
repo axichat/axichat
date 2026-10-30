@@ -126,6 +126,7 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
         NotificationBackgroundMessagingPhase.persistingPreference) {
       return;
     }
+    _backgroundMessagingOperation = null;
     emit(
       state.copyWith(
         backgroundMessagingPhase: NotificationBackgroundMessagingPhase.idle,
@@ -153,19 +154,23 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   ) async {
     final existing = _backgroundMessagingOperation;
     if (existing != null) {
-      return await existing.valueOrCancellation() ??
-          NotificationBackgroundMessagingResult.unchanged;
+      await existing.valueOrCancellation();
+      return NotificationBackgroundMessagingResult.unchanged;
     }
     final operation =
         CancelableOperation<NotificationBackgroundMessagingResult>.fromFuture(
           action(),
         );
     _backgroundMessagingOperation = operation;
+    var result = NotificationBackgroundMessagingResult.unchanged;
     try {
-      return await operation.valueOrCancellation() ??
+      result =
+          await operation.valueOrCancellation() ??
           NotificationBackgroundMessagingResult.unchanged;
+      return result;
     } finally {
-      if (_backgroundMessagingOperation == operation) {
+      if (!result.shouldPersistPreference &&
+          _backgroundMessagingOperation == operation) {
         _backgroundMessagingOperation = null;
       }
     }

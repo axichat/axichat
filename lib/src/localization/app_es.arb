@@ -2335,7 +2335,7 @@
       "count": {}
     }
   },
-  "profileDeviceFingerprint": "Huella del dispositivo",
+  "profileDeviceFingerprint": "Huella OMEMO del dispositivo",
   "profileFingerprintUnavailable": "Huella no disponible",
   "axiVersionCurrentFeatures": "Funciones actuales:",
   "axiVersionCurrentFeaturesList": "Mensajería, presencia",

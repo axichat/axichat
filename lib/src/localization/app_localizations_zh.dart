@@ -5706,7 +5706,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get profileDeviceFingerprint => '设备指纹';
+  String get profileDeviceFingerprint => 'OMEMO 设备指纹';
 
   @override
   String get profileFingerprintUnavailable => '指纹不可用';
@@ -14611,7 +14611,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get profileDeviceFingerprint => '裝置指紋';
+  String get profileDeviceFingerprint => 'OMEMO 裝置指紋';
 
   @override
   String get profileFingerprintUnavailable => '指紋不可用';

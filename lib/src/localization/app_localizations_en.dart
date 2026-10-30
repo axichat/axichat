@@ -5944,7 +5944,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get profileDeviceFingerprint => 'Device Fingerprint';
+  String get profileDeviceFingerprint => 'OMEMO device fingerprint';
 
   @override
   String get profileFingerprintUnavailable => 'Fingerprint unavailable';

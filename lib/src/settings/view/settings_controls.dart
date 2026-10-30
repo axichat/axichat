@@ -270,7 +270,9 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
-            if (canRequestNotifications) const NotificationRequest(),
+            if (canRequestNotifications &&
+                context.watch<Capability>().canForegroundService)
+              const NotificationRequest(),
             _SettingsActionButton(
               iconData: LucideIcons.link,
               label: context.l10n.profileConnectChatAccounts,
@@ -289,6 +291,16 @@ class _SettingsControlsState extends State<SettingsControls> {
               padding: sectionHeaderPadding,
             ),
             _SettingsActionButton(
+              iconData: LucideIcons.link,
+              label: context.l10n.profileConnectChatAccounts,
+              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
+            ),
+            _SettingsActionButton(
+              iconData: LucideIcons.mailPlus,
+              label: context.l10n.profileConnectEmailAccounts,
+              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
+            ),
+            _SettingsActionButton(
               iconData: LucideIcons.user,
               label: context.l10n.profileEditAvatar,
               onPressed:
@@ -298,29 +310,17 @@ class _SettingsControlsState extends State<SettingsControls> {
                     extra: widget.locate,
                   ),
             ),
+            _SettingsActionButton(
+              iconData: LucideIcons.keyRound,
+              label: context.l10n.profileChangePassword,
+              onPressed: widget.onChangePassword,
+            ),
             if (recoveryAvailable)
               _SettingsActionButton(
                 iconData: LucideIcons.shieldCheck,
                 label: context.l10n.recoverySettingsTitle,
                 onPressed: widget.onAccountRecovery,
               ),
-            _SettingsActionButton(
-              iconData: LucideIcons.image,
-              label: context.l10n.draftAttachmentsLabel,
-              onPressed: widget.onAttachments,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.userX,
-              label: context.l10n.profileBlocklistTitle,
-              onPressed:
-                  widget.onBlocklist ??
-                  () => context.push(const BlocklistRoute().location),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.keyRound,
-              label: context.l10n.profileChangePassword,
-              onPressed: widget.onChangePassword,
-            ),
             _SettingsActionButton(
               iconData: LucideIcons.trash2,
               label: context.l10n.profileDeleteAccount,
@@ -334,18 +334,16 @@ class _SettingsControlsState extends State<SettingsControls> {
               padding: sectionHeaderPadding,
             ),
             _SettingsActionButton(
+              iconData: LucideIcons.image,
+              label: context.l10n.draftAttachmentsLabel,
+              onPressed: widget.onAttachments,
+            ),
+            _SettingsActionButton(
               iconData: LucideIcons.archive,
               label: context.l10n.profileArchives,
               onPressed:
                   widget.onArchives ??
                   () => const ArchivesRoute().push(context),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.userRoundPlus,
-              label: context.l10n.emailContactsImportTitle,
-              onPressed: emailEnabled
-                  ? () async => await _showEmailContactImportDialog(context)
-                  : null,
             ),
             BlocBuilder<ConnectivityCubit, ConnectivityState>(
               builder: (context, connectivityState) {
@@ -364,6 +362,13 @@ class _SettingsControlsState extends State<SettingsControls> {
               },
             ),
             _SettingsActionButton(
+              iconData: LucideIcons.userRoundPlus,
+              label: context.l10n.emailContactsImportTitle,
+              onPressed: emailEnabled
+                  ? () async => await _showEmailContactImportDialog(context)
+                  : null,
+            ),
+            _SettingsActionButton(
               iconData: LucideIcons.messagesSquare,
               label: exportActionLabel(ProfileExportKind.xmppMessages),
               loading: exportLoading(ProfileExportKind.xmppMessages),
@@ -371,6 +376,15 @@ class _SettingsControlsState extends State<SettingsControls> {
               onPressed: exportBusy
                   ? null
                   : () async => await _handleXmppMessageExport(context),
+            ),
+            _SettingsActionButton(
+              iconData: LucideIcons.mail,
+              label: exportActionLabel(ProfileExportKind.emailMessages),
+              loading: exportLoading(ProfileExportKind.emailMessages),
+              busy: _exportOperation != null,
+              onPressed: exportBusy || !emailEnabled
+                  ? null
+                  : () async => await _handleEmailMessageExport(context),
             ),
             ContactExportFormatMenuButton(
               iconData: LucideIcons.users,
@@ -381,15 +395,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   ? null
                   : (format) async =>
                         await _handleXmppContactsExport(context, format),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mail,
-              label: exportActionLabel(ProfileExportKind.emailMessages),
-              loading: exportLoading(ProfileExportKind.emailMessages),
-              busy: _exportOperation != null,
-              onPressed: exportBusy || !emailEnabled
-                  ? null
-                  : () async => await _handleEmailMessageExport(context),
             ),
             ContactExportFormatMenuButton(
               iconData: LucideIcons.userRound,
@@ -416,80 +421,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.settingsSectionAppearance,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsMessageTextSize,
-              state: state,
-              settingId: GlobalSettingId.messageTextSize,
-              chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<MessageTextSize>(
-                  value: state.messageTextSize,
-                  maxWidth: sizing.menuMaxWidth,
-                  busy: state.isGlobalSettingLoading(
-                    GlobalSettingId.messageTextSize,
-                  ),
-                  onChanged: (messageTextSize) {
-                    context.read<SettingsCubit>().updateMessageTextSize(
-                      messageTextSize,
-                    );
-                  },
-                  options: MessageTextSize.values
-                      .map(
-                        (messageTextSize) => AxiDropdownOption<MessageTextSize>(
-                          value: messageTextSize,
-                          label: messageTextSize.label(context.l10n),
-                          child: _MessageTextSizeOptionLabel(
-                            value: messageTextSize,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder:
-                      (BuildContext context, MessageTextSize value) =>
-                          _MessageTextSizeOptionLabel(value: value),
-                ),
-              ),
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsMessageAlignment,
-              state: state,
-              settingId: GlobalSettingId.messageAlignment,
-              chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<MessageAlignment>(
-                  value: state.messageAlignment,
-                  maxWidth: sizing.menuMaxWidth,
-                  enabled: !state.isGlobalSettingLoading(
-                    GlobalSettingId.messageAlignment,
-                  ),
-                  onChanged: (alignment) => context
-                      .read<SettingsCubit>()
-                      .updateMessageAlignment(alignment),
-                  options: MessageAlignment.values
-                      .map(
-                        (alignment) => AxiDropdownOption<MessageAlignment>(
-                          value: alignment,
-                          label: alignment.label(context.l10n),
-                          child: Text(
-                            alignment.label(context.l10n),
-                            style: context.textTheme.small,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder: (context, alignment) => Text(
-                    alignment.label(context.l10n),
-                    style: context.textTheme.small,
-                  ),
-                ),
-              ),
             ),
             _SettingsControlRow(
               title: context.l10n.settingsLanguage,
@@ -571,6 +502,103 @@ class _SettingsControlsState extends State<SettingsControls> {
                 ),
               ),
             ),
+            _SettingsControlRow(
+              title: context.l10n.settingsMessageTextSize,
+              state: state,
+              settingId: GlobalSettingId.messageTextSize,
+              chats: chatItems,
+              minTileHeight: sizing.listButtonHeight,
+              contentPadding: compactTilePadding,
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                child: AxiDropdown<MessageTextSize>(
+                  value: state.messageTextSize,
+                  maxWidth: sizing.menuMaxWidth,
+                  busy: state.isGlobalSettingLoading(
+                    GlobalSettingId.messageTextSize,
+                  ),
+                  onChanged: (messageTextSize) {
+                    context.read<SettingsCubit>().updateMessageTextSize(
+                      messageTextSize,
+                    );
+                  },
+                  options: MessageTextSize.values
+                      .map(
+                        (messageTextSize) => AxiDropdownOption<MessageTextSize>(
+                          value: messageTextSize,
+                          label: messageTextSize.label(context.l10n),
+                          child: _MessageTextSizeOptionLabel(
+                            value: messageTextSize,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  selectedBuilder:
+                      (BuildContext context, MessageTextSize value) =>
+                          _MessageTextSizeOptionLabel(value: value),
+                ),
+              ),
+            ),
+            _SettingsControlRow(
+              title: context.l10n.settingsMessageAlignment,
+              state: state,
+              settingId: GlobalSettingId.messageAlignment,
+              chats: chatItems,
+              minTileHeight: sizing.listButtonHeight,
+              contentPadding: compactTilePadding,
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                child: AxiDropdown<MessageAlignment>(
+                  value: state.messageAlignment,
+                  maxWidth: sizing.menuMaxWidth,
+                  enabled: !state.isGlobalSettingLoading(
+                    GlobalSettingId.messageAlignment,
+                  ),
+                  onChanged: (alignment) => context
+                      .read<SettingsCubit>()
+                      .updateMessageAlignment(alignment),
+                  options: MessageAlignment.values
+                      .map(
+                        (alignment) => AxiDropdownOption<MessageAlignment>(
+                          value: alignment,
+                          label: alignment.label(context.l10n),
+                          child: Text(
+                            alignment.label(context.l10n),
+                            style: context.textTheme.small,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  selectedBuilder: (context, alignment) => Text(
+                    alignment.label(context.l10n),
+                    style: context.textTheme.small,
+                  ),
+                ),
+              ),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsLowMotion,
+              subtitle: context.l10n.settingsLowMotionDescription,
+              state: state,
+              settingId: GlobalSettingId.lowMotion,
+              value: state.lowMotion,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (lowMotion) =>
+                  context.read<SettingsCubit>().toggleLowMotion(lowMotion),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsColorfulAvatars,
+              subtitle: context.l10n.settingsColorfulAvatarsDescription,
+              state: state,
+              settingId: GlobalSettingId.colorfulAvatars,
+              value: state.colorfulAvatars,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (colorfulAvatars) => context
+                  .read<SettingsCubit>()
+                  .toggleColorfulAvatars(colorfulAvatars),
+            ),
             if (canChangeAppIcon)
               _SettingsControlRow(
                 title: context.l10n.settingsAppIcon,
@@ -607,35 +635,13 @@ class _SettingsControlsState extends State<SettingsControls> {
                   ),
                 ),
               ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsColorfulAvatars,
-              subtitle: context.l10n.settingsColorfulAvatarsDescription,
-              state: state,
-              settingId: GlobalSettingId.colorfulAvatars,
-              value: state.colorfulAvatars,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (colorfulAvatars) => context
-                  .read<SettingsCubit>()
-                  .toggleColorfulAvatars(colorfulAvatars),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsLowMotion,
-              subtitle: context.l10n.settingsLowMotionDescription,
-              state: state,
-              settingId: GlobalSettingId.lowMotion,
-              value: state.lowMotion,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (lowMotion) =>
-                  context.read<SettingsCubit>().toggleLowMotion(lowMotion),
-            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.notifications,
               label: context.l10n.settingsSectionNotifications,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            if (canRequestNotifications) const NotificationRequest(),
             _SettingsShortcutSwitchRow(
               title: context.l10n.settingsMuteAllNotifications,
               subtitle: context.l10n.settingsMuteAllNotificationsDescription,
@@ -645,6 +651,31 @@ class _SettingsControlsState extends State<SettingsControls> {
               onChanged: (muted) => context
                   .read<SettingsCubit>()
                   .toggleAllNotificationsMuted(muted),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsMuteChatNotifications,
+              subtitle: context.l10n.settingsMuteChatNotificationsDescription,
+              state: state,
+              settingId: GlobalSettingId.chatNotificationsMuted,
+              value: state.chatNotificationsMuted,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (muted) => context
+                  .read<SettingsCubit>()
+                  .toggleChatNotificationsMuted(muted),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsMuteEmailNotifications,
+              subtitle: context.l10n.settingsMuteEmailNotificationsDescription,
+              state: state,
+              settingId: GlobalSettingId.emailNotificationsMuted,
+              value: state.emailNotificationsMuted,
+              enabled: emailEnabled,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (muted) => context
+                  .read<SettingsCubit>()
+                  .toggleEmailNotificationsMuted(muted),
             ),
             if (defaultTargetPlatform.supportsNotificationPreviewControls)
               _SettingsSwitchRow(
@@ -665,6 +696,13 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            _SettingsActionButton(
+              iconData: LucideIcons.userX,
+              label: context.l10n.profileBlocklistTitle,
+              onPressed:
+                  widget.onBlocklist ??
+                  () => context.push(const BlocklistRoute().location),
+            ),
             const ProfileFingerprint(),
             _EmailEncryptionBetaRow(
               settingsState: state,
@@ -672,24 +710,45 @@ class _SettingsControlsState extends State<SettingsControls> {
               chats: chatItems,
               contentPadding: switchPadding,
             ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsAutoLoadEmailImages,
-              subtitle: context.l10n.settingsAutoLoadEmailImagesDescription,
-              state: state,
-              settingId: GlobalSettingId.emailImageAutoload,
-              value: state.autoLoadEmailImages,
-              enabled: emailEnabled,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .toggleAutoLoadEmailImages(enabled),
-            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.chatPreferences,
               label: context.l10n.settingsSectionChats,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsChatSendOnEnter,
+              subtitle: context.l10n.settingsChatSendOnEnterDescription,
+              state: state,
+              settingId: GlobalSettingId.chatSendOnEnter,
+              value: state.chatSendOnEnter,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().toggleChatSendOnEnter(enabled),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsChatReadReceipts,
+              subtitle: context.l10n.settingsChatReadReceiptsDescription,
+              state: state,
+              settingId: GlobalSettingId.chatReadReceipts,
+              value: state.chatReadReceipts,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().toggleChatReadReceipts(enabled),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsTypingIndicators,
+              subtitle: context.l10n.settingsTypingIndicatorsDescription,
+              state: state,
+              settingId: GlobalSettingId.typingIndicators,
+              value: state.indicateTyping,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (indicateTyping) => context
+                  .read<SettingsCubit>()
+                  .toggleIndicateTyping(indicateTyping),
             ),
             if (xmppEnabled) ...[
               _SettingsSwitchRow(
@@ -761,52 +820,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                     ),
               ),
             ],
-            _SettingsSwitchRow(
-              title: context.l10n.settingsMuteChatNotifications,
-              subtitle: context.l10n.settingsMuteChatNotificationsDescription,
-              state: state,
-              settingId: GlobalSettingId.chatNotificationsMuted,
-              value: state.chatNotificationsMuted,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (muted) => context
-                  .read<SettingsCubit>()
-                  .toggleChatNotificationsMuted(muted),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsChatReadReceipts,
-              subtitle: context.l10n.settingsChatReadReceiptsDescription,
-              state: state,
-              settingId: GlobalSettingId.chatReadReceipts,
-              value: state.chatReadReceipts,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleChatReadReceipts(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsTypingIndicators,
-              subtitle: context.l10n.settingsTypingIndicatorsDescription,
-              state: state,
-              settingId: GlobalSettingId.typingIndicators,
-              value: state.indicateTyping,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (indicateTyping) => context
-                  .read<SettingsCubit>()
-                  .toggleIndicateTyping(indicateTyping),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsChatSendOnEnter,
-              subtitle: context.l10n.settingsChatSendOnEnterDescription,
-              state: state,
-              settingId: GlobalSettingId.chatSendOnEnter,
-              value: state.chatSendOnEnter,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleChatSendOnEnter(enabled),
-            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.emailPreferences,
               label: context.l10n.settingsSectionEmail,
@@ -820,17 +833,29 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
             ),
             _SettingsSwitchRow(
-              title: context.l10n.settingsMuteEmailNotifications,
-              subtitle: context.l10n.settingsMuteEmailNotificationsDescription,
+              title: context.l10n.settingsEmailSendConfirmation,
+              subtitle: context.l10n.settingsEmailSendConfirmationDescription,
               state: state,
-              settingId: GlobalSettingId.emailNotificationsMuted,
-              value: state.emailNotificationsMuted,
+              settingId: GlobalSettingId.emailSendConfirmation,
+              value: state.emailSendConfirmationEnabled,
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
-              onChanged: (muted) => context
+              onChanged: (enabled) => context
                   .read<SettingsCubit>()
-                  .toggleEmailNotificationsMuted(muted),
+                  .toggleEmailSendConfirmation(enabled),
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsEmailSendOnEnter,
+              subtitle: context.l10n.settingsEmailSendOnEnterDescription,
+              state: state,
+              settingId: GlobalSettingId.emailSendOnEnter,
+              value: state.emailSendOnEnter,
+              enabled: emailEnabled,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().toggleEmailSendOnEnter(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailReadReceipts,
@@ -846,17 +871,17 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .toggleEmailReadReceipts(enabled),
             ),
             _SettingsSwitchRow(
-              title: context.l10n.settingsShareTokenFooter,
-              subtitle: context.l10n.settingsShareTokenFooterDescription,
+              title: context.l10n.settingsAutoLoadEmailImages,
+              subtitle: context.l10n.settingsAutoLoadEmailImagesDescription,
               state: state,
-              settingId: GlobalSettingId.shareSignature,
-              value: state.shareTokenSignatureEnabled,
+              settingId: GlobalSettingId.emailImageAutoload,
+              value: state.autoLoadEmailImages,
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
-                  .toggleShareTokenSignature(enabled),
+                  .toggleAutoLoadEmailImages(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailComposerWatermark,
@@ -872,29 +897,17 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .toggleEmailComposerWatermark(enabled),
             ),
             _SettingsSwitchRow(
-              title: context.l10n.settingsEmailSendOnEnter,
-              subtitle: context.l10n.settingsEmailSendOnEnterDescription,
+              title: context.l10n.settingsShareTokenFooter,
+              subtitle: context.l10n.settingsShareTokenFooterDescription,
               state: state,
-              settingId: GlobalSettingId.emailSendOnEnter,
-              value: state.emailSendOnEnter,
-              enabled: emailEnabled,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleEmailSendOnEnter(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsEmailSendConfirmation,
-              subtitle: context.l10n.settingsEmailSendConfirmationDescription,
-              state: state,
-              settingId: GlobalSettingId.emailSendConfirmation,
-              value: state.emailSendConfirmationEnabled,
+              settingId: GlobalSettingId.shareSignature,
+              value: state.shareTokenSignatureEnabled,
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
-                  .toggleEmailSendConfirmation(enabled),
+                  .toggleShareTokenSignature(enabled),
             ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.about,

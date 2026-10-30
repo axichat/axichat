@@ -2339,7 +2339,7 @@
       "count": {}
     }
   },
-  "profileDeviceFingerprint": "设备指纹",
+  "profileDeviceFingerprint": "OMEMO 设备指纹",
   "profileFingerprintUnavailable": "指纹不可用",
   "axiVersionCurrentFeatures": "当前功能：",
   "axiVersionCurrentFeaturesList": "消息、在线状态",

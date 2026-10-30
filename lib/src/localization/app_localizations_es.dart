@@ -6059,7 +6059,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get profileDeviceFingerprint => 'Huella del dispositivo';
+  String get profileDeviceFingerprint => 'Huella OMEMO del dispositivo';
 
   @override
   String get profileFingerprintUnavailable => 'Huella no disponible';
