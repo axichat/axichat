@@ -553,6 +553,7 @@ abstract class CalendarExperienceState<
       context.l10n.calendarCriticalPathFocusedNotice(focusedPath.name),
       actionLabel: context.l10n.calendarCriticalPathUnfocus,
       onAction: () {
+        if (!mounted) return;
         dispatchCalendarEvent(
           CalendarEvent.criticalPathUnfocused(pathId: focusedPath.id),
         );

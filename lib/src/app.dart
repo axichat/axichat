@@ -1243,6 +1243,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     final settingsCubit = locate<SettingsCubit>();
                     final previousAuthState = _lastAuthState;
                     _lastAuthState = state;
+                    if (state is AuthenticationExplicitLogoutInProgress ||
+                        state is AuthenticationSessionEnding ||
+                        (previousAuthState is AuthenticationComplete &&
+                            state is! AuthenticationComplete)) {
+                      AxiToaster.clear(context);
+                    }
                     final xmppService = locate<XmppService>();
                     if (state is AuthenticationComplete) {
                       locate<ServiceAdvisoryCubit>().setPlacement(

@@ -18,6 +18,18 @@ class AxiToaster extends ShadToaster {
   @visibleForTesting
   final Stopwatch Function() createStopwatch;
 
+  static Future<void> dismiss(BuildContext context, {bool animate = true}) {
+    final scope = context.getInheritedWidgetOfExactType<_ToastDismissScope>();
+    return scope == null
+        ? ShadToaster.of(context).hide(animate: animate)
+        : scope.onDismiss(animate: animate);
+  }
+
+  static void clear(BuildContext context) {
+    final toaster = ShadToaster.maybeOf(context);
+    if (toaster is _AxiToasterState) toaster._clear();
+  }
+
   @override
   State<ShadToaster> createState() => _AxiToasterState();
 }
@@ -32,12 +44,11 @@ class _AxiToasterState extends State<ShadToaster>
     duration: baseAnimationDuration,
   );
   Timer? _timer;
-  Duration _remaining = Duration.zero;
-  ShadToast? _toast;
-  Object? _presentation;
-  bool _shown = false;
+  final List<_ToastEntry> _entries = [];
   bool _hovered = false;
   bool _accessibleNavigation = false;
+
+  _ToastEntry? get _front => _entries.lastOrNull;
 
   @override
   void didChangeDependencies() {
@@ -57,16 +68,12 @@ class _AxiToasterState extends State<ShadToaster>
 
   @override
   void show(ShadToast toast) {
-    _timer?.cancel();
-    _timer = null;
-    _elapsed
-      ..stop()
-      ..reset();
+    _pauseExpiry();
     setState(() {
-      _toast = toast;
-      _presentation = Object();
-      _shown = true;
-      _remaining = toast.duration ?? kDefaultToastDuration;
+      if (_front case final front? when !front.shown) {
+        _entries.removeLast();
+      }
+      _entries.add(_ToastEntry(toast));
     });
     _animation.forward(from: 0);
     _updateExpiry();
@@ -74,56 +81,84 @@ class _AxiToasterState extends State<ShadToaster>
 
   @override
   Future<void> hide({bool animate = true}) async {
-    if (_toast == null || !_shown) return;
-    final presentation = _presentation;
-    _timer?.cancel();
-    _timer = null;
-    _elapsed.stop();
-    setState(() => _shown = false);
+    if (_front case final front?) await _dismiss(front, animate: animate);
+  }
+
+  Future<void> _dismiss(_ToastEntry entry, {bool animate = true}) async {
+    if (!mounted || !_entries.contains(entry) || !entry.shown) return;
+    if (!identical(_front, entry)) {
+      setState(() => _entries.remove(entry));
+      return;
+    }
+    _pauseExpiry();
+    setState(() => entry.shown = false);
     if (animate && !context.reduceOrnamentalMotion) {
       try {
         await _animation.forward(from: 0).orCancel;
       } on TickerCanceled {
-        return;
+        if (!mounted) return;
       }
     }
-    if (!mounted || _presentation != presentation) return;
+    if (!mounted || !_entries.contains(entry)) return;
     setState(() {
-      _toast = null;
-      _presentation = null;
+      _entries.remove(entry);
+    });
+    if (_front != null) _animation.forward(from: 0);
+    _updateExpiry();
+  }
+
+  void _clear() {
+    _pauseExpiry();
+    _animation.stop();
+    _focusNode.unfocus();
+    setState(() {
+      _entries.clear();
       _hovered = false;
     });
   }
 
+  void _pauseExpiry() {
+    _timer?.cancel();
+    _timer = null;
+    _elapsed.stop();
+    if (_front case final front? when front.remaining != null) {
+      final remaining = front.remaining! - _elapsed.elapsed;
+      front.remaining = remaining.isNegative ? Duration.zero : remaining;
+    }
+    _elapsed.reset();
+  }
+
   void _updateExpiry() {
-    if (!_shown || _accessibleNavigation || _focusNode.hasFocus || _hovered) {
-      if (_timer != null) {
-        _timer!.cancel();
-        _timer = null;
-        _elapsed.stop();
-        _remaining -= _elapsed.elapsed;
-        if (_remaining.isNegative) _remaining = Duration.zero;
-        _elapsed.reset();
-      }
+    final front = _front;
+    if (front == null ||
+        !front.shown ||
+        front.remaining == null ||
+        _accessibleNavigation ||
+        _focusNode.hasFocus ||
+        _hovered) {
+      _pauseExpiry();
       return;
     }
     if (_timer != null) return;
     _elapsed
       ..reset()
       ..start();
-    _timer = Timer(_remaining, () {
+    _timer = Timer(front.remaining!, () {
       _timer = null;
-      _elapsed.stop();
-      _remaining = Duration.zero;
+      _elapsed
+        ..stop()
+        ..reset();
+      front.remaining = Duration.zero;
       if (_accessibleNavigation || _focusNode.hasFocus || _hovered) return;
-      unawaited(hide());
+      unawaited(_dismiss(front));
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
-    final toast = _toast;
+    final front = _front;
+    final toast = front?.toast;
     final toastTheme = switch (toast?.variant) {
       ShadToastVariant.primary || null => theme.primaryToastTheme,
       ShadToastVariant.destructive => theme.destructiveToastTheme,
@@ -139,7 +174,7 @@ class _AxiToasterState extends State<ShadToaster>
           > 0 => safePadding.bottom,
           _ => context.spacing.m,
         });
-    final effects = _shown
+    final effects = front?.shown == true
         ? toast?.animateIn ??
               toastTheme.animateIn ??
               [
@@ -187,18 +222,21 @@ class _AxiToasterState extends State<ShadToaster>
                     includeSemantics: false,
                     onFocusChange: (_) => _updateExpiry(),
                     child: ExcludeFocus(
-                      excluding: !_shown,
+                      excluding: front?.shown != true,
                       child: ExcludeSemantics(
-                        excluding: !_shown,
-                        child: ShadAnimate(
-                          controller: _animation,
-                          autoPlay: false,
-                          effects: context.reduceOrnamentalMotion
-                              ? const []
-                              : effects,
-                          child: KeyedSubtree(
-                            key: ValueKey(_presentation),
-                            child: toast ?? const SizedBox.shrink(),
+                        excluding: front?.shown != true,
+                        child: IgnorePointer(
+                          ignoring: front?.shown != true,
+                          child: ShadAnimate(
+                            controller: _animation,
+                            autoPlay: false,
+                            effects: context.reduceOrnamentalMotion
+                                ? const []
+                                : effects,
+                            child: _ToastCardStack(
+                              entries: _entries,
+                              onDismiss: _dismiss,
+                            ),
                           ),
                         ),
                       ),
@@ -208,6 +246,79 @@ class _AxiToasterState extends State<ShadToaster>
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToastEntry {
+  _ToastEntry(this.toast)
+    : remaining = toast is FeedbackToast && toast.tone == FeedbackTone.error
+          ? null
+          : toast.duration ?? kDefaultToastDuration;
+
+  final ShadToast toast;
+  Duration? remaining;
+  bool shown = true;
+}
+
+class _ToastDismissScope extends InheritedWidget {
+  const _ToastDismissScope({required this.onDismiss, required super.child});
+
+  final Future<void> Function({bool animate}) onDismiss;
+
+  @override
+  bool updateShouldNotify(_ToastDismissScope oldWidget) =>
+      onDismiss != oldWidget.onDismiss;
+}
+
+class _ToastCardStack extends StatelessWidget {
+  const _ToastCardStack({required this.entries, required this.onDismiss});
+
+  static const _visibleCards = 3;
+  final List<_ToastEntry> entries;
+  final Future<void> Function(_ToastEntry entry, {bool animate}) onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = entries.reversed.skip(1).take(_visibleCards - 1).toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: covered.length * context.spacing.xs),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var index = covered.length - 1; index >= 0; index--)
+            Positioned.fill(
+              top: (index + 1) * context.spacing.xs,
+              bottom: -(index + 1) * context.spacing.xs,
+              left: (index + 1) * context.spacing.xs,
+              right: (index + 1) * context.spacing.xs,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: FeedbackToastSurface(
+                    toast: covered[index].toast,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          for (final entry in entries)
+            Offstage(
+              key: ObjectKey(entry),
+              offstage: !identical(entry, entries.last),
+              child: TickerMode(
+                enabled: identical(entry, entries.last),
+                child: ExcludeFocus(
+                  excluding: !identical(entry, entries.last),
+                  child: _ToastDismissScope(
+                    onDismiss: ({bool animate = true}) =>
+                        onDismiss(entry, animate: animate),
+                    child: entry.toast,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

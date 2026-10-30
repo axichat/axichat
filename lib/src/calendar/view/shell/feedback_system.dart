@@ -19,6 +19,7 @@ class FeedbackMessage {
   final VoidCallback? onTap;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final Widget? action;
 
   const FeedbackMessage({
     this.title,
@@ -28,6 +29,7 @@ class FeedbackMessage {
     this.onTap,
     this.actionLabel,
     this.onAction,
+    this.action,
   });
 }
 
@@ -56,6 +58,7 @@ class FeedbackSystem {
     VoidCallback? onTap,
     String? actionLabel,
     VoidCallback? onAction,
+    Widget? action,
   }) {
     _showFeedback(
       context,
@@ -67,6 +70,7 @@ class FeedbackSystem {
         onTap: onTap,
         actionLabel: actionLabel,
         onAction: onAction,
+        action: action,
       ),
     );
   }
@@ -155,6 +159,7 @@ class FeedbackSystem {
     VoidCallback? onTap,
     String? actionLabel,
     VoidCallback? onAction,
+    Widget? action,
   }) {
     _showFeedback(
       context,
@@ -166,6 +171,7 @@ class FeedbackSystem {
         onTap: onTap,
         actionLabel: actionLabel,
         onAction: onAction,
+        action: action,
       ),
     );
   }
@@ -205,6 +211,7 @@ class FeedbackSystem {
           onTap: feedback.onTap,
           actionLabel: feedback.actionLabel,
           onAction: feedback.onAction,
+          action: feedback.action,
         ),
       );
       return;
@@ -229,6 +236,7 @@ class FeedbackSystem {
           onTap: feedback.onTap,
           actionLabel: feedback.actionLabel,
           onAction: feedback.onAction,
+          action: feedback.action,
         ),
       );
       return;
@@ -272,7 +280,9 @@ class FeedbackSystem {
           onDismiss: () => messenger.hideCurrentSnackBar(),
         ),
         persist:
+            feedback.tone == FeedbackTone.error ||
             feedback.onTap != null ||
+            feedback.action != null ||
             (feedback.actionLabel != null && feedback.onAction != null),
         backgroundColor: colorsForTone.background,
         duration: feedback.duration ?? const Duration(seconds: 3),
@@ -372,7 +382,9 @@ class _FeedbackSnackBarContent extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (feedback.actionLabel != null && feedback.onAction != null)
+          if (feedback.action case final action?)
+            Flexible(child: action)
+          else if (feedback.actionLabel != null && feedback.onAction != null)
             Flexible(
               child: AxiButton.secondary(
                 onPressed: () {
@@ -382,7 +394,10 @@ class _FeedbackSnackBarContent extends StatelessWidget {
                 child: Text(feedback.actionLabel!),
               ),
             ),
-          if (feedback.onTap != null || feedback.onAction != null)
+          if (feedback.tone == FeedbackTone.error ||
+              feedback.onTap != null ||
+              feedback.action != null ||
+              feedback.onAction != null)
             AxiIconButton.ghost(
               semanticLabel: context.l10n.commonDismiss,
               tooltip: context.l10n.commonDismiss,

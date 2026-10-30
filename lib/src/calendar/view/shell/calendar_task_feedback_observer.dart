@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 class CalendarTaskFeedbackObserver<B extends BaseCalendarBloc>
@@ -37,6 +41,8 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
   bool _awaitingUndoRemoval = false;
   Set<String> _expectedRemovalIds = const <String>{};
   B? _bloc;
+  final _undoFeedbackChanges = StreamController<void>.broadcast();
+  Object? _undoFeedbackRevision;
 
   @override
   void initState() {
@@ -52,6 +58,7 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
       return;
     }
     _bloc = bloc;
+    _invalidateUndoFeedback();
     _lastTasks = Map<String, CalendarTask>.from(widget.initialTasks);
     _lastSyncTime = bloc.state.lastSyncTime;
     _awaitingUndoRemoval = false;
@@ -70,11 +77,22 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
   }
 
   @override
+  void dispose() {
+    _undoFeedbackChanges.close();
+    super.dispose();
+  }
+
+  void _invalidateUndoFeedback() {
+    _undoFeedbackRevision = null;
+    _undoFeedbackChanges.add(null);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocListener<B, CalendarState>(
       listenWhen: (previous, current) =>
           previous.lastSyncTime != current.lastSyncTime ||
-          !mapEquals(previous.model.tasks, current.model.tasks),
+          previous.model != current.model,
       listener: (context, state) {
         _handleModelChanges(context, state);
       },
@@ -83,6 +101,8 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
   }
 
   void _handleModelChanges(BuildContext context, CalendarState state) {
+    _undoFeedbackRevision = Object();
+    _undoFeedbackChanges.add(null);
     final currentTasks = state.model.tasks;
     final bool syncDrivenChange = state.lastSyncTime != _lastSyncTime;
     final bool tasksChanged = !mapEquals(_lastTasks, currentTasks);
@@ -118,23 +138,30 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
 
   void _showAddedFeedback(BuildContext context, List<CalendarTask> tasks) {
     final l10n = context.l10n;
+    final revision = _undoFeedbackRevision;
     final message = tasks.length == 1
         ? l10n.calendarTaskAddedMessage(tasks.first.title)
         : l10n.calendarTasksAddedMessage(tasks.length);
     FeedbackSystem.showSuccess(
       context,
       message,
-      actionLabel: l10n.calendarUndo,
-      onAction: () {
-        _awaitingUndoRemoval = true;
-        _expectedRemovalIds = tasks.map((task) => task.id).toSet();
-        widget.onEvent(const CalendarEvent.undoRequested());
-      },
+      action: _CalendarUndoAction(
+        changes: _undoFeedbackChanges.stream,
+        isCurrent: () => mounted && identical(revision, _undoFeedbackRevision),
+        label: l10n.calendarUndo,
+        onAction: () {
+          _invalidateUndoFeedback();
+          _awaitingUndoRemoval = true;
+          _expectedRemovalIds = tasks.map((task) => task.id).toSet();
+          widget.onEvent(const CalendarEvent.undoRequested());
+        },
+      ),
     );
   }
 
   void _showRemovedFeedback(BuildContext context, List<CalendarTask> tasks) {
     final l10n = context.l10n;
+    final revision = _undoFeedbackRevision;
     final removedIds = tasks.map((task) => task.id).toSet();
     final removalMatchesUndo =
         _awaitingUndoRemoval &&
@@ -152,14 +179,54 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
       context,
       message,
       title: l10n.calendarTaskRemovedTitle,
-      actionLabel: l10n.calendarUndo,
-      onAction: () {
-        if (removalMatchesUndo) {
-          widget.onEvent(const CalendarEvent.redoRequested());
-        } else {
-          widget.onEvent(const CalendarEvent.undoRequested());
-        }
-      },
+      action: _CalendarUndoAction(
+        changes: _undoFeedbackChanges.stream,
+        isCurrent: () => mounted && identical(revision, _undoFeedbackRevision),
+        label: l10n.calendarUndo,
+        onAction: () {
+          _invalidateUndoFeedback();
+          if (removalMatchesUndo) {
+            widget.onEvent(const CalendarEvent.redoRequested());
+          } else {
+            widget.onEvent(const CalendarEvent.undoRequested());
+          }
+        },
+      ),
     );
   }
+}
+
+class _CalendarUndoAction extends StatelessWidget {
+  const _CalendarUndoAction({
+    required this.changes,
+    required this.isCurrent,
+    required this.label,
+    required this.onAction,
+  });
+
+  final Stream<void> changes;
+  final bool Function() isCurrent;
+  final String label;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: changes,
+    builder: (context, snapshot) =>
+        snapshot.connectionState != ConnectionState.done && isCurrent()
+        ? AxiButton.outline(
+            size: AxiButtonSize.sm,
+            onPressed: () {
+              if (!isCurrent()) return;
+              if (ShadToaster.maybeOf(context) == null) {
+                ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+              } else {
+                AxiToaster.dismiss(context);
+              }
+              onAction();
+            },
+            child: Text(label),
+          )
+        : const SizedBox.shrink(),
+  );
 }

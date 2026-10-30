@@ -176,7 +176,6 @@ class SettingsControls extends StatefulWidget {
 
 class _SettingsControlsState extends State<SettingsControls> {
   Future<void>? _exportOperation;
-  bool _historyImportFailed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -406,16 +405,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   : (format) async =>
                         await _handleEmailContactsExport(context, format),
             ),
-            if (_historyImportFailed)
-              Padding(
-                padding: compactTilePadding,
-                child: Semantics(
-                  liveRegion: true,
-                  child: AxiErrorText(
-                    context.l10n.emailHistoryImportFailedMessage,
-                  ),
-                ),
-              ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.appearance,
               label: context.l10n.settingsSectionAppearance,
@@ -1123,7 +1112,6 @@ class _SettingsControlsState extends State<SettingsControls> {
   }
 
   Future<void> _handleEmailHistoryImport(BuildContext context) async {
-    setState(() => _historyImportFailed = false);
     try {
       await context.read<ConnectivityCubit>().importExistingEmailHistory(
         force: true,
@@ -1153,7 +1141,11 @@ class _SettingsControlsState extends State<SettingsControls> {
     if (!context.mounted) {
       return;
     }
-    setState(() => _historyImportFailed = true);
+    ShadToaster.of(context).show(
+      FeedbackToast.error(
+        message: context.l10n.emailHistoryImportFailedMessage,
+      ),
+    );
   }
 
   Future<void> _handleXmppContactsExport(
@@ -1498,7 +1490,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
   EmailEncryptionAccountInfo? _account;
   var _refreshed = false;
   Future<void>? _preparation;
-  EmailEncryptionFailureReason? _failure;
 
   @override
   void didChangeDependencies() {
@@ -1513,7 +1504,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       _refreshed = false;
       if (!widget.emailEnabled) {
         _account = null;
-        _failure = null;
         return;
       }
       _refreshIfNeeded();
@@ -1551,54 +1541,40 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
             _preparation != null ||
             (encryptionState is! EmailEncryptionIdle &&
                 encryptionState is! EmailEncryptionFailure);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _SettingsControlRow(
-              title: context.l10n.emailEncryptionBetaLabel,
-              titleChipLabel: context.l10n.emailEncryptionBetaChip,
-              titleChipTone: AxiStatusChipTone.info,
-              subtitle: enabled
-                  ? context.l10n.emailEncryptionBetaEnabledStatus(
-                      account.normalizedAddress,
-                    )
-                  : account.hasSelfKey
-                  ? context.l10n.emailEncryptionBetaDisabledExistingKeyStatus(
-                      account.normalizedAddress,
-                    )
-                  : context.l10n.emailEncryptionBetaDisabledStatus(
-                      account.normalizedAddress,
-                    ),
-              state: widget.settingsState,
-              settingId: GlobalSettingId.emailEncryptionBeta,
-              keepControlInline: true,
-              chats: widget.chats,
-              contentPadding: widget.contentPadding,
-              trailing: Semantics(
-                enabled: !busy,
-                value: busy ? context.l10n.accessibilityLoadingLabel : null,
-                child: ExcludeFocusTraversal(
-                  excluding: busy,
-                  child: ShadSwitch(
-                    value: enabled,
-                    enabled: !busy,
-                    onChanged: busy
-                        ? null
-                        : (value) => _changeEncryption(value, account),
-                  ),
+        return _SettingsControlRow(
+          title: context.l10n.emailEncryptionBetaLabel,
+          titleChipLabel: context.l10n.emailEncryptionBetaChip,
+          titleChipTone: AxiStatusChipTone.info,
+          subtitle: enabled
+              ? context.l10n.emailEncryptionBetaEnabledStatus(
+                  account.normalizedAddress,
+                )
+              : account.hasSelfKey
+              ? context.l10n.emailEncryptionBetaDisabledExistingKeyStatus(
+                  account.normalizedAddress,
+                )
+              : context.l10n.emailEncryptionBetaDisabledStatus(
+                  account.normalizedAddress,
                 ),
+          state: widget.settingsState,
+          settingId: GlobalSettingId.emailEncryptionBeta,
+          keepControlInline: true,
+          chats: widget.chats,
+          contentPadding: widget.contentPadding,
+          trailing: Semantics(
+            enabled: !busy,
+            value: busy ? context.l10n.accessibilityLoadingLabel : null,
+            child: ExcludeFocusTraversal(
+              excluding: busy,
+              child: ShadSwitch(
+                value: enabled,
+                enabled: !busy,
+                onChanged: busy
+                    ? null
+                    : (value) => _changeEncryption(value, account),
               ),
             ),
-            if (_failure case final reason?)
-              Padding(
-                padding:
-                    widget.contentPadding ?? EdgeInsets.all(context.spacing.m),
-                child: Semantics(
-                  liveRegion: true,
-                  child: AxiErrorText(_failureMessage(context, reason)),
-                ),
-              ),
-          ],
+          ),
         );
       },
     );
@@ -1611,7 +1587,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     if (_preparation case final pending?) return pending;
     setState(() {
       _account = account;
-      _failure = null;
     });
     if (!enabled) {
       context.read<EmailEncryptionCubit>().disable(account.normalizedAddress);
@@ -1685,7 +1660,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       return;
     }
     if (state is EmailEncryptionFailure) {
-      setState(() => _failure = state.reason);
+      _showFailure(context, state.reason);
       await context.read<EmailEncryptionCubit>().refreshActiveAccount();
     }
   }
@@ -1776,7 +1751,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       if (!context.mounted) {
         return;
       }
-      setState(() => _failure = EmailEncryptionFailureReason.importFailed);
+      _showFailure(context, EmailEncryptionFailureReason.importFailed);
       return;
     }
     if (!context.mounted || result == null || result.files.isEmpty) {
@@ -1784,7 +1759,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     }
     final path = result.files.single.path;
     if (path == null || path.trim().isEmpty) {
-      setState(() => _failure = EmailEncryptionFailureReason.importFailed);
+      _showFailure(context, EmailEncryptionFailureReason.importFailed);
       return;
     }
     await context.read<EmailEncryptionCubit>().importPrivateKey(File(path));
@@ -1867,6 +1842,12 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       return;
     }
     await context.read<EmailEncryptionCubit>().cancelPrivateKeyImport();
+  }
+
+  void _showFailure(BuildContext context, EmailEncryptionFailureReason reason) {
+    ShadToaster.of(
+      context,
+    ).show(FeedbackToast.error(message: _failureMessage(context, reason)));
   }
 
   String _failureMessage(

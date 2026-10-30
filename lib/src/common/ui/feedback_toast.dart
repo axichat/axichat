@@ -202,7 +202,7 @@ class FeedbackToast extends ShadToast {
         onPressed: () {
           final dismiss = onDismiss;
           if (dismiss == null) {
-            ShadToaster.of(context).hide();
+            AxiToaster.dismiss(context);
           } else {
             dismiss();
           }
@@ -258,12 +258,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
       ShadToastVariant.primary => theme.primaryToastTheme,
       ShadToastVariant.destructive => theme.destructiveToastTheme,
     };
-    final Color? toneColor = switch (widget.tone) {
-      FeedbackTone.success => theme.colorScheme.green,
-      FeedbackTone.info => null,
-      FeedbackTone.warning => null,
-      FeedbackTone.error => null,
-    };
     final effectiveForegroundColor = switch (widget.variant) {
       ShadToastVariant.primary => theme.colorScheme.foreground,
       ShadToastVariant.destructive => theme.colorScheme.destructiveForeground,
@@ -289,7 +283,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
           onPressed: () {
             final dismiss = widget.onDismiss;
             if (dismiss == null) {
-              ShadToaster.of(context).hide();
+              AxiToaster.dismiss(context);
             } else {
               dismiss();
             }
@@ -304,37 +298,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
           color: effectiveForegroundColor.withValues(alpha: .9),
         );
     final effectiveActionPadding = widget.actionPadding ?? EdgeInsets.zero;
-    final effectiveBorder =
-        widget.border ??
-        (toneColor == null
-            ? null
-            : ShadBorder.fromBorderSide(
-                ShadBorderSide(
-                  color: toneColor,
-                  width: context.borderSide.width,
-                ),
-              )) ??
-        effectiveToastTheme.border ??
-        ShadBorder.fromBorderSide(
-          ShadBorderSide(
-            color: theme.colorScheme.border,
-            width: axiBorders.width,
-          ),
-        );
-    final effectiveBorderRadius =
-        widget.radius ?? effectiveToastTheme.radius ?? theme.radius;
-    final effectiveShadows =
-        widget.shadows ?? effectiveToastTheme.shadows ?? ShadShadows.lg;
-    final effectiveBackgroundColor =
-        widget.backgroundColor ??
-        (toneColor == null
-            ? null
-            : Color.alphaBlend(
-                toneColor.withValues(alpha: context.motion.tapHoverAlpha),
-                theme.colorScheme.card,
-              )) ??
-        effectiveToastTheme.backgroundColor ??
-        theme.colorScheme.background;
     final bool compactWidth = FeedbackToast._isCompactToastWidth(
       MediaQuery.sizeOf(context).width,
     );
@@ -375,7 +338,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
         onDismissed: (_) {
           final dismiss = widget.onDismiss;
           if (dismiss == null) {
-            ShadToaster.of(context).hide(animate: false);
+            AxiToaster.dismiss(context, animate: false);
           } else {
             dismiss();
           }
@@ -388,13 +351,8 @@ class _FeedbackToastState extends State<FeedbackToast> {
                 : context.sizing.dialogMaxWidth,
             minHeight: context.sizing.menuItemHeight,
           ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: effectiveBorder.toBorder(),
-              borderRadius: effectiveBorderRadius,
-              boxShadow: effectiveShadows,
-              color: effectiveBackgroundColor,
-            ),
+          child: FeedbackToastSurface(
+            toast: widget,
             child: SingleChildScrollView(
               child: Padding(
                 padding: effectivePadding,
@@ -427,6 +385,66 @@ class _FeedbackToastState extends State<FeedbackToast> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class FeedbackToastSurface extends StatelessWidget {
+  const FeedbackToastSurface({
+    super.key,
+    required this.toast,
+    required this.child,
+  });
+
+  final ShadToast toast;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    final toastTheme = switch (toast.variant) {
+      ShadToastVariant.primary => theme.primaryToastTheme,
+      ShadToastVariant.destructive => theme.destructiveToastTheme,
+    };
+    final toneColor = switch (toast) {
+      FeedbackToast(tone: FeedbackTone.success) => theme.colorScheme.green,
+      _ => null,
+    };
+    final border =
+        toast.border ??
+        (toneColor == null
+            ? null
+            : ShadBorder.fromBorderSide(
+                ShadBorderSide(
+                  color: toneColor,
+                  width: context.borderSide.width,
+                ),
+              )) ??
+        toastTheme.border ??
+        ShadBorder.fromBorderSide(
+          ShadBorderSide(
+            color: theme.colorScheme.border,
+            width: axiBorders.width,
+          ),
+        );
+    final background =
+        toast.backgroundColor ??
+        (toneColor == null
+            ? null
+            : Color.alphaBlend(
+                toneColor.withValues(alpha: context.motion.tapHoverAlpha),
+                theme.colorScheme.card,
+              )) ??
+        toastTheme.backgroundColor ??
+        theme.colorScheme.background;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: border.toBorder(),
+        borderRadius: toast.radius ?? toastTheme.radius ?? theme.radius,
+        boxShadow: toast.shadows ?? toastTheme.shadows ?? ShadShadows.lg,
+        color: background,
+      ),
+      child: child,
     );
   }
 }
