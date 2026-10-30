@@ -24,6 +24,7 @@ Future<void> storeFailedOutgoingEmail({
   String? body,
   String? subject,
   String? quotingStanzaId,
+  ({String? messageId})? reply,
   String? localBodyOverride,
   String? htmlBody,
   EmailAttachment? attachment,
@@ -76,6 +77,9 @@ Future<void> storeFailedOutgoingEmail({
         htmlBody: HtmlContentCodec.normalizeHtml(htmlBody),
         subject: subject,
         replyStanzaId: quotingStanzaId,
+        pseudoMessageData: reply == null
+            ? null
+            : {'emailReplyMessageId': reply.messageId},
         error: MessageError.emailSendFailure,
         deltaChatId: chatId,
         deltaAccountId: accountId,

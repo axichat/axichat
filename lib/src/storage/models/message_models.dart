@@ -913,6 +913,21 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
+  ({String? messageId})? get storedEmailReply {
+    final data = pseudoMessageData;
+    if (data == null || !data.containsKey('emailReplyMessageId')) return null;
+    final value = data['emailReplyMessageId'];
+    if (value == null) return (messageId: null);
+    if (value is! String) {
+      throw const FormatException('Invalid stored email reply identity.');
+    }
+    final messageId = genuineEmailMessageId(value);
+    if (messageId == null) {
+      throw const FormatException('Invalid stored email reply identity.');
+    }
+    return (messageId: messageId);
+  }
+
   MessageTransport? get replyTransportOverride =>
       isEmailBacked ? MessageTransport.email : null;
 

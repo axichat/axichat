@@ -15037,12 +15037,7 @@ String? _preferredContactAvatarPath(Chat chat) {
 
 Set<String> _contactAddressKeysForChat(Chat chat) {
   final keys = <String>{};
-  for (final candidate in <String?>[
-    chat.chatId,
-    chat.peerJid,
-    chat.emailAddress,
-    chat.emailFromAddress,
-  ]) {
+  for (final candidate in <String?>[chat.peerJid, chat.emailAddress]) {
     final key = contactDirectoryAddressKey(candidate);
     if (key.isNotEmpty) {
       keys.add(key);

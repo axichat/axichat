@@ -1861,7 +1861,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           final transport = selection.transport ?? chat.defaultTransport;
           if (transport.isEmail
-              ? !chat.supportsEmail
+              ? !chat.supportsEmail &&
+                    !chat.supportsEmailOutboundOverrideForDomain(
+                      addressDomainPart(chat.accountJid),
+                    )
               : !chat.defaultTransport.isXmpp) {
             throw const FormatException(
               'Selected draft transport is unavailable.',
@@ -1885,8 +1888,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             );
             continue;
           }
-          final accountAddress = normalizedAddressValue(chat.emailFromAddress);
-          final peerAddress = normalizedAddressValue(chat.emailAddress);
+          final accountAddress = normalizedAddressValue(chat.accountJid);
+          final peerAddress = normalizedAddressValue(chat.peerJid);
           if (accountAddress == null || peerAddress == null) {
             throw const FormatException(
               'Selected email chat has no portable account identity.',

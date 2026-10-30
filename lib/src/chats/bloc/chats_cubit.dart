@@ -840,7 +840,8 @@ class ChatsCubit extends Cubit<ChatsState> {
         }
         return Contact.chat(
           chat: stored,
-          shareSignatureEnabled: target.shareSignatureEnabled,
+          shareSignatureEnabled:
+              stored.shareSignatureEnabled ?? target.shareSignatureEnabled,
           transport: transport,
         );
       }
@@ -873,9 +874,16 @@ class ChatsCubit extends Cubit<ChatsState> {
             : !conversation.defaultTransport.isXmpp)) {
       throw XmppMessageException();
     }
+    final selected = await _xmppService.loadChat(conversation.chatId);
+    if (selected == null ||
+        selected.accountJid != conversation.accountJid ||
+        selected.peerJid != conversation.peerJid) {
+      throw XmppMessageException();
+    }
     return Contact.chat(
-      chat: conversation,
-      shareSignatureEnabled: target.shareSignatureEnabled,
+      chat: selected,
+      shareSignatureEnabled:
+          selected.shareSignatureEnabled ?? target.shareSignatureEnabled,
       transport: transport,
     );
   }

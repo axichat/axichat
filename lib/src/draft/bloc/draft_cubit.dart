@@ -1486,7 +1486,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (snapshot != null) {
         if (quotedMessage != null) {
           quotedMessage = quotedMessage.copyWith(
-            body: snapshot.body,
+            body: syntheticReplyQuotedText(
+              quotedSubject: snapshot.subject,
+              quotedBody: snapshot.body,
+            ),
             subject: snapshot.subject,
             htmlBody: null,
           );

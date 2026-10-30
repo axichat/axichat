@@ -5153,6 +5153,7 @@ class EmailService {
     String? body,
     String? subject,
     String? quotingStanzaId,
+    String? replyToRfc724Mid,
     String? shareId,
     String? localBodyOverride,
     String? htmlBody,
@@ -5180,6 +5181,7 @@ class EmailService {
           body: body,
           subject: subject,
           quotingStanzaId: quotingStanzaId,
+          replyToRfc724Mid: replyToRfc724Mid,
           localBodyOverride: localBodyOverride,
           htmlBody: htmlBody,
           attachment: attachment,
@@ -5269,6 +5271,7 @@ class EmailService {
     String? body,
     String? subject,
     String? quotingStanzaId,
+    String? replyToRfc724Mid,
     String? localBodyOverride,
     String? htmlBody,
     EmailAttachment? attachment,
@@ -5284,6 +5287,7 @@ class EmailService {
       body: body,
       subject: subject,
       quotingStanzaId: quotingStanzaId,
+      reply: (messageId: replyToRfc724Mid),
       localBodyOverride: localBodyOverride,
       htmlBody: htmlBody,
       attachment: attachment,
@@ -5351,6 +5355,30 @@ class EmailService {
     } else {
       replyToRfc724Mid = null;
     }
+    return _sendEmailText(
+      targetChat: targetChat,
+      body: body,
+      subject: subject,
+      htmlBody: htmlBody,
+      localQuoteReference: localQuoteReference,
+      replyToRfc724Mid: replyToRfc724Mid,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+    );
+  }
+
+  Future<int?> _sendEmailText({
+    required Chat targetChat,
+    required String body,
+    String? subject,
+    String? htmlBody,
+    String? localQuoteReference,
+    String? replyToRfc724Mid,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
+  }) async {
     final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
@@ -5403,6 +5431,7 @@ class EmailService {
       body: payload.transmitText,
       subject: normalizedSubject,
       quotingStanzaId: localQuoteReference,
+      replyToRfc724Mid: replyToRfc724Mid,
       shareId: shareId,
       localBodyOverride: payload.displayText,
       htmlBody: payload.htmlBody,
@@ -5499,8 +5528,6 @@ class EmailService {
         sourceChat: source.chat,
       );
     }
-    final binding = await _bindEmailChat(targetChat.chatId);
-    final deltaChatId = binding.deltaChatId;
     final String? replyToRfc724Mid;
     if (source != null) {
       replyToRfc724Mid = source.message.isEmailBacked
@@ -5509,6 +5536,33 @@ class EmailService {
     } else {
       replyToRfc724Mid = null;
     }
+    return _sendEmailAttachment(
+      targetChat: targetChat,
+      effectiveAttachment: effectiveAttachment,
+      effectiveSubject: effectiveSubject,
+      effectiveHtmlCaption: effectiveHtmlCaption,
+      storedQuotedStanzaId: storedQuotedStanzaId,
+      replyToRfc724Mid: replyToRfc724Mid,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+    );
+  }
+
+  Future<int?> _sendEmailAttachment({
+    required Chat targetChat,
+    required EmailAttachment effectiveAttachment,
+    String? effectiveSubject,
+    String? effectiveHtmlCaption,
+    String? storedQuotedStanzaId,
+    String? replyToRfc724Mid,
+    CalendarMethod? calendarMethod,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
+  }) async {
+    final binding = await _bindEmailChat(targetChat.chatId);
+    final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     await _ensureReady();
     final normalizedSubject = _normalizeSubject(effectiveSubject);
@@ -5546,22 +5600,39 @@ class EmailService {
       chat: binding.chat,
       accountId: binding.deltaAccountId,
       operation: 'send email attachment',
-      send: () => _transport.sendAttachment(
-        chatId: deltaChatId,
-        attachment: pendingAttachment,
-        subject: normalizedSubject,
-        shareId: shareId,
-        captionOverride: payload.displayText,
-        htmlCaption: payload.htmlBody,
-        quotingStanzaId: storedQuotedStanzaId,
-        replyToRfc724Mid: replyToRfc724Mid,
-        accountId: binding.deltaAccountId,
-        forcePlaintext: mode.forcePlaintext,
-        skipAutocrypt: mode.skipAutocrypt,
-      ),
+      send: () => calendarMethod == null
+          ? _transport.sendAttachment(
+              chatId: deltaChatId,
+              attachment: pendingAttachment,
+              subject: normalizedSubject,
+              shareId: shareId,
+              captionOverride: payload.displayText,
+              htmlCaption: payload.htmlBody,
+              quotingStanzaId: storedQuotedStanzaId,
+              replyToRfc724Mid: replyToRfc724Mid,
+              accountId: binding.deltaAccountId,
+              forcePlaintext: mode.forcePlaintext,
+              skipAutocrypt: mode.skipAutocrypt,
+            )
+          : _transport.sendCalendarAttachment(
+              chatId: deltaChatId,
+              method: calendarMethod,
+              attachment: pendingAttachment,
+              subject: normalizedSubject,
+              shareId: shareId,
+              captionOverride: payload.displayText,
+              htmlCaption: payload.htmlBody,
+              quotingStanzaId: storedQuotedStanzaId,
+              replyToRfc724Mid: replyToRfc724Mid,
+              accountId: binding.deltaAccountId,
+              forcePlaintext: mode.forcePlaintext,
+              skipAutocrypt: mode.skipAutocrypt,
+            ),
       body: pendingAttachment.caption,
       subject: normalizedSubject,
       quotingStanzaId: storedQuotedStanzaId,
+      replyToRfc724Mid: replyToRfc724Mid,
+      calendarMethod: calendarMethod,
       shareId: shareId,
       localBodyOverride: payload.displayText,
       htmlBody: payload.htmlBody,
@@ -5817,6 +5888,7 @@ class EmailService {
             subject: effectiveSubject,
             shareId: effectiveShareId,
             quotingStanzaId: localQuoteReference,
+            replyToRfc724Mid: replyToRfc724Mid,
             send: () => calendarMethod == null
                 ? _transport.sendAttachment(
                     chatId: chatId,
@@ -5859,6 +5931,7 @@ class EmailService {
             subject: effectiveSubject,
             shareId: effectiveShareId,
             quotingStanzaId: localQuoteReference,
+            replyToRfc724Mid: replyToRfc724Mid,
             send: () => _transport.sendText(
               chatId: chatId,
               body: effectiveBodyPayload.transmitText,
@@ -15907,14 +15980,31 @@ class EmailService {
   }
 
   Future<bool> _resendStoredOutgoingEmail(Message message, Chat chat) async {
+    final storedReply = message.storedEmailReply;
+    final String? replyToRfc724Mid;
+    if (storedReply != null) {
+      replyToRfc724Mid = storedReply.messageId;
+    } else if (message.replyStanzaId != null) {
+      final source = await _storedReplySourceById(
+        message.replyStanzaId!,
+        chatId: chat.chatId,
+      );
+      _validateEmailReplyTarget(targetChat: chat, sourceChat: source.chat);
+      replyToRfc724Mid = source.message.isEmailBacked
+          ? _requiredEmailReplyWireId(source.message)
+          : null;
+    } else {
+      replyToRfc724Mid = null;
+    }
     final metadataId = message.fileMetadataID;
     if (metadataId == null) {
-      final msgId = await sendMessage(
-        chatId: chat.chatId,
+      final msgId = await _sendEmailText(
+        targetChat: chat,
         body: message.plainText,
         htmlBody: message.normalizedHtmlBody,
         subject: message.subject,
-        quotedStanzaId: message.replyStanzaId,
+        localQuoteReference: message.replyStanzaId,
+        replyToRfc724Mid: replyToRfc724Mid,
         forwarded: message.isForwarded,
         forwardedFromJid: message.forwardedFromJid,
         forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
@@ -15941,40 +16031,21 @@ class EmailService {
     final mimeType = metadata.mimeType;
     final contentType = mimeType == null ? null : ContentType.parse(mimeType);
     final rawMethod = contentType?.parameters['method'];
+    CalendarMethod? calendarMethod;
     if (contentType?.mimeType == 'text/calendar' && rawMethod != null) {
-      final method = CalendarMethod.fromIcsValue(rawMethod.toUpperCase());
-      if (method == null || !method.isMeetingSchedulingMethod) {
+      calendarMethod = CalendarMethod.fromIcsValue(rawMethod.toUpperCase());
+      if (calendarMethod == null || !calendarMethod.isMeetingSchedulingMethod) {
         throw const FormatException('Stored calendar method is unsupported.');
       }
-      final peerJid = normalizedAddressValue(chat.peerJid);
-      if (peerJid == null) {
-        throw StateError('Email retry conversation has no peer.');
-      }
-      final report = await sendCalendarSchedulingMessage(
-        targets: [
-          EmailRecipientIntent(
-            recipientKey: ComposerRecipientKey(chat.chatId),
-            sourceChatId: chat.chatId,
-            address: peerJid,
-            displayName: chat.title,
-            shareSignatureEnabled: false,
-          ),
-        ],
-        attachment: attachment,
-        method: method,
-        subject: message.subject ?? '',
-        body: message.plainText,
-        htmlBody: message.normalizedHtmlBody,
-        quotedStanzaId: message.replyStanzaId,
-      );
-      return report.allSubmitted && !report.hasFailures;
     }
-    final msgId = await sendAttachment(
-      chatId: chat.chatId,
-      attachment: attachment,
-      subject: message.subject,
-      htmlCaption: message.normalizedHtmlBody,
-      quotedStanzaId: message.replyStanzaId,
+    final msgId = await _sendEmailAttachment(
+      targetChat: chat,
+      effectiveAttachment: attachment,
+      effectiveSubject: message.subject,
+      effectiveHtmlCaption: message.normalizedHtmlBody,
+      storedQuotedStanzaId: message.replyStanzaId,
+      replyToRfc724Mid: replyToRfc724Mid,
+      calendarMethod: calendarMethod,
       forwarded: message.isForwarded,
       forwardedFromJid: message.forwardedFromJid,
       forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
