@@ -9236,7 +9236,7 @@ class _ChatState extends State<Chat> {
                     chatEntity.type != ChatType.groupChat;
                 final retryEntry = _lastReportEntryWhere(
                   fanOutReports.entries,
-                  (entry) => entry.value.hasFailures,
+                  (entry) => !entry.value.allSubmitted,
                 );
                 final retryReport = retryEntry?.value;
                 final retryShareId = retryEntry?.key;
@@ -9247,7 +9247,7 @@ class _ChatState extends State<Chat> {
                     final failedStatuses = retryReport.statuses
                         .where(
                           (status) =>
-                              status.state == FanOutRecipientState.failed,
+                              status.state == FanOutRecipientState.notSubmitted,
                         )
                         .toList();
                     final settingsSnapshot = _settingsSnapshotFromState(
@@ -10271,7 +10271,9 @@ class _ChatState extends State<Chat> {
     final lastEntry = state.fanOutReports.entries.last.value;
     final statuses = <ComposerRecipientKey, FanOutRecipientState>{};
     for (final status in lastEntry.statuses) {
-      statuses[status.recipientKey] = status.state;
+      if (!status.state.isSubmitted) {
+        statuses[status.recipientKey] = status.state;
+      }
     }
     return statuses;
   }

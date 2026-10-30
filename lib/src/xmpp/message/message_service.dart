@@ -9699,21 +9699,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     void Function(String messageId)? onLocalMessageStored,
-  }) {
-    return _sendOutboundMessage(
-      chatId: chatId,
-      text: text,
-      htmlBody: htmlBody,
-      forwarded: forwarded,
-      forwardedFromJid: forwardedFromJid,
-      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-      quotedMessage: quotedMessage,
-      quotedStanzaId: quotedStanzaId,
-      storeLocally: storeLocally,
-      noStore: noStore,
-      extraExtensions: extraExtensions,
-      onLocalMessageStored: onLocalMessageStored,
-    );
+  }) async {
+    String? storedMessageId;
+    try {
+      await _sendOutboundMessage(
+        chatId: chatId,
+        text: text,
+        htmlBody: htmlBody,
+        forwarded: forwarded,
+        forwardedFromJid: forwardedFromJid,
+        forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+        quotedMessage: quotedMessage,
+        quotedStanzaId: quotedStanzaId,
+        storeLocally: storeLocally,
+        noStore: noStore,
+        extraExtensions: extraExtensions,
+        onLocalMessageStored: (messageId) {
+          storedMessageId = messageId;
+          onLocalMessageStored?.call(messageId);
+        },
+      );
+    } on XmppException {
+      if (!await _hasStoredSendFailure(chatId, storedMessageId)) rethrow;
+    }
+  }
+
+  Future<bool> _hasStoredSendFailure(String chatId, String? messageId) async {
+    if (messageId == null) return false;
+    final message = await loadMessageByStanzaId(messageId, chatId: chatId);
+    return message != null && message.error.isNotNone;
   }
 
   Future<Chat> _requireWritableXmppChat(String chatId) async {
@@ -10006,7 +10020,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<XmppAttachmentUpload> sendAttachment({
+  Future<XmppAttachmentUpload?> sendAttachment({
     required String chatId,
     required Attachment attachment,
     String? htmlCaption,
@@ -10020,23 +10034,32 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? groupQuotedStanzaId,
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
-  }) {
-    return _sendAttachmentInternal(
-      chatId: chatId,
-      attachment: attachment,
-      htmlCaption: htmlCaption,
-      forwarded: forwarded,
-      forwardedFromJid: forwardedFromJid,
-      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-      transportGroupId: transportGroupId,
-      attachmentOrder: attachmentOrder,
-      quotedMessage: quotedMessage,
-      quotedStanzaId: quotedStanzaId,
-      groupQuotedStanzaId: groupQuotedStanzaId,
-      upload: upload,
-      onLocalMessageStored: onLocalMessageStored,
-      localOnly: false,
-    );
+  }) async {
+    String? storedMessageId;
+    try {
+      return await _sendAttachmentInternal(
+        chatId: chatId,
+        attachment: attachment,
+        htmlCaption: htmlCaption,
+        forwarded: forwarded,
+        forwardedFromJid: forwardedFromJid,
+        forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+        transportGroupId: transportGroupId,
+        attachmentOrder: attachmentOrder,
+        quotedMessage: quotedMessage,
+        quotedStanzaId: quotedStanzaId,
+        groupQuotedStanzaId: groupQuotedStanzaId,
+        upload: upload,
+        onLocalMessageStored: (messageId) {
+          storedMessageId = messageId;
+          onLocalMessageStored?.call(messageId);
+        },
+        localOnly: false,
+      );
+    } on XmppException {
+      if (!await _hasStoredSendFailure(chatId, storedMessageId)) rethrow;
+      return null;
+    }
   }
 
   Future<XmppAttachmentUpload> _sendAttachmentInternal({
@@ -11940,7 +11963,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (messageBody.isEmpty && normalizedHtml == null && quoted == null) {
       return false;
     }
-    await sendMessage(
+    await _sendOutboundMessage(
       chatId: chat.chatId,
       text: messageBody,
       htmlBody: normalizedHtml,

@@ -169,9 +169,8 @@ final class _DraftEmailSendResult {
   final Set<ComposerRecipientKey> completedRecipientKeys;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestRecipientStatuses;
 
-  bool get hasFailures => latestRecipientStatuses.values.any(
-    (status) => status == FanOutRecipientState.failed,
-  );
+  bool get hasFailures =>
+      latestRecipientStatuses.values.any((status) => !status.isSubmitted);
 }
 
 final class _DraftXmppSendResult {
@@ -795,7 +794,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                 ).withRemainingDraft(preparedDraft),
               );
             }
-            accepted?.complete(preparedDraft);
             final outcome = await _sendDraftTransport(
               xmppTargets: xmppTargets,
               emailTargets: emailTargets,
@@ -813,6 +811,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                 outcome.withRemainingDraft(preparedDraft),
               );
             }
+            accepted?.complete(preparedDraft);
             try {
               await _messageService.markDraftSent(
                 preparedDraft,
@@ -988,7 +987,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           )) {
             sendProgress.markCompleted(target.recipientKey);
           } else if (latestEmailRecipientStatuses[target.recipientKey] ==
-              FanOutRecipientState.failed) {
+              FanOutRecipientState.notSubmitted) {
             sendProgress.markFailed(target.recipientKey);
           }
         }
@@ -1380,14 +1379,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final statuses = report.statusesByTargetKey(activeTargets);
       for (final target in activeTargets) {
         final status =
-            statuses[target.recipientKey] ?? FanOutRecipientState.failed;
+            statuses[target.recipientKey] ?? FanOutRecipientState.notSubmitted;
         latestRecipientStatuses[target.recipientKey] = status;
       }
       activeTargets = activeTargets
-          .where(
-            (target) =>
-                statuses[target.recipientKey] == FanOutRecipientState.sent,
-          )
+          .where((target) => statuses[target.recipientKey]?.isSubmitted == true)
           .toList(growable: false);
     }
 

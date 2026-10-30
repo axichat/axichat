@@ -50,7 +50,7 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
       return Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
         for (final MapEntry<ComposerRecipientKey, FanOutRecipientState> entry
             in report.statusesByTargetKey(recipients).entries)
-          entry.key: entry.value == FanOutRecipientState.sent
+          entry.key: entry.value.isSubmitted
               ? SendRecipientOutcome.completed
               : SendRecipientOutcome.failed,
       });

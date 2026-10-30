@@ -22,7 +22,7 @@ abstract class ChatTransport {
 
   Future<void> dispose();
 
-  Future<int> sendText({
+  Future<int?> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -34,7 +34,7 @@ abstract class ChatTransport {
     bool skipAutocrypt = false,
   });
 
-  Future<int> sendAttachment({
+  Future<int?> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,

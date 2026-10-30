@@ -1517,7 +1517,9 @@ class _RecipientChipStatusBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
     const double badgeBorderWidth = 1.5;
-    final isFailed = status == FanOutRecipientState.failed;
+    final isFailed =
+        status == FanOutRecipientState.failed ||
+        status == FanOutRecipientState.notSubmitted;
     final badgeBackground = isFailed ? colors.destructive : colors.card;
     final badgeBorder = isFailed ? colors.destructive : colors.card;
     return Container(
@@ -1539,7 +1541,7 @@ class _RecipientChipStatusBadge extends StatelessWidget {
     required double strokeWidth,
   }) {
     return switch (state) {
-      FanOutRecipientState.failed => Icon(
+      FanOutRecipientState.failed || FanOutRecipientState.notSubmitted => Icon(
         Icons.priority_high_rounded,
         size: indicatorSize,
         color: colors.destructiveForeground,

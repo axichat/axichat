@@ -1820,7 +1820,7 @@ class _ComposerNotices extends StatelessWidget {
     final shareId = retryShareId;
     if (report != null && shareId != null) {
       final failedCount = report.statuses
-          .where((status) => status.state == FanOutRecipientState.failed)
+          .where((status) => status.state == FanOutRecipientState.notSubmitted)
           .length;
       if (failedCount > 0) {
         final label = l10n.chatFanOutRecipientLabel(failedCount);

@@ -23,19 +23,17 @@ class FanOutSendReport extends Equatable {
 
   bool get hasFailures => statuses.any((status) => status.isFailure);
 
+  bool get allSubmitted =>
+      statuses.isNotEmpty &&
+      statuses.every((status) => status.state.isSubmitted);
+
   Map<ComposerRecipientKey, FanOutRecipientState> statusesByTargetKey(
     List<EmailRecipientIntent> targets,
   ) {
     final statusesByKey = <ComposerRecipientKey, FanOutRecipientState>{};
-    if (statuses.isEmpty && !hasFailures) {
-      for (final target in targets) {
-        statusesByKey[target.recipientKey] = FanOutRecipientState.sent;
-      }
-      return statusesByKey;
-    }
     for (final status in statuses) {
       final existing = statusesByKey[status.recipientKey];
-      if (existing == FanOutRecipientState.failed) {
+      if (existing == FanOutRecipientState.notSubmitted) {
         continue;
       }
       statusesByKey[status.recipientKey] = status.state;
@@ -43,7 +41,7 @@ class FanOutSendReport extends Equatable {
     for (final target in targets) {
       statusesByKey.putIfAbsent(
         target.recipientKey,
-        () => FanOutRecipientState.failed,
+        () => FanOutRecipientState.notSubmitted,
       );
     }
     return statusesByKey;

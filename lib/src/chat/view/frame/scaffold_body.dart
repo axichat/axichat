@@ -722,7 +722,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                             retryShareId != null &&
                             retryReport!.statuses.any(
                               (status) =>
-                                  status.state == FanOutRecipientState.failed,
+                                  status.state ==
+                                  FanOutRecipientState.notSubmitted,
                             ));
                     Widget? overlayNotices = showComposerNotices
                         ? composerNotices

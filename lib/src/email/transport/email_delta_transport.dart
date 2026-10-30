@@ -9,11 +9,10 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/email_validation.dart';
-import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
-import 'package:axichat/src/email/util/delta_message_ids.dart';
+import 'package:axichat/src/email/service/outgoing_email_store.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -278,7 +277,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   });
   Future<void> cancelImex({int? accountId});
   @override
-  Future<int> sendText({
+  Future<int?> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -292,7 +291,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool skipAutocrypt = false,
   });
   @override
-  Future<int> sendAttachment({
+  Future<int?> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -305,7 +304,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
-  Future<int> sendCalendarAttachment({
+  Future<int?> sendCalendarAttachment({
     required int chatId,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -351,7 +350,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   });
   Future<bool> downloadFullMessage(int messageId, {int? accountId});
   Future<bool> resendMessages(List<int> messageIds, {int? accountId});
-  Future<int> sendTextWithQuote({
+  Future<int?> sendTextWithQuote({
     required int chatId,
     required String body,
     required int quotedMessageId,
@@ -2326,7 +2325,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int> sendText({
+  Future<int?> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -2387,7 +2386,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int> sendAttachment({
+  Future<int?> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -2414,7 +2413,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   );
 
   @override
-  Future<int> sendCalendarAttachment({
+  Future<int?> sendCalendarAttachment({
     required int chatId,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -2450,7 +2449,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     );
   }
 
-  Future<int> _sendAttachment({
+  Future<int?> _sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -2500,7 +2499,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       accountId: resolvedAccountId,
       context: context,
     );
-    final int msgId = await _sendAndRecordOutgoing(
+    final int? msgId = await _sendAndRecordOutgoing(
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
@@ -2525,6 +2524,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       shareId: shareId,
       localBodyOverride: captionOverride,
       htmlBody: htmlCaption,
+      attachment: attachment,
+      attachmentMimeType: sanitizedMimeType,
     );
     return msgId;
   }
@@ -2600,7 +2601,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return chat;
   }
 
-  Future<int> _sendAndRecordOutgoing({
+  Future<int?> _sendAndRecordOutgoing({
     required _DeltaAccountSession session,
     required int chatId,
     required int accountId,
@@ -2612,12 +2613,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? shareId,
     String? localBodyOverride,
     String? htmlBody,
+    EmailAttachment? attachment,
+    String? attachmentMimeType,
   }) async {
     final int msgId;
     try {
       msgId = await send();
-    } on Exception {
-      await _recordFailedOutgoing(
+    } on DeltaSafeException {
+      await storeFailedOutgoingEmail(
+        database: await _databaseBuilder(),
+        databasePrefix: _databasePrefix,
+        senderJid: _resolveOutgoingSenderJid(chat: chat, accountId: accountId),
         chatId: chatId,
         accountId: accountId,
         chat: chat,
@@ -2626,8 +2632,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         quotingStanzaId: quotingStanzaId,
         localBodyOverride: localBodyOverride,
         htmlBody: htmlBody,
+        attachment: attachment,
+        attachmentMimeType: attachmentMimeType,
       );
-      rethrow;
+      return null;
     }
     await session.consumer?.hydrateMessage(msgId);
     final db = await _databaseBuilder();
@@ -2663,44 +2671,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return;
     }
     await db.updateMessage(row.copyWith(replyStanzaId: quotingStanzaId));
-  }
-
-  Future<void> _recordFailedOutgoing({
-    required int chatId,
-    required int accountId,
-    required Chat chat,
-    String? body,
-    String? subject,
-    String? quotingStanzaId,
-    String? localBodyOverride,
-    String? htmlBody,
-  }) async {
-    final XmppDatabase db = await _databaseBuilder();
-    final displayBody = localBodyOverride ?? body;
-    final trimmedBody = displayBody?.trim();
-    final senderJid = _resolveOutgoingSenderJid(
-      chat: chat,
-      accountId: accountId,
-    );
-    await db.saveMessage(
-      Message(
-        stanzaID: deviceLocalPendingDeltaMessageKey(
-          accountId: accountId,
-          chatId: chatId,
-        ),
-        senderJid: senderJid,
-        chatId: chat.chatId,
-        timestamp: DateTime.timestamp(),
-        body: trimmedBody?.isNotEmpty == true ? trimmedBody : null,
-        htmlBody: HtmlContentCodec.normalizeHtml(htmlBody),
-        subject: subject,
-        replyStanzaId: quotingStanzaId,
-        error: MessageError.emailSendFailure,
-        deltaChatId: chatId,
-        deltaAccountId: accountId,
-      ),
-      selfJid: senderJid,
-    );
   }
 
   String _resolveOutgoingSenderJid({
@@ -3252,7 +3222,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int> sendTextWithQuote({
+  Future<int?> sendTextWithQuote({
     required int chatId,
     required String body,
     required int quotedMessageId,

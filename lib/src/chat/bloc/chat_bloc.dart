@@ -7430,10 +7430,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (metadataIds.length != queuedAttachments.length) {
         throw XmppMessageException();
       }
-      if (event.accepted != null) {
-        _clearEmailSubject(emit);
-        event.accepted!.complete(preparedDraft);
-      }
       if (chat.type == ChatType.groupChat) {
         await _ensureMucMembership(chat);
       }
@@ -7793,6 +7789,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               remainingDraft: preparedDraft,
             );
       if (shouldClearComposer) {
+        if (event.accepted != null) {
+          _clearEmailSubject(emit);
+          event.accepted!.complete(preparedDraft);
+        }
         try {
           await _messageService.markDraftSent(
             preparedDraft,
@@ -9147,6 +9147,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         requireAll: true,
       );
       if (attachments.isNotEmpty) {
+        var allAccepted = true;
         final storedQuotedStanzaId = _storedReplyId(message);
         Message? quoted;
         if (storedQuotedStanzaId != null) {
@@ -9206,7 +9207,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   : null,
             );
           } else {
-            await _messageService.sendAttachment(
+            final upload = await _messageService.sendAttachment(
               chatId: chat.chatId,
               attachment: resolvedAttachment,
               quotedMessage: index == 0 && !sendsQuoteSeparately
@@ -9229,21 +9230,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   ? captureManualSendAgainMessageId
                   : null,
             );
+            if (upload == null) allAccepted = false;
           }
         }
         if (sendAttachmentContextSeparately) {
-          await _messageService.sendMessage(
+          final accepted = await _messageService.resendMessage(
+            message.stanzaID,
             chatId: chat.chatId,
-            text: caption,
-            htmlBody: htmlCaption,
-            quotedMessage: quoted,
-            quotedStanzaId: resolvedQuotedStanzaId,
-            forwarded: message.isForwarded,
-            forwardedFromJid: message.forwardedFromJid,
-            forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
           );
+          if (!accepted) allAccepted = false;
         }
-        resendCompleted = true;
+        resendCompleted = allAccepted;
         return;
       }
       final hasBody =
@@ -9738,7 +9735,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     for (final recipient in recipients) {
       final status = result.recipientStatuses[recipient.recipientKey];
-      if (status == FanOutRecipientState.sent) {
+      if (status?.isSubmitted == true) {
         progress.markCompleted(recipient.recipientKey);
       } else {
         progress.markFailed(recipient.recipientKey);
@@ -11282,13 +11279,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         state.copyWith(
           fanOutReports: reports,
           fanOutDrafts: drafts,
-          composerError: report.hasFailures
+          composerError: !report.allSubmitted
               ? _chatMessageKeyForFanOutReportFailure(report)
               : null,
         ),
       );
       return _ChatEmailSendUnitResult(
-        succeeded: !report.hasFailures,
+        succeeded: report.allSubmitted,
         recipientStatuses: report.statusesByTargetKey(targets),
       );
     } on FanOutValidationException catch (error) {
@@ -11785,7 +11782,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final hasBody = resolvedBody.trim().isNotEmpty;
     final attachments = await _attachmentsForMessage(message);
     final hasAttachment = attachments.isNotEmpty;
-    if (!hasBody && !hasAttachment) {
+    if (!hasBody && !hasAttachment && message.subject?.isNotEmpty != true) {
       return false;
     }
     ShareContext? shareContext = state.shareContexts[message.stanzaID];
@@ -11798,6 +11795,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (resent) {
         return true;
       }
+      if (message.deltaMsgId == null) return false;
       if (hasAttachment) {
         final caption = hasBody ? resolvedBody : null;
         final bool shouldBundle =
@@ -11834,7 +11832,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
         return true;
       }
-      if (hasBody) {
+      if (hasBody || message.subject?.isNotEmpty == true) {
         await service.sendMessage(
           chatId: chat.chatId,
           body: resolvedBody,

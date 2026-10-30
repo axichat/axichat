@@ -84,7 +84,9 @@ class FanOutRecipientStatus extends Equatable {
   final int? deltaMsgId;
   final Object? error;
 
-  bool get isFailure => state == FanOutRecipientState.failed;
+  bool get isFailure =>
+      state == FanOutRecipientState.failed ||
+      state == FanOutRecipientState.notSubmitted;
 
   @override
   List<Object?> get props => [
