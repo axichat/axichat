@@ -540,7 +540,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                 child: AxiDropdown<MessageAlignment>(
                   value: state.messageAlignment,
                   maxWidth: sizing.menuMaxWidth,
-                  enabled: !state.isGlobalSettingLoading(
+                  busy: state.isGlobalSettingLoading(
                     GlobalSettingId.messageAlignment,
                   ),
                   onChanged: (alignment) => context
@@ -2138,13 +2138,22 @@ class _SettingsTrailingControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!loading) return child;
-    return SizedBox.square(
-      dimension: context.sizing.iconButtonSize,
-      child: Center(
-        child: AxiProgressIndicator(
-          semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-        ),
+    return ExcludeFocusTraversal(
+      excluding: loading,
+      child: Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [
+          Offstage(offstage: loading, child: child),
+          if (loading)
+            SizedBox.square(
+              dimension: context.sizing.iconButtonSize,
+              child: Center(
+                child: AxiProgressIndicator(
+                  semanticsLabel: context.l10n.settingsSyncStatusSyncing,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
