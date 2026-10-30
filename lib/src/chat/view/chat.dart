@@ -5948,8 +5948,11 @@ class _ChatState extends State<Chat> {
       return false;
     }
     final recipients = _recipients.includedRecipients.recipientKeys;
-    final draftRecipients = _recipients.includedRecipients
-        .draftRecipientSelections();
+    final draftRecipients = chatState.draftRecipientsForSend(
+      chat: chat,
+      recipients: _recipients,
+      quotedMessage: quotedDraft,
+    );
     final allowRecipientOnlyDraft = recipients.length - 1 > 0;
     if (body.trim().isEmpty &&
         trimmedSubject.isEmpty &&

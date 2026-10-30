@@ -7190,6 +7190,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       recipients: event.recipients,
       quotedMessage: quotedDraft,
     );
+    final draftRecipients = state.draftRecipientsForSend(
+      chat: chat,
+      recipients: event.recipients,
+      quotedMessage: quotedDraft,
+    );
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
     final xmppRecipients = split.xmppRecipients;
@@ -7344,7 +7349,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sendOperation: sendOperation,
         id: existingDraftId,
         baseCausalToken: draftCausalToken,
-        recipients: event.recipients.draftRecipientSelections(),
+        recipients: draftRecipients,
         body: trimmedText,
         subject: subject,
         quotingStanzaId: quoteTarget?.stanzaId,
@@ -11553,7 +11558,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (trimmedBody.isEmpty && !hasAttachments && quotedDraft == null) {
       return;
     }
-    final draftRecipients = recipients.draftRecipientSelections();
+    final draftRecipients = state.draftRecipientsForSend(
+      chat: chat,
+      recipients: recipients,
+      quotedMessage: quotedDraft,
+    );
     if (draftRecipients.isEmpty) return;
     final attachmentPayload = attachments
         .map((pending) => pending.attachment)

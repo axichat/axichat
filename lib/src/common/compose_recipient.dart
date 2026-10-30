@@ -258,6 +258,42 @@ final class UnresolvedRecipient extends RecipientIntent {
   List<Object?> get props => [reason];
 }
 
+extension ChatRecipientSuggestions on Iterable<Chat> {
+  List<Contact> recipientSuggestionContacts({
+    required bool allowAddressTargets,
+    required bool shareSignatureEnabled,
+  }) {
+    final targets = <String, Contact>{};
+    for (final chat in this) {
+      if (!allowAddressTargets || chat.type != ChatType.chat) {
+        targets['chat:${chat.chatId}'] = Contact.chat(
+          chat: chat,
+          shareSignatureEnabled:
+              chat.shareSignatureEnabled ?? shareSignatureEnabled,
+        );
+        continue;
+      }
+      final peer = validatedBareAddress(chat.peerJid);
+      final key = normalizedAddressKey(peer);
+      if (peer == null || key == null) continue;
+      final existing = targets[key];
+      if (existing != null) {
+        if (chat.defaultTransport.isXmpp) {
+          targets[key] = existing.withTransport(MessageTransport.xmpp);
+        }
+        continue;
+      }
+      targets[key] = Contact.address(
+        address: peer,
+        displayName: chat.displayName,
+        shareSignatureEnabled: shareSignatureEnabled,
+        transport: chat.defaultTransport,
+      );
+    }
+    return targets.values.toList(growable: false);
+  }
+}
+
 class ComposerRecipient extends Equatable {
   ComposerRecipient({
     required this.target,

@@ -447,6 +447,32 @@ extension ChatStateSettingsSync on ChatState {
     );
   }
 
+  List<DraftRecipientSelection> draftRecipientsForSend({
+    required Chat chat,
+    required List<ComposerRecipient> recipients,
+    Message? quotedMessage,
+  }) {
+    final emailKeys = recipientsForSend(
+      chat: chat,
+      recipients: recipients,
+      quotedMessage: quotedMessage,
+    ).emailRecipients.map((recipient) => recipient.recipientKey).toSet();
+    return recipients.map((recipient) {
+      if (!emailKeys.contains(recipient.recipientKey)) return recipient;
+      final target = recipient.target;
+      final targetChat = target.chat;
+      return recipient.withTarget(
+        targetChat == null
+            ? target.withTransport(MessageTransport.email)
+            : Contact.chat(
+                chat: targetChat,
+                shareSignatureEnabled: target.shareSignatureEnabled,
+                transport: MessageTransport.email,
+              ),
+      );
+    }).draftRecipientSelections();
+  }
+
   bool isChatSettingLoading(ChatSettingId settingId) {
     return chatSettingStatuses[settingId]?.isLoading ?? false;
   }

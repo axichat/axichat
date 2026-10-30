@@ -286,6 +286,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           isRemoving: _removingChips.containsKey(recipient.key),
           child: _RecipientChip(
             recipient: recipient,
+            showAccount:
+                !widget.allowAddressTargets ||
+                recipient.pinned ||
+                recipient.target.chatType != ChatType.chat,
             avatarPathsByJid: avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showAddress: _revealedAddressKeys.contains(recipient.key),
@@ -768,6 +772,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       if (_isWelcomeThreadAddress(trimmed)) {
         return false;
       }
+      for (final target
+          in _availableAutocompleteChats.recipientSuggestionContacts(
+            allowAddressTargets: true,
+            shareSignatureEnabled: shareTokenSignatureEnabled,
+          )) {
+        if (target.chat == null && sameBareAddress(target.address, trimmed)) {
+          return _handleRecipientAdded(target);
+        }
+      }
       return _handleRecipientAdded(
         Contact.address(
           address: trimmed,
@@ -802,34 +815,29 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     if (query.isEmpty) {
       return const <Contact>[];
     }
-    final matches = <Contact>[];
     final excludedKeys = _recipientNormalizedKeys();
-    final seen = <String>{};
+    final matchingKeys = <String>{};
     for (final chat in _availableAutocompleteChats) {
-      final option = Contact.chat(
-        chat: chat,
-        shareSignatureEnabled:
-            chat.shareSignatureEnabled ?? shareTokenSignatureEnabled,
-      );
-      final rawKey = option.recipientId ?? option.resolvedAddress;
-      final normalizedKey = _normalizeAddress(rawKey);
-      if (normalizedKey == null ||
-          normalizedKey.isEmpty ||
-          seen.contains(normalizedKey) ||
-          excludedKeys.contains(normalizedKey)) {
-        continue;
-      }
-      final displayNames = <String>{option.displayName, chat.title};
+      final displayNames = <String>{chat.displayName, chat.title};
       final contactDisplayName = chat.contactDisplayName;
       if (contactDisplayName != null) {
         displayNames.add(contactDisplayName);
       }
       if (displayNames.any((name) => name.trim().toLowerCase() == query)) {
-        matches.add(option);
-        seen.add(normalizedKey);
+        final key = _chatSuggestionKey(chat);
+        if (key != null) matchingKeys.add(key);
       }
     }
-    return matches;
+    return _availableAutocompleteChats
+        .recipientSuggestionContacts(
+          allowAddressTargets: widget.allowAddressTargets,
+          shareSignatureEnabled: shareTokenSignatureEnabled,
+        )
+        .where((target) {
+          final key = _suggestionKey(target);
+          return matchingKeys.contains(key) && !excludedKeys.contains(key);
+        })
+        .toList(growable: false);
   }
 
   void _updateSuggestions(List<Contact> suggestions) {
@@ -1134,10 +1142,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     required Set<String> excludedKeys,
   }) {
     const maxSuggestions = 8;
-    Contact chatTarget(Chat chat) => Contact.chat(
-      chat: chat,
-      shareSignatureEnabled:
-          chat.shareSignatureEnabled ?? shareTokenSignatureEnabled,
+    final targets = candidates.recipientSuggestionContacts(
+      allowAddressTargets: widget.allowAddressTargets,
+      shareSignatureEnabled: shareTokenSignatureEnabled,
     );
 
     final trimmed = raw.trim();
@@ -1146,8 +1153,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final seen = <String>{};
 
     bool addTarget(Contact target) {
-      final rawKey = target.recipientId ?? target.resolvedAddress;
-      final normalizedKey = _normalizeAddress(rawKey);
+      final normalizedKey = _suggestionKey(target);
       if (normalizedKey == null ||
           normalizedKey.isEmpty ||
           seen.contains(normalizedKey) ||
@@ -1164,6 +1170,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       if (!address.isValidEmailAddress) {
         return false;
       }
+      for (final target in targets) {
+        if (target.chat == null && sameBareAddress(target.address, address)) {
+          return addTarget(target);
+        }
+      }
       return addTarget(
         Contact.address(
           address: address,
@@ -1173,8 +1184,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     }
 
     if (query.isEmpty) {
-      for (final chat in candidates) {
-        if (addTarget(chatTarget(chat))) {
+      for (final target in targets) {
+        if (addTarget(target)) {
           return results;
         }
       }
@@ -1193,8 +1204,12 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       return results;
     }
 
-    for (final chat in candidates) {
-      if (_chatMatchesQuery(chat, query) && addTarget(chatTarget(chat))) {
+    final matchingKeys = <String>{
+      for (final chat in candidates)
+        if (_chatMatchesQuery(chat, query)) ?_chatSuggestionKey(chat),
+    };
+    for (final target in targets) {
+      if (matchingKeys.contains(_suggestionKey(target)) && addTarget(target)) {
         if (results.length >= maxSuggestions) {
           return results;
         }
@@ -1223,18 +1238,28 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final keys = <String>{};
     for (final recipient in widget.recipients) {
       keys.addAll(recipient.target.normalizedIdentityKeys);
+      final chatId = recipient.target.chatId;
+      if (chatId != null) keys.add('chat:$chatId');
     }
     return keys;
   }
 
+  String? _suggestionKey(Contact target) {
+    final chatId = target.chatId;
+    return chatId == null ? _normalizeAddress(target.address) : 'chat:$chatId';
+  }
+
+  String? _chatSuggestionKey(Chat chat) =>
+      widget.allowAddressTargets && chat.type == ChatType.chat
+      ? _normalizeAddress(chat.peerJid)
+      : 'chat:${chat.chatId}';
+
   bool _chatMatchesQuery(Chat chat, String query) {
     final title = chat.title.toLowerCase();
-    final jid = chat.chatId.toLowerCase();
     final email = chat.emailAddress?.toLowerCase() ?? '';
     final display = chat.contactDisplayName?.toLowerCase() ?? '';
     final remote = chat.peerJid?.toLowerCase() ?? '';
     return title.startsWith(query) ||
-        jid.startsWith(query) ||
         remote.startsWith(query) ||
         (email.isNotEmpty && email.startsWith(query)) ||
         (display.isNotEmpty && display.startsWith(query));
@@ -1244,6 +1269,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 class _RecipientChip extends StatelessWidget {
   const _RecipientChip({
     required this.recipient,
+    required this.showAccount,
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showAddress,
@@ -1254,6 +1280,7 @@ class _RecipientChip extends StatelessWidget {
   });
 
   final ComposerRecipient recipient;
+  final bool showAccount;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
@@ -1364,7 +1391,7 @@ class _RecipientChip extends StatelessWidget {
           : chat.defaultTransport.isEmail
           ? chat.emailAddress
           : chat.peerJid;
-      if (address != null && account != null) {
+      if (showAccount && address != null && account != null) {
         return '$address · ${context.l10n.conversationSendingAccount}: $account';
       }
       return recipient.target.jid;
