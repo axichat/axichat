@@ -4411,6 +4411,12 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (roomAddress == null) throw XmppMessageException();
     if (_hasCurrentMucPresenceForSend(roomJid: roomAddress) &&
         !hasLeftRoom(roomAddress)) {
+      await _updateConversationSetting(
+        chatId: roomAddress,
+        field: ChatConversationSetting.archived,
+        value: false,
+        waitForConfirmation: false,
+      );
       await _sendInviteAcceptanceIfAvailable(
         roomJid: roomAddress,
         roomName: roomName,

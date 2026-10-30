@@ -435,7 +435,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         : chat;
     return _applyStoredChatSettingsFrom(current, {
       ...states,
-      identity.itemId: state,
+      state.itemId: state,
     });
   }
 
