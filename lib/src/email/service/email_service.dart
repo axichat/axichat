@@ -3361,6 +3361,20 @@ class EmailService {
     String? outgoingPassword,
   }) async {
     operation.check();
+    final configuration = settings.configuration(
+      password: password,
+      outgoingPassword: outgoingPassword,
+    );
+    final previousConfiguration = <String, String?>{};
+    if (await _transport.isConfigured(accountId: accountId)) {
+      for (final key in ['mail_pw', ...configuration.keys]) {
+        previousConfiguration[key] = await _transport.getCoreConfig(
+          key,
+          accountId: accountId,
+        );
+      }
+    }
+    operation.check();
     _transport.hydrateAccountAddress(address: address, accountId: accountId);
     await _prepareAccountConfiguration(
       _EmailAccountBinding(address: address, deltaAccountId: accountId),
@@ -3371,27 +3385,37 @@ class EmailService {
       password: password,
       additional: {
         ..._buildExternalConfigureAccountOverrides(password),
-        ...settings.configuration(
-          password: password,
-          outgoingPassword: outgoingPassword,
-        ),
+        ...configuration,
       },
       accountId: accountId,
       waitForNativeCompletion: true,
     );
     operation.configuration = completion;
     try {
-      await completion;
-    } on DeltaOperationException catch (error) {
+      try {
+        await completion;
+      } finally {
+        await _transport.waitForConfigurationCompletion();
+        operation.configuration = null;
+      }
+    } on DeltaSafeException catch (error) {
+      for (final entry in previousConfiguration.entries) {
+        await _transport.setCoreConfig(
+          key: entry.key,
+          value: switch (entry.value) {
+            null => _connectionOverrideClearedValue,
+            final value => value,
+          },
+          accountId: accountId,
+        );
+      }
       const nativeCancellationMessages = {'Canceled', 'Error:\n\n“Canceled”'};
-      if (nativeCancellationMessages.contains(error.message) &&
+      if (error is DeltaOperationException &&
+          nativeCancellationMessages.contains(error.message) &&
           operation.elapsed.elapsed >= operation.timeout) {
         throw ExternalEmailAccountFailure.timeout;
       }
       rethrow;
-    } finally {
-      await _transport.waitForConfigurationCompletion();
-      operation.configuration = null;
     }
     for (final entry in {
       ExternalEmailProvider.configKey: settings.provider.name,
