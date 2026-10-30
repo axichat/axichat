@@ -546,7 +546,7 @@ class _ResizableTaskBody extends StatelessWidget {
                     ),
                   if (task.location case final location?
                       when location.isNotEmpty)
-                    _TaskContentSlot.location: _TaskLocationRow(
+                    _TaskContentSlot.location: _TaskLocationLabel(
                       location: location,
                     ),
                   if (task.description case final description?
@@ -963,7 +963,12 @@ class _RenderTaskTileText extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!size.isEmpty) _painter.paint(context.canvas, offset);
+    if (size.isEmpty) return;
+    final canvas = context.canvas
+      ..save()
+      ..clipRect(offset & size, doAntiAlias: false);
+    _painter.paint(canvas, offset);
+    canvas.restore();
   }
 
   @override
@@ -1117,27 +1122,23 @@ class _TaskAccentStripe extends StatelessWidget {
   }
 }
 
-class _TaskLocationRow extends StatelessWidget {
-  const _TaskLocationRow({required this.location});
+class _TaskLocationLabel extends StatelessWidget {
+  const _TaskLocationLabel({required this.location});
 
   final String location;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text('📍', style: context.textTheme.label),
-        Expanded(
-          child: Text(
-            location,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.label.copyWith(
-              color: calendarSubtitleColor,
-            ),
-          ),
-        ),
-      ],
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '📍', style: context.textTheme.label),
+          TextSpan(text: location),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
     );
   }
 }
