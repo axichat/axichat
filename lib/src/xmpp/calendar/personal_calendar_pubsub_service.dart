@@ -29,10 +29,12 @@ enum PersonalCalendarSnapshotSyncSignalKind { bootstrap, refresh, publish }
 final class PersonalCalendarSnapshotSyncSignal {
   PersonalCalendarSnapshotSyncSignal({
     required this.kind,
+    this.remoteModel,
     Completer<CalendarSnapshotPublishStatus>? completer,
   }) : _completer = completer ?? Completer<CalendarSnapshotPublishStatus>();
 
   final PersonalCalendarSnapshotSyncSignalKind kind;
+  final CalendarModel? remoteModel;
   final Completer<CalendarSnapshotPublishStatus> _completer;
 
   Future<CalendarSnapshotPublishStatus> get result => _completer.future;
@@ -479,7 +481,11 @@ mixin PersonalCalendarPubSubService
   Future<void> _handlePersonalCalendarSnapshotUpdate(
     PersonalCalendarSnapshotPubSubPayload payload,
   ) async {
+    final operationEpoch = lifecycleEpoch;
     await _ensurePersonalCalendarSnapshotSourceLoaded();
+    if (operationEpoch != lifecycleEpoch || _myJid == null) {
+      return;
+    }
     final sourceId = _normalizePersonalCalendarSnapshotSourceId(
       payload.sourceId,
     );
@@ -488,6 +494,7 @@ mixin PersonalCalendarPubSubService
     }
     await _requestPersonalCalendarSnapshotSyncFromBloc(
       PersonalCalendarSnapshotSyncSignalKind.refresh,
+      remoteModel: payload.model,
     );
   }
 
@@ -504,9 +511,13 @@ mixin PersonalCalendarPubSubService
 
   Future<CalendarSnapshotPublishStatus>
   _requestPersonalCalendarSnapshotSyncFromBloc(
-    PersonalCalendarSnapshotSyncSignalKind kind,
-  ) async {
-    final signal = PersonalCalendarSnapshotSyncSignal(kind: kind);
+    PersonalCalendarSnapshotSyncSignalKind kind, {
+    CalendarModel? remoteModel,
+  }) async {
+    final signal = PersonalCalendarSnapshotSyncSignal(
+      kind: kind,
+      remoteModel: remoteModel,
+    );
     final controller = _personalCalendarSnapshotSignalController;
     if (!controller.hasListener) {
       _pendingPersonalCalendarSnapshotSignals.add(signal);

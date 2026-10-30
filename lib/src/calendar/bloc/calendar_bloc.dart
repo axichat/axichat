@@ -446,7 +446,10 @@ class CalendarBloc extends BaseCalendarBloc {
   Future<CalendarSnapshotPublishStatus> _handlePersonalCalendarSnapshotSignal(
     PersonalCalendarSnapshotSyncSignal signal,
   ) async {
-    final persisted = await _awaitPersistedModel();
+    await _awaitPersistedModel();
+    if (signal.remoteModel case final remoteModel?) {
+      await _mergeAndPersistRemoteModel(remoteModel);
+    }
     return switch (signal.kind) {
       PersonalCalendarSnapshotSyncSignalKind.bootstrap =>
         _bootstrapPersonalCalendarSnapshot(),
@@ -456,7 +459,7 @@ class CalendarBloc extends BaseCalendarBloc {
         ),
       PersonalCalendarSnapshotSyncSignalKind.publish =>
         publishPersonalCalendarSnapshot(
-          persisted,
+          _readPersistedModel(),
           CalendarSnapshotSyncOrigin.background,
         ),
     };
