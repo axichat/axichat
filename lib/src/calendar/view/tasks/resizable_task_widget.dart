@@ -875,6 +875,7 @@ class _RenderTaskTileText extends RenderBox {
 
   _TaskTileText _configuration;
   late final TextPainter _painter = _createPainter();
+  bool _hasHorizontalOverflow = false;
 
   set configuration(_TaskTileText value) {
     if (_configuration.text != value.text ||
@@ -959,16 +960,33 @@ class _RenderTaskTileText extends RenderBox {
   @override
   void performLayout() {
     size = constraints.constrain(_fit(_painter, constraints));
+    _hasHorizontalOverflow =
+        !size.isEmpty &&
+        _painter.computeLineMetrics().any(
+          (line) => line.left < 0 || line.left + line.width > size.width,
+        );
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (size.isEmpty) return;
-    final canvas = context.canvas
-      ..save()
-      ..clipRect(offset & size, doAntiAlias: false);
+    final canvas = context.canvas;
+    if (_hasHorizontalOverflow) {
+      final clipBounds = canvas.getLocalClipBounds();
+      canvas
+        ..save()
+        ..clipRect(
+          Rect.fromLTRB(
+            offset.dx,
+            clipBounds.top,
+            offset.dx + size.width,
+            clipBounds.bottom,
+          ),
+          doAntiAlias: false,
+        );
+    }
     _painter.paint(canvas, offset);
-    canvas.restore();
+    if (_hasHorizontalOverflow) canvas.restore();
   }
 
   @override
