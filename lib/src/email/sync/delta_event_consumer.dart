@@ -858,9 +858,6 @@ class DeltaEventConsumer {
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
-  Future<Set<int>>? _archivedChatlistInFlight;
-  DateTime? _archivedChatlistFetchedAt;
-  final Set<int> _archivedChatIds = <int>{};
   final AsyncQueue _eventQueue = AsyncQueue();
   final AsyncQueue _originIdHydrationQueue = AsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
@@ -900,11 +897,6 @@ class DeltaEventConsumer {
       return false;
     }
 
-    final archivedChatIds = archivedChatlist
-        .where((entry) => entry.chatId > _deltaChatLastSpecialId)
-        .map((entry) => entry.chatId)
-        .toSet();
-
     final entriesByChatId = <int, DeltaChatlistEntry>{};
     void register(Iterable<DeltaChatlistEntry> entries) {
       for (final entry in entries) {
@@ -929,11 +921,7 @@ class DeltaEventConsumer {
         continue;
       }
       didBootstrap = true;
-      await _bootstrapChatSummary(
-        entry: entry,
-        archivedChatIds: archivedChatIds,
-        db: db,
-      );
+      await _bootstrapChatSummary(entry: entry, db: db);
     }
 
     if (!includeMessages) {
@@ -956,18 +944,12 @@ class DeltaEventConsumer {
 
   Future<void> _bootstrapChatSummary({
     required DeltaChatlistEntry entry,
-    required Set<int> archivedChatIds,
     required XmppDatabase db,
   }) async {
     final chatId = entry.chatId;
     final chat = await _ensureChat(chatId);
     var updated = chat;
     var changed = false;
-    final isArchived = archivedChatIds.contains(chatId);
-    if (updated.archived != isArchived) {
-      updated = updated.copyWith(archived: isArchived);
-      changed = true;
-    }
     DateTime? lastTimestamp;
     String? lastPreview;
     if (entry.msgId > 0 && !_isDeltaMessageMarkerId(entry.msgId)) {
@@ -1001,9 +983,6 @@ class DeltaEventConsumer {
       await db.updateChat(
         chatId: chat.chatId,
         changes: ChatsCompanion(
-          archived: updated.archived != chat.archived
-              ? Value(updated.archived)
-              : const Value.absent(),
           lastChangeTimestamp:
               lastTimestamp != null &&
                   !lastTimestamp.isBefore(chat.lastChangeTimestamp)
@@ -1093,15 +1072,6 @@ class DeltaEventConsumer {
       return;
     }
 
-    final archivedChatIds = archivedChatlist
-        .where((entry) => entry.chatId > _deltaChatLastSpecialId)
-        .map((entry) => entry.chatId)
-        .toSet();
-    _archivedChatIds
-      ..clear()
-      ..addAll(archivedChatIds);
-    _archivedChatlistFetchedAt = DateTime.timestamp();
-
     final entriesByChatId = <int, DeltaChatlistEntry>{};
     void register(Iterable<DeltaChatlistEntry> entries) {
       for (final entry in entries) {
@@ -1174,7 +1144,6 @@ class DeltaEventConsumer {
         if (cancelled()) return;
         final chat = await _ensureChat(chatId);
         if (cancelled()) return;
-        final isArchived = archivedChatIds.contains(chatId);
         var updated = chat;
         DateTime? lastTimestamp;
         String? lastPreview;
@@ -1229,9 +1198,6 @@ class DeltaEventConsumer {
             }
           }
         }
-        if (updated.archived != isArchived) {
-          updated = updated.copyWith(archived: isArchived);
-        }
         if (lastTimestamp != null) {
           if (!lastTimestamp.isBefore(updated.lastChangeTimestamp)) {
             updated = updated.copyWith(
@@ -1269,7 +1235,6 @@ class DeltaEventConsumer {
             await db.updateChat(
               chatId: chat.chatId,
               changes: ChatsCompanion(
-                archived: Value(nextUpdated.archived),
                 unreadCount: Value(unreadCount),
                 lastChangeTimestamp:
                     lastTimestamp != null &&
@@ -1286,9 +1251,6 @@ class DeltaEventConsumer {
           }
         } else {
           var merged = refreshed;
-          if (merged.archived != updated.archived) {
-            merged = merged.copyWith(archived: updated.archived);
-          }
           if (merged.unreadCount != unreadCount) {
             merged = merged.copyWith(unreadCount: unreadCount);
           }
@@ -1303,9 +1265,6 @@ class DeltaEventConsumer {
             await db.updateChat(
               chatId: refreshed.chatId,
               changes: ChatsCompanion(
-                archived: merged.archived != refreshed.archived
-                    ? Value(merged.archived)
-                    : const Value.absent(),
                 unreadCount: merged.unreadCount != refreshed.unreadCount
                     ? Value(merged.unreadCount)
                     : const Value.absent(),
@@ -1993,7 +1952,6 @@ class DeltaEventConsumer {
     }
     await _refreshChat(chatId);
     await _updateUnreadCount(chatId);
-    await _refreshArchivedState(chatId);
   }
 
   Future<DeltaHydrationResult?> hydrateMessage(
@@ -2143,7 +2101,6 @@ class DeltaEventConsumer {
       }
       await _refreshChat(chatId);
       await _updateUnreadCount(chatId);
-      await _refreshArchivedState(chatId);
     }
     SafeLogging.profileTrace(
       'email.deltaSyncFreshMessages',
@@ -4157,60 +4114,6 @@ class DeltaEventConsumer {
     final remote = await _core.getChat(chatId);
     if (remote == null) return;
     await _ensureChatWithResult(chatId);
-  }
-
-  Future<void> _refreshArchivedState(int chatId) async {
-    final db = await _db();
-    final chat = await db.getChatByDeltaChatId(
-      chatId,
-      accountId: _deltaAccountId,
-    );
-    if (chat == null) return;
-    final archivedChatIds = await _resolveArchivedChatIds();
-    final isArchived = archivedChatIds.contains(chatId);
-    if (chat.archived != isArchived) {
-      await db.updateChat(
-        chatId: chat.chatId,
-        changes: ChatsCompanion(archived: Value(isArchived)),
-      );
-    }
-  }
-
-  Future<Set<int>> _resolveArchivedChatIds() async {
-    const cacheTtl = Duration(seconds: 5);
-    final fetchedAt = _archivedChatlistFetchedAt;
-    if (fetchedAt != null &&
-        DateTime.timestamp().difference(fetchedAt) < cacheTtl) {
-      return _archivedChatIds;
-    }
-    final inFlight = _archivedChatlistInFlight;
-    if (inFlight != null) {
-      return inFlight;
-    }
-    final future = _loadArchivedChatIds();
-    _archivedChatlistInFlight = future;
-    try {
-      final ids = await future;
-      _archivedChatIds
-        ..clear()
-        ..addAll(ids);
-      _archivedChatlistFetchedAt = DateTime.timestamp();
-      return ids;
-    } finally {
-      if (identical(_archivedChatlistInFlight, future)) {
-        _archivedChatlistInFlight = null;
-      }
-    }
-  }
-
-  Future<Set<int>> _loadArchivedChatIds() async {
-    final archivedChatlist = await _core.getChatlist(
-      flags: _deltaChatlistArchivedOnlyFlag,
-    );
-    return archivedChatlist
-        .where((entry) => entry.chatId > _deltaChatLastSpecialId)
-        .map((entry) => entry.chatId)
-        .toSet();
   }
 
   ChatType _mapChatType(int? type) {
