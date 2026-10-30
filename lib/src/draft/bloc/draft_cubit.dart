@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/bloc_cache.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
@@ -14,6 +15,7 @@ import 'package:axichat/src/common/composer_attachment_staging.dart'
     as composer_attachment_staging;
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -534,6 +536,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
         quotingEmailMessageId: quoteTarget?.emailMessageId,
         quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+        quoteSnapshot: quoteTarget?.snapshot,
         attachments: attachments,
         preservedAttachmentMetadata: preservedAttachmentMetadata,
         forwardedBlocks: forwardedBlocks,
@@ -611,6 +614,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       chatId: chatId,
     );
   }
+
+  Future<DraftQuoteTarget?> loadDraftQuoteTarget(
+    DraftQuoteTarget target, {
+    String? chatId,
+  }) => _messageService.loadDraftQuoteTarget(target, chatId: chatId);
 
   Future<DraftSendOutcome> sendDraft({
     required List<XmppRecipientIntent> xmppTargets,
@@ -748,6 +756,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                 quotingMucStanzaId: quoteTarget?.mucStanzaId,
                 quotingEmailMessageId: quoteTarget?.emailMessageId,
                 quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+                quoteSnapshot: quoteTarget?.snapshot,
                 attachments: attachments,
                 preservedAttachmentMetadata: preservedAttachmentMetadata,
                 forwardedBlocks: forwardedBlocks,
@@ -1056,6 +1065,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
         quotingEmailMessageId: quoteTarget?.emailMessageId,
         quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+        quoteSnapshot: quoteTarget?.snapshot,
         attachments: attachments,
         preservedAttachmentMetadata: preservedAttachmentMetadata,
         forwardedBlocks: forwardedBlocks,
@@ -1267,35 +1277,76 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (targets.isEmpty) {
       throw const DraftSendNoRecipientsException();
     }
-    final Message? quotedMessage = quoteTarget == null
+    final snapshot = quoteTarget?.snapshot;
+    Message? quotedMessage = quoteTarget == null
         ? null
         : await _messageService.loadMessageByDraftQuoteTarget(
             quoteTarget,
-            chatId: quoteTarget.emailMessageId == null && targets.length == 1
+            chatId:
+                snapshot == null &&
+                    quoteTarget.emailMessageId == null &&
+                    targets.length == 1
                 ? targets.single.sourceChatId
                 : null,
           );
-    if (quoteTarget != null && quotedMessage == null) {
+    if (quoteTarget != null && quotedMessage == null && snapshot == null) {
       throw const DraftSendFailedException();
+    }
+    if (snapshot != null && quotedMessage != null) {
+      for (final target in targets) {
+        final chatId = target.sourceChatId;
+        final chat = chatId == null
+            ? null
+            : await _messageService.loadChat(chatId);
+        if (chat == null ||
+            normalizedBareAddressValue(chat.accountJid) !=
+                snapshot.sourceAccountJid) {
+          quotedMessage = null;
+          break;
+        }
+      }
     }
     final assembled = DraftForwardedContent.compose(
       introText: body,
       forwardedBlocks: forwardedBlocks,
     );
-    final syntheticReply = emailService.syntheticEmailReplyEnvelope(
-      body: assembled.plainText,
-      subject: subject,
-      htmlBody: assembled.htmlBody,
-      quotedDraft: quotedMessage,
-    );
-    final effectiveSubject = syntheticReply?.subject ?? subject;
-    final trimmedBody = syntheticReply?.body ?? assembled.plainText.trim();
+    final String? effectiveSubject;
+    final String trimmedBody;
+    final String? htmlBody;
+    if (snapshot != null) {
+      final reply = syntheticReplyEnvelope(
+        body: assembled.plainText,
+        subject: subject,
+        quotedBody: snapshot.body,
+        quotedSubject: snapshot.subject,
+        quotedSenderLabel: displaySafeAddress(snapshot.senderJid),
+      );
+      effectiveSubject = reply.subject;
+      trimmedBody = reply.body;
+      htmlBody = syntheticReplyHtmlBody(
+        body: reply.body,
+        htmlBody: assembled.htmlBody,
+        quotedText: syntheticReplyQuotedText(
+          quotedSubject: snapshot.subject,
+          quotedBody: snapshot.body,
+        ),
+      );
+    } else {
+      final reply = emailService.syntheticEmailReplyEnvelope(
+        body: assembled.plainText,
+        subject: subject,
+        htmlBody: assembled.htmlBody,
+        quotedDraft: quotedMessage,
+      );
+      effectiveSubject = reply?.subject ?? subject;
+      trimmedBody = reply?.body ?? assembled.plainText.trim();
+      htmlBody = reply?.htmlBody ?? assembled.htmlBody;
+    }
     final hasSubject = effectiveSubject?.trim().isNotEmpty == true;
     if (!hasSubject && trimmedBody.isEmpty && attachments.isEmpty) {
       throw const DraftSendNoContentException();
     }
     final hasAttachments = attachments.isNotEmpty;
-    final htmlBody = syntheticReply?.htmlBody ?? assembled.htmlBody;
     final includeSignatureToken =
         shareTokenSignatureEnabled &&
         targets.every((target) => target.shareSignatureEnabled);
@@ -1409,7 +1460,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (targets.isEmpty) {
       throw const DraftSendNoRecipientsException();
     }
-    final quotedReferenceId = quoteTarget?.xmppReferenceId;
     final uploads = List<XmppAttachmentUpload?>.filled(
       attachmentsForSend.length,
       null,
@@ -1424,20 +1474,56 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (targetChat == null) {
         throw XmppMessageException();
       }
-      final quotedMessage = quotedReferenceId == null
+      final snapshot = quoteTarget?.snapshot;
+      var quotedMessage =
+          quoteTarget == null || quoteTarget.xmppReferenceId == null
           ? null
-          : await _messageService.loadMessageByProtocolReferenceId(
-              quotedReferenceId,
+          : await _messageService.loadMessageByDraftQuoteTarget(
+              quoteTarget,
               chatId: chatId,
             );
+      if (quoteTarget != null && quotedMessage == null && snapshot == null) {
+        throw XmppMessageException();
+      }
+      var targetBody = trimmedBody;
+      var targetHtml = htmlBody;
+      if (snapshot != null) {
+        if (quotedMessage != null) {
+          quotedMessage = quotedMessage.copyWith(
+            body: snapshot.body,
+            subject: snapshot.subject,
+            htmlBody: null,
+          );
+        } else {
+          final quotedText = syntheticReplyQuotedText(
+            quotedSubject: snapshot.subject,
+            quotedBody: snapshot.body,
+          );
+          final replyBody = composeSyntheticReplyBody(
+            body: assembled.plainText,
+            quotedText: quotedText,
+          );
+          targetBody = ChatSubjectCodec.composeXmppBody(
+            body: replyBody,
+            subject: subject,
+          );
+          if (htmlBody != null) {
+            targetHtml = syntheticReplyHtmlBody(
+              body: replyBody,
+              htmlBody: htmlBody,
+              quotedText: quotedText,
+            );
+          }
+        }
+      }
       final targetQuotedReferenceId = quotedMessage?.replyId(
         isGroupChat: targetChat.type == ChatType.groupChat,
       );
       if (!hasAttachments) {
         await _messageService.sendMessage(
           chatId: chatId,
-          text: trimmedBody,
-          htmlBody: htmlBody,
+          text: targetBody,
+          htmlBody: targetHtml,
           quotedMessage: quotedMessage,
         );
         return;
@@ -1448,7 +1534,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final sendsAttachmentContextSeparately =
           targetChat.type == ChatType.chat &&
           targetChat.encryptionProtocol == EncryptionProtocol.omemo &&
-          (hasBody || htmlBody != null);
+          (targetBody.isNotEmpty || targetHtml != null);
       final groupQuotedStanzaId =
           attachmentGroupId == null || sendsAttachmentContextSeparately
           ? null
@@ -1456,9 +1542,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       for (var index = 0; index < attachmentsForSend.length; index += 1) {
         final attachment = attachmentsForSend[index];
         final shouldApplyCaption =
-            !sendsAttachmentContextSeparately && hasBody && index == 0;
+            !sendsAttachmentContextSeparately &&
+            targetBody.isNotEmpty &&
+            index == 0;
         final resolvedAttachment = shouldApplyCaption
-            ? attachment.copyWith(caption: trimmedBody)
+            ? attachment.copyWith(caption: targetBody)
             : attachment;
         final upload = uploads[index];
         final resolvedUpload = await _messageService.sendAttachment(
@@ -1468,7 +1556,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               ? quotedMessage
               : null,
           groupQuotedStanzaId: groupQuotedStanzaId,
-          htmlCaption: shouldApplyCaption ? htmlBody : null,
+          htmlCaption: shouldApplyCaption ? targetHtml : null,
           transportGroupId: attachmentGroupId,
           attachmentOrder: index,
           upload: upload,
@@ -1480,8 +1568,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (sendsAttachmentContextSeparately) {
         await _messageService.sendMessage(
           chatId: chatId,
-          text: trimmedBody,
-          htmlBody: htmlBody,
+          text: targetBody,
+          htmlBody: targetHtml,
           quotedMessage: quotedMessage,
         );
       }

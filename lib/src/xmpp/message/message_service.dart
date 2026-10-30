@@ -1967,6 +1967,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       quotingMucStanzaId: draft.quotingMucStanzaId,
       quotingEmailMessageId: draft.quotingEmailMessageId,
       quotingEmailAccountJid: draft.quotingEmailAccountJid,
+      quoteSnapshot: draft.quoteSnapshot,
       attachmentMetadataIds: draft.attachmentMetadata.values,
       calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
@@ -2245,6 +2246,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotingMucStanzaId,
     String? quotingEmailMessageId,
     String? quotingEmailAccountJid,
+    DraftQuoteSnapshot? quoteSnapshot,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2309,6 +2311,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             mucStanzaId: quotingMucStanzaId,
             emailMessageId: quotingEmailMessageId,
             emailAccountJid: quotingEmailAccountJid,
+            snapshot: quoteSnapshot,
           );
           final document = DraftDocument(
             recipients: draftRecipients,
@@ -2319,6 +2322,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             quotingMucStanzaId: quoteTarget?.mucStanzaId,
             quotingEmailMessageId: quoteTarget?.emailMessageId,
             quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+            quoteSnapshot: quoteTarget?.snapshot,
             attachmentMetadataIds: clonedMetadata
                 .map((metadata) => metadata.id)
                 .toList(growable: false),
@@ -2381,6 +2385,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotingMucStanzaId,
     String? quotingEmailMessageId,
     String? quotingEmailAccountJid,
+    DraftQuoteSnapshot? quoteSnapshot,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2400,6 +2405,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     quotingMucStanzaId: quotingMucStanzaId,
     quotingEmailMessageId: quotingEmailMessageId,
     quotingEmailAccountJid: quotingEmailAccountJid,
+    quoteSnapshot: quoteSnapshot,
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     preserveBaseAttachments: preserveBaseAttachments,
@@ -2419,6 +2425,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotingMucStanzaId,
     String? quotingEmailMessageId,
     String? quotingEmailAccountJid,
+    DraftQuoteSnapshot? quoteSnapshot,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2437,6 +2444,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     quotingMucStanzaId: quotingMucStanzaId,
     quotingEmailMessageId: quotingEmailMessageId,
     quotingEmailAccountJid: quotingEmailAccountJid,
+    quoteSnapshot: quoteSnapshot,
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     forwardedBlocks: forwardedBlocks,
@@ -2456,6 +2464,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String? quotingMucStanzaId,
     required String? quotingEmailMessageId,
     required String? quotingEmailAccountJid,
+    required DraftQuoteSnapshot? quoteSnapshot,
     required List<Attachment> attachments,
     required List<FileMetadataData> preservedAttachmentMetadata,
     bool preserveBaseAttachments = false,
@@ -2507,6 +2516,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         mucStanzaId: quotingMucStanzaId,
         emailMessageId: quotingEmailMessageId,
         emailAccountJid: quotingEmailAccountJid,
+        snapshot: quoteSnapshot,
       );
       final committedAttachments = <ComposerAttachmentCommit>[];
       late final ({
@@ -2626,6 +2636,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       preserveBaseDocumentFields && baseDocument != null
                       ? baseDocument.quotingEmailAccountJid
                       : quoteTarget?.emailAccountJid,
+                  quoteSnapshot:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quoteSnapshot
+                      : quoteTarget?.snapshot,
                   attachmentMetadataIds: attachmentMetadata.values,
                   forwardedBlocks:
                       preserveBaseDocumentFields && baseDocument != null
@@ -4414,6 +4428,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           quotingMucStanzaId: baseDocument.quotingMucStanzaId,
           quotingEmailMessageId: baseDocument.quotingEmailMessageId,
           quotingEmailAccountJid: baseDocument.quotingEmailAccountJid,
+          quoteSnapshot: baseDocument.quoteSnapshot,
           attachmentMetadataIds: <String>[
             ...baseDocument.attachmentMetadataIds,
             metadata.id,
@@ -11033,6 +11048,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DraftQuoteTarget target, {
     String? chatId,
   }) async {
+    final snapshot = target.snapshot;
+    final String? sourceChatId;
+    if (snapshot == null) {
+      sourceChatId = chatId;
+    } else {
+      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => chatId == null
+            ? db.getDirectChat(
+                accountJid: snapshot.sourceAccountJid,
+                peerJid: snapshot.sourcePeerJid,
+              )
+            : db.getChat(chatId),
+      );
+      if (chat == null || !snapshot.isFromChat(chat)) return null;
+      sourceChatId = chat.chatId;
+    }
     final emailMessageId = target.emailMessageId;
     final emailAccountJid = target.emailAccountJid;
     if (emailMessageId != null && emailAccountJid != null) {
@@ -11042,7 +11073,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           emailMessageId: emailMessageId,
         ),
       );
-      final normalizedChatId = chatId?.trim();
+      final normalizedChatId = sourceChatId?.trim();
       if (message == null ||
           (normalizedChatId != null &&
               normalizedChatId.isNotEmpty &&
@@ -11055,10 +11086,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (xmppReferenceId == null) {
       return null;
     }
-    if (chatId == null || chatId.isEmpty) {
+    if (sourceChatId == null || sourceChatId.isEmpty) {
       return null;
     }
-    return loadMessageByProtocolReferenceId(xmppReferenceId, chatId: chatId);
+    return loadMessageByProtocolReferenceId(
+      xmppReferenceId,
+      chatId: sourceChatId,
+    );
+  }
+
+  Future<DraftQuoteTarget?> loadDraftQuoteTarget(
+    DraftQuoteTarget target, {
+    String? chatId,
+  }) async {
+    if (target.snapshot != null) return target;
+    final message = await loadMessageByDraftQuoteTarget(target, chatId: chatId);
+    if (message == null) return null;
+    final chat = await loadChat(message.chatId);
+    if (chat == null) return null;
+    return DraftQuoteTarget.fromMessage(message: message, owningChat: chat);
   }
 
   Future<Message?> loadMessageByDeltaId(

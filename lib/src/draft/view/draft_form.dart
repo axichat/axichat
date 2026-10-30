@@ -67,7 +67,6 @@ class DraftForm extends StatefulWidget {
     this.recipientCountAdjustment = 0,
     this.subjectTrailing,
     this.banner,
-    this.onRecipientSelectionChanged,
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
@@ -92,8 +91,7 @@ class DraftForm extends StatefulWidget {
   final int recipientCountAdjustment;
   final Widget? subjectTrailing;
   final Widget? banner;
-  final ValueChanged<({String? chatId, List<String> recipientKeys})>?
-  onRecipientSelectionChanged;
+
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final FutureOr<void> Function(Draft)? onDraftSaved;
@@ -1251,7 +1249,6 @@ class DraftFormState extends State<DraftForm> {
     }
     if (updated && mounted) {
       setState(() => _recipients = nextRecipients);
-      _notifyRecipientSelectionChanged();
     }
     return true;
   }
@@ -1281,7 +1278,6 @@ class DraftFormState extends State<DraftForm> {
             entry.value.recipientKey: ?_draftRecipientsByKey[entry.key],
         };
       });
-      _notifyRecipientSelectionChanged();
       return true;
     } on XmppException {
       if (!mounted) return false;
@@ -1333,7 +1329,6 @@ class DraftFormState extends State<DraftForm> {
       }
       _recipients.add(ComposerRecipient(target: target));
     });
-    _notifyRecipientSelectionChanged();
     _revalidateFormIfNeeded();
     _scheduleAutosave();
     return true;
@@ -1359,7 +1354,6 @@ class DraftFormState extends State<DraftForm> {
       _recipients.removeWhere((recipient) => recipient.key == key);
       _draftRecipientsByKey.remove(ComposerRecipientKey(key));
     });
-    _notifyRecipientSelectionChanged();
     _revalidateFormIfNeeded();
     _scheduleAutosave();
   }
@@ -3452,25 +3446,6 @@ class DraftFormState extends State<DraftForm> {
       for (final key in _draftSubmittedAttachmentKeys)
         if (!submittedKeys.contains(key)) key,
     };
-  }
-
-  void _notifyRecipientSelectionChanged() {
-    final onRecipientSelectionChanged = widget.onRecipientSelectionChanged;
-    if (onRecipientSelectionChanged == null) {
-      return;
-    }
-    final recipients = _recipients.includedRecipients;
-    final selectedChatIds = recipients
-        .map((recipient) => recipient.target.chatId?.trim())
-        .whereType<String>()
-        .where((chatId) => chatId.isNotEmpty)
-        .toList(growable: false);
-    onRecipientSelectionChanged((
-      chatId: recipients.length == 1 && selectedChatIds.length == 1
-          ? selectedChatIds.single
-          : null,
-      recipientKeys: recipients.recipientKeys,
-    ));
   }
 
   List<Attachment> _currentAttachments() =>

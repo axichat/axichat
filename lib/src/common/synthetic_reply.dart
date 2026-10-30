@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/html_content.dart';
+
 const syntheticReplySubjectPrefix = 'Re:';
 
 String syntheticReplySubject({
@@ -58,6 +60,22 @@ String composeSyntheticReplyBody({
     return quotedBlock;
   }
   return '$normalizedBody\n\n$quotedBlock';
+}
+
+String? syntheticReplyHtmlBody({
+  required String body,
+  required String? htmlBody,
+  required String quotedText,
+}) {
+  final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
+  if (normalizedHtml == null) {
+    return body.trim().isEmpty
+        ? null
+        : HtmlContentCodec.normalizeHtml(HtmlContentCodec.fromPlainText(body));
+  }
+  if (quotedText.trim().isEmpty) return normalizedHtml;
+  return '$normalizedHtml<br /><br /><blockquote>'
+      '${HtmlContentCodec.fromPlainText(quotedText)}</blockquote>';
 }
 
 ({String subject, String body}) syntheticReplyEnvelope({

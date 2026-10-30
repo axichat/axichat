@@ -96,52 +96,47 @@ class _ComposeDraftFormContent extends StatefulWidget {
 }
 
 class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
-  bool _quoteDismissed = false;
-  late List<String> _recipientKeys;
-  String? _selectedQuoteChatId;
-  DraftQuoteTarget? _quotedMessageLookupTarget;
-  String? _quotedMessageLookupChatId;
-  Message? _quotedMessage;
+  DraftQuoteTarget? _quoteTarget;
 
   @override
   void initState() {
     super.initState();
-    _recipientKeys = _seedRecipientKeys(widget.seed);
-    _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
-    _quotedMessageLookupTarget = _effectiveQuoteTarget;
-    _quotedMessageLookupChatId = _selectedQuoteChatId;
-    final lookupId = _quotedMessageLookupTarget;
-    final lookupChatId = _quotedMessageLookupChatId;
-    if (lookupId != null &&
-        (lookupId.emailMessageId != null ||
-            (lookupChatId != null && lookupChatId.isNotEmpty))) {
-      unawaited(_loadQuotedMessage(target: lookupId, chatId: lookupChatId));
-    }
+    _quoteTarget = widget.seed.quoteTarget;
+    unawaited(_loadLegacyQuote());
   }
 
   @override
   void didUpdateWidget(covariant _ComposeDraftFormContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.seed.id == widget.seed.id &&
-        oldWidget.seed.quoteTarget == widget.seed.quoteTarget &&
-        listEquals(oldWidget.seed.jids, widget.seed.jids) &&
-        mapEquals(
-          oldWidget.seed.recipientTransportOverrides,
-          widget.seed.recipientTransportOverrides,
-        ) &&
-        listEquals(
-          oldWidget.seed.resolvedRecipients,
-          widget.seed.resolvedRecipients,
-        )) {
+        oldWidget.seed.quoteTarget == widget.seed.quoteTarget) {
       return;
     }
-    _quoteDismissed = false;
-    _recipientKeys = _seedRecipientKeys(widget.seed);
-    _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
-    _quotedMessageLookupTarget = null;
-    _quotedMessageLookupChatId = null;
-    _quotedMessage = null;
-    _syncQuotedMessagePreview();
+    _quoteTarget = widget.seed.quoteTarget;
+    unawaited(_loadLegacyQuote());
+  }
+
+  Future<void> _loadLegacyQuote() async {
+    final target = _quoteTarget;
+    if (target == null || target.snapshot != null) return;
+    final draftId = widget.seed.id;
+    final sourceChatId = widget.seed.resolvedRecipients.length == 1
+        ? widget.seed.resolvedRecipients.single.chat?.chatId
+        : null;
+    if (target.emailMessageId == null && sourceChatId == null) return;
+    final loaded = await context.read<DraftCubit>().loadDraftQuoteTarget(
+      target,
+      chatId: target.emailMessageId == null ? sourceChatId : null,
+    );
+    if (!mounted ||
+        widget.seed.id != draftId ||
+        _quoteTarget != target ||
+        loaded == null) {
+      return;
+    }
+    setState(() {
+      _quoteTarget = loaded;
+    });
   }
 
   @override
@@ -156,7 +151,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       EndpointConfig.defaultDomain,
       ...suggestionAddresses.map(_domainFromAddress).whereType<String>(),
     };
-    final quoteTarget = widget.showQuoteBanner ? _effectiveQuoteTarget : null;
+    final quoteTarget = widget.showQuoteBanner ? _quoteTarget : null;
     final initial = widget.seed.resolvedRecipients.isEmpty
         ? (
             recipients: _initialRecipients(
@@ -182,7 +177,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       initialDraftRecipients: initial.draftRecipients,
       body: widget.seed.body,
       subject: widget.seed.subject,
-      quoteTarget: _effectiveQuoteTarget,
+      quoteTarget: _quoteTarget,
       attachmentMetadataIds: widget.seed.attachmentMetadataIds,
       forwardedBlocks: widget.seed.forwardedBlocks,
       forwardedSourceAttachmentMetadataIds:
@@ -196,11 +191,9 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
           ? null
           : _DraftQuoteBanner(
               enabled: !widget.reopening,
-              quotedMessage: _quotedMessage,
-              selfJid: myJid,
+              snapshot: quoteTarget.snapshot,
               onClear: _handleQuoteCleared,
             ),
-      onRecipientSelectionChanged: _handleRecipientSelectionChanged,
       onClosed: widget.onClosed,
       onDiscarded: widget.onDiscarded,
       onDraftSaved: widget.onDraftSaved,
@@ -210,114 +203,8 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
 
   void _handleQuoteCleared() {
     setState(() {
-      _quoteDismissed = true;
-      _quotedMessageLookupTarget = null;
-      _quotedMessageLookupChatId = null;
-      _quotedMessage = null;
+      _quoteTarget = null;
     });
-  }
-
-  void _handleRecipientSelectionChanged(
-    ({String? chatId, List<String> recipientKeys}) selection,
-  ) {
-    final recipientKeys = _normalizeRecipientKeys(selection.recipientKeys);
-    if (listEquals(recipientKeys, _recipientKeys) &&
-        selection.chatId == _selectedQuoteChatId) {
-      return;
-    }
-    setState(() {
-      _recipientKeys = recipientKeys;
-      _selectedQuoteChatId = selection.chatId;
-    });
-    _syncQuotedMessagePreview();
-  }
-
-  void _syncQuotedMessagePreview() {
-    final lookupId = _effectiveQuoteTarget;
-    final lookupChatId = _selectedQuoteChatId;
-    if (_quotedMessageLookupTarget == lookupId &&
-        _quotedMessageLookupChatId == lookupChatId) {
-      return;
-    }
-    setState(() {
-      _quotedMessageLookupTarget = lookupId;
-      _quotedMessageLookupChatId = lookupChatId;
-      _quotedMessage = null;
-    });
-    if (lookupId == null ||
-        (lookupId.emailMessageId == null &&
-            (lookupChatId == null || lookupChatId.isEmpty))) {
-      return;
-    }
-    unawaited(_loadQuotedMessage(target: lookupId, chatId: lookupChatId));
-  }
-
-  Future<void> _loadQuotedMessage({
-    required DraftQuoteTarget target,
-    required String? chatId,
-  }) async {
-    final message = await context
-        .read<DraftCubit>()
-        .loadMessageByDraftQuoteTarget(
-          target,
-          chatId: target.emailMessageId == null ? chatId : null,
-        );
-    if (!mounted ||
-        _quotedMessageLookupTarget != target ||
-        _quotedMessageLookupChatId != chatId) {
-      return;
-    }
-    setState(() {
-      _quotedMessage = message;
-    });
-  }
-
-  DraftQuoteTarget? get _effectiveQuoteTarget {
-    if (_quoteDismissed) {
-      return null;
-    }
-    final quoteTarget = widget.seed.quoteTarget;
-    if (quoteTarget == null) {
-      return null;
-    }
-    final initialRecipients = _seedRecipientKeys(widget.seed).toSet();
-    final currentRecipients = _recipientKeys.toSet();
-    if (initialRecipients.length != currentRecipients.length) {
-      return null;
-    }
-    if (!initialRecipients.containsAll(currentRecipients)) {
-      return null;
-    }
-    return quoteTarget;
-  }
-
-  static List<String> _normalizeRecipientKeys(Iterable<String> values) {
-    return values
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toList(growable: false);
-  }
-
-  static List<String> _seedRecipientKeys(ComposeDraftSeed seed) {
-    if (seed.resolvedRecipients.isNotEmpty) {
-      return _normalizeRecipientKeys(
-        seed.resolvedRecipients.map(
-          (resolved) => resolved.composerRecipientKey.value,
-        ),
-      );
-    }
-    return _normalizeRecipientKeys(seed.jids);
-  }
-
-  static String? _seedQuoteLookupChatId(ComposeDraftSeed seed) {
-    if (seed.resolvedRecipients.length != 1) {
-      return null;
-    }
-    final chatId = seed.resolvedRecipients.single.chat?.chatId.trim();
-    if (chatId == null || chatId.isEmpty) {
-      return null;
-    }
-    return chatId;
   }
 }
 
@@ -401,41 +288,41 @@ String? _domainFromAddress(String? value) {
 class _DraftQuoteBanner extends StatelessWidget {
   const _DraftQuoteBanner({
     required this.enabled,
-    required this.quotedMessage,
-    required this.selfJid,
+    required this.snapshot,
     required this.onClear,
   });
 
   final bool enabled;
-  final Message? quotedMessage;
-  final String? selfJid;
+  final DraftQuoteSnapshot? snapshot;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    final senderJid = quotedMessage?.senderJid.trim();
-    final normalizedSelfJid = selfJid?.normalizedJidKey;
+    final senderJid = snapshot?.senderJid.trim();
+    final isSelf =
+        snapshot != null &&
+        sameBareAddress(senderJid, snapshot!.sourceAccountJid);
     final senderLabel = senderJid == null || senderJid.isEmpty
         ? null
-        : senderJid.normalizedJidKey == normalizedSelfJid
+        : isSelf
         ? context.l10n.chatSenderYou
         : displaySafeAddress(senderJid);
     return ComposerQuoteBanner(
       enabled: enabled,
       senderLabel: senderLabel,
       previewText: _previewText(context),
-      isSelf: senderJid?.normalizedJidKey == normalizedSelfJid,
+      isSelf: isSelf,
       onClear: onClear,
     );
   }
 
   String _previewText(BuildContext context) {
-    final message = quotedMessage;
+    final message = snapshot;
     if (message == null) {
       return context.l10n.chatQuotedNoContent;
     }
-    final body = message.body?.trim();
-    if (body != null && body.isNotEmpty) {
+    final body = message.body.trim();
+    if (body.isNotEmpty) {
       return body;
     }
     final subject = message.subject?.trim();

@@ -604,6 +604,16 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
   static const String _metadataThumbnailDataKey = 'thumbnailData';
 
   static bool _validDocument(DraftDocument document) {
+    final quote = document.quoteSnapshot;
+    if (quote != null &&
+        (!_validRecipientJid(quote.sourceAccountJid) ||
+            !_validRecipientJid(quote.sourcePeerJid) ||
+            !isWithinUtf8ByteLimit(
+              quote.senderJid,
+              maxBytes: draftSyncMaxRecipientBytes,
+            ))) {
+      return false;
+    }
     final recipients = document.authoritativeRecipients;
     if (recipients.length > draftSyncMaxRecipients ||
         document.attachmentMetadataIds.length > draftSyncMaxAttachments ||
@@ -623,6 +633,14 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
           document.body,
           maxBytes: draftSyncMaxBodyBytes,
         ) ||
+        !isWithinUtf8ByteLimit(
+          document.quoteSnapshot?.body,
+          maxBytes: draftSyncMaxBodyBytes,
+        ) ||
+        !isWithinUtf8ByteLimit(
+          document.quoteSnapshot?.subject,
+          maxBytes: draftSyncMaxSubjectBytes,
+        ) ||
         !_validOptionalId(document.quotingStanzaId) ||
         !_validOptionalId(document.quotingOriginId) ||
         !_validOptionalId(document.quotingMucStanzaId) ||
@@ -631,7 +649,8 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
             !_validRecipientJid(document.quotingEmailAccountJid!))) {
       return false;
     }
-    if ((document.quotingEmailMessageId != null ||
+    if ((document.quoteSnapshot != null ||
+            document.quotingEmailMessageId != null ||
             document.quotingEmailAccountJid != null) &&
         DraftQuoteTarget.fromDraft(
               stanzaId: document.quotingStanzaId,
@@ -639,6 +658,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
               mucStanzaId: document.quotingMucStanzaId,
               emailMessageId: document.quotingEmailMessageId,
               emailAccountJid: document.quotingEmailAccountJid,
+              snapshot: document.quoteSnapshot,
             ) ==
             null) {
       return false;

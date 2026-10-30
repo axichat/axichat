@@ -5346,7 +5346,17 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
+    Message? quotedMessage,
   }) async {
+    if (quotedStanzaId != null && quotedMessage != null) {
+      throw ArgumentError('An email send cannot carry two quote identities.');
+    }
+    String? localQuoteReference;
+    if (quotedMessage != null) {
+      localQuoteReference = quotedMessage.stanzaID;
+    } else {
+      localQuoteReference = quotedStanzaId;
+    }
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
       return _sendDemoEmailMessage(
@@ -5357,14 +5367,34 @@ class EmailService {
         forwarded: forwarded,
         forwardedFromJid: forwardedFromJid,
         forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-        quotedStanzaId: quotedStanzaId,
+        quotedStanzaId: localQuoteReference,
       );
     }
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
-    final replyToRfc724Mid = await _replyWireIdForStoredQuote(
-      targetChat: targetChat,
-      quotedStanzaId: quotedStanzaId,
-    );
+    final ({Chat chat, Message message})? source;
+    if (quotedMessage != null) {
+      source = await _storedReplySource(quotedMessage);
+    } else if (quotedStanzaId != null) {
+      source = await _storedReplySourceById(
+        quotedStanzaId,
+        chatId: targetChat.chatId,
+      );
+    } else {
+      source = null;
+    }
+    final String? replyToRfc724Mid;
+    if (source != null) {
+      _validateEmailReplyTarget(
+        targetChat: targetChat,
+        sourceChat: source.chat,
+      );
+      localQuoteReference = source.message.stanzaID;
+      replyToRfc724Mid = source.message.isEmailBacked
+          ? _requiredEmailReplyWireId(source.message)
+          : null;
+    } else {
+      replyToRfc724Mid = null;
+    }
     final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
@@ -5408,7 +5438,7 @@ class EmailService {
         shareId: shareId,
         localBodyOverride: payload.displayText,
         htmlBody: payload.htmlBody,
-        quotingStanzaId: quotedStanzaId,
+        quotingStanzaId: localQuoteReference,
         replyToRfc724Mid: replyToRfc724Mid,
         accountId: binding.deltaAccountId,
         forcePlaintext: mode.forcePlaintext,
@@ -5416,7 +5446,7 @@ class EmailService {
       ),
       body: payload.transmitText,
       subject: normalizedSubject,
-      quotingStanzaId: quotedStanzaId,
+      quotingStanzaId: localQuoteReference,
       shareId: shareId,
       localBodyOverride: payload.displayText,
       htmlBody: payload.htmlBody,
@@ -6232,28 +6262,18 @@ class EmailService {
           quotedMessage.senderJid.trim(),
     );
     final normalizedBody = envelope.body.trim();
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
     final quotedText = syntheticReplyQuotedText(
       quotedSubject: quotedContent.subject,
       quotedBody: quotedContent.body,
     );
-    final String? replyHtml;
-    if (normalizedHtml == null) {
-      replyHtml = _outgoingTextPayload(
-        body: normalizedBody,
-        subject: null,
-      ).htmlBody;
-    } else if (quotedText.trim().isEmpty) {
-      replyHtml = normalizedHtml;
-    } else {
-      replyHtml =
-          '$normalizedHtml<br /><br /><blockquote>'
-          '${HtmlContentCodec.fromPlainText(quotedText)}</blockquote>';
-    }
     return (
       subject: envelope.subject,
       body: normalizedBody,
-      htmlBody: replyHtml,
+      htmlBody: syntheticReplyHtmlBody(
+        body: normalizedBody,
+        htmlBody: htmlBody,
+        quotedText: quotedText,
+      ),
     );
   }
 
@@ -12433,21 +12453,6 @@ class EmailService {
     return _storedReplySource(message);
   }
 
-  Future<String?> _replyWireIdForStoredQuote({
-    required Chat targetChat,
-    required String? quotedStanzaId,
-  }) async {
-    if (quotedStanzaId == null) return null;
-    final source = await _storedReplySourceById(
-      quotedStanzaId,
-      chatId: targetChat.chatId,
-    );
-    _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
-    return source.message.isEmailBacked
-        ? _requiredEmailReplyWireId(source.message)
-        : null;
-  }
-
   Message _preferredStoredEmailProjection(List<Message> messages) {
     var preferred = messages.first;
     var preferredRank = preferred.emailContentCompletenessRank;
@@ -15956,7 +15961,7 @@ class EmailService {
       body: syntheticReply.body,
       subject: syntheticReply.subject,
       htmlBody: syntheticReply.htmlBody,
-      quotedStanzaId: storedQuotedMessage.stanzaID,
+      quotedMessage: storedQuotedMessage,
     );
   }
 

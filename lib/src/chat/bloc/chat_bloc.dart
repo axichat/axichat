@@ -7352,6 +7352,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
         quotingEmailMessageId: quoteTarget?.emailMessageId,
         quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+        quoteSnapshot: quoteTarget?.snapshot,
         attachments: queuedAttachments
             .map((pending) => pending.attachment)
             .toList(growable: false),
@@ -11574,6 +11575,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
         quotingEmailMessageId: quoteTarget?.emailMessageId,
         quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+        quoteSnapshot: quoteTarget?.snapshot,
         attachments: attachmentPayload,
       );
       emit(

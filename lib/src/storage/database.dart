@@ -8312,6 +8312,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       quotingMucStanzaId: Value(document.quotingMucStanzaId),
       quotingEmailMessageId: Value(document.quotingEmailMessageId),
       quotingEmailAccountJid: Value(document.quotingEmailAccountJid),
+      quoteSnapshot: Value(document.quoteSnapshot),
       attachmentMetadataIds: Value(document.attachmentMetadataIds),
       calendarTaskIcsMessage: Value(document.calendarTaskIcsMessage),
       forwardedBlocks: Value(document.forwardedBlocks),
