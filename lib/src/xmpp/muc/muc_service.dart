@@ -4467,8 +4467,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (existing.type != ChatType.groupChat ||
           existing.title != title ||
           existing.myNickname != resolvedNickname ||
-          existing.contactJid != roomAddress ||
-          existing.archived) {
+          existing.contactJid != roomAddress) {
         await db.updateChat(
           chatId: existing.chatId,
           changes: ChatsCompanion(
@@ -4476,11 +4475,16 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             title: Value(title),
             myNickname: Value(resolvedNickname),
             contactJid: Value(roomAddress),
-            archived: const Value(false),
           ),
         );
       }
     });
+    await _updateConversationSetting(
+      chatId: roomAddress,
+      field: ChatConversationSetting.archived,
+      value: false,
+      waitForConfirmation: false,
+    );
     await _upsertBookmarkForRoom(
       roomJid: roomAddress,
       title: title,
