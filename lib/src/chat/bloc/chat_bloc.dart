@@ -57,7 +57,6 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
-import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
@@ -430,25 +429,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<_ChatEncryptionDevicesUpdated>(
       (event, emit) => emit(state.copyWith(encryptionDevices: event.devices)),
     );
-    on<_ChatEncryptionRepairUpdated>((event, emit) {
-      final target = event.operation.trackingTarget;
-      final jid = target?.jid;
-      final deviceId = target?.deviceId;
-      if (jid == null || deviceId == null) return;
-      final address = LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId);
-      emit(
-        state.copyWith(
-          encryptionRepairs: {
-            ...state.encryptionRepairs,
-            address: event.operation.stage.isStart
-                ? RequestStatus.loading
-                : event.operation.isSuccess
-                ? RequestStatus.success
-                : RequestStatus.failure,
-          },
-        ),
-      );
-    });
     on<_ChatEncryptionFailed>(
       (event, emit) => emit(
         state.copyWith(
@@ -730,7 +710,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   StreamSubscription<Chat?>? _chatSubscription;
   StreamSubscription<LegacyOmemoDevices>? _encryptionDevicesSubscription;
-  StreamSubscription<XmppOperationEvent>? _encryptionRepairsSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;
@@ -2199,7 +2178,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _releaseRetainedMucPresence();
     await _detachAndCancelSubscription(_chatSubscription);
     await _detachAndCancelSubscription(_encryptionDevicesSubscription);
-    await _detachAndCancelSubscription(_encryptionRepairsSubscription);
     final messageSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(messageSubscription);
@@ -2300,20 +2278,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           .encryptionDevicesStream(event.chat.chatId)
           .listen(
             (devices) => add(_ChatEncryptionDevicesUpdated(devices)),
-            onError: (Object error, StackTrace stack) {
-              if (error is! LegacyOmemoException) {
-                Error.throwWithStackTrace(error, stack);
-              }
-              add(_ChatEncryptionFailed(error.failure));
-            },
-          );
-    }
-    if (_encryptionDevicesSubscription != null &&
-        _encryptionRepairsSubscription == null) {
-      _encryptionRepairsSubscription = _omemoService!
-          .encryptionRepairsStream(event.chat.chatId)
-          .listen(
-            (operation) => add(_ChatEncryptionRepairUpdated(operation)),
             onError: (Object error, StackTrace stack) {
               if (error is! LegacyOmemoException) {
                 Error.throwWithStackTrace(error, stack);

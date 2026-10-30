@@ -24,7 +24,6 @@ enum XmppOperationKind {
   omemoDeviceMaintenance,
   omemoDeviceRefresh,
   omemoSession,
-  omemoSessionRepair,
   omemoPreKeyRotation;
 
   bool get canStartWhileDisconnected => this == XmppOperationKind.draftSave;
@@ -51,10 +50,9 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
       mox.OmemoActivityOperation.persistRatchets ||
       mox.OmemoActivityOperation.removeRatchets ||
       mox.OmemoActivityOperation.resetAllSessions ||
+      mox.OmemoActivityOperation.resetSession ||
       mox.OmemoActivityOperation.sendEmptyMessage =>
         XmppOperationKind.omemoSession,
-      mox.OmemoActivityOperation.resetSession =>
-        XmppOperationKind.omemoSessionRepair,
       mox.OmemoActivityOperation.rotatePreKeys =>
         XmppOperationKind.omemoPreKeyRotation,
     };
@@ -66,9 +64,7 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
       },
       isSuccess: error == null,
       accountJid: normalizedBareAddressValue(accountJid),
-      trackingTarget:
-          kind == XmppOperationKind.omemoSession ||
-              kind == XmppOperationKind.omemoSessionRepair
+      trackingTarget: kind == XmppOperationKind.omemoSession
           ? (jid: normalizedAddressKey(jid) ?? jid, deviceId: deviceId)
           : null,
     );

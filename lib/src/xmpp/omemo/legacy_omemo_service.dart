@@ -304,17 +304,6 @@ mixin OmemoService on XmppBase, MucService {
         .distinct();
   }
 
-  Stream<XmppOperationEvent> encryptionRepairsStream(String chatId) async* {
-    final chat = await _encryptionChat(chatId);
-    yield* owner.xmppOperationStream.where(
-      (event) =>
-          event.kind == XmppOperationKind.omemoSessionRepair &&
-          event.accountJid == chat.accountJid &&
-          (event.trackingTarget?.jid == chat.peerJid ||
-              event.trackingTarget?.jid == chat.accountJid),
-    );
-  }
-
   Future<T> _withChatEncryption<T>(
     String chatId,
     Future<T> Function(LegacyOmemoManager manager, Chat chat) action,

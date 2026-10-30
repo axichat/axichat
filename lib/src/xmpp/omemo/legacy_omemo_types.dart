@@ -199,6 +199,7 @@ final class LegacyOmemoDevices extends Equatable {
     required this.peerJid,
     required Iterable<LegacyOmemoDevice> ownDevices,
     required Iterable<LegacyOmemoDevice> peerDevices,
+    this.peerDeviceList,
   }) : ownDevices = List.unmodifiable(ownDevices),
        peerDevices = List.unmodifiable(peerDevices);
 
@@ -206,6 +207,8 @@ final class LegacyOmemoDevices extends Equatable {
   final String peerJid;
   final List<LegacyOmemoDevice> ownDevices;
   final List<LegacyOmemoDevice> peerDevices;
+
+  final LegacyOmemoDeviceList? peerDeviceList;
 
   bool get needsReview => _needsReview(ownDevices) || _needsReview(peerDevices);
 
@@ -235,7 +238,13 @@ final class LegacyOmemoDevices extends Equatable {
   }
 
   @override
-  List<Object?> get props => [accountJid, peerJid, ownDevices, peerDevices];
+  List<Object?> get props => [
+    accountJid,
+    peerJid,
+    ownDevices,
+    peerDevices,
+    peerDeviceList?.deviceIds,
+  ];
 }
 
 final class LegacyOmemoEncryptedKey {

@@ -294,8 +294,6 @@ abstract class ChatState with _$ChatState {
     LegacyOmemoDevices? encryptionDevices,
     LegacyOmemoFailure? encryptionFailure,
     String? encryptionFailureMessageId,
-    @Default(<LegacyOmemoDeviceAddress, RequestStatus>{})
-    Map<LegacyOmemoDeviceAddress, RequestStatus> encryptionRepairs,
     String? encryptionRepairMessageId,
     @Default(false) bool canAddContact,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
@@ -577,18 +575,6 @@ extension ChatStateEncryption on ChatState {
       deviceId: id,
       fingerprint: fingerprint,
     );
-  }
-
-  RequestStatus encryptionRepairStatus(Message message) {
-    final deviceId = message.deviceID;
-    if (deviceId == null || message.chatId != chat?.chatId) {
-      return RequestStatus.none;
-    }
-    return encryptionRepairs[LegacyOmemoDeviceAddress(
-          jid: message.senderJid,
-          deviceId: deviceId,
-        )] ??
-        RequestStatus.none;
   }
 
   bool canRepairMessageEncryption(Message message) =>

@@ -29,6 +29,18 @@ final class LegacyOmemoOwnDevicesChangedEvent extends mox.XmppEvent {
   final String accountJid;
 }
 
+final class LegacyOmemoArchiveDuplicateEvent extends mox.XmppEvent {
+  LegacyOmemoArchiveDuplicateEvent({
+    required this.accountJid,
+    required this.queryId,
+    required this.mamId,
+  });
+
+  final String accountJid;
+  final String queryId;
+  final String mamId;
+}
+
 final class LegacyOmemoManager extends mox.XmppManagerBase {
   LegacyOmemoManager({
     LegacyOmemoEngine? engine,
@@ -1176,7 +1188,25 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..encrypted = true
         ..encryptionError = null;
     } on LegacyOmemoException catch (error, stackTrace) {
-      if (error.failure == LegacyOmemoFailure.duplicateMessage) return state;
+      if (error.failure == LegacyOmemoFailure.duplicateMessage) {
+        final archive = state.extensions.get<mox.MAMContextData>();
+        final queryId = archive?.queryId?.trim();
+        final mamId = archive?.mamId?.trim();
+        if (archive?.isFromMAM == true &&
+            queryId != null &&
+            queryId.isNotEmpty &&
+            mamId != null &&
+            mamId.isNotEmpty) {
+          getAttributes().sendEvent(
+            LegacyOmemoArchiveDuplicateEvent(
+              accountJid: _engine.accountJid,
+              queryId: queryId,
+              mamId: mamId,
+            ),
+          );
+        }
+        return state;
+      }
       final address = error.address;
       if (!isKeyTransport &&
           error.failure == LegacyOmemoFailure.sessionRepairRequired &&

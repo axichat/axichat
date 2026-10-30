@@ -74,7 +74,7 @@ class VerificationSheet extends StatelessWidget {
                 l10n.verificationContactDevices,
                 style: context.textTheme.h4,
               ),
-              if (state.devices != null && state.peerDevices.isEmpty)
+              if (state.hasNoPublishedPeerDevices)
                 Text(
                   l10n.messageErrorOmemoRecipientUnavailable,
                   style: context.textTheme.muted,

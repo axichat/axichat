@@ -14,6 +14,8 @@ abstract class VerificationState with _$VerificationState {
   }) = _VerificationState;
 
   bool get busy => action != VerificationAction.none;
+  bool get hasNoPublishedPeerDevices =>
+      devices?.peerDeviceList?.deviceIds.isEmpty == true;
   List<LegacyOmemoDevice> get ownDevices =>
       devices?.ownDevices
           .where((device) => device.active)

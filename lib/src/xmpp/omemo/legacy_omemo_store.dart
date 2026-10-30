@@ -84,6 +84,7 @@ final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
       peerJid: peer,
       ownDevices: devicesFor(account),
       peerDevices: devicesFor(peer),
+      peerDeviceList: state.deviceLists[peer],
     );
   }
 

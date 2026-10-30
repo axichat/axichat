@@ -60,8 +60,7 @@ class XmppOperation {
         XmppOperationLabelKey.omemoDeviceMaintenanceStart,
       XmppOperationKind.omemoDeviceRefresh =>
         XmppOperationLabelKey.omemoDeviceRefreshStart,
-      XmppOperationKind.omemoSession || XmppOperationKind.omemoSessionRepair =>
-        XmppOperationLabelKey.omemoSessionStart,
+      XmppOperationKind.omemoSession => XmppOperationLabelKey.omemoSessionStart,
       XmppOperationKind.omemoPreKeyRotation =>
         XmppOperationLabelKey.omemoPreKeyRotationStart,
     },
@@ -94,7 +93,7 @@ class XmppOperation {
         XmppOperationLabelKey.omemoDeviceMaintenanceSuccess,
       XmppOperationKind.omemoDeviceRefresh =>
         XmppOperationLabelKey.omemoDeviceRefreshSuccess,
-      XmppOperationKind.omemoSession || XmppOperationKind.omemoSessionRepair =>
+      XmppOperationKind.omemoSession =>
         XmppOperationLabelKey.omemoSessionSuccess,
       XmppOperationKind.omemoPreKeyRotation =>
         XmppOperationLabelKey.omemoPreKeyRotationSuccess,
@@ -128,7 +127,7 @@ class XmppOperation {
         XmppOperationLabelKey.omemoDeviceMaintenanceFailure,
       XmppOperationKind.omemoDeviceRefresh =>
         XmppOperationLabelKey.omemoDeviceRefreshFailure,
-      XmppOperationKind.omemoSession || XmppOperationKind.omemoSessionRepair =>
+      XmppOperationKind.omemoSession =>
         XmppOperationLabelKey.omemoSessionFailure,
       XmppOperationKind.omemoPreKeyRotation =>
         XmppOperationLabelKey.omemoPreKeyRotationFailure,

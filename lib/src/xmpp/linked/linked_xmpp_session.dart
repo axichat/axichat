@@ -66,7 +66,17 @@ final class _LinkedXmppSession {
   final Map<String, _LinkedXmppMamQueryPurpose> _mamQueries =
       <String, _LinkedXmppMamQueryPurpose>{};
   late final _LinkedXmppMamIngestionBarrier _mamIngestionBarrier =
-      _LinkedXmppMamIngestionBarrier(isActiveQuery: _mamQueries.containsKey);
+      _LinkedXmppMamIngestionBarrier(
+        isActiveQuery: _mamQueries.containsKey,
+        onArchiveDuplicate: (event) {
+          if (event.accountJid == account.accountJid &&
+              _mamQueries.containsKey(event.queryId)) {
+            _handledMamIds
+                .putIfAbsent(event.queryId, () => <String>{})
+                .add(event.mamId);
+          }
+        },
+      );
   late final _LinkedXmppMamResultGate _mamResultGate = _LinkedXmppMamResultGate(
     accountJid: account.accountJid,
     isActiveQuery: _mamQueries.containsKey,
@@ -1130,10 +1140,14 @@ final class _LinkedXmppPresenceManager extends mox.PresenceManager {
 }
 
 final class _LinkedXmppMamIngestionBarrier extends mox.XmppManagerBase {
-  _LinkedXmppMamIngestionBarrier({required this.isActiveQuery})
-    : super('axi.linked.mam_ingestion_barrier');
+  _LinkedXmppMamIngestionBarrier({
+    required this.isActiveQuery,
+    required this.onArchiveDuplicate,
+  }) : super('axi.linked.mam_ingestion_barrier');
 
   final bool Function(String queryId) isActiveQuery;
+  final void Function(LegacyOmemoArchiveDuplicateEvent event)
+  onArchiveDuplicate;
   final Map<String, Future<void>> _queryTails = <String, Future<void>>{};
   final Map<mox.MessageEvent, Completer<void>> _ingestionAcknowledgements =
       Map<mox.MessageEvent, Completer<void>>.identity();
@@ -1143,6 +1157,10 @@ final class _LinkedXmppMamIngestionBarrier extends mox.XmppManagerBase {
 
   @override
   Future<void> onXmppEvent(mox.XmppEvent event) {
+    if (event is LegacyOmemoArchiveDuplicateEvent) {
+      onArchiveDuplicate(event);
+      return Future<void>.value();
+    }
     if (event is mox.MessageEvent) {
       final queryId = event.extensions
           .get<mox.MAMContextData>()

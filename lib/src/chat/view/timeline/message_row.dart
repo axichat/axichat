@@ -621,12 +621,8 @@ class _ChatEncryptionRecovery extends StatelessWidget {
             if (state.canRepairMessageEncryption(message))
               AxiButton.secondary(
                 size: AxiButtonSize.sm,
-                loading:
-                    state.encryptionRepairMessageId == message.stanzaID ||
-                    state.encryptionRepairStatus(message).isLoading,
-                onPressed:
-                    state.encryptionRepairMessageId != null ||
-                        state.encryptionRepairStatus(message).isLoading
+                loading: state.encryptionRepairMessageId == message.stanzaID,
+                onPressed: state.encryptionRepairMessageId != null
                     ? null
                     : () => context.read<ChatBloc>().add(
                         ChatEncryptionRepaired(messageId: message.stanzaID),

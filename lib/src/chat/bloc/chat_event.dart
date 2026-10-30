@@ -1173,10 +1173,3 @@ final class _ChatEncryptionFailed extends ChatEvent {
   @override
   List<Object?> get props => [failure];
 }
-
-final class _ChatEncryptionRepairUpdated extends ChatEvent {
-  const _ChatEncryptionRepairUpdated(this.operation);
-  final XmppOperationEvent operation;
-  @override
-  List<Object?> get props => [operation];
-}
