@@ -659,8 +659,8 @@ int _compareTaskContent(CalendarTask remote, CalendarTask local) {
   }
 
   return jsonEncode(
-    canonicalize(remote.toJson()),
-  ).compareTo(jsonEncode(canonicalize(local.toJson())));
+    canonicalize(remote.normalizedForSync().toJson()),
+  ).compareTo(jsonEncode(canonicalize(local.normalizedForSync().toJson())));
 }
 
 extension CalendarModelRemoteMerge on CalendarModel {

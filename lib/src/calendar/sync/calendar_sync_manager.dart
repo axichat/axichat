@@ -564,7 +564,7 @@ class CalendarSyncManager {
   }
 
   Future<bool> _mergeTask(CalendarTask remoteTask, String operation) async {
-    final CalendarTask normalizedRemoteTask = _normalizeTaskForSync(remoteTask);
+    final CalendarTask normalizedRemoteTask = remoteTask.normalizedForSync();
     final DateTime remoteModifiedAt = _resolveRemoteModifiedAt(
       normalizedRemoteTask.modifiedAt,
     );
@@ -779,32 +779,11 @@ DateTime _boundSyncInstant(DateTime value) {
 DateTime _resolveRemoteModifiedAt(DateTime entityModifiedAt) =>
     _normalizeSyncInstant(entityModifiedAt);
 
-CalendarIcsMeta? _normalizeIcsMetaForSync(CalendarIcsMeta? meta) {
-  if (meta == null) {
-    return null;
-  }
-  return meta.copyWith(
-    dtStamp: meta.dtStamp == null ? null : _normalizeSyncInstant(meta.dtStamp!),
-    created: meta.created == null ? null : _normalizeSyncInstant(meta.created!),
-    lastModified: meta.lastModified == null
-        ? null
-        : _normalizeSyncInstant(meta.lastModified!),
-  );
-}
-
-CalendarTask _normalizeTaskForSync(CalendarTask task) {
-  return task.copyWith(
-    createdAt: _normalizeSyncInstant(task.createdAt),
-    modifiedAt: _normalizeSyncInstant(task.modifiedAt),
-    icsMeta: _normalizeIcsMetaForSync(task.icsMeta),
-  );
-}
-
 DayEvent _normalizeDayEventForSync(DayEvent event) {
   return event.copyWith(
     createdAt: _normalizeSyncInstant(event.createdAt),
     modifiedAt: _normalizeSyncInstant(event.modifiedAt),
-    icsMeta: _normalizeIcsMetaForSync(event.icsMeta),
+    icsMeta: event.icsMeta?.normalizedForSync(),
   );
 }
 
@@ -812,7 +791,7 @@ CalendarJournal _normalizeJournalForSync(CalendarJournal journal) {
   return journal.copyWith(
     createdAt: _normalizeSyncInstant(journal.createdAt),
     modifiedAt: _normalizeSyncInstant(journal.modifiedAt),
-    icsMeta: _normalizeIcsMetaForSync(journal.icsMeta),
+    icsMeta: journal.icsMeta?.normalizedForSync(),
   );
 }
 
@@ -824,7 +803,7 @@ CalendarCriticalPath _normalizePathForSync(CalendarCriticalPath path) {
 }
 
 CalendarAvailability _normalizeAvailabilityForSync(CalendarAvailability value) {
-  return value.copyWith(icsMeta: _normalizeIcsMetaForSync(value.icsMeta));
+  return value.copyWith(icsMeta: value.icsMeta?.normalizedForSync());
 }
 
 Map<String, DateTime> _normalizeTimestampMap(Map<String, DateTime> source) {
@@ -838,7 +817,7 @@ Map<String, DateTime> _normalizeTimestampMap(Map<String, DateTime> source) {
 CalendarModel normalizeCalendarModelForSync(CalendarModel model) {
   final Map<String, CalendarTask> normalizedTasks = <String, CalendarTask>{};
   for (final MapEntry<String, CalendarTask> entry in model.tasks.entries) {
-    normalizedTasks[entry.key] = _normalizeTaskForSync(entry.value);
+    normalizedTasks[entry.key] = entry.value.normalizedForSync();
   }
   final Map<String, DayEvent> normalizedDayEvents = <String, DayEvent>{};
   for (final MapEntry<String, DayEvent> entry in model.dayEvents.entries) {

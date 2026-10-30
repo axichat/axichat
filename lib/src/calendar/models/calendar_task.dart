@@ -333,6 +333,12 @@ abstract class CalendarTask
 }
 
 extension CalendarTaskExtensions on CalendarTask {
+  CalendarTask normalizedForSync() => copyWith(
+    createdAt: createdAt.toUtc(),
+    modifiedAt: modifiedAt.toUtc(),
+    icsMeta: icsMeta?.normalizedForSync(),
+  );
+
   double? get computedStartHour => scheduledTime != null
       ? scheduledTime!.hour + (scheduledTime!.minute / 60.0)
       : null;

@@ -252,6 +252,14 @@ extension CalendarIcsMetaJson on CalendarIcsMeta {
       _$CalendarIcsMetaToJson(this as _CalendarIcsMeta);
 }
 
+extension CalendarIcsMetaSync on CalendarIcsMeta {
+  CalendarIcsMeta normalizedForSync() => copyWith(
+    dtStamp: dtStamp?.toUtc(),
+    created: created?.toUtc(),
+    lastModified: lastModified?.toUtc(),
+  );
+}
+
 @HiveType(typeId: _calendarIcsComponentTypeTypeId)
 enum CalendarIcsComponentType {
   @HiveField(_calendarIcsComponentTypeTodoField)
