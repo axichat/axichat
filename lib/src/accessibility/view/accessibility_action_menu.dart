@@ -2430,7 +2430,7 @@ class _AccessibilityComposerSurfaceState
                       recipients.every(
                         (recipient) =>
                             recipient.available &&
-                            !recipient.needsTransportSelection,
+                            recipient.target.composeAddress != null,
                       ) &&
                       draftCanSend &&
                       widget.state.composerText.trim().isNotEmpty &&
@@ -2577,7 +2577,7 @@ class _AccessibilityComposerSurfaceState
     final settings = context.read<SettingsCubit>().state;
     final body = widget.state.composerText;
     final authoritativeRecipients = entry.authoritativeDraftRecipients;
-    final recipients = entry.recipients
+    var recipients = entry.recipients
         .map(
           (contact) => contact.recipient.withShareSignatureDefault(
             settings.shareTokenSignatureEnabled,
@@ -2586,8 +2586,13 @@ class _AccessibilityComposerSurfaceState
         .toList(growable: false);
     final String? accountJid;
     if (entry.kind == AccessibilityStepKind.composer) {
-      accountJid = await selectSendingAccount(context, recipients: recipients);
-      if (!mounted || accountJid == null) return;
+      final prepared = await prepareMessageSend(
+        context,
+        recipients: recipients,
+      );
+      if (!mounted || prepared == null) return;
+      recipients = prepared.recipients;
+      accountJid = prepared.accountJid;
     } else {
       accountJid = null;
     }

@@ -678,9 +678,13 @@ class AccessibilityActionBloc
       shareSignatureEnabled: event.shareSignatureEnabled,
     );
     final recipients = <AccessibilityContact>[];
-    for (var index = 0; index < event.draft.recipients.length; index += 1) {
-      final resolved = event.draft.recipients[index];
-      final composerRecipient = snapshot.recipients[index];
+    final remaining = {
+      for (final recipient in snapshot.recipients)
+        recipient.recipientKey: recipient,
+    };
+    for (final resolved in event.draft.recipients) {
+      final composerRecipient = remaining.remove(resolved.composerRecipientKey);
+      if (composerRecipient == null) continue;
       recipients.add(
         AccessibilityContact(
           recipient: composerRecipient,

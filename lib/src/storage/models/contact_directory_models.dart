@@ -13,6 +13,22 @@ String contactDirectoryAddressKey(String? address) {
   return normalized ?? '';
 }
 
+extension ChatContactFolderRule on Chat {
+  Set<String> get contactFolderAddressKeys {
+    if (type == ChatType.groupChat) {
+      return const <String>{};
+    }
+    final keys = <String>{};
+    for (final address in <String?>[peerJid, emailAddress]) {
+      final key = contactDirectoryAddressKey(address);
+      if (key.isNotEmpty) {
+        keys.add(key);
+      }
+    }
+    return keys;
+  }
+}
+
 class ContactDirectoryEntry extends Equatable {
   const ContactDirectoryEntry({
     required this.address,

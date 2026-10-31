@@ -59,6 +59,7 @@ enum ChatMessageKey {
   chatComposerPartialSendWarning,
   chatEmailResendFailedDetails,
   chatDraftSaved,
+  chatDraftSaveFailed,
   chatMembersLoading,
   chatInvitePermissionDenied,
   chatInviteDomainRestricted,
@@ -195,6 +196,7 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatEmailResendFailedDetails =>
       l10n.chatEmailResendFailedDetails,
     ChatMessageKey.chatDraftSaved => l10n.chatDraftSaved,
+    ChatMessageKey.chatDraftSaveFailed => l10n.chatDraftSaveFailed,
     ChatMessageKey.chatMembersLoading => l10n.chatMembersLoading,
     ChatMessageKey.chatInvitePermissionDenied =>
       l10n.chatInvitePermissionDenied,

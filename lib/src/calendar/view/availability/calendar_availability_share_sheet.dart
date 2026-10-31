@@ -565,8 +565,13 @@ class _CalendarAvailabilityShareScreenState
     }
     final String? accountJid;
     try {
-      accountJid = await selectSendingAccount(context, recipients: _recipients);
-      if (!mounted || accountJid == null) return;
+      final prepared = await prepareMessageSend(
+        context,
+        recipients: _recipients,
+      );
+      if (!mounted || prepared == null) return;
+      setState(() => _recipients = prepared.recipients);
+      accountJid = prepared.accountJid;
     } on XmppException {
       if (mounted) _showError(context.l10n.conversationAccountUnavailable);
       return;

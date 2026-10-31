@@ -19,7 +19,6 @@ import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/html_content.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
@@ -1220,53 +1219,23 @@ class DraftFormState extends State<DraftForm> {
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
-    final address = target.resolvedAddress;
-    if (target.needsTransportSelection &&
-        address != null &&
-        address.isNotEmpty) {
-      final transport = await _resolveAddressTransport(address);
-      if (!mounted ||
-          transport == null ||
-          _preparingSend ||
-          _savingDraft ||
-          _discardingDraft) {
-        return false;
-      }
-      return _applyRecipient(target.withTransport(transport));
-    }
-    return _applyRecipient(target);
-  }
-
-  Future<bool> _ensureRecipientTransports() async {
-    final nextRecipients = List<ComposerRecipient>.from(_recipients);
-    var updated = false;
-    for (var index = 0; index < nextRecipients.length; index++) {
-      final recipient = nextRecipients[index];
-      if (!recipient.included || !recipient.needsTransportSelection) {
-        continue;
-      }
-      final address = recipient.target.resolvedAddress;
-      if (address == null || address.isEmpty) continue;
-      final transport = await _resolveAddressTransport(address);
-      if (!mounted || transport == null) return false;
-      nextRecipients[index] = recipient.withTarget(
-        recipient.target.withTransport(transport),
-      );
-      updated = true;
-    }
-    if (updated && mounted) {
-      setState(() => _recipients = nextRecipients);
-    }
-    return true;
+    final recipient = await selectRecipientAddress(context, target);
+    if (!mounted || recipient == null) return false;
+    return _applyRecipient(recipient);
   }
 
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
       .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
 
   Future<String?> _selectSendingAccount() async {
-    if (!await _ensureRecipientTransports() || !mounted) return null;
     try {
-      return await selectSendingAccount(context, recipients: _recipients);
+      final prepared = await prepareMessageSend(
+        context,
+        recipients: _recipients,
+      );
+      if (!mounted || prepared == null) return null;
+      setState(() => _recipients = prepared.recipients);
+      return prepared.accountJid;
     } on XmppException {
       if (!mounted) return null;
     } on EmailProvisioningException {
@@ -1321,15 +1290,6 @@ class DraftFormState extends State<DraftForm> {
     _revalidateFormIfNeeded();
     _scheduleAutosave();
     return true;
-  }
-
-  Future<MessageTransport?> _resolveAddressTransport(String address) async {
-    final endpointConfig = context.read<SettingsCubit>().state.endpointConfig;
-    return resolveAddressTransportChoice(
-      context,
-      address: address,
-      endpointConfig: endpointConfig,
-    );
   }
 
   void _handleRecipientRemoved(String key) {

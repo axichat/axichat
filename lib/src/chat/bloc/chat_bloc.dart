@@ -7264,9 +7264,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 chatId: intent.chatId,
                 target: recipient.target,
               ) &&
-              selectedChat.type == ChatType.chat &&
-              selectedChat.encryptionProtocol == EncryptionProtocol.omemo &&
-              hasXmppBody;
+              selectedChat.requiresSeparateAttachmentText(
+                text: _xmppRecipientText(
+                  body: xmppBody,
+                  quotedDraft: quotedDraft,
+                  chatId: intent.chatId,
+                ),
+              );
         });
     final sendsXmppQuoteSeparately =
         quotedDraft != null && xmppAttachmentContextRequiresSeparateMessage;
@@ -7667,16 +7671,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (xmppAttachmentContextRequiresSeparateMessage) {
           xmppBodyRecipients = xmppRecipients
               .where(
-                (recipient) =>
-                    result.completedRecipientKeys.contains(
-                      recipient.recipientKey,
-                    ) &&
-                    (hasXmppBody ||
-                        switch (recipient.intent) {
-                          XmppRecipientIntent(:final chatId) =>
-                            chatId == quotedDraft?.chatId,
-                          _ => false,
-                        }),
+                (recipient) => result.completedRecipientKeys.contains(
+                  recipient.recipientKey,
+                ),
               )
               .toList(growable: false);
         } else {
@@ -9205,9 +9202,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final htmlCaption = message.normalizedHtmlBody;
         final sendAttachmentContextSeparately =
             !isLocalOnlyChat &&
-            chatType == ChatType.chat &&
-            chat.encryptionProtocol == EncryptionProtocol.omemo &&
-            (caption.isNotEmpty || htmlCaption != null);
+            chat.requiresSeparateAttachmentText(
+              text: caption,
+              html: htmlCaption,
+            );
         final sendsQuoteSeparately =
             quoted != null && sendAttachmentContextSeparately;
         final attachmentGroupId = attachments.length > 1 ? uuid.v4() : null;
@@ -10313,6 +10311,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       for (final chatId in targetsByChatId.keys) chatId: 0,
     };
     final failedChatIds = <String>{};
+    final failedTextChatIds = <String>{};
     var hasFailures = false;
     for (var index = 0; index < orderedAttachments.length; index += 1) {
       var current = orderedAttachments[index];
@@ -10379,6 +10378,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 htmlBody: shouldApplyCaption ? htmlCaption : null,
                 quotedText: quotedText,
               );
+        final separateText =
+            !targetIsLocalOnly &&
+            selectedChat.requiresSeparateAttachmentText(
+              text: targetAttachment.caption,
+              html: targetHtmlCaption,
+            );
         try {
           if (targetIsLocalOnly) {
             localUpload = await _messageService.sendLocalOnlyAttachment(
@@ -10398,10 +10403,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           } else {
             networkUpload = await _messageService.sendAttachment(
               chatId: chatId,
-              attachment: targetAttachment,
-              quotedMessage: quote,
-              groupQuotedStanzaId: groupQuotedStanzaId,
-              htmlCaption: targetHtmlCaption,
+              attachment: separateText
+                  ? targetAttachment.copyWith(caption: '')
+                  : targetAttachment,
+              quotedMessage: separateText ? null : quote,
+              groupQuotedStanzaId: separateText ? null : groupQuotedStanzaId,
+              htmlCaption: separateText ? null : targetHtmlCaption,
               transportGroupId: groupId,
               attachmentOrder: index,
               upload: networkUpload,
@@ -10413,6 +10420,35 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           }
           successfulAttachmentCounts[chatId] =
               (successfulAttachmentCounts[chatId] ?? 0) + 1;
+          if (separateText) {
+            try {
+              await _messageService.sendMessage(
+                chatId: chatId,
+                text: targetAttachment.caption ?? '',
+                htmlBody: targetHtmlCaption,
+                quotedMessage: quote,
+              );
+            } on XmppException catch (error) {
+              hasFailures = true;
+              failedTextChatIds.add(chatId);
+              emit(
+                state.copyWith(
+                  composerError: _xmppAttachmentFailureMessage(error),
+                ),
+              );
+              if (saveFailureDraft) {
+                await _saveXmppDraft(
+                  chat: chat,
+                  recipients: recipientsByChatId[chatId]!,
+                  body: targetAttachment.caption ?? '',
+                  attachments: const [],
+                  subject: null,
+                  quotedDraft: quote,
+                  emit: emit,
+                );
+              }
+            }
+          }
         } on XmppMessageException catch (error, stackTrace) {
           failedChatIds.add(chatId);
           hasFailures = true;
@@ -10458,7 +10494,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final completedRecipientKeys = <ComposerRecipientKey>{};
     for (final entry in successfulAttachmentCounts.entries) {
-      if (entry.value != orderedAttachments.length) {
+      if (entry.value != orderedAttachments.length ||
+          failedTextChatIds.contains(entry.key)) {
         continue;
       }
       completedRecipientKeys.addAll(
@@ -11680,6 +11717,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (quotedDraft != null && quoteTarget == null) {
       throw StateError('Draft quote has no exact protocol identity.');
     }
+    void reportSaveFailure(Exception error, StackTrace stackTrace) {
+      _log.safeFine(_xmppDraftSaveFailedLogMessage, error, stackTrace);
+      emit(state.copyWith(composerError: ChatMessageKey.chatDraftSaveFailed));
+    }
+
     try {
       await _messageService.saveDraft(
         id: null,
@@ -11700,8 +11742,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           const ChatToast(message: ChatMessageKey.chatDraftSaved),
         ),
       );
-    } catch (error, stackTrace) {
-      _log.safeFine(_xmppDraftSaveFailedLogMessage, error, stackTrace);
+    } on XmppException catch (error, stackTrace) {
+      reportSaveFailure(error, stackTrace);
+    } on ComposerAttachmentStagingException catch (error, stackTrace) {
+      reportSaveFailure(error, stackTrace);
+    } on FileSystemException catch (error, stackTrace) {
+      reportSaveFailure(error, stackTrace);
+    } on FormatException catch (error, stackTrace) {
+      reportSaveFailure(error, stackTrace);
+    } on DraftMutationException catch (error, stackTrace) {
+      reportSaveFailure(error, stackTrace);
     }
   }
 

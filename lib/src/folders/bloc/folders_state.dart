@@ -174,16 +174,7 @@ class FoldersState extends Equatable {
       return const <String>{};
     }
     final collectionIds = <String>{};
-    for (final address in <String?>[
-      chat.chatId,
-      chat.emailAddress,
-      chat.peerJid,
-      chat.emailFromAddress,
-    ]) {
-      final key = contactDirectoryAddressKey(address);
-      if (key.isEmpty) {
-        continue;
-      }
+    for (final key in chat.contactFolderAddressKeys) {
       final collectionId = contactFolderRules[key]?.trim();
       if (collectionId != null &&
           collectionId.isNotEmpty &&

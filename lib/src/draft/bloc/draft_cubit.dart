@@ -1548,10 +1548,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final attachmentGroupId = attachmentsForSend.length > 1
           ? uuid.v4()
           : null;
-      final sendsAttachmentContextSeparately =
-          targetChat.type == ChatType.chat &&
-          targetChat.encryptionProtocol == EncryptionProtocol.omemo &&
-          (targetBody.isNotEmpty || targetHtml != null);
+      final sendsAttachmentContextSeparately = targetChat
+          .requiresSeparateAttachmentText(text: targetBody, html: targetHtml);
       final groupQuotedStanzaId =
           attachmentGroupId == null || sendsAttachmentContextSeparately
           ? null

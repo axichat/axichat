@@ -3397,10 +3397,9 @@ ORDER BY
     final hasCollectionFilter = normalizedCollectionId.isNotEmpty;
     if (!hasQuery && !hasSubject && !hasCollectionFilter) return const [];
     final ruleChat = hasCollectionFilter ? await getChat(jid) : null;
-    final ruleAddressKeys =
-        ruleChat == null || ruleChat.type == ChatType.groupChat
+    final ruleAddressKeys = ruleChat == null
         ? const <String>{}
-        : _contactAddressKeysForChat(ruleChat);
+        : ruleChat.contactFolderAddressKeys;
     final contactRules = ruleAddressKeys.isEmpty
         ? const <PrivateContactRecord>[]
         : await _activeContactFolderRuleRecords(
@@ -9418,17 +9417,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final normalizedChatJid = chatId?.trim();
     final candidateChats = <String, Chat>{};
     for (final chat in await getChats(start: 0, end: 0)) {
-      if (chat.type == ChatType.groupChat) {
-        continue;
-      }
       if (normalizedChatJid != null &&
           normalizedChatJid.isNotEmpty &&
           chat.chatId != normalizedChatJid) {
         continue;
       }
-      final matchesRule = _contactAddressKeysForChat(
-        chat,
-      ).any(recordsByAddressKey.containsKey);
+      final matchesRule = chat.contactFolderAddressKeys.any(
+        recordsByAddressKey.containsKey,
+      );
       if (matchesRule) {
         candidateChats[chat.chatId] = chat;
       }
@@ -15033,17 +15029,6 @@ class _EmailContactAggregate {
 String? _preferredContactAvatarPath(Chat chat) {
   return _trimmedContactValue(chat.avatarPath) ??
       _trimmedContactValue(chat.contactAvatarPath);
-}
-
-Set<String> _contactAddressKeysForChat(Chat chat) {
-  final keys = <String>{};
-  for (final candidate in <String?>[chat.peerJid, chat.emailAddress]) {
-    final key = contactDirectoryAddressKey(candidate);
-    if (key.isNotEmpty) {
-      keys.add(key);
-    }
-  }
-  return keys;
 }
 
 String? _trimmedContactValue(String? value) {

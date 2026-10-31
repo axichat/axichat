@@ -38,11 +38,28 @@ class PrincipalAccountActionNotice extends StatelessWidget {
       );
 }
 
-Future<String?> selectSendingAccount(
+Future<({List<ComposerRecipient> recipients, String accountJid})?>
+prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
 }) async {
-  final included = recipients.includedRecipients;
+  final prepared = List<ComposerRecipient>.of(recipients);
+  for (var index = 0; index < prepared.length; index++) {
+    final recipient = prepared[index];
+    if (!recipient.included || !recipient.needsTransportSelection) continue;
+    final address = recipient.target.composeAddress;
+    if (address == null) throw XmppMessageException();
+    final transport = await resolveAddressTransportChoice(
+      context,
+      address: address,
+      endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
+    );
+    if (!context.mounted || transport == null) return null;
+    prepared[index] = recipient.withTarget(
+      recipient.target.withTransport(transport),
+    );
+  }
+  final included = prepared.includedRecipients;
   if (!included.canSend) throw XmppMessageException();
   final endpoint = context.read<SettingsCubit>().state.endpointConfig;
   if ((!endpoint.smtpEnabled && included.hasEmailRecipients) ||
@@ -56,7 +73,7 @@ Future<String?> selectSendingAccount(
   if (bound.isNotEmpty) {
     final account = bound.sendingAccountAddress;
     if (account == null) throw XmppMessageException();
-    return account;
+    return (recipients: prepared, accountJid: account);
   }
   final accounts = await context
       .read<ChatsCubit>()
@@ -64,7 +81,12 @@ Future<String?> selectSendingAccount(
         included.map((recipient) => recipient.target),
       );
   if (!context.mounted) return null;
-  return showConversationAccountDialog(context, accounts: accounts);
+  final account = await showConversationAccountDialog(
+    context,
+    accounts: accounts,
+  );
+  if (!context.mounted || account == null) return null;
+  return (recipients: prepared, accountJid: account);
 }
 
 Future<Contact?> selectRecipientAddress(

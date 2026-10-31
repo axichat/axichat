@@ -110,21 +110,9 @@ bool chatMatchesContactFolderRule({
   required Map<String, String> contactFolderRules,
   required String collectionId,
 }) {
-  if (chat.type == ChatType.groupChat) {
-    return false;
-  }
-  for (final address in <String?>[
-    chat.chatId,
-    chat.emailAddress,
-    chat.peerJid,
-    chat.emailFromAddress,
-  ]) {
-    final key = contactDirectoryAddressKey(address);
-    if (key.isNotEmpty && contactFolderRules[key] == collectionId) {
-      return true;
-    }
-  }
-  return false;
+  return chat.contactFolderAddressKeys.any(
+    (key) => contactFolderRules[key] == collectionId,
+  );
 }
 
 class ChatsCubit extends Cubit<ChatsState> {

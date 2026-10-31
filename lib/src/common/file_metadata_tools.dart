@@ -300,3 +300,10 @@ AttachmentDownloadResolution resolveAttachmentDownloadResolution({
 }
 
 String deltaFileMetadataId(int messageId) => 'dc-file-$messageId';
+
+extension ChatAttachmentText on Chat {
+  bool requiresSeparateAttachmentText({String? text, String? html}) =>
+      type == ChatType.chat &&
+      encryptionProtocol == EncryptionProtocol.omemo &&
+      (text?.trim().isNotEmpty == true || html?.trim().isNotEmpty == true);
+}
