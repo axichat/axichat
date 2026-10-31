@@ -38,6 +38,120 @@ class CalendarModelOperation {
   final List<CalendarTask> addedTasks;
   final List<CalendarTask> removedTasks;
 
+  bool get isEmpty =>
+      before.copyWith(
+        lastModified: after.lastModified,
+        checksum: after.checksum,
+      ) ==
+      after;
+
+  CalendarModelOperation acknowledgeTask(
+    CalendarTask previous,
+    CalendarTask acknowledged,
+  ) {
+    CalendarModel update(CalendarModel model) {
+      final task = model.tasks[previous.id];
+      if (task == null) return model;
+      return model.copyWith(
+        tasks: {
+          ...model.tasks,
+          task.id: task.copyWith(
+            isRead: acknowledged.isRead,
+            modifiedAt: _sameCalendarValue(task, previous)
+                ? acknowledged.modifiedAt
+                : task.modifiedAt,
+          ),
+        },
+      );
+    }
+
+    return CalendarModelOperation(
+      id: id,
+      before: update(before),
+      after: update(after),
+    );
+  }
+
+  CalendarModelOperation rebaseAfterReversal(
+    CalendarModelOperation reversed,
+    CalendarModel current,
+  ) => CalendarModelOperation(
+    id: id,
+    before: before,
+    after: after.copyWith(
+      tasks: _rebaseMap(
+        before.tasks,
+        after.tasks,
+        reversed.before.tasks,
+        reversed.after.tasks,
+        current.tasks,
+      ),
+      dayEvents: _rebaseMap(
+        before.dayEvents,
+        after.dayEvents,
+        reversed.before.dayEvents,
+        reversed.after.dayEvents,
+        current.dayEvents,
+      ),
+      journals: _rebaseMap(
+        before.journals,
+        after.journals,
+        reversed.before.journals,
+        reversed.after.journals,
+        current.journals,
+      ),
+      criticalPaths: _rebaseMap(
+        before.criticalPaths,
+        after.criticalPaths,
+        reversed.before.criticalPaths,
+        reversed.after.criticalPaths,
+        current.criticalPaths,
+      ),
+      deletedTaskIds: _rebaseMap(
+        before.deletedTaskIds,
+        after.deletedTaskIds,
+        reversed.before.deletedTaskIds,
+        reversed.after.deletedTaskIds,
+        current.deletedTaskIds,
+      ),
+      deletedDayEventIds: _rebaseMap(
+        before.deletedDayEventIds,
+        after.deletedDayEventIds,
+        reversed.before.deletedDayEventIds,
+        reversed.after.deletedDayEventIds,
+        current.deletedDayEventIds,
+      ),
+      deletedJournalIds: _rebaseMap(
+        before.deletedJournalIds,
+        after.deletedJournalIds,
+        reversed.before.deletedJournalIds,
+        reversed.after.deletedJournalIds,
+        current.deletedJournalIds,
+      ),
+      deletedCriticalPathIds: _rebaseMap(
+        before.deletedCriticalPathIds,
+        after.deletedCriticalPathIds,
+        reversed.before.deletedCriticalPathIds,
+        reversed.after.deletedCriticalPathIds,
+        current.deletedCriticalPathIds,
+      ),
+      availability: _rebaseMap(
+        before.availability,
+        after.availability,
+        reversed.before.availability,
+        reversed.after.availability,
+        current.availability,
+      ),
+      availabilityOverlays: _rebaseMap(
+        before.availabilityOverlays,
+        after.availabilityOverlays,
+        reversed.before.availabilityOverlays,
+        reversed.after.availabilityOverlays,
+        current.availabilityOverlays,
+      ),
+    ),
+  );
+
   bool canRevert(CalendarModel current) {
     if (!_matchesChanges(current.tasks, before.tasks, after.tasks) ||
         !_matchesChanges(
@@ -101,29 +215,17 @@ class CalendarModelOperation {
   CalendarModel? revert(CalendarModel current, {required DateTime now}) {
     if (!canRevert(current)) return null;
     final restored = current.copyWith(
-      tasks: _restoreMap(
-        current.tasks,
-        before.tasks,
-        after.tasks,
-        restoreValue: (task) => task.copyWith(modifiedAt: now),
-      ),
+      tasks: _restoreMap(current.tasks, before.tasks, after.tasks),
       dayEvents: _restoreMap(
         current.dayEvents,
         before.dayEvents,
         after.dayEvents,
-        restoreValue: (event) => event.copyWith(modifiedAt: now),
       ),
-      journals: _restoreMap(
-        current.journals,
-        before.journals,
-        after.journals,
-        restoreValue: (journal) => journal.copyWith(modifiedAt: now),
-      ),
+      journals: _restoreMap(current.journals, before.journals, after.journals),
       criticalPaths: _restoreMap(
         current.criticalPaths,
         before.criticalPaths,
         after.criticalPaths,
-        restoreValue: (path) => path.copyWith(modifiedAt: now),
       ),
       deletedTaskIds: _restoreDeletions(
         current.deletedTaskIds,
@@ -172,31 +274,50 @@ class CalendarModelOperation {
           : before.collection,
       lastModified: now,
     );
-    return restored.copyWith(checksum: restored.calculateChecksum());
+    return restored.withLocalModificationTimes(previous: current, now: now);
   }
 
-  static Iterable<String> _changedKeys<T>(
+  static Map<String, T> _rebaseMap<T>(
     Map<String, T> before,
     Map<String, T> after,
-  ) => {...before.keys, ...after.keys}.where((id) => before[id] != after[id]);
+    Map<String, T> reversedBefore,
+    Map<String, T> reversedAfter,
+    Map<String, T> current,
+  ) {
+    final rebased = Map<String, T>.from(after);
+    for (final id in _changedCalendarKeys(before, after)) {
+      if (_sameCalendarValue(reversedBefore[id], reversedAfter[id]) ||
+          !_sameCalendarValue(after[id], reversedBefore[id])) {
+        continue;
+      }
+      if (current.containsKey(id)) {
+        rebased[id] = current[id] as T;
+      } else {
+        rebased.remove(id);
+      }
+    }
+    return rebased;
+  }
 
   static bool _matchesChanges<T>(
     Map<String, T> current,
     Map<String, T> before,
     Map<String, T> after,
-  ) => _changedKeys(before, after).every((id) => current[id] == after[id]);
+  ) => _changedCalendarKeys(
+    before,
+    after,
+  ).every((id) => _sameCalendarValue(current[id], after[id]));
 
   static Map<String, T> _restoreMap<T>(
     Map<String, T> current,
     Map<String, T> before,
-    Map<String, T> after, {
-    T Function(T)? restoreValue,
-  }) {
+    Map<String, T> after,
+  ) {
     final restored = Map<String, T>.from(current);
-    for (final id in _changedKeys(before, after)) {
+    for (final id in _changedCalendarKeys(before, after)) {
       if (before.containsKey(id)) {
         final value = before[id] as T;
-        restored[id] = restoreValue == null ? value : restoreValue(value);
+        restored[id] = value;
       } else {
         restored.remove(id);
       }
@@ -213,7 +334,7 @@ class CalendarModelOperation {
     DateTime now,
   ) {
     final restored = _restoreMap(current, before, after);
-    for (final id in _changedKeys(previousItems, nextItems)) {
+    for (final id in _changedCalendarKeys(previousItems, nextItems)) {
       if (previousItems.containsKey(id)) {
         restored.remove(id);
       } else {
@@ -222,6 +343,40 @@ class CalendarModelOperation {
     }
     return restored;
   }
+}
+
+Iterable<String> _changedCalendarKeys<T>(
+  Map<String, T> before,
+  Map<String, T> after,
+) => {
+  ...before.keys,
+  ...after.keys,
+}.where((id) => !_sameCalendarValue(before[id], after[id]));
+
+bool _sameCalendarValue(Object? first, Object? second) {
+  Object? normalize(Object? value) => switch (value) {
+    DateTime value => value.toUtc(),
+    CalendarTask value => value.normalizedForSync(),
+    DayEvent value => value.copyWith(
+      createdAt: value.createdAt.toUtc(),
+      modifiedAt: value.modifiedAt.toUtc(),
+      icsMeta: value.icsMeta?.normalizedForSync(),
+    ),
+    CalendarJournal value => value.copyWith(
+      createdAt: value.createdAt.toUtc(),
+      modifiedAt: value.modifiedAt.toUtc(),
+      icsMeta: value.icsMeta?.normalizedForSync(),
+    ),
+    CalendarCriticalPath value => value.copyWith(
+      createdAt: value.createdAt.toUtc(),
+      modifiedAt: value.modifiedAt.toUtc(),
+    ),
+    CalendarAvailability value => value.copyWith(
+      icsMeta: value.icsMeta?.normalizedForSync(),
+    ),
+    _ => value,
+  };
+  return first == second || normalize(first) == normalize(second);
 }
 
 String calendarChecksumFromStoredJson(Map<String, dynamic> json) {
@@ -317,6 +472,111 @@ abstract class CalendarModel with _$CalendarModel {
   }
 
   String calculateChecksum() => calendarChecksumFromStoredJson(toJson());
+
+  CalendarModel withLocalModificationTimes({
+    required CalendarModel previous,
+    required DateTime now,
+  }) {
+    var latest = lastModified.isAfter(previous.lastModified)
+        ? lastModified
+        : previous.lastModified;
+
+    DateTime advance(
+      DateTime proposed,
+      DateTime? modifiedAt,
+      DateTime? deletedAt,
+    ) {
+      var timestamp = proposed;
+      for (final prior in [modifiedAt, deletedAt]) {
+        if (prior != null && !timestamp.isAfter(prior)) {
+          timestamp = now.isAfter(prior)
+              ? now
+              : prior.add(const Duration(microseconds: 1));
+        }
+      }
+      if (timestamp.isAfter(latest)) latest = timestamp;
+      return timestamp;
+    }
+
+    (Map<String, T>, Map<String, DateTime>) stamp<T>(
+      Map<String, T> before,
+      Map<String, T> after,
+      Map<String, DateTime> previousDeletions,
+      Map<String, DateTime> deletions,
+      DateTime Function(T) modifiedAt,
+      T Function(T, DateTime) update,
+    ) {
+      final items = Map<String, T>.from(after);
+      final tombstones = Map<String, DateTime>.from(deletions);
+      for (final id in _changedCalendarKeys(before, after)) {
+        final item = after[id];
+        if (item == null) continue;
+        final prior = before[id];
+        final timestamp = advance(
+          modifiedAt(item),
+          prior == null ? null : modifiedAt(prior),
+          previousDeletions[id],
+        );
+        if (timestamp != modifiedAt(item)) items[id] = update(item, timestamp);
+      }
+      for (final id in _changedCalendarKeys(previousDeletions, deletions)) {
+        final deleted = deletions[id];
+        if (deleted == null) continue;
+        final prior = before[id];
+        tombstones[id] = advance(
+          deleted,
+          prior == null ? null : modifiedAt(prior),
+          previousDeletions[id],
+        );
+      }
+      return (items, tombstones);
+    }
+
+    final stampedTasks = stamp(
+      previous.tasks,
+      tasks,
+      previous.deletedTaskIds,
+      deletedTaskIds,
+      (task) => task.modifiedAt,
+      (task, timestamp) => task.copyWith(modifiedAt: timestamp),
+    );
+    final stampedEvents = stamp(
+      previous.dayEvents,
+      dayEvents,
+      previous.deletedDayEventIds,
+      deletedDayEventIds,
+      (event) => event.modifiedAt,
+      (event, timestamp) => event.copyWith(modifiedAt: timestamp),
+    );
+    final stampedJournals = stamp(
+      previous.journals,
+      journals,
+      previous.deletedJournalIds,
+      deletedJournalIds,
+      (journal) => journal.modifiedAt,
+      (journal, timestamp) => journal.copyWith(modifiedAt: timestamp),
+    );
+    final stampedPaths = stamp(
+      previous.criticalPaths,
+      criticalPaths,
+      previous.deletedCriticalPathIds,
+      deletedCriticalPathIds,
+      (path) => path.modifiedAt,
+      (path, timestamp) => path.copyWith(modifiedAt: timestamp),
+    );
+    final updated = copyWith(
+      tasks: stampedTasks.$1,
+      deletedTaskIds: stampedTasks.$2,
+      dayEvents: stampedEvents.$1,
+      deletedDayEventIds: stampedEvents.$2,
+      journals: stampedJournals.$1,
+      deletedJournalIds: stampedJournals.$2,
+      criticalPaths: stampedPaths.$1,
+      deletedCriticalPathIds: stampedPaths.$2,
+      lastModified: latest,
+    );
+    return updated.copyWith(checksum: updated.calculateChecksum());
+  }
 
   CalendarModel addTask(CalendarTask task) {
     final updatedTasks = {...tasks, task.id: task};

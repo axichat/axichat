@@ -465,55 +465,6 @@ class CalendarBloc extends BaseCalendarBloc {
     };
   }
 
-  @override
-  void emitModel(
-    CalendarModel model,
-    Emitter<CalendarState> emit, {
-    DateTime? selectedDate,
-    String? error,
-    bool? isLoading,
-    DateTime? lastSyncTime,
-    bool? isSelectionMode,
-    Set<String>? selectedTaskIds,
-    String? focusedCriticalPathId,
-    bool focusedCriticalPathSpecified = false,
-    bool? isTaskCreationSubmitting,
-    CalendarTaskCreationError? taskCreationError,
-    String? lastCreatedTaskId,
-    String? importError,
-    List<String>? lastImportedTaskIds,
-    String? lastImportedModelChecksum,
-    bool? isCriticalPathMutating,
-    String? criticalPathMutationError,
-    String? lastCreatedCriticalPathId,
-    String? lastCriticalPathTaskAddedPathId,
-    String? lastCriticalPathTaskAddedTaskId,
-  }) {
-    super.emitModel(
-      model,
-      emit,
-      selectedDate: selectedDate,
-      error: error,
-      isLoading: isLoading,
-      lastSyncTime: lastSyncTime,
-      isSelectionMode: isSelectionMode,
-      selectedTaskIds: selectedTaskIds,
-      focusedCriticalPathId: focusedCriticalPathId,
-      focusedCriticalPathSpecified: focusedCriticalPathSpecified,
-      isTaskCreationSubmitting: isTaskCreationSubmitting,
-      taskCreationError: taskCreationError,
-      lastCreatedTaskId: lastCreatedTaskId,
-      importError: importError,
-      lastImportedTaskIds: lastImportedTaskIds,
-      lastImportedModelChecksum: lastImportedModelChecksum,
-      isCriticalPathMutating: isCriticalPathMutating,
-      criticalPathMutationError: criticalPathMutationError,
-      lastCreatedCriticalPathId: lastCreatedCriticalPathId,
-      lastCriticalPathTaskAddedPathId: lastCriticalPathTaskAddedPathId,
-      lastCriticalPathTaskAddedTaskId: lastCriticalPathTaskAddedTaskId,
-    );
-  }
-
   Future<void> _onModelPublicationRequested(
     _CalendarModelPublicationRequested event,
     Emitter<CalendarState> emit,

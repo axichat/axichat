@@ -41,15 +41,18 @@ final class _CalendarReminderSourcesSubscriptionRequested
   const _CalendarReminderSourcesSubscriptionRequested();
 }
 
-class _CalendarUndoSnapshot {
-  const _CalendarUndoSnapshot({
-    required this.model,
+enum _CalendarHistoryAction { undo, redo, targetedUndo, rollback }
+
+class _CalendarHistoryEntry {
+  _CalendarHistoryEntry({
+    required this.operation,
     required this.isSelectionMode,
     required this.selectedTaskIds,
     required this.focusedCriticalPathId,
   });
 
-  final CalendarModel model;
+  CalendarModelOperation operation;
+  bool wasReversed = false;
   final bool isSelectionMode;
   final Set<String> selectedTaskIds;
   final String? focusedCriticalPathId;
@@ -257,10 +260,9 @@ abstract class BaseCalendarBloc
   Timer? _reminderRefreshTimer;
   final AsyncQueue _reminderWrites = AsyncQueue();
   static const int _undoHistoryLimit = 50;
-  final ListQueue<_CalendarUndoSnapshot> _undoStack =
-      ListQueue<_CalendarUndoSnapshot>();
-  final List<_CalendarUndoSnapshot> _redoStack = <_CalendarUndoSnapshot>[];
-  final Map<String, CalendarModelOperation> _taskOperations = {};
+  final ListQueue<_CalendarHistoryEntry> _undoStack =
+      ListQueue<_CalendarHistoryEntry>();
+  final List<_CalendarHistoryEntry> _redoStack = [];
   @override
   String get id => _storageId;
 
@@ -406,43 +408,95 @@ abstract class BaseCalendarBloc
     add(CalendarEvent.taskDropped(taskId: normalized.id, time: scheduled));
   }
 
-  void _recordUndoSnapshot() {
-    _undoStack.add(
-      _CalendarUndoSnapshot(
-        model: state.model,
+  _CalendarHistoryEntry _historyEntry(CalendarModelOperation operation) =>
+      _CalendarHistoryEntry(
+        operation: operation,
         isSelectionMode: state.isSelectionMode,
-        selectedTaskIds: Set<String>.from(state.selectedTaskIds),
+        selectedTaskIds: Set.unmodifiable(state.selectedTaskIds),
         focusedCriticalPathId: state.focusedCriticalPathId,
-      ),
-    );
-    if (_undoStack.length > _undoHistoryLimit) {
-      _undoStack.removeFirst();
+      );
+
+  bool _canUndo(CalendarModel model) =>
+      _undoStack.isNotEmpty && _undoStack.last.operation.canRevert(model);
+
+  bool _canRedo(CalendarModel model) =>
+      _redoStack.isNotEmpty && _redoStack.last.operation.canRevert(model);
+
+  _CalendarHistoryEntry? _historyEntryFor(String operationId) {
+    for (final entry in [..._undoStack, ..._redoStack]) {
+      if (entry.operation.id == operationId) return entry;
     }
-    _redoStack.clear();
+    return null;
   }
 
-  Future<void> _restoreLastUndoSnapshot(
-    Emitter<CalendarState> emit, {
-    bool clearRedo = true,
-  }) async {
-    if (_undoStack.isEmpty) {
-      return;
-    }
-    final _CalendarUndoSnapshot snapshot = _undoStack.removeLast();
-    if (clearRedo) {
-      _redoStack.clear();
-    }
-    final CalendarModel restoredModel = snapshot.model;
-    emitModel(
-      restoredModel,
-      emit,
-      selectedDate: state.selectedDate,
-      isSelectionMode: snapshot.isSelectionMode,
-      selectedTaskIds: snapshot.selectedTaskIds,
-      focusedCriticalPathId: snapshot.focusedCriticalPathId,
-      focusedCriticalPathSpecified: true,
-      isLoading: false,
+  void _reverseHistoryEntry(
+    _CalendarHistoryEntry entry,
+    _CalendarHistoryAction action,
+    Emitter<CalendarState> emit,
+  ) {
+    final operation = entry.operation;
+    final restored = operation.revert(state.model, now: _now());
+    if (restored == null) return;
+    final reversal = CalendarModelOperation(
+      id: const Uuid().v4(),
+      before: state.model,
+      after: restored,
     );
+    final inverse = _historyEntry(reversal);
+    entry.wasReversed = true;
+    for (final pending in [..._undoStack, ..._redoStack]) {
+      pending.operation = pending.operation.rebaseAfterReversal(
+        operation,
+        restored,
+      );
+    }
+    switch (action) {
+      case _CalendarHistoryAction.undo:
+        _undoStack.remove(entry);
+        _redoStack.add(inverse);
+      case _CalendarHistoryAction.redo:
+        _redoStack.remove(entry);
+        _undoStack.add(inverse);
+      case _CalendarHistoryAction.targetedUndo:
+        _redoStack.clear();
+        _undoStack.add(inverse);
+      case _CalendarHistoryAction.rollback:
+        _undoStack.remove(entry);
+        _redoStack.remove(entry);
+    }
+    if (_undoStack.length > _undoHistoryLimit) _undoStack.removeFirst();
+    final restoreSelection =
+        action == _CalendarHistoryAction.undo ||
+        action == _CalendarHistoryAction.redo;
+    emitModel(
+      restored,
+      emit,
+      recordHistory: false,
+      operation: reversal,
+      isSelectionMode: restoreSelection ? entry.isSelectionMode : null,
+      selectedTaskIds: restoreSelection ? entry.selectedTaskIds : null,
+      focusedCriticalPathId: restoreSelection
+          ? entry.focusedCriticalPathId
+          : null,
+      focusedCriticalPathSpecified: restoreSelection,
+    );
+  }
+
+  _CalendarHistoryEntry? _emitModelForRollback(
+    CalendarModel model,
+    Emitter<CalendarState> emit,
+  ) {
+    final operation = emitModel(model, emit, isLoading: false);
+    if (operation == null) return null;
+    return _historyEntryFor(operation.id)!;
+  }
+
+  void _rollbackOperation(
+    _CalendarHistoryEntry? entry,
+    Emitter<CalendarState> emit,
+  ) {
+    if (entry == null || entry.wasReversed) return;
+    _reverseHistoryEntry(entry, _CalendarHistoryAction.rollback, emit);
   }
 
   void _emitSelectionState({
@@ -460,8 +514,8 @@ abstract class BaseCalendarBloc
       state.copyWith(
         isSelectionMode: nextMode,
         selectedTaskIds: nextMode ? sanitizedSelection : const <String>{},
-        canUndo: _undoStack.isNotEmpty,
-        canRedo: _redoStack.isNotEmpty,
+        canUndo: _canUndo(state.model),
+        canRedo: _canRedo(state.model),
       ),
     );
   }
@@ -755,8 +809,6 @@ abstract class BaseCalendarBloc
         ),
       );
 
-      _recordUndoSnapshot();
-
       final now = _now();
       final String? description = _normalizeOptionalText(event.description);
       final DateTime? scheduledTime = event.scheduledTime;
@@ -796,7 +848,7 @@ abstract class BaseCalendarBloc
       updatedModel = state.model.addTask(task);
       var updatedPaths = const <CalendarCriticalPath>[];
       if (event.queuedCriticalPathIds.isNotEmpty) {
-        final result = await _applyQueuedCriticalPathAdds(
+        final result = _applyQueuedCriticalPathAdds(
           model: updatedModel,
           task: task,
           pathIds: event.queuedCriticalPathIds,
@@ -893,8 +945,6 @@ abstract class BaseCalendarBloc
 
       emit(state.copyWith(isLoading: true, error: null));
 
-      _recordUndoSnapshot();
-
       final List<TaskChecklistItem> checklist = _normalizedChecklist(
         event.task.checklist,
       );
@@ -958,8 +1008,21 @@ abstract class BaseCalendarBloc
       isRead: true,
       modifiedAt: _now(),
     );
-    final CalendarModel updatedModel = state.model.updateTask(readTask);
-    emitModel(updatedModel, emit, selectedDate: state.selectedDate);
+    final CalendarModel updatedModel = state.model
+        .updateTask(readTask)
+        .withLocalModificationTimes(previous: state.model, now: _now());
+    for (final entry in [..._undoStack, ..._redoStack]) {
+      entry.operation = entry.operation.acknowledgeTask(
+        task,
+        updatedModel.tasks[baseTaskId]!,
+      );
+    }
+    emitModel(
+      updatedModel,
+      emit,
+      selectedDate: state.selectedDate,
+      recordHistory: false,
+    );
   }
 
   Future<void> _onAlertBadgesAcknowledged(
@@ -991,7 +1054,6 @@ abstract class BaseCalendarBloc
       if (directTaskEntry != null && event.taskId.contains('::')) {
         final CalendarTask task = directTaskEntry.copyWith(modifiedAt: now);
         emit(state.copyWith(isLoading: true, error: null));
-        _recordUndoSnapshot();
 
         final updatedModel = state.model.deleteTask(event.taskId);
         final remainingSelection = state.selectedTaskIds
@@ -1023,7 +1085,6 @@ abstract class BaseCalendarBloc
 
       if (occurrenceKey != null && taskToDelete.hasRecurrenceData) {
         emit(state.copyWith(isLoading: true, error: null));
-        _recordUndoSnapshot();
 
         final overrides = Map<String, TaskOccurrenceOverride>.from(
           taskToDelete.occurrenceOverrides,
@@ -1045,8 +1106,6 @@ abstract class BaseCalendarBloc
       }
 
       emit(state.copyWith(isLoading: true, error: null));
-
-      _recordUndoSnapshot();
 
       final CalendarTask deletedTask = taskToDelete.copyWith(modifiedAt: now);
       final CalendarModel updatedModel = state.model.deleteTask(targetTaskId);
@@ -1081,8 +1140,6 @@ abstract class BaseCalendarBloc
       }
 
       emit(state.copyWith(isLoading: true, error: null));
-
-      _recordUndoSnapshot();
 
       final DateTime now = _now();
       final updatedTask = existingTask.copyWith(
@@ -1129,7 +1186,6 @@ abstract class BaseCalendarBloc
           modifiedAt: now,
         );
 
-        _recordUndoSnapshot();
         final CalendarModel updatedModel = state.model.updateTask(
           scheduledTask,
         );
@@ -1151,7 +1207,6 @@ abstract class BaseCalendarBloc
 
       final DateTime now = _now();
       final updatedTask = shifted.copyWith(modifiedAt: now);
-      _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
@@ -1206,7 +1261,6 @@ abstract class BaseCalendarBloc
         endDate: newEndDate,
         modifiedAt: now,
       );
-      _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
@@ -1271,7 +1325,6 @@ abstract class BaseCalendarBloc
         occurrenceOverrides: overrides,
         modifiedAt: now,
       );
-      _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
@@ -1296,7 +1349,6 @@ abstract class BaseCalendarBloc
         priority: event.priority == TaskPriority.none ? null : event.priority,
         modifiedAt: _now(),
       );
-      _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
@@ -1347,8 +1399,6 @@ abstract class BaseCalendarBloc
       }
 
       final now = _now();
-
-      _recordUndoSnapshot();
 
       CalendarModel model = state.model;
       final updates = <String, CalendarTask>{};
@@ -1521,8 +1571,6 @@ abstract class BaseCalendarBloc
         modifiedAt: now,
       );
 
-      _recordUndoSnapshot();
-
       final updatedModel = state.model.addTask(newTask);
       final selectedIds = state.selectedTaskIds.contains(template.id)
           ? <String>{...state.selectedTaskIds, newTask.id}
@@ -1546,7 +1594,7 @@ abstract class BaseCalendarBloc
     CalendarDayEventAdded event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       if (event.title.trim().isEmpty) {
         throw const CalendarValidationException(
@@ -1556,8 +1604,6 @@ abstract class BaseCalendarBloc
       }
 
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
 
       if (event.endDate != null && event.endDate!.isBefore(event.startDate)) {
         throw const CalendarValidationException(
@@ -1576,7 +1622,7 @@ abstract class BaseCalendarBloc
       );
 
       final CalendarModel updatedModel = state.model.addDayEvent(dayEvent);
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onDayEventAdded(dayEvent);
       if (_reminderService != null && event.reminders != null) {
         await _onItemRemindersChanged(
@@ -1589,9 +1635,7 @@ abstract class BaseCalendarBloc
         );
       }
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to add day event', emit);
     }
   }
@@ -1600,7 +1644,7 @@ abstract class BaseCalendarBloc
     CalendarDayEventUpdated event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       final DayEvent? existing = state.model.dayEvents[event.event.id];
       if (existing == null) {
@@ -1614,8 +1658,6 @@ abstract class BaseCalendarBloc
       }
 
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
 
       if (event.event.normalizedEnd.isBefore(event.event.normalizedStart)) {
         throw const CalendarValidationException(
@@ -1633,12 +1675,10 @@ abstract class BaseCalendarBloc
         ),
       );
       final CalendarModel updatedModel = state.model.updateDayEvent(normalized);
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onDayEventUpdated(normalized);
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to update day event', emit);
     }
   }
@@ -1647,26 +1687,22 @@ abstract class BaseCalendarBloc
     CalendarDayEventDeleted event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       final DayEvent? existing = state.model.dayEvents[event.eventId];
       if (existing == null) {
         throw CalendarDayEventNotFoundException(event.eventId);
       }
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
 
       final DayEvent deleted = existing.copyWith(modifiedAt: _now());
       final CalendarModel updatedModel = state.model.deleteDayEvent(
         event.eventId,
       );
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onDayEventDeleted(deleted);
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to delete day event', emit);
     }
   }
@@ -1675,7 +1711,7 @@ abstract class BaseCalendarBloc
     CalendarAvailabilityUpdated event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       final CalendarAvailability availability = event.availability;
       if (!availability.end.value.isAfter(availability.start.value)) {
@@ -1685,17 +1721,13 @@ abstract class BaseCalendarBloc
         );
       }
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
       final CalendarModel updatedModel = state.model.upsertAvailability(
         availability,
       );
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onAvailabilityChanged(updatedModel);
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to update availability', emit);
     }
   }
@@ -1704,7 +1736,7 @@ abstract class BaseCalendarBloc
     CalendarAvailabilityOverlayUpdated event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       final String overlayId = event.overlayId.trim();
       if (overlayId.isEmpty) {
@@ -1714,18 +1746,14 @@ abstract class BaseCalendarBloc
         );
       }
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
       final CalendarModel updatedModel = state.model.upsertAvailabilityOverlay(
         overlayId: overlayId,
         overlay: event.overlay,
       );
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onAvailabilityChanged(updatedModel);
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to update overlay', emit);
     }
   }
@@ -1734,7 +1762,7 @@ abstract class BaseCalendarBloc
     CalendarAvailabilityOverlayRemoved event,
     Emitter<CalendarState> emit,
   ) async {
-    bool snapshotRecorded = false;
+    _CalendarHistoryEntry? historyEntry;
     try {
       final String overlayId = event.overlayId.trim();
       if (overlayId.isEmpty) {
@@ -1747,17 +1775,13 @@ abstract class BaseCalendarBloc
         return;
       }
       emit(state.copyWith(isLoading: true, error: null));
-      _recordUndoSnapshot();
-      snapshotRecorded = true;
       final CalendarModel updatedModel = state.model.removeAvailabilityOverlay(
         overlayId,
       );
-      emitModel(updatedModel, emit, isLoading: false);
+      historyEntry = _emitModelForRollback(updatedModel, emit);
       await onAvailabilityChanged(updatedModel);
     } catch (error) {
-      if (snapshotRecorded) {
-        await _restoreLastUndoSnapshot(emit);
-      }
+      _rollbackOperation(historyEntry, emit);
       await _handleError(error, 'Failed to remove overlay', emit);
     }
   }
@@ -1797,8 +1821,6 @@ abstract class BaseCalendarBloc
         ),
       );
 
-      _recordUndoSnapshot();
-
       final now = _now();
       final ReminderPreferences resolvedReminders = _normalizeReminders(
         event.reminders,
@@ -1816,7 +1838,7 @@ abstract class BaseCalendarBloc
       updatedModel = state.model.addTask(task);
       var updatedPaths = const <CalendarCriticalPath>[];
       if (event.queuedCriticalPathIds.isNotEmpty) {
-        final result = await _applyQueuedCriticalPathAdds(
+        final result = _applyQueuedCriticalPathAdds(
           model: updatedModel,
           task: task,
           pathIds: event.queuedCriticalPathIds,
@@ -2046,7 +2068,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
       final String baseId = entry.key;
@@ -2140,7 +2161,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
       final String baseId = entry.key;
@@ -2231,7 +2251,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
       final String baseId = entry.key;
@@ -2317,7 +2336,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
       final String baseId = entry.key;
@@ -2423,8 +2441,6 @@ abstract class BaseCalendarBloc
     if (updates.isEmpty && baseOverrideUpdates.isEmpty) {
       return;
     }
-
-    _recordUndoSnapshot();
 
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
@@ -2641,8 +2657,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
-
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
       final String baseId = entry.key;
@@ -2689,7 +2703,6 @@ abstract class BaseCalendarBloc
           lastImportedModelChecksum: null,
         ),
       );
-      _recordUndoSnapshot();
       final now = _now();
       final existingIds = state.model.tasks.keys.toSet();
       final additions = <String, CalendarTask>{};
@@ -2736,7 +2749,6 @@ abstract class BaseCalendarBloc
           lastImportedModelChecksum: null,
         ),
       );
-      _recordUndoSnapshot();
       final CalendarModel importModel = _modelWithNormalizedTaskReminders(
         event.model,
       );
@@ -2779,7 +2791,6 @@ abstract class BaseCalendarBloc
           lastCriticalPathTaskAddedTaskId: null,
         ),
       );
-      _recordUndoSnapshot();
       final DateTime now = _now();
       final CalendarCriticalPath path = CalendarCriticalPath.create(
         name: trimmedName,
@@ -2837,7 +2848,6 @@ abstract class BaseCalendarBloc
           'Path name cannot be empty',
         );
       }
-      _recordUndoSnapshot();
       final CalendarCriticalPath renamed = existing.rename(trimmedName);
       final CalendarModel updatedModel = state.model.updateCriticalPath(
         renamed,
@@ -2863,7 +2873,6 @@ abstract class BaseCalendarBloc
       if (existingPath == null) {
         return;
       }
-      _recordUndoSnapshot();
       final CalendarModel updatedModel = state.model.removeCriticalPath(
         event.pathId,
       );
@@ -2916,7 +2925,6 @@ abstract class BaseCalendarBloc
           lastCriticalPathTaskAddedTaskId: null,
         ),
       );
-      _recordUndoSnapshot();
       final CalendarModel updatedModel = state.model.addTaskToCriticalPath(
         pathId: path.id,
         taskId: task.baseId,
@@ -2951,7 +2959,6 @@ abstract class BaseCalendarBloc
       if (!state.model.criticalPaths.containsKey(event.pathId)) {
         return;
       }
-      _recordUndoSnapshot();
       final CalendarModel updatedModel = state.model.removeTaskFromCriticalPath(
         pathId: event.pathId,
         taskId: baseTaskIdFrom(event.taskId),
@@ -2987,7 +2994,6 @@ abstract class BaseCalendarBloc
         );
       }
 
-      _recordUndoSnapshot();
       final CalendarModel updatedModel = state.model.reorderCriticalPath(
         pathId: event.pathId,
         orderedTaskIds: event.orderedTaskIds,
@@ -3038,8 +3044,8 @@ abstract class BaseCalendarBloc
         selectedTaskIds: nextSelectionMode
             ? filteredSelection
             : const <String>{},
-        canUndo: _undoStack.isNotEmpty,
-        canRedo: _redoStack.isNotEmpty,
+        canUndo: _canUndo(state.model),
+        canRedo: _canRedo(state.model),
       ),
     );
   }
@@ -3099,8 +3105,6 @@ abstract class BaseCalendarBloc
     if (updates.isEmpty && baseOverrideUpdates.isEmpty) {
       return;
     }
-
-    _recordUndoSnapshot();
 
     final mergedUpdates = <String, CalendarTask>{...updates};
     for (final entry in baseOverrideUpdates.entries) {
@@ -3191,8 +3195,6 @@ abstract class BaseCalendarBloc
         modifiedAt: _now(),
       );
     }
-
-    _recordUndoSnapshot();
 
     CalendarModel model = state.model;
 
@@ -3287,8 +3289,6 @@ abstract class BaseCalendarBloc
       return;
     }
 
-    _recordUndoSnapshot();
-
     final updatedModel = state.model.replaceTasks(updates);
     emitModel(
       updatedModel,
@@ -3302,77 +3302,29 @@ abstract class BaseCalendarBloc
     }
   }
 
-  Future<void> _onUndoRequested(
+  void _onUndoRequested(
     CalendarUndoRequested event,
     Emitter<CalendarState> emit,
-  ) async {
-    if (_undoStack.isEmpty) {
-      return;
-    }
-
-    final _CalendarUndoSnapshot previousSnapshot = _undoStack.removeLast();
-    _redoStack.add(
-      _CalendarUndoSnapshot(
-        model: state.model,
-        isSelectionMode: state.isSelectionMode,
-        selectedTaskIds: Set<String>.from(state.selectedTaskIds),
-        focusedCriticalPathId: state.focusedCriticalPathId,
-      ),
-    );
-
-    final CalendarModel restoredModel = previousSnapshot.model;
-    emitModel(
-      restoredModel,
-      emit,
-      selectedDate: state.selectedDate,
-      isSelectionMode: previousSnapshot.isSelectionMode,
-      selectedTaskIds: Set<String>.from(previousSnapshot.selectedTaskIds),
-      focusedCriticalPathId: previousSnapshot.focusedCriticalPathId,
-      focusedCriticalPathSpecified: true,
-    );
+  ) {
+    if (!_canUndo(state.model)) return;
+    _reverseHistoryEntry(_undoStack.last, _CalendarHistoryAction.undo, emit);
   }
 
   void _onOperationUndoRequested(
     CalendarOperationUndoRequested event,
     Emitter<CalendarState> emit,
   ) {
-    final operation = _taskOperations[event.operationId];
-    if (operation == null) return;
-    final restored = operation.revert(state.model, now: _now());
-    if (restored == null) return;
-    _taskOperations.remove(event.operationId);
-    _recordUndoSnapshot();
-    emitModel(restored, emit);
+    final entry = _historyEntryFor(event.operationId);
+    if (entry == null || entry.wasReversed) return;
+    _reverseHistoryEntry(entry, _CalendarHistoryAction.targetedUndo, emit);
   }
 
-  Future<void> _onRedoRequested(
+  void _onRedoRequested(
     CalendarRedoRequested event,
     Emitter<CalendarState> emit,
-  ) async {
-    if (_redoStack.isEmpty) {
-      return;
-    }
-
-    final _CalendarUndoSnapshot nextSnapshot = _redoStack.removeLast();
-    _undoStack.add(
-      _CalendarUndoSnapshot(
-        model: state.model,
-        isSelectionMode: state.isSelectionMode,
-        selectedTaskIds: Set<String>.from(state.selectedTaskIds),
-        focusedCriticalPathId: state.focusedCriticalPathId,
-      ),
-    );
-
-    final CalendarModel restoredModel = nextSnapshot.model;
-    emitModel(
-      restoredModel,
-      emit,
-      selectedDate: state.selectedDate,
-      isSelectionMode: nextSnapshot.isSelectionMode,
-      selectedTaskIds: Set<String>.from(nextSnapshot.selectedTaskIds),
-      focusedCriticalPathId: nextSnapshot.focusedCriticalPathId,
-      focusedCriticalPathSpecified: true,
-    );
+  ) {
+    if (!_canRedo(state.model)) return;
+    _reverseHistoryEntry(_redoStack.last, _CalendarHistoryAction.redo, emit);
   }
 
   void _onViewChanged(CalendarViewChanged event, Emitter<CalendarState> emit) {
@@ -3545,9 +3497,11 @@ abstract class BaseCalendarBloc
   }
 
   @protected
-  void emitModel(
+  CalendarModelOperation? emitModel(
     CalendarModel model,
     Emitter<CalendarState> emit, {
+    bool recordHistory = true,
+    CalendarModelOperation? operation,
     DateTime? selectedDate,
     String? error,
     bool? isLoading,
@@ -3568,6 +3522,15 @@ abstract class BaseCalendarBloc
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
   }) {
+    if (lastSyncTime == null && state.model != model) {
+      model = model.withLocalModificationTimes(
+        previous: state.model,
+        now: _now(),
+      );
+      if (lastImportedModelChecksum != null) {
+        lastImportedModelChecksum = model.checksum;
+      }
+    }
     final String? targetFocus = focusedCriticalPathSpecified
         ? focusedCriticalPathId
         : (focusedCriticalPathId ?? state.focusedCriticalPathId);
@@ -3592,21 +3555,17 @@ abstract class BaseCalendarBloc
           state.acknowledgedCalendarAlertKeys,
         );
 
-    _taskOperations.removeWhere((_, operation) => !operation.canRevert(model));
-    CalendarModelOperation? taskOperation;
-    if (lastSyncTime == null && state.model != model) {
-      final operation = CalendarModelOperation(
+    if (recordHistory && lastSyncTime == null && state.model != model) {
+      final committed = CalendarModelOperation(
         id: const Uuid().v4(),
         before: state.model,
         after: model,
       );
-      if (operation.addedTasks.isNotEmpty ||
-          operation.removedTasks.isNotEmpty) {
-        taskOperation = operation;
-        _taskOperations[operation.id] = operation;
-        if (_taskOperations.length > _undoHistoryLimit) {
-          _taskOperations.remove(_taskOperations.keys.first);
-        }
+      if (!committed.isEmpty) {
+        _undoStack.add(_historyEntry(committed));
+        _redoStack.clear();
+        if (_undoStack.length > _undoHistoryLimit) _undoStack.removeFirst();
+        operation = committed;
       }
     }
 
@@ -3623,10 +3582,22 @@ abstract class BaseCalendarBloc
           ? filteredSelection
           : const <String>{},
       acknowledgedCalendarAlertKeys: acknowledgedCalendarAlertKeys,
-      canUndo: _undoStack.isNotEmpty,
-      canRedo: _redoStack.isNotEmpty,
-      taskOperation: taskOperation,
-      undoableTaskOperationIds: _taskOperations.keys.toSet(),
+      canUndo: _canUndo(model),
+      canRedo: _canRedo(model),
+      taskOperation:
+          operation != null &&
+              (operation.addedTasks.isNotEmpty ||
+                  operation.removedTasks.isNotEmpty)
+          ? operation
+          : null,
+      undoableTaskOperationIds: {
+        for (final entry in [..._undoStack, ..._redoStack])
+          if (!entry.wasReversed &&
+              (entry.operation.addedTasks.isNotEmpty ||
+                  entry.operation.removedTasks.isNotEmpty) &&
+              entry.operation.canRevert(model))
+            entry.operation.id,
+      },
       focusedCriticalPathId: normalizedFocus,
       isTaskCreationSubmitting:
           isTaskCreationSubmitting ?? state.isTaskCreationSubmitting,
@@ -3650,6 +3621,7 @@ abstract class BaseCalendarBloc
           state.lastCriticalPathTaskAddedTaskId,
     );
     emit(nextState);
+    return operation;
   }
 
   void _emitTaskCreationError(
@@ -3802,12 +3774,12 @@ abstract class BaseCalendarBloc
     return candidate;
   }
 
-  Future<(CalendarModel, String?, String?, List<CalendarCriticalPath>)>
+  (CalendarModel, String?, String?, List<CalendarCriticalPath>)
   _applyQueuedCriticalPathAdds({
     required CalendarModel model,
     required CalendarTask task,
     required List<String> pathIds,
-  }) async {
+  }) {
     CalendarModel updatedModel = model;
     String? lastAddedPathId;
     String? lastAddedTaskId;
