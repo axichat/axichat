@@ -5300,6 +5300,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ? _senderRealJidForInboundMessageEvent(event, chatType: chatType)
           : null,
     );
+    if ((event.encryptionError != null ||
+            event.extensions.get<mox.LastMessageCorrectionData>() != null) &&
+        await _dbOpReturning<XmppDatabase, bool>(
+          (db) => db.hasProcessedMessageCorrection(
+            accountJid: accountJid,
+            chatId: chat.chatId,
+            senderJid: message.senderJid,
+            stanzaId: message.stanzaID,
+          ),
+        )) {
+      if (isPrincipalAccount) {
+        await _acknowledgeMessage(event, chatId: chat.chatId);
+      }
+      return LinkedXmppIngestionOutcome.durableMutation;
+    }
     final serverStanzaId = normalizeWireMessageReferenceValue(
       message.serverStanzaId,
     );
@@ -5675,6 +5690,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await db.saveMessageEdit(
               messageId: message.stanzaID,
               body: mutation.body,
+              correctionStanzaId: mutation.stanzaId,
               encryptionProtocol: mutation.omemoFingerprint == null
                   ? EncryptionProtocol.none
                   : EncryptionProtocol.omemo,
@@ -14663,6 +14679,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           accountJid: normalizedAccountJid,
           chatId: normalizedChatId,
           mutationId: mutationId,
+          stanzaId: normalizeWireMessageReferenceValue(event.id),
           referenceId: normalizedReferenceId,
           senderJid: senderJid,
           kind: kind,
@@ -14734,6 +14751,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await db.saveMessageEdit(
               messageId: message.stanzaID,
               body: correctedBody,
+              correctionStanzaId: normalizeWireMessageReferenceValue(event.id),
               encryptionProtocol: event.encrypted
                   ? EncryptionProtocol.omemo
                   : EncryptionProtocol.none,

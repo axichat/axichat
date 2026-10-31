@@ -8998,6 +8998,40 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatEncryptionDisableAction => 'Desactivar el cifrado';
 
   @override
+  String get chatEncryptionLearnMore => 'Más información';
+
+  @override
+  String get chatEncryptionShowLess => 'Mostrar menos';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      'Este mensaje se cifró para otros dispositivos. Es normal que ocurra con mensajes antiguos al iniciar sesión en un dispositivo nuevo. Un dispositivo que lo recibió podría seguir mostrándolo. Reparar o desactivar el cifrado no permite descifrar este mensaje.';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      'Este dispositivo no tiene la clave necesaria para leer este mensaje. La reparación no puede recrear esa clave. Otro dispositivo que lo recibió podría conservar una copia legible.';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      'Este dispositivo no tiene la sesión de cifrado necesaria para leer este mensaje. Esto puede ocurrir después de reinstalar la aplicación o restablecer el cifrado. Otro dispositivo que lo recibió podría conservar una copia legible.';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      'La sesión de cifrado con el dispositivo emisor no pudo procesar este mensaje. La reparación establece una sesión nueva para mensajes futuros; no garantiza recuperar este mensaje. Es posible que el remitente deba enviarlo de nuevo.';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      'No hay dispositivos de cifrado compatibles disponibles para este contacto. Puede que necesite abrir un cliente compatible con OMEMO heredado. Vuelve a intentarlo cuando sus dispositivos estén disponibles. Desactivar el cifrado afecta a los envíos futuros; no reenvía este mensaje.';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat no pudo obtener claves de cifrado utilizables para los dispositivos de este contacto. Puede que su cliente o servidor no esté disponible temporalmente. Inténtalo de nuevo tras reconectarte o cuando tu contacto abra su cliente.';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat no pudo publicar las claves de cifrado de este dispositivo en tu servidor. Tus contactos las necesitan para enviarte mensajes cifrados. Vuelve a conectarte e inténtalo de nuevo.';
+
+  @override
   String get chatComposerEncryptedMessageHint => 'Enviar mensaje cifrado';
 
   @override

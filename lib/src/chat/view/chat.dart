@@ -2590,6 +2590,7 @@ class _ChatState extends State<Chat> {
 
   void _appendErrorBubbleContent({
     required BuildContext context,
+    required bool showErrorLabel,
     required Object bubbleContentKey,
     required String messageText,
     required Color textColor,
@@ -2600,13 +2601,14 @@ class _ChatState extends State<Chat> {
     required List<Widget> bubbleTextChildren,
   }) {
     bubbleTextChildren.addAll([
-      Text(
-        context.l10n.chatErrorLabel,
-        style: context.textTheme.small.copyWith(
-          color: textColor,
-          fontWeight: FontWeight.w600,
+      if (showErrorLabel)
+        Text(
+          context.l10n.chatErrorLabel,
+          style: context.textTheme.small.copyWith(
+            color: textColor,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
       _ParsedMessageBody(
         contentKey: bubbleContentKey,
         text: messageText,
@@ -3871,7 +3873,9 @@ class _ChatState extends State<Chat> {
     final bubbleMaxWidth = self
         ? outboundMessageRowMaxWidth
         : inboundMessageRowMaxWidth;
-    final isError = timelineMessageItem.error.isNotNone;
+    final isError =
+        timelineMessageItem.error.isNotNone &&
+        !timelineMessageItem.messageModel.isUnavailableEncryptedHistory;
     final bubbleColor = isError
         ? colors.destructive
         : self
@@ -4236,9 +4240,10 @@ class _ChatState extends State<Chat> {
       bubbleExtraChildren.add(extraChild);
     }
 
-    if (isError) {
+    if (isError || messageModel.isUnavailableEncryptedHistory) {
       _appendErrorBubbleContent(
         context: context,
+        showErrorLabel: isError,
         bubbleContentKey: bubbleContentKey,
         messageText: messageText,
         textColor: textColor,
@@ -4248,6 +4253,21 @@ class _ChatState extends State<Chat> {
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
+      if (!isEmailMessage)
+        if (messageModel.error.encryptionExplanation(context.l10n)
+            case final explanation?) {
+          bubbleTextChildren.add(
+            _ChatEncryptionExplanation(
+              key: ValueKey((
+                messageModel.chatId,
+                messageModel.stanzaID,
+                messageModel.error,
+              )),
+              explanation: explanation,
+              foregroundColor: textColor,
+            ),
+          );
+        }
       if (!widget.readOnly &&
           !isEmailMessage &&
           (state.canRepairMessageEncryption(messageModel) ||

@@ -129,6 +129,17 @@ enum MessageError {
 
   bool get isNotNone => this != none;
 
+  String? encryptionExplanation(AppLocalizations l10n) => switch (this) {
+    notEncryptedForDevice => l10n.chatEncryptionNotForDeviceExplanation,
+    noDecryptionKey => l10n.chatEncryptionMissingKeyExplanation,
+    noDeviceSession => l10n.chatEncryptionMissingSessionExplanation,
+    omemoSessionRepairRequired => l10n.chatEncryptionRepairExplanation,
+    omemoRecipientUnavailable => l10n.chatEncryptionRecipientExplanation,
+    omemoRecipientKeyUnavailable => l10n.chatEncryptionRecipientKeyExplanation,
+    omemoOwnDeviceUnavailable => l10n.chatEncryptionOwnDeviceExplanation,
+    _ => null,
+  };
+
   bool get isOmemoDecryptionFailure => switch (this) {
     notEncryptedForDevice ||
     malformedKey ||
@@ -424,6 +435,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     @Default(false) bool displayed,
     @Default(false) bool deltaSeenSynced,
     @Default(false) bool edited,
+    @Default(<String>[]) List<String> correctionStanzaIds,
     @Default(false) bool retracted,
     @Default(false) bool isFileUploadNotification,
     @Default(false) bool fileDownloading,
@@ -471,6 +483,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required bool displayed,
     required bool deltaSeenSynced,
     required bool edited,
+    required List<String> correctionStanzaIds,
     required bool retracted,
     required bool isFileUploadNotification,
     required bool fileDownloading,
@@ -862,6 +875,9 @@ abstract class Message with _$Message implements Insertable<Message> {
       'displayed': Variable<bool>(displayed),
       'delta_seen_synced': Variable<bool>(deltaSeenSynced),
       'edited': Variable<bool>(edited),
+      'correction_stanza_ids': Variable<String>(
+        ListConverter<String>().toSql(correctionStanzaIds),
+      ),
       'retracted': Variable<bool>(retracted),
       'is_file_upload_notification': Variable<bool>(isFileUploadNotification),
       'file_downloading': Variable<bool>(fileDownloading),
@@ -949,6 +965,10 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
+  bool get isUnavailableEncryptedHistory =>
+      isUndecryptedOmemoPlaceholder &&
+      error == MessageError.notEncryptedForDevice;
+
   bool get isUndecryptedOmemoPlaceholder =>
       encryptionProtocol.isOmemo &&
       error.isOmemoDecryptionFailure &&
@@ -1968,6 +1988,9 @@ class Messages extends Table {
       boolean().withDefault(const Constant(false))();
 
   BoolColumn get edited => boolean().withDefault(const Constant(false))();
+
+  TextColumn get correctionStanzaIds =>
+      text().map(ListConverter<String>()).withDefault(const Constant('[]'))();
 
   BoolColumn get retracted => boolean().withDefault(const Constant(false))();
 

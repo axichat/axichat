@@ -598,6 +598,50 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
   }
 }
 
+class _ChatEncryptionExplanation extends StatefulWidget {
+  const _ChatEncryptionExplanation({
+    super.key,
+    required this.explanation,
+    required this.foregroundColor,
+  });
+
+  final String explanation;
+  final Color foregroundColor;
+
+  @override
+  State<_ChatEncryptionExplanation> createState() =>
+      _ChatEncryptionExplanationState();
+}
+
+class _ChatEncryptionExplanationState
+    extends State<_ChatEncryptionExplanation> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ChatInlineAction(
+          label: _expanded
+              ? context.l10n.chatEncryptionShowLess
+              : context.l10n.chatEncryptionLearnMore,
+          foregroundColor: widget.foregroundColor,
+          onPressed: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded)
+          Text(
+            widget.explanation,
+            style: context.textTheme.small.copyWith(
+              color: widget.foregroundColor,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _ChatEncryptionRecovery extends StatelessWidget {
   const _ChatEncryptionRecovery({required this.message});
   final Message message;

@@ -97,6 +97,8 @@ class LinkedXmppPendingMutations extends Table {
 
   TextColumn get mutationId => text()();
 
+  TextColumn get stanzaId => text().nullable()();
+
   TextColumn get referenceId => text()();
 
   TextColumn get senderJid => text()();

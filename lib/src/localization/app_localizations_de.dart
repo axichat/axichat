@@ -9009,6 +9009,40 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatEncryptionDisableAction => 'Verschlüsselung ausschalten';
 
   @override
+  String get chatEncryptionLearnMore => 'Mehr erfahren';
+
+  @override
+  String get chatEncryptionShowLess => 'Weniger anzeigen';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      'Diese Nachricht wurde für andere Geräte verschlüsselt. Bei älteren Nachrichten ist das normal, wenn du dich auf einem neuen Gerät anmeldest. Ein Gerät, das sie empfangen hat, kann sie möglicherweise noch anzeigen. Eine Reparatur oder das Ausschalten der Verschlüsselung kann diese Nachricht nicht entschlüsseln.';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      'Dieses Gerät hat nicht den Schlüssel, der zum Lesen dieser Nachricht benötigt wird. Eine Reparatur kann diesen Schlüssel nicht wiederherstellen. Ein anderes Gerät, das die Nachricht empfangen hat, besitzt möglicherweise noch eine lesbare Kopie.';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      'Dieses Gerät hat nicht die Verschlüsselungssitzung, die zum Lesen dieser Nachricht benötigt wird. Das kann nach einer Neuinstallation oder dem Zurücksetzen der Verschlüsselung passieren. Ein anderes Gerät, das die Nachricht empfangen hat, besitzt möglicherweise noch eine lesbare Kopie.';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      'Die Verschlüsselungssitzung mit dem sendenden Gerät konnte diese Nachricht nicht verarbeiten. Eine Reparatur richtet eine neue Sitzung für künftige Nachrichten ein; sie garantiert keine Wiederherstellung dieser Nachricht. Der Absender muss sie möglicherweise erneut senden.';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      'Für diesen Kontakt sind keine kompatiblen Verschlüsselungsgeräte verfügbar. Der Kontakt muss möglicherweise einen Client öffnen, der älteres OMEMO unterstützt. Versuche es erneut, sobald die Geräte verfügbar sind. Das Ausschalten der Verschlüsselung gilt für künftige Sendevorgänge; diese Nachricht wird dadurch nicht erneut gesendet.';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat konnte keine verwendbaren Verschlüsselungsschlüssel für die Geräte dieses Kontakts abrufen. Dessen Client oder Server ist möglicherweise vorübergehend nicht erreichbar. Versuche es nach dem erneuten Verbinden oder nachdem der Kontakt seinen Client geöffnet hat noch einmal.';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat konnte die Verschlüsselungsschlüssel dieses Geräts nicht auf deinem Server veröffentlichen. Kontakte benötigen sie, um dir verschlüsselte Nachrichten zu senden. Verbinde dich erneut und versuche es noch einmal.';
+
+  @override
   String get chatComposerEncryptedMessageHint =>
       'Verschlüsselte Nachricht senden';
 

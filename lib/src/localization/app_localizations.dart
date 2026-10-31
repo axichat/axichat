@@ -15302,6 +15302,60 @@ abstract class AppLocalizations {
   /// **'Turn off encryption'**
   String get chatEncryptionDisableAction;
 
+  /// No description provided for @chatEncryptionLearnMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn more'**
+  String get chatEncryptionLearnMore;
+
+  /// No description provided for @chatEncryptionShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get chatEncryptionShowLess;
+
+  /// No description provided for @chatEncryptionNotForDeviceExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'This message was encrypted for other devices. This is normal for older messages when you sign in on a new device. A device that received it may still show it. Repairing encryption or turning it off cannot unlock this message.'**
+  String get chatEncryptionNotForDeviceExplanation;
+
+  /// No description provided for @chatEncryptionMissingKeyExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not have the key needed to read this message. Repair cannot recreate that key. Another device that received it may still have a readable copy.'**
+  String get chatEncryptionMissingKeyExplanation;
+
+  /// No description provided for @chatEncryptionMissingSessionExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not have the encryption session needed to read this message. This can happen after reinstalling or resetting encryption. Another device that received it may still have a readable copy.'**
+  String get chatEncryptionMissingSessionExplanation;
+
+  /// No description provided for @chatEncryptionRepairExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'The encryption session with the sending device could not process this message. Repair sets up a fresh session for future messages; it does not guarantee recovery of this one. The sender may need to send it again.'**
+  String get chatEncryptionRepairExplanation;
+
+  /// No description provided for @chatEncryptionRecipientExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible encryption devices are available for this contact. They may need to open a client that supports legacy OMEMO. Retry once their devices are available. Turning off encryption changes future sends; it does not resend this message.'**
+  String get chatEncryptionRecipientExplanation;
+
+  /// No description provided for @chatEncryptionRecipientKeyExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not retrieve usable encryption keys for this contact\'s devices. Their client or server may be temporarily unavailable. Try again after reconnecting or after your contact opens their client.'**
+  String get chatEncryptionRecipientKeyExplanation;
+
+  /// No description provided for @chatEncryptionOwnDeviceExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not publish this device\'s encryption keys to your server. Contacts need them to send you encrypted messages. Reconnect and try again.'**
+  String get chatEncryptionOwnDeviceExplanation;
+
   /// No description provided for @chatComposerEncryptedMessageHint.
   ///
   /// In en, this message translates to:

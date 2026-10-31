@@ -718,6 +718,14 @@ abstract interface class XmppDatabase implements Database {
     required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
+    String? correctionStanzaId,
+  });
+
+  Future<bool> hasProcessedMessageCorrection({
+    required String accountJid,
+    required String chatId,
+    required String senderJid,
+    required String stanzaId,
   });
 
   Future<void> updateMessageAttachment({
@@ -2158,11 +2166,13 @@ class XmppDrift extends _$XmppDrift
     final senderJid = normalizedBareAddressValue(mutation.senderJid);
     final referenceId = mutation.referenceId.trim();
     final mutationId = mutation.mutationId.trim();
+    final stanzaId = normalizeWireMessageReferenceValue(mutation.stanzaId);
     final omemoFingerprint = mutation.omemoFingerprint?.trim();
     if (chatId.isEmpty ||
         senderJid == null ||
         referenceId.isEmpty ||
-        mutationId.isEmpty) {
+        mutationId.isEmpty ||
+        (mutation.stanzaId != null && stanzaId == null)) {
       throw const FormatException('Invalid linked XMPP mutation.');
     }
     final normalizedMutation = mutation.copyWith(
@@ -2170,6 +2180,7 @@ class XmppDrift extends _$XmppDrift
       accountJid: accountJid,
       chatId: chatId,
       mutationId: mutationId,
+      stanzaId: Value(stanzaId),
       referenceId: referenceId,
       senderJid: senderJid,
       omemoFingerprint: Value(
@@ -6212,19 +6223,84 @@ ORDER BY timestamp ASC, rowid ASC
     required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
+    String? correctionStanzaId,
   }) async {
     _log.fine('Editing message');
-    await messagesAccessor.updateOne(
-      MessagesCompanion(
-        chatId: Value(chatId),
-        stanzaID: Value(messageId),
-        edited: const Value(true),
-        body: Value(body),
-        encryptionProtocol: encryptionProtocol == null
-            ? const Value.absent()
-            : Value(encryptionProtocol),
-      ),
-    );
+    final correctionId = normalizeWireMessageReferenceValue(correctionStanzaId);
+    if (correctionStanzaId != null && correctionId == null) {
+      throw const FormatException('Invalid correction stanza ID.');
+    }
+    await transaction(() async {
+      final message = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
+      if (message == null) return;
+      await messagesAccessor.updateOne(
+        MessagesCompanion(
+          chatId: Value(chatId),
+          stanzaID: Value(messageId),
+          edited: const Value(true),
+          correctionStanzaIds: Value([
+            ...message.correctionStanzaIds,
+            if (correctionId != null &&
+                !message.correctionStanzaIds.contains(correctionId))
+              correctionId,
+          ]),
+          body: Value(body),
+          encryptionProtocol: encryptionProtocol == null
+              ? const Value.absent()
+              : Value(encryptionProtocol),
+        ),
+      );
+    });
+  }
+
+  @override
+  Future<bool> hasProcessedMessageCorrection({
+    required String accountJid,
+    required String chatId,
+    required String senderJid,
+    required String stanzaId,
+  }) async {
+    final account = _normalizeXmppAccountJid(accountJid);
+    final reference = normalizeWireMessageReferenceValue(stanzaId);
+    if (reference == null ||
+        chatId.trim().isEmpty ||
+        !mox.JID.isValidJID(senderJid)) {
+      throw const FormatException('Invalid correction identity.');
+    }
+    final chat = await getChat(chatId);
+    if (chat == null || chat.accountJid != account) {
+      throw const FormatException('Correction account does not own the chat.');
+    }
+    final match = await customSelect(
+      '''
+SELECT 1 FROM messages m
+WHERE m.chat_jid = ? AND m.sender_jid = ? AND m.edited = 1
+  AND EXISTS (
+    SELECT 1 FROM json_each(m.correction_stanza_ids) WHERE value = ?
+  )
+UNION ALL
+SELECT 1 FROM linked_xmpp_pending_mutations
+WHERE principal_jid = ? AND account_jid = ? AND chat_id = ?
+  AND sender_jid = ? AND stanza_id = ? AND kind = ?
+LIMIT 1
+''',
+      variables: [
+        Variable<String>(chatId),
+        Variable<String>(senderJid),
+        Variable<String>(reference),
+        Variable<String>(principalAccountJid),
+        Variable<String>(account),
+        Variable<String>(chatId),
+        Variable<String>(senderJid),
+        Variable<String>(reference),
+        Variable<String>(LinkedXmppPendingMutationKind.correction.name),
+      ],
+      readsFrom: {messages, linkedXmppPendingMutations},
+    ).getSingleOrNull();
+    return match != null;
   }
 
   @override

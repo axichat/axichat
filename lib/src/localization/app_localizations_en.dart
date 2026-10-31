@@ -8841,6 +8841,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEncryptionDisableAction => 'Turn off encryption';
 
   @override
+  String get chatEncryptionLearnMore => 'Learn more';
+
+  @override
+  String get chatEncryptionShowLess => 'Show less';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      'This message was encrypted for other devices. This is normal for older messages when you sign in on a new device. A device that received it may still show it. Repairing encryption or turning it off cannot unlock this message.';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      'This device does not have the key needed to read this message. Repair cannot recreate that key. Another device that received it may still have a readable copy.';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      'This device does not have the encryption session needed to read this message. This can happen after reinstalling or resetting encryption. Another device that received it may still have a readable copy.';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      'The encryption session with the sending device could not process this message. Repair sets up a fresh session for future messages; it does not guarantee recovery of this one. The sender may need to send it again.';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      'No compatible encryption devices are available for this contact. They may need to open a client that supports legacy OMEMO. Retry once their devices are available. Turning off encryption changes future sends; it does not resend this message.';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat could not retrieve usable encryption keys for this contact\'s devices. Their client or server may be temporarily unavailable. Try again after reconnecting or after your contact opens their client.';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat could not publish this device\'s encryption keys to your server. Contacts need them to send you encrypted messages. Reconnect and try again.';
+
+  @override
   String get chatComposerEncryptedMessageHint => 'Send encrypted message';
 
   @override

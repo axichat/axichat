@@ -1479,7 +1479,7 @@ ChatTimelineMessageDelivery _messageDelivery(
   required bool supportsMarkers,
   required bool supportsReceipts,
 }) {
-  if (message.error.isNotNone) {
+  if (message.error.isNotNone && !message.isUnavailableEncryptedHistory) {
     return ChatTimelineMessageDelivery.failed;
   }
   if (isEmailChat) {

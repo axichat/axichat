@@ -8410,6 +8410,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEncryptionDisableAction => '关闭加密';
 
   @override
+  String get chatEncryptionLearnMore => '了解更多';
+
+  @override
+  String get chatEncryptionShowLess => '收起';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      '此消息是为其他设备加密的。在新设备上登录后，较早的消息出现这种情况是正常的。接收过该消息的设备可能仍能显示它。修复或关闭加密都无法解密此消息。';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      '此设备没有读取这条消息所需的密钥。修复无法重新生成该密钥。接收过这条消息的其他设备可能仍保留可读的副本。';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      '此设备没有读取这条消息所需的加密会话。重新安装应用或重置加密后可能出现这种情况。接收过这条消息的其他设备可能仍保留可读的副本。';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      '与发送设备的加密会话无法处理此消息。修复会为后续消息建立新的会话，但不保证能恢复此消息。发送者可能需要重新发送。';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      '此联系人目前没有可用的兼容加密设备。对方可能需要打开支持旧版 OMEMO 的客户端。请在其设备可用后重试。关闭加密只会影响后续发送，不会重新发送此消息。';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat 无法获取此联系人设备的可用加密密钥。对方的客户端或服务器可能暂时不可用。请在重新连接后，或联系人打开客户端后重试。';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat 无法将此设备的加密密钥发布到你的服务器。联系人需要这些密钥才能向你发送加密消息。请重新连接后重试。';
+
+  @override
   String get chatComposerEncryptedMessageHint => '发送加密消息';
 
   @override
@@ -17517,6 +17551,40 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEncryptionDisableAction => '關閉加密';
+
+  @override
+  String get chatEncryptionLearnMore => '了解更多';
+
+  @override
+  String get chatEncryptionShowLess => '收起';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      '此訊息是為其他裝置加密的。在新裝置上登入後，較舊的訊息出現這種情況是正常的。接收過該訊息的裝置可能仍能顯示它。修復或關閉加密都無法解密此訊息。';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      '此裝置沒有讀取這則訊息所需的金鑰。修復無法重新產生該金鑰。接收過這則訊息的其他裝置可能仍保留可讀的副本。';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      '此裝置沒有讀取這則訊息所需的加密工作階段。重新安裝應用程式或重設加密後可能出現這種情況。接收過這則訊息的其他裝置可能仍保留可讀的副本。';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      '與傳送裝置的加密工作階段無法處理此訊息。修復會為後續訊息建立新的工作階段，但不保證能復原此訊息。傳送者可能需要重新傳送。';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      '此聯絡人目前沒有可用的相容加密裝置。對方可能需要開啟支援舊版 OMEMO 的客戶端。請在其裝置可用後重試。關閉加密只會影響後續傳送，不會重新傳送此訊息。';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat 無法取得此聯絡人裝置的可用加密金鑰。對方的客戶端或伺服器可能暫時無法使用。請在重新連線後，或聯絡人開啟客戶端後重試。';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat 無法將此裝置的加密金鑰發佈到你的伺服器。聯絡人需要這些金鑰才能向你傳送加密訊息。請重新連線後重試。';
 
   @override
   String get chatComposerEncryptedMessageHint => '傳送加密訊息';

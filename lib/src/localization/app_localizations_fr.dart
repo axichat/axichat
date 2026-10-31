@@ -9036,6 +9036,40 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatEncryptionDisableAction => 'Désactiver le chiffrement';
 
   @override
+  String get chatEncryptionLearnMore => 'En savoir plus';
+
+  @override
+  String get chatEncryptionShowLess => 'Afficher moins';
+
+  @override
+  String get chatEncryptionNotForDeviceExplanation =>
+      'Ce message a été chiffré pour d’autres appareils. C’est normal pour les anciens messages lorsque vous vous connectez sur un nouvel appareil. Un appareil qui l’a reçu peut encore être en mesure de l’afficher. Réparer ou désactiver le chiffrement ne permet pas de déchiffrer ce message.';
+
+  @override
+  String get chatEncryptionMissingKeyExplanation =>
+      'Cet appareil ne possède pas la clé nécessaire pour lire ce message. Une réparation ne peut pas recréer cette clé. Un autre appareil qui l’a reçu possède peut-être encore une copie lisible.';
+
+  @override
+  String get chatEncryptionMissingSessionExplanation =>
+      'Cet appareil ne possède pas la session de chiffrement nécessaire pour lire ce message. Cela peut arriver après une réinstallation ou une réinitialisation du chiffrement. Un autre appareil qui l’a reçu possède peut-être encore une copie lisible.';
+
+  @override
+  String get chatEncryptionRepairExplanation =>
+      'La session de chiffrement avec l’appareil expéditeur n’a pas pu traiter ce message. La réparation crée une nouvelle session pour les futurs messages ; elle ne garantit pas la récupération de celui-ci. L’expéditeur devra peut-être le renvoyer.';
+
+  @override
+  String get chatEncryptionRecipientExplanation =>
+      'Aucun appareil de chiffrement compatible n’est disponible pour ce contact. Il doit peut-être ouvrir un client prenant en charge l’ancien OMEMO. Réessayez lorsque ses appareils sont disponibles. Désactiver le chiffrement concerne les futurs envois ; cela ne renvoie pas ce message.';
+
+  @override
+  String get chatEncryptionRecipientKeyExplanation =>
+      'Axichat n’a pas pu récupérer de clés de chiffrement utilisables pour les appareils de ce contact. Son client ou son serveur est peut-être temporairement indisponible. Réessayez après vous être reconnecté ou lorsque votre contact ouvre son client.';
+
+  @override
+  String get chatEncryptionOwnDeviceExplanation =>
+      'Axichat n’a pas pu publier les clés de chiffrement de cet appareil sur votre serveur. Vos contacts en ont besoin pour vous envoyer des messages chiffrés. Reconnectez-vous et réessayez.';
+
+  @override
   String get chatComposerEncryptedMessageHint => 'Envoyer un message chiffré';
 
   @override

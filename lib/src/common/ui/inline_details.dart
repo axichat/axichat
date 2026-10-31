@@ -1,10 +1,45 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 const TextSpan _emptyDetailsText = TextSpan(text: '');
+
+class ChatInlineAction extends StatelessWidget {
+  const ChatInlineAction({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): onPressed,
+        const SingleActivator(LogicalKeyboardKey.space): onPressed,
+      },
+      child: AxiButton.link(
+        padding: EdgeInsetsDirectional.only(
+          top: context.spacing.s,
+          end: context.spacing.m,
+          bottom: context.spacing.s,
+        ),
+        foregroundColor: foregroundColor,
+        onPressed: onPressed,
+        child: Text(label),
+      ),
+    );
+  }
+}
 
 class ChatInlineDetails extends StatelessWidget {
   const ChatInlineDetails({

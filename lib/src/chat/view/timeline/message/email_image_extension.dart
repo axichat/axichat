@@ -16,7 +16,6 @@ import 'package:axichat/src/common/ui/email_html_structure_extension.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:mime/mime.dart';
 
@@ -822,25 +821,12 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.xs,
       children: [
-        CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.enter): onPressed,
-            const SingleActivator(LogicalKeyboardKey.space): onPressed,
-          },
-          child: AxiButton.link(
-            padding: EdgeInsetsDirectional.only(
-              top: context.spacing.s,
-              end: context.spacing.m,
-              bottom: context.spacing.s,
-            ),
-            foregroundColor: foregroundColor,
-            onPressed: onPressed,
-            child: Text(
-              expanded
-                  ? context.l10n.chatEmailCollapseQuoted
-                  : context.l10n.chatEmailExpandQuoted,
-            ),
-          ),
+        ChatInlineAction(
+          label: expanded
+              ? context.l10n.chatEmailCollapseQuoted
+              : context.l10n.chatEmailExpandQuoted,
+          foregroundColor: foregroundColor,
+          onPressed: onPressed,
         ),
         if (details.isNotEmpty)
           ChatInlineDetails(
