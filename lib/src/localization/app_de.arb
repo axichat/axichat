@@ -4121,9 +4121,8 @@
   "emailSetupBusy": "Ein anderer Kontovorgang läuft noch. Warte, bis er abgeschlossen ist.",
   "emailSetupRecoveryRequired": "Der Kontovorgang läuft noch. Das Ergebnis steht noch nicht fest. Warte vor einer weiteren Änderung. Falls das Problem bleibt, starte Axichat neu und prüfe die Kontoeinstellungen.",
   "emailAdvancedSettings": "Erweiterte Einstellungen",
-  "emailDeviceOffline": "Dein Gerät ist offline. Gespeicherte ausgehende E-Mails werden gesendet, sobald die Verbindung wiederhergestellt ist.",
-  "emailProviderNotConnected": "Keine Verbindung zu {provider} für {address}. Gespeicherte ausgehende E-Mails warten auf eine Verbindung.",
-  "emailProviderConnectionError": "Verbindungsproblem mit {provider} für {address}. Prüfe die Servereinstellungen dieses Kontos.",
+  "emailProviderNotConnected": "Keine Verbindung zu {provider} für {address}.",
+  "emailProviderConnectionError": "Verbindungsproblem mit {provider} für {address}.",
   "emailProviderSignInRequired": "Melde dich in den E-Mail-Kontoeinstellungen erneut bei {provider} für {address} an.",
   "emailAccountFailure": "{provider} ({address}): {message}"
 }

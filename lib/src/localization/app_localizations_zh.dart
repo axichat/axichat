@@ -9091,16 +9091,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailAdvancedSettings => '高级设置';
 
   @override
-  String get emailDeviceOffline => '您的设备已离线。重新连接后将发送已保存的待发邮件。';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return '无法为 $address 连接 $provider。已保存的待发邮件正在等待连接。';
+    return '无法为 $address 连接 $provider。';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return '$address 连接 $provider 时出现问题。请检查此账号的服务器设置。';
+    return '$address 连接 $provider 时出现问题。';
   }
 
   @override
@@ -18203,16 +18200,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailAdvancedSettings => '進階設定';
 
   @override
-  String get emailDeviceOffline => '你的裝置已離線。重新連線後會傳送已儲存的待寄郵件。';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return '無法為 $address 連接 $provider。已儲存的待寄郵件正在等待連線。';
+    return '無法為 $address 連接 $provider。';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return '$address 連接 $provider 時出現問題。請檢查此帳戶的伺服器設定。';
+    return '$address 連接 $provider 時出現問題。';
   }
 
   @override

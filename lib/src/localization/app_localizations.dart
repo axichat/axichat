@@ -16539,22 +16539,16 @@ abstract class AppLocalizations {
   /// **'Advanced settings'**
   String get emailAdvancedSettings;
 
-  /// No description provided for @emailDeviceOffline.
-  ///
-  /// In en, this message translates to:
-  /// **'Your device is offline. Saved outgoing email will send when you reconnect.'**
-  String get emailDeviceOffline;
-
   /// No description provided for @emailProviderNotConnected.
   ///
   /// In en, this message translates to:
-  /// **'Cannot connect to {provider} for {address}. Saved outgoing email is waiting for a connection.'**
+  /// **'Cannot connect to {provider} for {address}.'**
   String emailProviderNotConnected(String provider, String address);
 
   /// No description provided for @emailProviderConnectionError.
   ///
   /// In en, this message translates to:
-  /// **'There is a connection problem with {provider} for {address}. Check this account’s server settings.'**
+  /// **'There is a connection problem with {provider} for {address}.'**
   String emailProviderConnectionError(String provider, String address);
 
   /// No description provided for @emailProviderSignInRequired.

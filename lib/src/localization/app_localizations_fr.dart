@@ -9769,17 +9769,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailAdvancedSettings => 'Paramètres avancés';
 
   @override
-  String get emailDeviceOffline =>
-      'Votre appareil est hors ligne. Les messages sortants enregistrés seront envoyés à la reconnexion.';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return 'Impossible de se connecter à $provider pour $address. Les messages sortants enregistrés attendent une connexion.';
+    return 'Impossible de se connecter à $provider pour $address.';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return 'Problème de connexion à $provider pour $address. Vérifiez les paramètres des serveurs de ce compte.';
+    return 'Problème de connexion à $provider pour $address.';
   }
 
   @override

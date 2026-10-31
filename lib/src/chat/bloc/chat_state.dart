@@ -279,6 +279,7 @@ abstract class ChatState with _$ChatState {
     @Default(true) bool emailSubjectAutofillEligible,
     @Default(false) bool emailSubjectAutofilled,
     @Default(EmailSyncState.ready()) EmailSyncState emailSyncState,
+    ExternalEmailAccountSummary? externalEmailAccount,
     @Default(mox.XmppConnectionState.notConnected)
     mox.XmppConnectionState xmppConnectionState,
     String? unreadBoundaryMessageId,

@@ -1413,6 +1413,7 @@ class _RelatedChatUnreadNotice extends StatelessWidget {
 class _LinkedEmailComposerBanner extends StatelessWidget {
   const _LinkedEmailComposerBanner({
     required this.linkedAccountJid,
+    required this.account,
     required this.principalAccountJid,
     required this.onContinueAsPrincipal,
     required this.onUpgrade,
@@ -1421,6 +1422,7 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
   });
 
   final String linkedAccountJid;
+  final ExternalEmailAccountSummary? account;
   final String principalAccountJid;
   final VoidCallback? onContinueAsPrincipal;
   final EmailSendingAvailability availability;
@@ -1443,7 +1445,8 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
             EmailSendingAvailability.subscriptionRequired =>
               context.l10n.chatExternalMailboxReadOnlyDescription,
             EmailSendingAvailability.authenticationRequired =>
-              context.l10n.chatExternalMailboxAuthenticationRequired,
+              account?.connectionMessage(context.l10n) ??
+                  context.l10n.chatExternalMailboxAuthenticationRequired,
             EmailSendingAvailability.unavailable ||
             EmailSendingAvailability.available =>
               context.l10n.chatExternalMailboxUnavailable,
@@ -1491,21 +1494,25 @@ class _ComposerAttachedBannerSurface extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final borderSide = context.borderSide;
-    return SizedBox(
-      width: double.infinity,
-      child: SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        bottom: false,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: backgroundColor ?? colors.card,
-            border: Border(
-              top: borderSide.copyWith(color: borderColor ?? colors.border),
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: SizedBox(
+        width: double.infinity,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          bottom: false,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: backgroundColor ?? colors.card,
+              border: Border(
+                top: borderSide.copyWith(color: borderColor ?? colors.border),
+              ),
             ),
+            child: Padding(padding: EdgeInsets.all(spacing.m), child: child),
           ),
-          child: Padding(padding: EdgeInsets.all(spacing.m), child: child),
         ),
       ),
     );

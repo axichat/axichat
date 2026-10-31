@@ -300,8 +300,9 @@ class _ChatScaffoldBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Builder(
-      builder: (context) {
+    return BlocSelector<ConnectivityCubit, ConnectivityState, bool>(
+      selector: (state) => state.isNetworkUnavailable,
+      builder: (context, networkUnavailable) {
         final principalJid = normalizedBareAddressValue(profileJid);
         final isLinkedChat =
             chatEntity != null &&
@@ -706,13 +707,24 @@ class _ChatScaffoldBody extends StatelessWidget {
                             l10n: context.l10n,
                           );
                     final composerErrorKey = state.composerError;
-                    final composerErrorMessage = composerErrorKey?.label(
-                      context.l10n,
-                    );
+                    final providerConnectionMessage =
+                        isLinkedEmailChat &&
+                            state.emailChatSendingAvailable &&
+                            !networkUnavailable
+                        ? state.externalEmailAccount?.connectionMessage(
+                            context.l10n,
+                          )
+                        : null;
+                    final composerErrorMessage =
+                        composerErrorKey?.label(context.l10n) ??
+                        providerConnectionMessage;
                     final onComposerErrorCleared =
-                        state.emailSyncState.requiresAttention &&
-                            composerErrorKey ==
-                                ChatMessageKey.messageErrorServiceUnavailable
+                        composerErrorKey == null ||
+                            (!isLinkedEmailChat &&
+                                state.emailSyncState.requiresAttention &&
+                                composerErrorKey ==
+                                    ChatMessageKey
+                                        .messageErrorServiceUnavailable)
                         ? null
                         : () => locate<ChatBloc>().add(
                             const ChatComposerErrorCleared(),
@@ -859,6 +871,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       owner._ensureRecipientBarHeightCleared();
                       composerOverlayBanner = _LinkedEmailComposerBanner(
                         linkedAccountJid: chatEntity!.accountJid!,
+                        account: state.externalEmailAccount,
                         principalAccountJid: principalJid,
                         availability: state.emailSendingAvailability,
                         continuing: owner._principalContinuation != null,
@@ -1128,16 +1141,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ),
                         ],
                       );
-                      bottomContent = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _ComposerModeTransition(child: composerChild),
-                          if (isLinkedEmailChat)
-                            ExternalEmailConnectionNotice(
-                              address: chatEntity!.accountJid!,
-                            ),
-                        ],
+                      bottomContent = _ComposerModeTransition(
+                        child: composerChild,
                       );
                     }
                     final composerContent = _ComposerSourceReturn(

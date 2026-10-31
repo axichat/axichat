@@ -2381,6 +2381,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ? const []
           : state.typingParticipants,
       typing: event.chat.defaultTransport.isEmail ? false : state.typing,
+      externalEmailAccount: _externalEmailAccountForChat(event.chat),
       viewFilter: nextViewFilter,
       hasMoreLocalMessages: paginationContextChanged
           ? false
@@ -2517,9 +2518,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (_isClosing || emit.isDone || state.chat?.chatId != chat.chatId) {
       return;
     }
-    if (state.emailSendingAvailability != availability) {
-      emit(state.copyWith(emailSendingAvailability: availability));
+    final account = _externalEmailAccountForChat(chat);
+    if (state.emailSendingAvailability != availability ||
+        state.externalEmailAccount != account) {
+      emit(
+        state.copyWith(
+          emailSendingAvailability: availability,
+          externalEmailAccount: account,
+        ),
+      );
     }
+  }
+
+  ExternalEmailAccountSummary? _externalEmailAccountForChat(Chat chat) {
+    if (!chat.defaultTransport.isEmail) return null;
+    final accountJid = chat.accountJid;
+    if (accountJid == null) return null;
+    return _emailService?.externalAccounts.accountFor(accountJid);
   }
 
   Future<void> _syncLinkedXmppAccountStatusSubscription(
@@ -6347,7 +6362,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   void _applyEmailSyncState(EmailSyncState nextState, Emitter<ChatState> emit) {
-    if (!_isEmailChat) {
+    if (!_isEmailChat ||
+        !sameBareAddress(state.chat?.accountJid, _chatsService.myJid)) {
       if (state.emailSyncState != nextState) {
         emit(state.copyWith(emailSyncState: nextState));
       }
@@ -8014,6 +8030,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         state.copyWith(
           emailServiceAvailable: emailService != null,
           emailSelfJid: emailService?.selfSenderJid,
+          externalEmailAccount: null,
           emailRawHeadersUnavailable: shouldResetEmailAvailability
               ? const <int>{}
               : state.emailRawHeadersUnavailable,

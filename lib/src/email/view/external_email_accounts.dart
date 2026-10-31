@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -728,47 +727,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
           ],
         ],
       ),
-    );
-  }
-}
-
-class ExternalEmailConnectionNotice extends StatelessWidget {
-  const ExternalEmailConnectionNotice({super.key, required this.address});
-
-  final String address;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocSelector<
-      AuthenticationCubit,
-      AuthenticationState,
-      ExternalEmailAccountSummary?
-    >(
-      selector: (state) => switch (state) {
-        AuthenticationComplete(:final externalEmailAccounts) =>
-          externalEmailAccounts.accounts.accountFor(address),
-        _ => null,
-      },
-      builder: (context, account) {
-        if (account == null) return const SizedBox.shrink();
-        return BlocSelector<ConnectivityCubit, ConnectivityState, bool>(
-          selector: (state) => state.isNetworkUnavailable,
-          builder: (context, deviceOffline) {
-            final message = account.connectionMessage(
-              context.l10n,
-              deviceOffline: deviceOffline,
-            );
-            if (message == null) return const SizedBox.shrink();
-            return Padding(
-              padding: EdgeInsets.all(context.spacing.s),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(message, style: context.textTheme.small),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

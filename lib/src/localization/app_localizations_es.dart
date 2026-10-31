@@ -9726,17 +9726,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get emailAdvancedSettings => 'Ajustes avanzados';
 
   @override
-  String get emailDeviceOffline =>
-      'Tu dispositivo está sin conexión. El correo saliente guardado se enviará cuando vuelvas a conectarte.';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return 'No se puede conectar con $provider para $address. El correo saliente guardado espera una conexión.';
+    return 'No se puede conectar con $provider para $address.';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return 'Hay un problema de conexión con $provider para $address. Comprueba los ajustes del servidor de esta cuenta.';
+    return 'Hay un problema de conexión con $provider para $address.';
   }
 
   @override

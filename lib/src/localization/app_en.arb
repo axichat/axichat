@@ -4298,8 +4298,7 @@
   "emailSetupBusy": "Another account operation is still running. Please wait for it to finish.",
   "emailSetupRecoveryRequired": "The account operation is still finishing. Its result is not yet known. Wait before making another change. If this persists, restart Axichat and check the account settings.",
   "emailAdvancedSettings": "Advanced settings",
-  "emailDeviceOffline": "Your device is offline. Saved outgoing email will send when you reconnect.",
-  "emailProviderNotConnected": "Cannot connect to {provider} for {address}. Saved outgoing email is waiting for a connection.",
+  "emailProviderNotConnected": "Cannot connect to {provider} for {address}.",
   "@emailProviderNotConnected": {
     "placeholders": {
       "provider": {
@@ -4310,7 +4309,7 @@
       }
     }
   },
-  "emailProviderConnectionError": "There is a connection problem with {provider} for {address}. Check this account’s server settings.",
+  "emailProviderConnectionError": "There is a connection problem with {provider} for {address}.",
   "@emailProviderConnectionError": {
     "placeholders": {
       "provider": {

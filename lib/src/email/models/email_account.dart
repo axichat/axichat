@@ -40,11 +40,7 @@ final class ExternalEmailAccountSummary extends Equatable {
   final ExternalEmailAccountStatus status;
   final ExternalEmailSettings settings;
 
-  String? connectionMessage(
-    AppLocalizations l10n, {
-    required bool deviceOffline,
-  }) {
-    if (deviceOffline) return l10n.emailDeviceOffline;
+  String? connectionMessage(AppLocalizations l10n) {
     return switch (status) {
       ExternalEmailAccountStatus.offline => l10n.emailProviderNotConnected(
         settings.provider.label(l10n),

@@ -4121,9 +4121,8 @@
   "emailSetupBusy": "另一项账号操作仍在进行，请等待完成。",
   "emailSetupRecoveryRequired": "账号操作仍在进行，结果尚未确定。请等待完成后再更改设置。如果问题持续，请重启 Axichat 并检查账号设置。",
   "emailAdvancedSettings": "高级设置",
-  "emailDeviceOffline": "您的设备已离线。重新连接后将发送已保存的待发邮件。",
-  "emailProviderNotConnected": "无法为 {address} 连接 {provider}。已保存的待发邮件正在等待连接。",
-  "emailProviderConnectionError": "{address} 连接 {provider} 时出现问题。请检查此账号的服务器设置。",
+  "emailProviderNotConnected": "无法为 {address} 连接 {provider}。",
+  "emailProviderConnectionError": "{address} 连接 {provider} 时出现问题。",
   "emailProviderSignInRequired": "请在邮件账号设置中为 {address} 重新登录 {provider}。",
   "emailAccountFailure": "{provider}（{address}）：{message}"
 }

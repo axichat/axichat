@@ -9741,17 +9741,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailAdvancedSettings => 'Erweiterte Einstellungen';
 
   @override
-  String get emailDeviceOffline =>
-      'Dein Gerät ist offline. Gespeicherte ausgehende E-Mails werden gesendet, sobald die Verbindung wiederhergestellt ist.';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return 'Keine Verbindung zu $provider für $address. Gespeicherte ausgehende E-Mails warten auf eine Verbindung.';
+    return 'Keine Verbindung zu $provider für $address.';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return 'Verbindungsproblem mit $provider für $address. Prüfe die Servereinstellungen dieses Kontos.';
+    return 'Verbindungsproblem mit $provider für $address.';
   }
 
   @override

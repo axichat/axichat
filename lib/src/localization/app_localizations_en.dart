@@ -9564,17 +9564,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailAdvancedSettings => 'Advanced settings';
 
   @override
-  String get emailDeviceOffline =>
-      'Your device is offline. Saved outgoing email will send when you reconnect.';
-
-  @override
   String emailProviderNotConnected(String provider, String address) {
-    return 'Cannot connect to $provider for $address. Saved outgoing email is waiting for a connection.';
+    return 'Cannot connect to $provider for $address.';
   }
 
   @override
   String emailProviderConnectionError(String provider, String address) {
-    return 'There is a connection problem with $provider for $address. Check this account’s server settings.';
+    return 'There is a connection problem with $provider for $address.';
   }
 
   @override

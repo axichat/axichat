@@ -746,9 +746,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       }
       try {
         await operation.timeout(_configurationCancellationTimeout);
-        return;
-      } on TimeoutException {}
-      throw const DeltaConfigurationTimeoutException();
+      } on TimeoutException {
+        throw const DeltaConfigurationTimeoutException();
+      } on DeltaSafeException {
+        throw const DeltaConfigurationTimeoutException();
+      }
     }
   }
 

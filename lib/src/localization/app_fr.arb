@@ -4121,9 +4121,8 @@
   "emailSetupBusy": "Une autre opération de compte est en cours. Attendez sa fin.",
   "emailSetupRecoveryRequired": "L’opération de compte est toujours en cours. Son résultat est encore inconnu. Attendez avant toute autre modification. Si cela persiste, redémarrez Axichat et vérifiez les paramètres du compte.",
   "emailAdvancedSettings": "Paramètres avancés",
-  "emailDeviceOffline": "Votre appareil est hors ligne. Les messages sortants enregistrés seront envoyés à la reconnexion.",
-  "emailProviderNotConnected": "Impossible de se connecter à {provider} pour {address}. Les messages sortants enregistrés attendent une connexion.",
-  "emailProviderConnectionError": "Problème de connexion à {provider} pour {address}. Vérifiez les paramètres des serveurs de ce compte.",
+  "emailProviderNotConnected": "Impossible de se connecter à {provider} pour {address}.",
+  "emailProviderConnectionError": "Problème de connexion à {provider} pour {address}.",
   "emailProviderSignInRequired": "Reconnectez-vous à {provider} pour {address} dans les paramètres des comptes e-mail.",
   "emailAccountFailure": "{provider} ({address}) : {message}"
 }
