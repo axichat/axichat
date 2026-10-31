@@ -8838,7 +8838,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEncryptionEnableAction => 'Encrypt messages';
 
   @override
-  String get chatEncryptionDisableAction => 'Send plaintext';
+  String get chatEncryptionDisableAction => 'Turn off encryption';
 
   @override
   String get chatComposerEncryptedMessageHint => 'Send encrypted message';

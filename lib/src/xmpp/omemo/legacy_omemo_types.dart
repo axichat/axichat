@@ -210,11 +210,9 @@ final class LegacyOmemoDevices extends Equatable {
 
   final LegacyOmemoDeviceList? peerDeviceList;
 
-  bool get needsReview => _needsReview(ownDevices) || _needsReview(peerDevices);
-
-  bool _needsReview(List<LegacyOmemoDevice> devices) =>
-      devices.any((device) => device.trust?.level.isVerified == true) &&
-      devices.any((device) => device.needsReview);
+  bool get needsReview =>
+      ownDevices.any((device) => device.needsReview) ||
+      peerDevices.any((device) => device.needsReview);
 
   bool isVerified({
     required String senderJid,

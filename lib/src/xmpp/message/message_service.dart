@@ -6342,14 +6342,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final resolvedAxiWelcomeDuplicateKey =
         axiWelcomeDuplicateKey ??
         _axiWelcomeDuplicateKeyForEvent(message, event);
-    if (stableKey != null && _stableKeySeen(stableScope, stableKey)) {
-      return true;
-    }
-    if (resolvedAxiWelcomeDuplicateKey != null) {
-      if (_axiWelcomeDuplicateKeySeen(resolvedAxiWelcomeDuplicateKey)) {
+    if (event.encryptionError == null) {
+      if (stableKey != null && _stableKeySeen(stableScope, stableKey)) {
         return true;
       }
-      _rememberAxiWelcomeDuplicateKey(resolvedAxiWelcomeDuplicateKey);
+      if (resolvedAxiWelcomeDuplicateKey != null) {
+        if (_axiWelcomeDuplicateKeySeen(resolvedAxiWelcomeDuplicateKey)) {
+          return true;
+        }
+        _rememberAxiWelcomeDuplicateKey(resolvedAxiWelcomeDuplicateKey);
+      }
     }
     final existing = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => _storedXmppDuplicate(db: db, message: message),

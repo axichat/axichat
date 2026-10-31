@@ -9006,7 +9006,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatEncryptionEnableAction => 'Nachrichten verschlüsseln';
 
   @override
-  String get chatEncryptionDisableAction => 'Als Klartext senden';
+  String get chatEncryptionDisableAction => 'Verschlüsselung ausschalten';
 
   @override
   String get chatComposerEncryptedMessageHint =>

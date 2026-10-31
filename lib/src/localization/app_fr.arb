@@ -3804,7 +3804,7 @@
   "chatEncryptionPlaintextOption": "Texte en clair",
   "chatEncryptionDescription": "OMEMO chiffre le contenu des messages et les fichiers, mais les nouveaux appareils peuvent ne pas déchiffrer les anciens messages archivés. Les réactions, les accusés de réception, les références de réponse et les métadonnées de routage restent visibles par les serveurs. Utilisez le texte en clair uniquement avec les clients qui ne prennent pas en charge l’ancien OMEMO.",
   "chatEncryptionEnableAction": "Chiffrer les messages",
-  "chatEncryptionDisableAction": "Envoyer en clair",
+  "chatEncryptionDisableAction": "Désactiver le chiffrement",
   "chatComposerEncryptedMessageHint": "Envoyer un message chiffré",
   "chatComposerPlaintextMessageHint": "Envoyer un message en clair",
   "chatReceivedThroughLabel": "Reçu via {address}",

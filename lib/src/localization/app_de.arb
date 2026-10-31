@@ -3804,7 +3804,7 @@
   "chatEncryptionPlaintextOption": "Klartext",
   "chatEncryptionDescription": "OMEMO verschlüsselt Nachrichteninhalte und Dateien, aber neue Geräte können ältere archivierte Nachrichten möglicherweise nicht entschlüsseln. Reaktionen, Empfangsbestätigungen, Antwortreferenzen und Routing-Metadaten bleiben für Server sichtbar. Verwende Klartext nur für Clients ohne Unterstützung für älteres OMEMO.",
   "chatEncryptionEnableAction": "Nachrichten verschlüsseln",
-  "chatEncryptionDisableAction": "Als Klartext senden",
+  "chatEncryptionDisableAction": "Verschlüsselung ausschalten",
   "chatComposerEncryptedMessageHint": "Verschlüsselte Nachricht senden",
   "chatComposerPlaintextMessageHint": "Klartextnachricht senden",
   "chatReceivedThroughLabel": "Empfangen über {address}",

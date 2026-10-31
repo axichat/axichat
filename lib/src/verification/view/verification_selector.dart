@@ -48,56 +48,49 @@ class VerificationSheet extends StatelessWidget {
           ),
         });
       },
-      builder: (context, state) => AxiModalSurface(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(context.spacing.m),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: context.spacing.m,
-            children: [
-              Text(l10n.verificationAdvancedTitle, style: context.textTheme.h3),
+      builder: (context, state) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.spacing.m,
+          children: [
+            Text(l10n.verificationAdvancedTitle, style: context.textTheme.h3),
+            Text(
+              l10n.verificationCompareDescription,
+              style: context.textTheme.muted,
+            ),
+            Text(
+              l10n.verificationRepairDescription,
+              style: context.textTheme.muted,
+            ),
+            if (state.error case final error?) AxiErrorText(error.label(l10n)),
+            AxiButton.secondary(
+              loading: state.action == VerificationAction.refresh,
+              onPressed: state.busy
+                  ? null
+                  : () => context.read<VerificationCubit>().refresh(),
+              child: Text(l10n.verificationRefresh),
+            ),
+            Text(l10n.verificationOwnDevices, style: context.textTheme.h4),
+            for (final device in state.ownDevices)
+              VerificationSelector(device: device),
+            Text(l10n.verificationContactDevices, style: context.textTheme.h4),
+            if (state.hasNoPublishedPeerDevices)
               Text(
-                l10n.verificationCompareDescription,
+                l10n.messageErrorOmemoRecipientUnavailable,
                 style: context.textTheme.muted,
               ),
+            for (final device in state.peerDevices)
+              VerificationSelector(device: device),
+            if (state.inactiveDevices.isNotEmpty) ...[
               Text(
-                l10n.verificationRepairDescription,
-                style: context.textTheme.muted,
-              ),
-              if (state.error case final error?)
-                AxiErrorText(error.label(l10n)),
-              AxiButton.secondary(
-                loading: state.action == VerificationAction.refresh,
-                onPressed: state.busy
-                    ? null
-                    : () => context.read<VerificationCubit>().refresh(),
-                child: Text(l10n.verificationRefresh),
-              ),
-              Text(l10n.verificationOwnDevices, style: context.textTheme.h4),
-              for (final device in state.ownDevices)
-                VerificationSelector(device: device),
-              Text(
-                l10n.verificationContactDevices,
+                l10n.verificationInactiveDevices,
                 style: context.textTheme.h4,
               ),
-              if (state.hasNoPublishedPeerDevices)
-                Text(
-                  l10n.messageErrorOmemoRecipientUnavailable,
-                  style: context.textTheme.muted,
-                ),
-              for (final device in state.peerDevices)
+              for (final device in state.inactiveDevices)
                 VerificationSelector(device: device),
-              if (state.inactiveDevices.isNotEmpty) ...[
-                Text(
-                  l10n.verificationInactiveDevices,
-                  style: context.textTheme.h4,
-                ),
-                for (final device in state.inactiveDevices)
-                  VerificationSelector(device: device),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );

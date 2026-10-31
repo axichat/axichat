@@ -471,27 +471,6 @@ class _ChatScaffoldBody extends StatelessWidget {
         final chatMainBody = Column(
           children: [
             const ChatAlert(),
-            if (!readOnly && chatEntity?.encryptionProtocol.isOmemo == true)
-              if (state.encryptionFailure case final failure?)
-                Padding(
-                  padding: EdgeInsets.all(context.spacing.s),
-                  child: AxiErrorText(failure.label(context.l10n)),
-                ),
-            if (!readOnly &&
-                state.encryptionDevices?.needsReview == true &&
-                chatEntity?.encryptionProtocol.isOmemo == true)
-              Padding(
-                padding: EdgeInsets.all(context.spacing.s),
-                child: AxiListButton(
-                  leading: Icon(
-                    LucideIcons.shieldQuestionMark,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  onPressed: () =>
-                      showAdvancedEncryption(context, chatEntity!.chatId),
-                  child: Text(context.l10n.verificationReviewNotice),
-                ),
-              ),
             _UnknownSenderBanner(
               readOnly: readOnly,
               isSelfChat: isSelfChat,
@@ -718,6 +697,20 @@ class _ChatScaffoldBody extends StatelessWidget {
                     final composerErrorMessage =
                         composerErrorKey?.label(context.l10n) ??
                         providerConnectionMessage;
+                    final encryptionErrorMessage =
+                        !readOnly &&
+                            chatEntity?.encryptionProtocol.isOmemo == true
+                        ? state.encryptionFailure?.label(context.l10n)
+                        : null;
+                    final VoidCallback? onEncryptionReview =
+                        !readOnly &&
+                            chatEntity?.encryptionProtocol.isOmemo == true &&
+                            state.encryptionDevices?.needsReview == true
+                        ? () => showAdvancedEncryption(
+                            context,
+                            chatEntity!.chatId,
+                          )
+                        : null;
                     final onComposerErrorCleared =
                         composerErrorKey == null ||
                             (!isLinkedEmailChat &&
@@ -732,6 +725,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                     final composerNotices = _ComposerNotices(
                       composerError: composerErrorMessage,
                       onComposerErrorCleared: onComposerErrorCleared,
+                      encryptionError: encryptionErrorMessage,
+                      onEncryptionReview: onEncryptionReview,
                       showPinnedMessageBanner: state.showPinnedMessageBanner,
                       onPinnedMessageBannerViewed: () {
                         locate<ChatBloc>().add(
@@ -749,6 +744,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                     );
                     final showComposerNotices =
                         composerErrorMessage?.isNotEmpty == true ||
+                        encryptionErrorMessage != null ||
+                        onEncryptionReview != null ||
                         state.showPinnedMessageBanner ||
                         showAttachmentWarning ||
                         (retryReport != null &&

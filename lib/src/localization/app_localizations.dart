@@ -15299,7 +15299,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEncryptionDisableAction.
   ///
   /// In en, this message translates to:
-  /// **'Send plaintext'**
+  /// **'Turn off encryption'**
   String get chatEncryptionDisableAction;
 
   /// No description provided for @chatComposerEncryptedMessageHint.

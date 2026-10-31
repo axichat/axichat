@@ -4007,7 +4007,7 @@
   "chatEncryptionPlaintextOption": "Plaintext",
   "chatEncryptionDescription": "OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.",
   "chatEncryptionEnableAction": "Encrypt messages",
-  "chatEncryptionDisableAction": "Send plaintext",
+  "chatEncryptionDisableAction": "Turn off encryption",
   "chatComposerEncryptedMessageHint": "Send encrypted message",
   "chatComposerPlaintextMessageHint": "Send plaintext message",
   "chatReceivedThroughLabel": "Received through {address}",

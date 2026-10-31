@@ -159,6 +159,8 @@ enum MessageError {
       notEncryptedForDevice,
     LegacyOmemoException(failure: LegacyOmemoFailure.missingSession) =>
       noDeviceSession,
+    LegacyOmemoException(failure: LegacyOmemoFailure.duplicateMessage) =>
+      noDecryptionKey,
     LegacyOmemoException(failure: LegacyOmemoFailure.noUsableRecipients) =>
       omemoRecipientUnavailable,
     LegacyOmemoException(failure: LegacyOmemoFailure.recipientKeyUnavailable) =>

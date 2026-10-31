@@ -3804,7 +3804,7 @@
   "chatEncryptionPlaintextOption": "純文字",
   "chatEncryptionDescription": "OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。伺服器仍可看見回應、回條、回覆參照和路由中繼資料。只有在客戶端不支援舊版 OMEMO 時才使用純文字。",
   "chatEncryptionEnableAction": "加密訊息",
-  "chatEncryptionDisableAction": "傳送純文字",
+  "chatEncryptionDisableAction": "關閉加密",
   "chatComposerEncryptedMessageHint": "傳送加密訊息",
   "chatComposerPlaintextMessageHint": "傳送純文字訊息",
   "chatReceivedThroughLabel": "透過 {address} 接收",

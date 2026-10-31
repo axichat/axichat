@@ -8407,7 +8407,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEncryptionEnableAction => '加密消息';
 
   @override
-  String get chatEncryptionDisableAction => '发送明文';
+  String get chatEncryptionDisableAction => '关闭加密';
 
   @override
   String get chatComposerEncryptedMessageHint => '发送加密消息';
@@ -17516,7 +17516,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatEncryptionEnableAction => '加密訊息';
 
   @override
-  String get chatEncryptionDisableAction => '傳送純文字';
+  String get chatEncryptionDisableAction => '關閉加密';
 
   @override
   String get chatComposerEncryptedMessageHint => '傳送加密訊息';

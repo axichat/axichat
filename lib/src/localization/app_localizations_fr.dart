@@ -9033,7 +9033,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatEncryptionEnableAction => 'Chiffrer les messages';
 
   @override
-  String get chatEncryptionDisableAction => 'Envoyer en clair';
+  String get chatEncryptionDisableAction => 'Désactiver le chiffrement';
 
   @override
   String get chatComposerEncryptedMessageHint => 'Envoyer un message chiffré';

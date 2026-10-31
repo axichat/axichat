@@ -8995,7 +8995,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatEncryptionEnableAction => 'Cifrar mensajes';
 
   @override
-  String get chatEncryptionDisableAction => 'Enviar texto sin cifrar';
+  String get chatEncryptionDisableAction => 'Desactivar el cifrado';
 
   @override
   String get chatComposerEncryptedMessageHint => 'Enviar mensaje cifrado';

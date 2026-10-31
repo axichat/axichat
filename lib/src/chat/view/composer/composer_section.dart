@@ -1776,6 +1776,8 @@ class _ComposerNotices extends StatelessWidget {
   const _ComposerNotices({
     required this.composerError,
     required this.onComposerErrorCleared,
+    required this.encryptionError,
+    required this.onEncryptionReview,
     required this.showPinnedMessageBanner,
     required this.onPinnedMessageBannerViewed,
     required this.onPinnedMessageBannerHidden,
@@ -1787,6 +1789,8 @@ class _ComposerNotices extends StatelessWidget {
 
   final String? composerError;
   final VoidCallback? onComposerErrorCleared;
+  final String? encryptionError;
+  final VoidCallback? onEncryptionReview;
   final bool showPinnedMessageBanner;
   final VoidCallback onPinnedMessageBannerViewed;
   final VoidCallback onPinnedMessageBannerHidden;
@@ -1806,6 +1810,21 @@ class _ComposerNotices extends StatelessWidget {
           type: _ComposerNoticeType.error,
           message: composerError,
           onDismiss: onComposerErrorCleared,
+        ),
+      );
+    }
+    if (encryptionError case final error?) {
+      notices.add(
+        _ComposerNotice(type: _ComposerNoticeType.error, message: error),
+      );
+    }
+    if (onEncryptionReview != null) {
+      notices.add(
+        _ComposerNotice(
+          type: _ComposerNoticeType.warning,
+          message: l10n.verificationReviewNotice,
+          actionLabel: l10n.commonOpen,
+          onAction: onEncryptionReview,
         ),
       );
     }

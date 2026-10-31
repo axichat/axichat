@@ -29,18 +29,6 @@ final class LegacyOmemoOwnDevicesChangedEvent extends mox.XmppEvent {
   final String accountJid;
 }
 
-final class LegacyOmemoArchiveDuplicateEvent extends mox.XmppEvent {
-  LegacyOmemoArchiveDuplicateEvent({
-    required this.accountJid,
-    required this.queryId,
-    required this.mamId,
-  });
-
-  final String accountJid;
-  final String queryId;
-  final String mamId;
-}
-
 final class LegacyOmemoManager extends mox.XmppManagerBase {
   LegacyOmemoManager({
     LegacyOmemoEngine? engine,
@@ -581,21 +569,30 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       for (final deviceId in devices.deviceIds) {
         if (jid == _engine.accountJid && deviceId == _engine.deviceId) continue;
         final address = LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId);
-        if (refresh) {
-          final bundle = await _fetchBundle(address);
-          if (bundle == null) continue;
-          final trust = await _engine.trustFor(address);
-          if (trust == null ||
-              trust.fingerprint != bundle.identityFingerprint) {
-            await _engine.buildSession(
-              address: address,
-              bundle: bundle,
-              rebuild: true,
-            );
-            continue;
+        try {
+          if (refresh) {
+            final bundle = await _fetchBundle(address);
+            if (bundle == null) continue;
+            final trust = await _engine.trustFor(address);
+            if (trust == null ||
+                trust.fingerprint != bundle.identityFingerprint) {
+              await _engine.buildSession(
+                address: address,
+                bundle: bundle,
+                rebuild: true,
+              );
+              continue;
+            }
           }
+          await _prepareRecipientSession(address);
+        } on LegacyOmemoException catch (error, stackTrace) {
+          if (error.failure != LegacyOmemoFailure.invalidBundle) rethrow;
+          logger.warning(
+            'Skipping a legacy OMEMO device with an invalid bundle.',
+            error,
+            stackTrace,
+          );
         }
-        await _prepareRecipientSession(address);
       }
     }
   }
@@ -1179,36 +1176,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..encrypted = true
         ..encryptionError = null;
     } on LegacyOmemoException catch (error, stackTrace) {
-      if (error.failure == LegacyOmemoFailure.duplicateMessage) {
-        final archive = state.extensions.get<mox.MAMContextData>();
-        final queryId = archive?.queryId?.trim();
-        final mamId = archive?.mamId?.trim();
-        if (archive?.isFromMAM == true &&
-            queryId != null &&
-            queryId.isNotEmpty &&
-            mamId != null &&
-            mamId.isNotEmpty) {
-          getAttributes().sendEvent(
-            LegacyOmemoArchiveDuplicateEvent(
-              accountJid: _engine.accountJid,
-              queryId: queryId,
-              mamId: mamId,
-            ),
-          );
-        }
-        return state;
-      }
       final address = error.address;
       if (!isKeyTransport &&
           error.failure == LegacyOmemoFailure.sessionRepairRequired &&
           address != null) {
         final archive = state.extensions.get<mox.MAMContextData>();
-        final queryId = archive?.queryId;
-        final postponed = archive?.isFromMAM == true && queryId != null
-            ? _postponedRepairs[queryId]
-            : null;
-        if (postponed != null) {
-          postponed.add(address);
+        if (archive?.isFromMAM == true) {
+          final queryId = archive?.queryId;
+          if (queryId != null) _postponedRepairs[queryId]?.add(address);
         } else {
           unawaited(_automaticallyRepair(address));
         }
