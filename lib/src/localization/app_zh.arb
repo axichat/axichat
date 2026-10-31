@@ -364,6 +364,7 @@
   "conversationPrincipalOnly": "此操作仅可通过 {account} 使用。不支持关联账户。",
   "chatSettingsSafety": "安全",
   "draftSave": "保存草稿",
+  "draftGroupUnsupported": "群聊不支持保存草稿。",
   "draftDuplicate": "复制草稿",
   "draftDuplicated": "草稿已复制。",
   "draftDuplicateFailed": "无法复制草稿。",

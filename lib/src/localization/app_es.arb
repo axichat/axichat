@@ -365,6 +365,7 @@
   "conversationPrincipalOnly": "Esta acción solo está disponible a través de {account}. No se admiten cuentas vinculadas.",
   "chatSettingsSafety": "Seguridad",
   "draftSave": "Guardar borrador",
+  "draftGroupUnsupported": "No se pueden guardar borradores de chats grupales.",
   "draftDuplicate": "Duplicar borrador",
   "draftDuplicated": "Borrador duplicado.",
   "draftDuplicateFailed": "No se pudo duplicar el borrador.",

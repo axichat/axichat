@@ -213,6 +213,10 @@ class DraftFormState extends State<DraftForm> {
   bool _attachmentReleaseClaimed = false;
 
   Future<int?> persistForMinimize() async {
+    if (!_recipients.canSaveDraft) {
+      _showToast(context.l10n.draftGroupUnsupported);
+      return null;
+    }
     if (!_requireResolvedRecipientInput()) {
       return null;
     }
@@ -870,6 +874,7 @@ class DraftFormState extends State<DraftForm> {
                             effectiveRecipientCount > 0;
                         final canSave =
                             editable &&
+                            _recipients.canSaveDraft &&
                             (recipientOnlyDraftAllowed ||
                                 _hasMeaningfulBodyText(bodyText) ||
                                 subjectText.isNotEmpty ||
@@ -996,7 +1001,9 @@ class DraftFormState extends State<DraftForm> {
                           autosaveEnabled: _autosaveEnabled,
                           autosaveSaving: _autosaveInFlight,
                           autosaveUpdating: _updatingAutosavePreference,
-                          onAutosaveChanged: _handleAutosaveEnabledChanged,
+                          onAutosaveChanged: _recipients.canSaveDraft
+                              ? _handleAutosaveEnabledChanged
+                              : null,
                           canDiscard: canDiscard,
                           canSave: canSave,
                           canDuplicate: canSave && draftRevisionCurrent,
@@ -1253,43 +1260,24 @@ class DraftFormState extends State<DraftForm> {
     return true;
   }
 
-  List<DraftRecipientSelection> _savedRecipientSelections() =>
-      _recipients.standaloneDraftRecipientSelections(
-        authoritativeRecipients: _draftRecipientsByKey,
-      );
+  List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
+      .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
 
-  Future<bool> _resolveRecipientsForSend() async {
-    if (!await _ensureRecipientTransports()) return false;
-    if (!mounted) return false;
-    for (final recipient in _recipients.includedRecipients) {
-      if (!recipient.available) return false;
-    }
-    if (_recipients.includedRecipients.isEmpty) return false;
+  Future<String?> _selectSendingAccount() async {
+    if (!await _ensureRecipientTransports() || !mounted) return null;
     try {
-      final resolved = await selectDraftConversationRecipients(
-        context,
-        recipients: _recipients,
-      );
-      if (!mounted || resolved == null) return false;
-      setState(() {
-        _recipients = resolved.values.toList();
-        _draftRecipientsByKey = {
-          for (final entry in resolved.entries)
-            entry.value.recipientKey: ?_draftRecipientsByKey[entry.key],
-        };
-      });
-      return true;
+      return await selectSendingAccount(context, recipients: _recipients);
     } on XmppException {
-      if (!mounted) return false;
+      if (!mounted) return null;
     } on EmailProvisioningException {
-      if (!mounted) return false;
+      if (!mounted) return null;
     } on EmailServiceException {
-      if (!mounted) return false;
+      if (!mounted) return null;
     }
     setState(
       () => _sendErrorMessage = context.l10n.conversationAccountUnavailable,
     );
-    return false;
+    return null;
   }
 
   String? _recipientAddError(Contact target) {
@@ -1303,6 +1291,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _applyRecipient(Contact target) {
+    target = target.asComposeAddress;
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
@@ -1315,16 +1304,16 @@ class DraftFormState extends State<DraftForm> {
       return false;
     }
     final existingIndex = _recipients.indexWhere(
-      (recipient) => recipient.key == target.key,
+      (recipient) => recipient.matchesComposeAddress(target),
     );
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
       _partialSendNoticeVisible = false;
       if (existingIndex >= 0) {
-        _recipients[existingIndex] = _recipients[existingIndex]
-            .withTarget(target)
-            .withIncluded(true);
+        _recipients[existingIndex] = _recipients[existingIndex].withIncluded(
+          true,
+        );
         return;
       }
       _recipients.add(ComposerRecipient(target: target));
@@ -1930,6 +1919,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<Draft?> _saveDraft({required _DraftSaveReason reason}) async {
+    if (!_recipients.canSaveDraft) return null;
     if (reason != _DraftSaveReason.autosave &&
         !_requireResolvedRecipientInput()) {
       return null;
@@ -2123,7 +2113,7 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted || widget.reopening || _preparingSend) {
       return;
     }
-    if (!_autosaveEnabled) {
+    if (!_autosaveEnabled || !_recipients.canSaveDraft) {
       _autosaveTimer?.cancel();
       return;
     }
@@ -2644,6 +2634,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleDuplicateDraft() async {
+    if (!_recipients.canSaveDraft) return;
     if (!_requireResolvedRecipientInput()) {
       return;
     }
@@ -2786,7 +2777,9 @@ class DraftFormState extends State<DraftForm> {
       }
       return true;
     }
-    final action = await _confirmCloseAction();
+    final action = await _confirmCloseAction(
+      allowSave: _recipients.canSaveDraft,
+    );
     if (!mounted || action == null || action == _DraftFormCloseAction.cancel) {
       _scheduleAutosave();
       return false;
@@ -2841,7 +2834,9 @@ class DraftFormState extends State<DraftForm> {
         return null;
       }
       if (_shouldPromptBeforeClose()) {
-        final action = await _confirmCloseAction();
+        final action = await _confirmCloseAction(
+          allowSave: _recipients.canSaveDraft,
+        );
         if (!mounted ||
             action == null ||
             action == _DraftFormCloseAction.cancel) {
@@ -3112,9 +3107,9 @@ class DraftFormState extends State<DraftForm> {
         .read<SettingsCubit>()
         .toggleEmailSendConfirmation;
     final endpointConfig = settingsState.endpointConfig;
-    final recipientsReady = await _resolveRecipientsForSend();
+    final accountJid = await _selectSendingAccount();
     if (!mounted) return;
-    if (!recipientsReady) {
+    if (accountJid == null) {
       setState(() {
         _pendingAttachments = _resetUploadingPendingAttachments();
       });
@@ -3123,7 +3118,7 @@ class DraftFormState extends State<DraftForm> {
     _syncConvertedForwardBlocksFromBody();
     final includedRecipients = _recipients.includedRecipients;
     final partition = includedRecipients.sendPartition;
-    if (partition.pending.isNotEmpty || partition.unresolved.isNotEmpty) {
+    if (!includedRecipients.canSend) {
       setState(() {
         _sendErrorMessage = context.l10n.chatComposerDraftRecipientsUnavailable;
         _pendingAttachments = _resetUploadingPendingAttachments();
@@ -3190,8 +3185,8 @@ class DraftFormState extends State<DraftForm> {
         autosaveEnabled: _autosaveEnabled,
         causalToken: _baseCausalToken,
         recipientSelections: recipientSelections,
-        xmppTargets: partition.xmpp,
-        emailTargets: partition.email,
+        recipients: includedRecipients,
+        accountJid: accountJid,
         body: _draftIntroText(),
         shareTokenSignatureEnabled: settingsState.shareTokenSignatureEnabled,
         ownerId: _sendOwnerId,

@@ -310,7 +310,10 @@ class _InlineExpandedDraftComposerSectionState
             hasQueuedAttachments ||
             _subjectController.text.trim().isNotEmpty);
     final canSave =
-        canUseActions && !hasPreparingAttachments && widget.hasDraftContent;
+        canUseActions &&
+        widget.recipients.canSaveDraft &&
+        !hasPreparingAttachments &&
+        widget.hasDraftContent;
     final canDiscard =
         canUseActions && (widget.hasDraftContent || widget.hasTrackedDraft);
     final myJid = widget.selfJid;

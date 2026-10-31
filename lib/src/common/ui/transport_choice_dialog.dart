@@ -38,70 +38,50 @@ class PrincipalAccountActionNotice extends StatelessWidget {
       );
 }
 
-Future<Map<ComposerRecipientKey, ComposerRecipient>?>
-selectDraftConversationRecipients(
+Future<String?> selectSendingAccount(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
 }) async {
-  final included = recipients.includedRecipients.toList();
-  if (included.isEmpty || included.any((recipient) => !recipient.available)) {
+  final included = recipients.includedRecipients;
+  if (!included.canSend) throw XmppMessageException();
+  final endpoint = context.read<SettingsCubit>().state.endpointConfig;
+  if ((!endpoint.smtpEnabled && included.hasEmailRecipients) ||
+      (!endpoint.xmppEnabled && included.hasXmppRecipients)) {
     throw XmppMessageException();
-  }
-  for (var index = 0; index < included.length; index++) {
-    final recipient = included[index];
-    if (!recipient.needsTransportSelection) continue;
-    final address = recipient.target.resolvedAddress;
-    if (address == null) throw XmppMessageException();
-    final transport = await resolveAddressTransportChoice(
-      context,
-      address: address,
-      endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
-    );
-    if (!context.mounted || transport == null) return null;
-    included[index] = recipient.withTarget(
-      recipient.target.withTransport(transport),
-    );
   }
   final bound = included.where(
     (recipient) =>
         recipient.pinned || recipient.target.chatType != ChatType.chat,
   );
-  final String? account;
   if (bound.isNotEmpty) {
-    account = bound.sendingAccountAddress;
+    final account = bound.sendingAccountAddress;
     if (account == null) throw XmppMessageException();
-  } else {
-    final accounts = await context
-        .read<ChatsCubit>()
-        .sendingAccountsForRecipients(
-          included.map((recipient) => recipient.target),
-        );
-    if (!context.mounted) return null;
-    account = await showConversationAccountDialog(context, accounts: accounts);
+    return account;
   }
-  if (!context.mounted || account == null) return null;
-  final resolved = <ComposerRecipientKey, ComposerRecipient>{};
-  final selectedIds = <String>{};
-  for (final recipient in included) {
-    final target = await context
-        .read<ChatsCubit>()
-        .resolveConversationRecipient(
-          target: recipient.target,
-          accountAddress: account,
-        );
-    if (!context.mounted) return null;
-    if (selectedIds.add(target.key)) {
-      resolved[recipient.recipientKey] = recipient.withTarget(target);
-    }
-  }
-  for (final recipient in recipients.where(
-    (recipient) => !recipient.included,
-  )) {
-    if (selectedIds.add(recipient.key)) {
-      resolved[recipient.recipientKey] = recipient;
-    }
-  }
-  return resolved;
+  final accounts = await context
+      .read<ChatsCubit>()
+      .sendingAccountsForRecipients(
+        included.map((recipient) => recipient.target),
+      );
+  if (!context.mounted) return null;
+  return showConversationAccountDialog(context, accounts: accounts);
+}
+
+Future<Contact?> selectRecipientAddress(
+  BuildContext context,
+  Contact target,
+) async {
+  final candidate = target.asComposeAddress;
+  if (!candidate.needsTransportSelection) return candidate;
+  final address = candidate.composeAddress;
+  if (address == null) return null;
+  final transport = await resolveAddressTransportChoice(
+    context,
+    address: address,
+    endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
+  );
+  if (!context.mounted || transport == null) return null;
+  return candidate.withTransport(transport);
 }
 
 Future<Contact?> selectConversationRecipient(
@@ -177,7 +157,15 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   Iterable<String> xmppDomainHints = const <String>[],
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
-}) {
+}) async {
+  final known = await context.read<ChatsCubit>().knownRecipientTransport(
+    address,
+  );
+  if (!context.mounted) return null;
+  if (known != null &&
+      hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
+    return known;
+  }
   if (endpointConfig.smtpEnabled && !endpointConfig.xmppEnabled) {
     return Future.value(MessageTransport.email);
   }
@@ -187,10 +175,12 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   if (!endpointConfig.smtpEnabled && !endpointConfig.xmppEnabled) {
     return Future.value();
   }
-  final hinted = hintTransportForAddress(
-    address,
-    xmppDomainHints: {endpointConfig.domain, ...xmppDomainHints},
-  );
+  final hinted =
+      known ??
+      hintTransportForAddress(
+        address,
+        xmppDomainHints: {endpointConfig.domain, ...xmppDomainHints},
+      );
   if (hinted != null &&
       hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
     return Future.value(hinted);

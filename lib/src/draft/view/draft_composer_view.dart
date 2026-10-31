@@ -448,14 +448,16 @@ class DraftComposerView extends StatelessWidget {
                   ),
                 ],
                 trailing: [
-                  AxiButton.outline(
-                    onPressed: canDuplicate ? onDuplicatePressed : null,
-                    child: Text(l10n.draftDuplicate),
-                  ),
-                  AxiButton.outline(
-                    onPressed: canSave ? onSavePressed : null,
-                    child: Text(l10n.draftSave),
-                  ),
+                  if (recipients.canSaveDraft)
+                    AxiButton.outline(
+                      onPressed: canDuplicate ? onDuplicatePressed : null,
+                      child: Text(l10n.draftDuplicate),
+                    ),
+                  if (recipients.canSaveDraft)
+                    AxiButton.outline(
+                      onPressed: canSave ? onSavePressed : null,
+                      child: Text(l10n.draftSave),
+                    ),
                 ],
               ),
               SizedBox(height: sectionSpacing),

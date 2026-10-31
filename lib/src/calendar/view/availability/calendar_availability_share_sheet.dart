@@ -555,11 +555,6 @@ class _CalendarAvailabilityShareScreenState
       _showError(context.l10n.calendarAvailabilityShareInvalidRange);
       return;
     }
-    final String ownerJid = widget.ownerJid.trim();
-    if (ownerJid.isEmpty) {
-      _showError(context.l10n.calendarAvailabilityShareMissingJid);
-      return;
-    }
     final recipients = _recipients.includedRecipients;
     if (recipients.isEmpty) {
       _showError(context.l10n.calendarAvailabilityShareRecipientsRequired);
@@ -568,13 +563,10 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
+    final String? accountJid;
     try {
-      final resolved = await selectDraftConversationRecipients(
-        context,
-        recipients: _recipients,
-      );
-      if (!mounted || resolved == null) return;
-      setState(() => _recipients = resolved.values.toList());
+      accountJid = await selectSendingAccount(context, recipients: _recipients);
+      if (!mounted || accountJid == null) return;
     } on XmppException {
       if (mounted) _showError(context.l10n.conversationAccountUnavailable);
       return;
@@ -586,7 +578,7 @@ class _CalendarAvailabilityShareScreenState
       return;
     }
     final partition = _recipients.includedRecipients.sendPartition;
-    if (!partition.isSendable) {
+    if (!_recipients.includedRecipients.canSend) {
       _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
@@ -601,6 +593,7 @@ class _CalendarAvailabilityShareScreenState
       _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
+    final ownerJid = accountJid;
     final String? tzid = _resolveTimeZone(_localModel);
     final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
@@ -671,8 +664,8 @@ class _CalendarAvailabilityShareScreenState
         return;
       }
       final DraftSendOutcome outcome = await sendDraft(
-        xmppTargets: partition.xmpp,
-        emailTargets: partition.email,
+        recipients: _recipients.includedRecipients,
+        accountJid: accountJid,
         body: '',
         shareTokenSignatureEnabled: false,
         ownerId: _sendOwnerId,

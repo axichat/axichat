@@ -807,6 +807,18 @@ class ChatsCubit extends Cubit<ChatsState> {
     return List<String>.unmodifiable(accounts);
   }
 
+  Future<MessageTransport?> knownRecipientTransport(String address) async {
+    final key = contactDirectoryAddressKey(address);
+    if (key.isEmpty) return null;
+    final contacts = await _xmppService.loadContactDirectorySnapshot();
+    for (final contact in contacts) {
+      if (contactDirectoryAddressKey(contact.address) != key) continue;
+      if (contact.hasXmppRoster) return MessageTransport.xmpp;
+      if (contact.hasEmailContact) return MessageTransport.email;
+    }
+    return null;
+  }
+
   Future<Contact> resolveConversationRecipient({
     required Contact target,
     required String accountAddress,

@@ -53,24 +53,6 @@ class AccessibilityComposerChanged extends AccessibilityActionEvent {
   List<Object?> get props => [value];
 }
 
-class AccessibilityComposerRecipientsResolved extends AccessibilityActionEvent {
-  const AccessibilityComposerRecipientsResolved({
-    required this.composerRevision,
-    required this.recipients,
-    required this.authoritativeDraftRecipients,
-    required this.accepted,
-  });
-
-  final int composerRevision;
-  final List<AccessibilityContact> recipients;
-  final Map<ComposerRecipientKey, DraftRecipientData>
-  authoritativeDraftRecipients;
-  final Completer<int?> accepted;
-
-  @override
-  List<Object?> get props => [composerRevision, recipients, accepted];
-}
-
 class AccessibilityRecipientRemoved extends AccessibilityActionEvent {
   const AccessibilityRecipientRemoved(this.recipientKey);
 

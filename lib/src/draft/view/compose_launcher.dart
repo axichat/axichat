@@ -11,7 +11,6 @@ import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -287,7 +286,6 @@ void openComposeDraft(
   List<String> attachmentMetadataIds = const <String>[],
   List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
   List<String> forwardedSourceAttachmentMetadataIds = const <String>[],
-  Map<String, MessageTransport> recipientTransportOverrides = const {},
   bool autosaveEnabled = false,
   Future<bool> Function()? onReturnToSource,
 }) {
@@ -311,7 +309,6 @@ void openComposeDraft(
       forwardedBlocks: forwardedBlocks,
       forwardedSourceAttachmentMetadataIds:
           forwardedSourceAttachmentMetadataIds,
-      recipientTransportOverrides: recipientTransportOverrides,
       autosaveEnabled: autosaveEnabled,
     ),
   };

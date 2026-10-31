@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:convert';
-
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -158,7 +156,7 @@ bool exceedsComposeRecipientLimit({
   int maxRecipients = composeRecipientLimit,
   String? forceEmailDomain,
 }) {
-  if (recipients.any((recipient) => recipient.key == target.key)) {
+  if (recipients.any((recipient) => recipient.matchesComposeAddress(target))) {
     return false;
   }
   if (forceEmailDomain != null) {
@@ -256,6 +254,30 @@ final class UnresolvedRecipient extends RecipientIntent {
 
   @override
   List<Object?> get props => [reason];
+}
+
+extension ComposeContactAddress on Contact {
+  String? get composeAddress => validatedBareAddress(
+    chat == null
+        ? address
+        : chat!.defaultTransport.isEmail
+        ? chat!.emailAddress
+        : chat!.peerJid,
+  );
+
+  Contact get asComposeAddress {
+    if (chatType != ChatType.chat) return this;
+    final peer = composeAddress;
+    if (peer == null) {
+      throw const FormatException('The recipient has no address.');
+    }
+    return Contact.address(
+      address: peer,
+      displayName: displayName,
+      transport: configuredTransport,
+      shareSignatureEnabled: shareSignatureEnabled,
+    );
+  }
 }
 
 extension ChatRecipientSuggestions on Iterable<Chat> {
@@ -385,6 +407,9 @@ class ComposerRecipient extends Equatable {
 
   ComposerRecipient withIncluded(bool included) => copyWith(included: included);
 
+  bool matchesComposeAddress(Contact other) =>
+      sameBareAddress(target.composeAddress, other.composeAddress);
+
   ComposerRecipient withTarget(Contact target) => copyWith(target: target);
 
   ComposerRecipient withShareSignatureDefault(bool enabled) {
@@ -439,51 +464,33 @@ class ComposerRecipient extends Equatable {
 
 extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
   ComposerRecipientKey get composerRecipientKey {
-    final resolvedChat = chat;
-    if (resolvedChat != null) {
-      return ComposerRecipientKey(resolvedChat.chatId);
+    final address = normalizedAddressValue(recipient.displayAddress);
+    if (address == null) {
+      throw const FormatException('Draft recipient has no address.');
     }
-    if (recipient.kind == DraftRecipientKind.xmpp) {
-      final accountJid = recipient.accountJid;
-      final peerJid = recipient.peerJid;
-      if (accountJid == null || peerJid == null) {
-        throw StateError('The XMPP draft recipient identity is incomplete.');
-      }
-      return ComposerRecipientKey(
-        'draft-xmpp:${jsonEncode(<String>[accountJid, peerJid])}',
-      );
-    }
-    if (recipient.kind == DraftRecipientKind.email) {
-      final accountAddress = recipient.accountAddress;
-      final peerAddress = recipient.peerAddress;
-      if (accountAddress == null || peerAddress == null) {
-        throw StateError('The email draft recipient identity is incomplete.');
-      }
-      return ComposerRecipientKey(
-        'draft-email:${jsonEncode(<String>[accountAddress, peerAddress])}',
-      );
-    }
-    return ComposerRecipientKey(recipient.displayAddress);
+    return ComposerRecipientKey(address);
   }
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
-    final resolvedChat = chat;
-    final target = resolvedChat == null
-        ? Contact.address(
-            address: recipient.displayAddress,
-            shareSignatureEnabled: shareSignatureEnabled,
-            transport: recipient.transport,
-          )
-        : Contact.chat(
-            chat: resolvedChat,
-            shareSignatureEnabled:
-                resolvedChat.shareSignatureEnabled ?? shareSignatureEnabled,
-            transport: recipient.transport,
-          );
+    final stored = chat;
+    if (stored != null && stored.type != ChatType.chat) {
+      return ComposerRecipient(
+        target: Contact.chat(
+          chat: stored,
+          shareSignatureEnabled: shareSignatureEnabled,
+        ),
+        recipientKey: composerRecipientKey,
+        available: isAvailable,
+      );
+    }
     return ComposerRecipient(
-      target: target,
+      target: Contact.address(
+        address: recipient.displayAddress,
+        displayName: chat?.displayName,
+        shareSignatureEnabled: shareSignatureEnabled,
+        transport: recipient.transport,
+      ),
       recipientKey: composerRecipientKey,
-      available: isAvailable,
     );
   }
 }
@@ -498,6 +505,7 @@ extension ResolvedDraftRecipientsComposer on Iterable<ResolvedDraftRecipient> {
     final draftRecipients = <ComposerRecipientKey, DraftRecipientData>{};
     for (final resolved in this) {
       final key = resolved.composerRecipientKey;
+      if (draftRecipients.containsKey(key)) continue;
       composerRecipients.add(
         resolved.toComposerRecipient(
           shareSignatureEnabled: shareSignatureEnabled,
@@ -535,6 +543,19 @@ final class SendIntentPartition {
 }
 
 extension ComposerRecipients on Iterable<ComposerRecipient> {
+  bool get canSaveDraft => includedRecipients.every(
+    (recipient) => recipient.target.chatType != ChatType.groupChat,
+  );
+
+  bool get canSend =>
+      isNotEmpty &&
+      every(
+        (recipient) =>
+            recipient.available &&
+            recipient.target.configuredTransport != null &&
+            recipient.target.composeAddress != null,
+      );
+
   String? get sendingAccountAddress {
     String? account;
     for (final recipient in this) {
@@ -580,8 +601,10 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   bool get hasEmailRecipients =>
       any((recipient) => recipient.intent is EmailRecipientIntent);
 
-  bool get hasXmppRecipients =>
-      any((recipient) => recipient.intent is XmppRecipientIntent);
+  bool get hasXmppRecipients => any(
+    (recipient) =>
+        recipient.target.configuredTransport == MessageTransport.xmpp,
+  );
 
   bool get hasEmailComposeHint =>
       any((recipient) => recipient.hasEmailComposeHint);
@@ -594,30 +617,19 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   ).toList(growable: false);
 
   List<ComposerRecipient> get xmppRecipients => where(
-    (recipient) => recipient.intent is XmppRecipientIntent,
+    (recipient) =>
+        recipient.target.configuredTransport == MessageTransport.xmpp,
   ).toList(growable: false);
 
-  List<String> get visibleRecipientAddresses {
-    final addresses = <String>[];
-    for (final recipient in this) {
-      switch (recipient.intent) {
-        case final XmppRecipientIntent intent:
-          final chat = recipient.target.chat;
-          final peerJid = validatedBareAddress(chat?.peerJid);
-          if (chat == null || chat.chatId != intent.chatId || peerJid == null) {
-            throw StateError(
-              'The selected XMPP chat has no valid protocol peer.',
-            );
-          }
-          addresses.add(peerJid);
-        case final EmailRecipientIntent intent:
-          addresses.add(intent.address);
-        case PendingTransportRecipient() || UnresolvedRecipient():
-          break;
+  List<String> get visibleRecipientAddresses => List<String>.unmodifiable(
+    map((recipient) {
+      final address = recipient.target.composeAddress;
+      if (address == null) {
+        throw StateError('The recipient has no valid address.');
       }
-    }
-    return List<String>.unmodifiable(addresses);
-  }
+      return address;
+    }),
+  );
 
   List<String> get recipientTransportSignatures {
     final signatures = <String>[];
@@ -640,94 +652,37 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
     authoritativeRecipients: authoritativeRecipients,
   ).values.toList(growable: false);
 
-  List<DraftRecipientSelection> standaloneDraftRecipientSelections({
-    Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
-        const <ComposerRecipientKey, DraftRecipientData>{},
-  }) {
-    final selections = <DraftRecipientSelection>[];
-    for (final recipient in includedRecipients) {
-      final chat = recipient.target.chat;
-      if (recipient.pinned || (chat != null && chat.type != ChatType.chat)) {
-        selections.addAll(
-          [recipient].draftRecipientSelections(
-            authoritativeRecipients: authoritativeRecipients,
-          ),
-        );
-        continue;
-      }
-      final address = chat == null ? recipient.target.address : chat.peerJid;
-      if (address == null || validatedBareAddress(address) == null) {
-        throw const FormatException(
-          'Draft recipient has no valid peer address.',
-        );
-      }
-      final stored = authoritativeRecipients[recipient.recipientKey];
-      selections.add(
-        DraftRecipientSelection.portable(
-          recipient: DraftRecipientData.address(
-            address: address,
-            role: stored == null ? 'to' : stored.role,
-            transport: recipient.target.configuredTransport,
-          ),
-        ),
-      );
-    }
-    return selections;
-  }
-
   Map<ComposerRecipientKey, DraftRecipientSelection>
   draftRecipientSelectionsByKey({
     Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
         const <ComposerRecipientKey, DraftRecipientData>{},
   }) {
     final selections = <ComposerRecipientKey, DraftRecipientSelection>{};
-    final selectedKeys = <String>{};
-    for (final recipient in where((recipient) => recipient.included)) {
-      final authoritativeRecipient =
-          authoritativeRecipients[recipient.recipientKey];
-      final role = switch (authoritativeRecipient?.role.trim()) {
-        final value? when value.isNotEmpty => value,
-        _ => 'to',
-      };
-      final chatId = recipient.target.chatId;
-      if (chatId != null && chatId.isNotEmpty) {
-        if (selectedKeys.add('chat:$chatId')) {
-          selections[recipient.recipientKey] = DraftRecipientSelection.chat(
-            chatId: chatId,
-            role: role,
-            transport: recipient.target.configuredTransport,
-          );
-        }
-        continue;
-      }
-      if (authoritativeRecipient != null &&
-          authoritativeRecipient.kind != DraftRecipientKind.legacy) {
-        final portableKey = jsonEncode(authoritativeRecipient.toJson());
-        if (selectedKeys.add('portable:$portableKey')) {
-          selections[recipient.recipientKey] = DraftRecipientSelection.portable(
-            recipient: authoritativeRecipient,
-          );
-        }
-        continue;
-      }
-      final address = recipient.target.normalizedOrResolvedAddress;
-      final addressKey = normalizedAddressKey(address);
-      if (address == null || addressKey == null) {
-        continue;
-      }
-      if (selectedKeys.add('address:$addressKey')) {
-        selections[recipient.recipientKey] = DraftRecipientSelection.portable(
-          recipient: DraftRecipientData.address(
-            address: address,
-            role: role,
-            transport: recipient.target.configuredTransport,
-          ),
+    for (final recipient in includedRecipients) {
+      final stored = authoritativeRecipients[recipient.recipientKey];
+      final role = stored == null ? 'to' : stored.role;
+      final chat = recipient.target.chat;
+      if (chat != null && (recipient.pinned || chat.type != ChatType.chat)) {
+        selections[recipient.recipientKey] = DraftRecipientSelection.chat(
+          chatId: chat.chatId,
+          role: role,
+          transport: recipient.target.configuredTransport,
         );
+        continue;
       }
+      final address = recipient.target.composeAddress;
+      if (address == null) {
+        throw const FormatException('Draft recipient has no valid address.');
+      }
+      selections[recipient.recipientKey] = DraftRecipientSelection.portable(
+        recipient: DraftRecipientData.address(
+          address: address,
+          role: role,
+          transport: recipient.target.configuredTransport,
+        ),
+      );
     }
-    return Map<ComposerRecipientKey, DraftRecipientSelection>.unmodifiable(
-      selections,
-    );
+    return Map.unmodifiable(selections);
   }
 
   List<String> get recipientKeys {

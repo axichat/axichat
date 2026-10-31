@@ -433,14 +433,20 @@ extension ChatStateSettingsSync on ChatState {
     required List<ComposerRecipient> recipients,
     Message? quotedMessage,
   }) {
-    final includedRecipients = recipients.includedRecipients;
-    if (forceEmailForSend(chat, quotedMessage: quotedMessage) ||
-        chat.defaultTransport.isEmail) {
-      return (
-        emailRecipients: includedRecipients,
-        xmppRecipients: const <ComposerRecipient>[],
+    final includedRecipients = recipients.includedRecipients.map((recipient) {
+      if (!recipient.target.matchesChatId(chat.chatId)) return recipient;
+      final transport = activeTransportForSend(
+        chat,
+        quotedMessage: quotedMessage,
       );
-    }
+      return recipient.withTarget(
+        Contact.chat(
+          chat: chat,
+          shareSignatureEnabled: recipient.target.shareSignatureEnabled,
+          transport: transport,
+        ),
+      );
+    });
     return (
       emailRecipients: includedRecipients.emailRecipients,
       xmppRecipients: includedRecipients.xmppRecipients,

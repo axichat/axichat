@@ -89,13 +89,10 @@ Future<void> showContactDetailsSheet({
           transport: MessageTransport.xmpp,
         ),
       );
-    case _ContactDetailsSheetAction.composeEmail:
+    case _ContactDetailsSheetAction.compose:
       openComposeDraft(
         context,
         jids: [contact.address],
-        recipientTransportOverrides: {
-          contactDirectoryAddressKey(contact.address): MessageTransport.email,
-        },
         attachmentMetadataIds: const <String>[],
       );
     case null:
@@ -103,7 +100,7 @@ Future<void> showContactDetailsSheet({
   }
 }
 
-enum _ContactDetailsSheetAction { openChat, composeEmail }
+enum _ContactDetailsSheetAction { openChat, compose }
 
 EmailService? _maybeLocateEmailService(T Function<T>() locate) {
   try {
@@ -455,9 +452,6 @@ class _ContactListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final emailEnabled = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.state.endpointConfig.smtpEnabled,
-    );
     final address = contact.address;
     final addressKey = contactDirectoryAddressKey(address);
     final contactsState = context.watch<ContactsCubit>().state;
@@ -510,21 +504,15 @@ class _ContactListTile extends StatelessWidget {
                 ),
               ),
             ),
-          if (_emailComposeEnabled(
-            contact: contact,
-            emailEnabled: emailEnabled,
-          ))
+          if (normalizedAddressValue(contact.address) != null)
             AxiMenuItem(
               action: AxiMenuAction(
-                key: (address, 'compose-email'),
-                label: context.l10n.contactsComposeEmail,
-                leading: const Icon(LucideIcons.mail),
+                key: (address, 'compose'),
+                label: context.l10n.draftCompose,
+                leading: const Icon(LucideIcons.pencil),
                 onPressed: () => openComposeDraft(
                   context,
                   jids: [address],
-                  recipientTransportOverrides: {
-                    addressKey: MessageTransport.email,
-                  },
                   attachmentMetadataIds: const <String>[],
                 ),
               ),
@@ -1787,10 +1775,8 @@ class _ContactDetailsActions extends StatelessWidget {
     await Navigator.of(context).maybePop(_ContactDetailsSheetAction.openChat);
   }
 
-  Future<void> _composeEmail(BuildContext context) async {
-    await Navigator.of(
-      context,
-    ).maybePop(_ContactDetailsSheetAction.composeEmail);
+  Future<void> _compose(BuildContext context) async {
+    await Navigator.of(context).maybePop(_ContactDetailsSheetAction.compose);
   }
 
   @override
@@ -1872,15 +1858,12 @@ class _ContactDetailsActions extends StatelessWidget {
               child: Text(l10n.commonOpen),
             ),
           ],
-          if (_emailComposeEnabled(
-            contact: contact,
-            emailEnabled: emailEnabled,
-          )) ...[
+          if (normalizedAddressValue(contact.address) != null) ...[
             SizedBox(height: spacing.s),
             AxiButton.outline(
               widthBehavior: AxiButtonWidth.expand,
-              onPressed: disabled ? null : () => _composeEmail(context),
-              child: Text(l10n.contactsComposeEmail),
+              onPressed: disabled ? null : () => _compose(context),
+              child: Text(l10n.draftCompose),
             ),
           ],
         ],

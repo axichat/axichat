@@ -1137,6 +1137,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSave => 'Entwurf speichern';
 
   @override
+  String get draftGroupUnsupported =>
+      'Das Speichern von Entwürfen ist für Gruppenchats nicht verfügbar.';
+
+  @override
   String get draftDuplicate => 'Entwurf duplizieren';
 
   @override

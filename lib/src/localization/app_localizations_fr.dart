@@ -1138,6 +1138,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSave => 'Enregistrer le brouillon';
 
   @override
+  String get draftGroupUnsupported =>
+      'L’enregistrement de brouillons n’est pas disponible pour les discussions de groupe.';
+
+  @override
   String get draftDuplicate => 'Dupliquer le brouillon';
 
   @override

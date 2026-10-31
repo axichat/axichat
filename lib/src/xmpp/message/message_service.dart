@@ -1859,6 +1859,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (chat == null) {
             throw const FormatException('Selected draft chat is unavailable.');
           }
+          if (chat.type == ChatType.groupChat) {
+            throw const FormatException('Group chat drafts are unsupported.');
+          }
           final transport = selection.transport ?? chat.defaultTransport;
           if (transport.isEmail
               ? !chat.supportsEmail &&
@@ -2040,6 +2043,56 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       throw StateError('A preserved local draft must remain available.');
     }
     return imported;
+  }
+
+  Future<List<String>> availableXmppConversationAccounts() async {
+    final principalJid = _validatedNormalizedBareJid(myJid);
+    if (principalJid == null) return const [];
+    return _dbOpReturning<XmppDatabase, List<String>>((db) async {
+      final linkedAccounts = await db.getLinkedXmppAccounts(
+        principalJid: principalJid,
+      );
+      return List<String>.unmodifiable([
+        if (_connectionForAccount(principalJid) != null) principalJid,
+        for (final account in linkedAccounts)
+          if (account.enabled &&
+              _validatedNormalizedBareJid(account.accountJid) ==
+                  account.accountJid &&
+              _connectionForAccount(account.accountJid) != null)
+            account.accountJid,
+      ]);
+    });
+  }
+
+  Future<Chat> ensureXmppChatForPeer({
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    final principalJid = _validatedNormalizedBareJid(myJid);
+    final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
+    final normalizedPeerJid = _validatedNormalizedBareJid(peerJid);
+    if (principalJid == null ||
+        normalizedAccountJid == null ||
+        normalizedPeerJid == null ||
+        _connectionForAccount(normalizedAccountJid) == null) {
+      throw XmppMessageException();
+    }
+    return _dbOpReturning<XmppDatabase, Chat>((db) async {
+      if (normalizedAccountJid != principalJid) {
+        final account = await db.getLinkedXmppAccount(
+          principalJid: principalJid,
+          accountJid: normalizedAccountJid,
+        );
+        if (account == null || !account.enabled) {
+          throw XmppMessageException();
+        }
+      }
+      return db.ensureXmppChat(
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+        lastChangeTimestamp: DateTime.timestamp(),
+      );
+    });
   }
 
   Future<Chat?> loadChat(String jid) async {
@@ -2417,7 +2470,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     autosaveEnabled: autosaveEnabled,
   );
 
-  Future<Draft> prepareDraftForSend({
+  Future<Draft?> prepareDraftForSend({
     int? id,
     DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
@@ -2435,25 +2488,54 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autosaveEnabled = false,
     DraftMutationOperation? sendOperation,
-  }) => _saveDraft(
-    basePolicy: _DraftSaveBasePolicy.requireCurrent,
-    id: id,
-    baseCausalToken: baseCausalToken,
-    recipients: recipients,
-    body: body,
-    subject: subject,
-    quotingStanzaId: quotingStanzaId,
-    quotingOriginId: quotingOriginId,
-    quotingMucStanzaId: quotingMucStanzaId,
-    quotingEmailMessageId: quotingEmailMessageId,
-    quotingEmailAccountJid: quotingEmailAccountJid,
-    quoteSnapshot: quoteSnapshot,
-    attachments: attachments,
-    preservedAttachmentMetadata: preservedAttachmentMetadata,
-    forwardedBlocks: forwardedBlocks,
-    autosaveEnabled: autosaveEnabled,
-    sendOperation: sendOperation,
-  );
+  }) async {
+    if (sendOperation != null) {
+      _requireActiveDraftSendOperation(sendOperation, draftId: id);
+    }
+    final hasRoom = await _dbOpReturning<XmppDatabase, bool>((db) async {
+      for (final recipient in recipients) {
+        if (recipient.kind != DraftRecipientSelectionKind.chat) continue;
+        final chatId = recipient.chatId;
+        if (chatId == null) throw const FormatException('Missing draft chat.');
+        if ((await db.getChat(chatId))?.type == ChatType.groupChat) return true;
+      }
+      return false;
+    });
+    if (hasRoom) {
+      return _dbOpReturning<XmppDatabase, Draft?>(
+        (db) => db.transaction(() async {
+          if ((id == null) != (baseCausalToken == null) ||
+              (id != null &&
+                  !await db.draftCausalTokenIsCurrent(
+                    id: id,
+                    token: baseCausalToken!,
+                  ))) {
+            throw DraftMutationException.staleEditor;
+          }
+          return id == null ? null : db.getDraft(id);
+        }),
+      );
+    }
+    return _saveDraft(
+      basePolicy: _DraftSaveBasePolicy.requireCurrent,
+      id: id,
+      baseCausalToken: baseCausalToken,
+      recipients: recipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quotingStanzaId,
+      quotingOriginId: quotingOriginId,
+      quotingMucStanzaId: quotingMucStanzaId,
+      quotingEmailMessageId: quotingEmailMessageId,
+      quotingEmailAccountJid: quotingEmailAccountJid,
+      quoteSnapshot: quoteSnapshot,
+      attachments: attachments,
+      preservedAttachmentMetadata: preservedAttachmentMetadata,
+      forwardedBlocks: forwardedBlocks,
+      autosaveEnabled: autosaveEnabled,
+      sendOperation: sendOperation,
+    );
+  }
 
   Future<Draft> _saveDraft({
     required _DraftSaveBasePolicy basePolicy,

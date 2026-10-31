@@ -1636,56 +1636,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return ensureXmppChatForPeer(accountJid: principalJid, peerJid: peerJid);
   }
 
-  Future<List<String>> availableXmppConversationAccounts() async {
-    final principalJid = _validatedNormalizedBareJid(myJid);
-    if (principalJid == null) return const [];
-    return _dbOpReturning<XmppDatabase, List<String>>((db) async {
-      final linkedAccounts = await db.getLinkedXmppAccounts(
-        principalJid: principalJid,
-      );
-      return List<String>.unmodifiable([
-        if (_connectionForAccount(principalJid) != null) principalJid,
-        for (final account in linkedAccounts)
-          if (account.enabled &&
-              _validatedNormalizedBareJid(account.accountJid) ==
-                  account.accountJid &&
-              _connectionForAccount(account.accountJid) != null)
-            account.accountJid,
-      ]);
-    });
-  }
-
-  Future<Chat> ensureXmppChatForPeer({
-    required String accountJid,
-    required String peerJid,
-  }) async {
-    final principalJid = _validatedNormalizedBareJid(myJid);
-    final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
-    final normalizedPeerJid = _validatedNormalizedBareJid(peerJid);
-    if (principalJid == null ||
-        normalizedAccountJid == null ||
-        normalizedPeerJid == null ||
-        _connectionForAccount(normalizedAccountJid) == null) {
-      throw XmppMessageException();
-    }
-    return _dbOpReturning<XmppDatabase, Chat>((db) async {
-      if (normalizedAccountJid != principalJid) {
-        final account = await db.getLinkedXmppAccount(
-          principalJid: principalJid,
-          accountJid: normalizedAccountJid,
-        );
-        if (account == null || !account.enabled) {
-          throw XmppMessageException();
-        }
-      }
-      return db.ensureXmppChat(
-        accountJid: normalizedAccountJid,
-        peerJid: normalizedPeerJid,
-        lastChangeTimestamp: DateTime.timestamp(),
-      );
-    });
-  }
-
   Future<void> closeChat() async {
     final closed = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.closeChat(),

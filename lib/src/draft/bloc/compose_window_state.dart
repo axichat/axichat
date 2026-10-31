@@ -17,7 +17,6 @@ class ComposeDraftSeed extends Equatable {
     this.attachmentMetadataIds = const <String>[],
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
-    this.recipientTransportOverrides = const <String, MessageTransport>{},
     this.resolvedRecipients = const <ResolvedDraftRecipient>[],
     this.autosaveEnabled = false,
   });
@@ -33,13 +32,7 @@ class ComposeDraftSeed extends Equatable {
       );
     }
     final jids = resolved.recipients
-        .map((recipient) {
-          final chat = recipient.chat;
-          if (chat != null) {
-            return chat.chatId;
-          }
-          return recipient.recipient.displayAddress;
-        })
+        .map((recipient) => recipient.recipient.displayAddress)
         .toList(growable: false);
     return ComposeDraftSeed(
       id: draft.id,
@@ -64,7 +57,6 @@ class ComposeDraftSeed extends Equatable {
   final List<String> attachmentMetadataIds;
   final List<DraftForwardedBlock> forwardedBlocks;
   final List<String> forwardedSourceAttachmentMetadataIds;
-  final Map<String, MessageTransport> recipientTransportOverrides;
   final List<ResolvedDraftRecipient> resolvedRecipients;
   final bool autosaveEnabled;
 
@@ -79,7 +71,6 @@ class ComposeDraftSeed extends Equatable {
     attachmentMetadataIds,
     forwardedBlocks,
     forwardedSourceAttachmentMetadataIds,
-    recipientTransportOverrides,
     resolvedRecipients,
     autosaveEnabled,
   ];

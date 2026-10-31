@@ -22,6 +22,8 @@ import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
+import 'package:axichat/src/draft/draft_recipient_service.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/event_transform.dart';
@@ -7032,6 +7034,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatMessageSent event,
     Emitter<ChatState> emit,
   ) async {
+    if (state.composerSendStatus.isLoading) {
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerSendFailed,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(composerSendStatus: RequestStatus.loading));
     try {
       await _messageService.runDraftSend(
         draftId: event.draftId,
@@ -7062,6 +7077,49 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
+    } on XmppException {
+      emit(
+        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+      );
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerSendFailed,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+    } on EmailProvisioningException {
+      emit(
+        state.copyWith(
+          composerError: ChatMessageKey.chatComposerEmailUnavailable,
+        ),
+      );
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerEmailUnavailable,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+    } on EmailServiceException {
+      emit(
+        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+      );
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerSendFailed,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+    } finally {
+      emit(state.copyWith(composerSendStatus: RequestStatus.none));
     }
   }
 
@@ -7103,18 +7161,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ),
     );
     emit(state.copyWith(typing: false));
-    if (state.composerSendStatus.isLoading) {
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
-      return;
-    }
     final chat = selectedChat;
     if (chat.isAxiImServerAnnouncementThread) {
       _completeChatMessageSent(
@@ -7185,7 +7231,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chat,
       quotedMessage: quotedDraft,
     );
-    final split = state.recipientsForSend(
+    final split = await _prepareChatRecipientsForSend(
       chat: chat,
       recipients: event.recipients,
       quotedMessage: quotedDraft,
@@ -7206,14 +7252,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final requiresXmpp = xmppRecipients.isNotEmpty;
     final xmppBody = _composeXmppBody(body: trimmedText, subject: subject);
     final hasXmppBody = xmppBody.isNotEmpty;
-    final hasXmppQuote =
-        quotedDraft != null &&
-        xmppRecipients.any(
-          (recipient) => switch (recipient.intent) {
-            XmppRecipientIntent(:final chatId) => chatId == quotedDraft.chatId,
-            _ => false,
-          },
-        );
+    final hasXmppQuote = quotedDraft != null && xmppRecipients.isNotEmpty;
     final xmppAttachmentContextRequiresSeparateMessage =
         attachmentsViaXmpp &&
         xmppRecipients.any((recipient) {
@@ -7306,7 +7345,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
-    late final Draft preparedDraft;
+    late final Draft? preparedDraft;
     final existingDraftId = event.draftId;
     final draftCausalToken = event.draftCausalToken;
     if (existingDraftId != null) {
@@ -7426,8 +7465,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppCompletedRecipientKeys = <ComposerRecipientKey>{};
     var retainedAttachments = List<PendingAttachment>.from(attachments);
     try {
-      final metadataIds = preparedDraft.attachmentMetadata.values;
-      if (metadataIds.length != queuedAttachments.length) {
+      if (event.recipients.canSaveDraft &&
+          preparedDraft != null &&
+          preparedDraft.attachmentMetadata.values.length !=
+              queuedAttachments.length) {
         throw XmppMessageException();
       }
       if (chat.type == ChatType.groupChat) {
@@ -7786,7 +7827,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               recipientOutcomes: sendProgress.outcomes,
               resendMayDuplicate: resendMayDuplicate,
               message: outcomeMessage,
-              remainingDraft: preparedDraft,
+              remainingDraft: event.recipients.canSaveDraft
+                  ? preparedDraft
+                  : null,
             );
       if (shouldClearComposer) {
         if (event.accepted != null) {
@@ -7794,10 +7837,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           event.accepted!.complete(preparedDraft);
         }
         try {
-          await _messageService.markDraftSent(
-            preparedDraft,
-            sendOperation: sendOperation,
-          );
+          if (preparedDraft != null) {
+            await _messageService.markDraftSent(
+              preparedDraft,
+              sendOperation: sendOperation,
+            );
+          }
         } on XmppException {
           outcome = outcome.withRemainingDraft(preparedDraft);
         }
@@ -9486,13 +9531,44 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     event.completer.complete(attachments);
   }
 
+  Future<
+    ({
+      List<ComposerRecipient> emailRecipients,
+      List<ComposerRecipient> xmppRecipients,
+    })
+  >
+  _prepareChatRecipientsForSend({
+    required Chat chat,
+    required List<ComposerRecipient> recipients,
+    required Message? quotedMessage,
+  }) async {
+    if (!recipients.includedRecipients.canSend) {
+      throw XmppMessageException();
+    }
+    final requested = state.recipientsForSend(
+      chat: chat,
+      recipients: recipients,
+      quotedMessage: quotedMessage,
+    );
+    final resolved = await _messageService.resolveSendRecipients(
+      recipients: [...requested.emailRecipients, ...requested.xmppRecipients],
+      sourceChatId: chat.chatId,
+      emailService: _emailService,
+    );
+    return state.recipientsForSend(
+      chat: chat,
+      recipients: resolved,
+      quotedMessage: quotedMessage,
+    );
+  }
+
   Future<void> _onChatAttachmentRetryRequested(
     ChatAttachmentRetryRequested event,
     Emitter<ChatState> emit,
   ) async {
     if (!sessionMode.allowsRemoteActivity) {
       if (!event.completer.isCompleted) {
-        event.completer.complete(null);
+        event.completer.complete(event.attachment);
       }
       return;
     }
@@ -9510,93 +9586,67 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(pending);
       return;
     }
-    final split = state.recipientsForSend(
-      chat: chat,
-      recipients: event.recipients,
-    );
-    final emailRecipients = split.emailRecipients;
-    final xmppRecipients = split.xmppRecipients;
-    final requiresEmail = emailRecipients.isNotEmpty;
-    final requiresXmpp = xmppRecipients.isNotEmpty;
-    if (requiresEmail && state.emailSyncState.requiresAttention) {
-      emit(
-        _attachToast(
-          state,
-          const ChatToast(
-            message: ChatMessageKey.chatEmailOfflineRetryMessage,
-            variant: ChatToastVariant.warning,
-          ),
-        ),
-      );
-      event.completer.complete(pending);
-      return;
-    }
-    final service = _emailService;
-    if (requiresEmail && service == null) {
-      event.completer.complete(pending);
-      return;
-    }
-    final pendingAttachments = <PendingAttachment>[
-      pending.copyWith(
-        status: PendingAttachmentStatus.queued,
-        clearErrorMessage: true,
-      ),
-    ];
-    final updated = pendingAttachments.single;
-    Future<void> completeWithCurrentPendingAttachments() async {
-      await _deleteReleasedComposerStagedAttachments(
-        submitted: [pending],
-        retained: pendingAttachments,
-      );
-      if (!event.completer.isCompleted) {
-        event.completer.complete(
-          pendingAttachments.isEmpty ? null : pendingAttachments.single,
-        );
-      }
-    }
-
-    if (requiresEmail) {
-      final EmailService emailService = service!;
-      final emailResult = await _sendEmailAttachment(
-        pending: updated,
-        pendingAttachments: pendingAttachments,
+    final pendingAttachments = <PendingAttachment>[pending];
+    ChatMessageKey? failureMessage;
+    try {
+      final split = await _prepareChatRecipientsForSend(
         chat: chat,
-        service: emailService,
-        recipients: emailRecipients,
-        emit: emit,
-        subject: event.subject,
-        quotedDraft: event.quotedDraft,
-        settings: event.settings,
-        retainOnSuccess: requiresXmpp,
+        recipients: event.recipients,
+        quotedMessage: event.quotedDraft,
       );
-      if (!emailResult.succeeded || !requiresXmpp) {
-        await completeWithCurrentPendingAttachments();
+      final emailRecipients = split.emailRecipients;
+      final xmppRecipients = split.xmppRecipients;
+      final requiresEmail = emailRecipients.isNotEmpty;
+      final requiresXmpp = xmppRecipients.isNotEmpty;
+      if (requiresEmail && state.emailSyncState.requiresAttention) {
+        emit(
+          _attachToast(
+            state,
+            const ChatToast(
+              message: ChatMessageKey.chatEmailOfflineRetryMessage,
+              variant: ChatToastVariant.warning,
+            ),
+          ),
+        );
         return;
       }
-    }
-    if (!requiresXmpp) {
-      await completeWithCurrentPendingAttachments();
-      return;
-    }
-    final _ChatXmppSendResult result;
-    try {
-      result = await _sendXmppAttachments(
-        attachments: [updated],
-        pendingAttachments: pendingAttachments,
-        chat: chat,
-        recipients: xmppRecipients,
-        emit: emit,
-        subject: event.subject,
-        quotedDraft: event.quotedDraft,
+      final updated = pending.copyWith(
+        status: PendingAttachmentStatus.queued,
+        clearErrorMessage: true,
       );
-    } on XmppMessageException catch (error, stackTrace) {
-      final message = _xmppAttachmentFailureMessage(error);
-      _markPendingAttachmentFailedInList(
-        pendingAttachments,
-        updated.id,
-        message: message,
-      );
-      emit(state.copyWith(composerError: message));
+      pendingAttachments[0] = updated;
+      if (requiresEmail) {
+        final emailService = _emailService;
+        if (emailService == null) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
+        final emailResult = await _sendEmailAttachment(
+          pending: updated,
+          pendingAttachments: pendingAttachments,
+          chat: chat,
+          service: emailService,
+          recipients: emailRecipients,
+          emit: emit,
+          subject: event.subject,
+          quotedDraft: event.quotedDraft,
+          settings: event.settings,
+          retainOnSuccess: requiresXmpp,
+        );
+        if (!emailResult.succeeded || !requiresXmpp) return;
+      }
+      if (requiresXmpp) {
+        await _sendXmppAttachments(
+          attachments: [updated],
+          pendingAttachments: pendingAttachments,
+          chat: chat,
+          recipients: xmppRecipients,
+          emit: emit,
+          subject: event.subject,
+          quotedDraft: event.quotedDraft,
+        );
+      }
+    } on XmppException catch (error, stackTrace) {
+      failureMessage = _xmppAttachmentFailureMessage(error);
       if (_shouldLogXmppAttachmentFailure(error)) {
         _log.safeWarning(
           _xmppAttachmentSendFailedLogMessage,
@@ -9604,12 +9654,35 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           stackTrace,
         );
       }
-      await completeWithCurrentPendingAttachments();
-      return;
-    }
-    await completeWithCurrentPendingAttachments();
-    if (result.hasFailures) {
-      return;
+    } on EmailProvisioningException {
+      failureMessage = ChatMessageKey.chatComposerEmailUnavailable;
+    } on EmailServiceException {
+      failureMessage = ChatMessageKey.chatAttachmentSendFailed;
+    } on DeltaChatException catch (error) {
+      failureMessage = _chatMessageKeyForMessageError(
+        DeltaErrorMapper.resolve(error.message),
+      );
+    } finally {
+      if (failureMessage != null) {
+        _markPendingAttachmentFailedInList(
+          pendingAttachments,
+          pending.id,
+          message: failureMessage,
+        );
+        emit(state.copyWith(composerError: failureMessage));
+      }
+      try {
+        await _deleteReleasedComposerStagedAttachments(
+          submitted: [pending],
+          retained: pendingAttachments,
+        );
+      } finally {
+        if (!event.completer.isCompleted) {
+          event.completer.complete(
+            pendingAttachments.isEmpty ? null : pendingAttachments.single,
+          );
+        }
+      }
     }
   }
 
@@ -9743,6 +9816,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  void _requirePreparedAttachmentRecipients(
+    List<ComposerRecipient> recipients,
+    MessageTransport transport,
+  ) {
+    if (recipients.isEmpty) throw XmppMessageException();
+    for (final recipient in recipients) {
+      final chat = recipient.target.chat;
+      if (chat == null) throw XmppMessageException();
+      if (switch ((transport, recipient.intent)) {
+        (MessageTransport.email, EmailRecipientIntent(:final sourceChatId)) =>
+          sourceChatId == chat.chatId,
+        (MessageTransport.xmpp, XmppRecipientIntent(:final chatId)) =>
+          chatId == chat.chatId,
+        _ => false,
+      }) {
+        continue;
+      }
+      throw XmppMessageException();
+    }
+  }
+
   Future<_ChatEmailSendUnitResult> _sendEmailAttachment({
     required PendingAttachment pending,
     required List<PendingAttachment> pendingAttachments,
@@ -9756,6 +9850,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool retainOnSuccess = false,
     String? htmlCaption,
   }) async {
+    _requirePreparedAttachmentRecipients(recipients, MessageTransport.email);
     var current = pending;
     if (current.status != PendingAttachmentStatus.uploading) {
       current = current.copyWith(
@@ -9990,8 +10085,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool hasFollowingEmailUnits = false,
   }) async {
     if (attachments.isEmpty) return true;
-    _markPendingAttachmentsUploadingInList(pendingAttachments, attachments);
     try {
+      _requirePreparedAttachmentRecipients(recipients, MessageTransport.email);
+      _markPendingAttachmentsUploadingInList(pendingAttachments, attachments);
       if (_shouldFanOut(recipients, chat)) {
         final unitRecipients = progress == null
             ? recipients
@@ -10170,45 +10266,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         hasFailures: false,
       );
     }
+    _requirePreparedAttachmentRecipients(recipients, MessageTransport.xmpp);
     final shouldGroupAttachments = orderedAttachments.length > 1;
     final targetsByChatId = <String, Contact>{};
     final recipientsByChatId = <String, List<ComposerRecipient>>{};
-    if (recipients.isEmpty) {
-      final target = Contact.chat(
-        chat: chat,
-        shareSignatureEnabled:
-            chat.shareSignatureEnabled ??
-            _settingsSnapshot.shareTokenSignatureEnabled,
-      );
-      final intent = ComposerRecipient(target: target).intent;
-      if (intent is! XmppRecipientIntent) {
-        return const _ChatXmppSendResult(
-          completedRecipientKeys: <ComposerRecipientKey>{},
-          hasFailures: true,
-        );
-      }
-      targetsByChatId[intent.chatId] = target;
-      recipientsByChatId[intent.chatId] = const <ComposerRecipient>[];
-    } else {
-      for (final recipient in recipients) {
-        final intent = recipient.intent;
-        if (intent is! XmppRecipientIntent) {
-          continue;
-        }
-        targetsByChatId.putIfAbsent(intent.chatId, () => recipient.target);
-        (recipientsByChatId[intent.chatId] ??= []).add(recipient);
-      }
-      if (targetsByChatId.isEmpty) {
-        emit(
-          state.copyWith(
-            composerError: ChatMessageKey.chatComposerSelectRecipient,
-          ),
-        );
-        return const _ChatXmppSendResult(
-          completedRecipientKeys: <ComposerRecipientKey>{},
-          hasFailures: true,
-        );
-      }
+    for (final recipient in recipients) {
+      final intent = recipient.intent as XmppRecipientIntent;
+      targetsByChatId.putIfAbsent(intent.chatId, () => recipient.target);
+      (recipientsByChatId[intent.chatId] ??= []).add(recipient);
     }
     final attachmentGroupIds = <String, String?>{};
     if (shouldGroupAttachments) {
@@ -10272,14 +10337,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           continue;
         }
         final target = entry.value;
-        final selectedChat = target.chat;
-        if (selectedChat == null) {
-          failedChatIds.add(chatId);
-          hasFailures = true;
-          targetFailedThisAttachment = true;
-          failureMessage ??= ChatMessageKey.chatAttachmentSendFailed;
-          continue;
-        }
+        final selectedChat = target.chat!;
         final targetIsLocalOnly = _isLocalOnlyXmppTarget(
           chatId: chatId,
           target: target,
@@ -10293,14 +10351,42 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final quote = quotedStanzaId != null && index == 0 ? quotedDraft : null;
         final groupId = attachmentGroupIds[chatId];
         final groupQuotedStanzaId = groupId == null ? null : quotedStanzaId;
+        final quotedContent =
+            index == 0 && quotedDraft != null && quotedDraft.chatId != chatId
+            ? ChatSubjectCodec.splitDisplayBody(
+                body: quotedDraft.plainText,
+                subject: quotedDraft.subject,
+              )
+            : null;
+        final quotedText = quotedContent == null
+            ? null
+            : syntheticReplyQuotedText(
+                quotedSubject: quotedContent.subject,
+                quotedBody: quotedContent.body,
+              );
+        final targetAttachment = quotedText == null
+            ? current.attachment
+            : current.attachment.copyWith(
+                caption: composeSyntheticReplyBody(
+                  body: current.attachment.caption ?? '',
+                  quotedText: quotedText,
+                ),
+              );
+        final targetHtmlCaption = quotedText == null
+            ? (shouldApplyCaption ? htmlCaption : null)
+            : syntheticReplyHtmlBody(
+                body: targetAttachment.caption ?? '',
+                htmlBody: shouldApplyCaption ? htmlCaption : null,
+                quotedText: quotedText,
+              );
         try {
           if (targetIsLocalOnly) {
             localUpload = await _messageService.sendLocalOnlyAttachment(
               chatId: chatId,
-              attachment: current.attachment,
+              attachment: targetAttachment,
               quotedMessage: quote,
               groupQuotedStanzaId: groupQuotedStanzaId,
-              htmlCaption: shouldApplyCaption ? htmlCaption : null,
+              htmlCaption: targetHtmlCaption,
               transportGroupId: groupId,
               attachmentOrder: index,
               upload: localUpload,
@@ -10312,10 +10398,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           } else {
             networkUpload = await _messageService.sendAttachment(
               chatId: chatId,
-              attachment: current.attachment,
+              attachment: targetAttachment,
               quotedMessage: quote,
               groupQuotedStanzaId: groupQuotedStanzaId,
-              htmlCaption: shouldApplyCaption ? htmlCaption : null,
+              htmlCaption: targetHtmlCaption,
               transportGroupId: groupId,
               attachmentOrder: index,
               upload: networkUpload,
@@ -11143,6 +11229,25 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   String _composeXmppBody({required String body, required String? subject}) =>
       ChatSubjectCodec.composeXmppBody(body: body, subject: subject);
 
+  String _xmppRecipientText({
+    required String body,
+    required Message? quotedDraft,
+    required String chatId,
+  }) {
+    if (quotedDraft == null || quotedDraft.chatId == chatId) return body;
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: quotedDraft.plainText,
+      subject: quotedDraft.subject,
+    );
+    return composeSyntheticReplyBody(
+      body: body,
+      quotedText: syntheticReplyQuotedText(
+        quotedSubject: content.subject,
+        quotedBody: content.body,
+      ),
+    );
+  }
+
   Future<_ChatXmppSendResult> _sendXmppFanOut({
     required List<ComposerRecipient> recipients,
     required String body,
@@ -11177,18 +11282,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final quote = quotedDraft != null && quotedDraft.chatId == chatId
           ? quotedDraft
           : null;
+      final text = _xmppRecipientText(
+        body: body,
+        quotedDraft: quotedDraft,
+        chatId: chatId,
+      );
       try {
         if (_isLocalOnlyXmppTarget(chatId: chatId, target: recipient.target)) {
           await _messageService.storeLocalMessage(
             chatId: chatId,
-            text: body,
+            text: text,
             quotedMessage: quote,
             onLocalMessageStored: onLocalMessageStored,
           );
         } else {
           await _messageService.sendMessage(
             chatId: chatId,
-            text: body,
+            text: text,
             quotedMessage: quote,
             onLocalMessageStored: onLocalMessageStored,
           );
@@ -11547,7 +11657,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Message? quotedDraft,
     required Emitter<ChatState> emit,
   }) async {
-    if (!sessionMode.allowsRemoteActivity) {
+    if (!sessionMode.allowsRemoteActivity || !recipients.canSaveDraft) {
       return;
     }
     final hasAttachments = attachments.isNotEmpty;

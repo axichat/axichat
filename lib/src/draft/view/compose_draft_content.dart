@@ -3,10 +3,8 @@
 
 import 'dart:async';
 
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -142,7 +140,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   Widget build(BuildContext context) {
     final settingsState = context.watch<SettingsCubit>().state;
     final profileState = context.watch<ProfileCubit>().state;
-    final chatsState = context.watch<ChatsCubit>().state;
     final profileJid = profileState.jid.trim();
     final String? myJid = profileJid.isEmpty ? null : profileJid;
     final suggestionAddresses = <String>{if (myJid?.isNotEmpty == true) myJid!};
@@ -155,10 +152,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
         ? (
             recipients: _initialRecipients(
               jids: widget.seed.jids,
-              chats: chatsState.items ?? const <Chat>[],
               shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
-              recipientTransportOverrides:
-                  widget.seed.recipientTransportOverrides,
             ),
             draftRecipients: const <ComposerRecipientKey, DraftRecipientData>{},
           )
@@ -220,61 +214,17 @@ _initialResolvedRecipients({
 
 List<ComposerRecipient> _initialRecipients({
   required Iterable<String> jids,
-  required List<Chat> chats,
   required bool shareSignatureEnabled,
-  required Map<String, MessageTransport> recipientTransportOverrides,
-}) {
-  final recipients = <ComposerRecipient>[];
-  for (final value in jids) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) continue;
-    if (isAxiImServerAnnouncementJid(trimmed)) continue;
-    final transportOverride =
-        recipientTransportOverrides[contactDirectoryAddressKey(trimmed)];
-    Chat? match;
-    for (final chat in chats) {
-      if (chat.chatId == trimmed) {
-        match = chat;
-        break;
-      }
-    }
-    if (transportOverride != null &&
-        transportOverride != match?.defaultTransport) {
-      recipients.add(
-        ComposerRecipient(
-          target: Contact.address(
-            address: trimmed,
-            displayName: match?.displayName,
-            shareSignatureEnabled: shareSignatureEnabled,
-            transport: transportOverride,
-          ),
+}) => [
+  for (final address in jids)
+    if (address.trim().isNotEmpty && !isAxiImServerAnnouncementJid(address))
+      ComposerRecipient(
+        target: Contact.address(
+          address: address,
+          shareSignatureEnabled: shareSignatureEnabled,
         ),
-      );
-      continue;
-    }
-    if (match != null) {
-      recipients.add(
-        ComposerRecipient(
-          target: Contact.chat(
-            chat: match,
-            shareSignatureEnabled:
-                match.shareSignatureEnabled ?? shareSignatureEnabled,
-          ),
-        ),
-      );
-    } else {
-      recipients.add(
-        ComposerRecipient(
-          target: Contact.address(
-            address: trimmed,
-            shareSignatureEnabled: shareSignatureEnabled,
-          ),
-        ),
-      );
-    }
-  }
-  return recipients;
-}
+      ),
+];
 
 String? _domainFromAddress(String? value) {
   final domain = addressDomainPart(value)?.toLowerCase();

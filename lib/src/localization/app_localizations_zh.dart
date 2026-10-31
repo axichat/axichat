@@ -1058,6 +1058,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSave => '保存草稿';
 
   @override
+  String get draftGroupUnsupported => '群聊不支持保存草稿。';
+
+  @override
   String get draftDuplicate => '复制草稿';
 
   @override
@@ -9959,6 +9962,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftSave => '儲存草稿';
+
+  @override
+  String get draftGroupUnsupported => '群組聊天不支援儲存草稿。';
 
   @override
   String get draftDuplicate => '複製草稿';

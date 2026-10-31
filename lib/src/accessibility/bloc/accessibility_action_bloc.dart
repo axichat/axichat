@@ -32,25 +32,6 @@ class AccessibilityActionBloc
     on<AccessibilityMenuBack>(_onMenuBack);
     on<AccessibilityMenuActionTriggered>(_onMenuActionTriggered);
     on<AccessibilityComposerChanged>(_onComposerChanged);
-    on<AccessibilityComposerRecipientsResolved>((event, emit) {
-      if (state.composerRevision != event.composerRevision ||
-          state.currentEntry.kind != AccessibilityStepKind.composer) {
-        emit(
-          state.copyWith(
-            errorMessage: AccessibilityActionError.draftSendFailed,
-          ),
-        );
-        event.accepted.complete(null);
-        return;
-      }
-      final stack = List<AccessibilityStepEntry>.of(state.stack);
-      stack[stack.length - 1] = state.currentEntry.copyWith(
-        recipients: event.recipients,
-        authoritativeDraftRecipients: event.authoritativeDraftRecipients,
-      );
-      emit(state.copyWith(stack: stack));
-      event.accepted.complete(state.composerRevision);
-    });
     on<AccessibilityComposerActivityChanged>((event, emit) {
       emit(
         state.copyWith(
@@ -511,6 +492,7 @@ class AccessibilityActionBloc
         continue;
       }
       final updatedRecipients = entry.recipients.map((recipient) {
+        if (recipient.target.chat == null) return recipient;
         for (final contact in _contacts) {
           if (contact.target.key == recipient.target.key) {
             final chat = contact.target.chat;
@@ -853,11 +835,21 @@ class AccessibilityActionBloc
     List<AccessibilityContact> recipients,
     AccessibilityContact next,
   ) {
-    final existing = Map<String, AccessibilityContact>.fromEntries(
-      recipients.map((entry) => MapEntry(entry.recipientKey, entry)),
+    final address = next.target.asComposeAddress;
+    final index = recipients.indexWhere(
+      (entry) => entry.recipient.matchesComposeAddress(address),
     );
-    existing[next.recipientKey] = next;
-    return existing.values.toList();
+    if (index >= 0) {
+      final existing = recipients[index];
+      return List<AccessibilityContact>.from(recipients)
+        ..[index] = existing.copyWith(
+          recipient: existing.recipient.withIncluded(true),
+        );
+    }
+    return [
+      ...recipients,
+      next.copyWith(recipient: ComposerRecipient(target: address)),
+    ];
   }
 
   AccessibilityContact _accessibilityContactForChat(Chat chat) {
@@ -965,7 +957,9 @@ class AccessibilityActionBloc
     final newEntry = AccessibilityStepEntry(
       kind: AccessibilityStepKind.conversation,
       purpose: AccessibilityFlowPurpose.openChat,
-      recipients: [contact],
+      recipients: [
+        contact.copyWith(recipient: contact.recipient.copyWith(pinned: true)),
+      ],
       savedComposerText: state.composerText,
       savedRecipientKeys: <String>[contact.recipientKey],
     );
@@ -974,7 +968,9 @@ class AccessibilityActionBloc
             nextStack.last.kind == AccessibilityStepKind.conversation ||
             nextStack.last.kind == AccessibilityStepKind.composer)) {
       nextStack[nextStack.length - 1] = nextStack.last.copyWith(
-        recipients: [contact],
+        recipients: [
+          contact.copyWith(recipient: contact.recipient.copyWith(pinned: true)),
+        ],
         savedComposerText: state.composerText,
         savedRecipientKeys: <String>[contact.recipientKey],
       );

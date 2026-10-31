@@ -1110,6 +1110,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSave => 'Save draft';
 
   @override
+  String get draftGroupUnsupported =>
+      'Saving drafts isn’t available for group chats.';
+
+  @override
   String get draftDuplicate => 'Duplicate draft';
 
   @override

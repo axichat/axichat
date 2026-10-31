@@ -16,6 +16,7 @@ import 'package:axichat/src/common/composer_attachment_staging.dart'
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
+import 'package:axichat/src/draft/draft_recipient_service.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -620,8 +621,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }) => _messageService.loadDraftQuoteTarget(target, chatId: chatId);
 
   Future<DraftSendOutcome> sendDraft({
-    required List<XmppRecipientIntent> xmppTargets,
-    required List<EmailRecipientIntent> emailTargets,
+    required List<ComposerRecipient> recipients,
+    String? accountJid,
     required String body,
     required bool shareTokenSignatureEnabled,
     String? ownerId,
@@ -630,8 +631,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     List<Attachment> attachments = const [],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
   }) => _sendDraftTransport(
-    xmppTargets: xmppTargets,
-    emailTargets: emailTargets,
+    recipients: recipients,
+    accountJid: accountJid,
     body: body,
     shareTokenSignatureEnabled: shareTokenSignatureEnabled,
     ownerId: ownerId,
@@ -646,8 +647,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required DraftCausalToken? causalToken,
     required Map<ComposerRecipientKey, DraftRecipientSelection>
     recipientSelections,
-    required List<XmppRecipientIntent> xmppTargets,
-    required List<EmailRecipientIntent> emailTargets,
+    required List<ComposerRecipient> recipients,
+    String? accountJid,
     required String body,
     required bool shareTokenSignatureEnabled,
     required String ownerId,
@@ -666,8 +667,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         owner: _draftOperationOwner,
         operation: (sendOperation) async {
           final submittedRecipientKeys = <ComposerRecipientKey>{
-            ...xmppTargets.map((target) => target.recipientKey),
-            ...emailTargets.map((target) => target.recipientKey),
+            ...recipients.includedRecipients.map(
+              (target) => target.recipientKey,
+            ),
           };
           if (submittedRecipientKeys.length != recipientSelections.length ||
               !submittedRecipientKeys.containsAll(recipientSelections.keys)) {
@@ -684,8 +686,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                   assembled.plainText.trim().isEmpty &&
                   attachments.isEmpty)) {
             return _sendDraftTransport(
-              xmppTargets: xmppTargets,
-              emailTargets: emailTargets,
+              recipients: recipients,
+              accountJid: accountJid,
               body: body,
               shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
@@ -741,7 +743,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           }
 
           try {
-            final Draft preparedDraft;
+            final Draft? preparedDraft;
             try {
               preparedDraft = await _messageService.prepareDraftForSend(
                 sendOperation: sendOperation,
@@ -786,8 +788,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                 ),
               );
             }
-            if (attachments.length !=
-                preparedDraft.attachmentMetadata.values.length) {
+            if (recipients.canSaveDraft &&
+                preparedDraft != null &&
+                attachments.length !=
+                    preparedDraft.attachmentMetadata.values.length) {
               return finishManagedSend(
                 DraftSendOutcome.blocked(
                   failureType: DraftSendFailureType.sendFailed,
@@ -795,8 +799,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               );
             }
             final outcome = await _sendDraftTransport(
-              xmppTargets: xmppTargets,
-              emailTargets: emailTargets,
+              recipients: recipients,
+              accountJid: accountJid,
               body: body,
               shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
@@ -808,15 +812,19 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             );
             if (!outcome.succeeded) {
               return finishManagedSend(
-                outcome.withRemainingDraft(preparedDraft),
+                outcome.withRemainingDraft(
+                  recipients.canSaveDraft ? preparedDraft : null,
+                ),
               );
             }
             accepted?.complete(preparedDraft);
             try {
-              await _messageService.markDraftSent(
-                preparedDraft,
-                sendOperation: sendOperation,
-              );
+              if (preparedDraft != null) {
+                await _messageService.markDraftSent(
+                  preparedDraft,
+                  sendOperation: sendOperation,
+                );
+              }
               return finishManagedSend(outcome);
             } on XmppException {
               return finishManagedSend(
@@ -845,8 +853,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<DraftSendOutcome> _sendDraftTransport({
-    required List<XmppRecipientIntent> xmppTargets,
-    required List<EmailRecipientIntent> emailTargets,
+    required List<ComposerRecipient> recipients,
+    String? accountJid,
     required String body,
     required bool shareTokenSignatureEnabled,
     String? ownerId,
@@ -857,9 +865,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     _DraftSendStateOwner stateOwner = _DraftSendStateOwner.transport,
   }) async {
     final submittedRecipientKeys = <ComposerRecipientKey>{
-      ...xmppTargets.map((target) => target.recipientKey),
-      ...emailTargets.map((target) => target.recipientKey),
+      ...recipients.includedRecipients.map((target) => target.recipientKey),
     };
+    var xmppTargets = const <XmppRecipientIntent>[];
+    var emailTargets = const <EmailRecipientIntent>[];
     final sendProgress = ComposerSendProgress(submittedRecipientKeys);
     final latestEmailRecipientStatuses =
         <ComposerRecipientKey, FanOutRecipientState>{};
@@ -924,7 +933,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       return blockedOrIncomplete(failureType);
     }
 
-    if (emailTargets.isEmpty && xmppTargets.isEmpty) {
+    if (submittedRecipientKeys.isEmpty) {
       return finishWithFailure(DraftSendFailureType.noRecipients);
     }
     final assembled = DraftForwardedContent.compose(
@@ -952,6 +961,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
 
     try {
+      final resolved = await _messageService.resolveSendRecipients(
+        recipients: recipients,
+        accountJid: accountJid,
+        emailService: _emailService,
+      );
+      final partition = resolved.sendPartition;
+      if (!partition.isSendable) throw const DraftSendFailedException();
+      xmppTargets = partition.xmpp;
+      emailTargets = partition.email;
       if (xmppTargets.isNotEmpty) {
         xmppAttempted = true;
         final xmppResult = await _sendXmppDraft(

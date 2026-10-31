@@ -286,13 +286,10 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       );
       return;
     }
+    final String? accountJid;
     try {
-      final resolved = await selectDraftConversationRecipients(
-        context,
-        recipients: _recipients,
-      );
-      if (!mounted || resolved == null) return;
-      setState(() => _recipients = resolved.values.toList());
+      accountJid = await selectSendingAccount(context, recipients: _recipients);
+      if (!mounted || accountJid == null) return;
     } on XmppException {
       if (mounted) _showError(context.l10n.conversationAccountUnavailable);
       return;
@@ -304,7 +301,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       return;
     }
     final partition = _recipients.includedRecipients.sendPartition;
-    if (!partition.isSendable) {
+    if (!_recipients.includedRecipients.canSend) {
       _showError(context.l10n.calendarTaskShareSendFailed);
       return;
     }
@@ -363,8 +360,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         }
       }
       final DraftSendOutcome outcome = await sendDraft(
-        xmppTargets: partition.xmpp,
-        emailTargets: partition.email,
+        recipients: _recipients.includedRecipients,
+        accountJid: accountJid,
         body: body,
         shareTokenSignatureEnabled: false,
         ownerId: _sendOwnerId,

@@ -1131,6 +1131,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSave => 'Guardar borrador';
 
   @override
+  String get draftGroupUnsupported =>
+      'No se pueden guardar borradores de chats grupales.';
+
+  @override
   String get draftDuplicate => 'Duplicar borrador';
 
   @override

@@ -2410,7 +2410,9 @@ class _AccessibilityComposerSurfaceState
                   focusNode: widget.actionsFocusNode,
                   groupKey: widget.actionsGroupKey,
                   sendLoading: sending,
+                  canSaveDraft: recipients.canSaveDraft,
                   saveEnabled:
+                      recipients.canSaveDraft &&
                       widget.enabled &&
                       !operationActive &&
                       (recipients.isNotEmpty ||
@@ -2462,22 +2464,20 @@ class _AccessibilityComposerSurfaceState
     return context.read<DraftCubit>().saveDraft(
       id: draftId,
       baseCausalToken: causalToken,
-      recipients:
-          widget.state.currentEntry.kind == AccessibilityStepKind.composer
-          ? recipients.standaloneDraftRecipientSelections(
-              authoritativeRecipients:
-                  widget.state.currentEntry.authoritativeDraftRecipients,
-            )
-          : recipients.draftRecipientSelections(
-              authoritativeRecipients:
-                  widget.state.currentEntry.authoritativeDraftRecipients,
-            ),
+      recipients: recipients.draftRecipientSelections(
+        authoritativeRecipients:
+            widget.state.currentEntry.authoritativeDraftRecipients,
+      ),
       body: body,
     );
   }
 
   Future<void> _save() async {
-    if (_saving || context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+    if (_saving ||
+        !widget.state.currentEntry.recipients
+            .map((contact) => contact.recipient)
+            .canSaveDraft ||
+        context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
     final dispatch = context.read<AccessibilityActionBloc>().add;
@@ -2571,54 +2571,28 @@ class _AccessibilityComposerSurfaceState
 
   Future<void> _performSend() async {
     final dispatch = context.read<AccessibilityActionBloc>().add;
-    var composerRevision = widget.state.composerRevision;
+    final composerRevision = widget.state.composerRevision;
     final entry = widget.state.currentEntry;
     final causalToken = entry.draftCausalToken;
     final settings = context.read<SettingsCubit>().state;
     final body = widget.state.composerText;
-    var authoritativeRecipients = entry.authoritativeDraftRecipients;
-    var recipients = entry.recipients
+    final authoritativeRecipients = entry.authoritativeDraftRecipients;
+    final recipients = entry.recipients
         .map(
           (contact) => contact.recipient.withShareSignatureDefault(
             settings.shareTokenSignatureEnabled,
           ),
         )
         .toList(growable: false);
+    final String? accountJid;
     if (entry.kind == AccessibilityStepKind.composer) {
-      final resolved = await selectDraftConversationRecipients(
-        context,
-        recipients: recipients,
-      );
-      if (!mounted || resolved == null) return;
-      authoritativeRecipients = {
-        for (final result in resolved.entries)
-          result.value.recipientKey:
-              ?entry.authoritativeDraftRecipients[result.key],
-      };
-      final accepted = Completer<int?>();
-      dispatch(
-        AccessibilityComposerRecipientsResolved(
-          composerRevision: composerRevision,
-          recipients: [
-            for (final recipient in resolved.values)
-              AccessibilityContact(
-                recipient: recipient,
-                subtitle: null,
-                source: AccessibilityContactSource.chat,
-                unreadCount: recipient.target.chat?.unreadCount ?? 0,
-              ),
-          ],
-          accepted: accepted,
-          authoritativeDraftRecipients: authoritativeRecipients,
-        ),
-      );
-      final acceptedRevision = await accepted.future;
-      if (!mounted || acceptedRevision == null) return;
-      composerRevision = acceptedRevision;
-      recipients = resolved.values.toList(growable: false);
+      accountJid = await selectSendingAccount(context, recipients: recipients);
+      if (!mounted || accountJid == null) return;
+    } else {
+      accountJid = null;
     }
     final partition = recipients.includedRecipients.sendPartition;
-    if (!partition.isSendable) {
+    if (!recipients.includedRecipients.canSend) {
       dispatch(
         const AccessibilityComposerFeedbackChanged(
           error: AccessibilityActionError.draftRecipientsUnavailable,
@@ -2662,8 +2636,8 @@ class _AccessibilityComposerSurfaceState
       recipientSelections: recipients.draftRecipientSelectionsByKey(
         authoritativeRecipients: authoritativeRecipients,
       ),
-      xmppTargets: partition.xmpp,
-      emailTargets: partition.email,
+      recipients: recipients,
+      accountJid: accountJid,
       body: body,
       shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
       ownerId: _sendOwnerId,
@@ -2846,6 +2820,7 @@ class _ActionButtonsGroup extends StatelessWidget {
     required this.sendLoading,
     required this.discardEnabled,
     required this.saveEnabled,
+    required this.canSaveDraft,
     required this.sendEnabled,
     required this.activateShortcut,
     required this.onDiscard,
@@ -2858,6 +2833,7 @@ class _ActionButtonsGroup extends StatelessWidget {
   final bool sendLoading;
   final bool discardEnabled;
   final bool saveEnabled;
+  final bool canSaveDraft;
   final bool sendEnabled;
   final MenuSerializableShortcut activateShortcut;
   final VoidCallback onDiscard;
@@ -2908,8 +2884,10 @@ class _ActionButtonsGroup extends StatelessWidget {
                     children: [
                       discardButton,
                       SizedBox(height: spacing.s),
-                      saveButton,
-                      SizedBox(height: spacing.s),
+                      if (canSaveDraft) ...[
+                        saveButton,
+                        SizedBox(height: spacing.s),
+                      ],
                       sendButton,
                     ],
                   )
@@ -2917,8 +2895,10 @@ class _ActionButtonsGroup extends StatelessWidget {
                     children: [
                       Expanded(child: discardButton),
                       SizedBox(width: spacing.s),
-                      Expanded(child: saveButton),
-                      SizedBox(width: spacing.s),
+                      if (canSaveDraft) ...[
+                        Expanded(child: saveButton),
+                        SizedBox(width: spacing.s),
+                      ],
                       Expanded(child: sendButton),
                     ],
                   );
@@ -3044,29 +3024,11 @@ Future<void> _confirmNewContact(BuildContext context) async {
       .newContactInput
       .trim();
   if (address.isEmpty) return;
-  final endpointConfig = context.read<SettingsCubit>().state.endpointConfig;
-  final supportsEmail = endpointConfig.smtpEnabled;
-  final supportsXmpp = endpointConfig.xmppEnabled;
-  MessageTransport? resolved;
-  if (supportsEmail && !supportsXmpp) {
-    resolved = MessageTransport.email;
-  } else if (!supportsEmail && supportsXmpp) {
-    resolved = MessageTransport.xmpp;
-  } else if (supportsEmail && supportsXmpp) {
-    final hinted = hintTransportForAddress(
-      address,
-      xmppDomainHints: {endpointConfig.domain},
-    );
-    if (hinted != null) {
-      resolved = hinted;
-    } else {
-      resolved = await showTransportChoiceDialog(
-        context,
-        address: address,
-        defaultTransport: hinted,
-      );
-    }
-  }
+  final resolved = await resolveAddressTransportChoice(
+    context,
+    address: address,
+    endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
+  );
   if (!context.mounted || resolved == null) return;
   context.read<AccessibilityActionBloc>().add(
     AccessibilityMenuActionTriggered(

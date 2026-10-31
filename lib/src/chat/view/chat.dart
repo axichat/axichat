@@ -1158,13 +1158,8 @@ class _ChatState extends State<Chat> {
     if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
-    final account = normalizedBareAddressValue(chat?.accountJid);
-    if (chat == null || account == null) return false;
-    final operation = selectConversationRecipient(
-      context,
-      target: target,
-      accountAddress: account,
-    );
+    if (chat == null) return false;
+    final operation = selectRecipientAddress(context, target);
     setState(() {
       _recipientAdmission = operation;
     });
@@ -1188,20 +1183,9 @@ class _ChatState extends State<Chat> {
   }
 
   String? _recipientAddError(Contact target) {
-    final chatState = context.read<ChatBloc>().state;
-    final chat = chatState.chat;
-    final forceEmailDomain =
-        chat != null &&
-            chatState.canReplyByEmail &&
-            chatState
-                .activeTransportForSend(chat, quotedMessage: _quotedDraft)
-                .isEmail
-        ? addressDomainPart(chatState.emailSelfJid)
-        : null;
     if (!exceedsComposeRecipientLimit(
       recipients: _recipients,
       target: target,
-      forceEmailDomain: forceEmailDomain,
     )) {
       return null;
     }
@@ -1218,12 +1202,12 @@ class _ChatState extends State<Chat> {
       return false;
     }
     final index = _recipients.indexWhere((recipient) {
-      return recipient.key == target.key;
+      return recipient.matchesComposeAddress(target);
     });
     if (index >= 0) {
       final recipient = _recipients[index];
       final updated = List<ComposerRecipient>.from(_recipients)
-        ..[index] = recipient.withTarget(target).withIncluded(true);
+        ..[index] = recipient.withIncluded(true);
       setState(() {
         _recipients = updated;
         _clearInlineRetryTransportOverride();
@@ -5123,13 +5107,14 @@ class _ChatState extends State<Chat> {
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
   }) {
-    if (chatState.forceEmailForSend(chat, quotedMessage: _quotedDraft)) {
-      return true;
-    }
-    if (chat.defaultTransport.isEmail) {
-      return true;
-    }
-    return recipients.hasEmailComposeHint;
+    return chatState
+        .recipientsForSend(
+          chat: chat,
+          recipients: recipients,
+          quotedMessage: _quotedDraft,
+        )
+        .emailRecipients
+        .isNotEmpty;
   }
 
   bool _hasEmailRecipient(List<ComposerRecipient> recipients) =>
@@ -5158,13 +5143,14 @@ class _ChatState extends State<Chat> {
     required List<ComposerRecipient> recipients,
     required Message? quotedMessage,
   }) {
-    final activeTransport = chatState.canReplyByEmail
-        ? chatState.activeTransportForSend(chat, quotedMessage: quotedMessage)
-        : chat.defaultTransport;
-    if (activeTransport.isEmail) {
-      return recipients.length;
-    }
-    return recipients.emailComposeHintCount;
+    return chatState
+        .recipientsForSend(
+          chat: chat,
+          recipients: recipients,
+          quotedMessage: quotedMessage,
+        )
+        .emailRecipients
+        .length;
   }
 
   String _emailComposerWatermarkLabel() {
@@ -5325,12 +5311,19 @@ class _ChatState extends State<Chat> {
     required SettingsState settings,
   }) {
     final chat = chatState.chat;
-    if (chat != null &&
-        chatState.forceEmailForSend(chat, quotedMessage: quotedMessage)) {
-      return settings.emailSendOnEnter;
-    }
-    final hasEmail = recipients.hasEmailRecipients;
-    final hasXmpp = recipients.hasXmppRecipients;
+    final partition = chat == null
+        ? null
+        : chatState.recipientsForSend(
+            chat: chat,
+            recipients: recipients,
+            quotedMessage: quotedMessage,
+          );
+    final hasEmail = partition == null
+        ? recipients.hasEmailRecipients
+        : partition.emailRecipients.isNotEmpty;
+    final hasXmpp = partition == null
+        ? recipients.hasXmppRecipients
+        : partition.xmppRecipients.isNotEmpty;
     if (hasEmail && hasXmpp) {
       return settings.chatSendOnEnter && settings.emailSendOnEnter;
     }
@@ -5905,6 +5898,7 @@ class _ChatState extends State<Chat> {
   }
 
   Future<bool> _saveComposerAsDraft() async {
+    if (!_recipients.canSaveDraft) return false;
     if (!_requireResolvedRecipientInput()) {
       return false;
     }
@@ -6320,11 +6314,12 @@ class _ChatState extends State<Chat> {
                       : () => close(_InlineComposerCloseAction.cancel),
                   child: Text(l10n.commonCancel),
                 ),
-                AxiButton.primary(
-                  onPressed: saving ? null : () => unawaited(handleSave()),
-                  loading: saving,
-                  child: Text(l10n.chatSaveAsDraft),
-                ),
+                if (_recipients.canSaveDraft)
+                  AxiButton.primary(
+                    onPressed: saving ? null : () => unawaited(handleSave()),
+                    loading: saving,
+                    child: Text(l10n.chatSaveAsDraft),
+                  ),
               ],
             );
           },

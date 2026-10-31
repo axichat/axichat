@@ -2103,6 +2103,8 @@ abstract class AppLocalizations {
   /// **'Save draft'**
   String get draftSave;
 
+  String get draftGroupUnsupported;
+
   /// No description provided for @draftDuplicate.
   ///
   /// In en, this message translates to:
