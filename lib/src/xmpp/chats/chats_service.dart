@@ -2507,7 +2507,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     final chatIds = await _runConversationMetadataOperation(
       () => _applyConversationIndexItems(items),
     );
-    await _publishPendingChatSettings(operationEpoch, chatIds: chatIds);
+    if (chatIds.isEmpty) return;
+    unawaited(
+      fireAndForget(
+        () => _publishPendingChatSettings(operationEpoch, chatIds: chatIds),
+        operationName: 'ChatsService.publishConversationSettings',
+      ),
+    );
   }
 
   Future<Set<String>> _applyConversationIndexItems(List<ConvItem> items) {
