@@ -1036,14 +1036,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       firstName: timelineMessageItem.authorDisplayName,
       profileImage: timelineMessageItem.authorAvatarPath,
     );
-    final messageStatus = switch (timelineMessageItem.delivery) {
-      ChatTimelineMessageDelivery.none => MessageStatus.none,
-      ChatTimelineMessageDelivery.pending => MessageStatus.pending,
-      ChatTimelineMessageDelivery.sent => MessageStatus.sent,
-      ChatTimelineMessageDelivery.received => MessageStatus.received,
-      ChatTimelineMessageDelivery.read => MessageStatus.read,
-      ChatTimelineMessageDelivery.failed => MessageStatus.failed,
-    };
     final (
       quotedPreview: replyPreview,
       forwardedPreview: forwardedPreview,
@@ -1073,7 +1065,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       roomState: roomState,
       shareRequestStatus: shareRequestStatus,
       resendLoading: resendLoading,
-      sendingAvailable: state.emailChatSendingAvailable,
+      sendingAvailable: state.canResendMessage(messageModel),
       readOnly: readOnly,
       self: self,
       multiSelectActive: multiSelectActive,
@@ -1089,7 +1081,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       isPinActionActive: isPinActionActive,
       canTogglePin: canTogglePin,
       isImportant: isImportant,
-      messageStatus: messageStatus,
       detailId: detailId,
       reactions: reactions,
       onReplyRequested: onReplyRequested,
@@ -1912,7 +1903,6 @@ _resolveTimelineMessageActionCallbacks({
   required bool isPinned,
   required bool isPinActionActive,
   required bool canTogglePin,
-  required MessageStatus messageStatus,
   required String detailId,
   required void Function(Message message) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
@@ -1953,7 +1943,6 @@ _resolveTimelineMessageActionCallbacks({
   onToggleQuickReactionRequested,
   required Future<void> Function(Message message) onReactionSelectionRequested,
 }) {
-  final canRetry = messageStatus == MessageStatus.failed;
   final canSendAgain = timelineMessageItem.canSendAgain;
   final canShowReactionManager = !readOnly && canReact && isSingleSelection;
   final reactionManagerDisabled =
@@ -1992,10 +1981,12 @@ _resolveTimelineMessageActionCallbacks({
 
   VoidCallback? onResend;
   VoidCallback? onEdit;
-  if (!readOnly && sendingAvailable && (canRetry || canSendAgain)) {
+  if (!readOnly &&
+      sendingAvailable &&
+      (timelineMessageItem.canRetry || canSendAgain)) {
     onResend = () => onResendRequested(messageModel, chat: chatEntity);
   }
-  if (!readOnly && canRetry) {
+  if (!readOnly && timelineMessageItem.canRetry) {
     onEdit = () => unawaited(onEditRequested(messageModel));
   }
 
@@ -2047,7 +2038,7 @@ _resolveTimelineMessageActionCallbacks({
     onAddToCalendar: onAddToCalendar,
     onDetails: onDetails,
     onResend: onResend,
-    resendUsesSendAgainLabel: canSendAgain && !canRetry,
+    resendUsesSendAgainLabel: canSendAgain && !timelineMessageItem.canRetry,
     resendLoading: resendLoading,
     onEdit: onEdit,
     onPinToggle: onPinToggle,

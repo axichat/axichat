@@ -238,6 +238,7 @@ class ChatToast extends Equatable {
     this.messageText,
     this.messageActionLabel,
     this.messageTargetLabel,
+    this.encryptionFailure,
     this.variant = ChatToastVariant.info,
     this.action,
     this.actionDraftId,
@@ -248,6 +249,7 @@ class ChatToast extends Equatable {
   final String? messageText;
   final String? messageActionLabel;
   final String? messageTargetLabel;
+  final LegacyOmemoFailure? encryptionFailure;
   final ChatToastVariant variant;
   final ChatToastAction? action;
   final int? actionDraftId;
@@ -261,6 +263,7 @@ class ChatToast extends Equatable {
     messageText,
     messageActionLabel,
     messageTargetLabel,
+    encryptionFailure,
     variant,
     action,
     actionDraftId,
@@ -427,15 +430,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
        ) {
     on<_ChatUpdated>(_onChatUpdated, transformer: restartable());
     on<_ChatEncryptionDevicesUpdated>(
-      (event, emit) => emit(state.copyWith(encryptionDevices: event.devices)),
-    );
-    on<_ChatEncryptionFailed>(
       (event, emit) => emit(
         state.copyWith(
-          encryptionFailure: event.failure,
-          encryptionFailureMessageId: null,
+          encryptionDevices: event.devices,
+          encryptionFailure: null,
         ),
       ),
+    );
+    on<_ChatEncryptionFailed>(
+      (event, emit) => emit(state.copyWith(encryptionFailure: event.failure)),
     );
     on<_ChatStarted>(_onChatStarted);
     on<_ChatMessagesUpdated>(
@@ -8262,13 +8265,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (!sessionMode.allowsRemoteActivity || chat == null || omemo == null) {
       return;
     }
-    emit(
-      state.copyWith(
-        encryptionRepairMessageId: event.messageId,
-        encryptionFailure: null,
-        encryptionFailureMessageId: null,
-      ),
-    );
+    emit(state.copyWith(encryptionRepairMessageId: event.messageId));
     try {
       await omemo.repairMessageEncryption(
         chatId: chat.chatId,
@@ -8282,9 +8279,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     } on LegacyOmemoException catch (error) {
       emit(
-        state.copyWith(
-          encryptionFailure: error.failure,
-          encryptionFailureMessageId: event.messageId,
+        _attachToast(
+          state,
+          ChatToast(
+            encryptionFailure: error.failure,
+            variant: ChatToastVariant.destructive,
+          ),
         ),
       );
     } finally {

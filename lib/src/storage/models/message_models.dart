@@ -129,6 +129,25 @@ enum MessageError {
 
   bool get isNotNone => this != none;
 
+  bool get isOmemoDecryptionFailure => switch (this) {
+    notEncryptedForDevice ||
+    malformedKey ||
+    malformedCiphertext ||
+    noDeviceSession ||
+    noKeyMaterial ||
+    noDecryptionKey ||
+    invalidHMAC ||
+    invalidKEX ||
+    invalidEnvelope ||
+    invalidAffixElements ||
+    skippingTooManyKeys ||
+    unknownSPK ||
+    unknownOmemoError ||
+    omemoCompromisedDevice ||
+    omemoSessionRepairRequired => true,
+    _ => false,
+  };
+
   static MessageError fromOmemo(Object? error) => switch (error) {
     LegacyOmemoException(failure: LegacyOmemoFailure.sessionRepairRequired) =>
       omemoSessionRepairRequired,
@@ -928,6 +947,14 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
+  bool get isUndecryptedOmemoPlaceholder =>
+      encryptionProtocol.isOmemo &&
+      error.isOmemoDecryptionFailure &&
+      omemoFingerprint == null &&
+      body?.trim().isNotEmpty != true &&
+      htmlBody?.trim().isNotEmpty != true &&
+      fileMetadataID?.isNotEmpty != true;
+
   ({String? messageId})? get storedEmailReply {
     final data = pseudoMessageData;
     if (data == null || !data.containsKey('emailReplyMessageId')) return null;

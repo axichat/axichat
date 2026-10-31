@@ -9,6 +9,7 @@ abstract class VerificationState with _$VerificationState {
   const factory VerificationState({
     LegacyOmemoDevices? devices,
     LegacyOmemoFailure? error,
+    ({int revision, LegacyOmemoFailure? failure})? repairResult,
     @Default(VerificationAction.none) VerificationAction action,
     LegacyOmemoDeviceAddress? pendingDevice,
   }) = _VerificationState;

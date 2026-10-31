@@ -13,53 +13,6 @@ OmemoFingerprint legacyOmemoCurrentFingerprint(LegacyOmemoEngine engine) =>
       enabled: true,
     );
 
-OmemoFingerprint legacyOmemoTrustFingerprint(LegacyOmemoTrust trust) =>
-    OmemoFingerprint(
-      jid: trust.address.jid,
-      fingerprint: trust.fingerprint,
-      deviceID: trust.address.deviceId,
-      trust: switch (trust.level) {
-        LegacyOmemoTrustLevel.verified => omemo.BTBVTrustState.verified,
-        LegacyOmemoTrustLevel.trusted => omemo.BTBVTrustState.blindTrust,
-        LegacyOmemoTrustLevel.undecided ||
-        LegacyOmemoTrustLevel.untrusted ||
-        LegacyOmemoTrustLevel.compromised => omemo.BTBVTrustState.notTrusted,
-      },
-      trusted: trust.permitsEncryption,
-      enabled: trust.active,
-      label: trust.label,
-    );
-
-LegacyOmemoTrustLevel legacyOmemoTrustLevelFor(omemo.BTBVTrustState trust) =>
-    switch (trust) {
-      omemo.BTBVTrustState.notTrusted => LegacyOmemoTrustLevel.untrusted,
-      omemo.BTBVTrustState.blindTrust => LegacyOmemoTrustLevel.trusted,
-      omemo.BTBVTrustState.verified => LegacyOmemoTrustLevel.verified,
-    };
-
-Future<List<OmemoFingerprint>> legacyOmemoFingerprints({
-  required LegacyOmemoEngine engine,
-  required String jid,
-}) async {
-  final normalizedJid = normalizedBareAddressValue(jid);
-  if (normalizedJid == null) {
-    throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-  }
-  final fingerprints = (await engine.trustsFor(normalizedJid))
-      .where(
-        (trust) =>
-            trust.address != engine.ownAddress ||
-            trust.fingerprint != engine.ownFingerprint,
-      )
-      .map(legacyOmemoTrustFingerprint)
-      .toList(growable: true);
-  if (sameBareAddress(normalizedJid, engine.accountJid)) {
-    fingerprints.add(legacyOmemoCurrentFingerprint(engine));
-  }
-  fingerprints.sort((left, right) => left.deviceID.compareTo(right.deviceID));
-  return fingerprints;
-}
-
 mixin OmemoService on XmppBase, MucService {
   final Map<
     ({String principalJid, String accountJid}),
@@ -408,63 +361,12 @@ mixin OmemoService on XmppBase, MucService {
     return legacyOmemoCurrentFingerprint(engine);
   }
 
-  Future<List<OmemoFingerprint>> getFingerprints({required String jid}) async {
-    final engine = await _principalLegacyOmemoEngine();
-    return legacyOmemoFingerprints(engine: engine, jid: jid);
-  }
-
-  Future<void> populateTrustCache({required String jid}) async {
-    if (connectionState != ConnectionState.connected) return;
-    final manager = _legacyOmemoManager;
-    if (manager == null || !manager.isInitialized) return;
-    await manager.refreshTrust(jid);
-  }
-
-  Future<void> setDeviceTrust({
-    required String jid,
-    required int device,
-    required String expectedFingerprint,
-    required omemo.BTBVTrustState trust,
-  }) async {
-    final manager = _legacyOmemoManager;
-    if (manager == null || !manager.isInitialized) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-    }
-    await manager.setTrust(
-      address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
-      expectedFingerprint: expectedFingerprint,
-      level: legacyOmemoTrustLevelFor(trust),
-    );
-  }
-
-  Future<void> labelFingerprint({
-    required String jid,
-    required int device,
-    required String expectedFingerprint,
-    String? label,
-  }) async {
-    final engine = await _principalLegacyOmemoEngine();
-    await engine.setLabel(
-      address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
-      expectedFingerprint: expectedFingerprint,
-      label: label,
-    );
-  }
-
   Future<void> regenerateDevice() async {
     final manager = _legacyOmemoManager;
     if (manager == null || !manager.isInitialized) {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
     await manager.regenerateDevice();
-  }
-
-  Future<void> recreateSessions({required String jid}) async {
-    if (connectionState != ConnectionState.connected) return;
-    final manager = _legacyOmemoManager;
-    if (manager == null || !manager.isInitialized) return;
-    await manager.removeSessions(jid);
-    await manager.prepareSessions(jid);
   }
 
   @override

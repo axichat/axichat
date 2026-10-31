@@ -470,9 +470,7 @@ class _ChatScaffoldBody extends StatelessWidget {
         final chatMainBody = Column(
           children: [
             const ChatAlert(),
-            if (!readOnly &&
-                state.encryptionFailureMessageId == null &&
-                chatEntity?.encryptionProtocol.isOmemo == true)
+            if (!readOnly && chatEntity?.encryptionProtocol.isOmemo == true)
               if (state.encryptionFailure case final failure?)
                 Padding(
                   padding: EdgeInsets.all(context.spacing.s),

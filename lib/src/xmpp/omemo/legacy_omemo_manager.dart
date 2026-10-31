@@ -671,9 +671,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     return recipients..add(_engine.ownAddress);
   }
 
-  Future<List<LegacyOmemoTrust>> trustsFor(String bareJid) =>
-      _engine.trustsFor(bareJid);
-
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
     required String expectedFingerprint,
@@ -802,12 +799,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       );
     }
   }
-
-  Future<void> removeSessions(String bareJid) => _runWithActivity(
-    mox.OmemoActivityOperation.resetAllSessions,
-    () => _engine.removeSessions(bareJid),
-    jid: bareJid,
-  );
 
   Future<void> regenerateDevice() async {
     _clearOwnDevicePublicationState();

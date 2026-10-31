@@ -370,11 +370,6 @@ final class LegacyOmemoEngine {
   Future<void> removeSession(LegacyOmemoDeviceAddress address) =>
       _run(() => _signalStore.deleteSession(address.signalAddress));
 
-  Future<void> removeSessions(String bareJid) => _run(
-    () =>
-        _signalStore.deleteAllSessions(_normalizedLegacyOmemoBareJid(bareJid)),
-  );
-
   Future<LegacyOmemoTrust?> trustFor(LegacyOmemoDeviceAddress address) =>
       _run(() async {
         final identity = await _signalStore.getIdentity(address.signalAddress);
@@ -384,9 +379,6 @@ final class LegacyOmemoEngine {
           fingerprint: identity.getFingerprint(),
         );
       });
-
-  Future<List<LegacyOmemoTrust>> trustsFor(String bareJid) =>
-      _run(() => _store.loadTrusts(_normalizedLegacyOmemoBareJid(bareJid)));
 
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,

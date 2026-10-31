@@ -5367,6 +5367,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       final duplicateStanzaId = await _hydrateDuplicatePayload(
         incoming: message,
+        authenticatedOmemo: event.encrypted && event.encryptionError == null
+            ? event.get<LegacyOmemoData>()
+            : null,
         metadata: persistedMetadata,
         body: message.body,
         isArchivedDuplicate: event.isFromMAM,
@@ -6406,6 +6409,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<String?> _hydrateDuplicatePayload({
     required Message incoming,
+    LegacyOmemoData? authenticatedOmemo,
     FileMetadataData? metadata,
     String? body,
     bool isArchivedDuplicate = false,
@@ -6423,14 +6427,43 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (existing == null) return;
         duplicateMessageId = existing.stanzaID;
 
+        final chat = await db.getChat(incoming.chatId);
+        final chatAccountJid = chat?.accountJid;
+        final recoverOmemo =
+            existing.isUndecryptedOmemoPlaceholder &&
+            !existing.retracted &&
+            !existing.edited &&
+            !existing.isEmailBacked &&
+            !incoming.isEmailBacked &&
+            incoming.encryptionProtocol.isOmemo &&
+            incoming.error.isNone &&
+            authenticatedOmemo != null &&
+            incoming.senderJid == authenticatedOmemo.sender.jid &&
+            incoming.deviceID == authenticatedOmemo.sender.deviceId &&
+            (existing.deviceID == null ||
+                existing.deviceID == authenticatedOmemo.sender.deviceId) &&
+            incoming.omemoFingerprint == authenticatedOmemo.fingerprint &&
+            existing.senderJid == incoming.senderJid &&
+            existing.chatId == incoming.chatId &&
+            chat?.chatId == incoming.chatId &&
+            chat?.type == ChatType.chat &&
+            chat?.defaultTransport.isXmpp == true &&
+            chatAccountJid != null &&
+            normalizedBareAddressValue(chatAccountJid) == chatAccountJid &&
+            (incoming.senderJid == chatAccountJid ||
+                incoming.senderJid == chat?.peerJid);
+        final canHydrateContent =
+            !existing.isUndecryptedOmemoPlaceholder || recoverOmemo;
         final shouldUpdateDisplayed =
-            !preserveReadState && incoming.displayed && !existing.displayed;
+            !recoverOmemo &&
+            !preserveReadState &&
+            incoming.displayed &&
+            !existing.displayed;
         final shouldUpdateReceived =
+            !recoverOmemo &&
             !preserveReadState &&
             (incoming.received || shouldUpdateDisplayed) &&
             !existing.received;
-        final chat = await db.getChat(incoming.chatId);
-        final chatAccountJid = chat?.accountJid;
         final shouldAckExistingArchivedSelfMessage =
             isArchivedDuplicate &&
             chatAccountJid != null &&
@@ -6471,12 +6504,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             (existingOccupantID == null || existingOccupantID.isEmpty);
 
         final needsMetadata =
+            canHydrateContent &&
             metadata != null &&
             (existing.fileMetadataID == null ||
                 existing.fileMetadataID!.isEmpty);
         final needsBody =
-            hasText && (existing.body == null || existing.body!.isEmpty);
-        if (!needsMetadata &&
+            canHydrateContent &&
+            hasText &&
+            (existing.body == null || existing.body!.isEmpty);
+        if (!recoverOmemo &&
+            !needsMetadata &&
             !needsBody &&
             !shouldUpdateMucStanzaId &&
             !shouldUpdateServerStanzaId &&
@@ -6489,6 +6526,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return;
         }
 
+        if (recoverOmemo) {
+          await db.updateMessage(
+            existing.copyWith(
+              body: incoming.body,
+              htmlBody: incoming.htmlBody,
+              error: MessageError.none,
+              deviceID: incoming.deviceID,
+              omemoFingerprint: incoming.omemoFingerprint,
+              trust: incoming.trust,
+              trusted: incoming.trusted,
+            ),
+          );
+          updatedMessageId = existing.stanzaID;
+        }
         await db.updateMessageAttachment(
           messageId: existing.stanzaID,
           metadata: needsMetadata ? metadata : null,

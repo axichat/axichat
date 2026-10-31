@@ -612,12 +612,6 @@ class _ChatEncryptionRecovery extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: context.spacing.xs,
           children: [
-            if (state.encryptionFailureMessageId == message.stanzaID)
-              if (state.encryptionFailure case final failure?)
-                AxiErrorText(
-                  failure.label(l10n),
-                  foregroundColor: context.colorScheme.destructiveForeground,
-                ),
             if (state.canRepairMessageEncryption(message))
               AxiButton.secondary(
                 size: AxiButtonSize.sm,

@@ -94,14 +94,35 @@ class VerificationCubit extends Cubit<VerificationState> {
     LegacyOmemoDeviceAddress? address,
     Future<void> Function() operation,
   ) async {
-    emit(state.copyWith(action: action, pendingDevice: address, error: null));
+    emit(
+      state.copyWith(
+        action: action,
+        pendingDevice: address,
+        error: action == VerificationAction.repair ? state.error : null,
+      ),
+    );
+    LegacyOmemoFailure? repairFailure;
     try {
       await operation();
     } on LegacyOmemoException catch (error) {
-      emit(state.copyWith(error: error.failure));
+      if (action == VerificationAction.repair) {
+        repairFailure = error.failure;
+      } else {
+        emit(state.copyWith(error: error.failure));
+      }
     } finally {
       emit(
         state.copyWith(action: VerificationAction.none, pendingDevice: null),
+      );
+    }
+    if (action == VerificationAction.repair) {
+      emit(
+        state.copyWith(
+          repairResult: (
+            revision: (state.repairResult?.revision ?? 0) + 1,
+            failure: repairFailure,
+          ),
+        ),
       );
     }
   }

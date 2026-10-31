@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -15,7 +14,6 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
-import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 
 part 'linked_xmpp_session.dart';
 
@@ -179,136 +177,6 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       return null;
     }
   }
-
-  Future<T> _withOmemoManager<T>({
-    required String accountJid,
-    required Future<T> Function(LegacyOmemoManager manager) operation,
-  }) {
-    final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
-    final connection = connectionForAccount(normalizedAccountJid);
-    final manager = connection?.getManager<LegacyOmemoManager>();
-    if (manager == null || !manager.isInitialized) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-    }
-    return operation(manager);
-  }
-
-  Future<T> _withOmemoManagerForChat<T>({
-    required Chat chat,
-    required Future<T> Function(
-      LegacyOmemoManager manager,
-      String accountJid,
-      String peerJid,
-    )
-    operation,
-  }) {
-    final principalJid = _principalJid;
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    if (principalJid == null ||
-        accountJid == null ||
-        peerJid == null ||
-        chat.accountJid != accountJid ||
-        chat.peerJid != peerJid ||
-        chat.type != ChatType.chat ||
-        !chat.defaultTransport.isXmpp ||
-        !chat.isLinkedXmppChat(principalJid)) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-    }
-    return _withOmemoManager<T>(
-      accountJid: accountJid,
-      operation: (manager) => operation(manager, accountJid, peerJid),
-    );
-  }
-
-  Future<
-    ({
-      List<OmemoFingerprint> peerFingerprints,
-      List<OmemoFingerprint> ownFingerprints,
-      OmemoFingerprint currentFingerprint,
-    })
-  >
-  fingerprintsForChat(Chat chat) => _withOmemoManagerForChat(
-    chat: chat,
-    operation: (manager, accountJid, peerJid) async {
-      final fingerprints = await Future.wait<List<OmemoFingerprint>>(
-        <Future<List<OmemoFingerprint>>>[
-          legacyOmemoFingerprints(engine: manager.engine, jid: peerJid),
-          legacyOmemoFingerprints(engine: manager.engine, jid: accountJid),
-        ],
-      );
-      return (
-        peerFingerprints: fingerprints.first,
-        ownFingerprints: fingerprints.last,
-        currentFingerprint: legacyOmemoCurrentFingerprint(manager.engine),
-      );
-    },
-  );
-
-  Future<void> populateTrustCacheForChat(Chat chat) =>
-      _withOmemoManagerForChat<void>(
-        chat: chat,
-        operation: (manager, _, peerJid) => manager.refreshTrust(peerJid),
-      );
-
-  Future<void> setDeviceTrustForChat({
-    required Chat chat,
-    required OmemoFingerprint fingerprint,
-    required omemo.BTBVTrustState trust,
-  }) => _withOmemoManagerForChat<void>(
-    chat: chat,
-    operation: (manager, accountJid, peerJid) {
-      final fingerprintJid = normalizedBareAddressValue(fingerprint.jid);
-      if (fingerprintJid != accountJid && fingerprintJid != peerJid) {
-        throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-      }
-      return manager.setTrust(
-        address: LegacyOmemoDeviceAddress(
-          jid: fingerprintJid!,
-          deviceId: fingerprint.deviceID,
-        ),
-        expectedFingerprint: fingerprint.fingerprint,
-        level: legacyOmemoTrustLevelFor(trust),
-      );
-    },
-  );
-
-  Future<void> labelFingerprintForChat({
-    required Chat chat,
-    required OmemoFingerprint fingerprint,
-    String? label,
-  }) => _withOmemoManagerForChat<void>(
-    chat: chat,
-    operation: (manager, accountJid, peerJid) {
-      final fingerprintJid = normalizedBareAddressValue(fingerprint.jid);
-      if (fingerprintJid != accountJid && fingerprintJid != peerJid) {
-        throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-      }
-      return manager.engine.setLabel(
-        address: LegacyOmemoDeviceAddress(
-          jid: fingerprintJid!,
-          deviceId: fingerprint.deviceID,
-        ),
-        expectedFingerprint: fingerprint.fingerprint,
-        label: label,
-      );
-    },
-  );
-
-  Future<void> regenerateDeviceForChat(Chat chat) =>
-      _withOmemoManagerForChat<void>(
-        chat: chat,
-        operation: (manager, _, _) => manager.regenerateDevice(),
-      );
-
-  Future<void> recreateSessionsForChat(Chat chat) =>
-      _withOmemoManagerForChat<void>(
-        chat: chat,
-        operation: (manager, _, peerJid) async {
-          await manager.removeSessions(peerJid);
-          await manager.prepareSessions(peerJid);
-        },
-      );
 
   Map<String, LinkedXmppPasswordPersistence> get passwordPersistences =>
       Map<String, LinkedXmppPasswordPersistence>.unmodifiable(

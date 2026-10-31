@@ -35,12 +35,19 @@ class VerificationSheet extends StatelessWidget {
     final l10n = context.l10n;
     return BlocConsumer<VerificationCubit, VerificationState>(
       listenWhen: (previous, current) =>
-          previous.action == VerificationAction.repair &&
-          current.action == VerificationAction.none &&
-          current.error == null,
-      listener: (context, state) => ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.info(title: context.l10n.verificationRepairRequested),
-      ),
+          previous.repairResult != current.repairResult,
+      listener: (context, state) {
+        final result = state.repairResult;
+        if (result == null) return;
+        ShadToaster.maybeOf(context)?.show(switch (result.failure) {
+          final failure? => FeedbackToast.error(
+            message: failure.label(context.l10n),
+          ),
+          null => FeedbackToast.info(
+            title: context.l10n.verificationRepairRequested,
+          ),
+        });
+      },
       builder: (context, state) => AxiModalSurface(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(context.spacing.m),

@@ -5,17 +5,16 @@ import 'package:axichat/src/app.dart';
 import 'package:flutter/widgets.dart';
 
 class AxiErrorText extends StatelessWidget {
-  const AxiErrorText(this.data, {super.key, this.foregroundColor});
+  const AxiErrorText(this.data, {super.key});
 
   final String data;
-  final Color? foregroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       data,
       style: context.textTheme.small.copyWith(
-        color: foregroundColor ?? context.colorScheme.destructive,
+        color: context.colorScheme.destructive,
       ),
     );
   }

@@ -169,6 +169,12 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final List<ChatTimelineEmailBodyBlock> emailBodyBlocks;
   final EmailTimelineBody? emailDisplayBody;
 
+  bool get canRetry =>
+      isSelf &&
+      delivery == ChatTimelineMessageDelivery.failed &&
+      !retracted &&
+      !messageModel.isUndecryptedOmemoPlaceholder;
+
   bool get inviteJoinActionEnabled => isInvite && !inviteRevoked;
 
   bool get inviteRevokeActionEnabled =>

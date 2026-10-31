@@ -8800,6 +8800,7 @@ class _ChatState extends State<Chat> {
                         ChatToastVariant.info => l10n.toastAllSetTitle,
                       };
                   final toastMessage =
+                      toast.encryptionFailure?.label(l10n) ??
                       toast.messageText ??
                       toast.message?.label(
                         l10n,

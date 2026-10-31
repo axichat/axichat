@@ -293,7 +293,6 @@ abstract class ChatState with _$ChatState {
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
     LegacyOmemoDevices? encryptionDevices,
     LegacyOmemoFailure? encryptionFailure,
-    String? encryptionFailureMessageId,
     String? encryptionRepairMessageId,
     @Default(false) bool canAddContact,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
@@ -516,8 +515,16 @@ extension ChatStateSettingsSync on ChatState {
 }
 
 extension ChatStateResendLoading on ChatState {
-  bool canResendEmailMessage(Message message) {
-    return message.isEmailBacked && emailChatSendingAvailable;
+  bool canResendMessage(Message message) {
+    final currentChat = chat;
+    if (currentChat == null ||
+        message.chatId != currentChat.chatId ||
+        !sessionMode.allowsRemoteActivity) {
+      return false;
+    }
+    return message.isEmailBacked
+        ? emailChatSendingAvailable
+        : currentChat.defaultTransport.isXmpp;
   }
 
   bool isMessageResendLoading(String stanzaId) {
@@ -584,8 +591,7 @@ extension ChatStateEncryption on ChatState {
       message.deviceID != null;
 
   bool canRetryFailedEncryptionMessage(Message message) =>
-      sessionMode.allowsRemoteActivity &&
-      message.chatId == chat?.chatId &&
+      canResendMessage(message) &&
       message.senderJid == chat?.accountJid &&
       message.error == MessageError.omemoRecipientUnavailable;
 
