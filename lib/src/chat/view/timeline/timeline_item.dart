@@ -432,6 +432,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     required ChatTimelineMessageItem timelineMessageItem,
   }) {
     if (!timelineMessageItem.isEmailMessage ||
+        timelineMessageItem.error.isNotNone ||
         readOnly ||
         multiSelectActive ||
         selectedMessageId != null) {
