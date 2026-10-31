@@ -332,9 +332,9 @@ mixin OmemoService on XmppBase, MucService {
     required String messageId,
   }) => _withChatEncryption(chatId, (manager, chat) async {
     final db = await owner.database;
-    final message = await db.getMessageByAccountStanzaId(
-      accountJid: chat.accountJid!,
-      stanzaId: messageId,
+    final message = await db.getMessageByStanzaID(
+      messageId,
+      chatId: chat.chatId,
     );
     if (message == null ||
         message.chatId != chatId ||
