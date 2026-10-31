@@ -142,6 +142,7 @@ abstract class BaseCalendarBloc
     on<CalendarSelectionIdsRemoved>(_onSelectionIdsRemoved);
     on<CalendarUndoRequested>(_onUndoRequested);
     on<CalendarRedoRequested>(_onRedoRequested);
+    on<CalendarOperationUndoRequested>(_onOperationUndoRequested);
     on<CalendarTasksImported>(_onTasksImported);
     on<CalendarModelImported>(_onModelImported);
     on<CalendarSyncWarningRaised>(_onSyncWarningRaised);
@@ -259,6 +260,7 @@ abstract class BaseCalendarBloc
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
       ListQueue<_CalendarUndoSnapshot>();
   final List<_CalendarUndoSnapshot> _redoStack = <_CalendarUndoSnapshot>[];
+  final Map<String, CalendarModelOperation> _taskOperations = {};
   @override
   String get id => _storageId;
 
@@ -3330,6 +3332,19 @@ abstract class BaseCalendarBloc
     );
   }
 
+  void _onOperationUndoRequested(
+    CalendarOperationUndoRequested event,
+    Emitter<CalendarState> emit,
+  ) {
+    final operation = _taskOperations[event.operationId];
+    if (operation == null) return;
+    final restored = operation.revert(state.model, now: _now());
+    if (restored == null) return;
+    _taskOperations.remove(event.operationId);
+    _recordUndoSnapshot();
+    emitModel(restored, emit);
+  }
+
   Future<void> _onRedoRequested(
     CalendarRedoRequested event,
     Emitter<CalendarState> emit,
@@ -3577,6 +3592,24 @@ abstract class BaseCalendarBloc
           state.acknowledgedCalendarAlertKeys,
         );
 
+    _taskOperations.removeWhere((_, operation) => !operation.canRevert(model));
+    CalendarModelOperation? taskOperation;
+    if (lastSyncTime == null && state.model != model) {
+      final operation = CalendarModelOperation(
+        id: const Uuid().v4(),
+        before: state.model,
+        after: model,
+      );
+      if (operation.addedTasks.isNotEmpty ||
+          operation.removedTasks.isNotEmpty) {
+        taskOperation = operation;
+        _taskOperations[operation.id] = operation;
+        if (_taskOperations.length > _undoHistoryLimit) {
+          _taskOperations.remove(_taskOperations.keys.first);
+        }
+      }
+    }
+
     final nextState = state.copyWith(
       model: model,
       dueReminders: _getDueReminders(reminderModel),
@@ -3592,6 +3625,8 @@ abstract class BaseCalendarBloc
       acknowledgedCalendarAlertKeys: acknowledgedCalendarAlertKeys,
       canUndo: _undoStack.isNotEmpty,
       canRedo: _redoStack.isNotEmpty,
+      taskOperation: taskOperation,
+      undoableTaskOperationIds: _taskOperations.keys.toSet(),
       focusedCriticalPathId: normalizedFocus,
       isTaskCreationSubmitting:
           isTaskCreationSubmitting ?? state.isTaskCreationSubmitting,

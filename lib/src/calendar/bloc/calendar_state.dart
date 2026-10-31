@@ -121,6 +121,8 @@ abstract class CalendarState with _$CalendarState {
     @Default(<String>{}) Set<String> acknowledgedCalendarAlertKeys,
     @Default(false) bool canUndo,
     @Default(false) bool canRedo,
+    CalendarModelOperation? taskOperation,
+    @Default(<String>{}) Set<String> undoableTaskOperationIds,
     String? focusedCriticalPathId,
     @Default(false) bool isTaskCreationSubmitting,
     CalendarTaskCreationError? taskCreationError,

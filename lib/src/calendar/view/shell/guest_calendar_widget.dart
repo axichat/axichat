@@ -324,12 +324,7 @@ class _GuestCalendarWidgetState
     return Builder(
       builder: (context) {
         final locate = context.read;
-        final initialTasks = context
-            .select<GuestCalendarBloc, Map<String, CalendarTask>>(
-              (bloc) => bloc.state.model.tasks,
-            );
         return CalendarTaskFeedbackObserver<GuestCalendarBloc>(
-          initialTasks: initialTasks,
           onEvent: (event) => locate<GuestCalendarBloc>().add(event),
           child: CalendarReminderPermissionFeedback<GuestCalendarBloc>(
             child: child,

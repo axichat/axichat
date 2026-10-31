@@ -2534,12 +2534,7 @@ class _HomeContentState extends State<_HomeContent> {
             ? Builder(
                 builder: (context) {
                   final locate = context.read;
-                  final initialTasks = context
-                      .select<CalendarBloc, Map<String, CalendarTask>>(
-                        (stateOwner) => stateOwner.state.model.tasks,
-                      );
                   return CalendarTaskFeedbackObserver<CalendarBloc>(
-                    initialTasks: initialTasks,
                     onEvent: (event) => locate<CalendarBloc>().add(event),
                     child: mainContent,
                   );

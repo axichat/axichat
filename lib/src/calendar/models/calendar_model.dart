@@ -20,6 +20,210 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 part 'calendar_model.freezed.dart';
 part 'calendar_model.g.dart';
 
+class CalendarModelOperation {
+  CalendarModelOperation({
+    required this.id,
+    required this.before,
+    required this.after,
+  }) : addedTasks = List.unmodifiable(
+         after.tasks.values.where((task) => !before.tasks.containsKey(task.id)),
+       ),
+       removedTasks = List.unmodifiable(
+         before.tasks.values.where((task) => !after.tasks.containsKey(task.id)),
+       );
+
+  final String id;
+  final CalendarModel before;
+  final CalendarModel after;
+  final List<CalendarTask> addedTasks;
+  final List<CalendarTask> removedTasks;
+
+  bool canRevert(CalendarModel current) {
+    if (!_matchesChanges(current.tasks, before.tasks, after.tasks) ||
+        !_matchesChanges(
+          current.dayEvents,
+          before.dayEvents,
+          after.dayEvents,
+        ) ||
+        !_matchesChanges(current.journals, before.journals, after.journals) ||
+        !_matchesChanges(
+          current.criticalPaths,
+          before.criticalPaths,
+          after.criticalPaths,
+        ) ||
+        !_matchesChanges(
+          current.deletedTaskIds,
+          before.deletedTaskIds,
+          after.deletedTaskIds,
+        ) ||
+        !_matchesChanges(
+          current.deletedDayEventIds,
+          before.deletedDayEventIds,
+          after.deletedDayEventIds,
+        ) ||
+        !_matchesChanges(
+          current.deletedJournalIds,
+          before.deletedJournalIds,
+          after.deletedJournalIds,
+        ) ||
+        !_matchesChanges(
+          current.deletedCriticalPathIds,
+          before.deletedCriticalPathIds,
+          after.deletedCriticalPathIds,
+        ) ||
+        !_matchesChanges(
+          current.availability,
+          before.availability,
+          after.availability,
+        ) ||
+        !_matchesChanges(
+          current.availabilityOverlays,
+          before.availabilityOverlays,
+          after.availabilityOverlays,
+        ) ||
+        (before.collection != after.collection &&
+            current.collection != after.collection)) {
+      return false;
+    }
+    final removedIds = addedTasks.map((task) => task.id).toSet();
+    for (final path in current.criticalPaths.values) {
+      final restored =
+          before.criticalPaths[path.id] != after.criticalPaths[path.id]
+          ? before.criticalPaths[path.id]
+          : path;
+      if (restored != null && restored.taskIds.any(removedIds.contains)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  CalendarModel? revert(CalendarModel current, {required DateTime now}) {
+    if (!canRevert(current)) return null;
+    final restored = current.copyWith(
+      tasks: _restoreMap(
+        current.tasks,
+        before.tasks,
+        after.tasks,
+        restoreValue: (task) => task.copyWith(modifiedAt: now),
+      ),
+      dayEvents: _restoreMap(
+        current.dayEvents,
+        before.dayEvents,
+        after.dayEvents,
+        restoreValue: (event) => event.copyWith(modifiedAt: now),
+      ),
+      journals: _restoreMap(
+        current.journals,
+        before.journals,
+        after.journals,
+        restoreValue: (journal) => journal.copyWith(modifiedAt: now),
+      ),
+      criticalPaths: _restoreMap(
+        current.criticalPaths,
+        before.criticalPaths,
+        after.criticalPaths,
+        restoreValue: (path) => path.copyWith(modifiedAt: now),
+      ),
+      deletedTaskIds: _restoreDeletions(
+        current.deletedTaskIds,
+        before.deletedTaskIds,
+        after.deletedTaskIds,
+        before.tasks,
+        after.tasks,
+        now,
+      ),
+      deletedDayEventIds: _restoreDeletions(
+        current.deletedDayEventIds,
+        before.deletedDayEventIds,
+        after.deletedDayEventIds,
+        before.dayEvents,
+        after.dayEvents,
+        now,
+      ),
+      deletedJournalIds: _restoreDeletions(
+        current.deletedJournalIds,
+        before.deletedJournalIds,
+        after.deletedJournalIds,
+        before.journals,
+        after.journals,
+        now,
+      ),
+      deletedCriticalPathIds: _restoreDeletions(
+        current.deletedCriticalPathIds,
+        before.deletedCriticalPathIds,
+        after.deletedCriticalPathIds,
+        before.criticalPaths,
+        after.criticalPaths,
+        now,
+      ),
+      availability: _restoreMap(
+        current.availability,
+        before.availability,
+        after.availability,
+      ),
+      availabilityOverlays: _restoreMap(
+        current.availabilityOverlays,
+        before.availabilityOverlays,
+        after.availabilityOverlays,
+      ),
+      collection: before.collection == after.collection
+          ? current.collection
+          : before.collection,
+      lastModified: now,
+    );
+    return restored.copyWith(checksum: restored.calculateChecksum());
+  }
+
+  static Iterable<String> _changedKeys<T>(
+    Map<String, T> before,
+    Map<String, T> after,
+  ) => {...before.keys, ...after.keys}.where((id) => before[id] != after[id]);
+
+  static bool _matchesChanges<T>(
+    Map<String, T> current,
+    Map<String, T> before,
+    Map<String, T> after,
+  ) => _changedKeys(before, after).every((id) => current[id] == after[id]);
+
+  static Map<String, T> _restoreMap<T>(
+    Map<String, T> current,
+    Map<String, T> before,
+    Map<String, T> after, {
+    T Function(T)? restoreValue,
+  }) {
+    final restored = Map<String, T>.from(current);
+    for (final id in _changedKeys(before, after)) {
+      if (before.containsKey(id)) {
+        final value = before[id] as T;
+        restored[id] = restoreValue == null ? value : restoreValue(value);
+      } else {
+        restored.remove(id);
+      }
+    }
+    return restored;
+  }
+
+  static Map<String, DateTime> _restoreDeletions<T>(
+    Map<String, DateTime> current,
+    Map<String, DateTime> before,
+    Map<String, DateTime> after,
+    Map<String, T> previousItems,
+    Map<String, T> nextItems,
+    DateTime now,
+  ) {
+    final restored = _restoreMap(current, before, after);
+    for (final id in _changedKeys(previousItems, nextItems)) {
+      if (previousItems.containsKey(id)) {
+        restored.remove(id);
+      } else {
+        restored[id] = now;
+      }
+    }
+    return restored;
+  }
+}
+
 String calendarChecksumFromStoredJson(Map<String, dynamic> json) {
   Map<String, dynamic> sortedEntries(String key) {
     final entries = json[key];

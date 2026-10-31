@@ -270,6 +270,10 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.redoRequested() = CalendarRedoRequested;
 
+  const factory CalendarEvent.operationUndoRequested({
+    required String operationId,
+  }) = CalendarOperationUndoRequested;
+
   const factory CalendarEvent.criticalPathCreated({
     required String name,
     String? taskId,
