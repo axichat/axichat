@@ -333,7 +333,9 @@ mixin PersonalCalendarPubSubService
       await manager.subscribe(
         emitOperationEvents: request.origin.emitsOperationEvents,
       );
-      final snapshot = await manager.fetchAllWithStatus(
+      final sourceId = await _ensurePersonalCalendarSnapshotSourceId();
+      final snapshot = await manager.fetchSnapshotsWithStatus(
+        sourceId: sourceId,
         emitOperationEvents: request.origin.emitsOperationEvents,
       );
       if (!snapshot.isSuccess) {
@@ -346,15 +348,23 @@ mixin PersonalCalendarPubSubService
           remoteSnapshotFound: false,
         );
       }
-      final remote = snapshot.items.isEmpty ? null : snapshot.items.last;
-      final remoteSnapshotFound = remote != null;
+      CalendarModel? remoteModel;
+      for (final snapshot in snapshot.items) {
+        remoteModel = remoteModel == null
+            ? snapshot.model
+            : remoteModel.mergeWith(snapshot.model);
+      }
+      if (remoteModel != null) {
+        remoteModel = normalizeCalendarModelForSync(remoteModel);
+      }
+      final remoteSnapshotFound = remoteModel != null;
       final localModel = normalizeCalendarModelForSync(request.readModel());
       CalendarModel mergedModel;
-      if (remote == null || remote.checksum == localModel.checksum) {
+      if (remoteModel == null || remoteModel.checksum == localModel.checksum) {
         mergedModel = localModel;
       } else {
         mergedModel = normalizeCalendarModelForSync(
-          localModel.mergeWith(remote.model),
+          localModel.mergeWith(remoteModel),
         );
       }
       if (mergedModel.checksum != localModel.checksum) {
@@ -363,7 +373,8 @@ mixin PersonalCalendarPubSubService
       }
       final shouldPublish =
           publishIfChanged &&
-          (remote == null || remote.checksum != mergedModel.checksum);
+          (snapshot.currentChecksum != mergedModel.checksum ||
+              snapshot.ownChecksum != mergedModel.checksum);
       if (!shouldPublish) {
         await _notifyPersonalCalendarSnapshotStatus(
           request,
@@ -377,7 +388,7 @@ mixin PersonalCalendarPubSubService
       final payload = await PersonalCalendarSnapshotPubSubPayload.create(
         model: mergedModel,
         updatedAt: DateTime.timestamp().toUtc(),
-        sourceId: await _ensurePersonalCalendarSnapshotSourceId(),
+        sourceId: sourceId,
       );
       request.readModel();
       if (payload == null) {
@@ -392,6 +403,7 @@ mixin PersonalCalendarPubSubService
       }
       if (!await manager.publishSnapshot(
         payload,
+        validateOwner: request.readModel,
         emitOperationEvents: request.origin.emitsOperationEvents,
       )) {
         await _notifyPersonalCalendarSnapshotStatus(
@@ -486,7 +498,7 @@ mixin PersonalCalendarPubSubService
     if (operationEpoch != lifecycleEpoch || _myJid == null) {
       return;
     }
-    final sourceId = _normalizePersonalCalendarSnapshotSourceId(
+    final sourceId = _validatedPersonalCalendarSnapshotSourceId(
       payload.sourceId,
     );
     if (sourceId != null && sourceId == _personalCalendarSnapshotSourceId) {
@@ -540,13 +552,19 @@ mixin PersonalCalendarPubSubService
 
   Future<String> _ensurePersonalCalendarSnapshotSourceId() async {
     await _ensurePersonalCalendarSnapshotSourceLoaded();
-    final existing = _personalCalendarSnapshotSourceId?.trim();
-    if (existing != null && existing.isNotEmpty) {
-      return existing;
+    if (!_personalCalendarSnapshotSourceLoaded ||
+        !_canAccessPersonalCalendarSnapshotStateStore) {
+      throw XmppAbortedException();
     }
+    final existing = _personalCalendarSnapshotSourceId;
+    if (existing != null) return existing;
     final generated = const Uuid().v4();
+    final stored = await _dbOpReturning<XmppStateStore, bool>(
+      (ss) =>
+          ss.write(key: _personalCalendarSnapshotSourceKey, value: generated),
+    );
+    if (!stored) throw XmppAbortedException();
     _personalCalendarSnapshotSourceId = generated;
-    await _persistPersonalCalendarSnapshotSourceId();
     return generated;
   }
 
@@ -559,10 +577,9 @@ mixin PersonalCalendarPubSubService
       final loaded = await _dbOpReturning<XmppStateStore, Object?>(
         (ss) => ss.read(key: _personalCalendarSnapshotSourceKey),
       );
-      final normalized = _normalizePersonalCalendarSnapshotSourceId(loaded);
-      if (normalized != null) {
-        _personalCalendarSnapshotSourceId = normalized;
-      }
+      final normalized = _validatedPersonalCalendarSnapshotSourceId(loaded);
+      if (loaded != null && normalized == null) return;
+      _personalCalendarSnapshotSourceId = normalized;
       _personalCalendarSnapshotSourceLoaded = true;
     } on XmppAbortedException {
       return;
@@ -603,36 +620,18 @@ mixin PersonalCalendarPubSubService
     }
   }
 
-  Future<void> _persistPersonalCalendarSnapshotSourceId() async {
-    if (!_canAccessPersonalCalendarSnapshotStateStore) {
-      return;
-    }
-    final sourceId = _personalCalendarSnapshotSourceId?.trim();
-    if (sourceId == null || sourceId.isEmpty) {
-      return;
-    }
-    try {
-      await _dbOp<XmppStateStore>((ss) async {
-        await ss.write(
-          key: _personalCalendarSnapshotSourceKey,
-          value: sourceId,
-        );
-      }, awaitDatabase: true);
-      _personalCalendarSnapshotSourceLoaded = true;
-    } on XmppAbortedException {
-      return;
-    }
-  }
-
-  String? _normalizePersonalCalendarSnapshotSourceId(Object? raw) {
-    final normalized = raw?.toString().trim();
-    if (normalized == null || normalized.isEmpty) {
+  String? _validatedPersonalCalendarSnapshotSourceId(Object? raw) {
+    if (raw is! String ||
+        raw.isEmpty ||
+        raw.trim() != raw ||
+        raw == 'legacy' ||
+        !isWithinUtf8ByteLimit(
+          raw,
+          maxBytes: calendarSnapshotPubSubSourceIdMaxBytes,
+        )) {
       return null;
     }
-    return clampUtf8Value(
-      normalized,
-      maxBytes: calendarSnapshotPubSubSourceIdMaxBytes,
-    );
+    return raw;
   }
 
   @override

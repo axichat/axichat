@@ -515,6 +515,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       if (strippedResult.isType<mox.PubSubError>()) {
         return (isSuccess: false, error: strippedResult.get<mox.PubSubError>());
       }
+      if (!strippedResult.get<bool>()) return (isSuccess: false, error: null);
+    } else if (!result.get<bool>()) {
+      return (isSuccess: false, error: null);
     }
     cache[itemId] = payload;
     emitUpdatePayload(payload);

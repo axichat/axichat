@@ -7,10 +7,12 @@ import 'dart:typed_data';
 
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -234,6 +236,8 @@ final class CalendarSnapshotPubSubManager
       super(managerId);
 
   static const String managerId = 'axi.calendar.snapshot';
+  static const String replicaNodePrefix =
+      '$calendarSnapshotPubSubNode:replica:';
 
   final String _maxItems;
 
@@ -288,10 +292,186 @@ final class CalendarSnapshotPubSubManager
     await _updatesController.close();
   }
 
+  Future<
+    ({
+      List<PersonalCalendarSnapshotPubSubPayload> items,
+      String? currentChecksum,
+      String? ownChecksum,
+      bool isSuccess,
+    })
+  >
+  fetchSnapshotsWithStatus({
+    required String sourceId,
+    bool emitOperationEvents = true,
+  }) async {
+    final pubsub = getAttributes().getManagerById<PubSubManager>(
+      mox.pubsubManager,
+    );
+    final accountJid = validatedBareAddress(
+      getAttributes().getConnectionSettings().jid.toString(),
+    );
+    final items = <PersonalCalendarSnapshotPubSubPayload>[];
+    final ownNode = _replicaNodeForSource(sourceId);
+    String? ownChecksum;
+    if (pubsub == null || accountJid == null || ownNode == null) {
+      return (
+        items: items,
+        currentChecksum: null,
+        ownChecksum: null,
+        isSuccess: false,
+      );
+    }
+    final host = mox.JID.fromString(accountJid);
+    final inventory = await pubsub.getNodeIds(host);
+    if (!inventory.isComplete || inventory.error != null) {
+      return (
+        items: items,
+        currentChecksum: null,
+        ownChecksum: null,
+        isSuccess: false,
+      );
+    }
+    final legacy = await fetchAllWithStatus(
+      emitOperationEvents: emitOperationEvents,
+    );
+    if (!legacy.isSuccess || legacy.items.length > 1) {
+      return (
+        items: items,
+        currentChecksum: null,
+        ownChecksum: null,
+        isSuccess: false,
+      );
+    }
+    items.addAll(legacy.items);
+    final nodes =
+        inventory.nodeIds
+            .where((node) => node.startsWith(replicaNodePrefix))
+            .toList()
+          ..sort();
+    for (final node in nodes) {
+      final result = await pubsub
+          .getItem(
+            host,
+            node,
+            PersonalCalendarSnapshotPubSubPayload.currentItemId,
+            emitOperationEvents: emitOperationEvents,
+          )
+          .timeout(PubSubManager.itemRequestTimeout);
+      if (result.isType<mox.PubSubError>()) {
+        final error = result.get<mox.PubSubError>();
+        if (error is mox.ItemNotFoundError ||
+            error is mox.NoItemReturnedError) {
+          final contents = await pubsub.getItemIds(host, node);
+          if (contents.error == null &&
+              contents.isComplete &&
+              contents.itemIds.isEmpty) {
+            continue;
+          }
+        }
+        return (
+          items: items,
+          currentChecksum: null,
+          ownChecksum: null,
+          isSuccess: false,
+        );
+      }
+      final item = result.get<mox.PubSubItem>();
+      final xml = item.payload;
+      if (item.node != node ||
+          item.id != PersonalCalendarSnapshotPubSubPayload.currentItemId ||
+          xml == null) {
+        return (
+          items: items,
+          currentChecksum: null,
+          ownChecksum: null,
+          isSuccess: false,
+        );
+      }
+      final payload = parsePayload(xml, itemId: item.id);
+      if (payload == null ||
+          xml.attributes[_sourceIdAttr] != payload.sourceId ||
+          _replicaNodeForSource(payload.sourceId) != node) {
+        return (
+          items: items,
+          currentChecksum: null,
+          ownChecksum: null,
+          isSuccess: false,
+        );
+      }
+      items.add(payload);
+      if (node == ownNode) ownChecksum = payload.checksum;
+    }
+    return (
+      items: items,
+      currentChecksum: legacy.items.isEmpty
+          ? null
+          : legacy.items.single.checksum,
+      ownChecksum: ownChecksum,
+      isSuccess: true,
+    );
+  }
+
   Future<bool> publishSnapshot(
     PersonalCalendarSnapshotPubSubPayload payload, {
+    required void Function() validateOwner,
     bool emitOperationEvents = true,
-  }) => publishItem(payload, emitOperationEvents: emitOperationEvents);
+  }) async {
+    validateOwner();
+    final pubsub = getAttributes().getManagerById<PubSubManager>(
+      mox.pubsubManager,
+    );
+    final accountJid = validatedBareAddress(
+      getAttributes().getConnectionSettings().jid.toString(),
+    );
+    final node = _replicaNodeForSource(payload.sourceId);
+    if (pubsub == null || accountJid == null || node == null) return false;
+    final retained = await pubsub.publish(
+      mox.JID.fromString(accountJid),
+      node,
+      payload.toXml(),
+      id: payload.itemId,
+      options: mox.PubSubPublishOptions(
+        accessModel: accessModel.value,
+        maxItems: _defaultMaxItems,
+        persistItems: PepItemPubSubNodeManager.persistItemsEnabled,
+        publishModel: PepItemPubSubNodeManager.publishModelPublishers,
+      ),
+      autoCreate: true,
+      createNodeConfig: mox.NodeConfig(
+        accessModel: accessModel,
+        maxItems: _defaultMaxItems,
+        persistItems: PepItemPubSubNodeManager.persistItemsEnabled,
+        publishModel: PepItemPubSubNodeManager.publishModelPublishers,
+        deliverNotifications: false,
+        deliverPayloads: false,
+      ),
+      emitOperationEvents: emitOperationEvents,
+    );
+    if (retained.isType<mox.PubSubError>() || !retained.get<bool>()) {
+      return false;
+    }
+    validateOwner();
+    if (validatedBareAddress(
+          getAttributes().getConnectionSettings().jid.toString(),
+        ) !=
+        accountJid) {
+      return false;
+    }
+    return publishItem(payload, emitOperationEvents: emitOperationEvents);
+  }
+
+  String? _replicaNodeForSource(String sourceId) {
+    if (sourceId.isEmpty ||
+        sourceId.trim() != sourceId ||
+        sourceId == _sourceIdFallback ||
+        !isWithinUtf8ByteLimit(
+          sourceId,
+          maxBytes: calendarSnapshotPubSubSourceIdMaxBytes,
+        )) {
+      return null;
+    }
+    return '$replicaNodePrefix${Uri.encodeComponent(sourceId)}';
+  }
 
   @override
   PersonalCalendarSnapshotPubSubPayload? parsePayload(

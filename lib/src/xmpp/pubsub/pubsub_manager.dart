@@ -3,6 +3,8 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/address_tools.dart';
+
 import 'package:axichat/src/xmpp/pubsub/pubsub_error_extensions.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
@@ -189,9 +191,34 @@ class PubSubManager extends mox.PubSubManager {
 
   Future<({List<String> itemIds, bool isComplete, mox.PubSubError? error})>
   getItemIds(mox.JID jid, String node, {int? maxItems}) async {
-    final itemIds = <String>[];
+    final result = await _getDiscoIdentifiers(
+      jid,
+      node: node,
+      maxItems: maxItems,
+    );
+    return (
+      itemIds: result.ids,
+      isComplete: result.isComplete,
+      error: result.error,
+    );
+  }
+
+  Future<({List<String> nodeIds, bool isComplete, mox.PubSubError? error})>
+  getNodeIds(mox.JID jid) async {
+    final result = await _getDiscoIdentifiers(jid);
+    return (
+      nodeIds: result.ids,
+      isComplete: result.isComplete,
+      error: result.error,
+    );
+  }
+
+  Future<({List<String> ids, bool isComplete, mox.PubSubError? error})>
+  _getDiscoIdentifiers(mox.JID jid, {String? node, int? maxItems}) async {
+    final ids = <String>[];
     final seenIds = <String>{};
     final cursors = <String>{};
+    var seenItemCount = 0;
     String? after;
     for (var page = 0; page < _maxItemInventoryPages; page++) {
       final mox.XMLNode? response;
@@ -206,7 +233,7 @@ class PubSubManager extends mox.PubSubManager {
                     mox.XMLNode.xmlns(
                       tag: 'query',
                       xmlns: mox.discoItemsXmlns,
-                      attributes: {_nodeAttr: node},
+                      attributes: {_nodeAttr: ?node},
                       children: [
                         mox.XMLNode.xmlns(
                           tag: 'set',
@@ -229,15 +256,11 @@ class PubSubManager extends mox.PubSubManager {
             )
             .timeout(itemRequestTimeout);
       } on TimeoutException {
-        return (
-          itemIds: itemIds,
-          isComplete: false,
-          error: mox.UnknownPubSubError(),
-        );
+        return (ids: ids, isComplete: false, error: mox.UnknownPubSubError());
       }
       if (response == null || response.attributes['type'] != _iqResult) {
         return (
-          itemIds: itemIds,
+          ids: ids,
           isComplete: false,
           error: response == null
               ? mox.UnknownPubSubError()
@@ -247,50 +270,58 @@ class PubSubManager extends mox.PubSubManager {
       final query = response.firstTag('query', xmlns: mox.discoItemsXmlns);
       if (query == null || query.attributes[_nodeAttr] != node) {
         return (
-          itemIds: itemIds,
+          ids: ids,
           isComplete: false,
           error: mox.MalformedResponseError(),
         );
       }
       final items = query.findTags(_itemTag);
       for (final item in items) {
-        final id = item.attributes['name'];
+        final id = item.attributes[node == null ? _nodeAttr : 'name'];
         final host = item.attributes[_jidAttr];
+        if (node == null &&
+            !item.attributes.containsKey(_nodeAttr) &&
+            host is String &&
+            validatedBareAddress(host) == jid.toString()) {
+          seenItemCount++;
+          continue;
+        }
         if (id is! String ||
             id.isEmpty ||
             host != jid.toString() ||
-            item.attributes.containsKey(_nodeAttr) ||
+            (node != null && item.attributes.containsKey(_nodeAttr)) ||
             !seenIds.add(id)) {
           return (
-            itemIds: itemIds,
+            ids: ids,
             isComplete: false,
             error: mox.MalformedResponseError(),
           );
         }
-        itemIds.add(id);
-        if (maxItems != null && itemIds.length >= maxItems) {
-          return (itemIds: itemIds, isComplete: false, error: null);
+        seenItemCount++;
+        ids.add(id);
+        if (maxItems != null && ids.length >= maxItems) {
+          return (ids: ids, isComplete: false, error: null);
         }
       }
       final rsm = query.firstTag('set', xmlns: _rsmXmlns);
       if (rsm == null && after == null) {
-        return (itemIds: itemIds, isComplete: true, error: null);
+        return (ids: ids, isComplete: true, error: null);
       }
       final count = int.tryParse(rsm?.firstTag('count')?.innerText() ?? '');
       if (items.isEmpty) {
-        if (rsm == null || (count != null && count > itemIds.length)) {
+        if (rsm == null || (count != null && count > seenItemCount)) {
           return (
-            itemIds: itemIds,
+            ids: ids,
             isComplete: false,
             error: mox.MalformedResponseError(),
           );
         }
-        return (itemIds: itemIds, isComplete: true, error: null);
+        return (ids: ids, isComplete: true, error: null);
       }
       final last = rsm?.firstTag('last')?.innerText();
       if (last == null || last.isEmpty || !cursors.add(last)) {
         return (
-          itemIds: itemIds,
+          ids: ids,
           isComplete: false,
           error: mox.MalformedResponseError(),
         );
@@ -300,17 +331,13 @@ class PubSubManager extends mox.PubSubManager {
       );
       if (firstIndex != null &&
           count != null &&
-          firstIndex == itemIds.length - items.length &&
+          firstIndex == seenItemCount - items.length &&
           firstIndex + items.length == count) {
-        return (itemIds: itemIds, isComplete: true, error: null);
+        return (ids: ids, isComplete: true, error: null);
       }
       after = last;
     }
-    return (
-      itemIds: itemIds,
-      isComplete: false,
-      error: mox.MalformedResponseError(),
-    );
+    return (ids: ids, isComplete: false, error: mox.MalformedResponseError());
   }
 
   Future<bool> isItemSnapshotComplete(
