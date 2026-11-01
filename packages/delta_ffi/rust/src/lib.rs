@@ -19,7 +19,7 @@ use deltachat_core::message::MsgId;
 use deltachat_core::sql;
 use deltachat_core::EventType;
 use mailparse::{parse_mail, DispositionType, ParsedMail};
-use pgp::types::PublicKeyTrait;
+use pgp::types::KeyDetails;
 use serde_json::json;
 use tokio::runtime::Runtime;
 use tokio::sync::Notify;
@@ -609,11 +609,11 @@ fn _user_id_matches_address(user_id: &str, expected_addr: &str) -> bool {
 }
 
 fn _has_encryption_capability(public_key: &SignedPublicKey) -> bool {
-    public_key.primary_key.is_encryption_key()
+    public_key.primary_key.algorithm().can_encrypt()
         || public_key
             .public_subkeys
             .iter()
-            .any(|subkey| subkey.is_encryption_key())
+            .any(|subkey| subkey.algorithm().can_encrypt())
 }
 
 fn _public_key_metadata_json(
@@ -668,7 +668,7 @@ fn _inspect_openpgp_key_json(armored: &str, expected_addr: &str, expected_kind: 
                     _json_error("ambiguous_key")
                 };
             }
-            match SignedSecretKey::from_asc(armored).map(|key| key.signed_public_key()) {
+            match SignedSecretKey::from_asc(armored).map(|key| key.to_public_key()) {
                 Ok(public_key) => _public_key_metadata_json(public_key, expected_addr, "private"),
                 Err(_) => _json_error("invalid_key"),
             }
