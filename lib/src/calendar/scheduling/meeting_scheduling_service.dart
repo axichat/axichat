@@ -21,10 +21,12 @@ import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
@@ -60,6 +62,11 @@ final class MeetingSchedulingInvalidResponseException
 final class MeetingSchedulingInvalidModelException
     extends MeetingSchedulingException {
   const MeetingSchedulingInvalidModelException();
+}
+
+final class MeetingSchedulingPayloadTooLargeException
+    extends MeetingSchedulingException {
+  const MeetingSchedulingPayloadTooLargeException();
 }
 
 final class MeetingSchedulingService {
@@ -797,6 +804,12 @@ final class MeetingSchedulingService {
         removedRecipients.add(recipient);
       }
     }
+    if (requestRecipients.isNotEmpty) {
+      _validateSchedulingSubject(subject);
+    }
+    if (removedRecipients.isNotEmpty) {
+      _validateSchedulingSubject(removedGuestSubject);
+    }
     final ComposerSendProgress sendProgress = ComposerSendProgress(
       sendRecipients.map((recipient) => recipient.recipientKey),
     );
@@ -1127,6 +1140,7 @@ final class MeetingSchedulingService {
       attendees: attendees,
       model: canonicalModel,
     );
+    _validateSchedulingPayload(canonicalIcs);
     final CalendarSchedulingMessage request = _codec.decodeScheduling(
       canonicalIcs,
     );

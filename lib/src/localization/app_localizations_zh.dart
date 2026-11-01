@@ -7933,6 +7933,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingSendFailed => '部分会议电子邮件无法发送。请检查收件人并重试。';
 
   @override
+  String meetingSubjectTooLong(int max, String unit) {
+    return '会议邮件主题不能超过 $max $unit。请缩短会议标题后重试。';
+  }
+
+  @override
+  String meetingInvitationTooLarge(int max, String unit) {
+    return '会议邀请过大（最多 $max $unit）。请缩短详细内容后重试。';
+  }
+
+  @override
   String get meetingInvitationUnsupported => '无法安全处理此邀请。';
 
   @override
@@ -17106,6 +17116,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingSendFailed => '部分會議電郵無法傳送。請檢查收件人並重試。';
+
+  @override
+  String meetingSubjectTooLong(int max, String unit) {
+    return '會議電郵主旨不可超過 $max $unit。請縮短會議標題後重試。';
+  }
+
+  @override
+  String meetingInvitationTooLarge(int max, String unit) {
+    return '會議邀請過大（最多 $max $unit）。請縮短詳細內容後重試。';
+  }
 
   @override
   String get meetingInvitationUnsupported => '無法安全處理此邀請。';

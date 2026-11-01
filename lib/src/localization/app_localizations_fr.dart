@@ -8531,6 +8531,16 @@ class AppLocalizationsFr extends AppLocalizations {
       'Certains e-mails de réunion n’ont pas pu être envoyés. Vérifiez les destinataires et réessayez.';
 
   @override
+  String meetingSubjectTooLong(int max, String unit) {
+    return 'L’objet de l’e-mail de réunion ne doit pas dépasser $max $unit. Raccourcissez le titre de la réunion et réessayez.';
+  }
+
+  @override
+  String meetingInvitationTooLarge(int max, String unit) {
+    return 'L’invitation à la réunion est trop volumineuse (maximum $max $unit). Raccourcissez les détails et réessayez.';
+  }
+
+  @override
   String get meetingInvitationUnsupported =>
       'Cette invitation ne peut pas être traitée en toute sécurité.';
 

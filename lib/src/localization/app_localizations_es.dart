@@ -8492,6 +8492,16 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron enviar algunos correos de la reunión. Comprueba los destinatarios e inténtalo de nuevo.';
 
   @override
+  String meetingSubjectTooLong(int max, String unit) {
+    return 'El asunto del correo de la reunión no debe superar $max $unit. Acorta el título de la reunión e inténtalo de nuevo.';
+  }
+
+  @override
+  String meetingInvitationTooLarge(int max, String unit) {
+    return 'La invitación a la reunión es demasiado grande (máximo $max $unit). Acorta los detalles e inténtalo de nuevo.';
+  }
+
+  @override
   String get meetingInvitationUnsupported =>
       'Esta invitación no se puede procesar de forma segura.';
 

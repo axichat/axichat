@@ -13,6 +13,9 @@ import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart'
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/event_transform.dart';
+import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
@@ -345,6 +348,20 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         MeetingFailure.invalidRecipients,
         recipientOutcomes,
       );
+    } on EmailServiceSubjectTooLongException {
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.subjectTooLong,
+        recipientOutcomes,
+      );
+    } on MeetingSchedulingPayloadTooLargeException {
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.invitationTooLarge,
+        recipientOutcomes,
+      );
     } on MeetingSchedulingInvalidModelException {
       _emitFailure(
         emit,
@@ -526,6 +543,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       return const MeetingReviewFailed(MeetingFailure.notFound);
     } on MeetingSchedulingInvalidRecipientsException {
       return const MeetingReviewFailed(MeetingFailure.invalidRecipients);
+    } on MeetingSchedulingPayloadTooLargeException {
+      return const MeetingReviewFailed(MeetingFailure.invitationTooLarge);
     } on MeetingSchedulingInvalidModelException {
       return const MeetingReviewFailed(MeetingFailure.invalidMeeting);
     }

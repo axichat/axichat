@@ -8506,6 +8506,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Einige Besprechungs-E-Mails konnten nicht gesendet werden. Prüfe die Empfänger und versuche es erneut.';
 
   @override
+  String meetingSubjectTooLong(int max, String unit) {
+    return 'Der Betreff der Besprechungs-E-Mail darf höchstens $max $unit lang sein. Kürze den Besprechungstitel und versuche es erneut.';
+  }
+
+  @override
+  String meetingInvitationTooLarge(int max, String unit) {
+    return 'Die Besprechungseinladung ist zu groß (höchstens $max $unit). Kürze die Angaben und versuche es erneut.';
+  }
+
+  @override
   String get meetingInvitationUnsupported =>
       'Diese Einladung kann nicht sicher verarbeitet werden.';
 

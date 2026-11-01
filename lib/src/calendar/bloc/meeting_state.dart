@@ -34,11 +34,21 @@ enum MeetingFailure {
   attendanceSaveFailed,
   notFound,
   invalidMeeting,
+  invitationTooLarge,
+  subjectTooLong,
   invalidRecipients,
   invalidResponse,
   sendFailed;
 
   String resolve(AppLocalizations l10n) => switch (this) {
+    subjectTooLong => l10n.meetingSubjectTooLong(
+      emailHeaderMaxBytes,
+      l10n.commonFileSizeUnitBytes,
+    ),
+    invitationTooLarge => l10n.meetingInvitationTooLarge(
+      maxMessageTextBytes,
+      l10n.commonFileSizeUnitBytes,
+    ),
     invalidMeeting => l10n.meetingScheduleRequired,
     reviewOutdated => l10n.meetingReviewOutdated,
     reminderSaveFailed => l10n.meetingReminderSaveFailed,

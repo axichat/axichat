@@ -16,6 +16,8 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     String? quotedStanzaId,
     int? quotedDeltaMsgId,
   }) async {
+    _validateSchedulingPayload(ics);
+    _validateSchedulingSubject(subject);
     final String temporaryDirectoryId = const Uuid().v4();
     var recipients = visibleRecipients;
     Directory? directory;
@@ -90,4 +92,18 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     for (final EmailRecipientIntent recipient in recipients)
       recipient.recipientKey: outcome,
   });
+
+  void _validateSchedulingPayload(String ics) {
+    if (!isWithinUtf8ByteLimit(ics, maxBytes: maxMessageTextBytes)) {
+      throw const MeetingSchedulingPayloadTooLargeException();
+    }
+  }
+
+  void _validateSchedulingSubject(String subject) {
+    if (!isEmailSubjectWithinLimit(
+      stripSyntheticForwardSubjectMarker(subject),
+    )) {
+      throw const EmailServiceSubjectTooLongException();
+    }
+  }
 }

@@ -14416,6 +14416,10 @@ abstract class AppLocalizations {
   /// **'Some meeting emails could not be sent. Check the recipients and try again.'**
   String get meetingSendFailed;
 
+  String meetingSubjectTooLong(int max, String unit);
+
+  String meetingInvitationTooLarge(int max, String unit);
+
   /// No description provided for @meetingInvitationUnsupported.
   ///
   /// In en, this message translates to:
