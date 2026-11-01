@@ -3,7 +3,7 @@
 
 import 'package:characters/characters.dart';
 
-const int calendarTaskTitleMaxLength = 300;
+const int calendarTaskTitleMaxLength = 1000;
 const int calendarTaskDescriptionMaxLength = 1000;
 
 int calendarTaskTitleCharacterCount(String title) => title.characters.length;
