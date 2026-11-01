@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/interop/calendar_task_ics_codec.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_message_ids.dart';
@@ -810,10 +811,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     mox.ReplyData? replyData;
     if (replyId != null) {
       if (quotedBody != null) {
-        final fallback = quotedBody
-            .split('\n')
-            .map((line) => '> $line\n')
-            .join();
+        final fallback = xmppReplyFallback(quotedBody);
         outgoingBody = '$fallback$outgoingBody';
         replyData = mox.ReplyData(
           replyId,

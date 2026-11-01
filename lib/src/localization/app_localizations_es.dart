@@ -1207,6 +1207,22 @@ class AppLocalizationsEs extends AppLocalizations {
       'Un archivo adjunto no está disponible en este dispositivo, por lo que el borrador no se puede sincronizar.';
 
   @override
+  String get messageXmppContentTooLong =>
+      'Este mensaje es demasiado grande para enviarlo por XMPP. Acorta el mensaje o el contenido citado.';
+
+  @override
+  String get messageEmailSubjectTooLong =>
+      'El asunto del correo es demasiado largo. Acórtalo antes de enviarlo.';
+
+  @override
+  String get messageReactionLimitReached =>
+      'Has alcanzado el límite de reacciones para este mensaje. Elimina una de tus reacciones antes de añadir otra.';
+
+  @override
+  String get draftSyncInvalidPayload =>
+      'Este borrador está guardado en este dispositivo, pero algunos campos no son válidos o superan los límites de sincronización. Edita el borrador antes de volver a intentar sincronizarlo.';
+
+  @override
   String get draftSyncServerRejected =>
       'El servidor rechazó esta actualización del borrador.';
 

@@ -3487,6 +3487,9 @@ class DraftFormState extends State<DraftForm> {
     return switch (type) {
       DraftSendFailureType.noRecipients => l10n.draftNoRecipients,
       DraftSendFailureType.noContent => l10n.draftValidationNoContent,
+      DraftSendFailureType.xmppContentTooLong => l10n.messageXmppContentTooLong,
+      DraftSendFailureType.emailSubjectTooLong =>
+        l10n.messageEmailSubjectTooLong,
       DraftSendFailureType.draftConflict => l10n.draftConflictSendBlocked,
       DraftSendFailureType.sendInProgress => l10n.draftSendInProgress,
       DraftSendFailureType.sendFailed => l10n.draftSendFailed,

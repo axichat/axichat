@@ -2713,6 +2713,10 @@ class _AccessibilityComposerSurfaceState
           AccessibilityActionError.draftNoRecipients,
         DraftSendFailureType.noContent =>
           AccessibilityActionError.draftNoContent,
+        DraftSendFailureType.xmppContentTooLong =>
+          AccessibilityActionError.messageXmppContentTooLong,
+        DraftSendFailureType.emailSubjectTooLong =>
+          AccessibilityActionError.messageEmailSubjectTooLong,
         DraftSendFailureType.draftConflict =>
           AccessibilityActionError.draftSendConflict,
         DraftSendFailureType.sendInProgress =>

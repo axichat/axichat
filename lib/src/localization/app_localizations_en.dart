@@ -1183,6 +1183,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'An attachment is unavailable on this device, so this draft cannot sync.';
 
   @override
+  String get messageXmppContentTooLong =>
+      'This message is too large to send through XMPP. Shorten the message or quoted content.';
+
+  @override
+  String get messageEmailSubjectTooLong =>
+      'The email subject is too long. Shorten it before sending.';
+
+  @override
+  String get messageReactionLimitReached =>
+      'You have reached this message’s reaction limit. Remove one of your reactions before adding another.';
+
+  @override
+  String get draftSyncInvalidPayload =>
+      'This draft is saved on this device, but some fields are invalid or exceed sync limits. Edit the draft before retrying sync.';
+
+  @override
   String get draftSyncServerRejected =>
       'The server rejected this draft update.';
 

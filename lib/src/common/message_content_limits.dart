@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
+
 const int _maxMessageTextBytes = 128 * 1024;
 const int _maxMessageHtmlBytes = 256 * 1024;
 const int _maxXmppStanzaBytes = 1024 * 1024;
@@ -38,6 +41,29 @@ bool isMessageTextWithinLimit(String? value) =>
 
 bool isMessageHtmlWithinLimit(String? value) =>
     _isWithinLimit(value, maxBytes: _maxMessageHtmlBytes);
+
+bool isXmppMessageContentWithinLimits({
+  required String text,
+  String? htmlBody,
+  String? quotedBody,
+}) {
+  final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
+  if (!isMessageTextWithinLimit(text) ||
+      !isMessageTextWithinLimit(quotedBody) ||
+      !isMessageHtmlWithinLimit(normalizedHtml)) {
+    return false;
+  }
+  final outgoingText = text.isNotEmpty
+      ? text
+      : normalizedHtml == null
+      ? ''
+      : HtmlContentCodec.toPlainText(normalizedHtml);
+  return isMessageTextWithinLimit(
+    quotedBody == null
+        ? outgoingText
+        : '${xmppReplyFallback(quotedBody)}$outgoingText',
+  );
+}
 
 bool isWithinUtf8ByteLimit(String? value, {required int maxBytes}) =>
     _isWithinLimit(value, maxBytes: maxBytes);

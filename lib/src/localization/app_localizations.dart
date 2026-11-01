@@ -2235,6 +2235,14 @@ abstract class AppLocalizations {
   /// **'An attachment is unavailable on this device, so this draft cannot sync.'**
   String get draftSyncAttachmentUnavailable;
 
+  String get messageXmppContentTooLong;
+
+  String get messageEmailSubjectTooLong;
+
+  String get messageReactionLimitReached;
+
+  String get draftSyncInvalidPayload;
+
   /// No description provided for @draftSyncServerRejected.
   ///
   /// In en, this message translates to:

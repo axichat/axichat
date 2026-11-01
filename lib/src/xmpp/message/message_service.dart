@@ -3,6 +3,8 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+final class XmppReactionLimitException extends XmppMessageException {}
+
 enum _DraftMutationPhase { queued, executing, settled }
 
 class DraftMutationOperation {
@@ -3798,7 +3800,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           publicationsSucceeded = false;
           await _markDraftReplicaSyncIssue(
             value,
-            DraftSyncIssue.serverRejected,
+            DraftSyncIssue.invalidPayload,
           );
           continue;
         case _DraftReplicaPreparationStatus.ready:
@@ -9948,6 +9950,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    if (!isXmppMessageContentWithinLimits(
+      text: text,
+      htmlBody: htmlBody,
+      quotedBody: quotedMessage?.body,
+    )) {
+      throw XmppMessageException();
+    }
     final accountJid = context.accountJid;
     final connection = context.connection;
     final chatId = context.chatId;
@@ -10267,6 +10276,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    if (!localOnly &&
+        !isXmppMessageContentWithinLimits(
+          text: attachment.caption?.trim() ?? '',
+          htmlBody: htmlCaption,
+          quotedBody: quotedMessage?.body,
+        )) {
+      throw XmppMessageException();
+    }
     final accountJid = context.accountJid;
     final connection = context.connection;
     final chatId = context.chatId;
@@ -11134,6 +11151,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (emojis.contains(normalizedEmoji)) {
       emojis.remove(normalizedEmoji);
     } else {
+      if (emojis.length >= maxReactionEmojisPerMessage) {
+        throw XmppReactionLimitException();
+      }
       emojis.add(normalizedEmoji);
     }
     final sanitizedEmojis = emojis.clampReactionEmojis();
@@ -11187,6 +11207,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (emojis.contains(normalizedEmoji)) {
       emojis.remove(normalizedEmoji);
     } else {
+      if (emojis.length >= maxReactionEmojisPerMessage) {
+        throw XmppReactionLimitException();
+      }
       emojis.add(normalizedEmoji);
     }
     final sanitizedEmojis = emojis.clampReactionEmojis();

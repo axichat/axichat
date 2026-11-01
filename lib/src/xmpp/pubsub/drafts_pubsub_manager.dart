@@ -618,6 +618,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     if (recipients.length > draftSyncMaxRecipients ||
         document.attachmentMetadataIds.length > draftSyncMaxAttachments ||
         document.forwardedBlocks.length > _draftSyncMaxForwardedBlocks ||
+        document.forwardedBlocks.any((block) => !_validForwardedBlock(block)) ||
         recipients.any(
           (recipient) =>
               !_validDraftRecipient(recipient) ||
@@ -670,6 +671,45 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
           maxBytes: draftSyncMaxCalendarTaskIcsBytes,
         );
   }
+
+  static bool _validForwardedBlock(DraftForwardedBlock block) =>
+      _validId(block.blockId) &&
+      normalizeWireMessageReferenceValue(block.sourceMessageId) ==
+          block.sourceMessageId &&
+      block.senderJid.trim() == block.senderJid &&
+      isWithinUtf8ByteLimit(
+        block.senderJid,
+        maxBytes: draftSyncMaxRecipientBytes,
+      ) &&
+      _validRecipientJid(block.senderJid) &&
+      isWithinUtf8ByteLimit(
+        block.senderLabel,
+        maxBytes: draftSyncMaxSubjectBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.originalSubject,
+        maxBytes: draftSyncMaxSubjectBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.originalPlainText,
+        maxBytes: draftSyncMaxBodyBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.originalHtml,
+        maxBytes: draftSyncMaxHtmlBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.convertedText,
+        maxBytes: draftSyncMaxBodyBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.quotedContext?.senderLabel,
+        maxBytes: draftSyncMaxSubjectBytes,
+      ) &&
+      isWithinUtf8ByteLimit(
+        block.quotedContext?.plainText,
+        maxBytes: draftSyncMaxBodyBytes,
+      );
 
   static bool _validDraftRecipient(DraftRecipientData recipient) {
     return switch (recipient.kind) {

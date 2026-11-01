@@ -1214,6 +1214,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Une pièce jointe n’est pas disponible sur cet appareil, ce brouillon ne peut donc pas être synchronisé.';
 
   @override
+  String get messageXmppContentTooLong =>
+      'Ce message est trop volumineux pour être envoyé via XMPP. Raccourcissez le message ou le contenu cité.';
+
+  @override
+  String get messageEmailSubjectTooLong =>
+      'L’objet de l’e-mail est trop long. Raccourcissez-le avant l’envoi.';
+
+  @override
+  String get messageReactionLimitReached =>
+      'Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre.';
+
+  @override
+  String get draftSyncInvalidPayload =>
+      'Ce brouillon est enregistré sur cet appareil, mais certains champs sont invalides ou dépassent les limites de synchronisation. Modifiez le brouillon avant de réessayer de le synchroniser.';
+
+  @override
   String get draftSyncServerRejected =>
       'Le serveur a refusé cette mise à jour du brouillon.';
 

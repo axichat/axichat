@@ -15,12 +15,15 @@ import 'package:axichat/src/common/composer_attachment_staging.dart'
     as composer_attachment_staging;
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/draft/draft_recipient_service.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/service/share_token_codec.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
@@ -62,6 +65,8 @@ class DraftSearchSnapshot extends Equatable {
 enum DraftSendFailureType {
   noRecipients,
   noContent,
+  xmppContentTooLong,
+  emailSubjectTooLong,
   draftConflict,
   sendInProgress,
   sendFailed,
@@ -198,6 +203,11 @@ final class DraftSendNoRecipientsException
 
 final class DraftSendNoContentException extends DraftSendValidationException {
   const DraftSendNoContentException();
+}
+
+final class DraftSendContentTooLongException
+    extends DraftSendValidationException {
+  const DraftSendContentTooLongException();
 }
 
 final class DraftSendFailedException extends DraftSendValidationException {
@@ -970,6 +980,22 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (!partition.isSendable) throw const DraftSendFailedException();
       xmppTargets = partition.xmpp;
       emailTargets = partition.email;
+      final emailContent = emailTargets.isEmpty
+          ? null
+          : await _prepareEmailDraftContent(
+              targets: emailTargets,
+              body: body,
+              subject: subject,
+              quoteTarget: quoteTarget,
+              attachments: attachments,
+              forwardedBlocks: forwardedBlocks,
+            );
+      if (emailContent != null &&
+          !isEmailSubjectWithinLimit(
+            stripSyntheticForwardSubjectMarker(emailContent.subject),
+          )) {
+        return finishWithFailure(DraftSendFailureType.emailSubjectTooLong);
+      }
       if (xmppTargets.isNotEmpty) {
         xmppAttempted = true;
         final xmppResult = await _sendXmppDraft(
@@ -989,11 +1015,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         emailAttempted = true;
         final emailResult = await _sendEmailDraft(
           targets: emailTargets,
-          body: body,
-          subject: subject,
-          quoteTarget: quoteTarget,
+          content: emailContent!,
           attachments: attachments,
-          forwardedBlocks: forwardedBlocks,
           shareTokenSignatureEnabled: shareTokenSignatureEnabled,
         );
         latestEmailRecipientStatuses.addAll(
@@ -1022,6 +1045,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       return finishWithFailure(DraftSendFailureType.sendFailed);
     } on EmailProvisioningException {
       return finishWithFailure(DraftSendFailureType.sendFailed);
+    } on EmailServiceSubjectTooLongException {
+      return finishWithFailure(DraftSendFailureType.emailSubjectTooLong);
     } on EmailServiceException {
       return finishWithFailure(DraftSendFailureType.sendFailed);
     } on XmppException {
@@ -1278,14 +1303,16 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
   }
 
-  Future<_DraftEmailSendResult> _sendEmailDraft({
+  Future<
+    ({String? subject, String body, String? htmlBody, Message? quotedMessage})
+  >
+  _prepareEmailDraftContent({
     required List<EmailRecipientIntent> targets,
     required String body,
     String? subject,
     DraftQuoteTarget? quoteTarget,
     required List<Attachment> attachments,
     required List<DraftForwardedBlock> forwardedBlocks,
-    required bool shareTokenSignatureEnabled,
   }) async {
     final emailService = _emailService;
     if (emailService == null) {
@@ -1363,6 +1390,34 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (!hasSubject && trimmedBody.isEmpty && attachments.isEmpty) {
       throw const DraftSendNoContentException();
     }
+    return (
+      subject: effectiveSubject,
+      body: trimmedBody,
+      htmlBody: htmlBody,
+      quotedMessage: quotedMessage,
+    );
+  }
+
+  Future<_DraftEmailSendResult> _sendEmailDraft({
+    required List<EmailRecipientIntent> targets,
+    required ({
+      String? subject,
+      String body,
+      String? htmlBody,
+      Message? quotedMessage,
+    })
+    content,
+    required List<Attachment> attachments,
+    required bool shareTokenSignatureEnabled,
+  }) async {
+    final emailService = _emailService;
+    if (emailService == null) {
+      throw StateError('EmailService unavailable for email draft send.');
+    }
+    final effectiveSubject = content.subject;
+    final trimmedBody = content.body;
+    final htmlBody = content.htmlBody;
+    final quotedMessage = content.quotedMessage;
     final hasAttachments = attachments.isNotEmpty;
     final includeSignatureToken =
         shareTokenSignatureEnabled &&
@@ -1406,7 +1461,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     }
 
     final shouldSendBodyOnly =
-        (trimmedBody.isNotEmpty || hasSubject) && !hasAttachments;
+        (trimmedBody.isNotEmpty ||
+            (effectiveSubject != null && effectiveSubject.isNotEmpty)) &&
+        !hasAttachments;
     if (shouldSendBodyOnly) {
       await sendEmailUnit(body: trimmedBody, htmlBody: htmlBody);
     }
@@ -1479,10 +1536,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       null,
     );
 
-    Future<void> sendToTarget(
-      XmppRecipientIntent target, {
-      required bool updateUploads,
-    }) async {
+    final preparedTargets =
+        <String, ({Chat chat, String body, String? html, Message? quote})>{};
+    for (final target in targets) {
       final chatId = target.chatId;
       final targetChat = await _messageService.loadChat(chatId);
       if (targetChat == null) {
@@ -1533,6 +1589,48 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           }
         }
       }
+      if (!isXmppMessageContentWithinLimits(
+        text: targetBody,
+        htmlBody: targetHtml,
+        quotedBody: quotedMessage?.body,
+      )) {
+        throw const DraftSendContentTooLongException();
+      }
+      final separateText = targetChat.requiresSeparateAttachmentText(
+        text: targetBody,
+        html: targetHtml,
+      );
+      for (var index = 0; index < attachmentsForSend.length; index += 1) {
+        final appliesCaption =
+            !separateText && targetBody.isNotEmpty && index == 0;
+        if (!isXmppMessageContentWithinLimits(
+          text: appliesCaption
+              ? targetBody
+              : attachmentsForSend[index].caption?.trim() ?? '',
+          htmlBody: appliesCaption ? targetHtml : null,
+          quotedBody: index == 0 && !separateText ? quotedMessage?.body : null,
+        )) {
+          throw const DraftSendContentTooLongException();
+        }
+      }
+      preparedTargets[chatId] = (
+        chat: targetChat,
+        body: targetBody,
+        html: targetHtml,
+        quote: quotedMessage,
+      );
+    }
+
+    Future<void> sendToTarget(
+      XmppRecipientIntent target, {
+      required bool updateUploads,
+    }) async {
+      final chatId = target.chatId;
+      final prepared = preparedTargets[chatId]!;
+      final targetChat = prepared.chat;
+      final targetBody = prepared.body;
+      final targetHtml = prepared.html;
+      final quotedMessage = prepared.quote;
       final targetQuotedReferenceId = quotedMessage?.replyId(
         isGroupChat: targetChat.type == ChatType.groupChat,
       );
@@ -1654,6 +1752,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       switch (error) {
         DraftSendNoRecipientsException() => DraftSendFailureType.noRecipients,
         DraftSendNoContentException() => DraftSendFailureType.noContent,
+        DraftSendContentTooLongException() =>
+          DraftSendFailureType.xmppContentTooLong,
         DraftSendFailedException() => DraftSendFailureType.sendFailed,
       };
 

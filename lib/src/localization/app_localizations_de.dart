@@ -1213,6 +1213,22 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ein Anhang ist auf diesem Gerät nicht verfügbar, daher kann dieser Entwurf nicht synchronisiert werden.';
 
   @override
+  String get messageXmppContentTooLong =>
+      'Diese Nachricht ist zu groß, um sie über XMPP zu senden. Kürze die Nachricht oder den zitierten Inhalt.';
+
+  @override
+  String get messageEmailSubjectTooLong =>
+      'Der E-Mail-Betreff ist zu lang. Kürze ihn vor dem Senden.';
+
+  @override
+  String get messageReactionLimitReached =>
+      'Du hast das Reaktionslimit für diese Nachricht erreicht. Entferne eine deiner Reaktionen, bevor du eine weitere hinzufügst.';
+
+  @override
+  String get draftSyncInvalidPayload =>
+      'Dieser Entwurf ist auf diesem Gerät gespeichert, aber einige Felder sind ungültig oder überschreiten die Synchronisierungslimits. Bearbeite den Entwurf, bevor du die Synchronisierung erneut versuchst.';
+
+  @override
   String get draftSyncServerRejected =>
       'Der Server hat diese Entwurfsaktualisierung abgelehnt.';
 

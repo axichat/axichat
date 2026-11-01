@@ -22,6 +22,7 @@ import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/draft/draft_recipient_service.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
@@ -45,6 +46,7 @@ import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/xmpp/muc/occupant.dart';
@@ -7402,6 +7404,81 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
+    ChatMessageKey? contentFailure;
+    if (requiresEmail &&
+        !isEmailSubjectWithinLimit(
+          stripSyntheticForwardSubjectMarker(
+            syntheticEmailReply?.subject ?? subject,
+          ),
+        )) {
+      contentFailure = ChatMessageKey.messageEmailSubjectTooLong;
+    }
+    for (final recipient in xmppRecipients) {
+      final intent = recipient.intent;
+      if (intent is! XmppRecipientIntent) continue;
+      final targetText = _xmppRecipientText(
+        body: xmppBody,
+        quotedDraft: quotedDraft,
+        chatId: intent.chatId,
+      );
+      final quotedBody = quotedDraft?.chatId == intent.chatId
+          ? quotedDraft?.body
+          : null;
+      if (!isXmppMessageContentWithinLimits(
+        text: targetText,
+        quotedBody: quotedBody,
+      )) {
+        contentFailure = ChatMessageKey.messageXmppContentTooLong;
+        break;
+      }
+      for (var index = 0; index < queuedAttachments.length; index += 1) {
+        final attachment = queuedAttachments[index].attachment;
+        final appliesCaption =
+            index == 0 &&
+            hasXmppBody &&
+            !xmppAttachmentContextRequiresSeparateMessage;
+        final content = _xmppAttachmentContent(
+          attachment: appliesCaption
+              ? attachment.copyWith(caption: xmppBody)
+              : attachment,
+          chatId: intent.chatId,
+          quotedDraft: index == 0 && !sendsXmppQuoteSeparately
+              ? quotedDraft
+              : null,
+          htmlCaption: null,
+        );
+        if (!isXmppMessageContentWithinLimits(
+          text: content.attachment.caption?.trim() ?? '',
+          htmlBody: content.htmlCaption,
+          quotedBody: index == 0 && !sendsXmppQuoteSeparately
+              ? quotedBody
+              : null,
+        )) {
+          contentFailure = ChatMessageKey.messageXmppContentTooLong;
+          break;
+        }
+      }
+    }
+    if (shouldAttemptXmppDirect &&
+        !isXmppMessageContentWithinLimits(
+          text: xmppBody,
+          quotedBody: quotedDraft?.chatId == chat.chatId
+              ? quotedDraft?.body
+              : null,
+        )) {
+      contentFailure = ChatMessageKey.messageXmppContentTooLong;
+    }
+    if (contentFailure != null) {
+      emit(state.copyWith(composerError: contentFailure));
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: contentFailure,
+          pendingAttachments: attachments,
+        ),
+      );
+      return;
+    }
     late final Draft? preparedDraft;
     final existingDraftId = event.draftId;
     final draftCausalToken = event.draftCausalToken;
@@ -7807,7 +7884,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _log.safeWarning(_sendEmailMessageFailedLogMessage, error, stackTrace);
       if (requiresEmail) {
         emit(
-          state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+          state.copyWith(
+            composerError: error is EmailServiceSubjectTooLongException
+                ? ChatMessageKey.messageEmailSubjectTooLong
+                : ChatMessageKey.chatComposerSendFailed,
+          ),
         );
       }
     } on XmppMessageException catch (error, stackTrace) {
@@ -8864,6 +8945,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               messageId: event.message.stanzaID,
               emoji: event.emoji,
             );
+    } on XmppReactionLimitException {
+      emit(
+        _attachToast(
+          state,
+          const ChatToast(message: ChatMessageKey.messageReactionLimitReached),
+        ),
+      );
     } on Exception catch (error, stackTrace) {
       _log.fine(_messageReactionFailedLogMessage, error, stackTrace);
     } finally {
@@ -10420,34 +10508,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final quote = quotedStanzaId != null && index == 0 ? quotedDraft : null;
         final groupId = attachmentGroupIds[chatId];
         final groupQuotedStanzaId = groupId == null ? null : quotedStanzaId;
-        final quotedContent =
-            index == 0 && quotedDraft != null && quotedDraft.chatId != chatId
-            ? ChatSubjectCodec.splitDisplayBody(
-                body: quotedDraft.plainText,
-                subject: quotedDraft.subject,
-              )
-            : null;
-        final quotedText = quotedContent == null
-            ? null
-            : syntheticReplyQuotedText(
-                quotedSubject: quotedContent.subject,
-                quotedBody: quotedContent.body,
-              );
-        final targetAttachment = quotedText == null
-            ? current.attachment
-            : current.attachment.copyWith(
-                caption: composeSyntheticReplyBody(
-                  body: current.attachment.caption ?? '',
-                  quotedText: quotedText,
-                ),
-              );
-        final targetHtmlCaption = quotedText == null
-            ? (shouldApplyCaption ? htmlCaption : null)
-            : syntheticReplyHtmlBody(
-                body: targetAttachment.caption ?? '',
-                htmlBody: shouldApplyCaption ? htmlCaption : null,
-                quotedText: quotedText,
-              );
+        final content = _xmppAttachmentContent(
+          attachment: current.attachment,
+          chatId: chatId,
+          quotedDraft: index == 0 ? quotedDraft : null,
+          htmlCaption: shouldApplyCaption ? htmlCaption : null,
+        );
+        final targetAttachment = content.attachment;
+        final targetHtmlCaption = content.htmlCaption;
         final separateText =
             !targetIsLocalOnly &&
             selectedChat.requiresSeparateAttachmentText(
@@ -11351,6 +11419,37 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       quotedText: syntheticReplyQuotedText(
         quotedSubject: content.subject,
         quotedBody: content.body,
+      ),
+    );
+  }
+
+  ({Attachment attachment, String? htmlCaption}) _xmppAttachmentContent({
+    required Attachment attachment,
+    required String chatId,
+    required Message? quotedDraft,
+    required String? htmlCaption,
+  }) {
+    if (quotedDraft == null || quotedDraft.chatId == chatId) {
+      return (attachment: attachment, htmlCaption: htmlCaption);
+    }
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: quotedDraft.plainText,
+      subject: quotedDraft.subject,
+    );
+    final quotedText = syntheticReplyQuotedText(
+      quotedSubject: content.subject,
+      quotedBody: content.body,
+    );
+    final caption = composeSyntheticReplyBody(
+      body: attachment.caption ?? '',
+      quotedText: quotedText,
+    );
+    return (
+      attachment: attachment.copyWith(caption: caption),
+      htmlCaption: syntheticReplyHtmlBody(
+        body: caption,
+        htmlBody: htmlCaption,
+        quotedText: quotedText,
       ),
     );
   }

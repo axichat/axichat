@@ -5,6 +5,9 @@ import 'package:axichat/src/common/html_content.dart';
 
 const syntheticReplySubjectPrefix = 'Re:';
 
+String xmppReplyFallback(String quotedBody) =>
+    quotedBody.split('\n').map((line) => '> $line\n').join();
+
 String syntheticReplySubject({
   required String? subject,
   required String? quotedSubject,

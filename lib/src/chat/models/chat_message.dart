@@ -54,6 +54,9 @@ enum ChatMessageKey {
   settingsSyncFailure,
   chatAttachmentSendFailed,
   chatComposerSendFailed,
+  messageXmppContentTooLong,
+  messageEmailSubjectTooLong,
+  messageReactionLimitReached,
   chatAxichatInvitePreferenceFailed,
   draftConflictSendBlocked,
   draftSendInProgress,
@@ -190,6 +193,11 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.settingsSyncFailure => l10n.settingsSyncFailureMessage,
     ChatMessageKey.chatAttachmentSendFailed => l10n.chatAttachmentSendFailed,
     ChatMessageKey.chatComposerSendFailed => l10n.chatComposerSendFailed,
+    ChatMessageKey.messageXmppContentTooLong => l10n.messageXmppContentTooLong,
+    ChatMessageKey.messageEmailSubjectTooLong =>
+      l10n.messageEmailSubjectTooLong,
+    ChatMessageKey.messageReactionLimitReached =>
+      l10n.messageReactionLimitReached,
     ChatMessageKey.chatAxichatInvitePreferenceFailed =>
       l10n.chatAxichatInvitePreferenceFailed,
     ChatMessageKey.draftConflictSendBlocked => l10n.draftConflictSendBlocked,

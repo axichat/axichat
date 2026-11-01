@@ -627,6 +627,7 @@ class _DraftSyncIssueRow extends StatelessWidget {
   String _message(BuildContext context) {
     return switch (DraftSyncIssue.fromStorage(value.syncIssue)) {
       DraftSyncIssue.payloadTooLarge => context.l10n.draftSyncPayloadTooLarge,
+      DraftSyncIssue.invalidPayload => context.l10n.draftSyncInvalidPayload,
       DraftSyncIssue.attachmentUnavailable =>
         context.l10n.draftSyncAttachmentUnavailable,
       DraftSyncIssue.serverRejected => context.l10n.draftSyncServerRejected,

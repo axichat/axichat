@@ -197,6 +197,7 @@ final class DraftCausalToken {
 
 enum DraftSyncIssue {
   payloadTooLarge,
+  invalidPayload,
   attachmentUnavailable,
   serverRejected;
 
