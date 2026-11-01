@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -263,6 +264,41 @@ abstract class RecurrenceRule with _$RecurrenceRule {
     validateProperties(rawProperties);
   }
 
+  static void validateJsonNumbers(Map<String, dynamic> json) {
+    void validate(Object? value) {
+      if (value != null && value is! int) {
+        throw const FormatException('Recurrence JSON values must be integers.');
+      }
+    }
+
+    validate(json['count']);
+    validate(json['interval']);
+    for (final field in [
+      'by_weekdays',
+      'by_seconds',
+      'by_minutes',
+      'by_hours',
+      'by_month_days',
+      'by_year_days',
+      'by_week_numbers',
+      'by_months',
+      'by_set_positions',
+    ]) {
+      if (json[field] case final List<dynamic> values) {
+        if (values.any((value) => value is! int)) {
+          throw const FormatException(
+            'Recurrence JSON values must be integers.',
+          );
+        }
+      }
+    }
+    if (json['by_days'] case final List<dynamic> days) {
+      for (final day in days.whereType<Map<String, dynamic>>()) {
+        validate(day['position']);
+      }
+    }
+  }
+
   static void validateProperties(Iterable<CalendarRawProperty> properties) {
     int integer(String raw, {bool signed = false}) {
       final value = raw.trim();
@@ -469,6 +505,7 @@ abstract class CalendarTask
 
   void validateImportedValues() {
     icsMeta?.validateCoordinates();
+    icsMeta?.validateAlarms();
     recurrence?.validateImportedValues();
     RecurrenceRule.validateMetadata(icsMeta);
     for (final override in occurrenceOverrides.values) {
@@ -477,6 +514,7 @@ abstract class CalendarTask
       for (final component in override.rawComponents) {
         CalendarGeo.validateComponent(component);
         RecurrenceRule.validateComponent(component);
+        CalendarAlarm.validateComponent(component);
       }
     }
   }

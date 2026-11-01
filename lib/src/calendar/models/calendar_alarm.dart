@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -226,4 +227,97 @@ abstract class CalendarAlarm with _$CalendarAlarm {
 
   factory CalendarAlarm.fromJson(Map<String, dynamic> json) =>
       _$CalendarAlarmFromJson(json);
+
+  static bool hasValidAlarms(
+    Iterable<CalendarAlarm> alarms, {
+    Iterable<CalendarAlarm> previous = const [],
+  }) {
+    final unchanged = List<CalendarAlarm>.of(previous);
+    for (final alarm in alarms) {
+      if (!alarm.hasValidNumericValues && !unchanged.remove(alarm)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static void validateAlarms(Iterable<CalendarAlarm> alarms) {
+    if (!hasValidAlarms(alarms)) {
+      throw const FormatException('Invalid alarm numeric value.');
+    }
+  }
+
+  static void validateComponent(CalendarRawComponent component) {
+    if (component.name.toUpperCase() == 'VALARM') {
+      int? repeat;
+      Duration? duration;
+      for (final property in component.properties) {
+        switch (property.name.toUpperCase()) {
+          case 'REPEAT':
+            if (!RegExp(r'^[+]?[0-9]+$').hasMatch(property.value)) {
+              throw const FormatException('Invalid alarm repeat count.');
+            }
+            repeat = int.tryParse(property.value);
+            if (repeat == null || repeat < 0) {
+              throw const FormatException('Invalid alarm repeat count.');
+            }
+          case 'DURATION':
+            duration = CalendarRawProperty.parseDuration(
+              property.value,
+              validateInput: true,
+            );
+            if (duration == null || duration <= Duration.zero) {
+              throw const FormatException('Invalid alarm repeat interval.');
+            }
+          case 'TRIGGER':
+            if (property.value.startsWith('P') ||
+                property.value.startsWith('-') ||
+                property.value.startsWith('+') ||
+                property.parameters.any(
+                  (parameter) =>
+                      parameter.name.toUpperCase() == 'VALUE' &&
+                      parameter.values.any(
+                        (value) => value.toUpperCase() == 'DURATION',
+                      ),
+                )) {
+              CalendarRawProperty.parseDuration(
+                property.value,
+                validateInput: true,
+              );
+            }
+        }
+      }
+      if ((repeat == null) != (duration == null)) {
+        throw const FormatException(
+          'Alarm repeat and interval must be paired.',
+        );
+      }
+    }
+    for (final child in component.components) {
+      validateComponent(child);
+    }
+  }
+
+  static void validateJsonNumbers(Map<String, dynamic> json) {
+    void validate(dynamic value) {
+      if (value != null && value is! int) {
+        throw const FormatException('Alarm JSON values must be integers.');
+      }
+    }
+
+    validate(json['repeat']);
+    validate(json['duration']);
+    if (json['trigger'] case final Map<String, dynamic> trigger) {
+      validate(trigger['offset']);
+    }
+  }
+}
+
+extension CalendarAlarmValidation on CalendarAlarm {
+  bool get hasValidNumericValues =>
+      (repeat == null || repeat! >= 0) &&
+      (duration == null || duration! > Duration.zero) &&
+      (repeat == null) == (duration == null) &&
+      (trigger.offset == null || trigger.offset! >= Duration.zero) &&
+      (!trigger.type.isRelative || trigger.offset != null);
 }

@@ -66,6 +66,7 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
                     : ReminderAnchor.start,
                 showBothAnchors: start != null && deadline != null,
                 advancedAlarms: alarms,
+                previousAdvancedAlarms: presentation.alarms,
                 showAdvancedAlarms: true,
                 onPermissionRequested: () => context.read<B>().add(
                   const CalendarEvent.reminderPermissionsRequested(),
@@ -122,6 +123,7 @@ class ReminderPreferencesField extends StatefulWidget {
     this.startOptions = calendarReminderStartOptions,
     this.deadlineOptions = calendarReminderDeadlineOptions,
     this.advancedAlarms,
+    this.previousAdvancedAlarms,
     this.referenceStart,
     this.showAdvancedAlarms = false,
     this.enabled = true,
@@ -143,6 +145,7 @@ class ReminderPreferencesField extends StatefulWidget {
   final List<Duration> startOptions;
   final List<Duration> deadlineOptions;
   final List<CalendarAlarm>? advancedAlarms;
+  final List<CalendarAlarm>? previousAdvancedAlarms;
   final DateTime? referenceStart;
   final bool showAdvancedAlarms;
   final bool enabled;
@@ -246,6 +249,14 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
               );
             },
             mixed: widget.mixed || widget.mixedAnchors.contains(widget.anchor),
+            inactiveLabel:
+                (usesDeadline
+                    ? widget.deadlineAvailable
+                    : widget.startAvailable)
+                ? null
+                : usesDeadline
+                ? l10n.calendarReminderInactiveDeadline
+                : l10n.calendarReminderInactiveStart,
             zeroLabel: zeroLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -267,6 +278,9 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             mixed:
                 widget.mixed ||
                 widget.mixedAnchors.contains(ReminderAnchor.start),
+            inactiveLabel: widget.startAvailable
+                ? null
+                : l10n.calendarReminderInactiveStart,
             zeroLabel: l10n.calendarReminderAtStartLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -292,6 +306,9 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             mixed:
                 widget.mixed ||
                 widget.mixedAnchors.contains(ReminderAnchor.deadline),
+            inactiveLabel: widget.deadlineAvailable
+                ? null
+                : l10n.calendarReminderInactiveDeadline,
             zeroLabel: l10n.calendarReminderAtDeadlineLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -304,6 +321,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           TaskSectionExpander(
             title: l10n.calendarReminderAdvancedAlarms,
             isExpanded: _advancedExpanded,
+            maintainState: true,
             onToggle: () => setState(() {
               _advancedExpanded = !_advancedExpanded;
             }),
@@ -319,6 +337,8 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             enabled: enabled,
             child: _AdvancedReminderEditor(
               alarms: _advancedDraft ?? resolvedAdvancedAlarms,
+              previousAlarms:
+                  widget.previousAdvancedAlarms ?? resolvedAdvancedAlarms,
               hasDraft: _advancedDraft != null,
               onChanged: (alarms) => setState(() => _advancedDraft = alarms),
               onCancelled: () => setState(() => _advancedDraft = null),
@@ -374,9 +394,10 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   }
 }
 
-class _AdvancedReminderEditor extends StatelessWidget {
+class _AdvancedReminderEditor extends StatefulWidget {
   const _AdvancedReminderEditor({
     required this.alarms,
+    required this.previousAlarms,
     required this.onApplied,
     required this.hasDraft,
     required this.onChanged,
@@ -384,6 +405,7 @@ class _AdvancedReminderEditor extends StatelessWidget {
     this.referenceStart,
   });
   final List<CalendarAlarm> alarms;
+  final List<CalendarAlarm> previousAlarms;
   final DateTime? referenceStart;
   final ValueChanged<List<CalendarAlarm>> onApplied;
   final bool hasDraft;
@@ -391,35 +413,75 @@ class _AdvancedReminderEditor extends StatelessWidget {
   final VoidCallback onCancelled;
 
   @override
+  State<_AdvancedReminderEditor> createState() =>
+      _AdvancedReminderEditorState();
+}
+
+class _AdvancedReminderEditorState extends State<_AdvancedReminderEditor> {
+  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CalendarAlarmsField(
-          alarms: alarms,
-          referenceStart: referenceStart,
-          showReminderNote: false,
-          showHeader: false,
-          onChanged: onChanged,
-        ),
-        if (hasDraft) ...[
-          SizedBox(height: context.spacing.s),
-          Wrap(
-            spacing: context.spacing.s,
-            runSpacing: context.spacing.s,
-            children: [
-              AxiButton.outline(
-                onPressed: onCancelled,
-                child: Text(context.l10n.commonCancel),
-              ),
-              AxiButton.primary(
-                onPressed: () => onApplied(alarms),
-                child: Text(context.l10n.calendarApplyChanges),
-              ),
-            ],
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FormField<List<CalendarAlarm>>(
+            validator: (_) =>
+                CalendarAlarm.hasValidAlarms(
+                  widget.alarms,
+                  previous: widget.previousAlarms,
+                )
+                ? null
+                : context.l10n.calendarErrorInputInvalid,
+            builder: (field) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CalendarAlarmsField(
+                  alarms: widget.alarms,
+                  previousAlarms: widget.previousAlarms,
+                  referenceStart: widget.referenceStart,
+                  showReminderNote: false,
+                  showHeader: false,
+                  onChanged: widget.onChanged,
+                ),
+                if (field.errorText case final error?)
+                  Text(
+                    error,
+                    style: context.textTheme.muted.copyWith(
+                      color: context.colorScheme.destructive,
+                    ),
+                  ),
+              ],
+            ),
           ),
+          if (widget.hasDraft) ...[
+            SizedBox(height: context.spacing.s),
+            Wrap(
+              spacing: context.spacing.s,
+              runSpacing: context.spacing.s,
+              children: [
+                AxiButton.outline(
+                  onPressed: () {
+                    setState(() => _formKey = GlobalKey<FormState>());
+                    widget.onCancelled();
+                  },
+                  child: Text(context.l10n.commonCancel),
+                ),
+                AxiButton.primary(
+                  onPressed: () {
+                    if (_formKey.currentState!.validate()) {
+                      widget.onApplied(widget.alarms);
+                    }
+                  },
+                  child: Text(context.l10n.calendarApplyChanges),
+                ),
+              ],
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -455,6 +517,7 @@ class _ReminderSection extends StatelessWidget {
     required this.options,
     required this.selected,
     this.onPermissionRequested,
+    this.inactiveLabel,
     required this.onOptionToggled,
     required this.zeroLabel,
     this.mixed = false,
@@ -468,6 +531,7 @@ class _ReminderSection extends StatelessWidget {
   final ValueChanged<Duration> onOptionToggled;
   final bool mixed;
   final String zeroLabel;
+  final String? inactiveLabel;
   final EdgeInsets? chipPadding;
 
   @override
@@ -506,6 +570,10 @@ class _ReminderSection extends StatelessWidget {
           ],
         ),
         SizedBox(height: spacing.xs),
+        if (inactiveLabel != null) ...[
+          Text(inactiveLabel!, style: context.textTheme.muted),
+          SizedBox(height: spacing.xs),
+        ],
         Wrap(
           spacing: spacing.s,
           runSpacing: spacing.s,

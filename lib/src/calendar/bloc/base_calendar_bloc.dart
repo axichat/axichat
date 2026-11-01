@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import 'package:axichat/src/common/async_queue.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -599,7 +600,23 @@ abstract class BaseCalendarBloc
               ..removeWhere((key, _) => actionKeys.contains(key)),
           ),
         );
-        for (final edit in prepareEdits()) {
+        final edits = prepareEdits();
+        try {
+          for (final edit in edits) {
+            _validateReminderEdit(edit);
+          }
+        } on CalendarTaskNotFoundException {
+          for (final edit in edits) {
+            _emitReminderFailure(edit, emit);
+          }
+          return;
+        } on FormatException {
+          for (final edit in edits) {
+            _emitReminderFailure(edit, emit);
+          }
+          return;
+        }
+        for (final edit in edits) {
           await _saveItemReminder(edit, emit);
         }
       });
@@ -635,19 +652,34 @@ abstract class BaseCalendarBloc
     );
   }
 
+  void _validateReminderEdit(CalendarItemRemindersChanged event) {
+    final List<CalendarAlarm> previous;
+    switch (event.kind) {
+      case ReminderKind.task:
+        final task = state.model.tasks[event.itemId];
+        if (task == null) throw CalendarTaskNotFoundException(event.itemId);
+        previous = state.taskWithReminders(task).icsMeta?.alarms ?? const [];
+      case ReminderKind.dayEvent:
+        final dayEvent = state.model.dayEvents[event.itemId];
+        if (dayEvent == null) throw CalendarTaskNotFoundException(event.itemId);
+        previous =
+            state.dayEventWithReminders(dayEvent).icsMeta?.alarms ?? const [];
+      case ReminderKind.meeting:
+        throw StateError('Meeting reminders are not private calendar items.');
+    }
+    if (event.alarms case final alarms?) {
+      if (!CalendarAlarm.hasValidAlarms(alarms, previous: previous)) {
+        throw const FormatException('Invalid alarm numeric value.');
+      }
+    }
+  }
+
   Future<void> _saveItemReminder(
     CalendarItemRemindersChanged event,
     Emitter<CalendarState> emit,
   ) async {
     try {
-      if (event.kind == ReminderKind.meeting) {
-        throw StateError('Meeting reminders are not private calendar items.');
-      }
-      if (event.kind == ReminderKind.task
-          ? !state.model.tasks.containsKey(event.itemId)
-          : !state.model.dayEvents.containsKey(event.itemId)) {
-        throw CalendarTaskNotFoundException(event.itemId);
-      }
+      _validateReminderEdit(event);
       final service = _reminderService;
       final value = event.preferences.normalizedWithAlarms(
         event.alarms ?? const [],
@@ -709,6 +741,8 @@ abstract class BaseCalendarBloc
         }
       }
     } on CalendarTaskNotFoundException {
+      _emitReminderFailure(event, emit);
+    } on FormatException {
       _emitReminderFailure(event, emit);
     } on FileSystemException {
       _emitReminderFailure(event, emit);
@@ -792,6 +826,12 @@ abstract class BaseCalendarBloc
         _emitTaskCreationValidationError(validationError, emit);
         event.result?.complete(CalendarTaskCreationRejected(validationError));
         return;
+      }
+      if (!CalendarAlarm.hasValidAlarms(event.icsMeta?.alarms ?? const [])) {
+        throw const CalendarValidationException(
+          'alarms',
+          'Invalid numeric value',
+        );
       }
       if (event.icsMeta?.geo?.hasValidCoordinates == false) {
         throw const CalendarValidationException(
@@ -1642,6 +1682,12 @@ abstract class BaseCalendarBloc
   ) async {
     _CalendarHistoryEntry? historyEntry;
     try {
+      if (!CalendarAlarm.hasValidAlarms(event.icsMeta?.alarms ?? const [])) {
+        throw const CalendarValidationException(
+          'alarms',
+          'Invalid numeric value',
+        );
+      }
       if (event.title.trim().isEmpty) {
         throw const CalendarValidationException(
           'title',

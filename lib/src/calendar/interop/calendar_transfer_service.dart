@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'dart:io';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
@@ -49,6 +50,7 @@ class CalendarImportResult {
     }
     for (final event in dayEvents) {
       event.icsMeta?.validateCoordinates();
+      event.icsMeta?.validateAlarms();
       event.recurrence?.validateImportedValues();
       RecurrenceRule.validateMetadata(event.icsMeta);
     }
@@ -300,6 +302,24 @@ class CalendarTransferService {
     return result.tasks;
   }
 
+  void _validateItemJson(
+    Map<String, dynamic> item, {
+    bool includesRecurrence = true,
+  }) {
+    if (includesRecurrence && item['recurrence'] is Map<String, dynamic>) {
+      RecurrenceRule.validateJsonNumbers(
+        item['recurrence'] as Map<String, dynamic>,
+      );
+    }
+    if (item['ics_meta'] case final Map<String, dynamic> metadata) {
+      if (metadata['alarms'] case final List<dynamic> alarms) {
+        for (final alarm in alarms.whereType<Map<String, dynamic>>()) {
+          CalendarAlarm.validateJsonNumbers(alarm);
+        }
+      }
+    }
+  }
+
   CalendarImportResult _decodeJson(String input) {
     final dynamic decoded = jsonDecode(input);
 
@@ -310,6 +330,22 @@ class CalendarTransferService {
           version >= 2 &&
           decoded['calendar_model'] != null) {
         final modelJson = decoded['calendar_model'] as Map<String, dynamic>;
+        for (final field in [
+          'tasks',
+          'day_events',
+          'journals',
+          'availability',
+        ]) {
+          if (modelJson[field] case final Map<String, dynamic> values) {
+            for (final value
+                in values.values.whereType<Map<String, dynamic>>()) {
+              _validateItemJson(
+                value,
+                includesRecurrence: field == 'tasks' || field == 'day_events',
+              );
+            }
+          }
+        }
         final model = CalendarModel.fromJson(modelJson);
         return CalendarImportResult(
           tasks: model.tasks.values.toList(),
@@ -323,20 +359,20 @@ class CalendarTransferService {
       if (decoded['tasks'] is List) {
         final List<dynamic> tasks = decoded['tasks'] as List<dynamic>;
         return CalendarImportResult(
-          tasks: tasks
-              .whereType<Map<String, dynamic>>()
-              .map(CalendarTask.fromJson)
-              .toList(),
+          tasks: tasks.whereType<Map<String, dynamic>>().map((value) {
+            _validateItemJson(value);
+            return CalendarTask.fromJson(value);
+          }).toList(),
         );
       }
     }
 
     if (decoded is List) {
       return CalendarImportResult(
-        tasks: decoded
-            .whereType<Map<String, dynamic>>()
-            .map(CalendarTask.fromJson)
-            .toList(),
+        tasks: decoded.whereType<Map<String, dynamic>>().map((value) {
+          _validateItemJson(value);
+          return CalendarTask.fromJson(value);
+        }).toList(),
       );
     }
 

@@ -183,15 +183,6 @@ const int _minutesPerHour = 60;
 const int _hoursPerDay = 24;
 const int _daysPerWeek = 7;
 
-const String _icsDurationPattern =
-    r'^(-)?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$';
-const int _icsDurationSignGroup = 1;
-const int _icsDurationWeeksGroup = 2;
-const int _icsDurationDaysGroup = 3;
-const int _icsDurationHoursGroup = 4;
-const int _icsDurationMinutesGroup = 5;
-const int _icsDurationSecondsGroup = 6;
-
 const String _icsDurationPrefix = 'P';
 const String _icsDurationTimePrefix = 'T';
 const String _icsDurationWeekSuffix = 'W';
@@ -206,8 +197,6 @@ const String _icsChecklistCompleteKey = 'isCompleted';
 const String _icsChecklistOrderKey = 'order';
 
 const int _percentScale = 100;
-
-final RegExp _icsDurationRegExp = RegExp(_icsDurationPattern);
 
 enum CalendarIcsExportFailure implements Exception {
   criticalPathRequiresTwoTasks,
@@ -346,6 +335,7 @@ class CalendarIcsCodec {
     if (validateInput) {
       CalendarGeo.validateComponent(root);
       RecurrenceRule.validateComponent(root);
+      CalendarAlarm.validateComponent(root);
     }
     final CalendarRawComponent? calendar = _findComponent(
       root,
@@ -2111,33 +2101,8 @@ String _formatDateTime(DateTime value, {required bool isUtc}) {
 
 String _pad(int value, int width) => value.toString().padLeft(width, '0');
 
-Duration? _parseDuration(String value) {
-  final RegExpMatch? match = _icsDurationRegExp.firstMatch(value);
-  if (match == null) {
-    return null;
-  }
-  final bool isNegative = match.group(_icsDurationSignGroup) != null;
-  final int weeks =
-      int.tryParse(match.group(_icsDurationWeeksGroup) ?? '') ?? 0;
-  final int days = int.tryParse(match.group(_icsDurationDaysGroup) ?? '') ?? 0;
-  final int hours =
-      int.tryParse(match.group(_icsDurationHoursGroup) ?? '') ?? 0;
-  final int minutes =
-      int.tryParse(match.group(_icsDurationMinutesGroup) ?? '') ?? 0;
-  final int seconds =
-      int.tryParse(match.group(_icsDurationSecondsGroup) ?? '') ?? 0;
-  final int totalDays = days + (weeks * _daysPerWeek);
-  final Duration duration = Duration(
-    days: totalDays,
-    hours: hours,
-    minutes: minutes,
-    seconds: seconds,
-  );
-  if (!isNegative) {
-    return duration;
-  }
-  return Duration(microseconds: duration.inMicroseconds * -1);
-}
+Duration? _parseDuration(String value) =>
+    CalendarRawProperty.parseDuration(value);
 
 String _formatDuration(Duration duration) {
   final bool isNegative = duration.isNegative;
@@ -2542,7 +2507,9 @@ CalendarAlarm? _parseAlarm(CalendarRawComponent component) {
 
 CalendarAlarmTrigger? _parseAlarmTrigger(CalendarRawProperty triggerProp) {
   final String value = triggerProp.value;
-  if (value.startsWith(_icsDurationPrefix) || value.startsWith('-')) {
+  if (value.startsWith(_icsDurationPrefix) ||
+      value.startsWith('-') ||
+      value.startsWith('+')) {
     final Duration? duration = _parseDuration(value);
     if (duration == null) {
       return null;

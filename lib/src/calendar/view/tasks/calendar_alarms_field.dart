@@ -2,11 +2,11 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -21,10 +21,7 @@ const String _emptyText = '';
 
 const int _alarmIndexOffset = 1;
 const int _alarmDefaultOffsetMinutes = 15;
-const int _alarmMinRepeatValue = 1;
-const int _alarmMinNumericValue = 0;
-const int _alarmMinutesPerHour = 60;
-const int _alarmHoursPerDay = 24;
+const int _alarmMinRepeatValue = 0;
 const int _alarmDaysPerWeek = 7;
 const int _alarmTextSelectionOffset = 0;
 
@@ -42,10 +39,6 @@ const Duration _alarmDefaultOffset = Duration(
 const List<CalendarAlarmRecipient> _emptyRecipients =
     <CalendarAlarmRecipient>[];
 const List<CalendarAttachment> _emptyAlarmAttachments = <CalendarAttachment>[];
-final List<TextInputFormatter> _digitsOnlyInputFormatters =
-    List<TextInputFormatter>.unmodifiable(<TextInputFormatter>[
-      FilteringTextInputFormatter.digitsOnly,
-    ]);
 
 enum AlarmOffsetUnit { minutes, hours, days, weeks }
 
@@ -57,26 +50,23 @@ extension AlarmOffsetUnitX on AlarmOffsetUnit {
     AlarmOffsetUnit.weeks => l10n.calendarAlarmUnitWeeks,
   };
 
-  Duration toDuration(int value) => switch (this) {
-    AlarmOffsetUnit.minutes => Duration(minutes: value),
-    AlarmOffsetUnit.hours => Duration(hours: value),
-    AlarmOffsetUnit.days => Duration(days: value),
-    AlarmOffsetUnit.weeks => Duration(days: value * _alarmDaysPerWeek),
+  int get _microsecondsPerUnit => switch (this) {
+    AlarmOffsetUnit.minutes => Duration.microsecondsPerMinute,
+    AlarmOffsetUnit.hours => Duration.microsecondsPerHour,
+    AlarmOffsetUnit.days => Duration.microsecondsPerDay,
+    AlarmOffsetUnit.weeks => Duration.microsecondsPerDay * _alarmDaysPerWeek,
   };
 
-  int valueFrom(Duration duration) => switch (this) {
-    AlarmOffsetUnit.minutes => duration.inMinutes,
-    AlarmOffsetUnit.hours => duration.inMinutes ~/ _alarmMinutesPerHour,
-    AlarmOffsetUnit.days => duration.inHours ~/ _alarmHoursPerDay,
-    AlarmOffsetUnit.weeks => duration.inDays ~/ _alarmDaysPerWeek,
-  };
+  Duration toDuration(int value) =>
+      CalendarRawProperty.durationFromMicroseconds(
+        BigInt.from(value) * BigInt.from(_microsecondsPerUnit),
+      );
 
-  bool canRepresent(Duration duration) => switch (this) {
-    AlarmOffsetUnit.minutes => true,
-    AlarmOffsetUnit.hours => duration.inMinutes % _alarmMinutesPerHour == 0,
-    AlarmOffsetUnit.days => duration.inHours % _alarmHoursPerDay == 0,
-    AlarmOffsetUnit.weeks => duration.inDays % _alarmDaysPerWeek == 0,
-  };
+  int valueFrom(Duration duration) =>
+      duration.inMicroseconds ~/ _microsecondsPerUnit;
+
+  bool canRepresent(Duration duration) =>
+      duration.inMicroseconds % _microsecondsPerUnit == 0;
 }
 
 extension CalendarAlarmActionLabelX on CalendarAlarmAction {
@@ -109,11 +99,12 @@ extension CalendarAlarmOffsetDirectionLabelX on CalendarAlarmOffsetDirection {
   };
 }
 
-class CalendarAlarmsField extends StatelessWidget {
+class CalendarAlarmsField extends StatefulWidget {
   const CalendarAlarmsField({
     super.key,
     required this.alarms,
     required this.onChanged,
+    this.previousAlarms = const [],
     this.title,
     this.referenceStart,
     this.showReminderNote = true,
@@ -121,6 +112,7 @@ class CalendarAlarmsField extends StatelessWidget {
   });
 
   final List<CalendarAlarm> alarms;
+  final List<CalendarAlarm> previousAlarms;
   final ValueChanged<List<CalendarAlarm>> onChanged;
   final String? title;
   final DateTime? referenceStart;
@@ -128,24 +120,46 @@ class CalendarAlarmsField extends StatelessWidget {
   final bool showHeader;
 
   @override
+  State<CalendarAlarmsField> createState() => _CalendarAlarmsFieldState();
+}
+
+class _CalendarAlarmsFieldState extends State<CalendarAlarmsField> {
+  late List<Key> _rowKeys;
+
+  @override
+  void initState() {
+    super.initState();
+    _rowKeys = List.generate(widget.alarms.length, (_) => UniqueKey());
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarAlarmsField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_rowKeys.length != widget.alarms.length) {
+      _rowKeys = List.generate(widget.alarms.length, (_) => UniqueKey());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final List<CalendarAlarm> items = alarms;
-    final String titleLabel = title ?? context.l10n.calendarAlarmsTitle;
+    final List<CalendarAlarm> items = widget.alarms;
+    final String titleLabel = widget.title ?? context.l10n.calendarAlarmsTitle;
     final Widget addButton = _AlarmAddButton(
       onPressed: () {
         final List<CalendarAlarm> next = List<CalendarAlarm>.from(items)
           ..add(_defaultAlarm());
-        onChanged(next);
+        setState(() => _rowKeys.add(UniqueKey()));
+        widget.onChanged(next);
       },
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showHeader)
+        if (widget.showHeader)
           TaskSectionHeader(title: titleLabel, trailing: addButton)
         else
           Align(alignment: Alignment.centerRight, child: addButton),
-        if (showReminderNote) ...[
+        if (widget.showReminderNote) ...[
           SizedBox(height: context.spacing.xxs),
           Text(
             context.l10n.calendarAlarmsHelper,
@@ -162,22 +176,27 @@ class CalendarAlarmsField extends StatelessWidget {
                 .entries
                 .map(
                   (entry) => Padding(
+                    key: _rowKeys[entry.key],
                     padding: EdgeInsets.only(bottom: context.spacing.m),
                     child: _AlarmCard(
                       index: entry.key,
                       alarm: entry.value,
-                      referenceStart: referenceStart,
+                      preserveUnchanged: widget.previousAlarms.contains(
+                        entry.value,
+                      ),
+                      referenceStart: widget.referenceStart,
                       onChanged: (updated) {
                         final List<CalendarAlarm> next =
                             List<CalendarAlarm>.from(items)
                               ..[entry.key] = updated;
-                        onChanged(next);
+                        widget.onChanged(next);
                       },
                       onRemove: () {
                         final List<CalendarAlarm> next =
                             List<CalendarAlarm>.from(items)
                               ..removeAt(entry.key);
-                        onChanged(next);
+                        setState(() => _rowKeys.removeAt(entry.key));
+                        widget.onChanged(next);
                       },
                     ),
                   ),
@@ -275,6 +294,7 @@ class _AlarmCard extends StatefulWidget {
   const _AlarmCard({
     required this.index,
     required this.alarm,
+    required this.preserveUnchanged,
     required this.referenceStart,
     required this.onChanged,
     required this.onRemove,
@@ -282,6 +302,7 @@ class _AlarmCard extends StatefulWidget {
 
   final int index;
   final CalendarAlarm alarm;
+  final bool preserveUnchanged;
   final DateTime? referenceStart;
   final ValueChanged<CalendarAlarm> onChanged;
   final VoidCallback onRemove;
@@ -291,7 +312,7 @@ class _AlarmCard extends StatefulWidget {
 }
 
 class _AlarmCardState extends State<_AlarmCard> {
-  late final TextEditingController _repeatController;
+  late TextEditingController _repeatController;
 
   @override
   void initState() {
@@ -305,10 +326,17 @@ class _AlarmCardState extends State<_AlarmCard> {
   void didUpdateWidget(covariant _AlarmCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final String nextText = widget.alarm.repeat?.toString() ?? _emptyText;
-    if (_repeatController.text != nextText) {
-      _repeatController
-        ..text = nextText
-        ..selection = TextSelection.collapsed(offset: nextText.length);
+    final parsed = int.tryParse(_repeatController.text, radix: 10);
+    if (oldWidget.alarm.repeat != widget.alarm.repeat &&
+        _repeatController.text != nextText &&
+        !(parsed != null && parsed >= 0 && parsed == widget.alarm.repeat)) {
+      _repeatController.dispose();
+      _repeatController = TextEditingController.fromValue(
+        TextEditingValue(
+          text: nextText,
+          selection: TextSelection.collapsed(offset: nextText.length),
+        ),
+      );
     }
   }
 
@@ -368,6 +396,7 @@ class _AlarmCardState extends State<_AlarmCard> {
               )
             : _AlarmRelativeTriggerField(
                 trigger: trigger,
+                preserveUnchanged: widget.preserveUnchanged,
                 isCompact: isCompact,
                 onChanged: (next) =>
                     widget.onChanged(alarm.copyWith(trigger: next)),
@@ -421,6 +450,7 @@ class _AlarmCardState extends State<_AlarmCard> {
                 repeatController: _repeatController,
                 repeat: alarm.repeat,
                 duration: alarm.duration,
+                preserveUnchanged: widget.preserveUnchanged,
                 isCompact: isCompact,
                 onRepeatChanged: (next) {
                   widget.onChanged(alarm.copyWith(repeat: next));
@@ -667,11 +697,13 @@ class _AlarmAbsoluteTriggerField extends StatelessWidget {
 class _AlarmRelativeTriggerField extends StatelessWidget {
   const _AlarmRelativeTriggerField({
     required this.trigger,
+    required this.preserveUnchanged,
     required this.isCompact,
     required this.onChanged,
   });
 
   final CalendarAlarmTrigger trigger;
+  final bool preserveUnchanged;
   final bool isCompact;
   final ValueChanged<CalendarAlarmTrigger> onChanged;
 
@@ -707,6 +739,8 @@ class _AlarmRelativeTriggerField extends StatelessWidget {
           hintText: context.l10n.calendarAlarmOffsetHint,
           value: offset,
           allowZero: true,
+          requiredValue: true,
+          preserveUnchanged: preserveUnchanged,
           onChanged: (next) => onChanged(trigger.copyWith(offset: next)),
         ),
       ],
@@ -825,6 +859,7 @@ class _AlarmRepeatField extends StatelessWidget {
     required this.repeatController,
     required this.repeat,
     required this.duration,
+    required this.preserveUnchanged,
     required this.isCompact,
     required this.onRepeatChanged,
     required this.onDurationChanged,
@@ -833,6 +868,7 @@ class _AlarmRepeatField extends StatelessWidget {
   final TextEditingController repeatController;
   final int? repeat;
   final Duration? duration;
+  final bool preserveUnchanged;
   final bool isCompact;
   final ValueChanged<int?> onRepeatChanged;
   final ValueChanged<Duration?> onDurationChanged;
@@ -841,6 +877,9 @@ class _AlarmRepeatField extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget repeatCountField = _AlarmRepeatCountField(
       controller: repeatController,
+      repeat: repeat,
+      duration: duration,
+      preserveUnchanged: preserveUnchanged,
       onChanged: onRepeatChanged,
     );
     final Widget repeatEveryField = _AlarmDurationRow(
@@ -848,6 +887,8 @@ class _AlarmRepeatField extends StatelessWidget {
       hintText: context.l10n.calendarAlarmOffsetHint,
       value: duration,
       allowZero: false,
+      requiredValue: repeat != null,
+      preserveUnchanged: preserveUnchanged,
       onChanged: onDurationChanged,
     );
     return Column(
@@ -868,10 +909,16 @@ class _AlarmRepeatField extends StatelessWidget {
 class _AlarmRepeatCountField extends StatelessWidget {
   const _AlarmRepeatCountField({
     required this.controller,
+    required this.repeat,
+    required this.duration,
+    required this.preserveUnchanged,
     required this.onChanged,
   });
 
   final TextEditingController controller;
+  final int? repeat;
+  final Duration? duration;
+  final bool preserveUnchanged;
   final ValueChanged<int?> onChanged;
 
   @override
@@ -881,7 +928,8 @@ class _AlarmRepeatCountField extends StatelessWidget {
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmRepeatCountHint),
         SizedBox(height: context.spacing.xxs),
-        TaskTextField(
+        TaskTextFormField(
+          key: ObjectKey(controller),
           variant: AxiInputVariant.ghost,
           contentPadding: EdgeInsets.symmetric(
             horizontal: context.spacing.m,
@@ -891,13 +939,30 @@ class _AlarmRepeatCountField extends StatelessWidget {
           hintText: context.l10n.calendarAlarmRepeatCountHint,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          validator: (raw) {
+            final value = raw ?? '';
+            if (preserveUnchanged && value == (repeat?.toString() ?? '')) {
+              return null;
+            }
+            if (value.isEmpty && duration == null) return null;
+            final parsed = int.tryParse(value, radix: 10);
+            return parsed != null && parsed >= _alarmMinRepeatValue
+                ? null
+                : context.l10n.calendarErrorInputInvalid;
+          },
           onChanged: (value) {
-            final int? parsed = int.tryParse(value);
+            if (value.isEmpty) {
+              onChanged(null);
+              return;
+            }
+            final parsed = int.tryParse(value, radix: 10);
             onChanged(
-              parsed != null && parsed >= _alarmMinRepeatValue ? parsed : null,
+              parsed != null && parsed >= _alarmMinRepeatValue
+                  ? parsed
+                  : repeat,
             );
           },
-          inputFormatters: _digitsOnlyInputFormatters,
         ),
       ],
     );
@@ -910,6 +975,8 @@ class _AlarmDurationRow extends StatelessWidget {
     required this.hintText,
     required this.value,
     required this.allowZero,
+    required this.requiredValue,
+    required this.preserveUnchanged,
     required this.onChanged,
   });
 
@@ -917,6 +984,8 @@ class _AlarmDurationRow extends StatelessWidget {
   final String hintText;
   final Duration? value;
   final bool allowZero;
+  final bool requiredValue;
+  final bool preserveUnchanged;
   final ValueChanged<Duration?> onChanged;
 
   @override
@@ -930,6 +999,8 @@ class _AlarmDurationRow extends StatelessWidget {
           value: value,
           hintText: hintText,
           allowZero: allowZero,
+          requiredValue: requiredValue,
+          preserveUnchanged: preserveUnchanged,
           onChanged: onChanged,
         ),
       ],
@@ -944,19 +1015,23 @@ class AlarmDurationField extends StatefulWidget {
     required this.hintText,
     required this.onChanged,
     required this.allowZero,
+    this.requiredValue = false,
+    this.preserveUnchanged = false,
   });
 
   final Duration? value;
   final String hintText;
   final ValueChanged<Duration?> onChanged;
   final bool allowZero;
+  final bool requiredValue;
+  final bool preserveUnchanged;
 
   @override
   State<AlarmDurationField> createState() => _AlarmDurationFieldState();
 }
 
 class _AlarmDurationFieldState extends State<AlarmDurationField> {
-  late final TextEditingController _controller;
+  late TextEditingController _controller;
   AlarmOffsetUnit _unit = AlarmOffsetUnit.minutes;
 
   @override
@@ -985,7 +1060,8 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
     return Row(
       children: [
         Expanded(
-          child: TaskTextField(
+          child: TaskTextFormField(
+            key: ObjectKey(_controller),
             variant: AxiInputVariant.ghost,
             contentPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -996,7 +1072,8 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             onChanged: _handleValueChanged,
-            inputFormatters: _digitsOnlyInputFormatters,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: _validateValue,
           ),
         ),
         SizedBox(width: context.spacing.s),
@@ -1043,21 +1120,32 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
   }
 
   void _syncFromValue(Duration? value) {
-    if (value == null) {
-      _controller
-        ..text = _emptyText
-        ..selection = const TextSelection.collapsed(
-          offset: _alarmTextSelectionOffset,
-        );
-      return;
+    if (_inputRepresents(value)) return;
+    if (value != null) {
+      _unit = _unitForDuration(value);
     }
-    final AlarmOffsetUnit resolvedUnit = _unitForDuration(value);
-    final int amount = resolvedUnit.valueFrom(value);
-    final String text = amount.toString();
-    setState(() => _unit = resolvedUnit);
-    _controller
-      ..text = text
-      ..selection = TextSelection.collapsed(offset: text.length);
+    final text = value == null ? _emptyText : _unit.valueFrom(value).toString();
+    if (_controller.text == text) return;
+    _controller.dispose();
+    _controller = TextEditingController.fromValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+    );
+  }
+
+  bool _inputRepresents(Duration? value) {
+    if (_controller.text.isEmpty) return value == null;
+    final parsed = int.tryParse(_controller.text, radix: 10);
+    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+      return false;
+    }
+    try {
+      return _unit.toDuration(parsed) == value;
+    } on FormatException {
+      return false;
+    }
   }
 
   AlarmOffsetUnit _unitForDuration(Duration duration) {
@@ -1069,21 +1157,49 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
     return AlarmOffsetUnit.minutes;
   }
 
+  String? _validateValue(String? raw) {
+    final value = raw ?? '';
+    final current = widget.value;
+    if (current != null &&
+        _unit == _unitForDuration(current) &&
+        value == _unit.valueFrom(current).toString() &&
+        (widget.preserveUnchanged ||
+            current > Duration.zero ||
+            widget.allowZero && current == Duration.zero)) {
+      return null;
+    }
+    if (value.isEmpty &&
+        (!widget.requiredValue ||
+            widget.preserveUnchanged && current == null)) {
+      return null;
+    }
+    final parsed = int.tryParse(value, radix: 10);
+    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+      return context.l10n.calendarErrorInputInvalid;
+    }
+    try {
+      _unit.toDuration(parsed);
+      return null;
+    } on FormatException {
+      return context.l10n.calendarErrorInputInvalid;
+    }
+  }
+
   void _handleValueChanged(String raw) {
-    final int? parsed = int.tryParse(raw);
-    if (parsed == null) {
+    if (raw.isEmpty) {
       widget.onChanged(null);
       return;
     }
-    if (parsed == _alarmMinNumericValue && !widget.allowZero) {
-      widget.onChanged(null);
+    final parsed = int.tryParse(raw, radix: 10);
+    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+      widget.onChanged(widget.value);
       return;
     }
-    if (parsed < _alarmMinNumericValue) {
-      widget.onChanged(null);
-      return;
+    try {
+      widget.onChanged(_unit.toDuration(parsed));
+    } on FormatException {
+      widget.onChanged(widget.value);
     }
-    widget.onChanged(_unit.toDuration(parsed));
   }
 }
 

@@ -62,6 +62,67 @@ abstract class CalendarRawProperty with _$CalendarRawProperty {
 
   factory CalendarRawProperty.fromJson(Map<String, dynamic> json) =>
       _$CalendarRawPropertyFromJson(json);
+
+  static final RegExp _durationPattern = RegExp(
+    r'^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
+  );
+
+  static Duration durationFromMicroseconds(BigInt microseconds) {
+    final value = microseconds.toInt();
+    if (BigInt.from(value) != microseconds) {
+      throw const FormatException('Duration cannot be represented.');
+    }
+    return Duration(microseconds: value);
+  }
+
+  static Duration? parseDuration(String value, {bool validateInput = false}) {
+    final match = _durationPattern.firstMatch(value);
+    if (match == null) {
+      if (validateInput) throw const FormatException('Invalid duration.');
+      return null;
+    }
+    final amounts = <int>[];
+    for (var group = 2; group <= 6; group++) {
+      final raw = match.group(group);
+      final parsed = raw == null ? null : int.tryParse(raw);
+      if (validateInput && raw != null && parsed == null) {
+        throw const FormatException('Duration cannot be represented.');
+      }
+      amounts.add(parsed ?? 0);
+    }
+    if (!validateInput) {
+      final duration = Duration(
+        days: amounts[1] + amounts[0] * 7,
+        hours: amounts[2],
+        minutes: amounts[3],
+        seconds: amounts[4],
+      );
+      return match.group(1) == '-'
+          ? Duration(microseconds: duration.inMicroseconds * -1)
+          : duration;
+    }
+    if (List.generate(
+      5,
+      (index) => match.group(index + 2),
+    ).every((v) => v == null)) {
+      throw const FormatException('Invalid duration.');
+    }
+    final units = <int>[
+      Duration.microsecondsPerDay * 7,
+      Duration.microsecondsPerDay,
+      Duration.microsecondsPerHour,
+      Duration.microsecondsPerMinute,
+      Duration.microsecondsPerSecond,
+    ];
+    var microseconds = BigInt.zero;
+    for (var index = 0; index < amounts.length; index++) {
+      microseconds += BigInt.from(amounts[index]) * BigInt.from(units[index]);
+    }
+    final duration = durationFromMicroseconds(microseconds);
+    return match.group(1) == '-'
+        ? Duration(microseconds: -duration.inMicroseconds)
+        : duration;
+  }
 }
 
 @freezed

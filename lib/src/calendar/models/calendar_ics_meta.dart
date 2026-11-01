@@ -305,6 +305,13 @@ extension CalendarIcsMetaJson on CalendarIcsMeta {
 }
 
 extension CalendarIcsMetaValidation on CalendarIcsMeta {
+  void validateAlarms() {
+    CalendarAlarm.validateAlarms(alarms);
+    for (final component in rawComponents) {
+      CalendarAlarm.validateComponent(component);
+    }
+  }
+
   void validateCoordinates() {
     geo?.validateCoordinates();
     CalendarGeo.validateProperties(rawProperties);

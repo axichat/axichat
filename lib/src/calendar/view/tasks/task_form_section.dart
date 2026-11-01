@@ -154,6 +154,7 @@ class TaskSectionExpander extends StatelessWidget {
     this.uppercase = true,
     this.enabled = true,
     this.collapsedHint,
+    this.maintainState = false,
   });
 
   final String title;
@@ -165,6 +166,7 @@ class TaskSectionExpander extends StatelessWidget {
   final bool uppercase;
   final bool enabled;
   final Widget? collapsedHint;
+  final bool maintainState;
 
   @override
   Widget build(BuildContext context) {
@@ -196,10 +198,19 @@ class TaskSectionExpander extends StatelessWidget {
     final Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (isExpanded) ...[
-          SizedBox(height: context.spacing.s),
-          IgnorePointer(ignoring: !enabled, child: child),
-        ] else if (collapsedHint != null) ...[
+        if (maintainState || isExpanded)
+          Visibility(
+            visible: isExpanded,
+            maintainState: maintainState,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: context.spacing.s),
+                IgnorePointer(ignoring: !enabled, child: child),
+              ],
+            ),
+          ),
+        if (!isExpanded && collapsedHint != null) ...[
           SizedBox(height: context.spacing.s),
           collapsedHint!,
         ],

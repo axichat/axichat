@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -472,6 +473,7 @@ abstract class CalendarModel with _$CalendarModel {
       ...availability.values.map((value) => value.icsMeta),
     ]) {
       meta?.validateCoordinates();
+      meta?.validateAlarms();
       RecurrenceRule.validateMetadata(meta);
     }
     for (final event in dayEvents.values) {
@@ -481,6 +483,7 @@ abstract class CalendarModel with _$CalendarModel {
       for (final component in value.rawComponents) {
         CalendarGeo.validateComponent(component);
         RecurrenceRule.validateComponent(component);
+        CalendarAlarm.validateComponent(component);
       }
     }
   }
