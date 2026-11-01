@@ -11,6 +11,7 @@ import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -40,6 +41,18 @@ class CalendarImportResult {
   final CalendarModel? model;
 
   final bool isFullModel;
+
+  void validateImportedValues() {
+    model?.validateImportedValues();
+    for (final task in tasks) {
+      task.validateImportedValues();
+    }
+    for (final event in dayEvents) {
+      event.icsMeta?.validateCoordinates();
+      event.recurrence?.validateImportedValues();
+      RecurrenceRule.validateMetadata(event.icsMeta);
+    }
+  }
 }
 
 class CalendarTransferService {
@@ -262,7 +275,7 @@ class CalendarTransferService {
     onStage?.call(ExportStage.decoding);
 
     if (extension == '.ics') {
-      final CalendarModel model = _icsCodec.decode(data);
+      final CalendarModel model = _icsCodec.decode(data, validateInput: true);
       return CalendarImportResult(
         tasks: model.tasks.values.toList(),
         dayEvents: model.dayEvents.values.toList(),
@@ -273,7 +286,7 @@ class CalendarTransferService {
     }
 
     if (extension == '.json') {
-      return _decodeJson(data);
+      return _decodeJson(data)..validateImportedValues();
     }
 
     throw const FormatException('Unsupported calendar format');

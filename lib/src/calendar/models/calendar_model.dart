@@ -462,6 +462,29 @@ abstract class CalendarModel with _$CalendarModel {
 
   const CalendarModel._();
 
+  void validateImportedValues() {
+    for (final task in tasks.values) {
+      task.validateImportedValues();
+    }
+    for (final meta in <CalendarIcsMeta?>[
+      ...dayEvents.values.map((event) => event.icsMeta),
+      ...journals.values.map((journal) => journal.icsMeta),
+      ...availability.values.map((value) => value.icsMeta),
+    ]) {
+      meta?.validateCoordinates();
+      RecurrenceRule.validateMetadata(meta);
+    }
+    for (final event in dayEvents.values) {
+      event.recurrence?.validateImportedValues();
+    }
+    if (collection case final value?) {
+      for (final component in value.rawComponents) {
+        CalendarGeo.validateComponent(component);
+        RecurrenceRule.validateComponent(component);
+      }
+    }
+  }
+
   Iterable<Reminder> remindersAfter(DateTime now) sync* {
     for (final CalendarTask task in tasks.values) {
       yield* task.reminderInstancesAfter(now);

@@ -341,8 +341,12 @@ class CalendarIcsCodec {
     return writer.toString();
   }
 
-  CalendarModel decode(String data) {
+  CalendarModel decode(String data, {bool validateInput = false}) {
     final CalendarRawComponent root = _IcsParser().parse(data);
+    if (validateInput) {
+      CalendarGeo.validateComponent(root);
+      RecurrenceRule.validateComponent(root);
+    }
     final CalendarRawComponent? calendar = _findComponent(
       root,
       _icsComponentVcalendar,
@@ -1949,7 +1953,7 @@ CalendarIcsMeta _parseMeta(CalendarRawComponent component) {
     ).firstOrNull?.encodedValue,
   );
   final String? url = _firstPropertyValue(properties, _icsPropertyUrl);
-  final CalendarGeo? geo = _parseGeo(
+  final CalendarGeo? geo = CalendarGeo.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyGeo),
   );
   final List<CalendarAttachment> attachments = _parseAttachments(
@@ -2185,22 +2189,6 @@ String _formatDuration(Duration duration) {
       ..write(_icsDurationSecondSuffix);
   }
   return buffer.toString();
-}
-
-CalendarGeo? _parseGeo(String? value) {
-  if (value == null || value.isEmpty) {
-    return null;
-  }
-  final List<String> parts = value.split(_icsValueSemicolon);
-  if (parts.length != 2) {
-    return null;
-  }
-  final double? lat = double.tryParse(parts.first);
-  final double? lon = double.tryParse(parts.last);
-  if (lat == null || lon == null) {
-    return null;
-  }
-  return CalendarGeo(latitude: lat, longitude: lon);
 }
 
 List<String> _parseCategories(String? value) {

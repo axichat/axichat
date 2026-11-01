@@ -145,6 +145,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   late final TaskChecklistController _checklistController;
   late final CalendarTaskClipboardController _fallbackTaskClipboardController;
   final GlobalKey<ShadFormState> _addTaskFormKey = GlobalKey<ShadFormState>();
+  final GlobalKey<FormState> _selectionFormKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final FocusNode _titleFocusNode = FocusNode(debugLabel: 'sidebarTitleInput');
   final _descriptionController = TextEditingController();
@@ -827,6 +828,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ),
                               onToggleCompletion: _toggleSidebarTaskCompletion,
                             );
+                            contentBody = Form(
+                              key: _selectionFormKey,
+                              child: contentBody,
+                            );
                           } else {
                             final List<CalendarTask> allUnscheduledTasks =
                                 _sortTasksByDeadline(
@@ -1506,6 +1511,24 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   bool _applySelectionBatchChanges({required Set<String> reminderTaskIds}) {
+    if (!(_selectionFormKey.currentState?.validate() ?? false)) return false;
+    final String? titleError = _selectionTitleDirty
+        ? TaskTitleValidation.validate(
+            _selectionTitleController.text,
+            context.l10n,
+          )
+        : null;
+    final String? descriptionError = _selectionDescriptionDirty
+        ? TaskTitleValidation.validateDescription(
+            _selectionDescriptionController.text,
+            context.l10n,
+          )
+        : null;
+    if (titleError != null || descriptionError != null) {
+      _setSelectionMessage(titleError ?? descriptionError!);
+      return false;
+    }
+
     if (context.read<B>().state.selectedTaskIds.isEmpty) {
       _setSelectionMessage(context.l10n.calendarSelectionRequired);
       return false;
@@ -1514,11 +1537,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _setSelectionMessage(context.l10n.calendarSelectionNoPending);
       return false;
     }
-    if (_selectionTitleDirty && _selectionTitleController.text.trim().isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionTitleBlank);
-      return false;
-    }
-
     bool applied = false;
 
     if (_selectionTitleDirty && _applySelectionTitle()) {
@@ -6973,6 +6991,8 @@ class _AdvancedOptions extends StatelessWidget {
               TaskDescriptionField(
                 controller: descriptionController,
                 hintText: l10n.calendarDescriptionHint,
+                validator: (value) =>
+                    TaskTitleValidation.validateDescription(value, l10n),
                 minLines: 2,
                 maxLines: 4,
                 variant: AxiInputVariant.ghost,

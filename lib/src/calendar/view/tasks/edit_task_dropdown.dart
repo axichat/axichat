@@ -604,9 +604,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         : ValueListenableBuilder<TextEditingValue>(
             valueListenable: _titleController,
             builder: (context, value, _) {
-              final bool canSave =
-                  TaskTitleValidation.validate(value.text, context.l10n) ==
-                  null;
+              final bool canSave = _validateEditedTitle(value.text) == null;
               return AxiSheetHeader(
                 title: Text(context.l10n.calendarEditTaskTitle),
                 onClose: _handleCancel,
@@ -659,8 +657,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         return ValueListenableBuilder<TextEditingValue>(
           valueListenable: _titleController,
           builder: (context, value, _) {
-            final bool canSave =
-                TaskTitleValidation.validate(value.text, context.l10n) == null;
+            final bool canSave = _validateEditedTitle(value.text) == null;
             return _EditTaskActionsRow(
               task: widget.task,
               onDelete: () {
@@ -710,10 +707,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   children: [
                     _EditTaskTitleField(
                       controller: _titleController,
-                      validator: (value) => TaskTitleValidation.validate(
-                        value ?? '',
-                        context.l10n,
-                      ),
+                      validator: _validateEditedTitle,
                       onChanged: _handleTitleChanged,
                       focusNode: _titleFocusNode,
                       autovalidateMode: AutovalidateMode.disabled,
@@ -755,6 +749,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskDescriptionField(
                         controller: _descriptionController,
                         onChanged: _handleDescriptionChanged,
+                        validator: _validateEditedDescription,
                         enabled: true,
                       ),
                       SizedBox(height: context.spacing.s),
@@ -799,6 +794,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskDescriptionField(
                         controller: _descriptionController,
                         onChanged: _handleDescriptionChanged,
+                        validator: _validateEditedDescription,
                         enabled: true,
                       ),
                       SizedBox(height: context.spacing.s),
@@ -929,11 +925,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                           for (final child in <Widget>[
                             _EditTaskTitleField(
                               controller: _titleController,
-                              validator: (value) =>
-                                  TaskTitleValidation.validate(
-                                    value ?? '',
-                                    context.l10n,
-                                  ),
+                              validator: _validateEditedTitle,
                               onChanged: _handleTitleChanged,
                               focusNode: _titleFocusNode,
                               autovalidateMode: AutovalidateMode.disabled,
@@ -978,6 +970,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             _EditTaskDescriptionField(
                               controller: _descriptionController,
                               onChanged: _handleDescriptionChanged,
+                              validator: _validateEditedDescription,
                               enabled: true,
                             ),
                             SizedBox(height: context.spacing.s),
@@ -1240,6 +1233,17 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _dismiss();
     }
   }
+
+  String? _validateEditedTitle(String? value) =>
+      !_isTouched(_TaskEditField.title) || value == widget.task.title
+      ? null
+      : TaskTitleValidation.validate(value ?? '', context.l10n);
+
+  String? _validateEditedDescription(String? value) =>
+      !_isTouched(_TaskEditField.description) ||
+          value == (widget.task.description ?? '')
+      ? null
+      : TaskTitleValidation.validateDescription(value, context.l10n);
 
   bool _saveChanges() {
     _checklistController.commitPendingEntry();
@@ -1636,11 +1640,13 @@ class _EditTaskDescriptionField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     required this.enabled,
+    required this.validator,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final bool enabled;
+  final FormFieldValidator<String> validator;
 
   @override
   Widget build(BuildContext context) {
@@ -1652,6 +1658,7 @@ class _EditTaskDescriptionField extends StatelessWidget {
       maxLines: 4,
       textCapitalization: TextCapitalization.sentences,
       enabled: enabled,
+      validator: validator,
     );
   }
 }

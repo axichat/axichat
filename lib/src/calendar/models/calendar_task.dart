@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -192,6 +193,177 @@ abstract class RecurrenceRule with _$RecurrenceRule {
 
   bool get isNone => frequency == RecurrenceFrequency.none;
 
+  bool hasValidNumericValues({RecurrenceRule? previous}) {
+    bool inRange(
+      List<int>? values,
+      List<int>? previousValues,
+      int minimum,
+      int maximum, {
+      bool allowNegative = false,
+    }) =>
+        previous != null && listEquals(values, previousValues) ||
+        values == null ||
+        values.every(
+          (value) =>
+              value >= minimum && value <= maximum ||
+              allowNegative && value >= -maximum && value <= -minimum,
+        );
+
+    return (interval == previous?.interval || interval > 0) &&
+        (count == previous?.count || count == null || count! > 0) &&
+        inRange(byWeekdays, previous?.byWeekdays, 1, 7) &&
+        inRange(bySeconds, previous?.bySeconds, 0, 60) &&
+        inRange(byMinutes, previous?.byMinutes, 0, 59) &&
+        inRange(byHours, previous?.byHours, 0, 23) &&
+        inRange(
+          byMonthDays,
+          previous?.byMonthDays,
+          1,
+          31,
+          allowNegative: true,
+        ) &&
+        inRange(
+          byYearDays,
+          previous?.byYearDays,
+          1,
+          366,
+          allowNegative: true,
+        ) &&
+        inRange(
+          byWeekNumbers,
+          previous?.byWeekNumbers,
+          1,
+          53,
+          allowNegative: true,
+        ) &&
+        inRange(byMonths, previous?.byMonths, 1, 12) &&
+        inRange(
+          bySetPositions,
+          previous?.bySetPositions,
+          1,
+          366,
+          allowNegative: true,
+        ) &&
+        (previous != null && listEquals(byDays, previous.byDays) ||
+            byDays == null ||
+            byDays!.every(
+              (value) =>
+                  value.position == null ||
+                  value.position! >= -53 &&
+                      value.position! <= 53 &&
+                      value.position != 0,
+            ));
+  }
+
+  void validateImportedValues() {
+    if (!hasValidNumericValues()) {
+      throw const FormatException('Invalid recurrence numeric value.');
+    }
+    CalendarGeo.validateProperties(rawProperties);
+    validateProperties(rawProperties);
+  }
+
+  static void validateProperties(Iterable<CalendarRawProperty> properties) {
+    int integer(String raw, {bool signed = false}) {
+      final value = raw.trim();
+      if (!RegExp(signed ? r'^[+-]?[0-9]+$' : r'^[0-9]+$').hasMatch(value)) {
+        throw const FormatException('Invalid recurrence numeric value.');
+      }
+      final parsed = int.tryParse(value);
+      if (parsed == null) {
+        throw const FormatException('Invalid recurrence numeric value.');
+      }
+      return parsed;
+    }
+
+    List<int> integers(String raw, {bool signed = false}) => raw
+        .split(',')
+        .map((value) => integer(value, signed: signed))
+        .toList(growable: false);
+
+    List<RecurrenceWeekday> weekdays(String raw) => raw
+        .split(',')
+        .map((value) {
+          final match = RegExp(
+            r'^([+-]?[0-9]+)?([A-Z]{2})$',
+          ).firstMatch(value.trim().toUpperCase());
+          if (match == null) {
+            throw const FormatException('Invalid recurrence weekday.');
+          }
+          final weekday = CalendarWeekday.fromIcsValue(match.group(2));
+          if (weekday == null) {
+            throw const FormatException('Invalid recurrence weekday.');
+          }
+          final position = match.group(1);
+          return RecurrenceWeekday(
+            weekday: weekday,
+            position: position == null ? null : integer(position, signed: true),
+          );
+        })
+        .toList(growable: false);
+
+    for (final property in properties) {
+      if (property.name.toUpperCase() != 'RRULE') continue;
+      for (final part in property.value.split(';')) {
+        final separator = part.indexOf('=');
+        final name = (separator < 0 ? part : part.substring(0, separator))
+            .trim()
+            .toUpperCase();
+        final value = separator < 0 ? '' : part.substring(separator + 1);
+        final rule = switch (name) {
+          'COUNT' => none.copyWith(count: integer(value)),
+          'INTERVAL' => none.copyWith(interval: integer(value)),
+          'BYSECOND' => none.copyWith(bySeconds: integers(value)),
+          'BYMINUTE' => none.copyWith(byMinutes: integers(value)),
+          'BYHOUR' => none.copyWith(byHours: integers(value)),
+          'BYDAY' => none.copyWith(byDays: weekdays(value)),
+          'BYMONTHDAY' => none.copyWith(
+            byMonthDays: integers(value, signed: true),
+          ),
+          'BYYEARDAY' => none.copyWith(
+            byYearDays: integers(value, signed: true),
+          ),
+          'BYWEEKNO' => none.copyWith(
+            byWeekNumbers: integers(value, signed: true),
+          ),
+          'BYMONTH' => none.copyWith(byMonths: integers(value)),
+          'BYSETPOS' => none.copyWith(
+            bySetPositions: integers(value, signed: true),
+          ),
+          _ => null,
+        };
+        if (rule?.hasValidNumericValues() == false) {
+          throw const FormatException('Invalid recurrence numeric value.');
+        }
+      }
+    }
+  }
+
+  static void validateComponent(CalendarRawComponent component) {
+    if (const <String>{
+      'VTODO',
+      'VEVENT',
+      'VJOURNAL',
+      'VAVAILABILITY',
+      'AVAILABLE',
+      'STANDARD',
+      'DAYLIGHT',
+    }.contains(component.name.toUpperCase())) {
+      validateProperties(component.properties);
+    }
+    for (final child in component.components) {
+      validateComponent(child);
+    }
+  }
+
+  static void validateMetadata(CalendarIcsMeta? meta) {
+    if (meta == null) return;
+    validateProperties(meta.rawProperties);
+    for (final component in meta.rawComponents) {
+      validateComponent(component);
+    }
+  }
+
   bool hasSameEditableValues(RecurrenceRule? other) {
     if (other == null) {
       return false;
@@ -294,6 +466,20 @@ abstract class CalendarTask
   bool get reminderActive =>
       meeting?.lifecycle.appearsOnCalendar ??
       (!isCompleted && icsMeta?.status?.isCancelled != true);
+
+  void validateImportedValues() {
+    icsMeta?.validateCoordinates();
+    recurrence?.validateImportedValues();
+    RecurrenceRule.validateMetadata(icsMeta);
+    for (final override in occurrenceOverrides.values) {
+      CalendarGeo.validateProperties(override.rawProperties);
+      RecurrenceRule.validateProperties(override.rawProperties);
+      for (final component in override.rawComponents) {
+        CalendarGeo.validateComponent(component);
+        RecurrenceRule.validateComponent(component);
+      }
+    }
+  }
 
   factory CalendarTask.create({
     required String title,

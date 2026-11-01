@@ -116,6 +116,46 @@ const String _calendarTransparencyTransparentLabel = 'Free';
 @freezed
 @HiveType(typeId: _calendarGeoTypeId)
 abstract class CalendarGeo with _$CalendarGeo {
+  static bool isValidLatitude(double value) =>
+      value.isFinite && value >= -90 && value <= 90;
+
+  static bool isValidLongitude(double value) =>
+      value.isFinite && value >= -180 && value <= 180;
+
+  static CalendarGeo? fromIcsValue(String? value) {
+    if (value == null || value.isEmpty) return null;
+    final parts = value.split(';');
+    if (parts.length != 2) return null;
+    final latitude = double.tryParse(parts.first);
+    final longitude = double.tryParse(parts.last);
+    if (latitude == null || longitude == null) return null;
+    return CalendarGeo(latitude: latitude, longitude: longitude);
+  }
+
+  static void validateProperties(Iterable<CalendarRawProperty> properties) {
+    for (final property in properties) {
+      if (property.name.toUpperCase() != 'GEO') continue;
+      final geo = fromIcsValue(property.value);
+      if (geo == null || !geo.hasValidCoordinates) {
+        throw const FormatException('Invalid calendar coordinates.');
+      }
+    }
+  }
+
+  static void validateComponent(CalendarRawComponent component) {
+    if (const <String>{
+      'VTODO',
+      'VEVENT',
+      'VJOURNAL',
+      'VAVAILABILITY',
+    }.contains(component.name.toUpperCase())) {
+      validateProperties(component.properties);
+    }
+    for (final child in component.components) {
+      validateComponent(child);
+    }
+  }
+
   const factory CalendarGeo({
     @HiveField(_calendarGeoLatitudeField) required double latitude,
     @HiveField(_calendarGeoLongitudeField) required double longitude,
@@ -123,6 +163,18 @@ abstract class CalendarGeo with _$CalendarGeo {
 
   factory CalendarGeo.fromJson(Map<String, dynamic> json) =>
       _$CalendarGeoFromJson(json);
+}
+
+extension CalendarGeoValidation on CalendarGeo {
+  bool get hasValidCoordinates =>
+      CalendarGeo.isValidLatitude(latitude) &&
+      CalendarGeo.isValidLongitude(longitude);
+
+  void validateCoordinates() {
+    if (!hasValidCoordinates) {
+      throw const FormatException('Invalid calendar coordinates.');
+    }
+  }
 }
 
 @HiveType(typeId: _calendarIcsStatusTypeId)
@@ -250,6 +302,16 @@ extension CalendarTransparencyLabel on CalendarTransparency {
 extension CalendarIcsMetaJson on CalendarIcsMeta {
   Map<String, dynamic> toJson() =>
       _$CalendarIcsMetaToJson(this as _CalendarIcsMeta);
+}
+
+extension CalendarIcsMetaValidation on CalendarIcsMeta {
+  void validateCoordinates() {
+    geo?.validateCoordinates();
+    CalendarGeo.validateProperties(rawProperties);
+    for (final component in rawComponents) {
+      CalendarGeo.validateComponent(component);
+    }
+  }
 }
 
 extension CalendarIcsMetaSync on CalendarIcsMeta {

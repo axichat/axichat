@@ -352,6 +352,7 @@ class TaskTextFormField extends StatefulWidget {
     this.textStyle,
     this.errorText,
     this.errorStyle,
+    this.groupId,
   });
 
   final TextEditingController controller;
@@ -379,6 +380,7 @@ class TaskTextFormField extends StatefulWidget {
   final TextStyle? textStyle;
   final String? errorText;
   final TextStyle? errorStyle;
+  final Object? groupId;
 
   @override
   State<TaskTextFormField> createState() => _TaskTextFormFieldState();
@@ -461,6 +463,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
           variant: widget.variant,
           errorText: errorText,
           errorStyle: widget.errorStyle,
+          groupId: widget.groupId,
         );
       },
     );
@@ -1205,6 +1208,7 @@ class TaskDescriptionField extends StatelessWidget {
     this.enabled = true,
     this.readOnly = false,
     this.onChanged,
+    this.validator,
     this.contentPadding,
     this.variant = AxiInputVariant.ghost,
     this.groupId,
@@ -1221,6 +1225,7 @@ class TaskDescriptionField extends StatelessWidget {
   final bool enabled;
   final bool readOnly;
   final ValueChanged<String>? onChanged;
+  final FormFieldValidator<String>? validator;
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
   final Object? groupId;
@@ -1230,7 +1235,7 @@ class TaskDescriptionField extends StatelessWidget {
     final String resolvedHint = hintText.isEmpty
         ? context.l10n.calendarTaskDescriptionHint
         : hintText;
-    return TaskTextField(
+    return TaskTextFormField(
       controller: controller,
       focusNode: focusNode,
       labelText: labelText,
@@ -1240,6 +1245,7 @@ class TaskDescriptionField extends StatelessWidget {
       textCapitalization: textCapitalization,
       autofocus: autofocus,
       onChanged: onChanged,
+      validator: validator,
       enabled: enabled,
       readOnly: readOnly,
       contentPadding: contentPadding,

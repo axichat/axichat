@@ -15,7 +15,7 @@ import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 const String _recurrenceLabelSpacer = ' ';
@@ -362,7 +362,7 @@ class RecurrenceFormValue {
     bool clearWeekStart = false,
     List<CalendarRawProperty>? rawProperties,
   }) {
-    return RecurrenceFormValue(
+    final next = RecurrenceFormValue(
       frequency: frequency ?? this.frequency,
       interval: interval ?? this.interval,
       weekdays: weekdays ?? this.weekdays,
@@ -384,14 +384,17 @@ class RecurrenceFormValue {
       weekStart: clearWeekStart ? null : weekStart ?? this.weekStart,
       rawProperties: rawProperties ?? this.rawProperties,
     );
+    return _sourceRule == null
+        ? next
+        : RecurrenceFormValue._fromSource(next, _sourceRule);
   }
 
   RecurrenceRule? toRule({required DateTime start}) {
     final RecurrenceFormValue normalized = normalizeLimitFields();
     final RecurrenceRule? sourceRule = normalized._sourceRule;
-    if (sourceRule != null) {
-      return sourceRule;
-    }
+    final sourceValue = sourceRule == null
+        ? null
+        : RecurrenceFormValue.fromRule(sourceRule);
 
     final RecurrenceLimitMode limitMode = normalized.resolvedLimitMode;
     final DateTime? effectiveUntil = limitMode.isUntil
@@ -485,30 +488,96 @@ class RecurrenceFormValue {
       List<int>? byWeekdays,
       List<RecurrenceWeekday>? byDays,
     }) {
+      final bool preserveWeekdays =
+          sourceValue != null &&
+          normalized.frequency == sourceValue.frequency &&
+          setEquals(normalized.weekdays, sourceValue.weekdays) &&
+          listEquals(normalized.byDays, sourceValue.byDays);
+      final bool preserveLimit =
+          sourceValue != null &&
+          normalized.resolvedLimitMode == sourceValue.resolvedLimitMode &&
+          normalized.until == sourceValue.until &&
+          normalized.untilIsDate == sourceValue.untilIsDate &&
+          normalized.count == sourceValue.count;
       return RecurrenceRule(
         frequency: frequency,
         interval: normalized.interval,
-        byWeekdays: byWeekdays,
-        until: effectiveUntil,
-        untilIsDate: effectiveUntil != null && normalized.untilIsDate,
-        count: effectiveCount,
-        bySeconds: normalizedBySeconds.isEmpty ? null : normalizedBySeconds,
-        byMinutes: normalizedByMinutes.isEmpty ? null : normalizedByMinutes,
-        byHours: normalizedByHours.isEmpty ? null : normalizedByHours,
-        byDays: byDays,
-        byMonthDays: normalizedByMonthDays.isEmpty
+        byWeekdays: preserveWeekdays ? sourceRule!.byWeekdays : byWeekdays,
+        until: preserveLimit ? sourceRule!.until : effectiveUntil,
+        untilIsDate: preserveLimit
+            ? sourceRule!.untilIsDate
+            : effectiveUntil != null && normalized.untilIsDate,
+        count: preserveLimit ? sourceRule!.count : effectiveCount,
+        bySeconds:
+            sourceValue != null &&
+                listEquals(normalized.bySeconds, sourceValue.bySeconds)
+            ? sourceRule!.bySeconds
+            : normalizedBySeconds.isEmpty
+            ? null
+            : normalizedBySeconds,
+        byMinutes:
+            sourceValue != null &&
+                listEquals(normalized.byMinutes, sourceValue.byMinutes)
+            ? sourceRule!.byMinutes
+            : normalizedByMinutes.isEmpty
+            ? null
+            : normalizedByMinutes,
+        byHours:
+            sourceValue != null &&
+                listEquals(normalized.byHours, sourceValue.byHours)
+            ? sourceRule!.byHours
+            : normalizedByHours.isEmpty
+            ? null
+            : normalizedByHours,
+        byDays: preserveWeekdays ? sourceRule!.byDays : byDays,
+        byMonthDays:
+            sourceValue != null &&
+                listEquals(normalized.byMonthDays, sourceValue.byMonthDays)
+            ? sourceRule!.byMonthDays
+            : normalizedByMonthDays.isEmpty
             ? null
             : normalizedByMonthDays,
-        byYearDays: normalizedByYearDays.isEmpty ? null : normalizedByYearDays,
-        byWeekNumbers: normalizedByWeekNumbers.isEmpty
+        byYearDays:
+            sourceValue != null &&
+                listEquals(normalized.byYearDays, sourceValue.byYearDays)
+            ? sourceRule!.byYearDays
+            : normalizedByYearDays.isEmpty
+            ? null
+            : normalizedByYearDays,
+        byWeekNumbers:
+            sourceValue != null &&
+                listEquals(normalized.byWeekNumbers, sourceValue.byWeekNumbers)
+            ? sourceRule!.byWeekNumbers
+            : normalizedByWeekNumbers.isEmpty
             ? null
             : normalizedByWeekNumbers,
-        byMonths: normalizedByMonths.isEmpty ? null : normalizedByMonths,
-        bySetPositions: normalizedBySetPositions.isEmpty
+        byMonths:
+            sourceValue != null &&
+                listEquals(normalized.byMonths, sourceValue.byMonths)
+            ? sourceRule!.byMonths
+            : normalizedByMonths.isEmpty
+            ? null
+            : normalizedByMonths,
+        bySetPositions:
+            sourceValue != null &&
+                listEquals(
+                  normalized.bySetPositions,
+                  sourceValue.bySetPositions,
+                )
+            ? sourceRule!.bySetPositions
+            : normalizedBySetPositions.isEmpty
             ? null
             : normalizedBySetPositions,
-        rDates: normalizedRDates,
-        exDates: normalizedExDates,
+        rDates:
+            sourceValue != null &&
+                listEquals(normalized.rDates, sourceValue.rDates)
+            ? sourceRule!.rDates
+            : normalizedRDates,
+        exDates:
+            sourceValue != null &&
+                listEquals(normalized.exDates, sourceValue.exDates)
+            ? sourceRule!.exDates
+            : normalizedExDates,
         weekStart: normalized.weekStart,
         rawProperties: normalized.rawProperties,
       );
@@ -516,7 +585,8 @@ class RecurrenceFormValue {
 
     switch (normalized.frequency) {
       case RecurrenceFrequency.none:
-        return normalized.hasAdvancedData
+        return normalized.hasAdvancedData ||
+                sourceRule?.frequency.isNone == true
             ? buildRule(frequency: RecurrenceFrequency.none)
             : null;
       case RecurrenceFrequency.daily:
@@ -741,6 +811,7 @@ class RecurrenceEditor extends StatefulWidget {
 }
 
 class _RecurrenceEditorState extends State<RecurrenceEditor> {
+  final FocusNode _countFocusNode = FocusNode();
   late TextEditingController _countController;
 
   RecurrenceFormValue get value => widget.value;
@@ -756,7 +827,8 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
   @override
   void didUpdateWidget(covariant RecurrenceEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value.count != widget.value.count &&
+    if (!_countFocusNode.hasFocus &&
+        oldWidget.value.count != widget.value.count &&
         _countController.text != (widget.value.count?.toString() ?? '')) {
       _countController.text = widget.value.count?.toString() ?? '';
     }
@@ -765,6 +837,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
   @override
   void dispose() {
     _countController.dispose();
+    _countFocusNode.dispose();
     super.dispose();
   }
 
@@ -843,6 +916,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
             value: value,
             referenceStart: referenceStart,
             countController: _countController,
+            countFocusNode: _countFocusNode,
             onModeChanged: (mode) {
               if (!enabled) {
                 return;
@@ -910,7 +984,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
               );
             },
             onCountChanged: (text) {
-              final parsed = int.tryParse(text);
+              final parsed = _parsePositiveRecurrenceInteger(text);
               if (parsed == null || parsed <= 0) {
                 widget.onChanged(
                   value.copyWith(
@@ -1194,7 +1268,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.currentInterval.toString(),
   );
-  late final FocusNode _focusNode = FocusNode()..addListener(_handleFocus);
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void didUpdateWidget(covariant _RecurrenceIntervalRow oldWidget) {
@@ -1207,17 +1281,9 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
 
   @override
   void dispose() {
-    _focusNode
-      ..removeListener(_handleFocus)
-      ..dispose();
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  void _handleFocus() {
-    if (!_focusNode.hasFocus) {
-      _restoreCurrentInterval();
-    }
   }
 
   void _restoreCurrentInterval() {
@@ -1232,8 +1298,8 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
   }
 
   void _handleChanged(String value) {
-    final int? interval = int.tryParse(value);
-    if (interval == null || interval < 1) {
+    final int? interval = _parsePositiveRecurrenceInteger(value);
+    if (interval == null) {
       return;
     }
     widget.onIntervalChanged(interval);
@@ -1252,22 +1318,41 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
         ),
         SizedBox(
           width: widget.intervalWidth,
-          child: AxiTextInput(
-            key: const ValueKey('calendar-recurrence-interval-input'),
-            semanticsLabel: context.l10n.calendarRecurrenceRepeatEveryLabel,
-            controller: _controller,
+          child: AxiFormField<String>(
             focusNode: _focusNode,
-            enabled: widget.enabled,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            variant: AxiInputVariant.ghost,
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.xs,
-              vertical: context.spacing.s,
+            initialValue: _controller.text,
+            validator: (_) =>
+                _parsePositiveRecurrenceInteger(_controller.text) != null ||
+                    _controller.text == widget.currentInterval.toString()
+                ? null
+                : context.l10n.calendarErrorInputInvalid,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            builder: (state) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AxiTextInput(
+                  key: const ValueKey('calendar-recurrence-interval-input'),
+                  semanticsLabel:
+                      context.l10n.calendarRecurrenceRepeatEveryLabel,
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  enabled: widget.enabled,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  variant: AxiInputVariant.ghost,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.xs,
+                    vertical: context.spacing.s,
+                  ),
+                  onChanged: (value) {
+                    state.didChange(value);
+                    _handleChanged(value);
+                  },
+                  onSubmitted: (_) => state.validate(),
+                ),
+                if (state.errorText case final error?) AxiErrorText(error),
+              ],
             ),
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: _handleChanged,
-            onSubmitted: (_) => _restoreCurrentInterval(),
           ),
         ),
         Text(
@@ -1299,6 +1384,7 @@ class _RecurrenceEndControls extends StatelessWidget {
     required this.value,
     required this.referenceStart,
     required this.countController,
+    required this.countFocusNode,
     required this.onModeChanged,
     required this.onUntilChanged,
     required this.onCountChanged,
@@ -1308,6 +1394,7 @@ class _RecurrenceEndControls extends StatelessWidget {
   final RecurrenceFormValue value;
   final DateTime? referenceStart;
   final TextEditingController countController;
+  final FocusNode countFocusNode;
   final ValueChanged<_RecurrenceEndMode> onModeChanged;
   final ValueChanged<DateTime?> onUntilChanged;
   final ValueChanged<String> onCountChanged;
@@ -1379,28 +1466,50 @@ class _RecurrenceEndControls extends StatelessWidget {
           SizedBox(height: context.spacing.s),
           SizedBox(
             width: context.sizing.buttonHeightRegular * 4,
-            child: AxiTextInput(
-              key: const ValueKey('calendar-recurrence-count-input'),
-              semanticsLabel: l10n.calendarRepeatTimes,
-              controller: countController,
-              enabled: enabled,
-              keyboardType: TextInputType.number,
-              variant: AxiInputVariant.ghost,
-              placeholder: Text(l10n.calendarRepeatTimes),
-              placeholderStyle: context.textTheme.label.copyWith(
-                color: calendarSubtitleColor.withValues(alpha: 0.55),
+            child: AxiFormField<String>(
+              focusNode: countFocusNode,
+              initialValue: countController.text,
+              validator: (_) =>
+                  _parsePositiveRecurrenceInteger(countController.text) !=
+                          null ||
+                      value.count == value._sourceRule?.count &&
+                          countController.text ==
+                              value._sourceRule?.count?.toString()
+                  ? null
+                  : l10n.calendarErrorInputInvalid,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              builder: (state) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AxiTextInput(
+                    key: const ValueKey('calendar-recurrence-count-input'),
+                    semanticsLabel: l10n.calendarRepeatTimes,
+                    controller: countController,
+                    focusNode: countFocusNode,
+                    enabled: enabled,
+                    keyboardType: TextInputType.number,
+                    variant: AxiInputVariant.ghost,
+                    placeholder: Text(l10n.calendarRepeatTimes),
+                    placeholderStyle: context.textTheme.label.copyWith(
+                      color: calendarSubtitleColor.withValues(alpha: 0.55),
+                    ),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.xs,
+                      vertical: context.spacing.s,
+                    ),
+                    style: context.textTheme.label,
+                    trailing: Text(
+                      l10n.calendarRecurrenceOccurrences,
+                      style: suffixStyle,
+                    ),
+                    onChanged: (value) {
+                      state.didChange(value);
+                      onCountChanged(value);
+                    },
+                  ),
+                  if (state.errorText case final error?) AxiErrorText(error),
+                ],
               ),
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.xs,
-                vertical: context.spacing.s,
-              ),
-              style: context.textTheme.label,
-              trailing: Text(
-                l10n.calendarRecurrenceOccurrences,
-                style: suffixStyle,
-              ),
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: onCountChanged,
             ),
           ),
           if (derivedUntil != null) ...[
@@ -2011,6 +2120,8 @@ class _RecurrenceNumberListFieldState
     super.dispose();
   }
 
+  String? _inputError;
+
   void _submitInput() {
     if (!widget.enabled) {
       return;
@@ -2019,10 +2130,18 @@ class _RecurrenceNumberListFieldState
     if (raw.isEmpty) {
       return;
     }
-    final List<int> parsed = _parseNumbers(raw);
-    if (parsed.isEmpty) {
+    final List<int>? parsed = _parseNumbers(raw);
+    if (parsed == null ||
+        parsed.any(
+          (value) =>
+              (!widget.allowNegative && value < 0) ||
+              value.abs() < widget.min ||
+              value.abs() > widget.max,
+        )) {
+      setState(() => _inputError = context.l10n.calendarErrorInputInvalid);
       return;
     }
+    setState(() => _inputError = null);
     final List<int> merged = _normalizeNumericList(
       <int>[...widget.values, ...parsed],
       min: widget.min,
@@ -2043,7 +2162,7 @@ class _RecurrenceNumberListFieldState
     _focusNode.requestFocus();
   }
 
-  List<int> _parseNumbers(String input) {
+  List<int>? _parseNumbers(String input) {
     final Iterable<String> tokens = input.split(_splitter);
     final List<int> values = <int>[];
     for (final String token in tokens) {
@@ -2052,8 +2171,8 @@ class _RecurrenceNumberListFieldState
         continue;
       }
       final int? parsed = int.tryParse(trimmed);
-      if (parsed == null) {
-        continue;
+      if (parsed == null || !RegExp(r'^[+-]?[0-9]+$').hasMatch(trimmed)) {
+        return null;
       }
       values.add(parsed);
     }
@@ -2082,6 +2201,10 @@ class _RecurrenceNumberListFieldState
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submitInput(),
                 enabled: widget.enabled,
+                errorText: _inputError,
+                onChanged: (_) {
+                  if (_inputError != null) setState(() => _inputError = null);
+                },
               ),
             ),
             SizedBox(width: context.spacing.s),
@@ -2775,4 +2898,11 @@ class _RecurrenceLimitSolver {
         : DateTime(year, month + 1, 1);
     return firstNext.subtract(const Duration(days: 1)).day;
   }
+}
+
+int? _parsePositiveRecurrenceInteger(String value) {
+  final text = value.trim();
+  if (!RegExp(r'^\+?[0-9]+$').hasMatch(text)) return null;
+  final parsed = int.tryParse(text);
+  return parsed != null && parsed > 0 ? parsed : null;
 }

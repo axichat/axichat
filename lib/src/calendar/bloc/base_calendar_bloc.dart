@@ -784,7 +784,7 @@ abstract class BaseCalendarBloc
     bool taskAddAttempted = false;
     try {
       final CalendarTaskCreationError? validationError =
-          _taskCreationValidationError(
+          _taskTextValidationError(
             title: event.title,
             description: event.description,
           );
@@ -792,6 +792,18 @@ abstract class BaseCalendarBloc
         _emitTaskCreationValidationError(validationError, emit);
         event.result?.complete(CalendarTaskCreationRejected(validationError));
         return;
+      }
+      if (event.icsMeta?.geo?.hasValidCoordinates == false) {
+        throw const CalendarValidationException(
+          'coordinates',
+          'Invalid coordinates',
+        );
+      }
+      if (event.recurrence?.hasValidNumericValues() == false) {
+        throw const CalendarValidationException(
+          'recurrence',
+          'Invalid numeric value',
+        );
       }
 
       emit(
@@ -936,10 +948,44 @@ abstract class BaseCalendarBloc
       if (existingTask == null) {
         throw CalendarTaskNotFoundException(event.task.id);
       }
-      if (event.task.title.trim().isEmpty) {
+      final textError = _taskTextValidationError(
+        title: event.task.title == existingTask.title ? null : event.task.title,
+        description: event.task.description == existingTask.description
+            ? null
+            : event.task.description,
+      );
+      if (textError != null) {
+        throw CalendarValidationException('task', textError.name);
+      }
+      for (final entry in event.task.occurrenceOverrides.entries) {
+        final previous = existingTask.occurrenceOverrides[entry.key];
+        final overrideError = _taskTextValidationError(
+          title: entry.value.title == previous?.title
+              ? null
+              : entry.value.title,
+          description: entry.value.description == previous?.description
+              ? null
+              : entry.value.description,
+        );
+        if (overrideError != null) {
+          throw CalendarValidationException('occurrence', overrideError.name);
+        }
+      }
+      if (event.task.icsMeta?.geo != existingTask.icsMeta?.geo &&
+          event.task.icsMeta?.geo?.hasValidCoordinates == false) {
         throw const CalendarValidationException(
-          'title',
-          'Title cannot be empty',
+          'coordinates',
+          'Invalid coordinates',
+        );
+      }
+      if (event.task.recurrence != existingTask.recurrence &&
+          event.task.recurrence?.hasValidNumericValues(
+                previous: existingTask.recurrence,
+              ) ==
+              false) {
+        throw const CalendarValidationException(
+          'recurrence',
+          'Invalid numeric value',
         );
       }
 
@@ -1797,7 +1843,7 @@ abstract class BaseCalendarBloc
     bool taskAddAttempted = false;
     try {
       final CalendarTaskCreationError? validationError =
-          _taskCreationValidationError(
+          _taskTextValidationError(
             title: event.text,
             description: event.description,
           );
@@ -2015,6 +2061,17 @@ abstract class BaseCalendarBloc
     if (title.isEmpty || state.selectedTaskIds.isEmpty) {
       return;
     }
+    if (isCalendarTaskTitleTooLong(title)) {
+      emit(
+        state.copyWith(
+          error: const CalendarValidationException(
+            'title',
+            'Title too long',
+          ).toString(),
+        ),
+      );
+      return;
+    }
 
     final now = _now();
     final updates = <String, CalendarTask>{};
@@ -2095,6 +2152,17 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     if (state.selectedTaskIds.isEmpty) {
+      return;
+    }
+    if (isCalendarTaskDescriptionTooLong(event.description)) {
+      emit(
+        state.copyWith(
+          error: const CalendarValidationException(
+            'description',
+            'Description too long',
+          ).toString(),
+        ),
+      );
       return;
     }
     final String? normalized = event.description?.trim();
@@ -2694,6 +2762,9 @@ abstract class BaseCalendarBloc
       return;
     }
     try {
+      for (final task in incoming) {
+        task.validateImportedValues();
+      }
       emit(
         state.copyWith(
           isLoading: true,
@@ -2740,6 +2811,7 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     try {
+      event.model.validateImportedValues();
       emit(
         state.copyWith(
           isLoading: true,
@@ -3289,6 +3361,24 @@ abstract class BaseCalendarBloc
       return;
     }
 
+    if (updates.entries.any(
+      (entry) =>
+          entry.value.recurrence?.hasValidNumericValues(
+            previous: state.model.tasks[entry.key]!.recurrence,
+          ) ==
+          false,
+    )) {
+      emit(
+        state.copyWith(
+          error: const CalendarValidationException(
+            'recurrence',
+            'Invalid numeric value',
+          ).toString(),
+        ),
+      );
+      return;
+    }
+
     final updatedModel = state.model.replaceTasks(updates);
     emitModel(
       updatedModel,
@@ -3669,17 +3759,17 @@ abstract class BaseCalendarBloc
     );
   }
 
-  CalendarTaskCreationError? _taskCreationValidationError({
-    required String title,
+  CalendarTaskCreationError? _taskTextValidationError({
+    required String? title,
     required String? description,
   }) {
-    if (title.trim().isEmpty) {
+    if (title != null && title.trim().isEmpty) {
       return CalendarTaskCreationError.titleEmpty;
     }
-    if (isCalendarTaskTitleTooLong(title)) {
+    if (title != null && isCalendarTaskTitleTooLong(title)) {
       return CalendarTaskCreationError.titleTooLong;
     }
-    if (description != null && description.length > 1000) {
+    if (isCalendarTaskDescriptionTooLong(description)) {
       return CalendarTaskCreationError.descriptionTooLong;
     }
     return null;

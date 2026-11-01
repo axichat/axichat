@@ -23,6 +23,11 @@ class TaskTitleValidation {
     return isCalendarTaskTitleTooLong(raw);
   }
 
+  static String? validateDescription(String? raw, AppLocalizations l10n) =>
+      isCalendarTaskDescriptionTooLong(raw)
+      ? l10n.calendarErrorDescriptionTooLong
+      : null;
+
   static int characterCount(String raw) {
     return calendarTaskTitleCharacterCount(raw);
   }

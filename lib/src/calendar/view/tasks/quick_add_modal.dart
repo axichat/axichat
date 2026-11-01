@@ -828,6 +828,8 @@ class _QuickAddDescriptionField extends StatelessWidget {
       readOnly: readOnly,
       controller: controller,
       hintText: l10n.calendarDescriptionHint,
+      validator: (value) =>
+          TaskTitleValidation.validateDescription(value, l10n),
       textCapitalization: TextCapitalization.sentences,
     );
   }

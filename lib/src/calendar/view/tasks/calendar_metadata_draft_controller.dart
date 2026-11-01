@@ -73,8 +73,9 @@ class CalendarMetadataDraftController extends ChangeNotifier {
       !_geoChanged ||
       (latitudeInput.text.trim().isEmpty &&
           longitudeInput.text.trim().isEmpty) ||
-      (_coordinate(latitudeInput.text, 90) != null &&
-          _coordinate(longitudeInput.text, 180) != null);
+      (_coordinate(latitudeInput.text, CalendarGeo.isValidLatitude) != null &&
+          _coordinate(longitudeInput.text, CalendarGeo.isValidLongitude) !=
+              null);
 
   bool get showCoordinateError => _validationRequested && !coordinatesValid;
 
@@ -88,8 +89,11 @@ class CalendarMetadataDraftController extends ChangeNotifier {
       return null;
     }
     return CalendarGeo(
-      latitude: _coordinate(latitudeInput.text, 90)!,
-      longitude: _coordinate(longitudeInput.text, 180)!,
+      latitude: _coordinate(latitudeInput.text, CalendarGeo.isValidLatitude)!,
+      longitude: _coordinate(
+        longitudeInput.text,
+        CalendarGeo.isValidLongitude,
+      )!,
     );
   }
 
@@ -97,7 +101,7 @@ class CalendarMetadataDraftController extends ChangeNotifier {
     _validationRequested = true;
     notifyListeners();
     if (coordinatesValid) return true;
-    if (_coordinate(latitudeInput.text, 90) == null) {
+    if (_coordinate(latitudeInput.text, CalendarGeo.isValidLatitude) == null) {
       latitudeFocus.requestFocus();
     } else {
       longitudeFocus.requestFocus();
@@ -203,11 +207,9 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   static String _coordinateText(double? value) =>
       value == null ? '' : value.toString();
 
-  static double? _coordinate(String text, double bound) {
+  static double? _coordinate(String text, bool Function(double) isValid) {
     final value = double.tryParse(text.trim());
-    return value != null && value.isFinite && value >= -bound && value <= bound
-        ? value
-        : null;
+    return value != null && isValid(value) ? value : null;
   }
 
   @override
