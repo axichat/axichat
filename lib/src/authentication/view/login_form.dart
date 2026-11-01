@@ -121,30 +121,28 @@ class _LoginFormState extends State<LoginForm> {
     if (normalized == null) {
       return null;
     }
+    if (!normalized.contains('@')) {
+      if (!_loginLocalPartPattern.hasMatch(normalized) ||
+          validatedAccountAddress('$normalized@${endpointConfig.domain}') ==
+              null) {
+        return null;
+      }
+      return (
+        username: normalized,
+        endpointConfig: endpointConfig,
+        fullAddress: false,
+      );
+    }
     final bare = validatedBareAddress(normalized);
-    if (bare == null) {
-      return normalized.contains('@') ||
-              !_loginLocalPartPattern.hasMatch(normalized)
-          ? null
-          : (
-              username: normalized,
-              endpointConfig: endpointConfig,
-              fullAddress: false,
-            );
+    if (validatedAccountAddress(bare) == null) {
+      return null;
     }
     final localPart = addressLocalPart(bare);
     final domainPart = addressDomainPart(bare);
     if (localPart == null ||
         domainPart == null ||
         !_loginLocalPartPattern.hasMatch(localPart)) {
-      return normalized.contains('@') ||
-              !_loginLocalPartPattern.hasMatch(normalized)
-          ? null
-          : (
-              username: normalized,
-              endpointConfig: endpointConfig,
-              fullAddress: false,
-            );
+      return null;
     }
     return (
       username: localPart,
@@ -306,6 +304,7 @@ class _LoginFormState extends State<LoginForm> {
                         enabled: widget.enabled,
                         readOnly: isBusy,
                         controller: _passwordTextController,
+                        maxLength: null,
                         focusNode: _passwordFocusNode,
                         autofillHints: const [AutofillHints.password],
                         textInputAction: TextInputAction.done,

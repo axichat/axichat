@@ -529,6 +529,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     LinkedXmppEndpointSecurity? endpointSecurity,
   }) => _operations.run(() async {
     _ensureNotClosed();
+    if (validatedAccountAddress(accountJid) == null) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.invalidAccountJid,
+      );
+    }
     final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
     final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
     if (normalizedPrincipalJid == normalizedAccountJid) {
@@ -592,6 +597,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     LinkedXmppEndpointSecurity? endpointSecurity,
   }) => _operations.run(() async {
     _ensureNotClosed();
+    if (validatedAccountAddress(accountJid) == null) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.invalidAccountJid,
+      );
+    }
     final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
     final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
     final endpoint = _validateEndpoint(

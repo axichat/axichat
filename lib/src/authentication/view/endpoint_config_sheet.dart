@@ -12,7 +12,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 enum EndpointConfigSheetMode {
@@ -110,17 +109,12 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
         : candidate.isEmpty
         ? current.domain
         : candidate;
-    final parsed = InternetAddress.tryParse(resolvedDomain);
-    final fallbackDomain = InternetAddress.tryParse(current.domain) == null
-        ? current.domain
-        : EndpointConfig.defaultDomain;
-    final domain = parsed == null ? resolvedDomain : fallbackDomain;
     final emailProvisioningPublicToken = _emailProvisioningPublicTokenController
         .text
         .trim();
 
     return current.copyWith(
-      domain: domain,
+      domain: resolvedDomain,
       imapHost: null,
       smtpHost: null,
       imapPort: EndpointConfig.defaultImapPort,
@@ -142,6 +136,20 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
       setState(() {
         _errorText = context.l10n.signupCustomServerDomainRequired;
       });
+      _domainFocusNode.requestFocus();
+      return;
+    }
+    try {
+      updated.validateForSubmission();
+      if (InternetAddress.tryParse(xmppDomainToAscii(updated.domain)) != null) {
+        throw const FormatException('The custom server must be a domain name.');
+      }
+    } on FormatException {
+      setState(
+        () => _errorText = updated.domain.endsWith('.')
+            ? context.l10n.authCustomServerTrailingDot
+            : context.l10n.signupCustomServerDomainRequired,
+      );
       _domainFocusNode.requestFocus();
       return;
     }
@@ -226,9 +234,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             textInputAction: TextInputAction.next,
             maxLines: 1,
             placeholderAlignment: Alignment.centerLeft,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9.-]')),
-            ],
             controller: _domainController,
             placeholder: Text(
               context.l10n.authEndpointDomainPlaceholder,

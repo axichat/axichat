@@ -1882,6 +1882,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter a custom server domain.';
 
   @override
+  String get authCustomServerTrailingDot =>
+      'Remove the dot at the end of the server domain.';
+
+  @override
   String get signupCaptchaUnavailable => 'Captcha unavailable';
 
   @override
@@ -3054,6 +3058,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameInvalid => 'Enter a sender name.';
+
+  @override
+  String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
+    return 'Sender names must be $max $unit or less.';
+  }
 
   @override
   String get settingsEmailSenderDisplayNameApplyFailure =>

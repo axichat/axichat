@@ -1920,6 +1920,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Introduce el dominio de un servidor personalizado.';
 
   @override
+  String get authCustomServerTrailingDot =>
+      'Elimina el punto al final del dominio del servidor.';
+
+  @override
   String get signupCaptchaUnavailable => 'Captcha no disponible';
 
   @override
@@ -3112,6 +3116,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsEmailSenderDisplayNameInvalid =>
       'Introduce un nombre de remitente.';
+
+  @override
+  String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
+    return 'El nombre del remitente no debe superar $max $unit.';
+  }
 
   @override
   String get settingsEmailSenderDisplayNameApplyFailure =>

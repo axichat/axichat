@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+const int passwordMaxLength = 64;
+const int recoveryCodeLength = 6;
+
+bool signupUsernameIsValid(String username) {
+  final match = RegExp(r'^[a-z][a-z0-9._-]{3,19}$').firstMatch(username);
+  return match != null && match.end == username.length;
+}
+
+bool newPasswordIsValid(String password) =>
+    password.isNotEmpty && password.length <= passwordMaxLength;
+
+bool recoveryCodeIsValid(String code, {int length = recoveryCodeLength}) {
+  final value = code.trim();
+  return value.length == length && RegExp(r'^[0-9]+$').hasMatch(value);
+}

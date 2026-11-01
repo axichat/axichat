@@ -1793,6 +1793,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupCustomServerDomainRequired => '请输入自定义服务器域名。';
 
   @override
+  String get authCustomServerTrailingDot => '请移除服务器域名末尾的句点。';
+
+  @override
   String get signupCaptchaUnavailable => '验证码不可用';
 
   @override
@@ -2915,6 +2918,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameInvalid => '请输入发件人姓名。';
+
+  @override
+  String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
+    return '发件人姓名不能超过 $max $unit。';
+  }
 
   @override
   String get settingsEmailSenderDisplayNameApplyFailure => '无法更新发件人姓名。请重试。';
@@ -10977,6 +10985,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupCustomServerDomainRequired => '請輸入自訂伺服器網域。';
 
   @override
+  String get authCustomServerTrailingDot => '請移除伺服器網域名稱末尾的句點。';
+
+  @override
   String get signupCaptchaUnavailable => '驗證碼無法使用';
 
   @override
@@ -12099,6 +12110,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsEmailSenderDisplayNameInvalid => '請輸入寄件人名稱。';
+
+  @override
+  String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
+    return '寄件者名稱不可超過 $max $unit。';
+  }
 
   @override
   String get settingsEmailSenderDisplayNameApplyFailure => '無法更新寄件人名稱。請再試一次。';

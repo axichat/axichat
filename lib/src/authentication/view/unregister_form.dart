@@ -111,6 +111,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                 Padding(
                   padding: unregisterFieldPadding,
                   child: PasswordInput(
+                    maxLength: null,
                     placeholder: context.l10n.authPasswordPlaceholder,
                     readOnly: loading,
                     controller: _passwordTextController,

@@ -12,7 +12,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 Future<String?> showAccountRecoveryDialog(
@@ -788,15 +787,15 @@ class _RecoveryUsernameFields extends StatelessWidget {
           textInputAction: TextInputAction.next,
           placeholder: Text(context.l10n.authUsername),
           trailing: const _RecoveryAxiImSuffix(),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9._-]')),
-          ],
           validator: (text) {
             final value = text.trim();
             if (value.isEmpty) {
               return context.l10n.authUsernameRequired;
             }
-            if (!isAxiJid('$value@${EndpointConfig.axiImDomain}')) {
+            if (validatedAccountAddress(
+                  '$value@${EndpointConfig.axiImDomain}',
+                ) ==
+                null) {
               return context.l10n.recoveryAxiAccountRequired;
             }
             return null;

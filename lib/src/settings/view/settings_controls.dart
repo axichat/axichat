@@ -18,6 +18,7 @@ import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/view/email_contact_import_tile.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -1284,10 +1285,15 @@ enum _EmailSenderDisplayNameSubmission { save, reset }
 
 enum _EmailSenderDisplayNameFailure {
   invalidName,
+  tooLong,
   application;
 
   String resolve(AppLocalizations l10n) => switch (this) {
     invalidName => l10n.settingsEmailSenderDisplayNameInvalid,
+    tooLong => l10n.settingsEmailSenderDisplayNameTooLong(
+      emailHeaderMaxBytes,
+      l10n.commonFileSizeUnitBytes,
+    ),
     application => l10n.settingsEmailSenderDisplayNameApplyFailure,
   };
 }
@@ -1390,6 +1396,10 @@ class _EmailSenderDisplayNameDialogState
   }
 
   Future<void> _save() async {
+    if (!isEmailSenderDisplayNameWithinLimit(_controller.text)) {
+      setState(() => _failure = _EmailSenderDisplayNameFailure.tooLong);
+      return;
+    }
     final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
     setState(() {

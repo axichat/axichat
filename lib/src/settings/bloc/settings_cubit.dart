@@ -311,6 +311,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<void> updateEndpointConfig(EndpointConfig config) async {
+    config.validateForSubmission();
     await _emitLocalSettingsState(
       state.copyWith(endpointConfig: config),
       changedSettingIds: const {GlobalSettingId.endpointConfig},
@@ -575,6 +576,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<bool> updateEmailSenderDisplayName(String displayName) async {
+    if (!isEmailSenderDisplayNameWithinLimit(displayName)) {
+      throw ArgumentError.value(
+        displayName,
+        'displayName',
+        'The email sender name exceeds $emailHeaderMaxBytes UTF-8 bytes.',
+      );
+    }
     final normalized = sanitizeEmailSenderDisplayName(displayName);
     if (normalized == null) {
       throw ArgumentError.value(

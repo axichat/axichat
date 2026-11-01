@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/ui/axi_text_form_field.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 class AxiOtpFormField extends StatelessWidget {
   const AxiOtpFormField({
@@ -20,7 +20,7 @@ class AxiOtpFormField extends StatelessWidget {
     this.autofocus = false,
   });
 
-  static const int defaultLength = 6;
+  static const int defaultLength = recoveryCodeLength;
 
   final TextEditingController controller;
   final bool enabled;
@@ -44,12 +44,16 @@ class AxiOtpFormField extends StatelessWidget {
     keyboardType: TextInputType.number,
     textInputAction: TextInputAction.done,
     autofillHints: const [AutofillHints.oneTimeCode],
-    inputFormatters: [
-      FilteringTextInputFormatter.digitsOnly,
-      LengthLimitingTextInputFormatter(length),
-    ],
     placeholder: Text(context.l10n.recoveryCodePlaceholder),
-    validator: validator,
+    validator: (text) {
+      if (text.trim().isEmpty) {
+        return context.l10n.recoveryCodeRequired;
+      }
+      if (!recoveryCodeIsValid(text, length: length)) {
+        return context.l10n.recoveryCodeIncomplete;
+      }
+      return validator?.call(text);
+    },
     onChanged: onChanged,
     onEditingComplete: onSubmitted == null ? null : () {},
     onSubmitted: readOnly ? null : onSubmitted,

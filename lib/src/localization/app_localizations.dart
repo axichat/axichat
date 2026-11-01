@@ -3435,6 +3435,12 @@ abstract class AppLocalizations {
   /// **'Enter a custom server domain.'**
   String get signupCustomServerDomainRequired;
 
+  /// No description provided for @authCustomServerTrailingDot.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the dot at the end of the server domain.'**
+  String get authCustomServerTrailingDot;
+
   /// No description provided for @signupCaptchaUnavailable.
   ///
   /// In en, this message translates to:
@@ -5461,6 +5467,8 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a sender name.'**
   String get settingsEmailSenderDisplayNameInvalid;
+
+  String settingsEmailSenderDisplayNameTooLong(int max, String unit);
 
   /// No description provided for @settingsEmailSenderDisplayNameApplyFailure.
   ///

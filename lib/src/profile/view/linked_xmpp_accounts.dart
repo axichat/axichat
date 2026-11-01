@@ -346,7 +346,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   }
 
   String? _validateJid(String value) {
-    final accountJid = validatedBareAddress(value);
+    final accountJid = validatedAccountAddress(value);
     final localPart = addressLocalPart(accountJid);
     final domainPart = addressDomainPart(accountJid);
     if (accountJid == null ||

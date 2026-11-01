@@ -11,6 +11,7 @@ import 'package:axichat/src/authentication/password_safety.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/main.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -80,6 +81,11 @@ enum AuthMessageKey {
   storedCredentialsOutdated,
   missingDatabaseSecrets,
   invalidCredentials,
+  invalidAccountAddress,
+  invalidSignupUsername,
+  passwordRequired,
+  passwordTooLong,
+  invalidEndpoint,
   genericError,
   connectionUnavailable,
   storageLocked,
@@ -131,6 +137,13 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
       l10n.authStoredCredentialsOutdated,
     AuthMessageKey.missingDatabaseSecrets => l10n.authMissingDatabaseSecrets,
     AuthMessageKey.invalidCredentials => l10n.authInvalidCredentials,
+    AuthMessageKey.invalidAccountAddress => l10n.jidInputInvalid,
+    AuthMessageKey.invalidSignupUsername => l10n.authUsernameRules,
+    AuthMessageKey.passwordRequired => l10n.authPasswordRequired,
+    AuthMessageKey.passwordTooLong => l10n.authPasswordMaxLength(
+      passwordMaxLength,
+    ),
+    AuthMessageKey.invalidEndpoint => l10n.emailSetupInvalidSettings,
     AuthMessageKey.genericError => l10n.authGenericError,
     AuthMessageKey.connectionUnavailable => l10n.authConnectionUnavailable,
     AuthMessageKey.storageLocked => l10n.authStorageLocked,
@@ -2669,6 +2682,36 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final usingStoredCredentials = username == null && password == null;
     final currentConfig = endpointConfigOverride ?? endpointConfig;
+    if (!usingStoredCredentials) {
+      if (username == null || password == null) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.usernamePasswordMismatch),
+          config: currentConfig,
+        );
+      }
+      if (password.isEmpty) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.passwordRequired),
+          config: currentConfig,
+        );
+      }
+      final enteredAccountAddress = '$username@${currentConfig.domain}';
+      if (validatedAccountAddress(enteredAccountAddress) !=
+          enteredAccountAddress) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.invalidAccountAddress),
+          config: currentConfig,
+        );
+      }
+      try {
+        currentConfig.validateForSubmission();
+      } on FormatException {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.invalidEndpoint),
+          config: currentConfig,
+        );
+      }
+    }
     if (endpointConfigOverride != null) {
       _configureEndpointDependencies(currentConfig);
     }
@@ -3924,6 +3967,48 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return;
     }
     final config = endpointConfigOverride ?? endpointConfig;
+    if (!signupUsernameIsValid(username)) {
+      _emit(
+        const AuthenticationSignupFailure(
+          AuthKeyMessage(AuthMessageKey.invalidSignupUsername),
+        ),
+        config: config,
+      );
+      return;
+    }
+    if (!newPasswordIsValid(password)) {
+      _emit(
+        AuthenticationSignupFailure(
+          AuthKeyMessage(
+            password.isEmpty
+                ? AuthMessageKey.passwordRequired
+                : AuthMessageKey.passwordTooLong,
+          ),
+        ),
+        config: config,
+      );
+      return;
+    }
+    if (password != confirmPassword) {
+      _emit(
+        const AuthenticationSignupFailure(
+          AuthKeyMessage(AuthMessageKey.passwordMismatch),
+        ),
+        config: config,
+      );
+      return;
+    }
+    try {
+      config.validateForSubmission();
+    } on FormatException {
+      _emit(
+        const AuthenticationSignupFailure(
+          AuthKeyMessage(AuthMessageKey.invalidEndpoint),
+        ),
+        config: config,
+      );
+      return;
+    }
     if (endpointConfigOverride != null) {
       _configureEndpointDependencies(config);
     }
@@ -4148,6 +4233,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<PasswordBreachCheckResult> checkPasswordBreach({
     required String password,
   }) async {
+    if (!newPasswordIsValid(password)) {
+      return PasswordBreachCheckResult.unavailable;
+    }
     final hash = sha1.convert(utf8.encode(password)).toString().toUpperCase();
     final subhash = hash.substring(0, 5);
     try {
@@ -4760,6 +4848,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!state.allowsAuthenticatedOperations ||
         state is AuthenticationPasswordChangeInProgress ||
         state is AuthenticationUnregisterInProgress) {
+      return false;
+    }
+    if (!newPasswordIsValid(password)) {
+      _emit(
+        AuthenticationPasswordChangeFailure(
+          AuthKeyMessage(
+            password.isEmpty
+                ? AuthMessageKey.passwordRequired
+                : AuthMessageKey.passwordTooLong,
+          ),
+        ),
+      );
       return false;
     }
     if (password != password2) {

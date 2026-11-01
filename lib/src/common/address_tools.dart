@@ -174,6 +174,25 @@ String? validatedBareAddress(String? raw, {int? maxBytes}) {
   return parsed.toBare().toString();
 }
 
+String? validatedAccountAddress(String? raw) {
+  final parsed = parseJid(raw);
+  if (parsed == null ||
+      parsed.local.isEmpty ||
+      parsed.domain.isEmpty ||
+      parsed.domain.trim() != parsed.domain ||
+      parsed.resource.isNotEmpty ||
+      parsed.local.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f) ||
+      RegExp(r'''["&'/:<>@]''').hasMatch(parsed.local)) {
+    return null;
+  }
+  try {
+    xmppDomainToAscii(parsed.domain);
+    return parsed.toString();
+  } on FormatException {
+    return null;
+  }
+}
+
 String? validatedMucRoomAddress(String? raw) {
   final parsed = parseJid(raw);
   if (parsed == null ||
@@ -363,6 +382,32 @@ String _stripResource(String raw) {
   if (index == -1) return raw;
   final bare = raw.substring(0, index).trim();
   return bare.isEmpty ? raw : bare;
+}
+
+extension EndpointConfigValidation on EndpointConfig {
+  void validateForSubmission() {
+    if (domain.trim() != domain) {
+      throw const FormatException(
+        'The account domain contains surrounding whitespace.',
+      );
+    }
+    if (domain.endsWith('.')) {
+      throw const FormatException('The account domain ends with a dot.');
+    }
+    xmppDomainToAscii(domain);
+    for (final port in [imapPort, smtpPort, apiPort]) {
+      if (port < 1 || port > 65535) {
+        throw const FormatException(
+          'The server port is outside its valid range.',
+        );
+      }
+    }
+    for (final host in [imapHost, smtpHost]) {
+      if (host != null && host.trim().isNotEmpty) {
+        xmppDomainToAscii(host);
+      }
+    }
+  }
 }
 
 extension AddressStringExtensions on String {

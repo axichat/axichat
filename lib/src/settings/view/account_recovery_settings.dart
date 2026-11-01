@@ -408,6 +408,7 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
           Padding(
             padding: EdgeInsets.all(spacing.s),
             child: PasswordInput(
+              maxLength: null,
               controller: controller,
               enabled: true,
               readOnly: loading,
@@ -524,6 +525,7 @@ class _RecoveryPasswordPromptDialogState
       content: Form(
         key: _formKey,
         child: PasswordInput(
+          maxLength: null,
           controller: _passwordController,
           enabled: true,
           autofocus: false,
@@ -837,6 +839,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
+                maxLength: null,
                 focusNode: passwordFocusNode,
                 autofocus: autofocus,
                 enabled: true,
@@ -872,6 +875,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
+                maxLength: null,
                 focusNode: passwordFocusNode,
                 autofocus: autofocus,
                 enabled: true,
@@ -1185,6 +1189,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
+                maxLength: null,
                 focusNode: passwordFocusNode,
                 autofocus: autofocus,
                 enabled: true,
@@ -1218,6 +1223,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
+                maxLength: null,
                 focusNode: passwordFocusNode,
                 autofocus: autofocus,
                 enabled: true,

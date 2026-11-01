@@ -237,6 +237,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                     placeholder: context.l10n.authPasswordCurrentPlaceholder,
                     readOnly: submitting,
                     controller: _passwordTextController,
+                    maxLength: null,
                     autofillHints: const [AutofillHints.password],
                   ),
                 ),

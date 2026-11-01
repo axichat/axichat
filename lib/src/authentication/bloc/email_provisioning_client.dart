@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/security_flags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -502,6 +503,7 @@ class EmailProvisioningClient {
     required String oldPassword,
     required String newPassword,
   }) async {
+    _validateNewPassword(newPassword);
     _ensureConfigured();
     final uri = _buildEndpoint('password');
     final headers = _headers();
@@ -563,6 +565,7 @@ class EmailProvisioningClient {
     required String newPassword,
     required String idempotencyKey,
   }) async {
+    _validateNewPassword(newPassword);
     final response = await _postV1Json(
       pathSegments: const ['password'],
       payload: {
@@ -645,6 +648,7 @@ class EmailProvisioningClient {
     required String challenge,
     required String code,
   }) async {
+    _validateRecoveryCode(code);
     final response = await _postV1Json(
       pathSegments: const ['recovery', 'email', 'confirm'],
       payload: {
@@ -714,6 +718,7 @@ class EmailProvisioningClient {
     required String code,
     String? challenge,
   }) async {
+    _validateRecoveryCode(code);
     final response = await _postV1Json(
       pathSegments: const ['recovery', 'totp', 'confirm'],
       payload: {
@@ -785,6 +790,7 @@ class EmailProvisioningClient {
     required String challenge,
     required String code,
   }) async {
+    _validateRecoveryCode(code);
     final username = _recoveryUsername(email);
     final challengeId = challenge.trim();
     final recoveryCode = code.trim();
@@ -821,6 +827,7 @@ class EmailProvisioningClient {
     required String email,
     required String code,
   }) async {
+    _validateRecoveryCode(code);
     final response = await _postV1Json(
       pathSegments: const ['recovery', 'totp', 'verify'],
       payload: {'username': _recoveryUsername(email), 'code': code.trim()},
@@ -844,6 +851,7 @@ class EmailProvisioningClient {
     required String resetToken,
     required String newPassword,
   }) async {
+    _validateNewPassword(newPassword);
     final response = await _postV1Json(
       pathSegments: const ['recovery', 'password', 'reset'],
       payload: {
@@ -1128,11 +1136,29 @@ class EmailProvisioningClient {
   }
 
   String _recoveryUsername(String email) {
-    final localPart = addressLocalPart(email);
-    if (localPart != null && localPart.trim().isNotEmpty) {
-      return localPart.trim().toLowerCase();
+    final account = validatedAccountAddress(email);
+    if (account == null) {
+      throw const EmailProvisioningApiInvalidConfigurationException(
+        debugMessage: 'Recovery requires a valid account address.',
+      );
     }
-    return email.trim().toLowerCase();
+    return addressLocalPart(account)!.toLowerCase();
+  }
+
+  void _validateNewPassword(String password) {
+    if (!newPasswordIsValid(password)) {
+      throw const EmailProvisioningApiInvalidConfigurationException(
+        debugMessage: 'The new password does not meet the input requirements.',
+      );
+    }
+  }
+
+  void _validateRecoveryCode(String code) {
+    if (!recoveryCodeIsValid(code)) {
+      throw const EmailProvisioningApiRejectedException(
+        code: EmailProvisioningApiErrorCode.invalidCode,
+      );
+    }
   }
 
   String _debugTokenPrefix(String token) {

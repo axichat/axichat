@@ -14,6 +14,7 @@ import 'package:axichat/src/avatar/bloc/signup_avatar_cubit.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_editor_panel.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_selector.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -21,7 +22,6 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -59,7 +59,6 @@ class _SignupFormState extends State<SignupForm>
   late TextEditingController _password2TextController;
   late TextEditingController _captchaTextController;
   final _rememberMeFieldKey = GlobalKey<FormFieldState<bool>>();
-  static final _usernamePattern = RegExp(r'^[a-z][a-z0-9._-]{3,19}$');
 
   final _formKeys = [
     GlobalKey<FormState>(),
@@ -433,8 +432,7 @@ class _SignupFormState extends State<SignupForm>
       _acknowledgedPasswordRisk != null &&
       _acknowledgedPasswordRisk == _visiblePasswordRisk;
 
-  bool get _isUsernameValid =>
-      _usernamePattern.hasMatch(_jidTextController.text);
+  bool get _isUsernameValid => signupUsernameIsValid(_jidTextController.text);
 
   bool get _passwordWithinBounds =>
       _passwordTextController.text.isNotEmpty &&
@@ -767,11 +765,6 @@ class _SignupFormState extends State<SignupForm>
                                                 child: AxiTextFormField(
                                                   autocorrect: false,
                                                   maxLines: 1,
-                                                  inputFormatters: [
-                                                    FilteringTextInputFormatter.allow(
-                                                      RegExp(r'[a-z0-9._-]'),
-                                                    ),
-                                                  ],
                                                   keyboardType:
                                                       TextInputType.name,
                                                   autofillHints: const [
@@ -838,8 +831,9 @@ class _SignupFormState extends State<SignupForm>
                                                           .l10n
                                                           .authUsernameRequired;
                                                     }
-                                                    if (!_usernamePattern
-                                                        .hasMatch(text)) {
+                                                    if (!signupUsernameIsValid(
+                                                      text,
+                                                    )) {
                                                       return context
                                                           .l10n
                                                           .authUsernameRules;
