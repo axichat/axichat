@@ -2197,6 +2197,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
+    _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
       throw StateError('Transport not initialized');
@@ -2324,6 +2325,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     bool skipAutocrypt = false,
     String? trustedMimeType,
   }) async {
+    _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
       throw StateError('Transport not initialized');
@@ -3097,6 +3099,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
+    _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
       throw StateError('Transport not initialized');
@@ -3139,6 +3142,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       quotingStanzaId: quotedStanzaId,
       htmlBody: htmlBody,
     );
+  }
+
+  void _validateOutgoingSubject(String? subject) {
+    if (!isEmailSubjectWithinLimit(subject)) {
+      throw const FormatException(
+        'The email subject exceeds its UTF-8 byte limit.',
+      );
+    }
   }
 
   @override

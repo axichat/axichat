@@ -809,6 +809,10 @@ final class EmailServiceMissingAddressException extends EmailServiceException {
   const EmailServiceMissingAddressException();
 }
 
+final class EmailServiceSubjectTooLongException extends EmailServiceException {
+  const EmailServiceSubjectTooLongException();
+}
+
 final class EmailServiceStoppingException extends EmailServiceException {
   const EmailServiceStoppingException();
 }
@@ -5554,6 +5558,7 @@ class EmailService {
     String? quotedStanzaId,
     Message? quotedMessage,
   }) async {
+    _validateOutgoingSubject(subject);
     if (quotedStanzaId != null && quotedMessage != null) {
       throw ArgumentError('An email send cannot carry two quote identities.');
     }
@@ -5625,6 +5630,7 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
   }) async {
+    _validateOutgoingSubject(subject);
     final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
@@ -5733,6 +5739,7 @@ class EmailService {
       quotedDraft: quotedDraft,
     );
     final effectiveSubject = syntheticReply?.subject ?? subject;
+    _validateOutgoingSubject(effectiveSubject);
     final effectiveHtmlCaption = syntheticReply?.htmlBody ?? htmlCaption;
     final effectiveAttachment = syntheticReply == null
         ? attachment
@@ -5807,6 +5814,7 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
   }) async {
+    _validateOutgoingSubject(effectiveSubject);
     final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
@@ -5928,6 +5936,7 @@ class EmailService {
     CalendarMethod? calendarMethod,
     int? quotedDeltaMsgId,
   }) async {
+    _validateOutgoingSubject(subject);
     if (quotedStanzaId != null && quotedMessage != null) {
       throw ArgumentError('A fan-out send cannot carry two quote identities.');
     }
@@ -5996,6 +6005,16 @@ class EmailService {
           ? _requiredEmailReplyWireId(source.message)
           : null;
     }
+    final existingShare = shareId == null
+        ? null
+        : await db.getMessageShareById(shareId);
+    final String? effectiveSubject;
+    if (normalizedSubject == null) {
+      _validateOutgoingSubject(existingShare?.subject);
+      effectiveSubject = _normalizeSubject(existingShare?.subject);
+    } else {
+      effectiveSubject = normalizedSubject;
+    }
     final resolution = await _resolveFanOutTargets(targets);
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
@@ -6013,9 +6032,6 @@ class EmailService {
         ],
       );
     }
-    final existingShare = shareId == null
-        ? null
-        : await db.getMessageShareById(shareId);
     final existingParticipants = <MessageParticipantData>[];
     final existingCopies = <MessageCopyData>[];
     final existingShareId = existingShare?.shareId ?? shareId;
@@ -6031,7 +6047,6 @@ class EmailService {
     final subjectShareToken =
         existingShare?.subjectToken ??
         (shouldUseToken ? _shareTokenForShare(effectiveShareId) : null);
-    final effectiveSubject = normalizedSubject ?? existingShare?.subject;
     final effectiveBodyPayload = _outgoingTextPayload(
       body: bodyPayload.displayText,
       htmlBody: bodyPayload.htmlBody,
@@ -6474,6 +6489,14 @@ class EmailService {
     );
   }
 
+  void _validateOutgoingSubject(String? subject) {
+    if (!isEmailSubjectWithinLimit(
+      stripSyntheticForwardSubjectMarker(subject),
+    )) {
+      throw const EmailServiceSubjectTooLongException();
+    }
+  }
+
   ({String displayText, String transmitText, String? htmlBody})
   _outgoingTextPayload({
     required String? body,
@@ -6748,6 +6771,7 @@ class EmailService {
     required String body,
     String? subject,
   }) async {
+    _validateOutgoingSubject(subject);
     final chat = await ensureChatForAddress(
       address: address,
       displayName: displayName,
@@ -16233,6 +16257,7 @@ class EmailService {
   }
 
   Future<bool> _resendStoredOutgoingEmail(Message message, Chat chat) async {
+    _validateOutgoingSubject(message.subject);
     final storedReply = message.storedEmailReply;
     final String? replyToRfc724Mid;
     if (storedReply != null) {
@@ -16313,6 +16338,7 @@ class EmailService {
     String? subject,
     String? htmlBody,
   }) async {
+    _validateOutgoingSubject(subject);
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
       return _sendDemoEmailMessage(
