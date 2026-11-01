@@ -1115,7 +1115,10 @@ class ForegroundSocket extends TaskHandler {
         : await databaseFileBuilder(credentials.databasePrefix);
     final accountsDirectory = Directory('${databaseFile.path}.accounts');
     if (!await accountsDirectory.exists() ||
-        !await ReleasedDeltaStorageMigration.isComplete(accountsDirectory) ||
+        !await ReleasedDeltaStorageMigration.isComplete(
+          accountsDirectory,
+          sourceDatabase: databaseFile,
+        ) ||
         _emailFetchState != _ForegroundEmailFetchState.available) {
       return;
     }

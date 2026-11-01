@@ -311,6 +311,16 @@
             "dsl_features": []
           },
           {
+            "name": "stanza_id",
+            "getter_name": "stanzaId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "reference_id",
             "getter_name": "referenceId",
             "moor_type": "string",
@@ -719,6 +729,20 @@
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "correction_stanza_ids",
+            "getter_name": "correctionStanzaIds",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('\\'[]\\'')",
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "ListConverter<String>()",
+              "dart_type_name": "List<String>"
+            }
           },
           {
             "name": "retracted",
@@ -1930,6 +1954,20 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "quote_snapshot",
+            "getter_name": "quoteSnapshot",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const DraftQuoteSnapshotConverter()",
+              "dart_type_name": "DraftQuoteSnapshot"
+            }
           },
           {
             "name": "attachment_metadata_ids",
@@ -5680,7 +5718,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"linked_xmpp_pending_mutations\" (\"principal_jid\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"chat_id\" TEXT NOT NULL, \"mutation_id\" TEXT NOT NULL, \"reference_id\" TEXT NOT NULL, \"sender_jid\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"body\" TEXT NULL, \"omemo_fingerprint\" TEXT NULL, \"emojis_json\" TEXT NULL, \"occurred_at\" TEXT NOT NULL, \"delayed_at\" TEXT NULL, PRIMARY KEY (\"principal_jid\", \"account_jid\", \"chat_id\", \"mutation_id\"), FOREIGN KEY (principal_jid, account_jid) REFERENCES linked_xmpp_accounts (principal_jid, account_jid) ON DELETE CASCADE);"
+          "sql": "CREATE TABLE IF NOT EXISTS \"linked_xmpp_pending_mutations\" (\"principal_jid\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"chat_id\" TEXT NOT NULL, \"mutation_id\" TEXT NOT NULL, \"stanza_id\" TEXT NULL, \"reference_id\" TEXT NOT NULL, \"sender_jid\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"body\" TEXT NULL, \"omemo_fingerprint\" TEXT NULL, \"emojis_json\" TEXT NULL, \"occurred_at\" TEXT NOT NULL, \"delayed_at\" TEXT NULL, PRIMARY KEY (\"principal_jid\", \"account_jid\", \"chat_id\", \"mutation_id\"), FOREIGN KEY (principal_jid, account_jid) REFERENCES linked_xmpp_accounts (principal_jid, account_jid) ON DELETE CASCADE);"
         }
       ]
     },
@@ -5689,7 +5727,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"messages\" (\"stanza_i_d\" TEXT NOT NULL, \"origin_i_d\" TEXT NULL, \"muc_stanza_id\" TEXT NULL, \"server_stanza_id\" TEXT NULL, \"server_stanza_by\" TEXT NULL, \"occupant_i_d\" TEXT NULL, \"sender_jid\" TEXT NOT NULL, \"sender_real_jid\" TEXT NULL, \"chat_jid\" TEXT NOT NULL, \"body\" TEXT NULL, \"subject\" TEXT NULL, \"html_body\" TEXT NULL, \"timestamp\" TEXT NOT NULL, \"error\" INTEGER NOT NULL DEFAULT 0, \"warning\" INTEGER NOT NULL DEFAULT 0, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 0, \"trust\" INTEGER NULL, \"trusted\" INTEGER NULL CHECK (\"trusted\" IN (0, 1)), \"device_i_d\" INTEGER NULL, \"omemo_fingerprint\" TEXT NULL, \"no_store\" INTEGER NOT NULL DEFAULT 0 CHECK (\"no_store\" IN (0, 1)), \"acked\" INTEGER NOT NULL DEFAULT 0 CHECK (\"acked\" IN (0, 1)), \"received\" INTEGER NOT NULL DEFAULT 0 CHECK (\"received\" IN (0, 1)), \"displayed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"displayed\" IN (0, 1)), \"delta_seen_synced\" INTEGER NOT NULL DEFAULT 0 CHECK (\"delta_seen_synced\" IN (0, 1)), \"edited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"edited\" IN (0, 1)), \"retracted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"retracted\" IN (0, 1)), \"is_file_upload_notification\" INTEGER NOT NULL DEFAULT 0 CHECK (\"is_file_upload_notification\" IN (0, 1)), \"file_downloading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_downloading\" IN (0, 1)), \"file_uploading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_uploading\" IN (0, 1)), \"file_metadata_i_d\" TEXT NULL, \"reply_stanza_id\" TEXT NULL, \"reply_origin_id\" TEXT NULL, \"reply_muc_stanza_id\" TEXT NULL, \"sticker_pack_i_d\" TEXT NULL, \"pseudo_message_type\" INTEGER NULL, \"pseudo_message_data\" TEXT NULL, \"rfc822_body_status\" INTEGER NOT NULL DEFAULT 0, \"manual_send_again_stanza_i_d\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"delta_msg_id\" INTEGER NULL, \"delta_account_id\" INTEGER NULL, PRIMARY KEY (\"chat_jid\", \"stanza_i_d\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"messages\" (\"stanza_i_d\" TEXT NOT NULL, \"origin_i_d\" TEXT NULL, \"muc_stanza_id\" TEXT NULL, \"server_stanza_id\" TEXT NULL, \"server_stanza_by\" TEXT NULL, \"occupant_i_d\" TEXT NULL, \"sender_jid\" TEXT NOT NULL, \"sender_real_jid\" TEXT NULL, \"chat_jid\" TEXT NOT NULL, \"body\" TEXT NULL, \"subject\" TEXT NULL, \"html_body\" TEXT NULL, \"timestamp\" TEXT NOT NULL, \"error\" INTEGER NOT NULL DEFAULT 0, \"warning\" INTEGER NOT NULL DEFAULT 0, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 0, \"trust\" INTEGER NULL, \"trusted\" INTEGER NULL CHECK (\"trusted\" IN (0, 1)), \"device_i_d\" INTEGER NULL, \"omemo_fingerprint\" TEXT NULL, \"no_store\" INTEGER NOT NULL DEFAULT 0 CHECK (\"no_store\" IN (0, 1)), \"acked\" INTEGER NOT NULL DEFAULT 0 CHECK (\"acked\" IN (0, 1)), \"received\" INTEGER NOT NULL DEFAULT 0 CHECK (\"received\" IN (0, 1)), \"displayed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"displayed\" IN (0, 1)), \"delta_seen_synced\" INTEGER NOT NULL DEFAULT 0 CHECK (\"delta_seen_synced\" IN (0, 1)), \"edited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"edited\" IN (0, 1)), \"correction_stanza_ids\" TEXT NOT NULL DEFAULT '[]', \"retracted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"retracted\" IN (0, 1)), \"is_file_upload_notification\" INTEGER NOT NULL DEFAULT 0 CHECK (\"is_file_upload_notification\" IN (0, 1)), \"file_downloading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_downloading\" IN (0, 1)), \"file_uploading\" INTEGER NOT NULL DEFAULT 0 CHECK (\"file_uploading\" IN (0, 1)), \"file_metadata_i_d\" TEXT NULL, \"reply_stanza_id\" TEXT NULL, \"reply_origin_id\" TEXT NULL, \"reply_muc_stanza_id\" TEXT NULL, \"sticker_pack_i_d\" TEXT NULL, \"pseudo_message_type\" INTEGER NULL, \"pseudo_message_data\" TEXT NULL, \"rfc822_body_status\" INTEGER NOT NULL DEFAULT 0, \"manual_send_again_stanza_i_d\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"delta_msg_id\" INTEGER NULL, \"delta_account_id\" INTEGER NULL, PRIMARY KEY (\"chat_jid\", \"stanza_i_d\"));"
         }
       ]
     },
@@ -5779,7 +5817,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"drafts\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"jids\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL DEFAULT '', \"draft_updated_at\" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \"draft_source_id\" TEXT NOT NULL DEFAULT 'legacy', \"draft_causal_context\" TEXT NOT NULL DEFAULT '{}', \"draft_head_item_ids\" TEXT NOT NULL DEFAULT '[]', \"draft_conflict_search_text\" TEXT NOT NULL DEFAULT '', \"draft_conflict_has_attachments\" INTEGER NOT NULL DEFAULT 0 CHECK (\"draft_conflict_has_attachments\" IN (0, 1)), \"draft_recipients\" TEXT NOT NULL DEFAULT '[]', \"body\" TEXT NULL, \"subject\" TEXT NULL, \"quoting_stanza_id\" TEXT NULL, \"quoting_origin_id\" TEXT NULL, \"quoting_muc_stanza_id\" TEXT NULL, \"quoting_email_message_id\" TEXT NULL, \"quoting_email_account_jid\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"calendar_task_ics\" TEXT NULL, \"forwarded_blocks\" TEXT NOT NULL DEFAULT '[]', \"autosave_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"autosave_enabled\" IN (0, 1)));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"drafts\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"jids\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL DEFAULT '', \"draft_updated_at\" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \"draft_source_id\" TEXT NOT NULL DEFAULT 'legacy', \"draft_causal_context\" TEXT NOT NULL DEFAULT '{}', \"draft_head_item_ids\" TEXT NOT NULL DEFAULT '[]', \"draft_conflict_search_text\" TEXT NOT NULL DEFAULT '', \"draft_conflict_has_attachments\" INTEGER NOT NULL DEFAULT 0 CHECK (\"draft_conflict_has_attachments\" IN (0, 1)), \"draft_recipients\" TEXT NOT NULL DEFAULT '[]', \"body\" TEXT NULL, \"subject\" TEXT NULL, \"quoting_stanza_id\" TEXT NULL, \"quoting_origin_id\" TEXT NULL, \"quoting_muc_stanza_id\" TEXT NULL, \"quoting_email_message_id\" TEXT NULL, \"quoting_email_account_jid\" TEXT NULL, \"quote_snapshot\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"calendar_task_ics\" TEXT NULL, \"forwarded_blocks\" TEXT NOT NULL DEFAULT '[]', \"autosave_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"autosave_enabled\" IN (0, 1)));"
         }
       ]
     },

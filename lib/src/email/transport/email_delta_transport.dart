@@ -2744,6 +2744,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       Directory('${databaseFile.path}.accounts'),
       Directory('${databaseFile.path}.accounts-staging'),
       Directory('${databaseFile.path}.accounts-empty'),
+      Directory('${databaseFile.path}.accounts-released'),
       Directory('${databaseFile.path}-blobs'),
     ]) {
       try {

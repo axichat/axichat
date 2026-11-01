@@ -173,7 +173,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - integration_test
         - email_provisioning # Provides EMAIL_PUBLIC_TOKEN for dart-define builds/tests.
@@ -223,7 +223,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Requires SHOREBIRD_TOKEN from `shorebird login:ci`.
         - github # Provide a GitHub PAT as GITHUB_TOKEN for release publishing.
@@ -242,7 +242,7 @@ workflows:
       - *accessibility_contracts
       - name: Shorebird Release
         script: |
-          shorebird release android --flavor production --artifact=apk --flutter-version=3.47.6 -- \
+          shorebird release android --flavor production --artifact=apk --flutter-version=3.47.8 -- \
           --dart-define=EMAIL_PUBLIC_TOKEN=$EMAIL_PUBLIC_TOKEN
       - name: Export Android Release Assets
         script: |
@@ -260,7 +260,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Codemagic must expose SHOREBIRD_TOKEN for patching builds.
         - email_provisioning # EMAIL_PUBLIC_TOKEN for provisioning glue service.
@@ -299,7 +299,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Requires SHOREBIRD_TOKEN from `shorebird login:ci`.
         - github # Provide GITHUB_TOKEN via Codemagic's github group before tagging dev releases.
@@ -318,7 +318,7 @@ workflows:
       - *accessibility_contracts
       - name: Shorebird Release Development
         script: |
-          shorebird release android --flavor development --artifact=apk --flutter-version=3.47.6 -- \
+          shorebird release android --flavor development --artifact=apk --flutter-version=3.47.8 -- \
           --dart-define=EMAIL_PUBLIC_TOKEN=$EMAIL_PUBLIC_TOKEN
       - name: Export Android Development Release Assets
         script: |
@@ -336,7 +336,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Codemagic group must include SHOREBIRD_TOKEN for dev patching.
         - email_provisioning # EMAIL_PUBLIC_TOKEN for provisioning glue service.
@@ -374,7 +374,7 @@ workflows:
     max_build_duration: 60
     instance_type: windows_x2
     environment:
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Requires SHOREBIRD_TOKEN from `shorebird login:ci` for Windows releases.
         - github # Provide a GitHub PAT via GITHUB_TOKEN for desktop uploads.
@@ -398,7 +398,7 @@ workflows:
           flutter config --enable-windows-desktop
       - name: Shorebird Release
         script: |
-          & $HOME\.shorebird\bin\shorebird.ps1 release windows --flutter-version=3.47.6 -- `
+          & $HOME\.shorebird\bin\shorebird.ps1 release windows --flutter-version=3.47.8 -- `
             --dart-define=EMAIL_PUBLIC_TOKEN=$env:EMAIL_PUBLIC_TOKEN
       - name: Export bundle
         script: |
@@ -437,7 +437,7 @@ workflows:
     instance_type: linux_x2
     environment:
       ubuntu: 24.04
-      flutter: 3.47.6
+      flutter: 3.47.9
       groups:
         - shorebird # Requires SHOREBIRD_TOKEN for Linux desktop releases.
         - github # Provide GITHUB_TOKEN with repo scope for Linux artifact uploads.
@@ -466,7 +466,7 @@ workflows:
           flutter config --enable-linux-desktop
       - name: Shorebird Release Linux
         script: |
-          shorebird release linux --flutter-version=3.47.6 -- \
+          shorebird release linux --flutter-version=3.47.8 -- \
           --dart-define=EMAIL_PUBLIC_TOKEN=$EMAIL_PUBLIC_TOKEN
       - name: Package Linux Bundle
         script: |

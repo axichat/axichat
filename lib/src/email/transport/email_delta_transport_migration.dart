@@ -11,13 +11,40 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
   static const _relocationFileName = 'axichat-storage-relocation.json';
   static final _releasedStorageMigrations = AsyncQueue();
 
-  static Future<bool> isComplete(Directory accountsDirectory) async {
+  static Future<bool> isComplete(
+    Directory accountsDirectory, {
+    required File sourceDatabase,
+  }) async {
+    if (!p.equals(
+      accountsDirectory.absolute.path,
+      '${sourceDatabase.absolute.path}.accounts',
+    )) {
+      return false;
+    }
     final marker = File(p.join(accountsDirectory.path, _relocationFileName));
-    if (!await marker.exists()) return true;
-    final manifest = jsonDecode(await marker.readAsString());
-    return manifest is Map<String, dynamic> &&
-        manifest['version'] == 1 &&
-        manifest['completed'] == true;
+    try {
+      final markerType = await FileSystemEntity.type(
+        marker.path,
+        followLinks: false,
+      );
+      if (markerType == FileSystemEntityType.notFound) {
+        return await FileSystemEntity.type(
+              sourceDatabase.path,
+              followLinks: false,
+            ) ==
+            FileSystemEntityType.notFound;
+      }
+      if (markerType != FileSystemEntityType.file) return false;
+      final manifest = jsonDecode(await marker.readAsString());
+      return manifest is Map<String, dynamic> &&
+          manifest['version'] == 1 &&
+          manifest['completed'] == true &&
+          manifest['sourceDatabase'] == sourceDatabase.absolute.path;
+    } on FormatException {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   Future<void> _stageReleasedAccount(String prefix, String passphrase) =>
@@ -43,21 +70,26 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
   ) async {
     final staging = Directory('${source.path}.accounts-staging');
     await _discardReleasedStaging(staging);
-    if (await destination.exists()) {
+    final destinationType = await FileSystemEntity.type(
+      destination.path,
+      followLinks: false,
+    );
+    if (destinationType != FileSystemEntityType.notFound &&
+        destinationType != FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Email account storage must be a directory',
+        destination.path,
+      );
+    }
+    Directory? retained;
+    Directory? retainedFilesSource;
+    if (destinationType == FileSystemEntityType.directory) {
       if (await File(p.join(destination.path, _relocationFileName)).exists()) {
         return;
       }
-      if (!await destination.list().isEmpty) {
-        final accounts = await _delta.createAccounts(
-          directory: destination.path,
-        );
-        try {
-          if ((await accounts.accountIds()).isNotEmpty) return;
-        } finally {
-          await accounts.dispose();
-        }
-      }
-      final retained = Directory('${source.path}.accounts-empty');
+      retained = Directory(
+        '${source.path}.accounts-${await destination.list().isEmpty ? 'empty' : 'released'}',
+      );
       if (await FileSystemEntity.type(retained.path, followLinks: false) !=
           FileSystemEntityType.notFound) {
         throw FileSystemException(
@@ -65,7 +97,23 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
           retained.path,
         );
       }
-      await destination.rename(retained.path);
+      if (retained.path == '${source.path}.accounts-released') {
+        retainedFilesSource = destination;
+      }
+    } else {
+      final released = Directory('${source.path}.accounts-released');
+      final releasedType = await FileSystemEntity.type(
+        released.path,
+        followLinks: false,
+      );
+      if (releasedType == FileSystemEntityType.directory) {
+        retainedFilesSource = released;
+      } else if (releasedType != FileSystemEntityType.notFound) {
+        throw FileSystemException(
+          'Retained email account storage must be a directory',
+          released.path,
+        );
+      }
     }
     await staging.create();
     try {
@@ -147,6 +195,9 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
       } finally {
         await accounts.dispose();
       }
+      final retainedFiles = retainedFilesSource == null
+          ? null
+          : await _storageFileDigests(retainedFilesSource);
       await File(
         p.join(stagedAccounts.path, _relocationFileName),
       ).writeAsString(
@@ -157,13 +208,38 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
           'blobs': blobs,
           'signature': signature,
           'completed': false,
+          'retainedAccountFiles': ?retainedFiles,
         }),
         flush: true,
       );
+      if (retained != null) {
+        await destination.rename(retained.path);
+      }
       await stagedAccounts.rename(destination.path);
     } finally {
       await _discardReleasedStaging(staging);
     }
+  }
+
+  static Future<Map<String, String>> _storageFileDigests(
+    Directory directory,
+  ) async {
+    final files = <String, String>{};
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is File) {
+        files[p.relative(entity.path, from: directory.path)] =
+            (await sha256.bind(entity.openRead()).first).toString();
+      } else if (entity is! Directory) {
+        throw FileSystemException(
+          'Unsupported retained email storage entry',
+          entity.path,
+        );
+      }
+    }
+    return files;
   }
 
   static Future<void> _discardReleasedStaging(Directory staging) async {
@@ -191,13 +267,13 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     if (manifest['version'] != 1) {
       throw StateError('Unsupported email storage relocation version');
     }
-    if (manifest['completed'] == true) return;
     final source = await _deltaDatabaseFile(prefix);
     if (manifest['sourceDatabase'] != source.absolute.path) {
       throw StateError(
         'Email storage relocation belongs to a different database',
       );
     }
+    if (manifest['completed'] == true) return;
     final ids = await accounts.accountIds();
     if (ids.length != 1 || ids.single != DeltaAccountDefaults.singleContextId) {
       throw StateError(
@@ -226,7 +302,27 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     } finally {
       await context.close();
     }
+    final retainedFiles = manifest['retainedAccountFiles'];
+    final retainedDirectory = '${source.absolute.path}.accounts-released';
+    final retainedPaths = retainedFiles == null
+        ? const <String, String>{}
+        : Map<String, String>.from(retainedFiles as Map);
+    if (retainedFiles != null) {
+      if (await FileSystemEntity.type(retainedDirectory, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        throw FileSystemException(
+          'Retained email account storage is unavailable',
+          retainedDirectory,
+        );
+      }
+      await _validateMigratedBlobs(retainedDirectory, retainedPaths);
+    }
     final paths = <String, String>{
+      for (final relative in retainedPaths.keys)
+        p.join('${source.absolute.path}.accounts', relative): p.join(
+          retainedDirectory,
+          relative,
+        ),
       for (final relative in blobs.keys)
         p.join('${source.absolute.path}-blobs', relative): p.join(
           blobDirectory,

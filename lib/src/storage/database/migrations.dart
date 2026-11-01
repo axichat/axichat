@@ -1219,8 +1219,10 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
+    await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailMessageId);
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailAccountJid);
+    await m.addColumn(schema.drafts, schema.drafts.quoteSnapshot);
     await m.addColumn(
       schema.messageShares,
       schema.messageShares.originatorDcAccountId,
