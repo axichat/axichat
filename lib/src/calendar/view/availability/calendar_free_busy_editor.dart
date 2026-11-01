@@ -30,7 +30,6 @@ import 'package:uuid/uuid.dart';
 const double _freeBusyGridViewportHeight = 360.0;
 const double _freeBusyPreviewViewportHeight = 220.0;
 const double _freeBusyTileSplitIconSize = 16.0;
-const double _freeBusyTileControlMinHeight = 40.0;
 const double _freeBusySwitchScale = 0.9;
 const double _freeBusyTapSlop = 4.0;
 const double _freeBusyResizeHandleExtent = 8.0;
@@ -39,7 +38,6 @@ const int _freeBusyZoomIndex = 0;
 const int _freeBusyMinutesPerStep = 15;
 const int _freeBusyStartHour = 0;
 const int _freeBusyEndHour = 24;
-const Duration _freeBusyDayStep = Duration(days: 1);
 const Duration _freeBusyMinimumDuration = calendarMinimumTaskDuration;
 const Uuid _freeBusySegmentIdGenerator = Uuid();
 EdgeInsets _freeBusyPopoverPadding(BuildContext context) =>
@@ -260,6 +258,8 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
                   onResizePreview: _handleResizePreview,
                   onResizeEnd: _handleResizeCommit,
                   onSuppressInsert: _markInsertSuppressed,
+                  onContextMenuVisibilityChanged:
+                      _handleContextMenuVisibilityChanged,
                   contextMenuGroupId: _contextMenuGroupId,
                   contextMenuBuilderFactory: _contextMenuBuilderFor,
                   enableContextMenuLongPress: !_shouldUseEditSheet(),
@@ -282,12 +282,18 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   );
 
   void _handleSegmentSelected(_FreeBusySegment segment) {
+    if (_suppressInsert) {
+      return;
+    }
     if (widget.isReadOnly) {
       widget.onIntervalTapped?.call(segment.toInterval(widget.tzid));
       return;
     }
     final bool useSheet = _shouldUseEditSheet();
     if (useSheet) {
+      if (_activePointerId != null) {
+        _markInsertSuppressed();
+      }
       _openEditSheet(segment);
     }
     setState(() {
@@ -517,7 +523,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     if (widget.isReadOnly) {
       return;
     }
-    _suppressInsert = false;
     _activePointerId = event.pointer;
     _pointerDownLocal = event.localPosition;
     _pointerDownPrimary = _isPrimaryPointer(event);
@@ -584,6 +589,12 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     _suppressInsert = true;
   }
 
+  void _handleContextMenuVisibilityChanged(bool isOpen) {
+    if (isOpen && _activePointerId != null) {
+      _markInsertSuppressed();
+    }
+  }
+
   int _segmentIndexFor(String id) {
     return _segments.indexWhere((segment) => segment.id == id);
   }
@@ -622,8 +633,13 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     final int snappedMinutes =
         (minutesFromStart / _freeBusyMinutesPerStep).round() *
         _freeBusyMinutesPerStep;
-    final DateTime base = DateTime(dayStart.year, dayStart.month, dayStart.day);
-    final DateTime slot = base.add(Duration(minutes: snappedMinutes));
+    final DateTime slot = DateTime(
+      dayStart.year,
+      dayStart.month,
+      dayStart.day,
+      snappedMinutes ~/ Duration.minutesPerHour,
+      snappedMinutes % Duration.minutesPerHour,
+    );
     final DateTime rangeStart = widget.rangeStart;
     final DateTime rangeEnd = widget.rangeEnd;
     final DateTime dayEnd = _endOfDay(dayStart, rangeEnd);
@@ -1043,6 +1059,7 @@ class _FreeBusyTileStack extends StatelessWidget {
     required this.onResizePreview,
     required this.onResizeEnd,
     required this.onSuppressInsert,
+    required this.onContextMenuVisibilityChanged,
     required this.contextMenuGroupId,
     required this.contextMenuBuilderFactory,
     required this.enableContextMenuLongPress,
@@ -1064,6 +1081,7 @@ class _FreeBusyTileStack extends StatelessWidget {
   final ValueChanged<CalendarTask> onResizePreview;
   final ValueChanged<CalendarTask> onResizeEnd;
   final VoidCallback onSuppressInsert;
+  final ValueChanged<bool> onContextMenuVisibilityChanged;
   final ValueKey<String> contextMenuGroupId;
   final TaskContextMenuBuilder? Function(_FreeBusySegment segment)
   contextMenuBuilderFactory;
@@ -1120,6 +1138,7 @@ class _FreeBusyTileStack extends StatelessWidget {
                 onResizePreview: onResizePreview,
                 onResizeEnd: onResizeEnd,
                 onSuppressInsert: onSuppressInsert,
+                onContextMenuVisibilityChanged: onContextMenuVisibilityChanged,
                 segmentTitleBuilder: segmentTitleBuilder,
               ),
             ),
@@ -1153,6 +1172,7 @@ class _FreeBusyTaskTile extends StatelessWidget {
     required this.onResizePreview,
     required this.onResizeEnd,
     required this.onSuppressInsert,
+    required this.onContextMenuVisibilityChanged,
     required this.contextMenuGroupId,
     required this.contextMenuBuilder,
     required this.enableContextMenuLongPress,
@@ -1176,6 +1196,7 @@ class _FreeBusyTaskTile extends StatelessWidget {
   final ValueChanged<CalendarTask> onResizePreview;
   final ValueChanged<CalendarTask> onResizeEnd;
   final VoidCallback onSuppressInsert;
+  final ValueChanged<bool> onContextMenuVisibilityChanged;
   final ValueKey<String> contextMenuGroupId;
   final TaskContextMenuBuilder? contextMenuBuilder;
   final bool enableContextMenuLongPress;
@@ -1198,7 +1219,15 @@ class _FreeBusyTaskTile extends StatelessWidget {
     final CalendarTask task = segment.asTask(title: resolvedTitle);
     final Color accentColor = segment.type.tileColor;
     final bool showControls =
-        !isReadOnly && height >= _freeBusyTileControlMinHeight;
+        !isReadOnly &&
+        height >=
+            math.max(
+                  context.sizing.iconButtonSize,
+                  context.sizing.iconButtonTapTarget,
+                ) +
+                context.spacing.s * 2 +
+                context.spacing.xs * 2 +
+                context.spacing.xxs * 2;
     final Widget? overlay = showControls
         ? _FreeBusyTileControls(
             isFree: segment.type.isFree,
@@ -1228,6 +1257,7 @@ class _FreeBusyTaskTile extends StatelessWidget {
       onTap: (_, _) => onSelect(),
       contextMenuGroupId: isReadOnly ? null : contextMenuGroupId,
       contextMenuBuilder: isReadOnly ? null : contextMenuBuilder,
+      onContextMenuVisibilityChanged: onContextMenuVisibilityChanged,
       onResizePointerMove: null,
       contextMenuLongPressEnabled: isReadOnly
           ? false
@@ -1373,6 +1403,11 @@ class _FreeBusyTileControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double? switchWidth = ShadTheme.of(context).switchTheme.width;
+    final double buttonWidth = math.max(
+      context.sizing.iconButtonSize,
+      context.sizing.iconButtonTapTarget,
+    );
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => onSuppressInsert(),
@@ -1384,22 +1419,60 @@ class _FreeBusyTileControls extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsets.all(context.spacing.s),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Transform.scale(
-                scale: _freeBusySwitchScale,
-                child: ShadSwitch(value: isFree, onChanged: (_) => onToggle()),
-              ),
-              SizedBox(width: context.spacing.s),
-              AxiIconButton.ghost(
-                iconData: Icons.call_split,
-                semanticLabel: context.l10n.calendarFreeBusySplitTooltip,
-                tooltip: context.l10n.calendarFreeBusySplitTooltip,
-                onPressed: onSplit,
-                iconSize: _freeBusyTileSplitIconSize,
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < buttonWidth) {
+                return const SizedBox.shrink();
+              }
+              if (switchWidth == null ||
+                  constraints.maxWidth <
+                      switchWidth + context.spacing.s + buttonWidth) {
+                return Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: AxiMore(
+                    ghost: true,
+                    actions: [
+                      AxiMenuAction(
+                        key: 'toggle-type',
+                        label: isFree
+                            ? context.l10n.calendarFreeBusyMarkBusy
+                            : context.l10n.calendarFreeBusyMarkFree,
+                        leading: const Icon(Icons.swap_horiz),
+                        onPressed: onToggle,
+                      ),
+                      AxiMenuAction(
+                        key: 'split',
+                        label: context.l10n.calendarFreeBusySplitTooltip,
+                        leading: const Icon(Icons.call_split),
+                        onPressed: onSplit,
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Transform.scale(
+                    scale: _freeBusySwitchScale,
+                    child: ShadSwitch(
+                      value: isFree,
+                      onChanged: (_) => onToggle(),
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.s),
+                  AxiIconButton.ghost(
+                    iconData: Icons.call_split,
+                    semanticLabel: context.l10n.calendarFreeBusySplitTooltip,
+                    tooltip: context.l10n.calendarFreeBusySplitTooltip,
+                    onPressed: onSplit,
+                    iconSize: _freeBusyTileSplitIconSize,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1563,12 +1636,11 @@ List<_FreeBusySegment> _splitByDay(List<_FreeBusySegment> segments) {
   for (final _FreeBusySegment segment in segments) {
     DateTime start = segment.start;
     final DateTime end = segment.end;
-    while (!_isSameDay(start, end) && start.isBefore(end)) {
-      final DateTime dayEnd = DateTime(
-        start.year,
-        start.month,
-        start.day,
-      ).add(_freeBusyDayStep);
+    while (!_isSameDay(start.toLocal(), end.toLocal()) && start.isBefore(end)) {
+      final DateTime localDayEnd = _startOfDay(
+        start.toLocal(),
+      ).addCalendarDays(1);
+      final DateTime dayEnd = start.isUtc ? localDayEnd.toUtc() : localDayEnd;
       result.add(
         _FreeBusySegment(
           id: _freeBusySegmentIdGenerator.v4(),
@@ -1649,21 +1721,27 @@ List<_FreeBusyTileGeometry> _segmentGeometry({
   final List<_FreeBusyTileGeometry> geometry = <_FreeBusyTileGeometry>[];
   for (var i = 0; i < columns.length; i += 1) {
     final DateTime dayStart = columns[i];
-    final DateTime dayEnd = dayStart.add(_freeBusyDayStep);
+    final DateTime dayEnd = dayStart.addCalendarDays(1);
     if (!segment.end.isAfter(dayStart) || !segment.start.isBefore(dayEnd)) {
       continue;
     }
-    final DateTime clippedStart = _maxDateTime(segment.start, dayStart);
-    final DateTime clippedEnd = _minDateTime(segment.end, dayEnd);
+    final DateTime clippedStart = _maxDateTime(
+      segment.start,
+      dayStart,
+    ).toLocal();
+    final DateTime clippedEnd = _minDateTime(segment.end, dayEnd).toLocal();
     final Duration duration = clippedEnd.difference(clippedStart);
     if (duration.inMinutes <= 0) {
       continue;
     }
-    final int minutesFromStart = clippedStart.difference(dayStart).inMinutes;
+    final int minutesFromStart =
+        clippedStart.hour * Duration.minutesPerHour + clippedStart.minute;
     final double top = metrics.verticalOffsetForMinutes(
       minutesFromStart.toDouble(),
     );
-    final double height = metrics.heightForDuration(duration);
+    final Duration clockDuration =
+        duration + clippedEnd.timeZoneOffset - clippedStart.timeZoneOffset;
+    final double height = metrics.heightForDuration(clockDuration);
     final double left = timeColumnWidth + (dayWidth * i);
     geometry.add(
       _FreeBusyTileGeometry(
@@ -1831,36 +1909,39 @@ class _FreeBusySheetActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Wrap(
+      spacing: context.spacing.s,
+      runSpacing: context.spacing.s,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.colorScheme.card,
-              borderRadius: BorderRadius.circular(context.radii.container),
-              border: Border.all(color: context.colorScheme.border),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.colorScheme.card,
+            borderRadius: BorderRadius.circular(context.radii.container),
+            border: Border.fromBorderSide(context.borderSide),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
             ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
                     context.l10n.calendarFreeBusyToggleLabel,
                     style: context.textTheme.small.strong.copyWith(
                       color: context.colorScheme.mutedForeground,
                     ),
                   ),
-                  ShadSwitch(value: isFree, onChanged: (_) => onToggle()),
-                ],
-              ),
+                ),
+                SizedBox(width: context.spacing.s),
+                ShadSwitch(value: isFree, onChanged: (_) => onToggle()),
+              ],
             ),
           ),
         ),
-        SizedBox(width: context.spacing.s),
         AxiButton.outline(
           onPressed: onSplit,
           child: Text(context.l10n.calendarFreeBusySplitLabel),
@@ -1902,7 +1983,7 @@ List<DateTime> _resolveColumns(DateTime rangeStart, DateTime rangeEnd) {
   DateTime cursor = start;
   while (!cursor.isAfter(end)) {
     columns.add(cursor);
-    cursor = cursor.add(_freeBusyDayStep);
+    cursor = cursor.addCalendarDays(1);
   }
   return columns;
 }
@@ -1923,11 +2004,7 @@ DateTime _startOfDay(DateTime value) {
 }
 
 DateTime _endOfDay(DateTime value, DateTime rangeEnd) {
-  final DateTime dayEnd = DateTime(
-    value.year,
-    value.month,
-    value.day,
-  ).add(_freeBusyDayStep);
+  final DateTime dayEnd = _startOfDay(value).addCalendarDays(1);
   return dayEnd.isBefore(rangeEnd) ? dayEnd : rangeEnd;
 }
 

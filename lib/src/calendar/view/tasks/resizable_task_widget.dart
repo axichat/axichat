@@ -57,6 +57,7 @@ class ResizableTaskWidget extends StatefulWidget {
   final AxiPopoverController? contextMenuController;
   final ValueKey<String>? contextMenuGroupId;
   final TaskContextMenuBuilder? contextMenuBuilder;
+  final ValueChanged<bool>? onContextMenuVisibilityChanged;
   final ValueChanged<Offset>? onResizePointerMove;
   final bool contextMenuLongPressEnabled;
   final double resizeHandleExtent;
@@ -90,6 +91,7 @@ class ResizableTaskWidget extends StatefulWidget {
     this.contextMenuController,
     this.contextMenuGroupId,
     this.contextMenuBuilder,
+    this.onContextMenuVisibilityChanged,
     this.onResizePointerMove,
     this.contextMenuLongPressEnabled = true,
     this.resizeHandleExtent = 8.0,
@@ -242,6 +244,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
                 localPosition: _contextMenuLocalPosition,
                 normalizedPosition: _contextMenuNormalizedPosition,
                 splitTime: _contextMenuSplitTime,
+                onVisibilityChanged: widget.onContextMenuVisibilityChanged,
                 child: widget.focusNode == null
                     ? sizedBody
                     : AxiButtonInteraction(
@@ -369,6 +372,7 @@ class _TaskContextMenuWrapper extends StatelessWidget {
     required this.localPosition,
     required this.normalizedPosition,
     required this.splitTime,
+    required this.onVisibilityChanged,
   });
 
   final Widget child;
@@ -380,6 +384,7 @@ class _TaskContextMenuWrapper extends StatelessWidget {
   final Offset localPosition;
   final Offset normalizedPosition;
   final DateTime? splitTime;
+  final ValueChanged<bool>? onVisibilityChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -403,6 +408,7 @@ class _TaskContextMenuWrapper extends StatelessWidget {
       controller: controller,
       groupId: resolvedGroupId,
       longPressEnabled: longPressEnabled,
+      onMenuVisibilityChanged: onVisibilityChanged,
       items: items,
       child: child,
     );
