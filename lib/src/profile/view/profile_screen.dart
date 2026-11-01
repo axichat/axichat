@@ -163,6 +163,7 @@ class _ProfileBodyState extends State<_ProfileBody>
   var _profileRoute = _ProfileRoute.main;
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
+  final GlobalKey _settingsPanelKey = GlobalKey();
   final ScrollController _profileScrollController = ScrollController();
   final ScrollController _settingsScrollController = ScrollController();
   final ValueNotifier<double> _settingsScrollOffset = ValueNotifier<double>(0);
@@ -368,6 +369,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                           ? githubStarsSnapshot.data ?? _githubStarCount
                           : null,
                       sidebarColor: profileSidebarColor,
+                      settingsPanelKey: _settingsPanelKey,
                       settingsAnchors: _settingsAnchors,
                       settingsScrollController: _settingsScrollController,
                       profileScrollController: _profileScrollController,
@@ -510,6 +512,7 @@ class _ProfileMainView extends StatelessWidget {
     required this.applicationVersion,
     required this.githubStarCount,
     required this.sidebarColor,
+    required this.settingsPanelKey,
     required this.settingsAnchors,
     required this.settingsScrollController,
     required this.profileScrollController,
@@ -525,6 +528,7 @@ class _ProfileMainView extends StatelessWidget {
   final String? applicationVersion;
   final int? githubStarCount;
   final Color sidebarColor;
+  final Key settingsPanelKey;
   final SettingsSectionAnchors settingsAnchors;
   final ScrollController settingsScrollController;
   final ScrollController profileScrollController;
@@ -550,6 +554,7 @@ class _ProfileMainView extends StatelessWidget {
       onNavigate: onNavigate,
     );
     final settings = FocusTraversalGroup(
+      key: settingsPanelKey,
       child: _SettingsPanel(
         showTopDivider: !isWideLayout,
         isWideLayout: isWideLayout,
@@ -1052,32 +1057,34 @@ class _SettingsJumpMenu extends StatelessWidget {
       TextAlign.center => Alignment.center,
       _ => Alignment.centerLeft,
     };
-    return ValueListenableBuilder<double>(
-      valueListenable: scrollOffsetListenable,
-      builder: (context, scrollOffset, child) {
-        final int selectedIndex = _resolveSelectedIndex(
-          scrollOffset,
-          sectionNodes,
-        );
-        return Align(
-          alignment: menuAlignment,
-          child: IntrinsicWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.xs,
-              children: [
-                for (final entry in sectionLabels.indexed)
-                  _SettingsJumpLink(
-                    label: entry.$2,
-                    onTap: () => _jumpTo(context, sectionNodes[entry.$1]),
-                    textAlign: textAlign,
-                    selected: selectedIndex == entry.$1,
-                  ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) => ValueListenableBuilder<double>(
+        valueListenable: scrollOffsetListenable,
+        builder: (context, scrollOffset, child) {
+          final int selectedIndex = _resolveSelectedIndex(
+            scrollOffset,
+            sectionNodes,
+          );
+          return Align(
+            alignment: menuAlignment,
+            child: IntrinsicWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.xs,
+                children: [
+                  for (final entry in sectionLabels.indexed)
+                    _SettingsJumpLink(
+                      label: entry.$2,
+                      onTap: () => _jumpTo(context, sectionNodes[entry.$1]),
+                      textAlign: textAlign,
+                      selected: selectedIndex == entry.$1,
+                    ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1109,6 +1116,9 @@ class _SettingsJumpMenu extends StatelessWidget {
       }
       final viewport = RenderAbstractViewport.maybeOf(renderObject);
       if (viewport == null) {
+        continue;
+      }
+      if (viewport case RenderBox(hasSize: false)) {
         continue;
       }
       final double revealOffset = viewport

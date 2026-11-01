@@ -79,6 +79,14 @@ class CalendarMetadataDraftController extends ChangeNotifier {
 
   bool get showCoordinateError => _validationRequested && !coordinatesValid;
 
+  FocusNode? get coordinateErrorFocus {
+    if (coordinatesValid) return null;
+    if (_coordinate(latitudeInput.text, CalendarGeo.isValidLatitude) == null) {
+      return latitudeFocus;
+    }
+    return longitudeFocus;
+  }
+
   CalendarGeo? get geo {
     if (!_geoChanged) return _initialGeo;
     if (!coordinatesValid) {
@@ -100,13 +108,9 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   bool validate() {
     _validationRequested = true;
     notifyListeners();
-    if (coordinatesValid) return true;
-    if (_coordinate(latitudeInput.text, CalendarGeo.isValidLatitude) == null) {
-      latitudeFocus.requestFocus();
-    } else {
-      longitudeFocus.requestFocus();
-    }
-    return false;
+    final focus = coordinateErrorFocus;
+    focus?.requestFocus();
+    return focus == null;
   }
 
   CalendarIcsMeta? applyTo(CalendarIcsMeta? base) {

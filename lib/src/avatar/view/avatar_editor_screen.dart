@@ -151,27 +151,35 @@ class _AvatarSummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: spacing.m,
         children: [
-          if (isWide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          Flex(
+            direction: isWide ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: isWide
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.stretch,
+            spacing: spacing.m,
+            children: [
+              if (isWide || showBackgroundPicker)
                 SizedBox(
-                  width: sizing.menuMaxWidth,
+                  key: const ValueKey('avatar-background'),
+                  width: isWide ? sizing.menuMaxWidth : null,
                   child: showBackgroundPicker
                       ? _BackgroundPicker(state: state)
                       : const SizedBox.shrink(),
                 ),
-                SizedBox(width: spacing.m),
-                Expanded(child: centerStage),
-                SizedBox(width: spacing.m),
-                SizedBox(width: sizing.menuMaxWidth, child: actionButtons),
-              ],
-            )
-          else ...[
-            if (showBackgroundPicker) _BackgroundPicker(state: state),
-            centerStage,
-            actionButtons,
-          ],
+              Flexible(
+                key: const ValueKey('avatar-center'),
+                flex: isWide ? 1 : 0,
+                fit: isWide ? FlexFit.tight : FlexFit.loose,
+                child: centerStage,
+              ),
+              SizedBox(
+                key: const ValueKey('avatar-actions'),
+                width: isWide ? sizing.menuMaxWidth : null,
+                child: actionButtons,
+              ),
+            ],
+          ),
           if (errorText != null)
             Container(
               width: double.infinity,

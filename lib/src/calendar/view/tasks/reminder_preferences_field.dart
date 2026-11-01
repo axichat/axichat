@@ -321,7 +321,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           TaskSectionExpander(
             title: l10n.calendarReminderAdvancedAlarms,
             isExpanded: _advancedExpanded,
-            maintainState: true,
             onToggle: () => setState(() {
               _advancedExpanded = !_advancedExpanded;
             }),
