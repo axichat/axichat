@@ -4133,5 +4133,17 @@
   "emailProviderNotConnected": "Keine Verbindung zu {provider} für {address}.",
   "emailProviderConnectionError": "Verbindungsproblem mit {provider} für {address}.",
   "emailProviderSignInRequired": "Melde dich in den E-Mail-Kontoeinstellungen erneut bei {provider} für {address} an.",
-  "emailAccountFailure": "{provider} ({address}): {message}"
+  "emailAccountFailure": "{provider} ({address}): {message}",
+  "shareIntentTextTooLong": "Der geteilte Text ist zu lang. Wähle weniger Text aus und teile ihn erneut.",
+  "shareIntentInvalidText": "Der geteilte Text enthält nicht unterstützte Zeichen. Teile ihn erneut aus der ursprünglichen App.",
+  "shareIntentTooManyAttachments": "Du kannst bis zu {count} Anhänge auf einmal teilen. Wähle weniger Dateien aus und versuche es erneut.",
+  "shareIntentAttachmentUnavailable": "Ein oder mehrere geteilte Anhänge konnten nicht gelesen werden. Teile die Dateien erneut aus der ursprünglichen App.",
+  "shareIntentPreparationFailed": "Der geteilte Inhalt konnte nicht geöffnet werden. Teile ihn erneut aus der ursprünglichen App.",
+  "@shareIntentTooManyAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

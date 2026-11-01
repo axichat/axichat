@@ -4133,5 +4133,17 @@
   "emailProviderNotConnected": "Impossible de se connecter à {provider} pour {address}.",
   "emailProviderConnectionError": "Problème de connexion à {provider} pour {address}.",
   "emailProviderSignInRequired": "Reconnectez-vous à {provider} pour {address} dans les paramètres des comptes e-mail.",
-  "emailAccountFailure": "{provider} ({address}) : {message}"
+  "emailAccountFailure": "{provider} ({address}) : {message}",
+  "shareIntentTextTooLong": "Le texte partagé est trop long. Sélectionnez moins de texte et partagez-le à nouveau.",
+  "shareIntentInvalidText": "Le texte partagé contient des caractères non pris en charge. Partagez-le à nouveau depuis l’application d’origine.",
+  "shareIntentTooManyAttachments": "Vous pouvez partager jusqu’à {count} pièces jointes à la fois. Sélectionnez moins de fichiers et réessayez.",
+  "shareIntentAttachmentUnavailable": "Impossible de lire une ou plusieurs pièces jointes partagées. Partagez à nouveau les fichiers depuis l’application d’origine.",
+  "shareIntentPreparationFailed": "Impossible d’ouvrir ce contenu partagé. Essayez de le partager à nouveau depuis l’application d’origine.",
+  "@shareIntentTooManyAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

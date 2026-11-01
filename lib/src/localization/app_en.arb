@@ -4353,5 +4353,17 @@
         "type": "String"
       }
     }
+  },
+  "shareIntentTextTooLong": "The shared text is too long. Select less text and share it again.",
+  "shareIntentInvalidText": "The shared text contains unsupported characters. Share it again from the original app.",
+  "shareIntentTooManyAttachments": "You can share up to {count} attachments at once. Select fewer files and try again.",
+  "shareIntentAttachmentUnavailable": "One or more shared attachments could not be read. Share the files again from the original app.",
+  "shareIntentPreparationFailed": "This share could not be opened. Try sharing it again from the original app.",
+  "@shareIntentTooManyAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

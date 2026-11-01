@@ -9778,4 +9778,25 @@ class AppLocalizationsEs extends AppLocalizations {
   String emailAccountFailure(String provider, String address, String message) {
     return '$provider ($address): $message';
   }
+
+  @override
+  String get shareIntentTextTooLong =>
+      'El texto compartido es demasiado largo. Selecciona menos texto y vuelve a compartirlo.';
+
+  @override
+  String get shareIntentInvalidText =>
+      'El texto compartido contiene caracteres no admitidos. Vuelve a compartirlo desde la aplicación original.';
+
+  @override
+  String shareIntentTooManyAttachments(int count) {
+    return 'Puedes compartir hasta $count archivos adjuntos a la vez. Selecciona menos archivos e inténtalo de nuevo.';
+  }
+
+  @override
+  String get shareIntentAttachmentUnavailable =>
+      'No se pudieron leer uno o más archivos adjuntos compartidos. Vuelve a compartirlos desde la aplicación original.';
+
+  @override
+  String get shareIntentPreparationFailed =>
+      'No se pudo abrir el contenido compartido. Intenta compartirlo de nuevo desde la aplicación original.';
 }

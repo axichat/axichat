@@ -13,59 +13,81 @@ Future<List<Attachment>> prepareSharedAttachments({
   required List<ShareAttachmentPayload> attachments,
   required bool optimize,
 }) async {
+  ShareAttachmentPayload.validateCount(attachments.length);
   if (attachments.isEmpty) {
     return const <Attachment>[];
   }
   final prepared = <Attachment>[];
-  for (final ShareAttachmentPayload attachment in attachments) {
-    final normalizedPath = _normalizeSharedAttachmentPath(attachment.path);
-    if (normalizedPath.isEmpty) {
-      continue;
-    }
-    final file = File(normalizedPath);
-    final entityType = await FileSystemEntity.type(
-      normalizedPath,
-      followLinks: false,
-    );
-    if (entityType != FileSystemEntityType.file || !await file.exists()) {
-      continue;
-    }
-    final fileName = _resolveSharedAttachmentFileName(normalizedPath);
-    final sizeBytes = await _resolveSharedAttachmentSizeBytes(file);
-    final mimeType = await _resolveSharedAttachmentMimeType(
-      fileName: fileName,
-      path: normalizedPath,
-      attachment: attachment,
-    );
-    Attachment attachmentValue = Attachment(
-      path: normalizedPath,
-      fileName: fileName,
-      sizeBytes: sizeBytes >= 1 ? sizeBytes : 0,
-      mimeType: mimeType,
-    );
-    if (optimize) {
-      attachmentValue = await EmailAttachmentOptimizer.optimize(
-        attachmentValue,
+  try {
+    for (final ShareAttachmentPayload attachment in attachments) {
+      attachment.validatePath();
+      final normalizedPath = _normalizeSharedAttachmentPath(attachment.path);
+      final file = File(normalizedPath);
+      final entityType = await FileSystemEntity.type(
+        normalizedPath,
+        followLinks: false,
+      );
+      if (entityType != FileSystemEntityType.file) {
+        throw ShareIntentFailure.attachmentUnavailable;
+      }
+      final handle = await file.open();
+      final int sizeBytes;
+      try {
+        sizeBytes = await handle.length();
+      } finally {
+        await handle.close();
+      }
+      final fileName = _resolveSharedAttachmentFileName(normalizedPath);
+      final mimeType = await _resolveSharedAttachmentMimeType(
+        fileName: fileName,
+        path: normalizedPath,
+        attachment: attachment,
+      );
+      prepared.add(
+        Attachment(
+          path: normalizedPath,
+          fileName: fileName,
+          sizeBytes: sizeBytes,
+          mimeType: mimeType,
+        ),
       );
     }
-    prepared.add(attachmentValue);
+    if (optimize) {
+      for (var index = 0; index < prepared.length; index += 1) {
+        prepared[index] = await EmailAttachmentOptimizer.optimize(
+          prepared[index],
+        );
+      }
+    }
+  } on FileSystemException {
+    throw ShareIntentFailure.attachmentUnavailable;
   }
   return List<Attachment>.unmodifiable(prepared);
 }
 
 String _normalizeSharedAttachmentPath(String path) {
-  final trimmed = path.trim();
-  if (trimmed.isEmpty) {
-    return trimmed;
+  if (!path.startsWith('file://')) {
+    return path;
   }
-  if (!trimmed.startsWith('file://')) {
-    return trimmed;
+  final uri = Uri.tryParse(path);
+  if (uri == null ||
+      !uri.isScheme('file') ||
+      uri.authority.isNotEmpty ||
+      !uri.hasAbsolutePath ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw ShareIntentFailure.attachmentUnavailable;
   }
-  final resolved = Uri.tryParse(trimmed)?.toFilePath();
-  if (resolved == null || resolved.isEmpty) {
-    return trimmed;
+  try {
+    if (uri.pathSegments.any(
+      (segment) => segment.contains('/') || segment.contains('\u0000'),
+    )) {
+      throw ShareIntentFailure.attachmentUnavailable;
+    }
+    return p.fromUri(uri);
+  } on FormatException {
+    throw ShareIntentFailure.attachmentUnavailable;
   }
-  return resolved;
 }
 
 String _resolveSharedAttachmentFileName(String path) {
@@ -87,12 +109,4 @@ Future<String> _resolveSharedAttachmentMimeType({
     declaredMimeType: attachment.type.mimeTypeFallback,
   );
   return resolvedMimeType ?? attachment.type.mimeTypeFallback;
-}
-
-Future<int> _resolveSharedAttachmentSizeBytes(File file) async {
-  try {
-    return await file.length();
-  } on Exception {
-    return 0;
-  }
 }

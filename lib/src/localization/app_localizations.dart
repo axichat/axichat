@@ -16616,6 +16616,16 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{provider} ({address}): {message}'**
   String emailAccountFailure(String provider, String address, String message);
+
+  String get shareIntentTextTooLong;
+
+  String get shareIntentInvalidText;
+
+  String shareIntentTooManyAttachments(int count);
+
+  String get shareIntentAttachmentUnavailable;
+
+  String get shareIntentPreparationFailed;
 }
 
 class _AppLocalizationsDelegate

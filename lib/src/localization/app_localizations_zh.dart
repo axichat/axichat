@@ -9143,6 +9143,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String emailAccountFailure(String provider, String address, String message) {
     return '$provider（$address）：$message';
   }
+
+  @override
+  String get shareIntentTextTooLong => '分享的文本过长。请选择较少的文本后重新分享。';
+
+  @override
+  String get shareIntentInvalidText => '分享的文本包含不支持的字符。请从原应用重新分享。';
+
+  @override
+  String shareIntentTooManyAttachments(int count) {
+    return '每次最多可分享 $count 个附件。请选择较少的文件后重试。';
+  }
+
+  @override
+  String get shareIntentAttachmentUnavailable =>
+      '无法读取一个或多个分享的附件。请从原应用重新分享这些文件。';
+
+  @override
+  String get shareIntentPreparationFailed => '无法打开分享的内容。请尝试从原应用重新分享。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -18286,4 +18304,22 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String emailAccountFailure(String provider, String address, String message) {
     return '$provider（$address）：$message';
   }
+
+  @override
+  String get shareIntentTextTooLong => '分享的文字過長。請選取較少文字後重新分享。';
+
+  @override
+  String get shareIntentInvalidText => '分享的文字含有不支援的字元。請從原本的應用程式重新分享。';
+
+  @override
+  String shareIntentTooManyAttachments(int count) {
+    return '每次最多可分享 $count 個附件。請選取較少檔案後再試。';
+  }
+
+  @override
+  String get shareIntentAttachmentUnavailable =>
+      '無法讀取一個或多個分享的附件。請從原本的應用程式重新分享這些檔案。';
+
+  @override
+  String get shareIntentPreparationFailed => '無法開啟分享的內容。請嘗試從原本的應用程式重新分享。';
 }

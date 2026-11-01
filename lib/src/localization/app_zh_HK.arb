@@ -4133,5 +4133,17 @@
   "emailProviderNotConnected": "無法為 {address} 連接 {provider}。",
   "emailProviderConnectionError": "{address} 連接 {provider} 時出現問題。",
   "emailProviderSignInRequired": "請在郵件帳戶設定中為 {address} 重新登入 {provider}。",
-  "emailAccountFailure": "{provider}（{address}）：{message}"
+  "emailAccountFailure": "{provider}（{address}）：{message}",
+  "shareIntentTextTooLong": "分享的文字過長。請選取較少文字後重新分享。",
+  "shareIntentInvalidText": "分享的文字含有不支援的字元。請從原本的應用程式重新分享。",
+  "shareIntentTooManyAttachments": "每次最多可分享 {count} 個附件。請選取較少檔案後再試。",
+  "shareIntentAttachmentUnavailable": "無法讀取一個或多個分享的附件。請從原本的應用程式重新分享這些檔案。",
+  "shareIntentPreparationFailed": "無法開啟分享的內容。請嘗試從原本的應用程式重新分享。",
+  "@shareIntentTooManyAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

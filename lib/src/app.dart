@@ -1567,7 +1567,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     _discardPendingNotificationIntent();
     _shareIntentAwaitingRoute = false;
     context.read<ComposerHandoffQueue>().clear();
-    await context.read<ShareIntentCubit>().consume();
+    await context.read<ShareIntentCubit>().discardAll();
   }
 
   Future<void> _handleNotificationIntent() async {
@@ -1728,7 +1728,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
     if (!mounted) return;
     final locate = context.read;
-    if (locate<ShareIntentCubit>().state.hasPayload != true) {
+    if (!locate<ShareIntentCubit>().state.hasPending) {
       _shareIntentAwaitingRoute = false;
       return;
     }

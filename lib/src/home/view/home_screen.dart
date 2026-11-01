@@ -33,6 +33,7 @@ import 'package:axichat/src/chats/view/chats_add_button.dart';
 import 'package:axichat/src/chats/view/chats_filter_button.dart';
 import 'package:axichat/src/chats/view/chats_list.dart';
 import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1718,11 +1719,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final FocusNode _shortcutFocusNode = FocusNode(debugLabel: 'home_shortcuts');
   bool _railCollapsed = true;
-  final StreamController<void> _shareIntentRequests = StreamController<void>(
-    sync: true,
-  );
+  final StreamController<void> _shareIntentRequests = StreamController<void>();
   late final StreamSubscription<void> _shareIntentRequestSubscription;
   bool _queuedInitialShareIntentHandling = false;
+  ShareIntentState? _presentedShareFailure;
   LocalHistoryEntry? _openChatHistoryEntry;
   LocalHistoryEntry? _openCalendarHistoryEntry;
   ValueListenable<int>? _bottomNavIndexNotifier;
@@ -1882,97 +1882,146 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final locate = context.read;
-    final payload = locate<ShareIntentCubit>().state.payload;
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+      return;
+    }
+    final intent = locate<ShareIntentCubit>().state;
+    if (intent.failure != null) {
+      _showShareIntentFailure(intent);
+      return;
+    }
+    final payload = intent.payload;
     if (payload == null) {
       return;
     }
-    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      return;
-    }
-    final String body = payload.text?.trim() ?? _emptyShareBody;
-    final String? targetJid;
-    final conversationId = payload.conversationIdentifier;
-    if (conversationId != null) {
-      final chat = await locate<ChatsCubit>().resolveSystemShareTarget(
-        conversationId: conversationId,
-        smtpEnabled: locate<SettingsCubit>().state.endpointConfig.smtpEnabled,
-      );
-      if (!mounted) {
-        return;
-      }
-      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-        return;
-      }
-      if (chat == null) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(
-            message: context.l10n.conversationAccountUnavailable,
-          ),
+    try {
+      final String body = payload.text ?? _emptyShareBody;
+      final conversationId = payload.conversationIdentifier;
+      if (conversationId != null) {
+        final chat = await locate<ChatsCubit>().resolveSystemShareTarget(
+          conversationId: conversationId,
+          smtpEnabled: locate<SettingsCubit>().state.endpointConfig.smtpEnabled,
         );
-      }
-      targetJid = chat?.chatId;
-    } else {
-      targetJid = null;
-    }
-    if (targetJid != null) {
-      final attachments = await prepareSharedAttachments(
-        attachments: payload.attachments,
-        optimize: false,
-      );
-      if (!mounted) {
-        return;
-      }
-      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-        return;
-      }
-      if (body.isEmpty && attachments.isEmpty) {
+        if (!mounted ||
+            !locate<AuthenticationCubit>()
+                .state
+                .allowsAuthenticatedOperations ||
+            !locate<ShareIntentCubit>().isCurrent(payload)) {
+          return;
+        }
+        if (chat == null) {
+          locate<ShareIntentCubit>().rejectIfCurrent(
+            payload,
+            ShareIntentFailure.conversationUnavailable,
+          );
+          return;
+        }
+        final attachments = await prepareSharedAttachments(
+          attachments: payload.attachments,
+          optimize: false,
+        );
+        if (!mounted ||
+            !locate<AuthenticationCubit>()
+                .state
+                .allowsAuthenticatedOperations ||
+            !locate<ShareIntentCubit>().isCurrent(payload)) {
+          return;
+        }
+        if (body.isEmpty && attachments.isEmpty) {
+          await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+          return;
+        }
+        await locate<ChatsCubit>().openChat(
+          jid: chat.chatId,
+          route: ChatRouteIndex.main,
+        );
+        if (!mounted ||
+            !locate<AuthenticationCubit>()
+                .state
+                .allowsAuthenticatedOperations ||
+            !locate<ShareIntentCubit>().isCurrent(payload)) {
+          return;
+        }
+        locate<ComposerHandoffQueue>().enqueue(
+          chatId: chat.chatId,
+          body: body,
+          attachments: attachments,
+        );
         await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
       }
-      locate<ComposerHandoffQueue>().enqueue(
-        chatId: targetJid,
-        body: body,
-        attachments: attachments,
+      final preparedAttachments = await prepareSharedAttachments(
+        attachments: payload.attachments,
+        optimize: true,
       );
-      await locate<ChatsCubit>().openChat(
-        jid: targetJid,
-        route: ChatRouteIndex.main,
-      );
-      if (!mounted) {
+      if (!mounted ||
+          !locate<AuthenticationCubit>().state.allowsAuthenticatedOperations ||
+          !locate<ShareIntentCubit>().isCurrent(payload)) {
         return;
       }
+      final attachmentMetadataIds = await locate<DraftCubit>()
+          .persistDraftAttachmentMetadata(preparedAttachments);
+      if (!mounted ||
+          !locate<AuthenticationCubit>().state.allowsAuthenticatedOperations ||
+          !locate<ShareIntentCubit>().isCurrent(payload)) {
+        return;
+      }
+      if (body.isEmpty && attachmentMetadataIds.isEmpty) {
+        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+        return;
+      }
+      openComposeDraft(
+        context,
+        body: body,
+        jids: _emptyShareJids,
+        attachmentMetadataIds: attachmentMetadataIds,
+      );
       await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+    } on ShareIntentFailure catch (failure) {
+      if (mounted) {
+        locate<ShareIntentCubit>().rejectIfCurrent(payload, failure);
+      }
+    } on ComposerAttachmentStagingException {
+      if (mounted) {
+        locate<ShareIntentCubit>().rejectIfCurrent(
+          payload,
+          ShareIntentFailure.attachmentUnavailable,
+        );
+      }
+    } on XmppException {
+      if (mounted) {
+        locate<ShareIntentCubit>().rejectIfCurrent(
+          payload,
+          ShareIntentFailure.preparationFailed,
+        );
+      }
+    }
+  }
+
+  void _showShareIntentFailure(ShareIntentState intent) {
+    final failure = intent.failure;
+    final toaster = ShadToaster.maybeOf(context);
+    if (failure == null ||
+        toaster == null ||
+        identical(_presentedShareFailure, intent)) {
       return;
     }
-    final preparedAttachments = await prepareSharedAttachments(
-      attachments: payload.attachments,
-      optimize: true,
+    _presentedShareFailure = intent;
+    toaster.show(
+      FeedbackToast.error(
+        message: failure.resolve(context.l10n),
+        onDismiss: () async {
+          await toaster.hide();
+          if (!mounted) {
+            return;
+          }
+          if (identical(_presentedShareFailure, intent)) {
+            _presentedShareFailure = null;
+          }
+          await context.read<ShareIntentCubit>().acknowledgeIfCurrent(intent);
+        },
+      ),
     );
-    if (!mounted) {
-      return;
-    }
-    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      return;
-    }
-    final attachmentMetadataIds = await locate<DraftCubit>()
-        .persistDraftAttachmentMetadata(preparedAttachments);
-    if (!mounted) {
-      return;
-    }
-    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      return;
-    }
-    if (body.isEmpty && attachmentMetadataIds.isEmpty) {
-      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-      return;
-    }
-    openComposeDraft(
-      context,
-      body: body,
-      jids: _emptyShareJids,
-      attachmentMetadataIds: attachmentMetadataIds,
-    );
-    await locate<ShareIntentCubit>().consumeIfCurrent(payload);
   }
 
   @override

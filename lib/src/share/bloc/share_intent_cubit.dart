@@ -2,17 +2,58 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:collection';
 
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:share_handler/share_handler.dart';
 
+part 'share_intent_state.dart';
+
+enum ShareIntentFailure implements Exception {
+  textTooLong,
+  invalidText,
+  tooManyAttachments,
+  attachmentUnavailable,
+  conversationUnavailable,
+  preparationFailed;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    textTooLong => l10n.shareIntentTextTooLong,
+    invalidText => l10n.shareIntentInvalidText,
+    tooManyAttachments => l10n.shareIntentTooManyAttachments(
+      ShareAttachmentPayload.maxCount,
+    ),
+    attachmentUnavailable => l10n.shareIntentAttachmentUnavailable,
+    conversationUnavailable => l10n.conversationAccountUnavailable,
+    preparationFailed => l10n.shareIntentPreparationFailed,
+  };
+}
+
 class ShareAttachmentPayload {
+  static const int maxCount = 32;
+  static const int _maxPathLength = 4096;
+
   const ShareAttachmentPayload({required this.path, required this.type});
 
   final String path;
   final SharedAttachmentType type;
+
+  static void validateCount(int count) {
+    if (count > maxCount) {
+      throw ShareIntentFailure.tooManyAttachments;
+    }
+  }
+
+  void validatePath() {
+    if (path.trim().isEmpty ||
+        path.length > _maxPathLength ||
+        path.contains('\u0000')) {
+      throw ShareIntentFailure.attachmentUnavailable;
+    }
+  }
 }
 
 extension SharedAttachmentTypeExtensions on SharedAttachmentType {
@@ -48,29 +89,17 @@ class SharePayload {
   bool get hasAttachments => attachments.isNotEmpty;
 }
 
-class ShareIntentState {
-  const ShareIntentState._(this.payload);
-
-  const ShareIntentState.idle() : this._(null);
-
-  const ShareIntentState.ready(SharePayload payload) : this._(payload);
-
-  final SharePayload? payload;
-
-  bool get hasPayload => payload != null;
-}
-
 class ShareIntentCubit extends Cubit<ShareIntentState> {
   static const int _maxSharedTextLength = 32 * 1024;
-  static const int _maxSharedAttachmentCount = 32;
-  static const int _maxSharedAttachmentPathLength = 4096;
 
   ShareIntentCubit({ShareHandlerPlatform? handler})
     : _handler = handler ?? ShareHandlerPlatform.instance,
       super(const ShareIntentState.idle());
 
   final ShareHandlerPlatform _handler;
+  final Queue<ShareIntentState> _pending = Queue<ShareIntentState>();
   StreamSubscription<SharedMedia>? _subscription;
+  Future<SharedMedia?>? _initialRequest;
 
   Future<void> initialize() async {
     if (!_isSupportedPlatform) {
@@ -79,42 +108,95 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
     if (_subscription != null) {
       return;
     }
+    List<List<int>>? startupDeliveries = <List<int>>[];
+    _subscription = _handler.sharedMediaStream.listen(
+      (media) {
+        startupDeliveries?.add(_encodeMedia(media));
+        _handleMedia(media);
+      },
+      onDone: () {
+        _subscription = null;
+      },
+    );
+    Future<SharedMedia?>? request;
     try {
-      _subscription = _handler.sharedMediaStream.listen(
-        _handleMedia,
-        onDone: () {
-          _subscription = null;
-        },
-      );
-      final SharedMedia? initial = await _handler.getInitialSharedMedia();
+      request = _handler.getInitialSharedMedia();
+      _initialRequest = request;
+      final SharedMedia? initial = await request;
+      if (!identical(_initialRequest, request)) {
+        return;
+      }
       if (initial != null) {
-        final SharePayload? payload = _sanitizePayload(initial);
-        if (payload == null) {
+        final encoding = _encodeMedia(initial);
+        if (startupDeliveries.any(
+          (delivery) => listEquals(delivery, encoding),
+        )) {
           return;
         }
-        if (state.payload != null) {
-          return;
-        }
-        emit(ShareIntentState.ready(payload));
+        _handleMedia(initial);
       }
     } on PlatformException {
-      await _subscription?.cancel();
-      _subscription = null;
+      return;
+    } finally {
+      startupDeliveries = null;
+      if (identical(_initialRequest, request)) {
+        _initialRequest = null;
+      }
     }
   }
 
-  Future<void> consume() async {
-    if (state.hasPayload) {
+  static List<int> _encodeMedia(SharedMedia media) {
+    final encoded = ShareHandlerApi.codec.encodeMessage(media)!;
+    return encoded.buffer.asUint8List(
+      encoded.offsetInBytes,
+      encoded.lengthInBytes,
+    );
+  }
+
+  Future<void> discardAll() async {
+    _initialRequest = null;
+    _pending.clear();
+    if (state.hasPending) {
       emit(const ShareIntentState.idle());
-      await _resetInitialSharedMedia();
     }
+    await _resetInitialSharedMedia();
   }
 
   Future<void> consumeIfCurrent(SharePayload payload) async {
-    if (!identical(state.payload, payload)) {
+    if (!isCurrent(payload)) {
       return;
     }
-    await consume();
+    await _consumeFirst();
+  }
+
+  bool isCurrent(SharePayload payload) =>
+      state.failure == null && identical(state.payload, payload);
+
+  void rejectIfCurrent(SharePayload payload, ShareIntentFailure failure) {
+    if (!isCurrent(payload)) {
+      return;
+    }
+    final source = _pending.removeFirst().source!;
+    final rejected = ShareIntentState.rejected(source, failure);
+    _pending.addFirst(rejected);
+    emit(rejected);
+  }
+
+  Future<void> acknowledgeIfCurrent(ShareIntentState rejected) async {
+    if (!identical(state, rejected) || rejected.failure == null) {
+      return;
+    }
+    await _consumeFirst();
+  }
+
+  Future<void> _consumeFirst() async {
+    _pending.removeFirst();
+    if (_pending.isNotEmpty) {
+      emit(_pending.first);
+      return;
+    }
+    emit(const ShareIntentState.idle());
+    await _resetInitialSharedMedia();
   }
 
   Future<void> _resetInitialSharedMedia() async {
@@ -129,11 +211,21 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
   }
 
   void _handleMedia(SharedMedia media) {
-    final SharePayload? payload = _sanitizePayload(media);
-    if (payload == null) {
+    late final ShareIntentState incoming;
+    try {
+      final payload = _validatedPayload(media);
+      if (payload == null) {
+        return;
+      }
+      incoming = ShareIntentState.ready(media, payload);
+    } on ShareIntentFailure catch (failure) {
+      incoming = ShareIntentState.rejected(media, failure);
+    }
+    _pending.addLast(incoming);
+    if (_pending.length != 1) {
       return;
     }
-    emit(ShareIntentState.ready(payload));
+    emit(incoming);
   }
 
   bool get _isSupportedPlatform =>
@@ -141,73 +233,69 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  SharePayload? _sanitizePayload(SharedMedia media) {
-    final String? sanitizedText = _sanitizeSharedText(media.content ?? '');
-    final String? conversationIdentifier = _sanitizeConversationIdentifier(
+  SharePayload? _validatedPayload(SharedMedia media) {
+    final String? text = _validatedSharedText(media.content);
+    final String? conversationIdentifier = _validatedConversationIdentifier(
       media.conversationIdentifier,
     );
-    final List<ShareAttachmentPayload> attachments = _sanitizeSharedAttachments(
-      media.attachments,
-    );
-    if (sanitizedText == null &&
-        conversationIdentifier == null &&
-        attachments.isEmpty) {
+    final List<ShareAttachmentPayload> attachments =
+        _validatedSharedAttachments(media.attachments);
+    if (text == null && conversationIdentifier == null && attachments.isEmpty) {
       return null;
     }
     return SharePayload(
-      text: sanitizedText,
+      text: text,
       conversationIdentifier: conversationIdentifier,
       attachments: attachments,
     );
   }
 
-  String? _sanitizeSharedText(String text) {
-    final String normalized = text.replaceAll('\u0000', '').trim();
-    if (normalized.isEmpty) {
+  String? _validatedSharedText(String? text) {
+    if (text == null) {
       return null;
     }
-    if (normalized.length > _maxSharedTextLength) {
-      return null;
+    if (text.length > _maxSharedTextLength) {
+      throw ShareIntentFailure.textTooLong;
     }
-    return normalized;
+    if (text.contains('\u0000')) {
+      throw ShareIntentFailure.invalidText;
+    }
+    return text.isEmpty ? null : text;
   }
 
-  String? _sanitizeConversationIdentifier(String? value) {
-    final String? normalized = value?.trim();
-    if (normalized == null || normalized.isEmpty) {
+  String? _validatedConversationIdentifier(String? value) {
+    if (value == null) {
       return null;
     }
-    if (normalized.contains('\u0000')) {
-      return null;
+    if (value.trim().isEmpty || value.contains('\u0000')) {
+      throw ShareIntentFailure.conversationUnavailable;
     }
-    return normalized;
+    return value;
   }
 
-  List<ShareAttachmentPayload> _sanitizeSharedAttachments(
+  List<ShareAttachmentPayload> _validatedSharedAttachments(
     List<SharedAttachment?>? attachments,
   ) {
     if (attachments == null || attachments.isEmpty) {
       return const <ShareAttachmentPayload>[];
     }
-    final Set<String> seenPaths = <String>{};
-    final List<ShareAttachmentPayload> sanitized = <ShareAttachmentPayload>[];
+    ShareAttachmentPayload.validateCount(attachments.length);
+    final List<ShareAttachmentPayload> validated = <ShareAttachmentPayload>[];
     for (final attachment in attachments) {
-      if (attachment == null) continue;
-      final String path = attachment.path.trim();
-      if (path.isEmpty) continue;
-      if (path.length > _maxSharedAttachmentPathLength) continue;
-      if (path.contains('\u0000')) continue;
-      if (!seenPaths.add(path)) continue;
-      sanitized.add(ShareAttachmentPayload(path: path, type: attachment.type));
-      if (sanitized.length >= _maxSharedAttachmentCount) {
-        break;
+      if (attachment == null) {
+        throw ShareIntentFailure.attachmentUnavailable;
       }
+      validated.add(
+        ShareAttachmentPayload(path: attachment.path, type: attachment.type)
+          ..validatePath(),
+      );
     }
-    return List.unmodifiable(sanitized);
+    return List.unmodifiable(validated);
   }
 
   @override
   Future<void> close() async {
+    _initialRequest = null;
     await _subscription?.cancel();
     _subscription = null;
     return super.close();
