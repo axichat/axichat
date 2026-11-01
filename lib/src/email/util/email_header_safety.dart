@@ -15,7 +15,7 @@ final RegExp _emailFilenameUnsafePattern = RegExp(r'[^a-zA-Z0-9._() \[\]-]');
 final RegExp _emailMimeTypePattern = RegExp(
   r'^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$',
 );
-const int _emailHeaderMaxBytes = 998;
+const int emailHeaderMaxBytes = 998;
 const int _emailAttachmentFilenameMaxBytes = 120;
 const int _emailMimeTypeMaxBytes = 128;
 const int _emailRawHeadersMaxBytes = 64 * 1024;
@@ -25,14 +25,38 @@ const String _emailDeltaEmptySubjectSentinel = '\u2060';
 final RegExp _emailRawHeaderLineBreakPattern = RegExp(r'\r\n?');
 
 String? sanitizeEmailHeaderValue(String? value) {
+  return clampUtf8Value(
+    _normalizeEmailHeaderValue(value),
+    maxBytes: emailHeaderMaxBytes,
+  );
+}
+
+bool isEmailSubjectWithinLimit(String? value) => isWithinUtf8ByteLimit(
+  _normalizeEmailHeaderValue(value),
+  maxBytes: emailHeaderMaxBytes,
+);
+
+String? _normalizeEmailHeaderValue(String? value) {
   if (value == null) return null;
   final trimmed = value.trim();
   if (trimmed.isEmpty) return null;
-  final sanitized = trimmed.replaceAll(_emailHeaderCrlfPattern, '');
-  return clampUtf8Value(sanitized, maxBytes: _emailHeaderMaxBytes);
+  return trimmed.replaceAll(_emailHeaderCrlfPattern, '');
 }
 
 String? sanitizeEmailSenderDisplayName(String? value) {
+  return clampUtf8Value(
+    _normalizeEmailSenderDisplayName(value),
+    maxBytes: emailHeaderMaxBytes,
+  );
+}
+
+bool isEmailSenderDisplayNameWithinLimit(String? value) =>
+    isWithinUtf8ByteLimit(
+      _normalizeEmailSenderDisplayName(value),
+      maxBytes: emailHeaderMaxBytes,
+    );
+
+String? _normalizeEmailSenderDisplayName(String? value) {
   if (value == null) return null;
   final sanitizedUnicode = sanitizeUnicodeControls(value).value;
   final sanitizedControls = StringBuffer();
@@ -43,7 +67,7 @@ String? sanitizeEmailSenderDisplayName(String? value) {
       sanitizedControls.writeCharCode(rune);
     }
   }
-  return sanitizeEmailHeaderValue(sanitizedControls.toString());
+  return _normalizeEmailHeaderValue(sanitizedControls.toString());
 }
 
 String? sanitizeEmailSubjectValue(String? value) {
