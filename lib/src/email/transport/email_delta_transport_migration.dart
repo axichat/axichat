@@ -7,6 +7,12 @@ final class EmailDeltaStorageRelocationCancelledException implements Exception {
   const EmailDeltaStorageRelocationCancelledException();
 }
 
+enum EmailDeltaStorageRelocationException implements Exception {
+  invalidManifest,
+  unsupportedVersion,
+  wrongDatabase,
+}
+
 extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
   static const _relocationFileName = 'axichat-storage-relocation.json';
   static final _releasedStorageMigrations = AsyncQueue();
@@ -15,36 +21,73 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     Directory accountsDirectory, {
     required File sourceDatabase,
   }) async {
-    if (!p.equals(
-      accountsDirectory.absolute.path,
-      '${sourceDatabase.absolute.path}.accounts',
-    )) {
-      return false;
-    }
-    final marker = File(p.join(accountsDirectory.path, _relocationFileName));
     try {
-      final markerType = await FileSystemEntity.type(
-        marker.path,
-        followLinks: false,
+      final manifest = await _readReleasedRelocationManifest(
+        accountsDirectory,
+        sourceDatabase,
       );
-      if (markerType == FileSystemEntityType.notFound) {
+      if (manifest == null) {
         return await FileSystemEntity.type(
               sourceDatabase.path,
               followLinks: false,
             ) ==
             FileSystemEntityType.notFound;
       }
-      if (markerType != FileSystemEntityType.file) return false;
-      final manifest = jsonDecode(await marker.readAsString());
-      return manifest is Map<String, dynamic> &&
-          manifest['version'] == 1 &&
-          manifest['completed'] == true &&
-          manifest['sourceDatabase'] == sourceDatabase.absolute.path;
-    } on FormatException {
+      return manifest['completed'] == true;
+    } on EmailDeltaStorageRelocationException {
       return false;
     } on FileSystemException {
       return false;
     }
+  }
+
+  static Future<Map<String, dynamic>?> _readReleasedRelocationManifest(
+    Directory accountsDirectory,
+    File sourceDatabase,
+  ) async {
+    if (!p.equals(
+      accountsDirectory.absolute.path,
+      '${sourceDatabase.absolute.path}.accounts',
+    )) {
+      throw EmailDeltaStorageRelocationException.wrongDatabase;
+    }
+    final directoryType = await FileSystemEntity.type(
+      accountsDirectory.path,
+      followLinks: false,
+    );
+    if (directoryType != FileSystemEntityType.directory &&
+        directoryType != FileSystemEntityType.notFound) {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
+    }
+    final marker = File(p.join(accountsDirectory.path, _relocationFileName));
+    final markerType = await FileSystemEntity.type(
+      marker.path,
+      followLinks: false,
+    );
+    if (markerType == FileSystemEntityType.notFound) return null;
+    if (markerType != FileSystemEntityType.file) {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(await marker.readAsString());
+    } on FormatException {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
+    }
+    if (decoded is! Map<String, dynamic> || decoded['completed'] is! bool) {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
+    }
+    if (decoded['version'] is! int || decoded['version'] != 1) {
+      throw EmailDeltaStorageRelocationException.unsupportedVersion;
+    }
+    final recordedSource = decoded['sourceDatabase'];
+    if (recordedSource is! String ||
+        !p.isAbsolute(recordedSource) ||
+        p.basename(recordedSource) !=
+            p.basename(sourceDatabase.absolute.path)) {
+      throw EmailDeltaStorageRelocationException.wrongDatabase;
+    }
+    return decoded;
   }
 
   Future<void> _stageReleasedAccount(String prefix, String passphrase) =>
@@ -84,7 +127,7 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     Directory? retained;
     Directory? retainedFilesSource;
     if (destinationType == FileSystemEntityType.directory) {
-      if (await File(p.join(destination.path, _relocationFileName)).exists()) {
+      if (await _readReleasedRelocationManifest(destination, source) != null) {
         return;
       }
       retained = Directory(
@@ -261,19 +304,12 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
   ) async {
     final directory = await _accountsDirectory(prefix);
     final marker = File(p.join(directory.path, _relocationFileName));
-    if (!await marker.exists()) return;
-    final manifest =
-        jsonDecode(await marker.readAsString()) as Map<String, dynamic>;
-    if (manifest['version'] != 1) {
-      throw StateError('Unsupported email storage relocation version');
-    }
     final source = await _deltaDatabaseFile(prefix);
+    final manifest = await _readReleasedRelocationManifest(directory, source);
+    if (manifest == null || manifest['completed'] == true) return;
     if (manifest['sourceDatabase'] != source.absolute.path) {
-      throw StateError(
-        'Email storage relocation belongs to a different database',
-      );
+      throw EmailDeltaStorageRelocationException.wrongDatabase;
     }
-    if (manifest['completed'] == true) return;
     final ids = await accounts.accountIds();
     if (ids.length != 1 || ids.single != DeltaAccountDefaults.singleContextId) {
       throw StateError(

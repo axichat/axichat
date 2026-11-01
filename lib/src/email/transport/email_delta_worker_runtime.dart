@@ -88,6 +88,9 @@ Map<String, Object?> _emailDeltaRpcErrorPayload(Object error) {
   if (error is DeltaAccountUnavailableException) {
     payload['accountId'] = error.accountId;
   }
+  if (error is EmailDeltaStorageRelocationException) {
+    payload['relocationFailure'] = error.name;
+  }
   return payload;
 }
 
@@ -118,6 +121,9 @@ String _emailDeltaRpcErrorType(Object error) {
   }
   if (error is EmailDeltaStorageRelocationCancelledException) {
     return 'EmailDeltaStorageRelocationCancelledException';
+  }
+  if (error is EmailDeltaStorageRelocationException) {
+    return 'EmailDeltaStorageRelocationException';
   }
   if (error is EmailDeltaImexException) {
     return 'EmailDeltaImexException';
@@ -171,6 +177,17 @@ Object _emailDeltaRpcExceptionFromRpcError(json_rpc.RpcException exception) {
       const EmailDeltaImexCancelledException(),
     'EmailDeltaStorageRelocationCancelledException' =>
       const EmailDeltaStorageRelocationCancelledException(),
+    'EmailDeltaStorageRelocationException' =>
+      switch (details['relocationFailure']) {
+        'invalidManifest' =>
+          EmailDeltaStorageRelocationException.invalidManifest,
+        'unsupportedVersion' =>
+          EmailDeltaStorageRelocationException.unsupportedVersion,
+        'wrongDatabase' => EmailDeltaStorageRelocationException.wrongDatabase,
+        _ => const EmailDeltaWorkerRuntimeException(
+          'Invalid storage relocation failure.',
+        ),
+      },
     'EmailDeltaImexException' => EmailDeltaImexException(message),
     'EmailDeltaWorkerRuntimeException' => EmailDeltaWorkerRuntimeException(
       message,

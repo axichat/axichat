@@ -3970,6 +3970,13 @@ class EmailService {
         },
       );
       return account;
+    } on EmailDeltaStorageRelocationException catch (error, stackTrace) {
+      _log.warning(
+        'Email storage relocation validation failed.',
+        error,
+        stackTrace,
+      );
+      throw const EmailProvisioningConfigurationException();
     } on Exception catch (error, stackTrace) {
       final scope = _scopeForJid(jid);
       if (_isProvisioningRuntimeFailure(error)) {
