@@ -3654,6 +3654,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
     if (!await File(filePath).exists()) return false;
     final bytes = await loadAvatarBytes(normalized);
-    return bytes != null && bytes.isNotEmpty;
+    if (bytes == null || bytes.isEmpty) return false;
+    return switch (await inspectImageBytes(bytes, avatarDecodeLimits)) {
+      ImageDecodeResult.valid || ImageDecodeResult.exceedsLimits => true,
+      ImageDecodeResult.invalid => false,
+    };
   }
 }

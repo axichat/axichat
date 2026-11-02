@@ -58,6 +58,7 @@ import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/common/ui/ui.dart';

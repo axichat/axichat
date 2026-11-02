@@ -9071,7 +9071,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return null;
       }
       final aliases = {
-        ..._fileStorageAliases(file.reference.storageValue),
+        ...scope.releasedStorageAliases(
+          file.reference.storageValue,
+          principalJid: _releasedFileOwnerJid,
+        ),
         ..._fileStorageAliases(path),
       };
       final sibling =
@@ -9086,20 +9089,20 @@ WHERE chat_jid = ? AND stanza_i_d = ?
                 ..addColumns([fileMetadata.path])
                 ..where(
                   fileMetadata.path.isNotNull() &
-                      fileMetadata.path.like('axichat-file:%').not(),
+                      fileMetadata.path.like('axichat-file:%').not() &
+                      fileMetadata.path.like(
+                        '%${_escapeLikePattern(p.basename(path))}%',
+                        escapeChar: '\\',
+                      ),
                 ))
               .get();
       for (final row in siblings) {
         final value = row.read(fileMetadata.path)!;
-        if (_fileStorageAliases(value).any(aliases.contains)) return null;
-        final reference = AppOwnedFileReference.decode(value);
-        if (reference.legacyPath == null) continue;
-        final location = await scope.resolveReleasedReference(
-          reference,
-          principalJid: _releasedFileOwnerJid,
-        );
-        final siblingPath = location.path;
-        if (siblingPath != null && p.equals(siblingPath, path)) return null;
+        if (scope
+            .releasedStorageAliases(value, principalJid: _releasedFileOwnerJid)
+            .any(aliases.contains)) {
+          return null;
+        }
       }
       return metadata;
     });

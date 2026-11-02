@@ -242,6 +242,20 @@ final class AppOwnedFileScope {
   bool pathsMatch(String left, String right) =>
       storageAliases(left).intersection(storageAliases(right)).isNotEmpty;
 
+  Set<String> releasedStorageAliases(
+    String value, {
+    required String principalJid,
+  }) {
+    final location = _releasedLocation(
+      AppOwnedFileReference.decode(value),
+      principalJid: principalJid,
+    );
+    return {
+      ...storageAliases(value),
+      if (location != null) ...storageAliases(location.source),
+    };
+  }
+
   ({String source, AppOwnedFileReference destination})? _releasedLocation(
     AppOwnedFileReference reference, {
     required String principalJid,

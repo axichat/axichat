@@ -7,6 +7,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+enum ImageDecodeResult { valid, invalid, exceedsLimits }
+
 class ImageDecodeLimits {
   const ImageDecodeLimits({
     required this.maxBytes,
@@ -197,36 +199,45 @@ Future<bool> _isSafeImageFile(File file, ImageDecodeLimits limits) async {
     if (!_isLengthSafe(buffer.length, limits)) {
       return false;
     }
-    return await _isSafeImageBuffer(buffer, limits);
+    return await _inspectImageBuffer(buffer, limits) == ImageDecodeResult.valid;
   } finally {
     buffer.dispose();
   }
 }
 
 Future<bool> isSafeImageBytes(Uint8List bytes, ImageDecodeLimits limits) async {
-  if (!_isLengthSafe(bytes.length, limits)) {
-    return false;
-  }
+  return await inspectImageBytes(bytes, limits) == ImageDecodeResult.valid;
+}
+
+Future<ImageDecodeResult> inspectImageBytes(
+  Uint8List bytes,
+  ImageDecodeLimits limits,
+) async {
+  if (bytes.length < limits.minBytes) return ImageDecodeResult.invalid;
+  if (bytes.length > limits.maxBytes) return ImageDecodeResult.exceedsLimits;
   try {
-    return await _isSafeImageBytes(bytes, limits).timeout(limits.decodeTimeout);
+    return await _inspectImageBytes(
+      bytes,
+      limits,
+    ).timeout(limits.decodeTimeout);
   } on Exception {
-    return false;
+    return ImageDecodeResult.invalid;
   }
 }
 
-Future<bool> _isSafeImageBytes(
+Future<ImageDecodeResult> _inspectImageBytes(
   Uint8List bytes,
   ImageDecodeLimits limits,
 ) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   try {
-    return await _isSafeImageBuffer(buffer, limits);
+    return await _inspectImageBuffer(buffer, limits);
   } finally {
     buffer.dispose();
   }
 }
 
-Future<bool> _isSafeImageBuffer(
+Future<ImageDecodeResult> _inspectImageBuffer(
   ui.ImmutableBuffer buffer,
   ImageDecodeLimits limits,
 ) async {
@@ -235,11 +246,11 @@ Future<bool> _isSafeImageBuffer(
     final width = descriptor.width;
     final height = descriptor.height;
     if (width < limits.minDimension || height < limits.minDimension) {
-      return false;
+      return ImageDecodeResult.invalid;
     }
     final pixelCount = width * height;
     if (pixelCount > limits.maxPixels) {
-      return false;
+      return ImageDecodeResult.exceedsLimits;
     }
     final codec = await descriptor.instantiateCodec(
       targetWidth: 1,
@@ -247,15 +258,14 @@ Future<bool> _isSafeImageBuffer(
     );
     try {
       final frameCount = codec.frameCount;
-      if (frameCount < limits.minFrames || frameCount > limits.maxFrames) {
-        return false;
-      }
+      if (frameCount < limits.minFrames) return ImageDecodeResult.invalid;
+      if (frameCount > limits.maxFrames) return ImageDecodeResult.exceedsLimits;
       final frame = await codec.getNextFrame();
       frame.image.dispose();
     } finally {
       codec.dispose();
     }
-    return true;
+    return ImageDecodeResult.valid;
   } finally {
     descriptor.dispose();
   }
