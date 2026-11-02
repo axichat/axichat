@@ -1814,6 +1814,7 @@ class XmppDrift extends _$XmppDrift
     Future<void> Function(List<ChatSettingsSyncState>)?
     legacyChatSettingsImporter,
   }) : principalAccountJid = _requiredBareAccountJid(principalAccountJid),
+       _releasedFileOwnerJid = principalAccountJid,
        _inMemory = inMemory,
        _legacyChatSettingsImporter = legacyChatSettingsImporter,
        super();
@@ -1848,6 +1849,7 @@ class XmppDrift extends _$XmppDrift
   final File _file;
   final bool _inMemory;
   final String principalAccountJid;
+  final String _releasedFileOwnerJid;
   final Future<void> Function(List<ChatSettingsSyncState>)?
   _legacyChatSettingsImporter;
 
@@ -8759,8 +8761,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     if (file != null && scope != null) {
       stored = stored.copyWith(
         file: AppOwnedFileLocation(
-          reference: await scope.referenceForStorage(
+          reference: await scope.migrateReleasedReference(
             file.reference.storageValue,
+            principalJid: _releasedFileOwnerJid,
           ),
           path: file.path,
         ),
@@ -8783,7 +8786,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final file = metadata.file;
     final scope = _fileScope;
     if (file == null || scope == null) return metadata;
-    return metadata.copyWith(file: await scope.resolve(file.reference));
+    var resolved = await scope.resolve(file.reference);
+    if (resolved.path == null && file.reference.legacyPath != null) {
+      resolved = await scope.resolveReleasedReference(
+        file.reference,
+        principalJid: _releasedFileOwnerJid,
+      );
+    }
+    return metadata.copyWith(file: resolved);
   }
 
   Set<String> _fileStorageAliases(String value) {
@@ -8794,7 +8804,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   Future<String?> _storedFileValue(String? value) async {
     final scope = _fileScope;
     if (value == null || scope == null) return value;
-    return (await scope.referenceForStorage(value)).storageValue;
+    return (await scope.migrateReleasedReference(
+      value,
+      principalJid: _releasedFileOwnerJid,
+    )).storageValue;
   }
 
   Future<RosterItem> _storedRosterFiles(RosterItem item) async => item.copyWith(

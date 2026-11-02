@@ -599,13 +599,29 @@ mixin AvatarService on XmppBase, BaseStreamService {
       }
       return null;
     }
-    return (await scope.resolve(reference)).path;
+    final stored = reference.isPortable
+        ? value
+        : await _storedAvatarValue(value);
+    return (await scope.resolve(AppOwnedFileReference.decode(stored))).path;
   }
 
   Future<String> _storedAvatarValue(String value) async {
+    final operationEpoch = lifecycleEpoch;
+    final principalJid = _myJid?.toBare().toString();
+    final prefix = activeDatabasePrefix;
+    if (principalJid == null || prefix == null) throw XmppAbortedException();
     final scope = await _avatarFileScope();
     if (scope == null) return value;
-    final reference = await scope.referenceForStorage(value);
+    if (operationEpoch != lifecycleEpoch || scope.databasePrefix != prefix) {
+      throw XmppAbortedException();
+    }
+    final reference = await scope.migrateReleasedReference(
+      value,
+      principalJid: principalJid,
+    );
+    if (operationEpoch != lifecycleEpoch || activeDatabasePrefix != prefix) {
+      throw XmppAbortedException();
+    }
     return _avatarStorageValueIsInActiveScope(reference.storageValue)
         ? reference.storageValue
         : value;
@@ -613,6 +629,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
 
   Future<void> _migrateStoredAvatarReferences() async {
     if (!isStateStoreReady) return;
+    final operationEpoch = lifecycleEpoch;
     await _runSelfAvatarStateOperation(() async {
       await _dbOp<XmppStateStore>((store) async {
         final updates = <RegisteredStateKey, Object?>{};
@@ -650,6 +667,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
             );
           }
         }
+        if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
         if (updates.isNotEmpty) await store.writeAll(data: updates);
       }, awaitDatabase: true);
     });
@@ -658,7 +676,13 @@ mixin AvatarService on XmppBase, BaseStreamService {
   Future<bool> _avatarPathsMatch(String left, String right) async {
     if (left == right) return true;
     final scope = await _avatarFileScope();
-    return scope != null && scope.pathsMatch(left, right);
+    if (scope == null) return false;
+    if (scope.pathsMatch(left, right)) return true;
+    final leftPath = await _resolveAvatarFilePath(left);
+    final rightPath = await _resolveAvatarFilePath(right);
+    return leftPath != null &&
+        rightPath != null &&
+        p.equals(leftPath, rightPath);
   }
 
   Uint8List? cachedAvatarBytes(String path) {
@@ -1166,8 +1190,21 @@ mixin AvatarService on XmppBase, BaseStreamService {
       _avatarScopedCacheDirectory,
       AppOwnedFileScope.avatarAccountScope(scope.databasePrefix),
     );
+    final principalJid = _myJid?.toBare().toString();
+    if (principalJid == null) throw XmppAbortedException();
+    final releasedAccountDirectory = p.join(
+      scope.root.path,
+      'avatars',
+      _avatarScopedCacheDirectory,
+      AppOwnedFileScope.releasedAvatarAccountScope(principalJid),
+    );
     if (hasStoredAvatar ||
         await FileSystemEntity.type(accountDirectory, followLinks: false) !=
+            FileSystemEntityType.notFound ||
+        await FileSystemEntity.type(
+              releasedAccountDirectory,
+              followLinks: false,
+            ) !=
             FileSystemEntityType.notFound) {
       throw const FormatException(
         'Existing avatar storage has no encryption salt.',
@@ -1392,7 +1429,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
       }
       final path = await _writeAvatarFile(bytes: bytes);
       if (!_ownsSelfAvatarRefresh(owner)) {
-        await _deleteAvatarCacheFile(path);
         return;
       }
       await _storeAvatar(jid: bareJid, path: path, hash: avatarData.hash);
@@ -1479,7 +1515,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
       }
       final path = await _writeAvatarFile(bytes: bytes);
       if (!_ownsSelfAvatarRefresh(owner)) {
-        await _deleteAvatarCacheFile(path);
         return;
       }
       await _storeAvatar(jid: bareJid, path: path, hash: hash);
@@ -3096,32 +3131,24 @@ mixin AvatarService on XmppBase, BaseStreamService {
     required Uint8List bytes,
   }) async {
     final path = await _writeAvatarFile(bytes: bytes);
-    var stored = false;
-    try {
-      stored = await _runSelfAvatarStateOperation(() async {
-        final current = await _readPendingSelfAvatarPublish();
-        if (current == null ||
-            !_pendingSelfAvatarMatches(
-              current: current,
-              expected: expected,
-              selfJid: targetJid,
-            )) {
-          return false;
-        }
-        await _storeAvatar(jid: targetJid, path: path, hash: expected.hash);
-        await _clearPendingSelfAvatarPublish();
-        return true;
-      });
-      if (stored &&
-          !await _avatarPathsMatch(expected.path.trim(), path.trim())) {
-        await _deleteAvatarCacheFile(expected.path);
+    final stored = await _runSelfAvatarStateOperation(() async {
+      final current = await _readPendingSelfAvatarPublish();
+      if (current == null ||
+          !_pendingSelfAvatarMatches(
+            current: current,
+            expected: expected,
+            selfJid: targetJid,
+          )) {
+        return false;
       }
-      return stored;
-    } finally {
-      if (!stored) {
-        await _deleteAvatarCacheFile(path);
-      }
+      await _storeAvatar(jid: targetJid, path: path, hash: expected.hash);
+      await _clearPendingSelfAvatarPublish();
+      return true;
+    });
+    if (stored && !await _avatarPathsMatch(expected.path.trim(), path.trim())) {
+      await _deleteAvatarCacheFile(expected.path);
     }
+    return stored;
   }
 
   Future<bool> _publishPendingSelfAvatarIfAvailable({

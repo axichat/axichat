@@ -2346,7 +2346,6 @@ class XmppService extends XmppBase
     bool reuseExistingSession = false,
     bool forceFreshAuthentication = false,
   }) async {
-    _databasePrefix = databasePrefix;
     _reconnectBlocked = false;
     _automaticReconnectPaused = false;
     _ensureNetworkAvailabilityListener();
@@ -2354,6 +2353,7 @@ class XmppService extends XmppBase
       throw XmppAlreadyConnectedException();
     }
     if (needsReset && !reuseExistingSession) await _reset();
+    _databasePrefix = databasePrefix;
     if (!_synchronousConnection.isCompleted) {
       _synchronousConnection.complete();
     }
@@ -2467,7 +2467,6 @@ class XmppService extends XmppBase
     void Function()? checkCurrent,
   }) async {
     checkCurrent?.call();
-    _databasePrefix = databasePrefix;
     _reconnectBlocked = false;
     _automaticReconnectPaused = false;
     _sessionReconnectEnabled = false;
@@ -2479,6 +2478,8 @@ class XmppService extends XmppBase
     if (_eventSubscription != null || _messageSubscription != null) {
       await _reset();
     }
+    checkCurrent?.call();
+    _databasePrefix = databasePrefix;
     if (!_synchronousConnection.isCompleted) {
       _synchronousConnection.complete();
     }
@@ -2983,7 +2984,7 @@ class XmppService extends XmppBase
   }
 
   Future<XmppDatabase> _buildDatabase(String prefix, String passphrase) async {
-    final principalAccountJid = myJid;
+    final principalAccountJid = _myJid?.toBare().toString();
     if (principalAccountJid == null) {
       throw StateError('Cannot open XMPP storage before account selection.');
     }
@@ -3404,12 +3405,15 @@ class XmppService extends XmppBase
     required String fileName,
   }) async {
     if (!kEnableDemoChats) return null;
+    final operationEpoch = lifecycleEpoch;
     try {
-      final baseDir = await getApplicationSupportDirectory();
-      final demoDir = Directory(p.join(baseDir.path, 'demo_attachments'));
-      if (!await demoDir.exists()) {
-        await demoDir.create(recursive: true);
-      }
+      final prefix = activeDatabasePrefix;
+      if (prefix == null) throw XmppAbortedException();
+      final demoDir = await appOwnedAttachmentStorageDirectory(
+        prefix,
+        childDirectoryName: 'demo_attachments',
+      );
+      if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
       final filePath = p.join(demoDir.path, fileName);
       final file = File(filePath);
       Uint8List data;
@@ -3418,6 +3422,7 @@ class XmppService extends XmppBase
       } else {
         final bytes = await rootBundle.load(assetPath);
         data = bytes.buffer.asUint8List();
+        if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
         await file.writeAsBytes(data, flush: true);
       }
       if (data.isEmpty) return null;
@@ -3427,6 +3432,7 @@ class XmppService extends XmppBase
       } on Exception catch (_) {
         decoded = null;
       }
+      if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
       return (
         path: filePath,
         sizeBytes: data.length,
@@ -3450,7 +3456,10 @@ class XmppService extends XmppBase
         if (script.attachments.isEmpty) continue;
         for (final attachment in script.attachments) {
           FileMetadataData? metadata = await db.getFileMetadata(attachment.id);
-          metadata ??= await _seedDemoAttachment(attachment);
+          final path = metadata?.path;
+          if (metadata == null || path == null || !await File(path).exists()) {
+            metadata = await _seedDemoAttachment(attachment);
+          }
           if (metadata != null) {
             await db.saveFileMetadata(metadata);
           }

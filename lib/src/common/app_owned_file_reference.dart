@@ -4,7 +4,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:crypto/crypto.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
 enum AppOwnedStorageArea {
@@ -153,11 +155,23 @@ final class AppOwnedFileScope {
 
   final String databasePrefix;
   final Directory root;
+  static final _log = Logger('AppOwnedFileScope');
 
   static String avatarAccountScope(String databasePrefix) => sha256
       .convert(utf8.encode('db:$databasePrefix'))
       .toString()
       .substring(0, 32);
+
+  static String releasedAvatarAccountScope(String principalJid) {
+    final principal = validatedBareAddress(principalJid);
+    if (principal == null) {
+      throw const FormatException('Invalid storage owner.');
+    }
+    return sha256
+        .convert(utf8.encode('jid:$principal'))
+        .toString()
+        .substring(0, 32);
+  }
 
   String _areaRoot(AppOwnedStorageArea area) => switch (area) {
     AppOwnedStorageArea.attachments => p.join(
@@ -228,15 +242,193 @@ final class AppOwnedFileScope {
   bool pathsMatch(String left, String right) =>
       storageAliases(left).intersection(storageAliases(right)).isNotEmpty;
 
-  Future<AppOwnedFileReference> referenceForStorage(String value) async {
+  ({String source, AppOwnedFileReference destination})? _releasedLocation(
+    AppOwnedFileReference reference, {
+    required String principalJid,
+  }) {
+    final path = reference.legacyPath;
+    if (path == null || p.split(path).contains('..')) return null;
+    final direct = referenceForPath(path);
+    if (direct != null) {
+      return (source: _portablePath(direct)!, destination: direct);
+    }
+    final parts = p.split(p.normalize(path));
+    final candidates = <({String source, AppOwnedFileReference destination})>[];
+    final legacyAvatarScope = releasedAvatarAccountScope(principalJid);
+    void addCandidate(
+      List<String> source,
+      AppOwnedStorageArea area,
+      List<String> segments,
+    ) {
+      if (segments.isEmpty ||
+          !segments.every(AppOwnedFileReference._validSegment)) {
+        return;
+      }
+      candidates.add((
+        source: p.joinAll([root.path, ...source]),
+        destination: AppOwnedFileReference.portable(
+          databasePrefix: databasePrefix,
+          area: area,
+          segments: segments,
+        ),
+      ));
+    }
+
+    for (var index = 0; index < parts.length; index++) {
+      for (final area in AppOwnedStorageArea.values) {
+        final prefix = p.split(p.relative(_areaRoot(area), from: root.path));
+        if (parts.length <= index + prefix.length) continue;
+        if (!Iterable<int>.generate(
+          prefix.length,
+        ).every((offset) => parts[index + offset] == prefix[offset])) {
+          continue;
+        }
+        final segments = parts.sublist(index + prefix.length);
+        addCandidate([...prefix, ...segments], area, segments);
+      }
+      if (parts[index] == 'attachments' &&
+          parts.length > index + 2 &&
+          RegExp(
+            r'^session_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ).hasMatch(parts[index + 1])) {
+        final session = parts[index + 1];
+        final segments = parts.sublist(index + 2);
+        addCandidate(
+          ['attachments', session, ...segments],
+          AppOwnedStorageArea.attachments,
+          ['released_sessions', session, ...segments],
+        );
+      }
+      if (parts.length == index + 5 &&
+          parts[index] == 'avatars' &&
+          parts[index + 1] == 'v2' &&
+          parts[index + 2] == legacyAvatarScope &&
+          RegExp(r'^[0-9a-f]{32}$').hasMatch(parts[index + 3]) &&
+          RegExp(r'^[0-9a-f]{64}\.enc$').hasMatch(parts[index + 4])) {
+        final segments = parts.sublist(index + 3);
+        addCandidate(
+          ['avatars', 'v2', legacyAvatarScope, ...segments],
+          AppOwnedStorageArea.avatars,
+          segments,
+        );
+      }
+    }
+    return candidates.length == 1 ? candidates.single : null;
+  }
+
+  Future<AppOwnedFileLocation> resolveReleasedReference(
+    AppOwnedFileReference reference, {
+    required String principalJid,
+  }) async {
+    final location = _releasedLocation(reference, principalJid: principalJid);
+    final path = location?.source;
+    return AppOwnedFileLocation(
+      reference: reference,
+      path: path != null && await _safeFilePath(path, allowMissing: false)
+          ? path
+          : null,
+    );
+  }
+
+  Future<AppOwnedFileReference> migrateReleasedReference(
+    String value, {
+    required String principalJid,
+  }) async {
     final reference = AppOwnedFileReference.decode(value);
-    final legacyPath = reference.legacyPath;
-    if (legacyPath == null) return reference;
-    final portable = referenceForPath(legacyPath);
-    if (portable == null || (await resolve(portable)).path == null) {
+    if (reference.isPortable || reference.legacyPath == null) return reference;
+    final location = _releasedLocation(reference, principalJid: principalJid);
+    if (location == null ||
+        !await _safeFilePath(location.source, allowMissing: false)) {
       return reference;
     }
-    return portable;
+    if (p.equals(location.source, _portablePath(location.destination)!)) {
+      return location.destination;
+    }
+    try {
+      return await _copyReleasedFile(location.source, location.destination);
+    } on FileSystemException catch (error) {
+      _log.fine(
+        'Released file is unavailable for migration.',
+        error.runtimeType,
+      );
+      return reference;
+    }
+  }
+
+  Future<AppOwnedFileReference> _copyReleasedFile(
+    String sourcePath,
+    AppOwnedFileReference destination,
+  ) async {
+    final source = File(sourcePath);
+    final digest = (await sha256.bind(source.openRead()).first).toString();
+    final segments = destination.segments!;
+    final targetReference = AppOwnedFileReference.portable(
+      databasePrefix: databasePrefix,
+      area: destination.area!,
+      segments: [
+        ...segments.take(segments.length - 1),
+        destination.area == AppOwnedStorageArea.avatars
+            ? 'released_$digest.enc'
+            : '$digest${p.extension(sourcePath)}',
+      ],
+    );
+    final target = File(_portablePath(targetReference)!);
+    if (!await _safeFilePath(target.path, allowMissing: true)) {
+      throw const FileSystemException('Unsafe file migration destination.');
+    }
+    await target.parent.create(recursive: true);
+    if (!await _safeFilePath(target.path, allowMissing: true)) {
+      throw const FileSystemException('Unsafe file migration destination.');
+    }
+    Future<bool> existingTargetMatches() async {
+      final type = await FileSystemEntity.type(target.path, followLinks: false);
+      if (type == FileSystemEntityType.notFound) return false;
+      if (!await _safeFilePath(target.path, allowMissing: false) ||
+          (await sha256.bind(target.openRead()).first).toString() != digest) {
+        throw const FileSystemException(
+          'Conflicting file migration destination.',
+        );
+      }
+      return true;
+    }
+
+    if (await existingTargetMatches()) return targetReference;
+    final staging = await target.parent.createTemp('.released-file-');
+    final copy = File(p.join(staging.path, 'payload'));
+    try {
+      await source.copy(copy.path);
+      final handle = await copy.open(mode: FileMode.append);
+      try {
+        await handle.flush();
+      } finally {
+        await handle.close();
+      }
+      if (!await _safeFilePath(sourcePath, allowMissing: false) ||
+          (await sha256.bind(copy.openRead()).first).toString() != digest ||
+          (await sha256.bind(source.openRead()).first).toString() != digest) {
+        throw const FileSystemException(
+          'Released file changed during migration.',
+        );
+      }
+      if (!await existingTargetMatches()) await copy.rename(target.path);
+      if (!await existingTargetMatches()) {
+        throw const FileSystemException('File migration did not complete.');
+      }
+      return targetReference;
+    } finally {
+      try {
+        if (await FileSystemEntity.type(staging.path, followLinks: false) ==
+            FileSystemEntityType.directory) {
+          if (await FileSystemEntity.type(copy.path, followLinks: false) ==
+              FileSystemEntityType.file) {
+            await copy.delete();
+          }
+          await staging.delete();
+        }
+      } on FileSystemException {
+        _log.fine('File migration staging data could not be removed.');
+      }
+    }
   }
 
   Future<AppOwnedFileLocation> resolve(AppOwnedFileReference reference) async {
@@ -251,6 +443,14 @@ final class AppOwnedFileScope {
     if (path == null) {
       return AppOwnedFileLocation(reference: reference, path: null);
     }
+    return AppOwnedFileLocation(
+      reference: reference,
+      path: await _safeFilePath(path, allowMissing: true) ? path : null,
+    );
+  }
+
+  Future<bool> _safeFilePath(String path, {required bool allowMissing}) async {
+    if (!p.isWithin(root.path, path)) return false;
     try {
       final relative = p.split(p.relative(path, from: root.path));
       var current = root.path;
@@ -264,12 +464,14 @@ final class AppOwnedFileScope {
             (current == path &&
                 type != FileSystemEntityType.file &&
                 type != FileSystemEntityType.notFound)) {
-          return AppOwnedFileLocation(reference: reference, path: null);
+          return false;
         }
       }
-      return AppOwnedFileLocation(reference: reference, path: path);
+      return allowMissing ||
+          await FileSystemEntity.type(path, followLinks: false) ==
+              FileSystemEntityType.file;
     } on FileSystemException {
-      return AppOwnedFileLocation(reference: reference, path: null);
+      return false;
     }
   }
 }
