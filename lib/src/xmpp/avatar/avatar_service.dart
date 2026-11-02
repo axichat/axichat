@@ -3112,7 +3112,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
         await _clearPendingSelfAvatarPublish();
         return true;
       });
-      if (stored && expected.path.trim() != path.trim()) {
+      if (stored &&
+          !await _avatarPathsMatch(expected.path.trim(), path.trim())) {
         await _deleteAvatarCacheFile(expected.path);
       }
       return stored;

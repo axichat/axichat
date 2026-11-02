@@ -95,17 +95,20 @@ final class AppOwnedFileReference {
       : null;
 
   static bool _validDatabasePrefix(String value) =>
-      value == value.trim() && _validSegment(value);
+      value == value.trim() &&
+      _validSegment(value) &&
+      !value.contains('\\') &&
+      !value.contains(':') &&
+      p.windows.rootPrefix(value).isEmpty;
 
   static bool _validSegment(String value) =>
       value.isNotEmpty &&
       value != '.' &&
       value != '..' &&
       !value.contains('/') &&
-      !value.contains('\\') &&
-      !value.contains(':') &&
       !value.contains('\u0000') &&
-      p.windows.rootPrefix(value).isEmpty;
+      (p.style != p.Style.windows ||
+          (!value.contains('\\') && !value.contains(':')));
 
   @override
   bool operator ==(Object other) =>
