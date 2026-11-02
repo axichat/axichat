@@ -173,15 +173,15 @@ dependencies = [
 
 [[package]]
 name = "astral-tokio-tar"
-version = "0.5.6"
+version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec179a06c1769b1e42e1e2cbe74c7dcdb3d6383c838454d063eaac5bbb7ebbe5"
+checksum = "b18457efd137254e016bbde5e1d88df61c4e1a5ae2223746e56123bac6af2463"
 dependencies = [
- "filetime",
  "futures-core",
  "libc",
  "portable-atomic",
  "rustc-hash",
+ "rustix",
  "tokio",
  "tokio-stream",
 ]
@@ -1071,7 +1071,7 @@ dependencies = [
 [[package]]
 name = "deltachat"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "anyhow",
  "astral-tokio-tar",
@@ -1154,7 +1154,7 @@ dependencies = [
 [[package]]
 name = "deltachat-contact-tools"
 version = "0.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1165,7 +1165,7 @@ dependencies = [
 [[package]]
 name = "deltachat-jsonrpc"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -1186,12 +1186,12 @@ dependencies = [
 [[package]]
 name = "deltachat-time"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 
 [[package]]
 name = "deltachat_derive"
 version = "2.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "quote",
  "syn",
@@ -1200,7 +1200,7 @@ dependencies = [
 [[package]]
 name = "deltachat_ffi"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "anyhow",
  "deltachat",
@@ -1716,18 +1716,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
-name = "filetime"
-version = "0.2.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc0505cd1b6fa6580283f6bdf70a73fcf4aba1184038c90902b92b3dd0df63ed"
-dependencies = [
- "cfg-if",
- "libc",
- "libredox",
- "windows-sys 0.60.2",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1789,7 +1777,7 @@ dependencies = [
 [[package]]
 name = "format-flowed"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 
 [[package]]
 name = "funty"
@@ -2125,8 +2113,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hickory-proto"
 version = "0.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8a6fe56c0038198998a6f217ca4e7ef3a5e51f46163bd6dd60b5c71ca6c6502"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -2150,8 +2137,7 @@ dependencies = [
 [[package]]
 name = "hickory-resolver"
 version = "0.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc62a9a99b0bfb44d2ab95a7208ac952d31060efc16241c87eaf36406fecf87a"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -2769,8 +2755,7 @@ dependencies = [
 [[package]]
 name = "iroh-quinn-proto"
 version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "929d5d8fa77d5c304d3ee7cae9aede31f13908bd049f9de8c7c0094ad6f7c535"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "bytes",
  "getrandom 0.2.16",
@@ -2921,17 +2906,6 @@ name = "libm"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9fbbcab51052fe104eb5e5d351cf728d30a5be1fe14d9be8a3b097481fb97de"
-
-[[package]]
-name = "libredox"
-version = "0.1.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "416f7e718bdb06000964960ffa43b4335ad4012ae8b99060261aa4a8088d5ccb"
-dependencies = [
- "bitflags 2.10.0",
- "libc",
- "redox_syscall",
-]
 
 [[package]]
 name = "libsqlite3-sys"
@@ -4384,7 +4358,7 @@ dependencies = [
 [[package]]
 name = "ratelimit"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=134784fd7fa284dd94c008e084d54aec0687b382#134784fd7fa284dd94c008e084d54aec0687b382"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 
 [[package]]
 name = "rcgen"
@@ -4653,8 +4627,7 @@ dependencies = [
 [[package]]
 name = "rustls-webpki"
 version = "0.102.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64ca1bc8749bd4cf37b5ce386cc146580777b4e8572c7b97baf22c83f444bee9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=64b7f40351567f238e2e03e01c4b32e89deb6b65#64b7f40351567f238e2e03e01c4b32e89deb6b65"
 dependencies = [
  "ring",
  "rustls-pki-types",
