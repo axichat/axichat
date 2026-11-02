@@ -1593,7 +1593,11 @@ class EmailService {
         'runtime': _runtimePhase.name,
         'syncStatus': _syncState.status.name,
         'ioRunning': ioRunningAtStart,
-        'fetchPolicy': shouldFetch ? 'ifIdle' : 'none',
+        'fetchPolicy': switch (reason) {
+          _EmailCatchUpReason.homeUnreadRefresh ||
+          _EmailCatchUpReason.homeHistoryRefresh => 'always',
+          _ => shouldFetch ? 'ifIdle' : 'none',
+        },
         'projectPolicy': _catchUpProjectPolicyLabel(reason),
         'fetchInFlight': _backgroundFetchInFlight != null,
         'projectionInFlight': _chatlistRefreshTask != null,
@@ -1661,7 +1665,9 @@ class EmailService {
       await _ensureDeltaProjectionCursorsForCatchUp();
     }
     if (shouldFetch) {
-      if (ioRunningForFetch) {
+      if (ioRunningForFetch &&
+          reason != _EmailCatchUpReason.homeUnreadRefresh &&
+          reason != _EmailCatchUpReason.homeHistoryRefresh) {
         fetchDecision = _EmailCatchUpFetchDecision.skippedIoRunning;
       } else {
         fetchDecision = _EmailCatchUpFetchDecision.attempted;
@@ -7041,7 +7047,10 @@ class EmailService {
         'ioRunning': _transport.isIoRunning,
       },
     );
-    if (_nativeCleanupPending || _blocksRuntimeReentry || !hasActiveSession) {
+    if (_nativeCleanupPending ||
+        _blocksRuntimeReentry ||
+        !hasActiveSession ||
+        _existingHistoryImportTask != null) {
       _traceEmailOperation(
         'email.backgroundFetch',
         'skip',
@@ -7068,17 +7077,7 @@ class EmailService {
     final accountIds = await _openRuntimeAccountSessions();
     await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
     try {
-      final result = await _transport
-          .performBackgroundFetch(timeout)
-          .timeout(
-            timeout + const Duration(seconds: 30),
-            onTimeout: () {
-              _log.warning(
-                'Email background fetch overran its native timeout.',
-              );
-              return false;
-            },
-          );
+      final result = await _transport.performBackgroundFetch(timeout);
       _traceEmailOperation(
         'email.backgroundFetch',
         'end',
@@ -7369,7 +7368,7 @@ class EmailService {
         : _EmailCatchUpReason.homeUnreadRefresh;
     final result = await _requestEmailCatchUp(reason);
     await _repairLocalEmailChatSummariesBestEffort();
-    return result.projected;
+    return result.fetched && result.projected;
   }
 
   Future<void> _repairLocalEmailChatSummariesBestEffort({
@@ -7968,6 +7967,8 @@ class EmailService {
     required bool updatePrompt,
     required int sessionOperationId,
   }) async {
+    if (sessionOperationId != _existingHistoryImportSessionOperationId) return;
+    await _backgroundFetchInFlight;
     if (sessionOperationId != _existingHistoryImportSessionOperationId) return;
     await _ensureReady();
     final scope = _activeCredentialScope;

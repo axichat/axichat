@@ -384,6 +384,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   static const _defaultConfigurationTimeout = Duration(seconds: 60);
   static const _defaultConfigurationCancellationTimeout = Duration(seconds: 5);
   static const configurationResponseTimeout = Duration(seconds: 65);
+  static const int _connectivityConnectedMin = 4000;
 
   EmailDeltaTransport({
     required Future<XmppDatabase> Function() databaseBuilder,
@@ -976,13 +977,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<bool> performBackgroundFetch(Duration timeout) async {
+  Future<bool> performBackgroundFetch(Duration timeout) =>
+      _trackCoreOperation(() => _performBackgroundFetch(timeout));
+
+  Future<bool> _performBackgroundFetch(Duration timeout) async {
+    final epoch = _coreOperationEpoch;
     _requireConfigurationComplete();
-    if (_ioRunning || _eventDeliveryBlockedForLogout) {
+    if (_eventDeliveryBlockedForLogout) {
       return false;
     }
     await _ensureContextReady();
-    if (_eventDeliveryBlockedForLogout) {
+    if (!_isCurrentCoreOperationEpoch(epoch) ||
+        _eventDeliveryBlockedForLogout) {
       return false;
     }
     final temporarySubscriptions =
@@ -990,17 +996,32 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (temporarySubscriptions.blockedByLogout) {
       return false;
     }
-    final accounts = _accounts;
     try {
       _requireConfigurationComplete();
-      if (accounts == null) {
-        final context = _context;
-        if (context == null) {
-          return false;
-        }
-        return await context.backgroundFetch(timeout);
+      final ids = await accountIds();
+      if (ids.isEmpty || !_isCurrentCoreOperationEpoch(epoch)) {
+        return false;
       }
-      return await accounts.backgroundFetch(timeout);
+      final results = await Future.wait(
+        ids.map((accountId) async {
+          final session = await _ensureSession(accountId: accountId);
+          if (session == null ||
+              !_isCurrentCoreOperationEpoch(epoch) ||
+              !identical(_accountSessions[accountId], session) ||
+              !session.context.isConfigured) {
+            return false;
+          }
+          final fetched = await session.context.backgroundFetch(timeout);
+          if (!fetched ||
+              !_isCurrentCoreOperationEpoch(epoch) ||
+              !identical(_accountSessions[accountId], session)) {
+            return false;
+          }
+          return !_ioRunning ||
+              session.context.connectivity() >= _connectivityConnectedMin;
+        }),
+      );
+      return results.every((fetched) => fetched);
     } finally {
       await _detachBackgroundFetchEventSubscriptions(temporarySubscriptions);
     }
@@ -1066,6 +1087,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   Future<void> _detachBackgroundFetchEventSubscriptions(
     _DeltaBackgroundFetchEventSubscriptions subscriptions,
   ) async {
+    if (_ioRunning) {
+      return;
+    }
     await _awaitActiveEventOperations();
     if (_ioRunning) {
       return;
