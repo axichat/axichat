@@ -108,12 +108,8 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
     if (_subscription != null) {
       return;
     }
-    List<List<int>>? startupDeliveries = <List<int>>[];
     _subscription = _handler.sharedMediaStream.listen(
-      (media) {
-        startupDeliveries?.add(_encodeMedia(media));
-        _handleMedia(media);
-      },
+      _handleMedia,
       onDone: () {
         _subscription = null;
       },
@@ -127,30 +123,15 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
         return;
       }
       if (initial != null) {
-        final encoding = _encodeMedia(initial);
-        if (startupDeliveries.any(
-          (delivery) => listEquals(delivery, encoding),
-        )) {
-          return;
-        }
         _handleMedia(initial);
       }
     } on PlatformException {
       return;
     } finally {
-      startupDeliveries = null;
       if (identical(_initialRequest, request)) {
         _initialRequest = null;
       }
     }
-  }
-
-  static List<int> _encodeMedia(SharedMedia media) {
-    final encoded = ShareHandlerApi.codec.encodeMessage(media)!;
-    return encoded.buffer.asUint8List(
-      encoded.offsetInBytes,
-      encoded.lengthInBytes,
-    );
   }
 
   Future<void> discardAll() async {

@@ -1910,45 +1910,46 @@ class _HomeScreenState extends State<HomeScreen> {
           return;
         }
         if (chat == null) {
-          locate<ShareIntentCubit>().rejectIfCurrent(
-            payload,
-            ShareIntentFailure.conversationUnavailable,
+          ShadToaster.maybeOf(context)?.show(
+            FeedbackToast.error(
+              message: context.l10n.conversationAccountUnavailable,
+            ),
           );
-          return;
-        }
-        final attachments = await prepareSharedAttachments(
-          attachments: payload.attachments,
-          optimize: false,
-        );
-        if (!mounted ||
-            !locate<AuthenticationCubit>()
-                .state
-                .allowsAuthenticatedOperations ||
-            !locate<ShareIntentCubit>().isCurrent(payload)) {
-          return;
-        }
-        if (body.isEmpty && attachments.isEmpty) {
+        } else {
+          final attachments = await prepareSharedAttachments(
+            attachments: payload.attachments,
+            optimize: false,
+          );
+          if (!mounted ||
+              !locate<AuthenticationCubit>()
+                  .state
+                  .allowsAuthenticatedOperations ||
+              !locate<ShareIntentCubit>().isCurrent(payload)) {
+            return;
+          }
+          if (body.isEmpty && attachments.isEmpty) {
+            await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+            return;
+          }
+          await locate<ChatsCubit>().openChat(
+            jid: chat.chatId,
+            route: ChatRouteIndex.main,
+          );
+          if (!mounted ||
+              !locate<AuthenticationCubit>()
+                  .state
+                  .allowsAuthenticatedOperations ||
+              !locate<ShareIntentCubit>().isCurrent(payload)) {
+            return;
+          }
+          locate<ComposerHandoffQueue>().enqueue(
+            chatId: chat.chatId,
+            body: body,
+            attachments: attachments,
+          );
           await locate<ShareIntentCubit>().consumeIfCurrent(payload);
           return;
         }
-        await locate<ChatsCubit>().openChat(
-          jid: chat.chatId,
-          route: ChatRouteIndex.main,
-        );
-        if (!mounted ||
-            !locate<AuthenticationCubit>()
-                .state
-                .allowsAuthenticatedOperations ||
-            !locate<ShareIntentCubit>().isCurrent(payload)) {
-          return;
-        }
-        locate<ComposerHandoffQueue>().enqueue(
-          chatId: chat.chatId,
-          body: body,
-          attachments: attachments,
-        );
-        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-        return;
       }
       final preparedAttachments = await prepareSharedAttachments(
         attachments: payload.attachments,
