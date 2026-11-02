@@ -163,8 +163,7 @@ class _ProfileBodyState extends State<_ProfileBody>
   var _profileRoute = _ProfileRoute.main;
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
-  final GlobalKey _settingsPanelKey = GlobalKey();
-  final ScrollController _profileScrollController = ScrollController();
+  final GlobalKey _settingsScrollKey = GlobalKey();
   final ScrollController _settingsScrollController = ScrollController();
   final ValueNotifier<double> _settingsScrollOffset = ValueNotifier<double>(0);
   final SettingsSectionAnchors _settingsAnchors = SettingsSectionAnchors();
@@ -296,7 +295,6 @@ class _ProfileBodyState extends State<_ProfileBody>
   void dispose() {
     _githubStarsRefreshTimer?.cancel();
     _settingsScrollController.dispose();
-    _profileScrollController.dispose();
     _settingsScrollOffset.dispose();
     _settingsAnchors.dispose();
     super.dispose();
@@ -369,10 +367,9 @@ class _ProfileBodyState extends State<_ProfileBody>
                           ? githubStarsSnapshot.data ?? _githubStarCount
                           : null,
                       sidebarColor: profileSidebarColor,
-                      settingsPanelKey: _settingsPanelKey,
+                      settingsScrollKey: _settingsScrollKey,
                       settingsAnchors: _settingsAnchors,
                       settingsScrollController: _settingsScrollController,
-                      profileScrollController: _profileScrollController,
                       settingsScrollOffset: _settingsScrollOffset,
                       linkedXmppAccountsAvailable:
                           widget.linkedXmppAccountsAvailable,
@@ -512,10 +509,9 @@ class _ProfileMainView extends StatelessWidget {
     required this.applicationVersion,
     required this.githubStarCount,
     required this.sidebarColor,
-    required this.settingsPanelKey,
+    required this.settingsScrollKey,
     required this.settingsAnchors,
     required this.settingsScrollController,
-    required this.profileScrollController,
     required this.settingsScrollOffset,
     required this.linkedXmppAccountsAvailable,
     required this.locate,
@@ -528,10 +524,9 @@ class _ProfileMainView extends StatelessWidget {
   final String? applicationVersion;
   final int? githubStarCount;
   final Color sidebarColor;
-  final Key settingsPanelKey;
+  final Key settingsScrollKey;
   final SettingsSectionAnchors settingsAnchors;
   final ScrollController settingsScrollController;
-  final ScrollController profileScrollController;
   final ValueNotifier<double> settingsScrollOffset;
   final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
@@ -553,56 +548,79 @@ class _ProfileMainView extends StatelessWidget {
       locate: locate,
       onNavigate: onNavigate,
     );
-    final settings = FocusTraversalGroup(
-      key: settingsPanelKey,
-      child: _SettingsPanel(
-        showTopDivider: !isWideLayout,
-        isWideLayout: isWideLayout,
-        applicationVersion: applicationVersion,
-        githubStarCount: githubStarCount,
-        anchors: settingsAnchors,
-        linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
-        locate: locate,
-        onNavigate: onNavigate,
-      ),
-    );
-    if (!isWideLayout) {
-      final profileSectionPadding = EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.s,
-      );
-      return SingleChildScrollView(
-        controller: profileScrollController,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ColoredBox(
-              color: sidebarColor,
-              child: Padding(
-                padding: profileSectionPadding,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: sizing.profileCompactMaxWidth,
+    final settings = NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical) {
+          settingsScrollOffset.value = notification.metrics.pixels;
+        }
+        return false;
+      },
+      child: SingleChildScrollView(
+        key: settingsScrollKey,
+        controller: settingsScrollController,
+        padding: isWideLayout
+            ? EdgeInsets.only(top: spacing.m)
+            : EdgeInsets.zero,
+        child: FocusTraversalGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isWideLayout) ...[
+                ColoredBox(
+                  color: sidebarColor,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: spacing.s,
+                      vertical: spacing.s,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _ProfileStatusHeader(),
-                        SizedBox(height: spacing.s),
-                        card,
-                      ],
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: sizing.profileCompactMaxWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const _ProfileStatusHeader(),
+                            SizedBox(height: spacing.s),
+                            card,
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
+                SizedBox(height: spacing.s),
+              ],
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: isWideLayout
+                      ? BoxConstraints(
+                          minWidth: sizing.profileWideSettingsMinWidth,
+                          maxWidth: sizing.profileCompactMaxWidth,
+                        )
+                      : const BoxConstraints(),
+                  child: _SettingsPanel(
+                    showTopDivider: !isWideLayout,
+                    isWideLayout: isWideLayout,
+                    applicationVersion: applicationVersion,
+                    githubStarCount: githubStarCount,
+                    anchors: settingsAnchors,
+                    linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
+                    locate: locate,
+                    onNavigate: onNavigate,
+                  ),
+                ),
               ),
-            ),
-            SizedBox(height: spacing.s),
-            settings,
-          ],
+            ],
+          ),
         ),
-      );
+      ),
+    );
+    if (!isWideLayout) {
+      return settings;
     }
     final sidebarPadding = EdgeInsets.symmetric(
       horizontal: spacing.l,
@@ -665,30 +683,7 @@ class _ProfileMainView extends StatelessWidget {
           width: context.borderSide.width,
           color: context.colorScheme.border,
         ),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification.metrics.axis == Axis.vertical) {
-                settingsScrollOffset.value = notification.metrics.pixels;
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
-              controller: settingsScrollController,
-              padding: EdgeInsets.only(top: spacing.m),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: sizing.profileWideSettingsMinWidth,
-                    maxWidth: sizing.profileCompactMaxWidth,
-                  ),
-                  child: settings,
-                ),
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: settings),
       ],
     );
   }
