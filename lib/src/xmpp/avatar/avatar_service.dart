@@ -1184,27 +1184,29 @@ mixin AvatarService on XmppBase, BaseStreamService {
           store.read(key: selfAvatarPathKey) != null ||
           store.read(key: selfAvatarPendingPublishKey) != null,
     );
+    final hasStoredDatabaseAvatar = await _dbOpReturning<XmppDatabase, bool>((
+      db,
+    ) async {
+      final roster = await db.getRoster();
+      if (roster.any(
+        (item) => item.avatarPath != null || item.contactAvatarPath != null,
+      )) {
+        return true;
+      }
+      final chats = await db.getAllChats();
+      return chats.any(
+        (chat) => chat.avatarPath != null || chat.contactAvatarPath != null,
+      );
+    });
     final accountDirectory = p.join(
       scope.root.path,
       'avatars',
       _avatarScopedCacheDirectory,
       AppOwnedFileScope.avatarAccountScope(scope.databasePrefix),
     );
-    final principalJid = _myJid?.toBare().toString();
-    if (principalJid == null) throw XmppAbortedException();
-    final releasedAccountDirectory = p.join(
-      scope.root.path,
-      'avatars',
-      _avatarScopedCacheDirectory,
-      AppOwnedFileScope.releasedAvatarAccountScope(principalJid),
-    );
     if (hasStoredAvatar ||
+        hasStoredDatabaseAvatar ||
         await FileSystemEntity.type(accountDirectory, followLinks: false) !=
-            FileSystemEntityType.notFound ||
-        await FileSystemEntity.type(
-              releasedAccountDirectory,
-              followLinks: false,
-            ) !=
             FileSystemEntityType.notFound) {
       throw const FormatException(
         'Existing avatar storage has no encryption salt.',
@@ -3618,6 +3620,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
     )) {
       return false;
     }
-    return File(filePath).exists();
+    if (!await File(filePath).exists()) return false;
+    final bytes = await resolveSafeAvatarBytes(avatarPath: normalized);
+    return bytes != null && bytes.isNotEmpty;
   }
 }
