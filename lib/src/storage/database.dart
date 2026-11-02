@@ -13,6 +13,7 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
+import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -1922,16 +1923,16 @@ class XmppDrift extends _$XmppDrift
             OrderingTerm.asc(messageAttachments.sortOrder),
             OrderingTerm.asc(fileMetadata.id),
           ]);
-    return query.watch().map(
-      (rows) => rows
-          .map(
-            (row) => (
-              message: row.readTable(messages),
-              metadata: row.readTable(fileMetadata),
-              attachmentSortOrder: row.readTable(messageAttachments).sortOrder,
-            ),
-          )
-          .toList(growable: false),
+    return query.watch().asyncMap(
+      (rows) => Future.wait(
+        rows.map(
+          (row) async => (
+            message: row.readTable(messages),
+            metadata: await _resolveFileMetadata(row.readTable(fileMetadata)),
+            attachmentSortOrder: row.readTable(messageAttachments).sortOrder,
+          ),
+        ),
+      ),
     );
   }
 
@@ -8501,12 +8502,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       ...?incoming.plainTextHashes,
     };
     await saveFileMetadata(
-      FileMetadataData(
-        id: incoming.id,
+      incoming.copyWith(
         filename: incoming.filename.trim().isNotEmpty
             ? incoming.filename
             : existing?.filename ?? incoming.id,
-        path: incoming.path ?? existing?.path,
+        file: switch (incoming.file) {
+          null => existing?.file,
+          final file => file,
+        },
         sourceUrls: sourceUrls.isEmpty ? null : sourceUrls,
         mimeType: incoming.mimeType ?? existing?.mimeType,
         sizeBytes: incoming.sizeBytes ?? existing?.sizeBytes,
@@ -8755,12 +8758,34 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     );
   }
 
+  late final AppOwnedFileScope? _fileScope = _buildFileScope();
+
+  AppOwnedFileScope? _buildFileScope() {
+    final prefix = _databasePrefixFromFilePath();
+    if (_inMemory || prefix == null) return null;
+    return AppOwnedFileScope(databasePrefix: prefix, root: _file.parent);
+  }
+
+  Future<FileMetadataData> _resolveFileMetadata(
+    FileMetadataData metadata,
+  ) async {
+    final file = metadata.file;
+    final scope = _fileScope;
+    if (file == null || scope == null) return metadata;
+    return metadata.copyWith(file: await scope.resolve(file.reference));
+  }
+
+  Set<String> _fileStorageAliases(String value) {
+    final scope = _fileScope;
+    return scope == null ? {value} : scope.storageAliases(value);
+  }
+
   @override
   Future<void> relocateFileMetadataPaths(Map<String, String> paths) =>
       transaction(() async {
         for (final entry in paths.entries) {
           await (update(fileMetadata)
-                ..where((row) => row.path.equals(entry.key)))
+                ..where((row) => row.path.isIn(_fileStorageAliases(entry.key))))
               .write(FileMetadataCompanion(path: Value(entry.value)));
         }
       });
@@ -9000,13 +9025,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return null;
       }
       await fileMetadataAccessor.deleteOne(trimmedId);
-      final path = metadata.path?.trim();
+      final path = metadata.path;
       if (path == null || path.isEmpty) {
         return null;
       }
       final siblings = await (select(
         fileMetadata,
-      )..where((tbl) => tbl.path.equals(path))).get();
+      )..where((tbl) => tbl.path.isIn(_fileStorageAliases(path)))).get();
       return siblings.isEmpty ? metadata : null;
     });
     if (orphan != null) {
@@ -9075,19 +9100,20 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       baseName.length - _databaseFileSuffix.length,
     );
     final trimmed = prefix.trim();
-    if (trimmed.isEmpty) {
+    if (trimmed.isEmpty || trimmed != prefix) {
       return null;
     }
-    return trimmed;
+    return prefix;
   }
 
   Future<bool> _isManagedAttachmentPath(String path) async {
     final trimmed = path.trim();
     if (trimmed.isEmpty) return false;
-    final root = await _attachmentRootDirectory();
-    final normalizedPath = p.normalize(trimmed);
-    final normalizedRoot = p.normalize(root.path);
-    return p.isWithin(normalizedRoot, normalizedPath);
+    final scope = _fileScope;
+    if (scope == null) return false;
+    final reference = scope.referenceForPath(trimmed);
+    if (reference?.area != AppOwnedStorageArea.attachments) return false;
+    return (await scope.resolve(reference!)).path != null;
   }
 
   Future<void> _deleteManagedAttachmentFile(FileMetadataData metadata) async {
@@ -13179,35 +13205,41 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (normalizedPath.isEmpty) return;
 
     await transaction(() async {
-      await (update(
-        roster,
-      )..where((tbl) => tbl.avatarPath.equals(normalizedPath))).write(
-        const RosterCompanion(
-          avatarPath: Value<String?>(null),
-          avatarHash: Value<String?>(null),
-        ),
-      );
-      await (update(
-        roster,
-      )..where((tbl) => tbl.contactAvatarPath.equals(normalizedPath))).write(
-        const RosterCompanion(contactAvatarPath: Value<String?>(null)),
-      );
-      await (update(
-        chats,
-      )..where((tbl) => tbl.avatarPath.equals(normalizedPath))).write(
-        const ChatsCompanion(
-          avatarPath: Value<String?>(null),
-          avatarHash: Value<String?>(null),
-        ),
-      );
-      await (update(
-        chats,
-      )..where((tbl) => tbl.contactAvatarPath.equals(normalizedPath))).write(
-        const ChatsCompanion(
-          contactAvatarPath: Value<String?>(null),
-          contactAvatarHash: Value<String?>(null),
-        ),
-      );
+      await (update(roster)..where(
+            (tbl) => tbl.avatarPath.isIn(_fileStorageAliases(normalizedPath)),
+          ))
+          .write(
+            const RosterCompanion(
+              avatarPath: Value<String?>(null),
+              avatarHash: Value<String?>(null),
+            ),
+          );
+      await (update(roster)..where(
+            (tbl) =>
+                tbl.contactAvatarPath.isIn(_fileStorageAliases(normalizedPath)),
+          ))
+          .write(
+            const RosterCompanion(contactAvatarPath: Value<String?>(null)),
+          );
+      await (update(chats)..where(
+            (tbl) => tbl.avatarPath.isIn(_fileStorageAliases(normalizedPath)),
+          ))
+          .write(
+            const ChatsCompanion(
+              avatarPath: Value<String?>(null),
+              avatarHash: Value<String?>(null),
+            ),
+          );
+      await (update(chats)..where(
+            (tbl) =>
+                tbl.contactAvatarPath.isIn(_fileStorageAliases(normalizedPath)),
+          ))
+          .write(
+            const ChatsCompanion(
+              contactAvatarPath: Value<String?>(null),
+              contactAvatarHash: Value<String?>(null),
+            ),
+          );
     });
   }
 
@@ -13222,17 +13254,27 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (normalizedOldPath == normalizedNewPath) return;
 
     await transaction(() async {
-      await (update(roster)
-            ..where((tbl) => tbl.avatarPath.equals(normalizedOldPath)))
+      await (update(roster)..where(
+            (tbl) =>
+                tbl.avatarPath.isIn(_fileStorageAliases(normalizedOldPath)),
+          ))
           .write(RosterCompanion(avatarPath: Value(normalizedNewPath)));
-      await (update(roster)
-            ..where((tbl) => tbl.contactAvatarPath.equals(normalizedOldPath)))
+      await (update(roster)..where(
+            (tbl) => tbl.contactAvatarPath.isIn(
+              _fileStorageAliases(normalizedOldPath),
+            ),
+          ))
           .write(RosterCompanion(contactAvatarPath: Value(normalizedNewPath)));
-      await (update(chats)
-            ..where((tbl) => tbl.avatarPath.equals(normalizedOldPath)))
+      await (update(chats)..where(
+            (tbl) =>
+                tbl.avatarPath.isIn(_fileStorageAliases(normalizedOldPath)),
+          ))
           .write(ChatsCompanion(avatarPath: Value(normalizedNewPath)));
-      await (update(chats)
-            ..where((tbl) => tbl.contactAvatarPath.equals(normalizedOldPath)))
+      await (update(chats)..where(
+            (tbl) => tbl.contactAvatarPath.isIn(
+              _fileStorageAliases(normalizedOldPath),
+            ),
+          ))
           .write(ChatsCompanion(contactAvatarPath: Value(normalizedNewPath)));
     });
   }

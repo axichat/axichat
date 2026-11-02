@@ -4639,7 +4639,10 @@ class DeltaEventConsumer {
       filename: existing.filename.isNotEmpty
           ? existing.filename
           : next.filename,
-      path: next.path ?? existing.path,
+      file: switch (next.file) {
+        null => existing.file,
+        final file => file,
+      },
       mimeType: next.mimeType ?? existing.mimeType,
       sizeBytes: next.sizeBytes ?? existing.sizeBytes,
       width: next.width ?? existing.width,

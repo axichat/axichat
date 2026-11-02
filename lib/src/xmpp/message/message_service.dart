@@ -2344,7 +2344,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           for (final metadata in preservedAttachmentMetadata) {
             final stored = await db.getFileMetadata(metadata.id);
             clonedMetadata.add(
-              (stored ?? metadata.copyWith(path: null)).copyWith(id: uuid.v4()),
+              (stored ?? metadata.withLocalPath(null)).copyWith(id: uuid.v4()),
             );
           }
           for (final attachment in attachments) {
@@ -2649,7 +2649,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 );
                 final attachmentMetadataById = <String, FileMetadataData>{
                   for (final metadata in preservedAttachmentMetadata)
-                    metadata.id: metadata.copyWith(path: null),
+                    metadata.id: metadata.withLocalPath(null),
                   for (final metadata in preservedMetadata)
                     metadata.id: metadata,
                 };
@@ -4300,7 +4300,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return FileMetadataData(
       id: metadataId,
       filename: normalizedName ?? existing?.filename ?? metadataId,
-      path: existing?.path,
       sourceUrls: mergedUrls,
       mimeType: normalizedMime ?? existing?.mimeType,
       sizeBytes: attachment.sizeBytes ?? existing?.sizeBytes,
@@ -4313,7 +4312,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       plainTextHashes: existing?.plainTextHashes,
       thumbnailType: existing?.thumbnailType,
       thumbnailData: existing?.thumbnailData,
-    );
+    ).copyWith(file: existing?.file);
   }
 
   bool _hasAttachmentUrl(FileMetadataData metadata) =>
@@ -4725,7 +4724,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       filename: normalizedUpload.filename.isEmpty
           ? committed.filename
           : normalizedUpload.filename,
-      path: committed.path,
       sourceUrls: normalizedUpload.sourceUrls ?? committed.sourceUrls,
       mimeType: normalizedUpload.mimeType ?? committed.mimeType,
       sizeBytes: normalizedUpload.sizeBytes ?? committed.sizeBytes,
@@ -18397,11 +18395,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final downloadMimeType = isLinkMediaFileMetadata(metadata.id)
           ? (resolvedMimeType ?? declaredMimeType)
           : (declaredMimeType ?? resolvedMimeType);
-      final updatedMetadata = metadata.copyWith(
-        path: finalFile.path,
-        mimeType: downloadMimeType,
-        sizeBytes: fileSizeBytes,
-      );
+      final updatedMetadata = metadata
+          .withLocalPath(finalFile.path)
+          .copyWith(mimeType: downloadMimeType, sizeBytes: fileSizeBytes);
       requireSession();
       await _dbOpReturning<XmppDatabase, void>((db) async {
         requireSession();

@@ -6,6 +6,7 @@ import 'dart:collection';
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
@@ -30,7 +31,9 @@ final class SystemShareTarget {
     return <String, Object?>{
       'jid': jid,
       'label': label,
-      'avatarPath': avatarPath,
+      'avatarPath': avatarPath == null
+          ? null
+          : AppOwnedFileReference.decode(avatarPath!).legacyPath,
       'avatarBytes': avatarBytes,
       'rank': rank,
     };

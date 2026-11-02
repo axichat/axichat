@@ -386,7 +386,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               width: metadata.width,
               height: metadata.height,
               metadataId: metadata.id,
-              sourceMetadata: metadata.copyWith(path: null),
+              sourceMetadata: metadata.withLocalPath(null),
             ),
           ),
     ];
@@ -449,7 +449,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         pending.add(
           await _stageDraftWorkingAttachment(
             attachment: attachment.copyWith(
-              sourceMetadata: metadata.copyWith(path: null),
+              sourceMetadata: metadata.withLocalPath(null),
             ),
             sessionId: sessionId,
           ),

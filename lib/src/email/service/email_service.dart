@@ -3358,7 +3358,7 @@ class EmailService {
         ),
       );
       await source.copy(destination.path);
-      await db.saveFileMetadata(metadata.copyWith(path: destination.path));
+      await db.saveFileMetadata(metadata.withLocalPath(destination.path));
     }
   }
 

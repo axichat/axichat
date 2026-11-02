@@ -553,9 +553,57 @@ mixin AvatarService on XmppBase, BaseStreamService {
     _emitSelfAvatarHydrating();
   }
 
+  bool _avatarStorageValueIsInActiveScope(String value) {
+    final reference = AppOwnedFileReference.decode(value);
+    if (!reference.isPortable) return reference.legacyPath != null;
+    final segments = reference.segments;
+    return reference.area == AppOwnedStorageArea.avatars &&
+        reference.databasePrefix == activeDatabasePrefix &&
+        segments != null &&
+        segments.length == 2 &&
+        segments.first == _avatarCacheKeyScope;
+  }
+
+  Future<AppOwnedFileScope?> _avatarFileScope() async {
+    final prefix = activeDatabasePrefix;
+    if (prefix == null || prefix.isEmpty || prefix != prefix.trim()) {
+      return null;
+    }
+    try {
+      return AppOwnedFileScope(
+        databasePrefix: prefix,
+        root: await getApplicationSupportDirectory(),
+      );
+    } on MissingPlatformDirectoryException {
+      return null;
+    } on FileSystemException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<String?> _resolveAvatarFilePath(String value) async {
+    if (!_avatarStorageValueIsInActiveScope(value)) return null;
+    final reference = AppOwnedFileReference.decode(value);
+    if (!reference.isPortable) return reference.legacyPath;
+    final scope = await _avatarFileScope();
+    if (scope == null) return null;
+    return (await scope.resolve(reference)).path;
+  }
+
+  Future<bool> _avatarPathsMatch(String left, String right) async {
+    if (left == right) return true;
+    final scope = await _avatarFileScope();
+    return scope != null && scope.pathsMatch(left, right);
+  }
+
   Uint8List? cachedAvatarBytes(String path) {
     final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty) return null;
+    if (normalizedPath.isEmpty ||
+        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
+      return null;
+    }
     final bytes = _avatarBytesCache.remove(normalizedPath);
     if (bytes == null) return null;
     _avatarBytesCache[normalizedPath] = bytes;
@@ -564,7 +612,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
 
   Uint8List? cachedSafeAvatarBytes(String path) {
     final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty) return null;
+    if (normalizedPath.isEmpty ||
+        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
+      return null;
+    }
     final bytes = _safeAvatarBytesCache.remove(normalizedPath);
     if (bytes == null) return null;
     _safeAvatarBytesCache[normalizedPath] = bytes;
@@ -621,7 +672,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
   void _cacheAvatarBytes(String path, Uint8List bytes) {
     if (bytes.isEmpty) return;
     final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty) return;
+    if (normalizedPath.isEmpty ||
+        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
+      return;
+    }
     _avatarBytesCache.remove(normalizedPath);
     _avatarBytesCache[normalizedPath] = bytes;
     while (_avatarBytesCache.length > _avatarBytesCacheLimit) {
@@ -632,7 +686,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
   void _cacheSafeAvatarBytes(String path, Uint8List bytes) {
     if (bytes.isEmpty) return;
     final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty) return;
+    if (normalizedPath.isEmpty ||
+        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
+      return;
+    }
     _safeAvatarBytesCache.remove(normalizedPath);
     _safeAvatarBytesCache[normalizedPath] = bytes;
     while (_safeAvatarBytesCache.length > _safeAvatarBytesCacheLimit) {
@@ -2024,10 +2081,18 @@ mixin AvatarService on XmppBase, BaseStreamService {
   }
 
   Future<void> _deleteAvatarCacheFile(String path) async {
-    final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty) return;
-    _evictCachedAvatarBytes(normalizedPath);
-    _evictCachedSafeAvatarBytes(normalizedPath);
+    final storedValue = path.trim();
+    if (storedValue.isEmpty) return;
+    _evictCachedAvatarBytes(storedValue);
+    final normalizedPath = await _resolveAvatarFilePath(storedValue);
+    if (normalizedPath == null) return;
+    final scope = await _avatarFileScope();
+    final aliases = scope == null
+        ? {normalizedPath}
+        : scope.storageAliases(normalizedPath);
+    for (final alias in aliases) {
+      _evictCachedAvatarBytes(alias);
+    }
     if (await _avatarCachePathKind(normalizedPath) !=
         _AvatarCachePathKind.activeScope) {
       return;
@@ -2623,10 +2688,17 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
   }
 
-  Future<Uint8List?> _loadAvatarBytesInternal(String normalizedPath) async {
-    if (normalizedPath.isEmpty) return null;
+  Future<Uint8List?> _loadAvatarBytesInternal(String storedValue) async {
+    final normalizedPath = await _resolveAvatarFilePath(storedValue);
+    if (normalizedPath == null) return null;
+    final reference = AppOwnedFileReference.decode(storedValue);
+    if (reference.isPortable &&
+        await _avatarCachePathKind(normalizedPath) !=
+            _AvatarCachePathKind.activeScope) {
+      return null;
+    }
 
-    return _runAvatarFileOperation(normalizedPath, () async {
+    final bytes = await _runAvatarFileOperation(normalizedPath, () async {
       final pathKind = await _avatarCachePathKind(normalizedPath);
       if (pathKind == _AvatarCachePathKind.outsideRoot) {
         _avatarLog.warning('Rejected avatar path outside cache directory.');
@@ -2647,7 +2719,9 @@ mixin AvatarService on XmppBase, BaseStreamService {
       final file = File(normalizedPath);
       if (!await file.exists()) {
         _avatarLog.fine('Cached avatar file missing; clearing stale path.');
-        await _invalidateCachedAvatarPath(normalizedPath, deleteFile: false);
+        if (!reference.isPortable) {
+          await _invalidateCachedAvatarPath(normalizedPath, deleteFile: false);
+        }
         return null;
       }
       try {
@@ -2710,6 +2784,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return null;
       }
     });
+    if (bytes != null) _cacheAvatarBytes(storedValue, bytes);
+    return bytes;
   }
 
   Future<T> _runAvatarFileOperation<T>(
@@ -2765,7 +2841,13 @@ mixin AvatarService on XmppBase, BaseStreamService {
     final normalizedPath = path.trim();
     if (normalizedPath.isEmpty) return;
 
-    _evictCachedAvatarBytes(normalizedPath);
+    final scope = await _avatarFileScope();
+    final aliases = scope == null
+        ? {normalizedPath}
+        : scope.storageAliases(normalizedPath);
+    for (final alias in aliases) {
+      _evictCachedAvatarBytes(alias);
+    }
     try {
       await _dbOp<XmppDatabase>(
         (db) => db.clearAvatarReferencesForPath(path: normalizedPath),
@@ -2795,7 +2877,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return;
       }
       final current = stored;
-      if (current == null || current.path.trim() != path) return;
+      if (current == null ||
+          !await _avatarPathsMatch(current.path.trim(), path)) {
+        return;
+      }
 
       try {
         await _persistStoredSelfAvatar(null);
@@ -2803,7 +2888,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return;
       }
 
-      if (_cachedSelfAvatar?.path.trim() == path) {
+      if (_cachedSelfAvatar != null &&
+          await _avatarPathsMatch(_cachedSelfAvatar!.path.trim(), path)) {
         _setCachedSelfAvatar(null);
       }
     });
@@ -2813,7 +2899,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
     if (!isStateStoreReady) return;
     await _runSelfAvatarStateOperation(() async {
       final pending = await _readPendingSelfAvatarPublish();
-      if (pending?.path.trim() != path) return;
+      if (pending == null ||
+          !await _avatarPathsMatch(pending.path.trim(), path)) {
+        return;
+      }
       await _clearPendingSelfAvatarPublish();
     });
   }
@@ -3264,7 +3353,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return;
       }
       final current = stored;
-      if (current == null || current.path.trim() != oldPath.trim()) return;
+      if (current == null ||
+          !await _avatarPathsMatch(current.path.trim(), oldPath.trim())) {
+        return;
+      }
 
       final updated = Avatar(path: newPath, hash: current.hash);
       try {
@@ -3273,7 +3365,11 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return;
       }
 
-      if (_cachedSelfAvatar?.path.trim() == oldPath.trim()) {
+      if (_cachedSelfAvatar != null &&
+          await _avatarPathsMatch(
+            _cachedSelfAvatar!.path.trim(),
+            oldPath.trim(),
+          )) {
         _setCachedSelfAvatar(updated);
       }
     });
@@ -3286,7 +3382,10 @@ mixin AvatarService on XmppBase, BaseStreamService {
     if (!isStateStoreReady) return;
     await _runSelfAvatarStateOperation(() async {
       final pending = await _readPendingSelfAvatarPublish();
-      if (pending == null || pending.path.trim() != oldPath.trim()) return;
+      if (pending == null ||
+          !await _avatarPathsMatch(pending.path.trim(), oldPath.trim())) {
+        return;
+      }
       await _dbOp<XmppStateStore>(
         (ss) => ss.write(
           key: selfAvatarPendingPublishKey,
@@ -3377,7 +3476,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
   String? _resolveAvatarCacheAccountScope() {
     final prefix = activeDatabasePrefix?.trim();
     if (prefix != null && prefix.isNotEmpty) {
-      return _avatarCacheScopeSegment(utf8.encode('db:$prefix'));
+      return AppOwnedFileScope.avatarAccountScope(prefix);
     }
     final bareJid = _myJid?.toBare().toString().trim();
     if (bareJid != null && bareJid.isNotEmpty) {
@@ -3458,13 +3557,15 @@ mixin AvatarService on XmppBase, BaseStreamService {
   Future<bool> _hasCachedAvatarFile(String? path) async {
     final normalized = path?.trim();
     if (normalized == null || normalized.isEmpty) return false;
+    final filePath = await _resolveAvatarFilePath(normalized);
+    if (filePath == null) return false;
     final cacheDirectory = await _avatarCacheDirectory();
     if (!_isSafeAvatarCachePath(
       cacheDirectory: cacheDirectory,
-      filePath: normalized,
+      filePath: filePath,
     )) {
       return false;
     }
-    return File(normalized).exists();
+    return File(filePath).exists();
   }
 }

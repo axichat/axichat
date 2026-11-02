@@ -13,18 +13,36 @@ class FileMetadataAccessor
   $FileMetadataTable get table => fileMetadata;
 
   @override
-  Future<FileMetadataData?> selectOne(Object value) => (select(
-    table,
-  )..where((table) => table.id.equals(value as String))).getSingleOrNull();
+  Future<FileMetadataData?> selectOne(Object value) async {
+    final row = await (select(
+      table,
+    )..where((table) => table.id.equals(value as String))).getSingleOrNull();
+    return row == null
+        ? null
+        : await attachedDatabase._resolveFileMetadata(row);
+  }
 
-  Future<List<FileMetadataData>> selectForIds(List<String> ids) {
+  Future<List<FileMetadataData>> _resolveRows(List<FileMetadataData> rows) =>
+      Future.wait(rows.map(attachedDatabase._resolveFileMetadata));
+
+  @override
+  Future<List<FileMetadataData>> selectAll() async =>
+      _resolveRows(await select(table).get());
+
+  @override
+  Stream<List<FileMetadataData>> watchAll() =>
+      select(table).watch().asyncMap(_resolveRows);
+
+  Future<List<FileMetadataData>> selectForIds(List<String> ids) async {
     final normalizedIds = _normalizedUniqueIds(ids);
-    if (normalizedIds.isEmpty) return Future.value(const []);
+    if (normalizedIds.isEmpty) return const [];
     const maxInClauseItems = 900;
     if (normalizedIds.length <= maxInClauseItems) {
-      return (select(
-        table,
-      )..where((table) => table.id.isIn(normalizedIds))).get();
+      return _resolveRows(
+        await (select(
+          table,
+        )..where((table) => table.id.isIn(normalizedIds))).get(),
+      );
     }
     return _selectForIdsChunked(
       ids: normalizedIds,
@@ -39,28 +57,40 @@ class FileMetadataAccessor
     }
     const maxInClauseItems = 900;
     if (normalizedIds.length <= maxInClauseItems) {
-      return (select(
-        table,
-      )..where((table) => table.id.isIn(normalizedIds))).watch();
+      return (select(table)..where((table) => table.id.isIn(normalizedIds)))
+          .watch()
+          .asyncMap(_resolveRows);
     }
     final trackedIds = normalizedIds.toSet();
-    return select(table).watch().map(
-      (rows) => rows
-          .where((row) => trackedIds.contains(row.id))
-          .toList(growable: false),
+    return select(table).watch().asyncMap(
+      (rows) => _resolveRows(
+        rows
+            .where((row) => trackedIds.contains(row.id))
+            .toList(growable: false),
+      ),
     );
   }
 
-  Stream<FileMetadataData?> watchOne(String id) => (select(
-    table,
-  )..where((table) => table.id.equals(id))).watchSingleOrNull();
+  Stream<FileMetadataData?> watchOne(String id) =>
+      (select(
+        table,
+      )..where((table) => table.id.equals(id))).watchSingleOrNull().asyncMap(
+        (row) async => row == null
+            ? null
+            : await attachedDatabase._resolveFileMetadata(row),
+      );
 
   Future<FileMetadataData?> selectOneByPlaintextHashes(
     Map<HashFunction, String> hashes,
-  ) =>
-      (select(table)
-            ..where((table) => table.plainTextHashes.equalsValue(hashes)))
-          .getSingleOrNull();
+  ) async {
+    final row =
+        await (select(table)
+              ..where((table) => table.plainTextHashes.equalsValue(hashes)))
+            .getSingleOrNull();
+    return row == null
+        ? null
+        : await attachedDatabase._resolveFileMetadata(row);
+  }
 
   @override
   Future<void> deleteOne(String id) =>
@@ -96,7 +126,7 @@ class FileMetadataAccessor
       final rows = await (select(
         table,
       )..where((table) => table.id.isIn(chunk))).get();
-      for (final metadata in rows) {
+      for (final metadata in await _resolveRows(rows)) {
         byId[metadata.id] = metadata;
       }
       start = end;

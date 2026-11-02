@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
@@ -1742,10 +1743,44 @@ class DraftDocumentConverter extends TypeConverter<DraftDocument, String> {
 sealed class FileMetadataData
     with _$FileMetadataData
     implements Insertable<FileMetadataData> {
-  const factory FileMetadataData({
+  factory FileMetadataData({
     required String id,
     required String filename,
     String? path,
+    List<String>? sourceUrls,
+    String? mimeType,
+    int? sizeBytes,
+    int? width,
+    int? height,
+    String? encryptionKey,
+    String? encryptionIV,
+    String? encryptionScheme,
+    Map<mox.HashFunction, String>? cipherTextHashes,
+    Map<mox.HashFunction, String>? plainTextHashes,
+    String? thumbnailType,
+    String? thumbnailData,
+  }) => FileMetadataData.withFile(
+    id: id,
+    filename: filename,
+    file: path == null ? null : AppOwnedFileLocation.fromStorage(path),
+    sourceUrls: sourceUrls,
+    mimeType: mimeType,
+    sizeBytes: sizeBytes,
+    width: width,
+    height: height,
+    encryptionKey: encryptionKey,
+    encryptionIV: encryptionIV,
+    encryptionScheme: encryptionScheme,
+    cipherTextHashes: cipherTextHashes,
+    plainTextHashes: plainTextHashes,
+    thumbnailType: thumbnailType,
+    thumbnailData: thumbnailData,
+  );
+
+  const factory FileMetadataData.withFile({
+    required String id,
+    required String filename,
+    AppOwnedFileLocation? file,
     List<String>? sourceUrls,
     String? mimeType,
     int? sizeBytes,
@@ -1762,6 +1797,12 @@ sealed class FileMetadataData
 
   const FileMetadataData._();
 
+  String? get path => file?.path;
+
+  FileMetadataData withLocalPath(String? path) => copyWith(
+    file: path == null ? null : AppOwnedFileLocation.fromStorage(path),
+  );
+
   @override
   Map<String, Expression<Object>> toColumns(bool nullToAbsent) {
     Value<T?> nullableValue<T>(T? value) {
@@ -1774,7 +1815,7 @@ sealed class FileMetadataData
     return FileMetadataCompanion(
       id: Value(id),
       filename: Value(filename),
-      path: nullableValue(path),
+      path: nullableValue(file?.reference.storageValue),
       sourceUrls: nullableValue(sourceUrls),
       mimeType: nullableValue(mimeType),
       sizeBytes: nullableValue(sizeBytes),
