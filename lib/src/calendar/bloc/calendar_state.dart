@@ -4,9 +4,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -41,15 +41,15 @@ enum CalendarTaskCreationError {
   descriptionTooLong,
   addFailed;
 
-  String resolve(AppLocalizations l10n) => switch (this) {
-    CalendarTaskCreationError.titleEmpty => l10n.calendarErrorTitleEmpty,
-    CalendarTaskCreationError.titleTooLong => l10n.calendarTaskTitleTooLong(
-      calendarTaskTitleMaxLength,
-    ),
+  CalendarFailure get failure => switch (this) {
+    CalendarTaskCreationError.titleEmpty => CalendarFailure.titleEmpty,
+    CalendarTaskCreationError.titleTooLong => CalendarFailure.titleTooLong,
     CalendarTaskCreationError.descriptionTooLong =>
-      l10n.calendarErrorDescriptionTooLong,
-    CalendarTaskCreationError.addFailed => l10n.calendarErrorAddFailed,
+      CalendarFailure.descriptionTooLong,
+    CalendarTaskCreationError.addFailed => CalendarFailure.addFailed,
   };
+
+  String resolve(AppLocalizations l10n) => failure.resolve(l10n);
 }
 
 enum CalendarAlertBadgeBucket {
@@ -106,11 +106,11 @@ abstract class CalendarState with _$CalendarState {
     @Default(false) bool isSyncing,
     @Default(false) bool isLoading,
     DateTime? lastSyncTime,
-    String? syncError,
+    CalendarFailure? syncError,
     @Default(CalendarSnapshotPublishStatus.idle)
     CalendarSnapshotPublishStatus snapshotPublishStatus,
     CalendarSyncWarning? syncWarning,
-    String? error,
+    CalendarFailure? error,
     @Default(CalendarView.week) CalendarView viewMode,
     required DateTime selectedDate,
     int? selectedDayIndex,
@@ -128,11 +128,11 @@ abstract class CalendarState with _$CalendarState {
     CalendarTaskCreationError? taskCreationError,
     @Default(0) int taskCreationErrorRevision,
     String? lastCreatedTaskId,
-    String? importError,
+    CalendarFailure? importError,
     @Default(<String>[]) List<String> lastImportedTaskIds,
     String? lastImportedModelChecksum,
     @Default(false) bool isCriticalPathMutating,
-    String? criticalPathMutationError,
+    CalendarFailure? criticalPathMutationError,
     String? lastCreatedCriticalPathId,
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,

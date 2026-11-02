@@ -840,16 +840,6 @@ class ForegroundSocket extends TaskHandler {
   void _queueSocketData(String data, String attemptId) {
     _incomingDataQueue = _incomingDataQueue.then(
       (_) => _resolveAndForward(data, attemptId),
-      onError: (Object error, StackTrace stackTrace) {
-        if (error is Exception) {
-          _log.warning(
-            'Foreground socket data queue recovered after an exception.',
-            error,
-            stackTrace,
-          );
-        }
-        return _resolveAndForward(data, attemptId);
-      },
     );
   }
 
@@ -859,12 +849,6 @@ class ForegroundSocket extends TaskHandler {
     } on TimeoutException catch (error, stackTrace) {
       _log.warning(
         'Timed out draining foreground socket data before destroy.',
-        error,
-        stackTrace,
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Foreground socket data queue failed before destroy.',
         error,
         stackTrace,
       );

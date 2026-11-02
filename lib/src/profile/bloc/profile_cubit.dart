@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:axichat/src/storage/models.dart';
@@ -11,11 +12,14 @@ import 'package:http/http.dart' as http;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:logging/logging.dart';
 
 part 'profile_cubit.freezed.dart';
 part 'profile_state.dart';
 
 class ProfileCubit extends Cubit<ProfileState> {
+  static final _log = Logger('ProfileCubit');
+
   ProfileCubit({
     required XmppService xmppService,
     OmemoService? omemoService,
@@ -34,6 +38,8 @@ class ProfileCubit extends Cubit<ProfileState> {
          ),
        ) {
     _selfAvatarSubscription = _xmppService.selfAvatarStream.listen((avatar) {
+      if (!_profileMatchesPrincipal) return;
+      _avatarFuture = null;
       emit(
         state.copyWith(
           avatarPath: avatar?.path,
@@ -43,9 +49,10 @@ class ProfileCubit extends Cubit<ProfileState> {
       );
     });
     _selfAvatarHydratingSubscription = _xmppService.selfAvatarHydratingStream
-        .listen(
-          (hydrating) => emit(state.copyWith(avatarHydrating: hydrating)),
-        );
+        .listen((hydrating) {
+          if (!_profileMatchesPrincipal) return;
+          emit(state.copyWith(avatarHydrating: hydrating));
+        });
     _storedConversationMessageCountSubscription = _xmppService
         .storedConversationMessageCountStream()
         .listen(
@@ -54,7 +61,7 @@ class ProfileCubit extends Cubit<ProfileState> {
         );
     unawaited(_hydrateStoredSelfAvatar());
     if (_omemoService != null) {
-      loadFingerprints();
+      unawaited(loadFingerprints());
     }
   }
 
@@ -62,6 +69,18 @@ class ProfileCubit extends Cubit<ProfileState> {
   final http.Client? _httpClient;
   Future<({int? count, Duration? retryAfter})>? _githubStarsRequest;
   final OmemoService? _omemoService;
+  Future<Avatar?>? _avatarFuture;
+  Future<OmemoFingerprint?>? _fingerprintFuture;
+  int _sessionGeneration = 0;
+
+  bool get _profileMatchesPrincipal =>
+      state.jid.isNotEmpty && state.jid == _xmppService.myJid;
+
+  void _invalidateProfileLoads() {
+    _sessionGeneration++;
+    _avatarFuture = null;
+    _fingerprintFuture = null;
+  }
 
   late final StreamSubscription<Avatar?> _selfAvatarSubscription;
   late final StreamSubscription<bool> _selfAvatarHydratingSubscription;
@@ -70,10 +89,13 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   @override
   Future<void> close() async {
+    _invalidateProfileLoads();
+    await Future.wait<void>([
+      _selfAvatarSubscription.cancel(),
+      _selfAvatarHydratingSubscription.cancel(),
+      _storedConversationMessageCountSubscription.cancel(),
+    ]);
     await _githubStarsRequest;
-    await _selfAvatarSubscription.cancel();
-    await _selfAvatarHydratingSubscription.cancel();
-    await _storedConversationMessageCountSubscription.cancel();
     return super.close();
   }
 
@@ -120,40 +142,91 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   Future<void> loadFingerprints() async {
-    if (_omemoService == null) return;
-    final fingerprint = await _omemoService.getCurrentFingerprint();
-    emit(state.copyWith(fingerprint: fingerprint));
+    if (_omemoService == null || !_profileMatchesPrincipal) return;
+    final accountJid = state.jid;
+    final generation = _sessionGeneration;
+    final fingerprintFuture = _omemoService.getCurrentFingerprint();
+    _fingerprintFuture = fingerprintFuture;
+    try {
+      final fingerprint = await fingerprintFuture;
+      if (generation != _sessionGeneration ||
+          !identical(_fingerprintFuture, fingerprintFuture) ||
+          accountJid != _xmppService.myJid) {
+        return;
+      }
+      emit(state.copyWith(fingerprint: fingerprint));
+    } finally {
+      if (generation == _sessionGeneration &&
+          identical(_fingerprintFuture, fingerprintFuture)) {
+        _fingerprintFuture = null;
+      }
+    }
   }
 
   Future<void> _hydrateStoredSelfAvatar() async {
-    final avatar = await _xmppService.getOwnAvatar();
-    emit(
-      state.copyWith(
-        avatarPath: avatar?.path,
-        avatarHash: avatar?.hash,
-        avatarHydrating: _xmppService.selfAvatarHydrating,
-      ),
-    );
+    if (!_profileMatchesPrincipal) return;
+    final accountJid = state.jid;
+    final generation = _sessionGeneration;
+    final avatarFuture = _xmppService.getOwnAvatar();
+    _avatarFuture = avatarFuture;
+    try {
+      final avatar = await avatarFuture;
+      if (generation != _sessionGeneration ||
+          !identical(_avatarFuture, avatarFuture) ||
+          accountJid != _xmppService.myJid) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          avatarPath: avatar?.path,
+          avatarHash: avatar?.hash,
+          avatarHydrating: _xmppService.selfAvatarHydrating,
+        ),
+      );
+    } finally {
+      if (generation == _sessionGeneration &&
+          identical(_avatarFuture, avatarFuture)) {
+        _avatarFuture = null;
+      }
+    }
   }
 
   void syncSessionIdentity() {
+    final avatarFuture = _avatarFuture;
+    final samePrincipalJid = state.jid == _xmppService.myJid;
+    if (!samePrincipalJid) {
+      _invalidateProfileLoads();
+    }
     final cachedAvatar = _xmppService.cachedSelfAvatar;
     emit(
       state.copyWith(
         jid: _xmppService.myJid ?? '',
         resource: _xmppService.resource ?? '',
         username: _xmppService.username ?? '',
-        avatarPath: cachedAvatar?.path ?? state.avatarPath,
-        avatarHash: cachedAvatar?.hash ?? state.avatarHash,
+        avatarPath: cachedAvatar != null
+            ? cachedAvatar.path
+            : samePrincipalJid
+            ? state.avatarPath
+            : null,
+        avatarHash: cachedAvatar != null
+            ? cachedAvatar.hash
+            : samePrincipalJid
+            ? state.avatarHash
+            : null,
         avatarHydrating: _xmppService.selfAvatarHydrating,
+        fingerprint: samePrincipalJid ? state.fingerprint : null,
       ),
     );
+    if (!samePrincipalJid || avatarFuture != null) {
+      unawaited(_hydrateStoredSelfAvatar());
+    }
     if (_omemoService != null) {
       unawaited(loadFingerprints());
     }
   }
 
   void clearSessionIdentity() {
+    _invalidateProfileLoads();
     emit(
       state.copyWith(
         jid: '',
@@ -176,17 +249,36 @@ class ProfileCubit extends Cubit<ProfileState> {
     emit(state.copyWith(regenerating: false));
   }
 
-  Future<Uint8List?> resolveSafeAvatarBytes({String? path}) {
-    final avatarPath = path?.trim() ?? state.avatarPath?.trim();
-    if (avatarPath == null || avatarPath.isEmpty) {
-      return Future<Uint8List?>.value(null);
+  Future<Uint8List?> resolveSafeAvatarBytes({required String path}) async {
+    final avatarPath = path.trim();
+    if (avatarPath.isEmpty) {
+      return null;
     }
-    return _xmppService.resolveSafeAvatarBytes(avatarPath: avatarPath);
+    final accountJid = _xmppService.myJid;
+    final generation = _sessionGeneration;
+    try {
+      final bytes = await _xmppService.resolveSafeAvatarBytes(
+        avatarPath: avatarPath,
+      );
+      if (generation != _sessionGeneration ||
+          accountJid != _xmppService.myJid) {
+        return null;
+      }
+      return bytes;
+    } on XmppAbortedException {
+      return null;
+    } on XmppException catch (error, stackTrace) {
+      _log.warning('Failed to load avatar bytes.', error, stackTrace);
+      return null;
+    } on FileSystemException catch (error, stackTrace) {
+      _log.warning('Failed to load avatar bytes.', error, stackTrace);
+      return null;
+    }
   }
 
-  Uint8List? cachedSafeAvatarBytes({String? path}) {
-    final avatarPath = path?.trim() ?? state.avatarPath?.trim();
-    if (avatarPath == null || avatarPath.isEmpty) {
+  Uint8List? cachedSafeAvatarBytes({required String path}) {
+    final avatarPath = path.trim();
+    if (avatarPath.isEmpty) {
       return null;
     }
     return _xmppService.cachedSafeAvatarBytes(avatarPath);

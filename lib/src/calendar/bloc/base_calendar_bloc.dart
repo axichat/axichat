@@ -995,7 +995,11 @@ abstract class BaseCalendarBloc
             : event.task.description,
       );
       if (textError != null) {
-        throw CalendarValidationException('task', textError.name);
+        throw CalendarValidationException(
+          'task',
+          textError.name,
+          failure: textError.failure,
+        );
       }
       for (final entry in event.task.occurrenceOverrides.entries) {
         final previous = existingTask.occurrenceOverrides[entry.key];
@@ -1008,7 +1012,11 @@ abstract class BaseCalendarBloc
               : entry.value.description,
         );
         if (overrideError != null) {
-          throw CalendarValidationException('occurrence', overrideError.name);
+          throw CalendarValidationException(
+            'occurrence',
+            overrideError.name,
+            failure: overrideError.failure,
+          );
         }
       }
       if (event.task.icsMeta?.geo != existingTask.icsMeta?.geo &&
@@ -1074,7 +1082,12 @@ abstract class BaseCalendarBloc
 
       await onTaskUpdated(updatedTask);
     } catch (error) {
-      await _handleError(error, 'Failed to update task', emit);
+      await _handleError(
+        error,
+        'Failed to update task',
+        emit,
+        fallback: CalendarFailure.updateFailed,
+      );
     }
   }
 
@@ -1211,7 +1224,12 @@ abstract class BaseCalendarBloc
 
       await onTaskDeleted(deletedTask);
     } catch (error) {
-      await _handleError(error, 'Failed to delete task', emit);
+      await _handleError(
+        error,
+        'Failed to delete task',
+        emit,
+        fallback: CalendarFailure.deleteFailed,
+      );
     }
   }
 
@@ -1237,7 +1255,12 @@ abstract class BaseCalendarBloc
 
       await onTaskCompleted(updatedTask);
     } catch (error) {
-      await _handleError(error, 'Failed to update task completion', emit);
+      await _handleError(
+        error,
+        'Failed to update task completion',
+        emit,
+        fallback: CalendarFailure.updateFailed,
+      );
     }
   }
 
@@ -1299,7 +1322,7 @@ abstract class BaseCalendarBloc
       await onTaskUpdated(updatedTask);
     } catch (error) {
       logError('Failed to drop task', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -1353,7 +1376,7 @@ abstract class BaseCalendarBloc
       await onTaskUpdated(updatedTask);
     } catch (error) {
       logError('Failed to resize task', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -1417,7 +1440,7 @@ abstract class BaseCalendarBloc
       await onTaskUpdated(updatedTask);
     } catch (error) {
       logError('Failed to update occurrence', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -1441,7 +1464,7 @@ abstract class BaseCalendarBloc
       await onTaskUpdated(updatedTask);
     } catch (error) {
       logError('Failed to change priority', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -1604,7 +1627,7 @@ abstract class BaseCalendarBloc
       await onTaskAdded(createdTask);
     } catch (error) {
       logError('Failed to split task', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -1672,7 +1695,7 @@ abstract class BaseCalendarBloc
       await onTaskAdded(newTask);
     } catch (error) {
       logError('Failed to repeat task', error);
-      emit(state.copyWith(error: error.toString()));
+      emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
 
@@ -2108,14 +2131,7 @@ abstract class BaseCalendarBloc
       return;
     }
     if (isCalendarTaskTitleTooLong(title)) {
-      emit(
-        state.copyWith(
-          error: const CalendarValidationException(
-            'title',
-            'Title too long',
-          ).toString(),
-        ),
-      );
+      emit(state.copyWith(error: CalendarFailure.titleTooLong));
       return;
     }
 
@@ -2201,14 +2217,7 @@ abstract class BaseCalendarBloc
       return;
     }
     if (isCalendarTaskDescriptionTooLong(event.description)) {
-      emit(
-        state.copyWith(
-          error: const CalendarValidationException(
-            'description',
-            'Description too long',
-          ).toString(),
-        ),
-      );
+      emit(state.copyWith(error: CalendarFailure.descriptionTooLong));
       return;
     }
     final String? normalized = event.description?.trim();
@@ -3065,6 +3074,7 @@ abstract class BaseCalendarBloc
         error,
         'Failed to add task to critical path',
         emit,
+        fallback: CalendarFailure.addFailed,
       );
     }
   }
@@ -3414,14 +3424,7 @@ abstract class BaseCalendarBloc
           ) ==
           false,
     )) {
-      emit(
-        state.copyWith(
-          error: const CalendarValidationException(
-            'recurrence',
-            'Invalid numeric value',
-          ).toString(),
-        ),
-      );
+      emit(state.copyWith(error: CalendarFailure.inputInvalid));
       return;
     }
 
@@ -3525,13 +3528,19 @@ abstract class BaseCalendarBloc
   Future<void> _handleError(
     Object error,
     String defaultMessage,
-    Emitter<CalendarState> emit,
-  ) async {
+    Emitter<CalendarState> emit, {
+    CalendarFailure fallback = CalendarFailure.unknown,
+  }) async {
     final errorMessage = error is CalendarException
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
-    emit(state.copyWith(isLoading: false, error: errorMessage));
+    emit(
+      state.copyWith(
+        isLoading: false,
+        error: CalendarFailure.from(error, fallback: fallback),
+      ),
+    );
   }
 
   CalendarState _stateWithDerived(CalendarState state) {
@@ -3639,7 +3648,7 @@ abstract class BaseCalendarBloc
     bool recordHistory = true,
     CalendarModelOperation? operation,
     DateTime? selectedDate,
-    String? error,
+    CalendarFailure? error,
     bool? isLoading,
     DateTime? lastSyncTime,
     bool? isSelectionMode,
@@ -3649,11 +3658,11 @@ abstract class BaseCalendarBloc
     bool? isTaskCreationSubmitting,
     CalendarTaskCreationError? taskCreationError,
     String? lastCreatedTaskId,
-    String? importError,
+    CalendarFailure? importError,
     List<String>? lastImportedTaskIds,
     String? lastImportedModelChecksum,
     bool? isCriticalPathMutating,
-    String? criticalPathMutationError,
+    CalendarFailure? criticalPathMutationError,
     String? lastCreatedCriticalPathId,
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
@@ -3769,10 +3778,14 @@ abstract class BaseCalendarBloc
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
+    final failure = CalendarFailure.from(
+      error,
+      fallback: CalendarFailure.addFailed,
+    );
     emit(
       state.copyWith(
         isLoading: false,
-        error: errorMessage,
+        error: failure,
         isTaskCreationSubmitting: false,
         taskCreationError: CalendarTaskCreationError.addFailed,
         taskCreationErrorRevision: state.taskCreationErrorRevision + 1,
@@ -3834,25 +3847,24 @@ abstract class BaseCalendarBloc
         ? error.message
         : 'Failed to add task to critical path: $error';
     logError(errorMessage, error);
+    final failure = CalendarFailure.from(
+      error,
+      fallback: CalendarFailure.addFailed,
+    );
     if (taskAccepted) {
-      emit(
-        state.copyWith(
-          error: errorMessage,
-          criticalPathMutationError: errorMessage,
-        ),
-      );
+      emit(state.copyWith(error: failure, criticalPathMutationError: failure));
       return;
     }
     emitModel(
       model,
       emit,
-      error: errorMessage,
+      error: failure,
       isLoading: false,
       isTaskCreationSubmitting: false,
       taskCreationError: null,
       lastCreatedTaskId: createdTaskId,
       isCriticalPathMutating: false,
-      criticalPathMutationError: errorMessage,
+      criticalPathMutationError: failure,
       lastCriticalPathTaskAddedPathId: lastAddedPathId,
       lastCriticalPathTaskAddedTaskId: lastAddedTaskId,
     );
@@ -3867,11 +3879,15 @@ abstract class BaseCalendarBloc
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
+    final failure = CalendarFailure.from(
+      error,
+      fallback: CalendarFailure.unknown,
+    );
     emit(
       state.copyWith(
         isLoading: false,
-        error: errorMessage,
-        importError: errorMessage,
+        error: failure,
+        importError: failure,
         lastImportedTaskIds: const <String>[],
         lastImportedModelChecksum: null,
       ),
@@ -3881,17 +3897,19 @@ abstract class BaseCalendarBloc
   void _emitCriticalPathMutationError(
     Object error,
     String defaultMessage,
-    Emitter<CalendarState> emit,
-  ) {
+    Emitter<CalendarState> emit, {
+    CalendarFailure fallback = CalendarFailure.unknown,
+  }) {
     final String errorMessage = error is CalendarException
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
+    final failure = CalendarFailure.from(error, fallback: fallback);
     emit(
       state.copyWith(
-        error: errorMessage,
+        error: failure,
         isCriticalPathMutating: false,
-        criticalPathMutationError: errorMessage,
+        criticalPathMutationError: failure,
         lastCreatedCriticalPathId: null,
         lastCriticalPathTaskAddedPathId: null,
         lastCriticalPathTaskAddedTaskId: null,

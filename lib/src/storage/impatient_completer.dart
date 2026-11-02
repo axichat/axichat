@@ -47,8 +47,9 @@ class ImpatientCompleter<T> {
     if (!_hasPendingError || isCompleted) return;
     final error = _pendingError;
     if (error == null) return;
+    final stackTrace = _pendingStackTrace;
     _clearPendingError();
-    completer.completeError(error, _pendingStackTrace);
+    completer.completeError(error, stackTrace);
   }
 
   void _clearPendingError() {

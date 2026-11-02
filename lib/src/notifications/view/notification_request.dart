@@ -173,7 +173,7 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
       }
       final preferenceEnabled = result.preferenceEnabled;
       if (preferenceEnabled != null) {
-        await settingsCubit.toggleBackgroundMessaging(preferenceEnabled);
+        await settingsCubit.setBackgroundMessaging(preferenceEnabled);
         preferencePersisted = true;
         notificationCubit.clearBackgroundMessagingPreferencePersistence();
         if (result.requiresRestartPrompt && mounted) {

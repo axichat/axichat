@@ -10,78 +10,7 @@ import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
-class ChatSearchState extends Equatable {
-  const ChatSearchState({
-    this.active = false,
-    this.query = '',
-    this.sort = SearchSortOrder.newestFirst,
-    this.filter = MessageTimelineFilter.directOnly,
-    this.importantOnly = false,
-    this.status = RequestStatus.none,
-    this.results = const [],
-    this.error,
-    this.subjectFilter,
-    this.excludeSubject = false,
-    this.subjects = const [],
-  });
-
-  final bool active;
-  final String query;
-  final SearchSortOrder sort;
-  final MessageTimelineFilter filter;
-  final bool importantOnly;
-  final RequestStatus status;
-  final List<Message> results;
-  final String? error;
-  final String? subjectFilter;
-  final bool excludeSubject;
-  final List<String> subjects;
-
-  bool get hasResults => results.isNotEmpty;
-
-  ChatSearchState copyWith({
-    bool? active,
-    String? query,
-    SearchSortOrder? sort,
-    MessageTimelineFilter? filter,
-    bool? importantOnly,
-    RequestStatus? status,
-    List<Message>? results,
-    String? error,
-    String? subjectFilter,
-    bool? excludeSubject,
-    List<String>? subjects,
-  }) {
-    return ChatSearchState(
-      active: active ?? this.active,
-      query: query ?? this.query,
-      sort: sort ?? this.sort,
-      filter: filter ?? this.filter,
-      importantOnly: importantOnly ?? this.importantOnly,
-      status: status ?? this.status,
-      results: results ?? this.results,
-      error: error,
-      subjectFilter: subjectFilter ?? this.subjectFilter,
-      excludeSubject: excludeSubject ?? this.excludeSubject,
-      subjects: subjects ?? this.subjects,
-    );
-  }
-
-  @override
-  List<Object?> get props => [
-    active,
-    query,
-    sort,
-    filter,
-    importantOnly,
-    status,
-    results,
-    error,
-    subjectFilter,
-    excludeSubject,
-    subjects,
-  ];
-}
+part 'chat_search_state.dart';
 
 class ChatSearchCubit extends Cubit<ChatSearchState> {
   ChatSearchCubit({
@@ -97,14 +26,17 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
 
   Timer? _debounce;
   bool _subjectsLoaded = false;
+  int _searchGeneration = 0;
+  int _activationGeneration = 0;
 
   Future<void> toggleActive() async {
     await setActive(!state.active);
   }
 
   Future<void> setActive(bool active) async {
+    final activationGeneration = ++_activationGeneration;
     if (!active) {
-      _debounce?.cancel();
+      _invalidateSearch();
       emit(
         state.copyWith(
           active: false,
@@ -118,7 +50,12 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
       return;
     }
     emit(state.copyWith(active: true));
-    await _maybeLoadSubjects();
+    final searchGeneration = _searchGeneration;
+    await _maybeLoadSubjects(activationGeneration);
+    if (activationGeneration != _activationGeneration ||
+        searchGeneration != _searchGeneration) {
+      return;
+    }
     if (state.query.trim().isNotEmpty ||
         state.subjectFilter?.trim().isNotEmpty == true ||
         state.importantOnly) {
@@ -137,28 +74,29 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     await _scheduleSearch(immediate: true);
   }
 
-  void updateFilter(MessageTimelineFilter filter) {
+  Future<void> updateFilter(MessageTimelineFilter filter) async {
     if (state.filter == filter) return;
     emit(state.copyWith(filter: filter));
-    _scheduleSearch(immediate: true);
+    await _scheduleSearch(immediate: true);
   }
 
-  void updateImportantOnly(bool importantOnly) {
+  Future<void> updateImportantOnly(bool importantOnly) async {
     if (state.importantOnly == importantOnly) {
       return;
     }
     emit(state.copyWith(importantOnly: importantOnly));
-    _scheduleSearch(immediate: true);
+    await _scheduleSearch(immediate: true);
   }
 
-  Future<void> _maybeLoadSubjects() async {
+  Future<void> _maybeLoadSubjects(int activationGeneration) async {
     if (_subjectsLoaded) return;
     try {
       final subjects = await _messageService.subjectsForChat(chatId);
+      if (activationGeneration != _activationGeneration) return;
       _subjectsLoaded = true;
-      emit(state.copyWith(subjects: subjects));
-    } catch (_) {
-      // Silent failure; search can proceed without subject options.
+      emit(state.copyWith(subjects: subjects, error: state.error));
+    } on XmppException {
+      return;
     }
   }
 
@@ -176,8 +114,14 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     await _scheduleSearch(immediate: true);
   }
 
-  Future<void> _scheduleSearch({bool immediate = false}) async {
+  int _invalidateSearch() {
     _debounce?.cancel();
+    _debounce = null;
+    return ++_searchGeneration;
+  }
+
+  Future<void> _scheduleSearch({bool immediate = false}) async {
+    final generation = _invalidateSearch();
     final hasQuery = state.query.trim().isNotEmpty;
     final hasSubject = state.subjectFilter?.isNotEmpty == true;
     if (!hasQuery && !hasSubject && !state.importantOnly) {
@@ -191,15 +135,17 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
       return;
     }
     if (immediate) {
-      await _performSearch();
+      await _performSearch(generation);
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 350), () async {
-      await _performSearch();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      _debounce = null;
+      unawaited(_performSearch(generation));
     });
   }
 
-  Future<void> _performSearch() async {
+  Future<void> _performSearch(int generation) async {
+    if (generation != _searchGeneration) return;
     final query = state.query.trim();
     final subject = state.subjectFilter?.trim();
     if (query.isEmpty &&
@@ -210,7 +156,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     emit(state.copyWith(status: RequestStatus.loading, error: null));
     try {
       final results = await _messageService.searchChatMessages(
-        jid: chatId,
+        chatId: chatId,
         query: query,
         subject: subject,
         excludeSubject: state.excludeSubject,
@@ -221,6 +167,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
         sortOrder: state.sort,
         limit: resultLimit,
       );
+      if (generation != _searchGeneration) return;
       emit(
         state.copyWith(
           status: RequestStatus.success,
@@ -228,7 +175,8 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
           error: null,
         ),
       );
-    } catch (error) {
+    } on XmppException catch (error) {
+      if (generation != _searchGeneration) return;
       emit(
         state.copyWith(status: RequestStatus.failure, error: error.toString()),
       );
@@ -237,7 +185,8 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
 
   @override
   Future<void> close() {
-    _debounce?.cancel();
+    _activationGeneration += 1;
+    _invalidateSearch();
     return super.close();
   }
 }

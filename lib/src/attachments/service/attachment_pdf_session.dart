@@ -14,13 +14,13 @@ class AttachmentPdfSession {
     )?
     openDocument,
   }) {
-    documentRef = PdfDocumentRefByLoader(
+    _documentRef = PdfDocumentRefByLoader(
       (_) => openDocument == null
           ? PdfDocument.openFile(path, passwordProvider: passwordProvider)
           : openDocument(path, passwordProvider),
       key: PdfDocumentRefKey(path, [identity]),
     );
-    _document = documentRef.resolveListenable();
+    _document = _documentRef.resolveListenable();
     _release = _document.addListener(_documentChanged);
   }
 
@@ -28,9 +28,11 @@ class AttachmentPdfSession {
   static const int _maximumPageLinks = 512;
 
   final Object identity = Object();
-  late final PdfDocumentRef documentRef;
+  late final PdfDocumentRef _documentRef;
   late final PdfDocumentListenable _document;
   void Function()? _release;
+
+  PdfDocumentRef get documentRef => _documentRef;
 
   void _documentChanged() {}
 

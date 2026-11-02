@@ -13,6 +13,7 @@ import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
@@ -533,7 +534,10 @@ class CalendarBloc extends BaseCalendarBloc {
       emit(
         state.copyWith(
           isSyncing: false,
-          syncError: 'Sync request failed: $error',
+          syncError: CalendarFailure.from(
+            error,
+            fallback: CalendarFailure.network,
+          ),
         ),
       );
     }
@@ -562,7 +566,13 @@ class CalendarBloc extends BaseCalendarBloc {
       if (_observationEnded.isCompleted) return;
       SafeLogging.debugLog('Error pushing sync: $error', name: 'CalendarBloc');
       emit(
-        state.copyWith(isSyncing: false, syncError: 'Sync push failed: $error'),
+        state.copyWith(
+          isSyncing: false,
+          syncError: CalendarFailure.from(
+            error,
+            fallback: CalendarFailure.network,
+          ),
+        ),
       );
     }
   }

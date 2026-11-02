@@ -32,7 +32,7 @@ class NetworkAvailabilityService {
   final StreamController<NetworkAvailability> _controller =
       StreamController<NetworkAvailability>.broadcast();
 
-  StreamSubscription<Object?>? _subscription;
+  StreamSubscription<List<ConnectivityResult>>? _subscription;
   NetworkAvailability _current = NetworkAvailability.unknown;
   Future<void>? _startFuture;
   int _startRequests = 0;
@@ -43,7 +43,7 @@ class NetworkAvailabilityService {
   Stream<NetworkAvailability> get stream => _controller.stream;
 
   Future<NetworkAvailability> refresh() async {
-    Object? result;
+    List<ConnectivityResult> result;
     try {
       result = await _connectivity.checkConnectivity();
       _connectivityPluginAvailable = true;
@@ -52,7 +52,7 @@ class NetworkAvailabilityService {
       _updateAvailability(NetworkAvailability.unknown);
       return _current;
     }
-    final availability = await _resolveAvailability(result);
+    final availability = _resolveAvailability(result);
     _updateAvailability(availability);
     return availability;
   }
@@ -114,8 +114,8 @@ class NetworkAvailabilityService {
     await waitFuture.timeout(timeout, onTimeout: () => _current);
   }
 
-  Future<void> _handleConnectivityChange(Object? result) async {
-    _updateAvailability(await _resolveAvailability(result));
+  void _handleConnectivityChange(List<ConnectivityResult> result) {
+    _updateAvailability(_resolveAvailability(result));
   }
 
   Future<void> _startListener() async {
@@ -125,7 +125,7 @@ class NetworkAvailabilityService {
         _subscription != null) {
       return;
     }
-    _subscription = _connectivity.onConnectivityChanged.cast<Object?>().listen(
+    _subscription = _connectivity.onConnectivityChanged.listen(
       _handleConnectivityChange,
       onError: _handleConnectivityError,
     );
@@ -153,18 +153,10 @@ class NetworkAvailabilityService {
     _controller.add(availability);
   }
 
-  Future<NetworkAvailability> _resolveAvailability(Object? result) async {
-    if (result is List<ConnectivityResult>) {
-      if (result.isEmpty || result.contains(ConnectivityResult.none)) {
-        return NetworkAvailability.unavailable;
-      }
-      return NetworkAvailability.available;
+  NetworkAvailability _resolveAvailability(List<ConnectivityResult> result) {
+    if (result.isEmpty || result.contains(ConnectivityResult.none)) {
+      return NetworkAvailability.unavailable;
     }
-    if (result is ConnectivityResult) {
-      return result == ConnectivityResult.none
-          ? NetworkAvailability.unavailable
-          : NetworkAvailability.available;
-    }
-    return NetworkAvailability.unknown;
+    return NetworkAvailability.available;
   }
 }

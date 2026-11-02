@@ -27,7 +27,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
-import 'package:hydrated_bloc/hydrated_bloc.dart' hide BlocObserver;
+import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:logging/logging.dart';
 
 import 'src/app.dart';
@@ -296,14 +296,4 @@ void _registerThirdPartyLicenses() {
       'Flutter BSD-3-Clause (local source adaptations)',
     ], text);
   });
-}
-
-class BlocLogger extends BlocObserver {
-  final logger = Logger('Bloc');
-
-  @override
-  void onChange(BlocBase bloc, Change change) {
-    // logger.info('${bloc.runtimeType} $change');
-    super.onChange(bloc, change);
-  }
 }

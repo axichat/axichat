@@ -991,10 +991,13 @@ class NotificationService {
     bool? showPreviewOverride,
     MessageNotificationChannel channel = MessageNotificationChannel.chat,
     bool ignoreChannelMute = false,
+    bool Function()? isCurrent,
   }) async {
+    if (isCurrent?.call() == false) return;
     if (mute || (!ignoreChannelMute && _isChannelMuted(channel))) return;
     if (!backgroundMessageNotificationsEnabled) return;
     if (!await hasNotificationDisplayPermission()) return;
+    if (isCurrent?.call() == false) return;
     final bool appInForeground = await _isAppOnForeground();
     if (!allowForeground && appInForeground) {
       return;
@@ -1003,12 +1006,15 @@ class NotificationService {
       if (!await condition) return;
     }
 
+    if (isCurrent?.call() == false) return;
+    await _ensureInitialized();
+    final packageInfo = await _resolvePackageInfo();
+    if (isCurrent?.call() == false) return;
     final stableKey = (threadKey ?? payload)?.trim();
     if (!_allowMessageNotification(stableKey)) {
       return;
     }
 
-    await _ensureInitialized();
     final showPreview = resolveNotificationPreviewEnabled(
       platform: defaultTargetPlatform,
       globalPreviewsEnabled: notificationPreviewsEnabled,
@@ -1026,7 +1032,8 @@ class NotificationService {
       senderKey,
       fallback: resolvedSenderName,
     );
-    final notificationDetails = await _messageNotificationDetails(
+    final notificationDetails = _messageNotificationDetails(
+      packageInfo: packageInfo,
       showPreview: showPreview,
       conversationTitle: resolvedConversationTitle,
       isGroupConversation: isGroupConversation,
@@ -1059,6 +1066,7 @@ class NotificationService {
       useMessagingStyle: useMessagingStyle,
     );
 
+    if (isCurrent?.call() == false) return;
     await _showNotification(
       id: notificationId,
       title: presentation.title,
@@ -1404,14 +1412,13 @@ class NotificationService {
     );
   }
 
-  Future<NotificationDetails> _messageNotificationDetails({
+  NotificationDetails _messageNotificationDetails({
+    required PackageInfo packageInfo,
     required bool showPreview,
     required String conversationTitle,
     required bool isGroupConversation,
     required List<Message>? messages,
-  }) async {
-    await _ensureInitialized();
-    final packageInfo = await _resolvePackageInfo();
+  }) {
     final styleInformation =
         Platform.isAndroid &&
             showPreview &&

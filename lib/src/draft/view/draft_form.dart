@@ -558,47 +558,6 @@ class DraftFormState extends State<DraftForm> {
         ),
       );
 
-  Widget? _composerBanner(Widget? baseBanner) {
-    final banners = <Widget>[
-      if (_partialSendNoticeVisible) const _DraftPartialSendBanner(),
-      ?baseBanner,
-    ];
-    if (banners.isEmpty) {
-      return null;
-    }
-    if (banners.length == 1) {
-      return banners.single;
-    }
-    return Column(mainAxisSize: MainAxisSize.min, children: banners);
-  }
-
-  Widget? _forwardedPreview(double baseFontSize, {required bool enabled}) {
-    if (_forwardedBlocks.isEmpty) {
-      return null;
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final block in _forwardedBlocks)
-          _DraftForwardedBlockPreview(
-            enabled: enabled,
-            block: block,
-            showImages: _forwardPreviewShowImages[block.blockId] == true,
-            originalContentUnblocked:
-                _forwardPreviewUnblockedOriginal[block.blockId] == true,
-            baseFontSize: baseFontSize,
-            onShowImages: () => _handleForwardShowImages(block.blockId),
-            onUnblockOriginal: () =>
-                _handleForwardUnblockOriginal(block.blockId),
-            onConvert: () => _handleForwardConvert(block),
-            onRestore: () => _handleForwardRestore(block),
-            onLinkTap: (url) => unawaited(_handleForwardPreviewLinkTap(url)),
-          ),
-      ],
-    );
-  }
-
   void _handleForwardShowImages(String blockId) {
     if (_savingDraft || _discardingDraft) {
       return;
@@ -961,11 +920,28 @@ class DraftFormState extends State<DraftForm> {
                           bodyFocusNode: _bodyFocusNode,
                           bodyUndoController: _bodyUndoController,
                           onSubjectSubmitted: _bodyFocusNode.requestFocus,
-                          forwardedPreview: _forwardedPreview(
-                            settingsState.messageTextSize.fontSize,
-                            enabled: editable,
-                          ),
-                          banner: _composerBanner(widget.banner),
+                          forwardedPreview: _forwardedBlocks.isEmpty
+                              ? null
+                              : _DraftForwardedPreview(
+                                  blocks: _forwardedBlocks,
+                                  enabled: editable,
+                                  baseFontSize:
+                                      settingsState.messageTextSize.fontSize,
+                                  showImages: _forwardPreviewShowImages,
+                                  originalContentUnblocked:
+                                      _forwardPreviewUnblockedOriginal,
+                                  onShowImages: _handleForwardShowImages,
+                                  onUnblockOriginal:
+                                      _handleForwardUnblockOriginal,
+                                  onConvert: _handleForwardConvert,
+                                  onRestore: _handleForwardRestore,
+                                  onLinkTap: (url) => unawaited(
+                                    _handleForwardPreviewLinkTap(url),
+                                  ),
+                                ),
+                          banner: _partialSendNoticeVisible
+                              ? _DraftPartialSendBanner(banner: widget.banner)
+                              : widget.banner,
                           subjectTrailing: widget.subjectTrailing,
                           loadingAttachments: _loadingAttachments,
                           loadingAttachmentCount: _normalizedMetadataIds([
@@ -3065,7 +3041,7 @@ class DraftFormState extends State<DraftForm> {
     final settingsState = context.read<SettingsCubit>().state;
     final updateEmailSendConfirmation = context
         .read<SettingsCubit>()
-        .toggleEmailSendConfirmation;
+        .setEmailSendConfirmation;
     final endpointConfig = settingsState.endpointConfig;
     final accountJid = await _selectSendingAccount();
     if (!mounted) return;
@@ -3593,6 +3569,56 @@ class DraftFormState extends State<DraftForm> {
   }
 }
 
+class _DraftForwardedPreview extends StatelessWidget {
+  const _DraftForwardedPreview({
+    required this.blocks,
+    required this.enabled,
+    required this.baseFontSize,
+    required this.showImages,
+    required this.originalContentUnblocked,
+    required this.onShowImages,
+    required this.onUnblockOriginal,
+    required this.onConvert,
+    required this.onRestore,
+    required this.onLinkTap,
+  });
+
+  final List<DraftForwardedBlock> blocks;
+  final bool enabled;
+  final double baseFontSize;
+  final Map<String, bool> showImages;
+  final Map<String, bool> originalContentUnblocked;
+  final ValueChanged<String> onShowImages;
+  final Future<void> Function(String) onUnblockOriginal;
+  final ValueChanged<DraftForwardedBlock> onConvert;
+  final Future<void> Function(DraftForwardedBlock) onRestore;
+  final ValueChanged<String> onLinkTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final block in blocks)
+          _DraftForwardedBlockPreview(
+            enabled: enabled,
+            block: block,
+            showImages: showImages[block.blockId] == true,
+            originalContentUnblocked:
+                originalContentUnblocked[block.blockId] == true,
+            baseFontSize: baseFontSize,
+            onShowImages: () => onShowImages(block.blockId),
+            onUnblockOriginal: () => onUnblockOriginal(block.blockId),
+            onConvert: () => onConvert(block),
+            onRestore: () => onRestore(block),
+            onLinkTap: onLinkTap,
+          ),
+      ],
+    );
+  }
+}
+
 class _DraftForwardedBlockPreview extends StatelessWidget {
   const _DraftForwardedBlockPreview({
     required this.enabled,
@@ -3670,13 +3696,15 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
 }
 
 class _DraftPartialSendBanner extends StatelessWidget {
-  const _DraftPartialSendBanner();
+  const _DraftPartialSendBanner({this.banner});
+
+  final Widget? banner;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    return SizedBox(
+    final notice = SizedBox(
       width: double.infinity,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -3708,5 +3736,9 @@ class _DraftPartialSendBanner extends StatelessWidget {
         ),
       ),
     );
+    if (banner case final Widget banner) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [notice, banner]);
+    }
+    return notice;
   }
 }

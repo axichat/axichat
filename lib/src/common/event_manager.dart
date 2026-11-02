@@ -5,27 +5,21 @@ import 'dart:async';
 
 final class EventHandlerAbortedException implements Exception {}
 
-typedef EventMatcher<E> = bool Function(E);
-typedef EventHandler<E> = FutureOr<void> Function(E);
-
 class EventManager<E> {
-  final _registry = <EventMatcher<E>, List>{};
+  final _registry = <bool Function(E), List<FutureOr<void> Function(E)>>{};
 
   bool _match<T extends E>(E event) => event is T;
 
-  void registerHandler<T extends E>(EventHandler<T> handler) {
-    if (_registry[_match<T>] == null) {
-      _registry[_match<T>] = [handler];
-    } else {
-      _registry[_match<T>]!.add(handler);
-    }
+  void registerHandler<T extends E>(FutureOr<void> Function(T) handler) {
+    (_registry[_match<T>] ??= []).add((event) => handler(event as T));
   }
 
-  void registerHandlers<T extends E>(List<EventHandler<T>> handlers) {
-    if (_registry[_match<T>] == null) {
-      _registry[_match<T>] = handlers;
-    } else {
-      _registry[_match<T>]!.addAll(handlers);
+  void registerHandlers<T extends E>(
+    List<FutureOr<void> Function(T)> handlers,
+  ) {
+    final registeredHandlers = _registry[_match<T>] ??= [];
+    for (final handler in handlers) {
+      registeredHandlers.add((event) => handler(event as T));
     }
   }
 
@@ -42,7 +36,10 @@ class EventManager<E> {
     for (final entry in entries) {
       final match = entry.key;
       if (!match(event)) continue;
-      final handlers = List<Function>.from(entry.value, growable: false);
+      final handlers = List<FutureOr<void> Function(E)>.of(
+        entry.value,
+        growable: false,
+      );
       try {
         await Future.wait(
           handlers.map((handler) async => await handler(event)),

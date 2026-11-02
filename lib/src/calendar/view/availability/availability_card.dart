@@ -13,14 +13,12 @@ import 'package:flutter/material.dart';
 const double _availabilityAccentWidth = 4.0;
 const double _availabilityAccentRadius = 14.0;
 const double _availabilityContentSpacing = 6.0;
-const double _availabilitySectionSpacing = 8.0;
 const int _availabilityRequestDescriptionMaxLines = 3;
 
 const EdgeInsets _availabilityCardPadding = EdgeInsets.symmetric(
   horizontal: 12,
   vertical: 10,
 );
-const EdgeInsets _availabilityFooterPadding = EdgeInsets.only(top: 4);
 
 const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];
 
@@ -69,7 +67,7 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
                 ),
                 if (footerDetails.isNotEmpty)
                   Padding(
-                    padding: _availabilityFooterPadding,
+                    padding: EdgeInsets.only(top: context.spacing.xs),
                     child: ChatInlineDetails(details: footerDetails),
                   ),
               ],
@@ -142,7 +140,7 @@ class _AvailabilityShareContent extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: _availabilitySectionSpacing,
+      spacing: context.spacing.s,
       children: [
         Text(
           l10n.calendarAvailabilityCardShareLabel,
@@ -176,7 +174,7 @@ class _AvailabilityRequestBody extends StatelessWidget {
         : l10n.calendarAvailabilityRequestTitleFallback;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: _availabilitySectionSpacing,
+      spacing: context.spacing.s,
       children: [
         Text(
           l10n.calendarAvailabilityRequestFallback,
@@ -224,7 +222,7 @@ class _AvailabilityResponseBody extends StatelessWidget {
     final note = response.note?.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: _availabilitySectionSpacing,
+      spacing: context.spacing.s,
       children: [
         Text(
           label,

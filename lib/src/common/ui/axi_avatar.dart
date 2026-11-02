@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:axichat/src/avatar/avatar_presentation.dart';
@@ -11,7 +12,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -235,155 +235,23 @@ class SelfAxiAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        return _ResolvedSelfAxiAvatar(
-          jid: state.jid,
-          avatarPath: state.avatarPath,
-          avatarHash: state.avatarHash,
-          loading: state.avatarHydrating,
+        return HydratedAxiAvatar(
+          avatar: AvatarPresentation.avatar(
+            label: state.jid,
+            colorSeed: state.jid,
+            avatar: Avatar.tryParse(
+              path: state.avatarPath,
+              hash: state.avatarHash,
+            ),
+            loading: state.avatarHydrating,
+          ),
+          subscription: Subscription.both,
           active: active,
           shape: shape,
           size: size,
           avatarBytes: avatarBytes,
         );
       },
-    );
-  }
-}
-
-class _ResolvedSelfAxiAvatar extends StatefulWidget {
-  const _ResolvedSelfAxiAvatar({
-    required this.jid,
-    required this.avatarPath,
-    required this.avatarHash,
-    required this.loading,
-    required this.active,
-    required this.shape,
-    required this.size,
-    required this.avatarBytes,
-  });
-
-  final String jid;
-  final String? avatarPath;
-  final String? avatarHash;
-  final bool loading;
-  final bool active;
-  final AxiAvatarShape shape;
-  final double size;
-  final Uint8List? avatarBytes;
-
-  @override
-  State<_ResolvedSelfAxiAvatar> createState() => _ResolvedSelfAxiAvatarState();
-}
-
-class _ResolvedSelfAxiAvatarState extends State<_ResolvedSelfAxiAvatar> {
-  Uint8List? _resolvedAvatarBytes;
-  Object? _loadToken;
-
-  String? get _normalizedAvatarPath {
-    final trimmed = widget.avatarPath?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return null;
-    }
-    return trimmed;
-  }
-
-  Uint8List? get _providedAvatarBytes {
-    final bytes = widget.avatarBytes;
-    if (bytes == null || bytes.isEmpty) {
-      return null;
-    }
-    return bytes;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _resolveAvatarBytes();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ResolvedSelfAxiAvatar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final pathChanged = oldWidget.avatarPath != widget.avatarPath;
-    final hashChanged = oldWidget.avatarHash != widget.avatarHash;
-    final bytesChanged = oldWidget.avatarBytes != widget.avatarBytes;
-    final loadingSettled = oldWidget.loading && !widget.loading;
-    final jidChanged = oldWidget.jid != widget.jid;
-    if (jidChanged ||
-        pathChanged ||
-        hashChanged ||
-        bytesChanged ||
-        loadingSettled) {
-      _resolveAvatarBytes(
-        clearStaleBytes: jidChanged || pathChanged || hashChanged,
-      );
-    }
-  }
-
-  Future<void> _resolveAvatarBytes({bool clearStaleBytes = false}) async {
-    final providedBytes = _providedAvatarBytes;
-    if (providedBytes != null) {
-      setState(() {
-        _resolvedAvatarBytes = providedBytes;
-      });
-      return;
-    }
-
-    final path = _normalizedAvatarPath;
-    if (path == null) {
-      setState(() {
-        _resolvedAvatarBytes = null;
-      });
-      return;
-    }
-
-    final profileCubit = context.read<ProfileCubit>();
-    final safeCached = profileCubit.cachedSafeAvatarBytes(path: path);
-    if (safeCached != null && safeCached.isNotEmpty) {
-      setState(() {
-        _resolvedAvatarBytes = safeCached;
-      });
-      return;
-    }
-    final loadToken = Object();
-    _loadToken = loadToken;
-    Uint8List? safeBytes;
-    try {
-      safeBytes = await profileCubit.resolveSafeAvatarBytes(path: path);
-    } catch (_) {
-      safeBytes = null;
-    }
-    if (!mounted || !identical(_loadToken, loadToken)) {
-      return;
-    }
-    setState(() {
-      if (safeBytes != null) {
-        _resolvedAvatarBytes = safeBytes;
-      } else if (clearStaleBytes) {
-        _resolvedAvatarBytes = null;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiAvatar(
-      avatar: AvatarPresentation.avatar(
-        label: widget.jid,
-        colorSeed: widget.jid,
-        avatar: Avatar.tryParse(
-          path: widget.avatarPath,
-          hash: widget.avatarHash,
-        ),
-        loading: widget.loading,
-      ),
-      subscription: Subscription.both,
-      presence: null,
-      status: null,
-      active: widget.active,
-      shape: widget.shape,
-      size: widget.size,
-      avatarBytes: _resolvedAvatarBytes,
     );
   }
 }
@@ -416,7 +284,7 @@ class _HydratedAxiAvatarState extends State<HydratedAxiAvatar> {
   @override
   void initState() {
     super.initState();
-    _resolveAvatarBytes();
+    unawaited(_resolveAvatarBytes());
   }
 
   @override
@@ -433,13 +301,23 @@ class _HydratedAxiAvatarState extends State<HydratedAxiAvatar> {
         hashChanged ||
         bytesChanged ||
         loadingSettled) {
-      _resolveAvatarBytes(
-        clearStaleBytes: jidChanged || pathChanged || hashChanged,
+      unawaited(
+        _resolveAvatarBytes(
+          clearStaleBytes: jidChanged || pathChanged || hashChanged,
+        ),
       );
     }
   }
 
+  @override
+  void dispose() {
+    _loadToken = null;
+    super.dispose();
+  }
+
   Future<void> _resolveAvatarBytes({bool clearStaleBytes = false}) async {
+    final loadToken = Object();
+    _loadToken = loadToken;
     final providedBytes = _providedAvatarBytes;
     if (providedBytes != null) {
       setState(() {
@@ -456,8 +334,9 @@ class _HydratedAxiAvatarState extends State<HydratedAxiAvatar> {
       return;
     }
 
-    final xmpp = context.read<XmppService>();
-    final safeCached = xmpp.cachedSafeAvatarBytes(path);
+    final safeCached = context.read<ProfileCubit>().cachedSafeAvatarBytes(
+      path: path,
+    );
     if (safeCached != null && safeCached.isNotEmpty) {
       setState(() {
         _resolvedAvatarBytes = safeCached;
@@ -465,14 +344,9 @@ class _HydratedAxiAvatarState extends State<HydratedAxiAvatar> {
       return;
     }
 
-    final loadToken = Object();
-    _loadToken = loadToken;
-    Uint8List? safeBytes;
-    try {
-      safeBytes = await xmpp.resolveSafeAvatarBytes(avatarPath: path);
-    } catch (_) {
-      safeBytes = null;
-    }
+    final safeBytes = await context.read<ProfileCubit>().resolveSafeAvatarBytes(
+      path: path,
+    );
     if (!mounted || !identical(_loadToken, loadToken)) {
       return;
     }

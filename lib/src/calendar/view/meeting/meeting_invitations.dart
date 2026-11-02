@@ -1864,7 +1864,7 @@ confirmMeetingChangeEmailSend(
     return null;
   }
   if (decision.dontShowAgain) {
-    await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
+    await context.read<SettingsCubit>().setEmailSendConfirmation(false);
   }
   if (!context.mounted) {
     return null;
@@ -2112,7 +2112,7 @@ Future<bool> confirmMeetingEmailSend(
     return false;
   }
   if (decision.dontShowAgain) {
-    await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
+    await context.read<SettingsCubit>().setEmailSendConfirmation(false);
   }
   return context.mounted;
 }

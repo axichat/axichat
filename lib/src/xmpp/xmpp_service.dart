@@ -746,7 +746,7 @@ abstract interface class XmppBase {
     String? databasePrefix,
   });
 
-  FutureOr<V> _dbOpReturning<D extends Database, V>(
+  Future<V> _dbOpReturning<D extends Database, V>(
     FutureOr<V> Function(D) operation,
   );
 
@@ -1790,6 +1790,7 @@ class XmppService extends XmppBase
 
   StreamSubscription<mox.XmppEvent>? _eventSubscription;
   StreamSubscription<Message>? _messageSubscription;
+  Set<Future<void>> _messageNotificationJobs = <Future<void>>{};
 
   @override
   ConnectionState get connectionState => _connectionState;
@@ -1907,9 +1908,15 @@ class XmppService extends XmppBase
         return;
       }
       await manager.executeHandlers(event);
-    } catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _xmppLogger.warning(
-        'Unhandled XMPP event handler error for ${event.runtimeType}: ${error.runtimeType}.',
+        'XMPP event operation failed for ${event.runtimeType}: ${error.runtimeType}.',
+        error.runtimeType,
+        stackTrace,
+      );
+    } on DraftMutationException catch (error, stackTrace) {
+      _xmppLogger.warning(
+        'XMPP event operation failed for ${event.runtimeType}: ${error.runtimeType}.',
         error.runtimeType,
         stackTrace,
       );
@@ -2617,62 +2624,102 @@ class XmppService extends XmppBase
   }
 
   Future<void> _attachMessageNotificationSubscription() async {
+    final jobs = <Future<void>>{};
+    final connection = _connection;
+    _messageNotificationJobs = jobs;
     await _messageSubscription?.cancel();
-    _messageSubscription = _messageStream.stream.listen((message) async {
-      if (_consumeSuppressedNotificationForMessage(message) ||
-          message.displayed ||
-          message.isMailPushNotifyMarker) {
-        return;
-      }
-      final chat = await applyStoredChatSettings(
-        await _dbOpReturning<XmppDatabase, Chat?>(
-          (db) async => db.getChat(message.chatId),
-        ),
-      );
-      if (chat != null &&
-          chat.accountJid == myJid &&
-          _consumeForegroundNotificationForMessage(message)) {
-        return;
-      }
-      final notificationBehavior = chat?.effectiveNotificationBehavior;
-      if (notificationBehavior?.isMuted ?? false) {
-        return;
-      }
-      final previewSetting = chat?.notificationPreviewSetting;
-      final showPreview = NotificationPreviewSetting.resolveOverride(
-        previewSetting,
-        _notificationService.notificationPreviewsEnabled,
-      );
-      final threadKey =
-          _notificationPayloadCodec.encodeChatId(message.chatId) ??
-          message.chatId.trim();
-      if (threadKey.isEmpty) {
-        return;
-      }
-      final isGroupConversation = chat?.type == ChatType.groupChat;
-      final notificationAccountJid = chat?.defaultTransport.isXmpp == true
-          ? chat?.accountJid
-          : myJid;
-      final notificationBody = await _notificationBodyForMessage(message);
-      await _notificationService.sendMessageNotification(
-        title: chat?.displayName ?? message.senderJid,
-        body: notificationBody,
-        senderName: _notificationSenderName(chat: chat, message: message),
-        senderKey: message.senderJid,
-        conversationTitle: _notificationConversationTitle(
-          chat: chat,
-          message: message,
-        ),
-        sentAt: message.timestamp,
-        isGroupConversation: isGroupConversation,
-        extraConditions: [!message.isFromAccount(notificationAccountJid)],
-        ignoreChannelMute: notificationBehavior?.isAlwaysNotify ?? false,
-        payload: threadKey,
-        threadKey: threadKey,
-        showPreviewOverride: showPreview,
-        channel: MessageNotificationChannel.chat,
-      );
+    bool isCurrent() =>
+        identical(jobs, _messageNotificationJobs) &&
+        identical(connection, _connection);
+    if (!isCurrent()) return;
+    _messageSubscription = _messageStream.stream.listen((message) {
+      if (!isCurrent()) return;
+      final job = _sendMessageNotification(message, isCurrent: isCurrent);
+      jobs.add(job);
+      unawaited(_finishMessageNotification(job, jobs));
     });
+  }
+
+  Future<void> _finishMessageNotification(
+    Future<void> job,
+    Set<Future<void>> jobs,
+  ) async {
+    try {
+      await job;
+    } on XmppAbortedException {
+      return;
+    } on XmppException catch (error, stackTrace) {
+      _xmppLogger.warning('Message notification failed.', error, stackTrace);
+    } on PlatformException catch (error, stackTrace) {
+      _xmppLogger.warning('Message notification failed.', error, stackTrace);
+    } on MissingPluginException catch (error, stackTrace) {
+      _xmppLogger.warning('Message notification failed.', error, stackTrace);
+    } finally {
+      jobs.remove(job);
+    }
+  }
+
+  Future<void> _sendMessageNotification(
+    Message message, {
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) return;
+    if (_consumeSuppressedNotificationForMessage(message) ||
+        message.displayed ||
+        message.isMailPushNotifyMarker) {
+      return;
+    }
+    final storedChat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) async => db.getChat(message.chatId),
+    );
+    if (!isCurrent()) return;
+    final chat = await applyStoredChatSettings(storedChat);
+    if (!isCurrent()) return;
+    if (chat != null &&
+        chat.accountJid == myJid &&
+        _consumeForegroundNotificationForMessage(message)) {
+      return;
+    }
+    final notificationBehavior = chat?.effectiveNotificationBehavior;
+    if (notificationBehavior?.isMuted ?? false) {
+      return;
+    }
+    final previewSetting = chat?.notificationPreviewSetting;
+    final showPreview = NotificationPreviewSetting.resolveOverride(
+      previewSetting,
+      _notificationService.notificationPreviewsEnabled,
+    );
+    final threadKey =
+        _notificationPayloadCodec.encodeChatId(message.chatId) ??
+        message.chatId.trim();
+    if (threadKey.isEmpty) {
+      return;
+    }
+    final isGroupConversation = chat?.type == ChatType.groupChat;
+    final notificationAccountJid = chat?.defaultTransport.isXmpp == true
+        ? chat?.accountJid
+        : myJid;
+    final notificationBody = await _notificationBodyForMessage(message);
+    if (!isCurrent()) return;
+    await _notificationService.sendMessageNotification(
+      title: chat?.displayName ?? message.senderJid,
+      body: notificationBody,
+      senderName: _notificationSenderName(chat: chat, message: message),
+      senderKey: message.senderJid,
+      conversationTitle: _notificationConversationTitle(
+        chat: chat,
+        message: message,
+      ),
+      sentAt: message.timestamp,
+      isGroupConversation: isGroupConversation,
+      extraConditions: [!message.isFromAccount(notificationAccountJid)],
+      ignoreChannelMute: notificationBehavior?.isAlwaysNotify ?? false,
+      payload: threadKey,
+      threadKey: threadKey,
+      showPreviewOverride: showPreview,
+      channel: MessageNotificationChannel.chat,
+      isCurrent: isCurrent,
+    );
   }
 
   Future<void> _replaceConnectedSession({
@@ -4666,6 +4713,7 @@ class XmppService extends XmppBase
   Future<void> _reset([Exception? e]) async {
     if (!needsReset) return;
 
+    _messageNotificationJobs = <Future<void>>{};
     final wasConnected = connected;
     _lifecycleEpoch += 1;
     _myJid = null;
@@ -4877,6 +4925,7 @@ class XmppService extends XmppBase
   }
 
   Future<void> close() async {
+    _messageNotificationJobs = <Future<void>>{};
     _cancelConnectingWatchdog();
     await _foregroundNotificationShownSubscription.cancel();
     if (_hasInitializedConnection) {

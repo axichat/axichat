@@ -96,7 +96,7 @@ class _ChatCalendarWidgetState
   @override
   void handleStateChanges(BuildContext context, CalendarState state) {
     if (state.error != null && mounted) {
-      FeedbackSystem.showError(context, state.error!);
+      FeedbackSystem.showError(context, state.error!.resolve(context.l10n));
     }
   }
 
@@ -293,7 +293,7 @@ class _ChatCalendarWidgetState
                   ? context.l10n.calendarShowCompleted
                   : context.l10n.calendarHideCompleted,
               onPressed: () =>
-                  context.read<SettingsCubit>().toggleHideCompletedScheduled(
+                  context.read<SettingsCubit>().setHideCompletedScheduled(
                     !context.read<SettingsCubit>().state.hideCompletedScheduled,
                   ),
             ),
@@ -326,8 +326,10 @@ class _ChatCalendarWidgetState
               VoidCallback? onTap,
               VoidCallback? onDragStart,
               bool allowContextMenu = false,
-            }) => sidebarState.buildSearchTaskTile(
-              task,
+            }) => TaskSidebarSearchTaskTile<ChatCalendarBloc>(
+              key: ValueKey(task.id),
+              sidebar: sidebarState,
+              task: task,
               metadata: metadata,
               trailing: trailing,
               requiresLongPress: requiresLongPress,

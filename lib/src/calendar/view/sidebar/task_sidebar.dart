@@ -96,6 +96,47 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
   State<TaskSidebar<B>> createState() => TaskSidebarState<B>();
 }
 
+class TaskSidebarSearchTaskTile<B extends BaseCalendarBloc>
+    extends StatelessWidget {
+  const TaskSidebarSearchTaskTile({
+    super.key,
+    required this.sidebar,
+    required this.task,
+    this.metadata,
+    this.trailing,
+    this.requiresLongPress = false,
+    this.onTap,
+    this.onDragStart,
+    this.allowContextMenu = false,
+  });
+
+  final TaskSidebarState<B> sidebar;
+  final CalendarTask task;
+  final Widget? metadata;
+  final Widget? trailing;
+  final bool requiresLongPress;
+  final VoidCallback? onTap;
+  final VoidCallback? onDragStart;
+  final bool allowContextMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return _SidebarDraggableTaskTile<B>(
+      host: sidebar,
+      task: task,
+      uiState: sidebar._sidebarController.state,
+      metadata: metadata,
+      trailing: trailing,
+      requiresLongPress: requiresLongPress,
+      enableInteraction: true,
+      onTapOverride: onTap,
+      allowContextMenu: allowContextMenu,
+      onDragStart: onDragStart,
+      compact: true,
+    );
+  }
+}
+
 enum _TaskFormResetPhase { idle, closingAdvanced, closingAdvancedForReset }
 
 enum _TaskCreationOrigin { main, unscheduledInline, reminderInline }
@@ -538,11 +579,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   Widget build(BuildContext context) {
     super.build(context);
     final sidebarDimensions = ResponsiveHelper.sidebarDimensions(context);
-    _sidebarController.syncBounds(
-      minWidth: sidebarDimensions.minWidth,
-      maxWidth: sidebarDimensions.maxWidth,
-      defaultWidth: sidebarDimensions.defaultWidth,
-    );
 
     return FocusRegion(
       role: FocusRegionRole.collection,
@@ -697,7 +733,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 settingsState.hideCompletedCriticalPaths,
                             onToggleHideCompleted: (value) => context
                                 .read<SettingsCubit>()
-                                .toggleHideCompletedCriticalPaths(value),
+                                .setHideCompletedCriticalPaths(value),
                             onCloseOrdering: _closeActiveCriticalPath,
                             onAddTaskToFocusedPath: _openCriticalPathSearch,
                             onAddTaskToPath: _openCriticalPathSearchForPath,
@@ -1042,10 +1078,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               onToggleHideCompletedUnscheduled: (value) =>
                                   context
                                       .read<SettingsCubit>()
-                                      .toggleHideCompletedUnscheduled(value),
+                                      .setHideCompletedUnscheduled(value),
                               onToggleHideCompletedReminders: (value) => context
                                   .read<SettingsCubit>()
-                                  .toggleHideCompletedReminders(value),
+                                  .setHideCompletedReminders(value),
                               sectionKeys: _sectionKeys,
                               onToggleSection: _sidebarController.toggleSection,
                               onSectionDragEnter:
@@ -1218,6 +1254,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       );
       _sidebarControllerInitialized = true;
     }
+    final sidebarDimensions = ResponsiveHelper.sidebarDimensions(context);
+    _sidebarController.syncBounds(
+      minWidth: sidebarDimensions.minWidth,
+      maxWidth: sidebarDimensions.maxWidth,
+      defaultWidth: sidebarDimensions.defaultWidth,
+    );
   }
 
   @override
@@ -2333,31 +2375,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _sidebarController.endResize();
   }
 
-  Widget buildSearchTaskTile(
-    CalendarTask task, {
-    Widget? metadata,
-    Widget? trailing,
-    bool requiresLongPress = false,
-    VoidCallback? onTap,
-    VoidCallback? onDragStart,
-    bool allowContextMenu = false,
-  }) {
-    final Widget tile = _SidebarDraggableTaskTile<B>(
-      host: this,
-      task: task,
-      uiState: _sidebarController.state,
-      metadata: metadata,
-      trailing: trailing,
-      requiresLongPress: requiresLongPress,
-      enableInteraction: true,
-      onTapOverride: onTap,
-      allowContextMenu: allowContextMenu,
-      onDragStart: onDragStart,
-      compact: true,
-    );
-    return KeyedSubtree(key: ValueKey(task.id), child: tile);
-  }
-
   bool get requiresLongPressForDrag => _isTouchOnlyInput;
 
   CalendarTaskSheetActions<B> get _taskSheetActions =>
@@ -2541,8 +2558,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             VoidCallback? onTap,
             VoidCallback? onDragStart,
             bool allowContextMenu = false,
-          }) => buildSearchTaskTile(
-            task,
+          }) => TaskSidebarSearchTaskTile<B>(
+            key: ValueKey(task.id),
+            sidebar: this,
+            task: task,
             metadata: metadata,
             trailing: trailing,
             requiresLongPress: requiresLongPress,
@@ -2572,8 +2591,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             VoidCallback? onTap,
             VoidCallback? onDragStart,
             bool allowContextMenu = false,
-          }) => buildSearchTaskTile(
-            task,
+          }) => TaskSidebarSearchTaskTile<B>(
+            key: ValueKey(task.id),
+            sidebar: this,
+            task: task,
             metadata: metadata,
             trailing: trailing,
             requiresLongPress: requiresLongPress,

@@ -2622,7 +2622,7 @@ class _AccessibilityComposerSurfaceState
       );
       if (!mounted || decision == null || !decision.confirmed) return;
       if (decision.dontShowAgain) {
-        await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
+        await context.read<SettingsCubit>().setEmailSendConfirmation(false);
         if (!mounted) return;
       }
     }

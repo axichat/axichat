@@ -355,9 +355,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         if (decision.dontShowAgain) {
           unawaited(
             fireAndForget(
-              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
-                false,
-              ),
+              () =>
+                  context.read<SettingsCubit>().setEmailSendConfirmation(false),
               operationName:
                   'CalendarTaskShareSheet.disableEmailSendConfirmation',
             ),

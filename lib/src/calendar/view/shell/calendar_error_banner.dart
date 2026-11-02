@@ -4,9 +4,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 class CalendarErrorBanner extends StatelessWidget {
@@ -18,7 +17,7 @@ class CalendarErrorBanner extends StatelessWidget {
     this.margin,
   });
 
-  final String error;
+  final CalendarFailure error;
   final VoidCallback onRetry;
   final VoidCallback onDismiss;
   final EdgeInsetsGeometry? margin;
@@ -40,7 +39,7 @@ class ErrorDisplay extends StatelessWidget {
     this.onDismiss,
   });
 
-  final String error;
+  final CalendarFailure error;
   final VoidCallback? onRetry;
   final VoidCallback? onDismiss;
 
@@ -97,7 +96,7 @@ class ErrorDisplay extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Text(
-              _friendlyCalendarErrorMessage(l10n, error),
+              error.resolve(l10n),
               style: context.textTheme.small.copyWith(color: scheme.foreground),
             ),
           ),
@@ -114,44 +113,10 @@ class ErrorDisplay extends StatelessWidget {
   }
 }
 
-String _friendlyCalendarErrorMessage(AppLocalizations l10n, String error) {
-  if (error.contains('Task not found')) {
-    return l10n.calendarErrorTaskNotFound;
-  }
-  if (error.contains('Validation failed')) {
-    if (error.contains('Title cannot be empty')) {
-      return l10n.calendarErrorTitleEmpty;
-    }
-    if (error.contains('Title too long')) {
-      return l10n.calendarTaskTitleTooLong(calendarTaskTitleMaxLength);
-    }
-    if (error.contains('Description too long')) {
-      return l10n.calendarErrorDescriptionTooLong;
-    }
-    return l10n.calendarErrorInputInvalid;
-  }
-  if (error.contains('Failed to add task')) {
-    return l10n.calendarErrorAddFailed;
-  }
-  if (error.contains('Failed to update task')) {
-    return l10n.calendarErrorUpdateFailed;
-  }
-  if (error.contains('Failed to delete task')) {
-    return l10n.calendarErrorDeleteFailed;
-  }
-  if (error.contains('network') || error.contains('connection')) {
-    return l10n.calendarErrorNetwork;
-  }
-  if (error.contains('storage') || error.contains('database')) {
-    return l10n.calendarErrorStorage;
-  }
-  return l10n.calendarErrorUnknown;
-}
-
 class ErrorSnackBar {
   static void show(
     BuildContext context,
-    String error, {
+    CalendarFailure error, {
     VoidCallback? onRetry,
   }) {
     final scheme = context.colorScheme;
@@ -168,7 +133,7 @@ class ErrorSnackBar {
             SizedBox(width: context.spacing.s),
             Expanded(
               child: Text(
-                _friendlyCalendarErrorMessage(context.l10n, error),
+                error.resolve(context.l10n),
                 style: context.textTheme.small.copyWith(
                   color: scheme.destructiveForeground,
                 ),

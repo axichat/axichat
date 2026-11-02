@@ -252,13 +252,13 @@ mixin PersonalCalendarPubSubService
 
   Future<_PersonalCalendarSnapshotSyncResult>
   _startPersonalCalendarSnapshotSyncTask() {
-    final task = _drainPersonalCalendarSnapshotSync();
-    _personalCalendarSnapshotTask = task;
-    task.whenComplete(() {
-      if (_personalCalendarSnapshotTask == task) {
+    late final Future<_PersonalCalendarSnapshotSyncResult> task;
+    task = _drainPersonalCalendarSnapshotSync().whenComplete(() {
+      if (identical(_personalCalendarSnapshotTask, task)) {
         _personalCalendarSnapshotTask = null;
       }
     });
+    _personalCalendarSnapshotTask = task;
     return task;
   }
 

@@ -193,7 +193,7 @@ class _CalendarTaskDragTipHostState extends State<CalendarTaskDragTipHost> {
   @override
   void initState() {
     super.initState();
-    _loadTipState();
+    unawaited(_loadTipState());
   }
 
   @override
@@ -208,7 +208,7 @@ class _CalendarTaskDragTipHostState extends State<CalendarTaskDragTipHost> {
       _tipShown = true;
       _tipStateLoaded = false;
       _loadedAccountJid = null;
-      _loadTipState();
+      unawaited(_loadTipState());
     }
     if (!oldWidget.dragActive && widget.dragActive && _tipReady) {
       _markTipShown();
@@ -243,7 +243,7 @@ class _CalendarTaskDragTipHostState extends State<CalendarTaskDragTipHost> {
     return sourceNames.join('|');
   }
 
-  void _loadTipState() {
+  Future<void> _loadTipState() async {
     final accountJid = widget.accountJid;
     if (!widget.enabled || accountJid == null || accountJid.trim().isEmpty) {
       _loadedAccountJid = null;
@@ -257,22 +257,20 @@ class _CalendarTaskDragTipHostState extends State<CalendarTaskDragTipHost> {
       _tipStateLoaded = true;
       return;
     }
-    final settingsCubit = context.read<SettingsCubit>();
-    unawaited(
-      settingsCubit.calendarTaskDragTipShownFor(accountJid).then((shown) {
-        if (!mounted || _loadedAccountJid != accountJid) {
-          return;
-        }
-        setState(() {
-          _tipShown = _calendarTaskDragTipShownFromStored(
-            storedShown: shown,
-            alwaysShow: false,
-            completedThisSession: _tipCompletedThisSession,
-          );
-          _tipStateLoaded = true;
-        });
-      }),
-    );
+    final shown = await context
+        .read<SettingsCubit>()
+        .calendarTaskDragTipShownFor(accountJid);
+    if (!mounted || _loadedAccountJid != accountJid) {
+      return;
+    }
+    setState(() {
+      _tipShown = _calendarTaskDragTipShownFromStored(
+        storedShown: shown,
+        alwaysShow: false,
+        completedThisSession: _tipCompletedThisSession,
+      );
+      _tipStateLoaded = true;
+    });
   }
 
   void _markTipShown() {

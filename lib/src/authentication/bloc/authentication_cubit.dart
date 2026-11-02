@@ -4750,7 +4750,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return normalized;
   }
 
-  Future<void> changePassword({
+  Future<bool> changePassword({
     required String username,
     required String host,
     required String oldPassword,
@@ -4760,7 +4760,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!state.allowsAuthenticatedOperations ||
         state is AuthenticationPasswordChangeInProgress ||
         state is AuthenticationUnregisterInProgress) {
-      return;
+      return false;
     }
     if (password != password2) {
       _emit(
@@ -4768,7 +4768,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           AuthKeyMessage(AuthMessageKey.passwordMismatch),
         ),
       );
-      return;
+      return false;
     }
     _emit(const AuthenticationPasswordChangeInProgress());
     final normalizedUsername = username.trim();
@@ -4780,7 +4780,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           AuthKeyMessage(AuthMessageKey.passwordChangeFailed),
         ),
       );
-      return;
+      return false;
     }
     final accountJid = '$normalizedUsername@$effectiveHost';
     var effectiveOldPassword = oldPassword;
@@ -4794,7 +4794,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             AuthKeyMessage(AuthMessageKey.deviceOnlyPasswordUnavailable),
           ),
         );
-        return;
+        return false;
       }
       effectiveOldPassword = resolvedPassword;
     }
@@ -4807,7 +4807,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       if (hostedError != null) {
         _emit(AuthenticationPasswordChangeFailure(hostedError));
-        return;
+        return false;
       }
       const bool passwordIsPreHashed = false;
       final rememberMe = await loadRememberMeChoice();
@@ -4823,7 +4823,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           _passwordChangeSuccessMessage(refreshResult),
         ),
       );
-      return;
+      return true;
     }
     final shouldChangeXmppPassword = endpointConfig.xmppEnabled;
     final shouldChangeEmailPassword = endpointConfig.smtpEnabled;
@@ -4841,7 +4841,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               AuthKeyMessage(AuthMessageKey.passwordChangeDisabled),
             ),
           );
-          return;
+          return false;
         }
         final emailError = await _changeProvisionedEmailPassword(
           email: emailAddress,
@@ -4850,7 +4850,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
         if (emailError != null) {
           _emit(AuthenticationPasswordChangeFailure(emailError));
-          return;
+          return false;
         }
         const bool passwordIsPreHashed = false;
         final rememberMe = await loadRememberMeChoice();
@@ -4866,7 +4866,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             _passwordChangeSuccessMessage(refreshResult),
           ),
         );
-        return;
+        return true;
       }
 
       final response = await _postRegisterForm(
@@ -4900,7 +4900,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               '${rollbackSucceeded ? 'succeeded' : 'failed'}.',
             );
             _emit(AuthenticationPasswordChangeFailure(emailError));
-            return;
+            return false;
           }
         }
         const bool passwordIsPreHashed = false;
@@ -4917,7 +4917,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             _passwordChangeSuccessMessage(refreshResult),
           ),
         );
-        return;
+        return true;
       }
       _emit(
         AuthenticationPasswordChangeFailure(
@@ -4937,6 +4937,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ),
       );
     }
+    return false;
   }
 
   Future<AuthMessage?> _changeProvisionedEmailPassword({

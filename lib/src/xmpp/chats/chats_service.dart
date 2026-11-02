@@ -870,21 +870,31 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     final syncEpoch = _bootstrapOperationEpoch;
     final operationEpoch = lifecycleEpoch;
-    final task =
-        _runConversationMetadataOperation(
-          () => _syncConversationIndexSnapshot(syncEpoch),
-        ).then((items) async {
-          await _publishPendingChatSettings(operationEpoch);
-          return items;
-        });
+    final task = _syncConversationIndexAndPublishSettings(
+      syncEpoch: syncEpoch,
+      operationEpoch: operationEpoch,
+    );
     _conversationIndexLoginSync = task;
     _conversationIndexLoginSyncEpoch = syncEpoch;
-    return task.whenComplete(() {
+    try {
+      return await task;
+    } finally {
       if (identical(_conversationIndexLoginSync, task)) {
         _conversationIndexLoginSync = null;
         _conversationIndexLoginSyncEpoch = null;
       }
-    });
+    }
+  }
+
+  Future<List<ConvItem>> _syncConversationIndexAndPublishSettings({
+    required int syncEpoch,
+    required int operationEpoch,
+  }) async {
+    final items = await _runConversationMetadataOperation(
+      () => _syncConversationIndexSnapshot(syncEpoch),
+    );
+    await _publishPendingChatSettings(operationEpoch);
+    return items;
   }
 
   Future<List<ConvItem>> _syncConversationIndexSnapshot(int syncEpoch) async {
@@ -954,12 +964,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
     _chatSettingsLoginSync = task;
     _chatSettingsLoginSyncEpoch = syncEpoch;
-    return task.whenComplete(() {
+    try {
+      return await task;
+    } finally {
       if (identical(_chatSettingsLoginSync, task)) {
         _chatSettingsLoginSync = null;
         _chatSettingsLoginSyncEpoch = null;
       }
-    });
+    }
   }
 
   Future<void> _refreshChatSettingsSnapshotAfterServerEvent(

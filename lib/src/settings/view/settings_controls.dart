@@ -574,7 +574,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (lowMotion) =>
-                  context.read<SettingsCubit>().toggleLowMotion(lowMotion),
+                  context.read<SettingsCubit>().setLowMotion(lowMotion),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsColorfulAvatars,
@@ -586,7 +586,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (colorfulAvatars) => context
                   .read<SettingsCubit>()
-                  .toggleColorfulAvatars(colorfulAvatars),
+                  .setColorfulAvatars(colorfulAvatars),
             ),
             if (canChangeAppIcon)
               _SettingsControlRow(
@@ -637,9 +637,8 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.allNotificationsMuted,
               statusKind: _SettingsStatusKind.deviceOnly,
               contentPadding: switchPadding,
-              onChanged: (muted) => context
-                  .read<SettingsCubit>()
-                  .toggleAllNotificationsMuted(muted),
+              onChanged: (muted) =>
+                  context.read<SettingsCubit>().setAllNotificationsMuted(muted),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsMuteChatNotifications,
@@ -651,7 +650,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (muted) => context
                   .read<SettingsCubit>()
-                  .toggleChatNotificationsMuted(muted),
+                  .setChatNotificationsMuted(muted),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsMuteEmailNotifications,
@@ -664,7 +663,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (muted) => context
                   .read<SettingsCubit>()
-                  .toggleEmailNotificationsMuted(muted),
+                  .setEmailNotificationsMuted(muted),
             ),
             if (defaultTargetPlatform.supportsNotificationPreviewControls)
               _SettingsSwitchRow(
@@ -677,7 +676,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                 contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
-                    .toggleNotificationPreviews(enabled),
+                    .setNotificationPreviews(enabled),
               ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.security,
@@ -714,7 +713,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleChatSendOnEnter(enabled),
+                  context.read<SettingsCubit>().setChatSendOnEnter(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsChatReadReceipts,
@@ -725,7 +724,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleChatReadReceipts(enabled),
+                  context.read<SettingsCubit>().setChatReadReceipts(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsTypingIndicators,
@@ -737,7 +736,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (indicateTyping) => context
                   .read<SettingsCubit>()
-                  .toggleIndicateTyping(indicateTyping),
+                  .setIndicateTyping(indicateTyping),
             ),
             if (xmppEnabled) ...[
               _SettingsSwitchRow(
@@ -832,7 +831,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
-                  .toggleEmailSendConfirmation(enabled),
+                  .setEmailSendConfirmation(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailSendOnEnter,
@@ -844,7 +843,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               chats: chatItems,
               contentPadding: switchPadding,
               onChanged: (enabled) =>
-                  context.read<SettingsCubit>().toggleEmailSendOnEnter(enabled),
+                  context.read<SettingsCubit>().setEmailSendOnEnter(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailReadReceipts,
@@ -855,9 +854,8 @@ class _SettingsControlsState extends State<SettingsControls> {
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .toggleEmailReadReceipts(enabled),
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setEmailReadReceipts(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsAutoLoadEmailImages,
@@ -868,9 +866,8 @@ class _SettingsControlsState extends State<SettingsControls> {
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .toggleAutoLoadEmailImages(enabled),
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setAutoLoadEmailImages(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailComposerWatermark,
@@ -883,7 +880,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
-                  .toggleEmailComposerWatermark(enabled),
+                  .setEmailComposerWatermark(enabled),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsShareTokenFooter,
@@ -894,9 +891,8 @@ class _SettingsControlsState extends State<SettingsControls> {
               enabled: emailEnabled,
               chats: chatItems,
               contentPadding: switchPadding,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .toggleShareTokenSignature(enabled),
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setShareTokenSignature(enabled),
             ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.about,
@@ -2463,9 +2459,8 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
         if (decision.dontShowAgain) {
           unawaited(
             fireAndForget(
-              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
-                false,
-              ),
+              () =>
+                  context.read<SettingsCubit>().setEmailSendConfirmation(false),
               operationName: 'FeedbackPrompt.disableEmailSendConfirmation',
             ),
           );

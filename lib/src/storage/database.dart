@@ -410,7 +410,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<List<Message>> searchChatMessages({
-    required String jid,
+    required String chatId,
     String? query,
     String? subject,
     bool excludeSubject = false,
@@ -420,7 +420,7 @@ abstract interface class XmppDatabase implements Database {
     bool ascending,
   });
 
-  Future<List<String>> subjectsForChat(String jid);
+  Future<List<String>> subjectsForChat(String chatId);
 
   Future<Message?> getMessageByStanzaID(
     String stanzaID, {
@@ -2810,13 +2810,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     required int start,
     required int end,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
-  }) {
-    return _chatMessagesSelectable(
+  }) async {
+    final items = await _chatMessagesSelectable(
       jid: jid,
       filter: filter,
       limit: end,
       offset: start,
-    ).get().then(_filterMessagesForDisplay);
+    ).get();
+    return _filterMessagesForDisplay(items);
   }
 
   Selectable<QueryRow> _relatedChatHistoryPreviewRows({
@@ -2967,14 +2968,15 @@ ORDER BY
       beforeMessageId: beforeMessageId,
       beforeDeltaMsgId: beforeDeltaMsgId,
     );
-    return _chatMessagesBeforeSelectable(
+    final items = await _chatMessagesBeforeSelectable(
       jid: jid,
       filter: filter,
       limit: limit,
       beforeTimestamp: beforeTimestamp,
       beforeRowId: beforeRowId,
       beforeDeltaMsgId: beforeDeltaMsgId,
-    ).get().then(_filterMessagesForDisplay);
+    ).get();
+    return _filterMessagesForDisplay(items);
   }
 
   @override
@@ -3447,7 +3449,7 @@ ORDER BY
 
   @override
   Future<List<Message>> searchChatMessages({
-    required String jid,
+    required String chatId,
     String? query,
     String? subject,
     bool excludeSubject = false,
@@ -3463,7 +3465,7 @@ ORDER BY
     final hasSubject = normalizedSubject.isNotEmpty;
     final hasCollectionFilter = normalizedCollectionId.isNotEmpty;
     if (!hasQuery && !hasSubject && !hasCollectionFilter) return const [];
-    final ruleChat = hasCollectionFilter ? await getChat(jid) : null;
+    final ruleChat = hasCollectionFilter ? await getChat(chatId) : null;
     final ruleAddressKeys = ruleChat == null
         ? const <String>{}
         : ruleChat.contactFolderAddressKeys;
@@ -3554,8 +3556,8 @@ ORDER BY
       LIMIT ?
       ''',
       variables: [
-        Variable<String>(jid),
-        Variable<String>(jid),
+        Variable<String>(chatId),
+        Variable<String>(chatId),
         if (hasQuery) Variable<String>(ftsQuery),
         if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
         if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
@@ -3574,14 +3576,12 @@ ORDER BY
         messageCollectionMemberships,
       },
     );
-    return selectable
-        .map((row) => messages.map(row.data))
-        .get()
-        .then(_filterMessagesForDisplay);
+    final items = await selectable.map((row) => messages.map(row.data)).get();
+    return _filterMessagesForDisplay(items);
   }
 
   @override
-  Future<List<String>> subjectsForChat(String jid) async {
+  Future<List<String>> subjectsForChat(String chatId) async {
     final selectable = customSelect(
       '''
       SELECT DISTINCT TRIM(ms.subject) AS subject
@@ -3595,7 +3595,7 @@ ORDER BY
         AND TRIM(ms.subject) <> ''
       ORDER BY LOWER(TRIM(ms.subject)) ASC
       ''',
-      variables: [Variable<String>(jid)],
+      variables: [Variable<String>(chatId)],
       readsFrom: {messageShares, messageCopies, messages},
     );
     final rows = await selectable.get();
@@ -14017,14 +14017,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Future<ContactPreference?> getContactPreference(String addressKey) {
+  Future<ContactPreference?> getContactPreference(String addressKey) async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
-      return Future<ContactPreference?>.value();
+      return null;
     }
-    return getPrivateContactRecord(key).then(
-      (record) => record == null ? null : _privateContactAsPreference(record),
-    );
+    final record = await getPrivateContactRecord(key);
+    return record == null ? null : _privateContactAsPreference(record);
   }
 
   List<ContactPreference> _privateContactsAsPreferences(

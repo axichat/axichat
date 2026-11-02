@@ -241,7 +241,7 @@ class AccessibilityActionBloc
       return;
     }
     if (action is AccessibilityInviteDecisionAction) {
-      _handleInviteDecision(action, emit);
+      await _handleInviteDecision(action, emit);
       return;
     }
     if (action is AccessibilityDismissHighlightAction) {
@@ -889,7 +889,7 @@ class AccessibilityActionBloc
     await _openChatMessages(_accessibilityContactForChat(principalChat), emit);
   }
 
-  void _handleInviteDecision(
+  Future<void> _handleInviteDecision(
     AccessibilityInviteDecisionAction action,
     Emitter<AccessibilityActionState> emit,
   ) async {

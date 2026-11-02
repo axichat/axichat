@@ -321,7 +321,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await updateEndpointConfig(const EndpointConfig());
   }
 
-  Future<void> toggleBackgroundMessaging(
+  Future<void> setBackgroundMessaging(
     bool enabled, {
     String? accountJid,
   }) async {
@@ -526,21 +526,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     return _defaultBackgroundMessagingEnabled;
   }
 
-  Future<void> toggleChatNotificationsMuted(bool muted) async {
+  Future<void> setChatNotificationsMuted(bool muted) async {
     await _emitLocalSettingsState(
       state.copyWith(chatNotificationsMuted: muted),
       changedSettingIds: const {GlobalSettingId.chatNotificationsMuted},
     );
   }
 
-  Future<void> toggleEmailNotificationsMuted(bool muted) async {
+  Future<void> setEmailNotificationsMuted(bool muted) async {
     await _emitLocalSettingsState(
       state.copyWith(emailNotificationsMuted: muted),
       changedSettingIds: const {GlobalSettingId.emailNotificationsMuted},
     );
   }
 
-  Future<void> toggleAllNotificationsMuted(bool muted) async {
+  Future<void> setAllNotificationsMuted(bool muted) async {
     await _emitLocalSettingsState(
       state.copyWith(
         chatNotificationsMuted: muted,
@@ -553,21 +553,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<void> toggleNotificationPreviews(bool enabled) async {
+  Future<void> setNotificationPreviews(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(notificationPreviewsEnabled: enabled),
       changedSettingIds: const {GlobalSettingId.notificationPreviews},
     );
   }
 
-  Future<void> toggleChatReadReceipts(bool enabled) async {
+  Future<void> setChatReadReceipts(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(chatReadReceipts: enabled),
       changedSettingIds: const {GlobalSettingId.chatReadReceipts},
     );
   }
 
-  Future<void> toggleEmailReadReceipts(bool enabled) async {
+  Future<void> setEmailReadReceipts(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(emailReadReceipts: enabled),
       changedSettingIds: const {GlobalSettingId.emailReadReceipts},
@@ -610,21 +610,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _verifyEmailSenderDisplayNameApplication();
   }
 
-  Future<void> toggleChatSendOnEnter(bool enabled) async {
+  Future<void> setChatSendOnEnter(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(chatSendOnEnter: enabled),
       changedSettingIds: const {GlobalSettingId.chatSendOnEnter},
     );
   }
 
-  Future<void> toggleEmailSendOnEnter(bool enabled) async {
+  Future<void> setEmailSendOnEnter(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(emailSendOnEnter: enabled),
       changedSettingIds: const {GlobalSettingId.emailSendOnEnter},
     );
   }
 
-  Future<void> toggleEmailSendConfirmation(bool enabled) async {
+  Future<void> setEmailSendConfirmation(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(emailSendConfirmationEnabled: enabled),
       changedSettingIds: const {GlobalSettingId.emailSendConfirmation},
@@ -737,7 +737,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _feedbackPromptTimer = null;
   }
 
-  Future<void> toggleColorfulAvatars(bool colorfulAvatars) async {
+  Future<void> setColorfulAvatars(bool colorfulAvatars) async {
     await _emitLocalSettingsState(
       state.copyWith(colorfulAvatars: colorfulAvatars),
       changedSettingIds: const {GlobalSettingId.colorfulAvatars},
@@ -1055,28 +1055,28 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<void> toggleLowMotion(bool lowMotion) async {
+  Future<void> setLowMotion(bool lowMotion) async {
     await _emitLocalSettingsState(
       state.copyWith(lowMotion: lowMotion),
       changedSettingIds: const {GlobalSettingId.lowMotion},
     );
   }
 
-  Future<void> toggleIndicateTyping(bool indicateTyping) async {
+  Future<void> setIndicateTyping(bool indicateTyping) async {
     await _emitLocalSettingsState(
       state.copyWith(indicateTyping: indicateTyping),
       changedSettingIds: const {GlobalSettingId.typingIndicators},
     );
   }
 
-  Future<void> toggleShareTokenSignature(bool enabled) async {
+  Future<void> setShareTokenSignature(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(shareTokenSignatureEnabled: enabled),
       changedSettingIds: const {GlobalSettingId.shareSignature},
     );
   }
 
-  Future<void> toggleEmailComposerWatermark(bool enabled) async {
+  Future<void> setEmailComposerWatermark(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(emailComposerWatermarkEnabled: enabled),
       changedSettingIds: const {GlobalSettingId.emailComposerWatermark},
@@ -1153,35 +1153,35 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<void> toggleHideCompletedScheduled(bool hide) async {
+  Future<void> setHideCompletedScheduled(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(hideCompletedScheduled: hide),
       changedSettingIds: const {GlobalSettingId.hideCompletedScheduled},
     );
   }
 
-  Future<void> toggleHideCompletedUnscheduled(bool hide) async {
+  Future<void> setHideCompletedUnscheduled(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(hideCompletedUnscheduled: hide),
       changedSettingIds: const {GlobalSettingId.hideCompletedUnscheduled},
     );
   }
 
-  Future<void> toggleHideCompletedReminders(bool hide) async {
+  Future<void> setHideCompletedReminders(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(hideCompletedReminders: hide),
       changedSettingIds: const {GlobalSettingId.hideCompletedReminders},
     );
   }
 
-  Future<void> toggleHideCompletedCriticalPaths(bool hide) async {
+  Future<void> setHideCompletedCriticalPaths(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(hideCompletedCriticalPaths: hide),
       changedSettingIds: const {GlobalSettingId.hideCompletedCriticalPaths},
     );
   }
 
-  Future<void> toggleHideCompletedTaskPage(bool hide) async {
+  Future<void> setHideCompletedTaskPage(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(
         hideCompletedUnscheduled: hide,
@@ -1233,7 +1233,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<void> toggleAutoLoadEmailImages(bool enabled) async {
+  Future<void> setAutoLoadEmailImages(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(autoLoadEmailImages: enabled),
       changedSettingIds: const {GlobalSettingId.emailImageAutoload},

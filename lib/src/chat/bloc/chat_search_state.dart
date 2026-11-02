@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+part of 'package:axichat/src/chat/bloc/chat_search_cubit.dart';
+
+class ChatSearchState extends Equatable {
+  static const Object _unset = Object();
+
+  const ChatSearchState({
+    this.active = false,
+    this.query = '',
+    this.sort = SearchSortOrder.newestFirst,
+    this.filter = MessageTimelineFilter.directOnly,
+    this.importantOnly = false,
+    this.status = RequestStatus.none,
+    this.results = const [],
+    this.error,
+    this.subjectFilter,
+    this.excludeSubject = false,
+    this.subjects = const [],
+  });
+
+  final bool active;
+  final String query;
+  final SearchSortOrder sort;
+  final MessageTimelineFilter filter;
+  final bool importantOnly;
+  final RequestStatus status;
+  final List<Message> results;
+  final String? error;
+  final String? subjectFilter;
+  final bool excludeSubject;
+  final List<String> subjects;
+
+  bool get hasResults => results.isNotEmpty;
+
+  ChatSearchState copyWith({
+    bool? active,
+    String? query,
+    SearchSortOrder? sort,
+    MessageTimelineFilter? filter,
+    bool? importantOnly,
+    RequestStatus? status,
+    List<Message>? results,
+    String? error,
+    Object? subjectFilter = _unset,
+    bool? excludeSubject,
+    List<String>? subjects,
+  }) {
+    return ChatSearchState(
+      active: active ?? this.active,
+      query: query ?? this.query,
+      sort: sort ?? this.sort,
+      filter: filter ?? this.filter,
+      importantOnly: importantOnly ?? this.importantOnly,
+      status: status ?? this.status,
+      results: results ?? this.results,
+      error: error,
+      subjectFilter: identical(subjectFilter, _unset)
+          ? this.subjectFilter
+          : subjectFilter as String?,
+      excludeSubject: excludeSubject ?? this.excludeSubject,
+      subjects: subjects ?? this.subjects,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+    active,
+    query,
+    sort,
+    filter,
+    importantOnly,
+    status,
+    results,
+    error,
+    subjectFilter,
+    excludeSubject,
+    subjects,
+  ];
+}

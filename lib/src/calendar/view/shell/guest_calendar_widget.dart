@@ -367,8 +367,10 @@ class _GuestCalendarWidgetState
               VoidCallback? onTap,
               VoidCallback? onDragStart,
               bool allowContextMenu = false,
-            }) => sidebarState.buildSearchTaskTile(
-              task,
+            }) => TaskSidebarSearchTaskTile<GuestCalendarBloc>(
+              key: ValueKey(task.id),
+              sidebar: sidebarState,
+              task: task,
               metadata: metadata,
               trailing: trailing,
               requiresLongPress: requiresLongPress,
@@ -404,7 +406,7 @@ class _GuestCalendarWidgetState
   @override
   void handleStateChanges(BuildContext context, CalendarState state) {
     if (state.error != null && mounted) {
-      FeedbackSystem.showError(context, state.error!);
+      FeedbackSystem.showError(context, state.error!.resolve(context.l10n));
     }
     final warning = state.syncWarning;
     if (warning != null && mounted) {

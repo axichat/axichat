@@ -58,6 +58,7 @@ Future<void> showContactDetailsSheet({
         providers: [
           BlocProvider.value(value: locate<SettingsCubit>()),
           BlocProvider.value(value: locate<ContactsCubit>()),
+          BlocProvider.value(value: locate<ProfileCubit>()),
           BlocProvider.value(value: locate<BlocklistCubit>()),
           BlocProvider.value(value: locate<FoldersCubit>()),
           if (emailService != null)

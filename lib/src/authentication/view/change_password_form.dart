@@ -104,7 +104,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     _passwordRiskResetTick++;
   }
 
-  void _onPressed(BuildContext context) async {
+  Future<void> _onPressed(BuildContext context) async {
     final focusScope = FocusScope.of(context);
     final origin = focusScope.focusedControlInTree;
     final form = _formKey.currentState;
@@ -146,18 +146,29 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       return;
     }
     final passwordWasSkipped = locate<AuthenticationCubit>().passwordWasSkipped;
-    await locate<AuthenticationCubit>().changePassword(
+    final submission = (
+      oldPassword: _passwordTextController.text,
+      password: _newPasswordTextController.text,
+      password2: _newPassword2TextController.text,
+    );
+    final succeeded = await locate<AuthenticationCubit>().changePassword(
       username: locate<ProfileCubit>().state.username,
       host: settingsState.endpointConfig.domain,
-      oldPassword: passwordWasSkipped ? '' : _passwordTextController.value.text,
-      password: _newPasswordTextController.value.text,
-      password2: _newPassword2TextController.value.text,
+      oldPassword: passwordWasSkipped ? '' : submission.oldPassword,
+      password: submission.password,
+      password2: submission.password2,
     );
-    if (!mounted) return;
-    _passwordTextController.clear();
-    _newPasswordTextController.clear();
-    _newPassword2TextController.clear();
-    setState(_clearPasswordSafetyState);
+    if (!mounted || !succeeded) return;
+    if (_passwordTextController.text == submission.oldPassword) {
+      _passwordTextController.clear();
+    }
+    if (_newPasswordTextController.text == submission.password) {
+      _newPasswordTextController.clear();
+      setState(_clearPasswordSafetyState);
+    }
+    if (_newPassword2TextController.text == submission.password2) {
+      _newPassword2TextController.clear();
+    }
   }
 
   @override

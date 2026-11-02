@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -125,12 +126,6 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
       widget.onChanged != null &&
       widget.options.isNotEmpty;
 
-  bool get _canRequestFocus =>
-      _enabled ||
-      (widget.busy &&
-          (_triggerFocus.hasFocus ||
-              _triggerFocus.enclosingScope?.focusedChild == _triggerFocus));
-
   AxiDropdownOption<T>? get _selectedOption {
     for (final option in widget.options) {
       if (option.value == widget.value) {
@@ -160,29 +155,6 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
     }
   }
 
-  Widget _withKeyboardActivation(Widget child) {
-    return Shortcuts(
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-      },
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              if (_enabled) {
-                _popoverController.toggle();
-              }
-              return null;
-            },
-          ),
-        },
-        child: child,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final selected = _selectedOption;
@@ -191,9 +163,30 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
         selected?.selectedChild ??
         selected?.child ??
         Text(selected?.label ?? '');
-    final trigger = widget.decoration == null && widget.padding == null
-        ? _buttonTrigger(context, selectedChild)
-        : _decoratedTrigger(context, selectedChild);
+    final trigger = _AxiDropdownTrigger(
+      enabled: _enabled,
+      busy: widget.busy,
+      focusNode: _triggerFocus,
+      bounceController: _bounceController,
+      statesListenable: _triggerStates,
+      onStateChanged: _updateTriggerState,
+      onToggle: _popoverController.toggle,
+      onActivate: () {
+        if (_enabled) {
+          _popoverController.toggle();
+        }
+      },
+      buttonSize: widget.buttonSize,
+      widthBehavior: widget.widthBehavior,
+      minWidth: widget.minWidth,
+      maxWidth: widget.maxWidth,
+      decoration: widget.decoration,
+      padding: widget.padding,
+      trailing: widget.trailing,
+      tooltip: widget.tooltip,
+      semanticLabel: widget.semanticLabel,
+      child: selectedChild,
+    );
     return AxiPopover(
       controller: _popoverController,
       closeOnTapOutside: widget.closeOnTapOutside,
@@ -234,8 +227,59 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
       child: trigger,
     );
   }
+}
 
-  Widget _buttonTrigger(BuildContext context, Widget selectedChild) {
+class _AxiDropdownTrigger extends StatelessWidget {
+  const _AxiDropdownTrigger({
+    required this.child,
+    required this.enabled,
+    required this.busy,
+    required this.focusNode,
+    required this.bounceController,
+    required this.statesListenable,
+    required this.onStateChanged,
+    required this.onToggle,
+    required this.onActivate,
+    required this.buttonSize,
+    required this.widthBehavior,
+    this.minWidth,
+    this.maxWidth,
+    this.decoration,
+    this.padding,
+    this.trailing,
+    this.tooltip,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final bool enabled;
+  final bool busy;
+  final FocusNode focusNode;
+  final AxiTapBounceController bounceController;
+  final ValueListenable<Set<WidgetState>> statesListenable;
+  final void Function(WidgetState state, bool enabled) onStateChanged;
+  final VoidCallback onToggle;
+  final VoidCallback onActivate;
+  final AxiButtonSize buttonSize;
+  final AxiButtonWidth widthBehavior;
+  final double? minWidth;
+  final double? maxWidth;
+  final ShadDecoration? decoration;
+  final EdgeInsets? padding;
+  final Widget? trailing;
+  final String? tooltip;
+  final String? semanticLabel;
+
+  bool get _usesDecorator => decoration != null || padding != null;
+
+  bool get _canRequestFocus =>
+      enabled ||
+      (busy &&
+          (focusNode.hasFocus ||
+              focusNode.enclosingScope?.focusedChild == focusNode));
+
+  @override
+  Widget build(BuildContext context) {
     final Duration pressDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
@@ -249,114 +293,158 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
               .round(),
     );
     return ValueListenableBuilder<Set<WidgetState>>(
-      valueListenable: _triggerStates,
+      valueListenable: statesListenable,
       builder: (context, states, _) {
-        final hovered = states.contains(WidgetState.hovered);
-        final pressed = states.contains(WidgetState.pressed);
         final focused = states.contains(WidgetState.focused);
         final colors = context.colorScheme;
-        final active = focused || (_enabled && (hovered || pressed));
-        final background = active ? colors.accent : colors.secondary;
-        final foreground = active
-            ? colors.accentForeground
-            : colors.secondaryForeground;
-        final disabledForeground = colors.mutedForeground;
-        final triggerForeground = _enabled ? foreground : disabledForeground;
-        final gap = widget.buttonSize.gap(context.spacing);
-        Widget content = ConstrainedBox(
-          constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
-          child: Padding(
-            padding: widget.buttonSize.padding(context.spacing),
-            child: Row(
-              mainAxisSize: widget.widthBehavior == AxiButtonWidth.expand
-                  ? MainAxisSize.max
-                  : MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(child: selectedChild),
-                SizedBox(width: gap),
-                widget.trailing ??
-                    Icon(
-                      LucideIcons.chevronDown,
-                      size: context.sizing.menuItemIconSize,
-                    ),
-              ],
+        final gap = buttonSize.gap(context.spacing);
+        Widget trigger;
+        if (_usesDecorator) {
+          final foreground = enabled
+              ? colors.foreground
+              : colors.mutedForeground;
+          trigger = ShadDecorator(
+            focused: focused,
+            decoration: decoration,
+            child: Padding(
+              padding: padding ?? buttonSize.padding(context.spacing),
+              child: Row(
+                mainAxisSize: widthBehavior == AxiButtonWidth.expand
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(child: child),
+                  SizedBox(width: gap),
+                  trailing ??
+                      Icon(
+                        LucideIcons.chevronDown,
+                        size: context.sizing.menuItemIconSize,
+                      ),
+                ],
+              ),
             ),
-          ),
-        );
-        content = IconTheme.merge(
-          data: IconThemeData(color: triggerForeground),
-          child: DefaultTextStyle(
-            style: context.textTheme.small.copyWith(color: triggerForeground),
-            textAlign: TextAlign.center,
+          );
+          trigger = IconTheme.merge(
+            data: IconThemeData(color: foreground),
+            child: DefaultTextStyle.merge(
+              style: context.textTheme.small.copyWith(color: foreground),
+              child: trigger,
+            ),
+          );
+        } else {
+          final hovered = states.contains(WidgetState.hovered);
+          final pressed = states.contains(WidgetState.pressed);
+          final active = focused || (enabled && (hovered || pressed));
+          final background = active ? colors.accent : colors.secondary;
+          final foreground = active
+              ? colors.accentForeground
+              : colors.secondaryForeground;
+          final disabledForeground = colors.mutedForeground;
+          final triggerForeground = enabled ? foreground : disabledForeground;
+          Widget content = ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: context.sizing.menuItemHeight,
+            ),
+            child: Padding(
+              padding: buttonSize.padding(context.spacing),
+              child: Row(
+                mainAxisSize: widthBehavior == AxiButtonWidth.expand
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(child: child),
+                  SizedBox(width: gap),
+                  trailing ??
+                      Icon(
+                        LucideIcons.chevronDown,
+                        size: context.sizing.menuItemIconSize,
+                      ),
+                ],
+              ),
+            ),
+          );
+          content = IconTheme.merge(
+            data: IconThemeData(color: triggerForeground),
+            child: DefaultTextStyle(
+              style: context.textTheme.small.copyWith(color: triggerForeground),
+              textAlign: TextAlign.center,
+              child: content,
+            ),
+          );
+          trigger = Material(
+            color: background,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(
+                buttonSize.cornerRadius(context.radii),
+              ),
+              side: BorderSide.none,
+            ),
+            clipBehavior: Clip.antiAlias,
             child: content,
-          ),
-        );
-        Widget trigger = Material(
-          color: background,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(
-              widget.buttonSize.cornerRadius(context.radii),
-            ),
-            side: BorderSide.none,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: content,
-        );
-        if (widget.minWidth != null || widget.maxWidth != null) {
+          );
+        }
+        if (minWidth != null || maxWidth != null) {
           trigger = ConstrainedBox(
             constraints: BoxConstraints(
-              minWidth: widget.minWidth ?? 0,
-              maxWidth: widget.maxWidth ?? double.infinity,
+              minWidth: minWidth ?? 0,
+              maxWidth: maxWidth ?? double.infinity,
             ),
             child: trigger,
           );
         }
         trigger = ShadFocusable(
-          focusNode: _triggerFocus,
+          focusNode: focusNode,
           canRequestFocus: _canRequestFocus,
-          onFocusChange: (value) =>
-              _updateTriggerState(WidgetState.focused, value),
+          onFocusChange: (value) => onStateChanged(WidgetState.focused, value),
           builder: (context, focused, child) =>
               child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
             excludeFromSemantics: true,
-            cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
-            onHoverChange: _enabled
-                ? (value) => _updateTriggerState(WidgetState.hovered, value)
+            onHoverChange: enabled
+                ? (value) => onStateChanged(WidgetState.hovered, value)
                 : null,
-            onTap: _enabled ? _popoverController.toggle : null,
-            onTapDown: _enabled
+            onTap: enabled ? onToggle : null,
+            onTapDown: enabled
                 ? (details) {
-                    _updateTriggerState(WidgetState.pressed, true);
-                    _bounceController.handleTapDown(details);
+                    onStateChanged(WidgetState.pressed, true);
+                    bounceController.handleTapDown(details);
                   }
                 : null,
-            onTapUp: _enabled
+            onTapUp: enabled
                 ? (details) {
-                    _updateTriggerState(WidgetState.pressed, false);
-                    _bounceController.handleTapUp(details);
+                    onStateChanged(WidgetState.pressed, false);
+                    bounceController.handleTapUp(details);
                   }
                 : null,
-            onTapCancel: _enabled
+            onTapCancel: enabled
                 ? () {
-                    _updateTriggerState(WidgetState.pressed, false);
-                    _bounceController.handleTapCancel();
+                    onStateChanged(WidgetState.pressed, false);
+                    bounceController.handleTapCancel();
                   }
                 : null,
             child: trigger,
           ),
         );
-        trigger = _withKeyboardActivation(trigger);
+        if (_usesDecorator) {
+          trigger = Material(color: Colors.transparent, child: trigger);
+        }
+        trigger = _AxiDropdownKeyboardActivation(
+          onActivate: onActivate,
+          child: trigger,
+        );
         trigger = ExcludeFocusTraversal(
-          excluding: widget.busy,
+          excluding: busy,
           child: AxiTapBounce(
-            enabled: _enabled,
-            controller: _bounceController,
-            scale: widget.buttonSize == AxiButtonSize.sm
+            enabled: enabled,
+            controller: bounceController,
+            scale: buttonSize == AxiButtonSize.sm
                 ? context.motion.buttonCompactBounceScale
                 : context.motion.buttonBounceScale,
             pressDuration: pressDuration,
@@ -365,164 +453,57 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           ),
         );
         trigger = Opacity(
-          opacity: _enabled ? 1 : ShadTheme.of(context).disabledOpacity,
+          opacity: enabled ? 1 : ShadTheme.of(context).disabledOpacity,
           child: trigger,
         );
-        if (widget.tooltip != null) {
+        if (tooltip != null) {
           trigger = AxiTooltip(
             builder: (context) =>
-                Text(widget.tooltip!, style: context.textTheme.muted),
+                Text(tooltip!, style: context.textTheme.muted),
             child: trigger,
           );
         }
         return Semantics(
           button: true,
-          enabled: _enabled,
-          label: widget.semanticLabel ?? widget.tooltip,
-          value: widget.busy ? context.l10n.accessibilityLoadingLabel : null,
-          onTap: _enabled ? _popoverController.toggle : null,
+          enabled: enabled,
+          label: semanticLabel ?? tooltip,
+          value: busy ? context.l10n.accessibilityLoadingLabel : null,
+          onTap: enabled ? onToggle : null,
           child: trigger,
         );
       },
     );
   }
+}
 
-  Widget _decoratedTrigger(BuildContext context, Widget selectedChild) {
-    final Duration pressDuration = Duration(
-      milliseconds:
-          (baseAnimationDuration.inMilliseconds *
-                  context.motion.buttonPressDurationFactor)
-              .round(),
-    );
-    final Duration releaseDuration = Duration(
-      milliseconds:
-          (baseAnimationDuration.inMilliseconds *
-                  context.motion.buttonReleaseDurationFactor)
-              .round(),
-    );
-    return ValueListenableBuilder<Set<WidgetState>>(
-      valueListenable: _triggerStates,
-      builder: (context, states, _) {
-        final focused = states.contains(WidgetState.focused);
-        final colors = context.colorScheme;
-        final foreground = _enabled
-            ? colors.foreground
-            : colors.mutedForeground;
-        final gap = widget.buttonSize.gap(context.spacing);
-        Widget trigger = ShadDecorator(
-          focused: focused,
-          decoration: widget.decoration,
-          child: Padding(
-            padding:
-                widget.padding ?? widget.buttonSize.padding(context.spacing),
-            child: Row(
-              mainAxisSize: widget.widthBehavior == AxiButtonWidth.expand
-                  ? MainAxisSize.max
-                  : MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(child: selectedChild),
-                SizedBox(width: gap),
-                widget.trailing ??
-                    Icon(
-                      LucideIcons.chevronDown,
-                      size: context.sizing.menuItemIconSize,
-                    ),
-              ],
-            ),
-          ),
-        );
-        trigger = IconTheme.merge(
-          data: IconThemeData(color: foreground),
-          child: DefaultTextStyle.merge(
-            style: context.textTheme.small.copyWith(color: foreground),
-            child: trigger,
-          ),
-        );
-        if (widget.minWidth != null || widget.maxWidth != null) {
-          trigger = ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: widget.minWidth ?? 0,
-              maxWidth: widget.maxWidth ?? double.infinity,
-            ),
-            child: trigger,
-          );
-        }
-        trigger = Material(
-          color: Colors.transparent,
-          child: ShadFocusable(
-            focusNode: _triggerFocus,
-            canRequestFocus: _canRequestFocus,
-            onFocusChange: (value) =>
-                _updateTriggerState(WidgetState.focused, value),
-            builder: (context, focused, child) =>
-                child ?? const SizedBox.shrink(),
-            child: ShadGestureDetector(
-              excludeFromSemantics: true,
-              cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
-              behavior: HitTestBehavior.opaque,
-              hoverStrategies: ShadTheme.of(context).hoverStrategies,
-              onHoverChange: _enabled
-                  ? (value) => _updateTriggerState(WidgetState.hovered, value)
-                  : null,
-              onTap: _enabled ? _popoverController.toggle : null,
-              onTapDown: _enabled
-                  ? (details) {
-                      _updateTriggerState(WidgetState.pressed, true);
-                      _bounceController.handleTapDown(details);
-                    }
-                  : null,
-              onTapUp: _enabled
-                  ? (details) {
-                      _updateTriggerState(WidgetState.pressed, false);
-                      _bounceController.handleTapUp(details);
-                    }
-                  : null,
-              onTapCancel: _enabled
-                  ? () {
-                      _updateTriggerState(WidgetState.pressed, false);
-                      _bounceController.handleTapCancel();
-                    }
-                  : null,
-              child: trigger,
-            ),
-          ),
-        );
-        trigger = _withKeyboardActivation(trigger);
-        trigger = ExcludeFocusTraversal(
-          excluding: widget.busy,
-          child: AxiTapBounce(
-            enabled: _enabled,
-            controller: _bounceController,
-            scale: widget.buttonSize == AxiButtonSize.sm
-                ? context.motion.buttonCompactBounceScale
-                : context.motion.buttonBounceScale,
-            pressDuration: pressDuration,
-            releaseDuration: releaseDuration,
-            child: trigger,
-          ),
-        );
-        trigger = Opacity(
-          opacity: _enabled ? 1 : ShadTheme.of(context).disabledOpacity,
-          child: trigger,
-        );
-        if (widget.tooltip != null) {
-          trigger = AxiTooltip(
-            builder: (context) =>
-                Text(widget.tooltip!, style: context.textTheme.muted),
-            child: trigger,
-          );
-        }
-        return Semantics(
-          button: true,
-          enabled: _enabled,
-          label: widget.semanticLabel ?? widget.tooltip,
-          value: widget.busy ? context.l10n.accessibilityLoadingLabel : null,
-          onTap: _enabled ? _popoverController.toggle : null,
-          child: trigger,
-        );
+class _AxiDropdownKeyboardActivation extends StatelessWidget {
+  const _AxiDropdownKeyboardActivation({
+    required this.onActivate,
+    required this.child,
+  });
+
+  final VoidCallback onActivate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onActivate();
+              return null;
+            },
+          ),
+        },
+        child: child,
+      ),
     );
   }
 }

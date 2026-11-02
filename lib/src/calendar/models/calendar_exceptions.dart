@@ -1,6 +1,55 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:io';
+
+import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
+
+enum CalendarFailure {
+  taskNotFound,
+  titleEmpty,
+  titleTooLong,
+  descriptionTooLong,
+  inputInvalid,
+  addFailed,
+  updateFailed,
+  deleteFailed,
+  network,
+  storage,
+  unknown;
+
+  static CalendarFailure from(
+    Object error, {
+    CalendarFailure fallback = CalendarFailure.unknown,
+  }) => switch (error) {
+    CalendarTaskNotFoundException() => CalendarFailure.taskNotFound,
+    CalendarValidationException(:final failure) => failure,
+    CalendarStorageException() => CalendarFailure.storage,
+    CalendarSyncException() ||
+    SocketException() ||
+    HttpException() => CalendarFailure.network,
+    FileSystemException() => CalendarFailure.storage,
+    _ => fallback,
+  };
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    CalendarFailure.taskNotFound => l10n.calendarErrorTaskNotFound,
+    CalendarFailure.titleEmpty => l10n.calendarErrorTitleEmpty,
+    CalendarFailure.titleTooLong => l10n.calendarTaskTitleTooLong(
+      calendarTaskTitleMaxLength,
+    ),
+    CalendarFailure.descriptionTooLong => l10n.calendarErrorDescriptionTooLong,
+    CalendarFailure.inputInvalid => l10n.calendarErrorInputInvalid,
+    CalendarFailure.addFailed => l10n.calendarErrorAddFailed,
+    CalendarFailure.updateFailed => l10n.calendarErrorUpdateFailed,
+    CalendarFailure.deleteFailed => l10n.calendarErrorDeleteFailed,
+    CalendarFailure.network => l10n.calendarErrorNetwork,
+    CalendarFailure.storage => l10n.calendarErrorStorage,
+    CalendarFailure.unknown => l10n.calendarErrorUnknown,
+  };
+}
+
 sealed class CalendarException implements Exception {
   const CalendarException();
 
@@ -34,12 +83,16 @@ final class CalendarSyncException extends CalendarException {
 }
 
 final class CalendarValidationException extends CalendarException {
-  const CalendarValidationException(String field, String reason)
-    : _field = field,
-      _reason = reason;
+  const CalendarValidationException(
+    String field,
+    String reason, {
+    this.failure = CalendarFailure.inputInvalid,
+  }) : _field = field,
+       _reason = reason;
 
   final String _field;
   final String _reason;
+  final CalendarFailure failure;
 
   @override
   String get message => 'Validation failed';

@@ -5,14 +5,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/storage/impatient_completer.dart';
-import 'calendar_storage_registry.dart';
-import 'storage_builders.dart';
+import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
+import 'package:axichat/src/calendar/storage/storage_builders.dart';
 
 class CalendarStorageManager extends ChangeNotifier {
   CalendarStorageManager({required CalendarStorageRegistry registry})
@@ -23,7 +24,7 @@ class CalendarStorageManager extends ChangeNotifier {
   ImpatientCompleter<Storage>? _authStorageCompleter;
   String? _authStorageAccountAddress;
   String? _authStorageScopeKey;
-  Future<void> _authStorageQueue = Future<void>.value();
+  final AsyncQueue _authStorageQueue = AsyncQueue();
 
   Storage? get guestStorage => _guestStorageCompleter?.value;
 
@@ -79,7 +80,7 @@ class CalendarStorageManager extends ChangeNotifier {
       accountAddress: normalizedAccountAddress,
       encryptionKey: encryptionKey,
     );
-    return _enqueueAuthStorageOperation(
+    return _authStorageQueue.run(
       () => _ensureAuthStorage(
         accountAddress: normalizedAccountAddress,
         encryptionKey: encryptionKey,
@@ -132,7 +133,7 @@ class CalendarStorageManager extends ChangeNotifier {
   }
 
   Future<void> clearAuthStorage() {
-    return _enqueueAuthStorageOperation(_clearAuthStorage);
+    return _authStorageQueue.run(_clearAuthStorage);
   }
 
   Future<void> deleteAuthStorageForAccount({
@@ -144,7 +145,7 @@ class CalendarStorageManager extends ChangeNotifier {
     if (normalizedAccountAddress == null) {
       return Future<void>.value();
     }
-    return _enqueueAuthStorageOperation(
+    return _authStorageQueue.run(
       () => _deleteAuthStorageForAccount(
         accountAddress: normalizedAccountAddress,
         storageRootPath: storageRootPath,
@@ -215,20 +216,6 @@ class CalendarStorageManager extends ChangeNotifier {
       await storage?.close();
     } finally {
       notifyListeners();
-    }
-  }
-
-  Future<T> _enqueueAuthStorageOperation<T>(
-    Future<T> Function() operation,
-  ) async {
-    final previousOperation = _authStorageQueue;
-    final release = Completer<void>();
-    _authStorageQueue = release.future;
-    await previousOperation;
-    try {
-      return await operation();
-    } finally {
-      release.complete();
     }
   }
 }

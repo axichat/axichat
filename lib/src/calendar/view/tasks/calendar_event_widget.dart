@@ -232,7 +232,7 @@ class _CalendarEventWidgetState extends State<CalendarEventWidget>
     HapticFeedback.selectionClick();
   }
 
-  void _updateResize(dynamic details, ResizeDirection direction) {
+  void _updateResize(DragUpdateDetails details, ResizeDirection direction) {
     if (!widget.isDayView ||
         widget.task.isOccurrence ||
         _resizeStartTime == null ||

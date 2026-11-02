@@ -7027,7 +7027,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<List<Message>> searchChatMessages({
-    required String jid,
+    required String chatId,
     String? query,
     String? subject,
     bool excludeSubject = false,
@@ -7046,7 +7046,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return await _dbOpReturning<XmppDatabase, List<Message>>(
       (db) => db.searchChatMessages(
-        jid: jid,
+        chatId: chatId,
         query: trimmed,
         subject: trimmedSubject,
         excludeSubject: excludeSubject,
@@ -7058,9 +7058,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<List<String>> subjectsForChat(String jid) async =>
+  Future<List<String>> subjectsForChat(String chatId) async =>
       await _dbOpReturning<XmppDatabase, List<String>>(
-        (db) => db.subjectsForChat(jid),
+        (db) => db.subjectsForChat(chatId),
       );
 
   Stream<List<MessageCollectionMembershipEntry>>

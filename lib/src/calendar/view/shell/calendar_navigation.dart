@@ -165,7 +165,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
     final settings = context.read<SettingsCubit>().state;
     setState(() => _updatingCompletedVisibility = true);
     try {
-      await context.read<SettingsCubit>().toggleHideCompletedTaskPage(
+      await context.read<SettingsCubit>().setHideCompletedTaskPage(
         !(settings.hideCompletedUnscheduled &&
             settings.hideCompletedReminders &&
             settings.hideCompletedCriticalPaths),
