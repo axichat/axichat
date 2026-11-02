@@ -8753,9 +8753,20 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   @override
   Future<void> saveFileMetadata(FileMetadataData metadata) async {
-    await fileMetadataAccessor.insertOrUpdateOne(
-      _normalizedFileMetadataData(metadata),
-    );
+    var stored = _normalizedFileMetadataData(metadata);
+    final file = stored.file;
+    final scope = _fileScope;
+    if (file != null && scope != null) {
+      stored = stored.copyWith(
+        file: AppOwnedFileLocation(
+          reference: await scope.referenceForStorage(
+            file.reference.storageValue,
+          ),
+          path: file.path,
+        ),
+      );
+    }
+    await fileMetadataAccessor.insertOrUpdateOne(stored);
   }
 
   late final AppOwnedFileScope? _fileScope = _buildFileScope();
@@ -8780,13 +8791,28 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return scope == null ? {value} : scope.storageAliases(value);
   }
 
+  Future<String?> _storedFileValue(String? value) async {
+    final scope = _fileScope;
+    if (value == null || scope == null) return value;
+    return (await scope.referenceForStorage(value)).storageValue;
+  }
+
+  Future<RosterItem> _storedRosterFiles(RosterItem item) async => item.copyWith(
+    avatarPath: await _storedFileValue(item.avatarPath),
+    contactAvatarPath: await _storedFileValue(item.contactAvatarPath),
+  );
+
   @override
   Future<void> relocateFileMetadataPaths(Map<String, String> paths) =>
       transaction(() async {
         for (final entry in paths.entries) {
           await (update(fileMetadata)
                 ..where((row) => row.path.isIn(_fileStorageAliases(entry.key))))
-              .write(FileMetadataCompanion(path: Value(entry.value)));
+              .write(
+                FileMetadataCompanion(
+                  path: Value(await _storedFileValue(entry.value)),
+                ),
+              );
         }
       });
 
@@ -10937,6 +10963,8 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       encryptionProtocol: resolvedEncryptionProtocol,
       lastMessage: lastMessagePreview,
       lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
+      avatarPath: await _storedFileValue(chat.avatarPath),
+      contactAvatarPath: await _storedFileValue(chat.contactAvatarPath),
     );
     await transaction(() async {
       final inserted = await into(
@@ -11107,7 +11135,15 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         changes.archiveSourceChatId.present) {
       throw ArgumentError('Chat identity cannot be changed by a field update.');
     }
-    final fields = changes.copyWith(archived: const Value.absent());
+    final fields = changes.copyWith(
+      archived: const Value.absent(),
+      avatarPath: changes.avatarPath.present
+          ? Value(await _storedFileValue(changes.avatarPath.value))
+          : const Value.absent(),
+      contactAvatarPath: changes.contactAvatarPath.present
+          ? Value(await _storedFileValue(changes.contactAvatarPath.value))
+          : const Value.absent(),
+    );
     if (fields.toColumns(true).isEmpty && !changes.archived.present) {
       return;
     }
@@ -13193,7 +13229,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           ..where((tbl) => tbl.chatId.equals(jid) | tbl.contactJid.equals(jid)))
         .write(
           ChatsCompanion(
-            avatarPath: Value(avatarPath),
+            avatarPath: Value(await _storedFileValue(avatarPath)),
             avatarHash: Value(avatarHash),
           ),
         );
@@ -13249,7 +13285,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required String newPath,
   }) async {
     final normalizedOldPath = oldPath.trim();
-    final normalizedNewPath = newPath.trim();
+    final normalizedNewPath = (await _storedFileValue(newPath.trim()))!;
     if (normalizedOldPath.isEmpty || normalizedNewPath.isEmpty) return;
     if (normalizedOldPath == normalizedNewPath) return;
 
@@ -13351,7 +13387,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(item);
+      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -13363,7 +13399,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(item);
+      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -13372,8 +13408,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> saveRosterItemsOnly(List<RosterItem> items) async {
     if (items.isEmpty) return;
     await transaction(() async {
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
-        batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
+        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
@@ -13397,8 +13434,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           lastChangeTimestamp: emptyTimestamp,
         );
       }
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
-        batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
+        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
@@ -13415,7 +13453,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.updateOne(item);
+      await rosterAccessor.updateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -13424,8 +13462,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> updateRosterItems(List<RosterItem> items) async {
     if (items.isEmpty) return;
     await transaction(() async {
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
-        batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
+        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
@@ -13499,7 +13538,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     await rosterAccessor.updateOne(
       RosterCompanion(
         jid: Value(jid),
-        avatarPath: Value(avatarPath),
+        avatarPath: Value(await _storedFileValue(avatarPath)),
         avatarHash: Value(avatarHash),
       ),
     );

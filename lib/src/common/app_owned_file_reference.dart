@@ -225,15 +225,28 @@ final class AppOwnedFileScope {
   bool pathsMatch(String left, String right) =>
       storageAliases(left).intersection(storageAliases(right)).isNotEmpty;
 
+  Future<AppOwnedFileReference> referenceForStorage(String value) async {
+    final reference = AppOwnedFileReference.decode(value);
+    final legacyPath = reference.legacyPath;
+    if (legacyPath == null) return reference;
+    final portable = referenceForPath(legacyPath);
+    if (portable == null || (await resolve(portable)).path == null) {
+      return reference;
+    }
+    return portable;
+  }
+
   Future<AppOwnedFileLocation> resolve(AppOwnedFileReference reference) async {
-    final path = reference.isPortable
-        ? _portablePath(reference)
-        : reference.legacyPath;
+    final AppOwnedFileReference? portable;
+    if (reference.isPortable) {
+      portable = reference;
+    } else {
+      final legacyPath = reference.legacyPath;
+      portable = legacyPath == null ? null : referenceForPath(legacyPath);
+    }
+    final path = portable == null ? null : _portablePath(portable);
     if (path == null) {
       return AppOwnedFileLocation(reference: reference, path: null);
-    }
-    if (!reference.isPortable) {
-      return AppOwnedFileLocation(reference: reference, path: path);
     }
     try {
       final relative = p.split(p.relative(path, from: root.path));

@@ -4,6 +4,40 @@
 part of 'package:axichat/src/storage/database.dart';
 
 extension _XmppDriftUnreleasedMigration on XmppDrift {
+  Future<void> _migrateReleasedFileReferences() async {
+    if (_fileScope == null) return;
+    final converted = <String, String>{};
+    for (final (table, column) in [
+      ('file_metadata', 'path'),
+      ('roster', 'avatar_path'),
+      ('roster', 'contact_avatar_path'),
+      ('chats', 'avatar_path'),
+      ('chats', 'contact_avatar_path'),
+      ('notifications', 'avatar_path'),
+      ('notifications', 'media_path'),
+    ]) {
+      final rows = await customSelect(
+        'SELECT rowid AS record_id, "$column" AS stored_reference '
+        'FROM "$table" WHERE "$column" IS NOT NULL',
+      ).get();
+      for (final row in rows) {
+        final value = row.read<String>('stored_reference');
+        final String stored;
+        if (converted.containsKey(value)) {
+          stored = converted[value]!;
+        } else {
+          stored = (await _storedFileValue(value))!;
+          converted[value] = stored;
+        }
+        if (stored == value) continue;
+        await customStatement(
+          'UPDATE "$table" SET "$column" = ? WHERE rowid = ?',
+          [stored, row.read<int>('record_id')],
+        );
+      }
+    }
+  }
+
   Future<void> _migrateReleasedAttachmentOwners() async {
     final candidates = await customSelect('''
 SELECT a.id AS attachment_id, m.stanza_i_d
@@ -1265,6 +1299,7 @@ LIMIT 1
     await m.alterTable(TableMigration(schema.messageCopies));
     await _addDraftConflictProjection(m, schema);
     await _addDraftReplicaStorage(m);
+    await _migrateReleasedFileReferences();
     for (final index in schema.entities.whereType<Index>()) {
       await m.drop(index);
       await m.createIndex(index);

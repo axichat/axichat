@@ -83,6 +83,8 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     final recordedSource = decoded['sourceDatabase'];
     if (recordedSource is! String ||
         !p.isAbsolute(recordedSource) ||
+        recordedSource.contains('\u0000') ||
+        p.split(recordedSource).contains('..') ||
         p.basename(recordedSource) !=
             p.basename(sourceDatabase.absolute.path)) {
       throw EmailDeltaStorageRelocationException.wrongDatabase;
@@ -307,42 +309,40 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     final source = await _deltaDatabaseFile(prefix);
     final manifest = await _readReleasedRelocationManifest(directory, source);
     if (manifest == null || manifest['completed'] == true) return;
-    if (manifest['sourceDatabase'] != source.absolute.path) {
-      throw EmailDeltaStorageRelocationException.wrongDatabase;
+    final recordedSource = manifest['sourceDatabase'] as String;
+    final signature = manifest['signature'];
+    final relativeBlobDirectory = manifest['blobDirectory'];
+    if (signature is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(signature) ||
+        relativeBlobDirectory is! String ||
+        !_validRelocationRelativePath(relativeBlobDirectory)) {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
     }
+    final blobs = _readRelocationDigests(manifest['blobs']);
+    final retainedFiles = manifest['retainedAccountFiles'];
+    final retainedPaths = retainedFiles == null
+        ? const <String, String>{}
+        : _readRelocationDigests(retainedFiles);
     final ids = await accounts.accountIds();
     if (ids.length != 1 || ids.single != DeltaAccountDefaults.singleContextId) {
-      throw StateError(
-        'Email storage relocation has inconsistent account ownership',
-      );
+      throw EmailDeltaStorageRelocationException.wrongDatabase;
     }
-    final blobs = Map<String, String>.from(manifest['blobs'] as Map);
     final context = accounts.contextFor(DeltaAccountDefaults.singleContextId);
     late final String blobDirectory;
     try {
       await context.open(passphrase: passphrase);
-      await _validateStorageSignature(
-        context,
-        manifest['signature'] as String,
-        passphrase,
-      );
+      await _validateStorageSignature(context, signature, passphrase);
       blobDirectory = context.blobDirectoryPath;
       if (!p.isWithin(directory.path, blobDirectory) ||
           p.relative(blobDirectory, from: directory.path) !=
-              manifest['blobDirectory']) {
-        throw StateError(
-          'Email storage relocation attachment directory changed',
-        );
+              relativeBlobDirectory) {
+        throw EmailDeltaStorageRelocationException.invalidManifest;
       }
       await _validateMigratedBlobs(blobDirectory, blobs);
     } finally {
       await context.close();
     }
-    final retainedFiles = manifest['retainedAccountFiles'];
     final retainedDirectory = '${source.absolute.path}.accounts-released';
-    final retainedPaths = retainedFiles == null
-        ? const <String, String>{}
-        : Map<String, String>.from(retainedFiles as Map);
     if (retainedFiles != null) {
       if (await FileSystemEntity.type(retainedDirectory, followLinks: false) !=
           FileSystemEntityType.directory) {
@@ -354,6 +354,24 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
       await _validateMigratedBlobs(retainedDirectory, retainedPaths);
     }
     final paths = <String, String>{
+      for (final relative in retainedPaths.keys)
+        p.join('$recordedSource.accounts', relative): p.join(
+          retainedDirectory,
+          relative,
+        ),
+      for (final relative in retainedPaths.keys)
+        p.join('$recordedSource.accounts-released', relative): p.join(
+          retainedDirectory,
+          relative,
+        ),
+      for (final relative in blobs.keys)
+        p.join('$recordedSource-blobs', relative): p.join(
+          blobDirectory,
+          relative,
+        ),
+      for (final relative in blobs.keys)
+        p.join('$recordedSource.accounts', relativeBlobDirectory, relative): p
+            .join(blobDirectory, relative),
       for (final relative in retainedPaths.keys)
         p.join('${source.absolute.path}.accounts', relative): p.join(
           retainedDirectory,
@@ -382,6 +400,38 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     await completed.rename(marker.path);
   }
 
+  static bool _validRelocationRelativePath(String value) =>
+      value.isNotEmpty &&
+      !p.isAbsolute(value) &&
+      !value.contains('\u0000') &&
+      p
+          .split(value)
+          .every(
+            (segment) =>
+                segment.isNotEmpty &&
+                segment != '.' &&
+                segment != '..' &&
+                !segment.contains(':') &&
+                p.windows.rootPrefix(segment).isEmpty,
+          );
+
+  static Map<String, String> _readRelocationDigests(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw EmailDeltaStorageRelocationException.invalidManifest;
+    }
+    final digests = <String, String>{};
+    for (final entry in value.entries) {
+      final digest = entry.value;
+      if (!_validRelocationRelativePath(entry.key) ||
+          digest is! String ||
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) {
+        throw EmailDeltaStorageRelocationException.invalidManifest;
+      }
+      digests[entry.key] = digest;
+    }
+    return digests;
+  }
+
   static Future<String> _storageSignature(
     DeltaContextHandle context,
     String passphrase,
@@ -405,7 +455,7 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
   ) async {
     final actual = await _storageSignature(context, passphrase);
     if (actual != expected) {
-      throw StateError('Migrated email database failed validation');
+      throw EmailDeltaStorageRelocationException.invalidManifest;
     }
   }
 
@@ -439,14 +489,38 @@ extension ReleasedDeltaStorageMigration on EmailDeltaTransport {
     String directory,
     Map<String, String> blobs,
   ) async {
+    if (await FileSystemEntity.type(directory, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Migrated email storage is not a directory',
+        directory,
+      );
+    }
     for (final entry in blobs.entries) {
       final path = p.join(directory, entry.key);
-      if (p.isAbsolute(entry.key) ||
-          !p.isWithin(directory, path) ||
-          await FileSystemEntity.type(path, followLinks: false) !=
-              FileSystemEntityType.file ||
-          (await sha256.bind(File(path).openRead()).first).toString() !=
-              entry.value) {
+      if (!_validRelocationRelativePath(entry.key) ||
+          !p.isWithin(directory, path)) {
+        throw FileSystemException(
+          'Invalid migrated email attachment path',
+          path,
+        );
+      }
+      var current = directory;
+      for (final segment in p.split(entry.key)) {
+        current = p.join(current, segment);
+        final expectedType = current == path
+            ? FileSystemEntityType.file
+            : FileSystemEntityType.directory;
+        if (await FileSystemEntity.type(current, followLinks: false) !=
+            expectedType) {
+          throw FileSystemException(
+            'Unsafe migrated email attachment path',
+            current,
+          );
+        }
+      }
+      if ((await sha256.bind(File(path).openRead()).first).toString() !=
+          entry.value) {
         throw FileSystemException(
           'Migrated email attachment failed validation',
           path,
