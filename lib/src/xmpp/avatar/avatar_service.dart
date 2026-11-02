@@ -1159,6 +1159,16 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
   }
 
+  bool _avatarReferenceRequiresSalt(String? value) {
+    if (value == null) return false;
+    final reference = AppOwnedFileReference.decode(value);
+    if (reference.isPortable) {
+      return p.extension(reference.segments!.last).toLowerCase() == '.enc';
+    }
+    final path = reference.legacyPath;
+    return path == null || p.extension(path).toLowerCase() == '.enc';
+  }
+
   Future<List<int>> _loadOrCreateAvatarSalt() async {
     if (_avatarEncryptionSalt case final cached?) return cached;
     final stored = await _dbOpReturning<XmppStateStore, String?>(
@@ -1178,24 +1188,46 @@ mixin AvatarService on XmppBase, BaseStreamService {
     if (scope == null) {
       throw XmppAvatarException('Avatar storage scope unavailable');
     }
-    final hasStoredAvatar = await _dbOpReturning<XmppStateStore, bool>(
-      (store) =>
-          store.read(key: _selfAvatarStateKey) != null ||
-          store.read(key: selfAvatarPathKey) != null ||
-          store.read(key: selfAvatarPendingPublishKey) != null,
-    );
+    final hasStoredAvatar = await _dbOpReturning<XmppStateStore, bool>((store) {
+      final stored = store.read(key: _selfAvatarStateKey);
+      if (stored != null) {
+        if (stored is! Map) return true;
+        final path = stored[_storedAvatarPathField];
+        if (path is! String || _avatarReferenceRequiresSalt(path)) return true;
+      }
+      final path = store.read(key: selfAvatarPathKey);
+      if (path != null &&
+          (path is! String || _avatarReferenceRequiresSalt(path))) {
+        return true;
+      }
+      final pending = store.read(key: selfAvatarPendingPublishKey);
+      if (pending == null) return false;
+      if (pending is! String) return true;
+      try {
+        final decoded = jsonDecode(pending);
+        return decoded is! Map<String, dynamic> ||
+            decoded['path'] is! String ||
+            _avatarReferenceRequiresSalt(decoded['path'] as String);
+      } on FormatException {
+        return true;
+      }
+    });
     final hasStoredDatabaseAvatar = await _dbOpReturning<XmppDatabase, bool>((
       db,
     ) async {
       final roster = await db.getRoster();
       if (roster.any(
-        (item) => item.avatarPath != null || item.contactAvatarPath != null,
+        (item) =>
+            _avatarReferenceRequiresSalt(item.avatarPath) ||
+            _avatarReferenceRequiresSalt(item.contactAvatarPath),
       )) {
         return true;
       }
       final chats = await db.getAllChats();
       return chats.any(
-        (chat) => chat.avatarPath != null || chat.contactAvatarPath != null,
+        (chat) =>
+            _avatarReferenceRequiresSalt(chat.avatarPath) ||
+            _avatarReferenceRequiresSalt(chat.contactAvatarPath),
       );
     });
     final accountDirectory = p.join(
@@ -3621,7 +3653,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       return false;
     }
     if (!await File(filePath).exists()) return false;
-    final bytes = await resolveSafeAvatarBytes(avatarPath: normalized);
+    final bytes = await loadAvatarBytes(normalized);
     return bytes != null && bytes.isNotEmpty;
   }
 }

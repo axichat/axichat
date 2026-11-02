@@ -9064,14 +9064,44 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return null;
       }
       await fileMetadataAccessor.deleteOne(trimmedId);
+      final file = metadata.file;
       final path = metadata.path;
-      if (path == null || path.isEmpty) {
+      final scope = _fileScope;
+      if (file == null || path == null || path.isEmpty || scope == null) {
         return null;
       }
-      final siblings = await (select(
-        fileMetadata,
-      )..where((tbl) => tbl.path.isIn(_fileStorageAliases(path)))).get();
-      return siblings.isEmpty ? metadata : null;
+      final aliases = {
+        ..._fileStorageAliases(file.reference.storageValue),
+        ..._fileStorageAliases(path),
+      };
+      final sibling =
+          await (selectOnly(fileMetadata)
+                ..addColumns([fileMetadata.path])
+                ..where(fileMetadata.path.isIn(aliases))
+                ..limit(1))
+              .getSingleOrNull();
+      if (sibling != null) return null;
+      final siblings =
+          await (selectOnly(fileMetadata, distinct: true)
+                ..addColumns([fileMetadata.path])
+                ..where(
+                  fileMetadata.path.isNotNull() &
+                      fileMetadata.path.like('axichat-file:%').not(),
+                ))
+              .get();
+      for (final row in siblings) {
+        final value = row.read(fileMetadata.path)!;
+        if (_fileStorageAliases(value).any(aliases.contains)) return null;
+        final reference = AppOwnedFileReference.decode(value);
+        if (reference.legacyPath == null) continue;
+        final location = await scope.resolveReleasedReference(
+          reference,
+          principalJid: _releasedFileOwnerJid,
+        );
+        final siblingPath = location.path;
+        if (siblingPath != null && p.equals(siblingPath, path)) return null;
+      }
+      return metadata;
     });
     if (orphan != null) {
       await _deleteManagedAttachmentFile(orphan);
@@ -9146,17 +9176,16 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   Future<bool> _isManagedAttachmentPath(String path) async {
-    final trimmed = path.trim();
-    if (trimmed.isEmpty) return false;
+    if (path.isEmpty) return false;
     final scope = _fileScope;
     if (scope == null) return false;
-    final reference = scope.referenceForPath(trimmed);
+    final reference = scope.referenceForPath(path);
     if (reference?.area != AppOwnedStorageArea.attachments) return false;
     return (await scope.resolve(reference!)).path != null;
   }
 
   Future<void> _deleteManagedAttachmentFile(FileMetadataData metadata) async {
-    final path = metadata.path?.trim();
+    final path = metadata.path;
     if (path == null || path.isEmpty) return;
     if (!await _isManagedAttachmentPath(path)) return;
     final file = File(path);
