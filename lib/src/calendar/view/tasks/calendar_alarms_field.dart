@@ -269,22 +269,24 @@ class _AlarmAdaptiveRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isCompact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          leading,
-          SizedBox(height: context.spacing.m),
-          trailing,
-        ],
-      );
-    }
-    return Row(
+    return Flex(
+      direction: isCompact ? Axis.vertical : Axis.horizontal,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: leading),
-        SizedBox(width: context.spacing.m),
-        Expanded(child: trailing),
+        Flexible(
+          flex: isCompact ? 0 : 1,
+          fit: isCompact ? FlexFit.loose : FlexFit.tight,
+          child: leading,
+        ),
+        SizedBox(
+          width: isCompact ? null : context.spacing.m,
+          height: isCompact ? context.spacing.m : null,
+        ),
+        Flexible(
+          flex: isCompact ? 0 : 1,
+          fit: isCompact ? FlexFit.loose : FlexFit.tight,
+          child: trailing,
+        ),
       ],
     );
   }

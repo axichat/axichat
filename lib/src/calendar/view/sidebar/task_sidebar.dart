@@ -3235,6 +3235,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
 
+    if (!_draftController.recurrenceInputsValid) {
+      _sidebarController.setAdvancedOptionsVisible(true);
+      return;
+    }
+
     final rawTitle = _titleController.text.trim();
     if (rawTitle.isEmpty) return;
     if (_quickTaskError != null) {
@@ -7088,6 +7093,10 @@ class _AdvancedOptions extends StatelessWidget {
                 title: l10n.calendarRepeatLabel,
                 showHeader: false,
                 value: draftController.recurrence,
+                intervalController:
+                    draftController.recurrenceIntervalController,
+                countController: draftController.recurrenceCountController,
+                autovalidateMode: AutovalidateMode.always,
                 onChanged: onRecurrenceChanged,
                 referenceStart: referenceStart,
                 fallbackWeekday:

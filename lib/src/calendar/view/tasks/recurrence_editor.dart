@@ -283,6 +283,14 @@ class RecurrenceFormValue {
 
   bool get isActive => !frequency.isNone;
 
+  static bool isValidIntervalInput(String text, int currentInterval) =>
+      _parsePositiveRecurrenceInteger(text) != null ||
+      text == currentInterval.toString();
+
+  bool isValidCountInput(String text) =>
+      _parsePositiveRecurrenceInteger(text) != null ||
+      count == _sourceRule?.count && text == _sourceRule?.count?.toString();
+
   RecurrenceLimitMode get resolvedLimitMode {
     if (limitMode.isUntil) {
       return RecurrenceLimitMode.until;
@@ -787,6 +795,9 @@ class RecurrenceEditor extends StatefulWidget {
     this.chipPadding,
     this.weekdayChipPadding,
     this.intervalSelectWidth = calendarCompactDayColumnWidth,
+    this.intervalController,
+    this.countController,
+    this.autovalidateMode = AutovalidateMode.onUserInteraction,
   });
 
   final RecurrenceFormValue value;
@@ -805,6 +816,9 @@ class RecurrenceEditor extends StatefulWidget {
   final EdgeInsets? chipPadding;
   final EdgeInsets? weekdayChipPadding;
   final double intervalSelectWidth;
+  final TextEditingController? intervalController;
+  final TextEditingController? countController;
+  final AutovalidateMode autovalidateMode;
 
   @override
   State<RecurrenceEditor> createState() => _RecurrenceEditorState();
@@ -819,14 +833,22 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
   @override
   void initState() {
     super.initState();
-    _countController = TextEditingController(
-      text: value.count?.toString() ?? '',
-    );
+    _countController =
+        widget.countController ??
+        TextEditingController(text: value.count?.toString() ?? '');
   }
 
   @override
   void didUpdateWidget(covariant RecurrenceEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.countController != widget.countController) {
+      if (oldWidget.countController == null) {
+        _countController.dispose();
+      }
+      _countController =
+          widget.countController ??
+          TextEditingController(text: value.count?.toString() ?? '');
+    }
     if (!_countFocusNode.hasFocus &&
         oldWidget.value.count != widget.value.count &&
         _countController.text != (widget.value.count?.toString() ?? '')) {
@@ -836,7 +858,9 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
 
   @override
   void dispose() {
-    _countController.dispose();
+    if (widget.countController == null) {
+      _countController.dispose();
+    }
     _countFocusNode.dispose();
     super.dispose();
   }
@@ -900,6 +924,8 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
         ..add(SizedBox(height: widget.advancedSectionSpacing))
         ..add(
           _RecurrenceIntervalRow(
+            controller: widget.intervalController,
+            autovalidateMode: widget.autovalidateMode,
             enabled: enabled,
             currentInterval: value.interval,
             intervalWidth: widget.intervalSelectWidth,
@@ -912,6 +938,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
         ..add(SizedBox(height: widget.endSpacing))
         ..add(
           _RecurrenceEndControls(
+            autovalidateMode: widget.autovalidateMode,
             enabled: enabled,
             value: value,
             referenceStart: referenceStart,
@@ -1251,6 +1278,8 @@ class _RecurrenceIntervalRow extends StatefulWidget {
     required this.fieldGap,
     required this.unitLabel,
     required this.onIntervalChanged,
+    this.controller,
+    required this.autovalidateMode,
   });
 
   final bool enabled;
@@ -1259,20 +1288,36 @@ class _RecurrenceIntervalRow extends StatefulWidget {
   final double fieldGap;
   final String unitLabel;
   final ValueChanged<int> onIntervalChanged;
+  final TextEditingController? controller;
+  final AutovalidateMode autovalidateMode;
 
   @override
   State<_RecurrenceIntervalRow> createState() => _RecurrenceIntervalRowState();
 }
 
 class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.currentInterval.toString(),
-  );
+  late TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller =
+        widget.controller ??
+        TextEditingController(text: widget.currentInterval.toString());
+  }
 
   @override
   void didUpdateWidget(covariant _RecurrenceIntervalRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      if (oldWidget.controller == null) {
+        _controller.dispose();
+      }
+      _controller =
+          widget.controller ??
+          TextEditingController(text: widget.currentInterval.toString());
+    }
     if (!_focusNode.hasFocus &&
         oldWidget.currentInterval != widget.currentInterval) {
       _restoreCurrentInterval();
@@ -1282,7 +1327,9 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
   @override
   void dispose() {
     _focusNode.dispose();
-    _controller.dispose();
+    if (widget.controller == null) {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
@@ -1322,11 +1369,13 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
             focusNode: _focusNode,
             initialValue: _controller.text,
             validator: (_) =>
-                _parsePositiveRecurrenceInteger(_controller.text) != null ||
-                    _controller.text == widget.currentInterval.toString()
+                RecurrenceFormValue.isValidIntervalInput(
+                  _controller.text,
+                  widget.currentInterval,
+                )
                 ? null
                 : context.l10n.calendarErrorInputInvalid,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            autovalidateMode: widget.autovalidateMode,
             builder: (state) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1388,6 +1437,7 @@ class _RecurrenceEndControls extends StatelessWidget {
     required this.onModeChanged,
     required this.onUntilChanged,
     required this.onCountChanged,
+    required this.autovalidateMode,
   });
 
   final bool enabled;
@@ -1398,6 +1448,7 @@ class _RecurrenceEndControls extends StatelessWidget {
   final ValueChanged<_RecurrenceEndMode> onModeChanged;
   final ValueChanged<DateTime?> onUntilChanged;
   final ValueChanged<String> onCountChanged;
+  final AutovalidateMode autovalidateMode;
 
   @override
   Widget build(BuildContext context) {
@@ -1469,15 +1520,10 @@ class _RecurrenceEndControls extends StatelessWidget {
             child: AxiFormField<String>(
               focusNode: countFocusNode,
               initialValue: countController.text,
-              validator: (_) =>
-                  _parsePositiveRecurrenceInteger(countController.text) !=
-                          null ||
-                      value.count == value._sourceRule?.count &&
-                          countController.text ==
-                              value._sourceRule?.count?.toString()
+              validator: (_) => value.isValidCountInput(countController.text)
                   ? null
                   : l10n.calendarErrorInputInvalid,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
+              autovalidateMode: autovalidateMode,
               builder: (state) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

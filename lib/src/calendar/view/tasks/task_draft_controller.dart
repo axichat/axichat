@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -33,6 +34,12 @@ class TaskDraftController extends ChangeNotifier {
        _endTime = initialEnd,
        _deadline = initialDeadline,
        _recurrence = initialRecurrence,
+       recurrenceIntervalController = TextEditingController(
+         text: initialRecurrence.interval.toString(),
+       ),
+       recurrenceCountController = TextEditingController(
+         text: initialRecurrence.count?.toString() ?? '',
+       ),
        _isImportant = initialImportant,
        _isUrgent = initialUrgent,
        _reminders = (initialReminders ?? ReminderPreferences.defaults())
@@ -54,6 +61,8 @@ class TaskDraftController extends ChangeNotifier {
   DateTime? _endTime;
   DateTime? _deadline;
   RecurrenceFormValue _recurrence;
+  final TextEditingController recurrenceIntervalController;
+  final TextEditingController recurrenceCountController;
   ReminderPreferences _reminders;
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
@@ -66,6 +75,14 @@ class TaskDraftController extends ChangeNotifier {
   DateTime? get endTime => _endTime;
   DateTime? get deadline => _deadline;
   RecurrenceFormValue get recurrence => _recurrence;
+  bool get recurrenceInputsValid =>
+      !_recurrence.isActive ||
+      (RecurrenceFormValue.isValidIntervalInput(
+            recurrenceIntervalController.text,
+            _recurrence.interval,
+          ) &&
+          (!_recurrence.resolvedLimitMode.isCount ||
+              _recurrence.isValidCountInput(recurrenceCountController.text)));
   ReminderPreferences get reminders => _reminders;
   bool get canHaveReminders =>
       _reminders.isEnabled ||
@@ -158,6 +175,21 @@ class TaskDraftController extends ChangeNotifier {
   void setRecurrence(RecurrenceFormValue value) {
     final RecurrenceFormValue normalized = value.normalizeLimitFields();
     if (_recurrence == normalized) return;
+    if (_recurrence.frequency != normalized.frequency ||
+        (_recurrence.interval != normalized.interval &&
+            int.tryParse(recurrenceIntervalController.text) !=
+                normalized.interval)) {
+      recurrenceIntervalController.text = normalized.interval.toString();
+    }
+    if (!normalized.isActive ||
+        (_recurrence.count != normalized.count &&
+            ((normalized.count != null &&
+                    int.tryParse(recurrenceCountController.text) !=
+                        normalized.count) ||
+                int.tryParse(recurrenceCountController.text) ==
+                    _recurrence.count))) {
+      recurrenceCountController.text = normalized.count?.toString() ?? '';
+    }
     _recurrence = normalized;
     notifyListeners();
   }
@@ -238,6 +270,8 @@ class TaskDraftController extends ChangeNotifier {
     _endTime = null;
     _deadline = null;
     _recurrence = const RecurrenceFormValue();
+    recurrenceIntervalController.text = _recurrence.interval.toString();
+    recurrenceCountController.clear();
     _reminders = ReminderPreferences.defaults();
     _status = null;
     _transparency = null;
@@ -252,6 +286,8 @@ class TaskDraftController extends ChangeNotifier {
 
   @override
   void dispose() {
+    recurrenceIntervalController.dispose();
+    recurrenceCountController.dispose();
     metadata
       ..removeListener(notifyListeners)
       ..dispose();

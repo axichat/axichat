@@ -319,6 +319,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
         if (allowAdvanced) ...[
           SizedBox(height: context.spacing.m),
           TaskSectionExpander(
+            maintainState: true,
             title: l10n.calendarReminderAdvancedAlarms,
             isExpanded: _advancedExpanded,
             onToggle: () => setState(() {

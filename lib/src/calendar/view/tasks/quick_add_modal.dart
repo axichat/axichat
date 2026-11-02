@@ -335,6 +335,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
     }
 
     if (!_formController.metadata.validate()) return;
+    if (!_formController.recurrenceInputsValid) return;
 
     final List<String> queuedPathIds = List<String>.from(
       _queuedCriticalPathIds,
@@ -724,6 +725,10 @@ class _QuickAddModalContent extends StatelessWidget {
                     enabled: !isSubmitting,
                     title: context.l10n.calendarRepeatLabel,
                     value: formController.recurrence,
+                    intervalController:
+                        formController.recurrenceIntervalController,
+                    countController: formController.recurrenceCountController,
+                    autovalidateMode: AutovalidateMode.always,
                     onChanged: onRecurrenceChanged,
                     referenceStart: formController.startTime,
                     fallbackWeekday:
