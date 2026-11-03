@@ -112,7 +112,9 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
             TaskTextField(
               controller: widget.controller.categoryEditor,
               focusNode: _focusNode,
-              labelText: l10n.calendarCategoriesSectionTitle,
+              labelText: context.designMode.isRefined
+                  ? null
+                  : l10n.calendarCategoriesSectionTitle,
               hintText: widget.hintText ?? l10n.calendarCategoriesHint,
               contentPadding: EdgeInsets.symmetric(
                 horizontal: context.spacing.m,

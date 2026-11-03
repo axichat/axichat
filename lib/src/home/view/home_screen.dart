@@ -2830,6 +2830,9 @@ class _HomeSecondaryChatPane extends StatelessWidget {
       syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
       calendarSurfaceActive: chatCalendarActive,
       compactExitController: compactExitController,
+      operationOverlay: XmppOperationOverlay(
+        padding: EdgeInsets.all(context.spacing.m),
+      ),
     );
   }
 }
@@ -2963,22 +2966,26 @@ class _VisibleHomeOperationOverlays extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<ChatsCubit, ChatsState, bool>(
-      selector: (state) => state.openChatRoute.isCalendar,
-      builder: (context, isChatCalendarRoute) {
+    return BlocSelector<ChatsCubit, ChatsState, ({bool calendar, bool chat})>(
+      selector: (state) => (
+        calendar: state.openChatRoute.isCalendar,
+        chat: state.openJid != null,
+      ),
+      builder: (context, route) {
         return Offstage(
-          offstage: !visible || isChatCalendarRoute,
-          child: const Stack(
+          offstage: !visible || route.calendar,
+          child: Stack(
             fit: StackFit.expand,
             children: [
-              Material(
+              const Material(
                 type: MaterialType.transparency,
                 child: _EmailHistoryImportOperationOverlay(),
               ),
-              Material(
-                type: MaterialType.transparency,
-                child: XmppOperationOverlay(),
-              ),
+              if (!route.chat)
+                const Material(
+                  type: MaterialType.transparency,
+                  child: XmppOperationOverlay(),
+                ),
             ],
           ),
         );

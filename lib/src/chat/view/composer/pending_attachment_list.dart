@@ -366,8 +366,10 @@ class _PendingFileAttachment extends StatelessWidget {
     final sizing = context.sizing;
     final borderRadius = BorderRadius.circular(context.radii.squircle);
     final isFailed = pending.status == PendingAttachmentStatus.failed;
-    final background = isFailed ? colors.destructive : colors.card;
-    final foreground = isFailed
+    final background = isFailed && !context.designMode.isRefined
+        ? colors.destructive
+        : colors.card;
+    final foreground = isFailed && !context.designMode.isRefined
         ? colors.destructiveForeground
         : colors.foreground;
     final borderColor = isFailed ? colors.destructive : colors.border;

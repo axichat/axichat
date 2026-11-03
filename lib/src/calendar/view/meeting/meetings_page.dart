@@ -257,7 +257,9 @@ class _MeetingsHeader extends StatelessWidget {
           Expanded(
             child: Text(
               context.l10n.meetingsTitle,
-              style: context.textTheme.h3,
+              style: context.designMode.isRefined
+                  ? context.textTheme.pageTitle
+                  : context.textTheme.h3,
             ),
           ),
         ],
@@ -437,20 +439,40 @@ class _MeetingListEntry extends StatelessWidget {
                   : title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: context.textTheme.label,
+              style: context.designMode.isRefined
+                  ? context.textTheme.sectionTitle
+                  : context.textTheme.label,
             ),
             SizedBox(height: context.spacing.xxs),
-            Text(
-              start == null
-                  ? _meetingLifecycleLabel(context, meeting.lifecycle)
-                  : context.l10n.commonRangeLabel(
+            if (context.designMode.isRefined)
+              Wrap(
+                spacing: context.spacing.s,
+                runSpacing: context.spacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (start != null)
+                    Text(
                       TimeFormatter.formatFriendlyDateTime(context.l10n, start),
-                      _meetingLifecycleLabel(context, meeting.lifecycle),
+                      style: context.textTheme.supporting,
                     ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.small,
-            ),
+                  MeetingStatusChip(lifecycle: meeting.lifecycle),
+                ],
+              )
+            else
+              Text(
+                start == null
+                    ? _meetingLifecycleLabel(context, meeting.lifecycle)
+                    : context.l10n.commonRangeLabel(
+                        TimeFormatter.formatFriendlyDateTime(
+                          context.l10n,
+                          start,
+                        ),
+                        _meetingLifecycleLabel(context, meeting.lifecycle),
+                      ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.small,
+              ),
           ],
         ),
       ),
@@ -618,7 +640,12 @@ class _MeetingDetailsHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: context.pageTitleTextStyle),
+                Text(
+                  title,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.pageTitle
+                      : context.pageTitleTextStyle,
+                ),
                 SizedBox(height: context.spacing.xs),
                 Wrap(
                   spacing: context.spacing.s,
@@ -627,7 +654,9 @@ class _MeetingDetailsHeader extends StatelessWidget {
                   children: [
                     Text(
                       context.l10n.meetingInvitationStatusLabel,
-                      style: context.textTheme.small,
+                      style: context.designMode.isRefined
+                          ? context.textTheme.supporting
+                          : context.textTheme.small,
                     ),
                     MeetingStatusChip(lifecycle: meeting.lifecycle),
                   ],

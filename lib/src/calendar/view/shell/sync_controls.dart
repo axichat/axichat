@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -63,6 +64,9 @@ bool calendarNavigationUsesHeaderDateControls({
   required bool sidebarVisible,
   required CalendarView viewMode,
 }) {
+  if (context.designMode.isRefined && viewMode == CalendarView.month) {
+    return true;
+  }
   return viewMode != CalendarView.week &&
       _calendarNavigationAvailableWidth(
             context: context,
@@ -669,10 +673,15 @@ class CalendarTransferMenuButton extends StatelessWidget {
           key: 'import',
           icon: LucideIcons.download,
           label: l10n.calendarImportCalendar,
-          child: _CalendarTransferLabel(
-            label: l10n.calendarImportCalendar,
-            description: l10n.calendarImportFormatsDescription,
-          ),
+          description: context.designMode.isRefined
+              ? l10n.calendarImportFormatsDescription
+              : null,
+          child: context.designMode.isRefined
+              ? null
+              : _CalendarTransferLabel(
+                  label: l10n.calendarImportCalendar,
+                  description: l10n.calendarImportFormatsDescription,
+                ),
           enabled: canImport,
           onPressed: canImport ? onImport : null,
         ),
@@ -680,10 +689,15 @@ class CalendarTransferMenuButton extends StatelessWidget {
           key: 'export',
           icon: LucideIcons.upload,
           label: '${l10n.calendarExportCalendar} (.ics)',
-          child: _CalendarTransferLabel(
-            label: '${l10n.calendarExportCalendar} (.ics)',
-            description: l10n.calendarExportIcsDescription,
-          ),
+          description: context.designMode.isRefined
+              ? l10n.calendarExportIcsDescription
+              : null,
+          child: context.designMode.isRefined
+              ? null
+              : _CalendarTransferLabel(
+                  label: '${l10n.calendarExportCalendar} (.ics)',
+                  description: l10n.calendarExportIcsDescription,
+                ),
           enabled: canExport,
           onPressed: canExport ? onExport : null,
         ),
@@ -691,10 +705,15 @@ class CalendarTransferMenuButton extends StatelessWidget {
           key: 'backup',
           icon: LucideIcons.archive,
           label: '${l10n.calendarBackupCalendar} (.json)',
-          child: _CalendarTransferLabel(
-            label: '${l10n.calendarBackupCalendar} (.json)',
-            description: l10n.calendarBackupJsonDescription,
-          ),
+          description: context.designMode.isRefined
+              ? l10n.calendarBackupJsonDescription
+              : null,
+          child: context.designMode.isRefined
+              ? null
+              : _CalendarTransferLabel(
+                  label: '${l10n.calendarBackupCalendar} (.json)',
+                  description: l10n.calendarBackupJsonDescription,
+                ),
           enabled: canExport,
           onPressed: canExport ? onBackup : null,
         ),

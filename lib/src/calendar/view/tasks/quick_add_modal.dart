@@ -832,7 +832,9 @@ class _QuickAddDescriptionField extends StatelessWidget {
     return TaskDescriptionField(
       readOnly: readOnly,
       controller: controller,
-      hintText: l10n.calendarDescriptionHint,
+      hintText: context.designMode.isRefined
+          ? l10n.calendarDescriptionLabel
+          : l10n.calendarDescriptionHint,
       validator: (value) =>
           TaskTitleValidation.validateDescription(value, l10n),
       textCapitalization: TextCapitalization.sentences,
@@ -857,7 +859,9 @@ class _QuickAddLocationField extends StatelessWidget {
     return TaskLocationField(
       readOnly: readOnly,
       controller: controller,
-      hintText: l10n.calendarLocationHint,
+      hintText: context.designMode.isRefined
+          ? l10n.calendarLocationLabel
+          : l10n.calendarLocationHint,
       textCapitalization: TextCapitalization.words,
       autocomplete: helper,
     );

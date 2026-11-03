@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -250,6 +251,7 @@ class FeedbackToast extends ShadToast {
 
 class _FeedbackToastState extends State<FeedbackToast> {
   final dismissibleKey = UniqueKey();
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -258,10 +260,13 @@ class _FeedbackToastState extends State<FeedbackToast> {
       ShadToastVariant.primary => theme.primaryToastTheme,
       ShadToastVariant.destructive => theme.destructiveToastTheme,
     };
-    final effectiveForegroundColor = switch (widget.variant) {
-      ShadToastVariant.primary => theme.colorScheme.foreground,
-      ShadToastVariant.destructive => theme.colorScheme.destructiveForeground,
-    };
+    final effectiveForegroundColor = context.designMode.isRefined
+        ? context.colorScheme.foreground
+        : switch (widget.variant) {
+            ShadToastVariant.primary => theme.colorScheme.foreground,
+            ShadToastVariant.destructive =>
+              theme.colorScheme.destructiveForeground,
+          };
     final effectiveCloseIcon =
         widget.closeIcon ??
         AxiIconButton.ghost(
@@ -272,7 +277,9 @@ class _FeedbackToastState extends State<FeedbackToast> {
           iconSize: context.sizing.inputSuffixIconSize,
           buttonSize: context.sizing.inputSuffixButtonSize,
           tapTargetSize: context.sizing.inputSuffixButtonSize,
-          color: effectiveForegroundColor.withValues(alpha: .5),
+          color: context.designMode.isRefined
+              ? context.colorScheme.mutedForeground
+              : effectiveForegroundColor.withValues(alpha: .5),
           hoverColor: effectiveForegroundColor,
           pressedColor: effectiveForegroundColor,
           backgroundColor: Colors.transparent,
@@ -348,6 +355,8 @@ class _FeedbackToastState extends State<FeedbackToast> {
             minWidth: compactWidth ? double.infinity : 0,
             maxWidth: compactWidth
                 ? double.infinity
+                : context.designMode.isRefined
+                ? context.sizing.toastMaxWidth
                 : context.sizing.dialogMaxWidth,
             minHeight: context.sizing.menuItemHeight,
           ),
@@ -356,30 +365,40 @@ class _FeedbackToastState extends State<FeedbackToast> {
             child: SingleChildScrollView(
               child: Padding(
                 padding: effectivePadding,
-                child: AxiAdaptiveRow(
-                  mainAxisSize: compactWidth
-                      ? MainAxisSize.max
-                      : MainAxisSize.min,
-                  allowLeadingWrap: widget.action == null,
-                  leading: messageContent,
-                  trailing: Row(
-                    textDirection: widget.textDirection,
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: effectiveCrossAxisAlignment,
-                    children: [
-                      if (widget.action != null)
-                        Flexible(
-                          child: Padding(
-                            padding: effectiveActionPadding,
-                            child: widget.action,
-                          ),
+                child: context.designMode.isRefined
+                    ? _RefinedToastContent(
+                        toast: widget,
+                        closeButton: effectiveCloseIcon,
+                        expanded: _expanded,
+                        onExpandedChanged: () {
+                          setState(() => _expanded = !_expanded);
+                          AxiToaster.setExpanded(context, _expanded);
+                        },
+                      )
+                    : AxiAdaptiveRow(
+                        mainAxisSize: compactWidth
+                            ? MainAxisSize.max
+                            : MainAxisSize.min,
+                        allowLeadingWrap: widget.action == null,
+                        leading: messageContent,
+                        trailing: Row(
+                          textDirection: widget.textDirection,
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: effectiveCrossAxisAlignment,
+                          children: [
+                            if (widget.action != null)
+                              Flexible(
+                                child: Padding(
+                                  padding: effectiveActionPadding,
+                                  child: widget.action,
+                                ),
+                              ),
+                            if (widget.action != null)
+                              SizedBox(width: context.spacing.s),
+                            effectiveCloseIcon,
+                          ],
                         ),
-                      if (widget.action != null)
-                        SizedBox(width: context.spacing.s),
-                      effectiveCloseIcon,
-                    ],
-                  ),
-                ),
+                      ),
               ),
             ),
           ),
@@ -401,6 +420,12 @@ class FeedbackToastSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.designMode.isRefined) {
+      return AxiModalSurface(
+        cornerRadius: context.radii.container,
+        child: child,
+      );
+    }
     final theme = ShadTheme.of(context);
     final toastTheme = switch (toast.variant) {
       ShadToastVariant.primary => theme.primaryToastTheme,
@@ -445,6 +470,111 @@ class FeedbackToastSurface extends StatelessWidget {
         color: background,
       ),
       child: child,
+    );
+  }
+}
+
+class _RefinedToastContent extends StatelessWidget {
+  const _RefinedToastContent({
+    required this.toast,
+    required this.closeButton,
+    required this.expanded,
+    required this.onExpandedChanged,
+  });
+
+  final FeedbackToast toast;
+  final Widget closeButton;
+  final bool expanded;
+  final VoidCallback onExpandedChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final textTheme = context.textTheme;
+    final description = toast.description;
+    final title = toast.title;
+    final String? message = description is _FeedbackToastDescription
+        ? description.message
+        : null;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: context.spacing.xs),
+          child: Icon(
+            switch (toast.tone) {
+              FeedbackTone.success => LucideIcons.circleCheck,
+              FeedbackTone.info => LucideIcons.info,
+              FeedbackTone.warning => LucideIcons.triangleAlert,
+              FeedbackTone.error => LucideIcons.circleAlert,
+            },
+            size: context.sizing.menuItemIconSize,
+            color: switch (toast.tone) {
+              FeedbackTone.success => colors.green,
+              FeedbackTone.info => colors.mutedForeground,
+              FeedbackTone.warning || FeedbackTone.error => colors.destructive,
+            },
+          ),
+        ),
+        SizedBox(width: context.spacing.s),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final painter = TextPainter(
+                text: TextSpan(text: message, style: textTheme.compactBody),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 2,
+              )..layout(maxWidth: constraints.maxWidth);
+              final overflows = painter.didExceedMaxLines;
+              painter.dispose();
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title != null)
+                      DefaultTextStyle(
+                        style: textTheme.fieldLabel,
+                        child: title,
+                      ),
+                    if (description != null)
+                      DefaultTextStyle(
+                        style: textTheme.compactBody,
+                        maxLines: expanded ? null : 2,
+                        overflow: expanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        child: description,
+                      ),
+                    if (overflows || toast.action != null)
+                      Wrap(
+                        spacing: context.spacing.s,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (overflows)
+                            AxiIconButton.ghost(
+                              iconData: expanded
+                                  ? LucideIcons.chevronUp
+                                  : LucideIcons.chevronDown,
+                              semanticLabel: expanded
+                                  ? context.l10n.toastCollapse
+                                  : context.l10n.toastExpand,
+                              onPressed: onExpandedChanged,
+                            ),
+                          ?toast.action,
+                        ],
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        SizedBox(width: context.spacing.s),
+        closeButton,
+      ],
     );
   }
 }

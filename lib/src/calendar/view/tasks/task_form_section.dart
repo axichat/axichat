@@ -111,12 +111,18 @@ class TaskSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle style = switch (size) {
-      TaskSectionLabelSize.small => context.textTheme.labelSm.strong,
-      TaskSectionLabelSize.large => context.textTheme.sectionLabelLg,
-      TaskSectionLabelSize.medium => context.textTheme.sectionLabelM,
-    };
-    final String displayTitle = uppercase ? title.toUpperCase() : title;
+    final TextStyle style = context.designMode.isRefined
+        ? (size == TaskSectionLabelSize.small
+              ? context.textTheme.fieldLabel
+              : context.textTheme.sectionTitle)
+        : switch (size) {
+            TaskSectionLabelSize.small => context.textTheme.labelSm.strong,
+            TaskSectionLabelSize.large => context.textTheme.sectionLabelLg,
+            TaskSectionLabelSize.medium => context.textTheme.sectionLabelM,
+          };
+    final String displayTitle = uppercase && !context.designMode.isRefined
+        ? title.toUpperCase()
+        : title;
 
     return Padding(
       padding: padding,
@@ -325,7 +331,11 @@ class TaskCompletionToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final ValueChanged<bool>? effectiveOnChanged = enabled ? onChanged : null;
     return PriorityCheckboxTile(
-      label: label ?? context.l10n.calendarTaskMarkComplete,
+      label:
+          label ??
+          (context.designMode.isRefined
+              ? context.l10n.calendarCompletedLabel
+              : context.l10n.calendarTaskMarkComplete),
       value: value,
       color: calendarPrimaryColor,
       isIndeterminate: isIndeterminate,
@@ -521,7 +531,10 @@ class TaskTitleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint = hintText.isEmpty
+    final String resolvedHint =
+        context.designMode.isRefined && labelText != null && hintText.isEmpty
+        ? ''
+        : hintText.isEmpty
         ? context.l10n.calendarTaskTitleHint
         : hintText;
     return TaskTextFormField(
@@ -712,10 +725,10 @@ class TaskScheduleSection extends StatelessWidget {
             end: end,
             onStartChanged: onStartChanged,
             onEndChanged: onEndChanged,
-            startLabel: startLabel ?? 'START',
-            endLabel: endLabel ?? 'END',
-            startPlaceholder: startPlaceholder ?? 'Select start',
-            endPlaceholder: endPlaceholder ?? 'Select end',
+            startLabel: startLabel,
+            endLabel: endLabel,
+            startPlaceholder: startPlaceholder,
+            endPlaceholder: endPlaceholder,
             showTimeSelectors: showTimeSelectors,
             minDate: minDate,
             maxDate: maxDate,
@@ -1082,15 +1095,15 @@ class TaskPrimaryButton extends StatelessWidget {
           ? null
           : Icon(icon, size: context.sizing.menuItemIconSize),
       trailing: showEnterKeyIndicator && !isBusy
-          ? const _EnterKeyIndicator()
+          ? const TaskEnterKeyIndicator()
           : null,
       child: Text(label),
     );
   }
 }
 
-class _EnterKeyIndicator extends StatelessWidget {
-  const _EnterKeyIndicator();
+class TaskEnterKeyIndicator extends StatelessWidget {
+  const TaskEnterKeyIndicator({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1201,7 +1214,10 @@ class TaskDestructiveButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool disabled = isBusy || onPressed == null;
-    return AxiButton.destructive(
+    return AxiButton(
+      variant: context.designMode.isRefined
+          ? AxiButtonVariant.destructiveGhost
+          : AxiButtonVariant.destructive,
       size: size,
       widthBehavior: widthBehavior,
       loading: isBusy,
@@ -1220,7 +1236,7 @@ class TaskDescriptionField extends StatelessWidget {
     required this.controller,
     this.focusNode,
     this.labelText,
-    this.hintText = '',
+    this.hintText,
     this.minLines = 3,
     this.maxLines,
     this.textCapitalization = TextCapitalization.sentences,
@@ -1237,7 +1253,7 @@ class TaskDescriptionField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final String? labelText;
-  final String hintText;
+  final String? hintText;
   final int minLines;
   final int? maxLines;
   final TextCapitalization textCapitalization;
@@ -1252,9 +1268,13 @@ class TaskDescriptionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint = hintText.isEmpty
-        ? context.l10n.calendarTaskDescriptionHint
-        : hintText;
+    final String resolvedHint =
+        context.designMode.isRefined && labelText != null
+        ? (hintText == labelText ? '' : hintText ?? '')
+        : hintText ??
+              (context.designMode.isRefined
+                  ? context.l10n.calendarDescriptionLabel
+                  : context.l10n.calendarTaskDescriptionHint);
     return TaskTextFormField(
       controller: controller,
       focusNode: focusNode,
@@ -1332,8 +1352,15 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint = widget.hintText.isEmpty
-        ? context.l10n.calendarTaskLocationHint
+    final String resolvedHint =
+        context.designMode.isRefined &&
+            widget.labelText != null &&
+            (widget.hintText.isEmpty || widget.hintText == widget.labelText)
+        ? ''
+        : widget.hintText.isEmpty
+        ? (context.designMode.isRefined
+              ? context.l10n.calendarLocationLabel
+              : context.l10n.calendarTaskLocationHint)
         : widget.hintText;
     final helper = widget.autocomplete;
     if (helper == null || !widget.enabled) {
@@ -1557,21 +1584,42 @@ class _TaskLocationTextInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TaskTextField(
-      controller: controller,
-      focusNode: focusNode,
-      labelText: labelText,
-      hintText: hintText,
-      minLines: 1,
-      maxLines: 1,
-      textCapitalization: textCapitalization,
-      autofocus: autofocus,
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
-      enabled: enabled,
-      readOnly: readOnly,
-      contentPadding: contentPadding,
-      variant: variant,
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) => TaskTextField(
+        controller: controller,
+        focusNode: focusNode,
+        labelText: labelText,
+        hintText: hintText,
+        minLines: 1,
+        maxLines: 1,
+        textCapitalization: textCapitalization,
+        autofocus: autofocus,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        enabled: enabled,
+        readOnly: readOnly,
+        contentPadding: contentPadding,
+        variant: variant,
+        suffix:
+            context.designMode.isRefined &&
+                enabled &&
+                !readOnly &&
+                value.text.isNotEmpty
+            ? AxiIconButton.ghost(
+                iconData: Icons.close,
+                semanticLabel: context.l10n.commonClear,
+                tooltip: context.l10n.commonClear,
+                buttonSize: context.sizing.inputSuffixButtonSize,
+                iconSize: context.sizing.inputSuffixIconSize,
+                onPressed: () {
+                  controller.clear();
+                  onChanged?.call('');
+                  focusNode.requestFocus();
+                },
+              )
+            : null,
+      ),
     );
   }
 }

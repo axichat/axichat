@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/material.dart';
+import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:flutter/services.dart';
 
 import 'axi_input.dart';
@@ -13,6 +15,7 @@ class AxiTextFormField extends StatefulWidget {
     this.controller,
     this.focusNode,
     this.placeholder,
+    this.label,
     this.semanticsLabel,
     this.variant = AxiInputVariant.ghost,
     this.keyboardType,
@@ -54,6 +57,7 @@ class AxiTextFormField extends StatefulWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final Widget? placeholder;
+  final String? label;
   final String? semanticsLabel;
   final AxiInputVariant variant;
   final TextInputType? keyboardType;
@@ -120,7 +124,7 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
 
   @override
   Widget build(BuildContext context) {
-    return AxiInputFormField(
+    final input = AxiInputFormField(
       semanticsLabel: widget.semanticsLabel,
       controller: widget.controller,
       focusNode: _focusNode,
@@ -150,7 +154,9 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       enableSuggestions: widget.enableSuggestions,
       textInputAction: widget.textInputAction,
       autofocus: widget.autofocus ?? false,
-      style: widget.style,
+      style:
+          widget.style ??
+          (context.designMode.isRefined ? context.textTheme.fieldInput : null),
       placeholderStyle: widget.placeholderStyle,
       placeholderAlignment: widget.placeholderAlignment,
       inputPadding: widget.inputPadding,
@@ -162,6 +168,21 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       scrollController: widget.scrollController,
       scrollPhysics: widget.scrollPhysics,
       undoController: widget.undoController,
+    );
+    if (widget.label == null) return input;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Offstage(
+          offstage: !context.designMode.isRefined,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: context.spacing.labelGap),
+            child: Text(widget.label!, style: context.textTheme.fieldLabel),
+          ),
+        ),
+        input,
+      ],
     );
   }
 }

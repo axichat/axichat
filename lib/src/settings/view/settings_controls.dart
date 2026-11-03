@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/settings/view/design_preview_controls.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -263,26 +264,32 @@ class _SettingsControlsState extends State<SettingsControls> {
                 promptActionsVisible: true,
               ),
             _DonationRequestBanner(settingsState: state),
-            _SettingsSectionHeader(
-              focusNode: widget.anchors?.important,
-              label: context.l10n.settingsSectionImportant,
-              showDivider: widget.showDivider,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            if (canRequestNotifications &&
-                context.watch<Capability>().canForegroundService)
-              const NotificationRequest(),
-            _SettingsActionButton(
-              iconData: LucideIcons.link,
-              label: context.l10n.profileConnectChatAccounts,
-              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mailPlus,
-              label: context.l10n.profileConnectEmailAccounts,
-              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
-            ),
+            if (!context.designMode.isRefined ||
+                (canRequestNotifications &&
+                    context.watch<Capability>().canForegroundService)) ...[
+              _SettingsSectionHeader(
+                focusNode: widget.anchors?.important,
+                label: context.l10n.settingsSectionImportant,
+                showDivider: widget.showDivider,
+                dividerIndent: dividerIndent,
+                padding: sectionHeaderPadding,
+              ),
+              if (canRequestNotifications &&
+                  context.watch<Capability>().canForegroundService)
+                const NotificationRequest(),
+            ],
+            if (!context.designMode.isRefined) ...[
+              _SettingsActionButton(
+                iconData: LucideIcons.link,
+                label: context.l10n.profileConnectChatAccounts,
+                onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
+              ),
+              _SettingsActionButton(
+                iconData: LucideIcons.mailPlus,
+                label: context.l10n.profileConnectEmailAccounts,
+                onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
+              ),
+            ],
             _SettingsSectionHeader(
               focusNode: widget.anchors?.account,
               label: context.l10n.settingsSectionAccount,
@@ -411,6 +418,10 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.settingsSectionAppearance,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
+            ),
+            Padding(
+              padding: EdgeInsets.all(spacing.m),
+              child: const DesignPreviewControls(),
             ),
             _SettingsControlRow(
               title: context.l10n.settingsLanguage,
@@ -1572,7 +1583,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
             value: busy ? context.l10n.accessibilityLoadingLabel : null,
             child: ExcludeFocusTraversal(
               excluding: busy,
-              child: ShadSwitch(
+              child: AxiSwitch(
                 value: enabled,
                 enabled: !busy,
                 onChanged: busy
@@ -1940,7 +1951,7 @@ class _SettingsControlRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: keepControlInline
+            child: (keepControlInline || context.designMode.isRefined)
                 ? Row(
                     children: [
                       Expanded(child: text),
@@ -2223,7 +2234,7 @@ class _SettingsShortcutSwitchRow extends StatelessWidget {
               ),
             ),
             SizedBox(width: context.spacing.m),
-            ShadSwitch(value: value, onChanged: onChanged),
+            AxiSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -2271,7 +2282,7 @@ class _SettingsSwitchRow extends StatelessWidget {
         enabled: enabled && !loading,
         child: ExcludeFocus(
           excluding: !enabled,
-          child: ShadSwitch(
+          child: AxiSwitch(
             value: value,
             enabled: enabled && !loading,
             onChanged: enabled && !loading ? onChanged : null,

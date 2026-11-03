@@ -185,7 +185,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                 ? l10n.homeSearchPlaceholderTabs
                 : l10n.homeSearchPlaceholderForTab(searchPresentation.label!));
         final historyLocation =
-            '${l10n.profileTitle} > ${l10n.settingsSectionData}';
+            '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
         return AnimatedCrossFade(
           crossFadeState: active
               ? CrossFadeState.showSecond

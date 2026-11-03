@@ -21,6 +21,7 @@ class AxiCheckboxFormField extends FormField<bool> {
     super.autovalidateMode,
     this.focusNode,
     this.autofocus = false,
+    this.alignment,
   }) : super(
          initialValue: initialValue,
          builder: (state) {
@@ -32,14 +33,22 @@ class AxiCheckboxFormField extends FormField<bool> {
            final sizing = context.sizing;
            final value = state.value ?? false;
            final isEnabled = state.widget.enabled && !checkboxState.widget.busy;
-           final labelStyle = textTheme.small.copyWith(
-             color: isEnabled ? colors.foreground : colors.mutedForeground,
-             fontWeight: FontWeight.w600,
-           );
+           final labelStyle = context.designMode.isRefined
+               ? textTheme.small
+               : textTheme.small.copyWith(
+                   color: isEnabled
+                       ? colors.foreground
+                       : colors.mutedForeground,
+                   fontWeight: FontWeight.w600,
+                 );
            final sublabelStyle = textTheme.muted;
            final borderColor = state.hasError
                ? colors.destructive
-               : (value ? colors.primary : colors.border);
+               : value
+               ? colors.primary
+               : context.designMode.isRefined
+               ? colors.mutedForeground
+               : colors.border;
            final highlightColor = state.hasError
                ? colors.destructive.withValues(
                    alpha: context.motion.tapHoverAlpha,
@@ -53,12 +62,16 @@ class AxiCheckboxFormField extends FormField<bool> {
            }
 
            Widget row = AnimatedContainer(
+             alignment: alignment,
+             constraints: context.designMode.isRefined
+                 ? BoxConstraints(minHeight: sizing.iconButtonTapTarget)
+                 : null,
              duration: context.reduceOrnamentalMotion
                  ? Duration.zero
                  : baseAnimationDuration,
              curve: Curves.easeInOut,
              padding: EdgeInsets.symmetric(
-               horizontal: spacing.s,
+               horizontal: context.designMode.isRefined ? 0 : spacing.s,
                vertical: spacing.xs,
              ),
              decoration: ShapeDecoration(
@@ -71,60 +84,87 @@ class AxiCheckboxFormField extends FormField<bool> {
                ),
              ),
              child: Row(
-               crossAxisAlignment: CrossAxisAlignment.center,
+               crossAxisAlignment:
+                   context.designMode.isRefined && inputSublabel != null
+                   ? CrossAxisAlignment.start
+                   : CrossAxisAlignment.center,
                children: [
-                 SizedBox(
-                   width: sizing.inputSuffixButtonSize,
-                   height: sizing.inputSuffixButtonSize,
-                   child: Center(
-                     child: AnimatedScale(
-                       scale: context.reduceOrnamentalMotion || value
-                           ? 1
-                           : 0.92,
-                       duration: context.reduceOrnamentalMotion
-                           ? Duration.zero
-                           : baseAnimationDuration,
-                       curve: Curves.easeOut,
-                       child: ExcludeFocus(
-                         child: ExcludeSemantics(
-                           child: Checkbox(
-                             value: value,
-                             onChanged: isEnabled
-                                 ? (checked) => handleChanged(checked ?? !value)
-                                 : null,
-                             fillColor: WidgetStateProperty.resolveWith((
-                               states,
-                             ) {
-                               if (states.contains(WidgetState.disabled)) {
-                                 return colors.mutedForeground.withValues(
-                                   alpha: 0.2,
-                                 );
-                               }
-                               if (states.contains(WidgetState.selected)) {
-                                 return colors.primary;
-                               }
-                               return Colors.transparent;
-                             }),
-                             materialTapTargetSize:
-                                 MaterialTapTargetSize.shrinkWrap,
-                             visualDensity: VisualDensity.compact,
-                             shape: RoundedRectangleBorder(
-                               borderRadius: BorderRadius.circular(
-                                 context.radii.squircleSm,
+                 if (context.designMode.isRefined)
+                   AnimatedContainer(
+                     duration: context.reduceOrnamentalMotion
+                         ? Duration.zero
+                         : baseAnimationDuration,
+                     width: sizing.checkboxSize,
+                     height: sizing.checkboxSize,
+                     decoration: ShapeDecoration(
+                       color: value ? colors.primary : Colors.transparent,
+                       shape: RoundedSuperellipseBorder(
+                         borderRadius: context.radius,
+                         side: context.borderSide.copyWith(color: borderColor),
+                       ),
+                     ),
+                     child: value
+                         ? Icon(
+                             LucideIcons.check,
+                             size: sizing.checkboxCheckSize,
+                             color: colors.primaryForeground,
+                           )
+                         : null,
+                   )
+                 else
+                   SizedBox(
+                     width: sizing.inputSuffixButtonSize,
+                     height: sizing.inputSuffixButtonSize,
+                     child: Center(
+                       child: AnimatedScale(
+                         scale: context.reduceOrnamentalMotion || value
+                             ? 1
+                             : 0.92,
+                         duration: context.reduceOrnamentalMotion
+                             ? Duration.zero
+                             : baseAnimationDuration,
+                         curve: Curves.easeOut,
+                         child: ExcludeFocus(
+                           child: ExcludeSemantics(
+                             child: Checkbox(
+                               value: value,
+                               onChanged: isEnabled
+                                   ? (checked) =>
+                                         handleChanged(checked ?? !value)
+                                   : null,
+                               fillColor: WidgetStateProperty.resolveWith((
+                                 states,
+                               ) {
+                                 if (states.contains(WidgetState.disabled)) {
+                                   return colors.mutedForeground.withValues(
+                                     alpha: 0.2,
+                                   );
+                                 }
+                                 if (states.contains(WidgetState.selected)) {
+                                   return colors.primary;
+                                 }
+                                 return Colors.transparent;
+                               }),
+                               materialTapTargetSize:
+                                   MaterialTapTargetSize.shrinkWrap,
+                               visualDensity: VisualDensity.compact,
+                               shape: RoundedRectangleBorder(
+                                 borderRadius: BorderRadius.circular(
+                                   context.radii.squircleSm,
+                                 ),
                                ),
+                               side: BorderSide(
+                                 color: borderColor,
+                                 width: context.borderSide.width,
+                               ),
+                               activeColor: colors.primary,
+                               checkColor: colors.primaryForeground,
                              ),
-                             side: BorderSide(
-                               color: borderColor,
-                               width: context.borderSide.width,
-                             ),
-                             activeColor: colors.primary,
-                             checkColor: colors.primaryForeground,
                            ),
                          ),
                        ),
                      ),
                    ),
-                 ),
                  SizedBox(width: spacing.s),
                  Expanded(
                    child: Column(
@@ -187,6 +227,7 @@ class AxiCheckboxFormField extends FormField<bool> {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool busy;
+  final AlignmentGeometry? alignment;
 
   @override
   FormFieldState<bool> createState() => _AxiCheckboxFormFieldState();

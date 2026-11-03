@@ -118,11 +118,15 @@ class _ExternalEmailAccountList extends StatelessWidget {
       children: [
         Text(
           context.l10n.externalEmailAccountsTitle,
-          style: context.textTheme.large,
+          style: context.designMode.isRefined
+              ? context.textTheme.pageTitle
+              : context.textTheme.large,
         ),
         Text(
           context.l10n.externalEmailAccountsDescription,
-          style: context.textTheme.small,
+          style: context.designMode.isRefined
+              ? context.textTheme.supporting
+              : context.textTheme.small,
         ),
         AxiModalSurface(
           padding: EdgeInsets.all(spacing.m),
@@ -505,7 +509,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         children: [
           Text(
             context.l10n.emailChooseProvider,
-            style: context.textTheme.large,
+            style: context.designMode.isRefined
+                ? context.textTheme.pageTitle
+                : context.textTheme.large,
           ),
           for (final option in ExternalEmailProvider.values)
             AxiListButton(
@@ -529,9 +535,17 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             widget.account == null
                 ? context.l10n.externalEmailAccountAdd
                 : context.l10n.externalEmailAccountUpdatePassword,
-            style: context.textTheme.large,
+            style: context.designMode.isRefined
+                ? context.textTheme.pageTitle
+                : context.textTheme.large,
           ),
           AxiDropdown<ExternalEmailProvider>(
+            widthBehavior: context.designMode.isRefined
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            buttonSize: context.designMode.isRefined
+                ? AxiButtonSize.regular
+                : AxiButtonSize.sm,
             value: provider,
             semanticLabel: context.l10n.emailChooseProvider,
             options: [
@@ -543,20 +557,37 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             ],
             onChanged: _busy ? null : _selectProvider,
           ),
-          Text(
-            provider.instructions(context.l10n),
-            style: context.textTheme.small,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.designMode.isRefined ? spacing.xs : spacing.m,
+            children: [
+              Text(
+                provider.instructions(context.l10n),
+                style: context.designMode.isRefined
+                    ? context.textTheme.supporting
+                    : context.textTheme.small,
+              ),
+              if (provider.helpUrl.isNotEmpty)
+                Align(
+                  alignment: context.designMode.isRefined
+                      ? AlignmentDirectional.centerStart
+                      : Alignment.center,
+                  child: AxiLink(
+                    text: context.l10n.emailProviderHelpLink,
+                    link: provider.helpUrl,
+                    inline: context.designMode.isRefined,
+                    confirmBeforeOpen: false,
+                  ),
+                ),
+            ],
           ),
-          if (provider.helpUrl.isNotEmpty)
-            AxiLink(
-              text: context.l10n.emailProviderHelpLink,
-              link: provider.helpUrl,
-              confirmBeforeOpen: false,
-            ),
           if (provider != ExternalEmailProvider.microsoft) ...[
             _ExternalEmailAccountFieldLabel(
               label: context.l10n.externalEmailAccountAddressLabel,
               child: AxiTextFormField(
+                variant: context.designMode.isRefined
+                    ? AxiInputVariant.outlined
+                    : AxiInputVariant.ghost,
                 controller: _addressController,
                 semanticsLabel: context.l10n.externalEmailAccountAddressLabel,
                 autofocus: false,
@@ -580,6 +611,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               _ExternalEmailAccountFieldLabel(
                 label: context.l10n.authPassword,
                 child: PasswordInput(
+                  showLabel: !context.designMode.isRefined,
                   controller: _passwordController,
                   semanticsLabel: context.l10n.authPassword,
                   placeholder: context.l10n.authPassword,
@@ -603,6 +635,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               ),
               if (_advanced) ...[
                 AxiDropdown<ExternalEmailSetupMode>(
+                  widthBehavior: context.designMode.isRefined
+                      ? AxiButtonWidth.expand
+                      : AxiButtonWidth.fit,
+                  buttonSize: context.designMode.isRefined
+                      ? AxiButtonSize.regular
+                      : AxiButtonSize.sm,
                   value: _setupMode,
                   semanticLabel: context.l10n.emailServerSettings,
                   options: [
@@ -628,15 +666,20 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                     onSecurity: (value) =>
                         setState(() => _imapSecurity = value),
                   ),
-                  _EmailServerFields(
-                    title: context.l10n.emailOutgoingServer,
-                    host: _smtpHost,
-                    port: _smtpPort,
-                    username: _smtpUser,
-                    security: _smtpSecurity,
-                    busy: _busy,
-                    onSecurity: (value) =>
-                        setState(() => _smtpSecurity = value),
+                  Padding(
+                    padding: context.designMode.isRefined
+                        ? EdgeInsets.only(top: spacing.m)
+                        : EdgeInsets.zero,
+                    child: _EmailServerFields(
+                      title: context.l10n.emailOutgoingServer,
+                      host: _smtpHost,
+                      port: _smtpPort,
+                      username: _smtpUser,
+                      security: _smtpSecurity,
+                      busy: _busy,
+                      onSecurity: (value) =>
+                          setState(() => _smtpSecurity = value),
+                    ),
                   ),
                   AxiCheckboxFormField(
                     key: ValueKey(_sharedCredentials),
@@ -661,7 +704,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             ],
           ],
           if (_validationFailure case final failure?)
-            Text(failure.resolve(context.l10n), style: context.textTheme.small),
+            Text(
+              failure.resolve(context.l10n),
+              style: context.designMode.isRefined
+                  ? context.textTheme.error
+                  : context.textTheme.small,
+            ),
           if (_failed ||
               widget.management.failure ==
                   ExternalEmailAccountFailure.recoveryRequired)
@@ -674,7 +722,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                   widget.management.failure?.resolve(context.l10n) ??
                       context.l10n.authGenericError,
                 ),
-                style: context.textTheme.small,
+                style: context.designMode.isRefined
+                    ? context.textTheme.error
+                    : context.textTheme.small,
               ),
             ),
           Wrap(
@@ -737,7 +787,7 @@ class _ExternalEmailAccountFieldLabel extends StatelessWidget {
     required this.child,
   });
 
-  final String label;
+  final String? label;
   final Widget child;
 
   @override
@@ -746,7 +796,13 @@ class _ExternalEmailAccountFieldLabel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.xs,
       children: [
-        Text(label, style: context.textTheme.small),
+        if (label case final label?)
+          Text(
+            label,
+            style: context.designMode.isRefined
+                ? context.textTheme.fieldLabel
+                : context.textTheme.small,
+          ),
         child,
       ],
     );
@@ -776,12 +832,22 @@ class _EmailServerFields extends StatelessWidget {
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.s,
+      spacing: context.designMode.isRefined
+          ? context.spacing.m
+          : context.spacing.s,
       children: [
-        Text(title, style: context.textTheme.large),
+        Text(
+          title,
+          style: context.designMode.isRefined
+              ? context.textTheme.sectionTitle
+              : context.textTheme.large,
+        ),
         _ExternalEmailAccountFieldLabel(
           label: l10n.emailServerHost,
           child: AxiTextFormField(
+            variant: context.designMode.isRefined
+                ? AxiInputVariant.outlined
+                : AxiInputVariant.ghost,
             controller: host,
             readOnly: busy,
             autocorrect: false,
@@ -791,23 +857,41 @@ class _EmailServerFields extends StatelessWidget {
         _ExternalEmailAccountFieldLabel(
           label: l10n.emailServerPort,
           child: AxiTextFormField(
+            variant: context.designMode.isRefined
+                ? AxiInputVariant.outlined
+                : AxiInputVariant.ghost,
             controller: port,
             readOnly: busy,
             keyboardType: TextInputType.number,
             semanticsLabel: l10n.emailServerPort,
           ),
         ),
-        AxiDropdown<EmailServerSecurity>(
-          value: security,
-          options: [
-            for (final mode in EmailServerSecurity.values)
-              AxiDropdownOption(value: mode, label: mode.label),
-          ],
-          onChanged: busy ? null : onSecurity,
+        _ExternalEmailAccountFieldLabel(
+          label: context.designMode.isRefined
+              ? l10n.linkedXmppEndpointSecurityLabel
+              : null,
+          child: AxiDropdown<EmailServerSecurity>(
+            widthBehavior: context.designMode.isRefined
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            semanticLabel: l10n.linkedXmppEndpointSecurityLabel,
+            buttonSize: context.designMode.isRefined
+                ? AxiButtonSize.regular
+                : AxiButtonSize.sm,
+            value: security,
+            options: [
+              for (final mode in EmailServerSecurity.values)
+                AxiDropdownOption(value: mode, label: mode.label),
+            ],
+            onChanged: busy ? null : onSecurity,
+          ),
         ),
         _ExternalEmailAccountFieldLabel(
           label: l10n.emailServerUsername,
           child: AxiTextFormField(
+            variant: context.designMode.isRefined
+                ? AxiInputVariant.outlined
+                : AxiInputVariant.ghost,
             controller: username,
             readOnly: busy,
             autocorrect: false,

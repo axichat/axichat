@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableHcpp"
+            android:value="false"
+            tools:replace="android:value" />
         <activity android:name=".MainActivity">
             <intent-filter tools:node="removeAll" />
         </activity>

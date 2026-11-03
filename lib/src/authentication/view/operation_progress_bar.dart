@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -148,18 +149,28 @@ class OperationProgressBar extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      textAlign: TextAlign.center,
-                      style: textTheme.muted,
+                      textAlign: context.designMode.isRefined
+                          ? TextAlign.start
+                          : TextAlign.center,
+                      style: context.designMode.isRefined
+                          ? textTheme.secondaryControl
+                          : textTheme.muted,
                     ),
-                    SizedBox(height: spacing.xs),
+                    SizedBox(
+                      height: context.designMode.isRefined
+                          ? spacing.s
+                          : spacing.xs,
+                    ),
                     FractionallySizedBox(
-                      widthFactor: 0.75,
+                      widthFactor: context.designMode.isRefined ? null : 0.75,
                       child: ShadProgress(
                         value: animation.value.clamp(0.0, 1.0),
                         minHeight: barHeight,
-                        backgroundColor: colors.muted.withValues(
-                          alpha: motion.tapHoverAlpha,
-                        ),
+                        backgroundColor: context.designMode.isRefined
+                            ? colors.border
+                            : colors.muted.withValues(
+                                alpha: motion.tapHoverAlpha,
+                              ),
                         color: colors.primary,
                         borderRadius: borderRadius,
                         innerBorderRadius: borderRadius,

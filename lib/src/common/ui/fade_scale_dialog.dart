@@ -50,7 +50,7 @@ Future<T?> showFadeScaleDialog<T>({
       final Widget child = BlocProvider<SettingsCubit>.value(
         value: settingsCubit,
         child: ShadTheme(
-          data: shadTheme,
+          data: ShadTheme.maybeOf(dialogContext) ?? shadTheme,
           child: AxiModalFocusScope(
             initialFocusNode: initialFocusNode,
             requestFocus: shouldRequestFocus,

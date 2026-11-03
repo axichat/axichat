@@ -71,62 +71,118 @@ class _UnregisterFormState extends State<UnregisterForm> {
         final spacing = context.spacing;
         final unregisterErrorPadding = EdgeInsets.all(spacing.s);
         final unregisterFieldPadding = EdgeInsets.all(spacing.s);
-        return Form(
-          key: _formKey,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Focus(
-                autofocus: true,
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    UnregisterForm.title(context.l10n),
-                    style: context.textTheme.h3,
-                  ),
-                ),
-              ),
-              SizedBox(height: spacing.l),
-              if (passwordWasSkipped)
-                Padding(
-                  padding: unregisterFieldPadding,
-                  child: Text(
-                    context.l10n.authDeviceOnlyPasswordManagedDeleteHint,
-                    textAlign: TextAlign.center,
-                    style: context.textTheme.small,
-                  ),
-                ),
-              if (state is AuthenticationUnregisterFailure)
-                Padding(
-                  padding: unregisterErrorPadding,
-                  child: Text(
-                    state.message.resolve(context.l10n),
-                    textAlign: TextAlign.center,
-                    style: context.textTheme.small.copyWith(
-                      color: context.colorScheme.destructive,
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.designMode.isExperimental
+                  ? context.sizing.authExperimentalFormMaxWidth
+                  : context.designMode.isRefined
+                  ? context.sizing.authFormMaxWidth
+                  : double.infinity,
+            ),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: context.designMode.isRefined
+                    ? CrossAxisAlignment.stretch
+                    : CrossAxisAlignment.center,
+                children: [
+                  Focus(
+                    autofocus: true,
+                    child: Semantics(
+                      header: true,
+                      child: Padding(
+                        padding: context.designMode.isRefined
+                            ? EdgeInsets.symmetric(horizontal: spacing.s)
+                            : EdgeInsets.zero,
+                        child: Text(
+                          context.designMode.isRefined
+                              ? context.l10n.profileDeleteAccount
+                              : UnregisterForm.title(context.l10n),
+                          style: context.designMode.isRefined
+                              ? context.textTheme.authTitle
+                              : context.textTheme.h3,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              if (!passwordWasSkipped)
-                Padding(
-                  padding: unregisterFieldPadding,
-                  child: PasswordInput(
-                    maxLength: null,
-                    placeholder: context.l10n.authPasswordPlaceholder,
-                    readOnly: loading,
-                    controller: _passwordTextController,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _onPressed(context),
-                    autofillHints: const [AutofillHints.password],
+                  SizedBox(height: spacing.l),
+                  if (context.designMode.isRefined) ...[
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                      child: Text(
+                        context.l10n.authUnregisterConfirmMessage,
+                        style: context.textTheme.supporting,
+                      ),
+                    ),
+                    SizedBox(height: spacing.m),
+                  ],
+                  if (passwordWasSkipped)
+                    Padding(
+                      padding: unregisterFieldPadding,
+                      child: Text(
+                        context.l10n.authDeviceOnlyPasswordManagedDeleteHint,
+                        textAlign: context.designMode.isRefined
+                            ? TextAlign.start
+                            : TextAlign.center,
+                        style: context.designMode.isRefined
+                            ? context.textTheme.supporting
+                            : context.textTheme.small,
+                      ),
+                    ),
+                  if (state is AuthenticationUnregisterFailure)
+                    Padding(
+                      padding: unregisterErrorPadding,
+                      child: Text(
+                        state.message.resolve(context.l10n),
+                        textAlign: context.designMode.isRefined
+                            ? TextAlign.start
+                            : TextAlign.center,
+                        style: context.textTheme.small.copyWith(
+                          color: context.colorScheme.destructive,
+                        ),
+                      ),
+                    ),
+                  if (!passwordWasSkipped)
+                    Padding(
+                      padding: unregisterFieldPadding,
+                      child: PasswordInput(
+                        maxLength: null,
+                        placeholder: context.l10n.authPasswordPlaceholder,
+                        readOnly: loading,
+                        controller: _passwordTextController,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _onPressed(context),
+                        autofillHints: const [AutofillHints.password],
+                      ),
+                    ),
+                  SizedBox(
+                    height: context.designMode.isRefined
+                        ? spacing.l
+                        : spacing.s,
                   ),
-                ),
-              SizedBox(height: spacing.s),
-              AxiButton.destructive(
-                loading: loading,
-                onPressed: loading ? null : () => _onPressed(context),
-                child: Text(context.l10n.commonContinue),
+                  Padding(
+                    padding: context.designMode.isRefined
+                        ? EdgeInsets.symmetric(horizontal: spacing.s)
+                        : EdgeInsets.zero,
+                    child: AxiButton.destructive(
+                      widthBehavior: context.designMode.isRefined
+                          ? AxiButtonWidth.expand
+                          : AxiButtonWidth.fit,
+                      loading: loading,
+                      onPressed: loading ? null : () => _onPressed(context),
+                      child: Text(
+                        context.designMode.isRefined
+                            ? context.l10n.profileDeleteAccount
+                            : context.l10n.commonContinue,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },

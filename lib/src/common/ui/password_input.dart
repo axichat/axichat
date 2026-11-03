@@ -14,6 +14,7 @@ class PasswordInput extends StatefulWidget {
     super.key,
     required this.controller,
     this.placeholder,
+    this.showLabel = true,
     this.enabled = true,
     this.readOnly = false,
     this.focusNode,
@@ -32,6 +33,7 @@ class PasswordInput extends StatefulWidget {
   final bool readOnly;
   final FocusNode? focusNode;
   final String? placeholder;
+  final bool showLabel;
   final TextInputAction? textInputAction;
   final VoidCallback? onEditingComplete;
   final ValueChanged<String>? onSubmitted;
@@ -60,8 +62,14 @@ class _PasswordInputState extends State<PasswordInput> {
     final semanticsLabel =
         widget.semanticsLabel ?? widget.placeholder ?? defaultLabel;
     return AxiTextFormField(
+      variant: context.designMode.isRefined
+          ? AxiInputVariant.outlined
+          : AxiInputVariant.ghost,
       semanticsLabel: semanticsLabel,
-      placeholder: Text(widget.placeholder ?? defaultLabel),
+      label: widget.showLabel ? semanticsLabel : null,
+      placeholder: context.designMode.isRefined
+          ? null
+          : Text(widget.placeholder ?? defaultLabel),
       enabled: widget.enabled,
       readOnly: widget.readOnly,
       focusNode: widget.focusNode,
@@ -83,7 +91,9 @@ class _PasswordInputState extends State<PasswordInput> {
       trailing: AxiIconButton.ghost(
         semanticLabel: obscure ? l10n.authShowPassword : l10n.authHidePassword,
         tooltip: obscure ? l10n.authShowPassword : l10n.authHidePassword,
-        backgroundColor: context.colorScheme.muted,
+        backgroundColor: context.designMode.isRefined
+            ? Colors.transparent
+            : context.colorScheme.muted,
         color: context.colorScheme.mutedForeground,
         borderColor: Colors.transparent,
         iconData: obscure ? LucideIcons.eyeOff : LucideIcons.eye,

@@ -407,7 +407,9 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                 : CalendarAlertBadgeCounts.empty;
             return DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.background,
+                color: context.designMode.isRefined
+                    ? colors.card
+                    : colors.background,
                 border: Border(top: context.borderSide),
               ),
               child: SafeArea(

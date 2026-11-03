@@ -94,9 +94,15 @@ class TaskTextField extends StatelessWidget {
       decoration: errorText == null
           ? null
           : const ShadDecoration(hasError: true),
-      style: textStyle,
+      style:
+          textStyle ??
+          (context.designMode.isRefined ? context.textTheme.fieldInput : null),
       placeholderStyle: hintStyle,
-      placeholder: hintText == null ? null : Text(hintText!),
+      placeholder:
+          hintText == null ||
+              (context.designMode.isRefined && hintText == labelText)
+          ? null
+          : Text(hintText!),
       padding: resolvedPadding,
       leading: prefix,
       trailing: suffix,
@@ -111,11 +117,17 @@ class TaskTextField extends StatelessWidget {
             label,
             style:
                 labelStyle ??
-                context.textTheme.small.copyWith(
-                  color: context.colorScheme.mutedForeground,
-                ),
+                (context.designMode.isRefined
+                    ? context.textTheme.fieldLabelSecondary
+                    : context.textTheme.small.copyWith(
+                        color: context.colorScheme.mutedForeground,
+                      )),
           ),
-          SizedBox(height: context.spacing.xs),
+          SizedBox(
+            height: context.designMode.isRefined
+                ? context.spacing.labelGap
+                : context.spacing.xs,
+          ),
         ],
         if (trailingAction case final Widget action)
           Row(

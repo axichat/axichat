@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 
 class AxiSpacing extends ThemeExtension<AxiSpacing> {
   const AxiSpacing({
+    this.labelGap = 8,
+    this.fieldGap = 16,
+    this.pageInset = 16,
+
     required this.xxs,
     required this.xs,
     required this.s,
@@ -13,6 +17,10 @@ class AxiSpacing extends ThemeExtension<AxiSpacing> {
     required this.xl,
     required this.xxl,
   });
+
+  final double labelGap;
+  final double fieldGap;
+  final double pageInset;
 
   final double xxs;
   final double xs;
@@ -24,6 +32,10 @@ class AxiSpacing extends ThemeExtension<AxiSpacing> {
 
   @override
   AxiSpacing copyWith({
+    double? labelGap,
+    double? fieldGap,
+    double? pageInset,
+
     double? xxs,
     double? xs,
     double? s,
@@ -33,6 +45,10 @@ class AxiSpacing extends ThemeExtension<AxiSpacing> {
     double? xxl,
   }) {
     return AxiSpacing(
+      labelGap: labelGap ?? this.labelGap,
+      fieldGap: fieldGap ?? this.fieldGap,
+      pageInset: pageInset ?? this.pageInset,
+
       xxs: xxs ?? this.xxs,
       xs: xs ?? this.xs,
       s: s ?? this.s,

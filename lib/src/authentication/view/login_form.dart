@@ -18,12 +18,14 @@ class LoginForm extends StatefulWidget {
     super.key,
     this.onSubmitStart,
     this.onTargetChanged,
+    this.onRecovery,
     this.busy = false,
     this.enabled = true,
   });
 
   final VoidCallback? onSubmitStart;
   final ValueChanged<EndpointConfig?>? onTargetChanged;
+  final VoidCallback? onRecovery;
   final bool busy;
   final bool enabled;
 
@@ -185,21 +187,24 @@ class _LoginFormState extends State<LoginForm> {
             state is AuthenticationComplete;
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;
+        final showRecovery =
+            context.designMode.isRefined &&
+            state.config.isAxiImDomain &&
+            widget.onRecovery != null;
         final spacing = context.spacing;
         final sizing = context.sizing;
-        final horizontalPadding = EdgeInsets.symmetric(horizontal: spacing.s);
+        final horizontalPadding = context.designMode.isRefined
+            ? EdgeInsets.zero
+            : EdgeInsets.symmetric(horizontal: spacing.s);
         final errorPadding = EdgeInsets.fromLTRB(
-          spacing.s,
-          spacing.m,
-          spacing.s,
-          spacing.s,
+          context.designMode.isRefined ? 0 : spacing.s,
+          context.designMode.isRefined ? 0 : spacing.m,
+          context.designMode.isRefined ? 0 : spacing.s,
+          context.designMode.isRefined ? spacing.l : spacing.s,
         );
-        final errorMessagePadding = EdgeInsets.fromLTRB(
-          spacing.s,
-          spacing.s,
-          spacing.s,
-          spacing.m,
-        );
+        final errorMessagePadding = context.designMode.isRefined
+            ? EdgeInsets.only(bottom: spacing.m)
+            : EdgeInsets.fromLTRB(spacing.s, spacing.s, spacing.s, spacing.m);
         final errorText = switch (state) {
           AuthenticationFailure(:final message) => message.resolve(
             context.l10n,
@@ -215,7 +220,13 @@ class _LoginFormState extends State<LoginForm> {
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.dialogMaxWidth),
+                constraints: BoxConstraints(
+                  maxWidth: context.designMode.isExperimental
+                      ? sizing.authExperimentalFormMaxWidth
+                      : context.designMode.isRefined
+                      ? sizing.authFormMaxWidth
+                      : sizing.dialogMaxWidth,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -227,11 +238,17 @@ class _LoginFormState extends State<LoginForm> {
                       padding: errorPadding,
                       child: Text(
                         context.l10n.authLogin,
-                        style: context.pageTitleTextStyle,
+                        style: context.designMode.isRefined
+                            ? context.textTheme.authTitle
+                            : context.pageTitleTextStyle,
                       ),
                     ),
                     Padding(
-                      padding: errorMessagePadding,
+                      padding:
+                          context.designMode.isRefined &&
+                              (errorText == null || errorText.isEmpty)
+                          ? EdgeInsets.zero
+                          : errorMessagePadding,
                       child: errorText == null || errorText.isEmpty
                           ? const SizedBox.shrink()
                           : Semantics(
@@ -250,53 +267,74 @@ class _LoginFormState extends State<LoginForm> {
                     Padding(
                       padding: horizontalPadding,
                       child: LayoutBuilder(
-                        builder: (context, constraints) => Semantics(
-                          label: context.l10n.authUsername,
-                          textField: true,
-                          child: AxiTextFormField(
-                            key: loginUsernameKey,
-                            focusNode: _usernameFocusNode,
-                            autofocus: false,
-                            autocorrect: false,
-                            maxLines: 1,
-                            textInputAction: TextInputAction.next,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.username],
-                            placeholder: Text(context.l10n.authUsername),
-                            enabled: widget.enabled,
-                            readOnly: isBusy,
-                            controller: _jidTextController,
-                            onEditingComplete: isBusy ? () {} : null,
-                            onSubmitted: isBusy
-                                ? null
-                                : (_) => _passwordFocusNode.requestFocus(),
-                            trailing: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth / 2,
+                        builder: (context, constraints) =>
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _jidTextController,
+                              builder: (context, value, _) => Semantics(
+                                label: context.l10n.authUsername,
+                                textField: true,
+                                child: AxiTextFormField(
+                                  key: loginUsernameKey,
+                                  variant: context.designMode.isRefined
+                                      ? AxiInputVariant.outlined
+                                      : AxiInputVariant.ghost,
+                                  focusNode: _usernameFocusNode,
+                                  autofocus: false,
+                                  autocorrect: false,
+                                  maxLines: 1,
+                                  textInputAction: TextInputAction.next,
+                                  keyboardType: TextInputType.emailAddress,
+                                  autofillHints: const [AutofillHints.username],
+                                  label: context.l10n.authUsername,
+                                  placeholder: context.designMode.isRefined
+                                      ? null
+                                      : Text(context.l10n.authUsername),
+                                  enabled: widget.enabled,
+                                  readOnly: isBusy,
+                                  controller: _jidTextController,
+                                  onEditingComplete: isBusy ? () {} : null,
+                                  onSubmitted: isBusy
+                                      ? null
+                                      : (_) =>
+                                            _passwordFocusNode.requestFocus(),
+                                  trailing:
+                                      context.designMode.isRefined &&
+                                          value.text.contains('@')
+                                      ? null
+                                      : ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxWidth: constraints.maxWidth / 2,
+                                          ),
+                                          child: EndpointSuffix(
+                                            server: state.server,
+                                          ),
+                                        ),
+                                  validator: (text) {
+                                    if (text.isEmpty) {
+                                      return context.l10n.authUsernameRequired;
+                                    }
+                                    if (_loginTargetForInput(
+                                          text,
+                                          context
+                                              .read<AuthenticationCubit>()
+                                              .state
+                                              .config,
+                                        ) ==
+                                        null) {
+                                      return context.l10n.jidInputInvalid;
+                                    }
+                                    return null;
+                                  },
+                                ),
                               ),
-                              child: EndpointSuffix(server: state.server),
                             ),
-                            validator: (text) {
-                              if (text.isEmpty) {
-                                return context.l10n.authUsernameRequired;
-                              }
-                              if (_loginTargetForInput(
-                                    text,
-                                    context
-                                        .read<AuthenticationCubit>()
-                                        .state
-                                        .config,
-                                  ) ==
-                                  null) {
-                                return context.l10n.jidInputInvalid;
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
                       ),
                     ),
-                    SizedBox(height: spacing.s),
+                    SizedBox(
+                      height: context.designMode.isRefined
+                          ? spacing.fieldGap
+                          : spacing.s,
+                    ),
                     Padding(
                       padding: horizontalPadding,
                       child: PasswordInput(
@@ -311,15 +349,42 @@ class _LoginFormState extends State<LoginForm> {
                         onSubmitted: (_) => _onPressed(),
                       ),
                     ),
-                    SizedBox(height: spacing.m),
+                    if (showRecovery) ...[
+                      SizedBox(height: spacing.s),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: AxiButton.ghost(
+                          size: AxiButtonSize.sm,
+                          padding: EdgeInsets.symmetric(vertical: spacing.xs),
+                          onPressed: formEnabled ? widget.onRecovery : null,
+                          child: Text(
+                            context.l10n.authForgotUsernameOrPassword,
+                            style: context.textTheme.secondaryControl,
+                          ),
+                        ),
+                      ),
+                    ],
+                    SizedBox(
+                      height: context.designMode.isRefined
+                          ? spacing.l
+                          : spacing.m,
+                    ),
                     Padding(
                       padding: horizontalPadding,
                       child: AxiCheckboxFormField(
                         key: _rememberMeFieldKey,
+                        alignment: context.designMode.isRefined
+                            ? AlignmentDirectional.centerStart
+                            : null,
                         enabled: widget.enabled,
                         busy: isBusy,
                         initialValue: rememberMe,
-                        inputLabel: Text(context.l10n.authRememberMeLabel),
+                        inputLabel: Text(
+                          context.l10n.authRememberMeLabel,
+                          style: context.designMode.isRefined
+                              ? context.textTheme.secondaryControl
+                              : null,
+                        ),
                         onChanged: (value) async {
                           setState(() {
                             rememberMe = value;
@@ -330,7 +395,11 @@ class _LoginFormState extends State<LoginForm> {
                         },
                       ),
                     ),
-                    SizedBox(height: spacing.l),
+                    SizedBox(
+                      height: context.designMode.isRefined
+                          ? spacing.s
+                          : spacing.l,
+                    ),
                     Padding(
                       padding: horizontalPadding,
                       child: AxiAnimatedSize(
@@ -342,6 +411,10 @@ class _LoginFormState extends State<LoginForm> {
                           widthFactor: 1,
                           child: AxiButton.primary(
                             key: loginSubmitKey,
+                            size: AxiButtonSize.regular,
+                            widthBehavior: context.designMode.isRefined
+                                ? AxiButtonWidth.expand
+                                : AxiButtonWidth.fit,
                             loading: isBusy,
                             onPressed: formEnabled ? _onPressed : null,
                             child: Text(context.l10n.authLogin),
@@ -349,7 +422,8 @@ class _LoginFormState extends State<LoginForm> {
                         ),
                       ),
                     ),
-                    SizedBox(height: spacing.m),
+                    if (!context.designMode.isRefined)
+                      SizedBox(height: spacing.m),
                   ],
                 ),
               ),

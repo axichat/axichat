@@ -82,10 +82,12 @@ class _SenderLabelBlock extends StatelessWidget {
         (secondaryLabel == null || secondaryLabel.isEmpty)) {
       return const SizedBox.shrink();
     }
-    final primaryStyle = context.textTheme.small.copyWith(
-      color: colors.mutedForeground,
-      fontWeight: FontWeight.w600,
-    );
+    final primaryStyle = context.designMode.isRefined
+        ? context.textTheme.fieldLabel
+        : context.textTheme.small.copyWith(
+            color: colors.mutedForeground,
+            fontWeight: FontWeight.w600,
+          );
     final secondaryStyle = context.textTheme.muted.copyWith(
       color: colors.mutedForeground,
     );
@@ -206,15 +208,31 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       child: measuredBubbleStack,
     );
     final bubbleStackWithReply = _ReplyPreviewBubbleColumn(
-      forwardedPreview: forwardedPreview,
-      quotedPreview: quotedPreview,
+      forwardedPreview: context.usesMessageRows && forwardedPreview != null
+          ? Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: context.sizing.timelineLeadingWidth,
+              ),
+              child: forwardedPreview,
+            )
+          : forwardedPreview,
+      quotedPreview: context.usesMessageRows && quotedPreview != null
+          ? Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: context.sizing.timelineLeadingWidth,
+              ),
+              child: quotedPreview,
+            )
+          : quotedPreview,
       senderLabel: senderLabel,
       bubble: _MessageBubbleRegion(
         messageId: messageId,
         registry: bubbleRegionRegistry,
         child: bubbleWithSlack,
       ),
-      previewMaxWidth: replyPreviewMaxWidth,
+      previewMaxWidth: context.usesMessageRows
+          ? bubblePreviewWidth
+          : replyPreviewMaxWidth,
       spacing: spacing.s,
       previewSpacing: spacing.xxs,
       alignRight: alignRight,
@@ -238,7 +256,16 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
           registry: bubbleTopAnchorRegistry,
         ),
         animatedBubbleStackWithReply,
-        if (showExtras) extrasAligned,
+        if (showExtras)
+          if (context.usesMessageRows)
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: context.sizing.timelineLeadingWidth,
+              ),
+              child: extrasAligned,
+            )
+          else
+            extrasAligned,
       ],
     );
     final messageBody = Column(
@@ -405,15 +432,37 @@ class _ChatTimelineBubbleView extends StatelessWidget {
             alignRight: alignRight,
             backgroundColor: bubbleSurfaceColor,
             borderColor: bubbleSurfaceBorder,
-            borderRadius: bubbleBorderRadius,
-            shadowOpacity: showBubbleSurface ? shadowValue : 0.0,
+            borderRadius: context.usesMessageRows
+                ? BorderRadius.zero
+                : bubbleBorderRadius,
+            showCutouts: !context.designMode.isExperimental,
+            shadowOpacity: context.designMode.isExperimental
+                ? 0
+                : showBubbleSurface
+                ? shadowValue
+                : 0.0,
             shadows: bubbleShadows.isNotEmpty
                 ? bubbleShadows
                 : _selectedBubbleShadows(bubbleHighlightColor),
             bubbleWidthFraction: 1.0,
             cornerClearance: cornerClearance,
-            body: child!,
-            reactionOverlay: reactionOverlay,
+            body: context.usesMessageRows && reactionOverlay != null
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      child!,
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: context.sizing.timelineLeadingWidth,
+                          bottom: context.spacing.xs,
+                        ),
+                        child: reactionOverlay,
+                      ),
+                    ],
+                  )
+                : child!,
+            reactionOverlay: context.usesMessageRows ? null : reactionOverlay,
             reactionStyle: reactionStyle,
             recipientOverlay: recipientOverlay,
             recipientStyle: recipientStyle,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:axichat/src/common/ui/ui.dart';
@@ -34,7 +36,6 @@ class ChatComposerAccessory {
     return ChatComposerAccessory(
       child: child,
       edge: CutoutEdge.left,
-      alignment: Alignment.centerLeft,
       depth: depth,
       thickness: thickness,
       cornerRadius: cornerRadius,
@@ -50,7 +51,6 @@ class ChatComposerAccessory {
     return ChatComposerAccessory(
       child: child,
       edge: CutoutEdge.right,
-      alignment: Alignment.centerRight,
       depth: depth,
       thickness: thickness,
       cornerRadius: cornerRadius,
@@ -119,7 +119,9 @@ class ChatCutoutComposer extends StatelessWidget {
       ),
     };
 
-    final textStyle = context.textTheme.p.copyWith(height: 1.2);
+    final textStyle = context.designMode.isRefined
+        ? context.textTheme.body
+        : context.textTheme.p.copyWith(height: 1.2);
     final textStrutStyle = StrutStyle.fromTextStyle(
       textStyle,
       forceStrutHeight: true,
@@ -131,6 +133,15 @@ class ChatCutoutComposer extends StatelessWidget {
     final defaultCutoutThickness = iconButtonSize + (cutoutGap * 2);
     final defaultCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final defaultCutoutCornerRadius = context.radii.squircle;
+    final edgeCounts = <CutoutEdge, int>{};
+    for (final action in actions) {
+      edgeCounts.update(action.edge, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final sideActionCount = math.max(
+      edgeCounts[CutoutEdge.left] ?? 0,
+      edgeCounts[CutoutEdge.right] ?? 0,
+    );
+    final edgePositions = <CutoutEdge, int>{};
 
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
@@ -144,92 +155,114 @@ class ChatCutoutComposer extends StatelessWidget {
             width: context.borderSide.width,
           ),
         ),
-        cutouts: actions
-            .map(
-              (action) => CutoutSpec(
-                edge: action.edge,
-                alignment: action.alignment ?? _alignmentFor(action.edge),
-                depth: action.depth ?? defaultCutoutDepth,
-                thickness: action.thickness ?? defaultCutoutThickness,
-                cornerRadius: action.cornerRadius ?? defaultCutoutCornerRadius,
-                child: action.child,
-              ),
-            )
-            .toList(),
-        child: Padding(
-          padding: padding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header != null) ...[
-                Padding(
-                  padding: EdgeInsets.only(bottom: spacing.xxs),
-                  child: FocusTraversalOrder(
-                    order: const NumericFocusOrder(0),
-                    child: header!,
+        cutouts: actions.map((action) {
+          final position = edgePositions.update(
+            action.edge,
+            (value) => value + 1,
+            ifAbsent: () => 0,
+          );
+          final alignment = _alignmentFor(action.edge);
+          return CutoutSpec(
+            edge: action.edge,
+            alignment:
+                action.alignment ??
+                switch (action.edge) {
+                  CutoutEdge.left || CutoutEdge.right => Alignment(
+                    alignment.x,
+                    (position * 2 + 1) / edgeCounts[action.edge]! - 1,
                   ),
-                ),
-                ShadSeparator.horizontal(
-                  thickness: context.borderSide.width,
-                  color: context.borderSide.color,
-                  margin: EdgeInsets.zero,
-                ),
-                SizedBox(height: spacing.s),
-              ],
-              FocusTraversalOrder(
-                order: const NumericFocusOrder(1),
-                child: Shortcuts(
-                  shortcuts: shortcuts,
-                  child: Actions(
-                    actions: actionsMap,
-                    child: Semantics(
-                      label: semanticsLabel ?? hintText,
-                      textField: true,
-                      child: AxiTextField(
-                        groupId: groupId,
-                        controller: controller,
-                        focusNode: focusNode,
-                        enabled: true,
-                        readOnly: !enabled,
-                        showCursor: enabled,
-                        enableInteractiveSelection: enabled,
-                        minLines: minLines,
-                        maxLines: maxLines,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: sendOnEnter
-                            ? TextInputAction.send
-                            : TextInputAction.newline,
-                        style: textStyle,
-                        strutStyle: textStrutStyle,
-                        cursorHeight: textStyle.fontSize,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          errorBorder: InputBorder.none,
-                          focusedErrorBorder: InputBorder.none,
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                          hintText: hintText,
-                          hintStyle: context.textTheme.muted.copyWith(
-                            color: colors.mutedForeground,
+                  CutoutEdge.top || CutoutEdge.bottom => alignment,
+                },
+            depth: action.depth ?? defaultCutoutDepth,
+            thickness: action.thickness ?? defaultCutoutThickness,
+            cornerRadius: action.cornerRadius ?? defaultCutoutCornerRadius,
+            child: action.child,
+          );
+        }).toList(),
+        child: ConstrainedBox(
+          constraints: sideActionCount > 1
+              ? BoxConstraints(
+                  minHeight:
+                      (sizing.iconButtonTapTarget + spacing.s) *
+                      sideActionCount,
+                )
+              : const BoxConstraints(),
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) ...[
+                  Padding(
+                    padding: EdgeInsets.only(bottom: spacing.xxs),
+                    child: FocusTraversalOrder(
+                      order: const NumericFocusOrder(0),
+                      child: header!,
+                    ),
+                  ),
+                  ShadSeparator.horizontal(
+                    thickness: context.borderSide.width,
+                    color: context.borderSide.color,
+                    margin: EdgeInsets.zero,
+                  ),
+                  SizedBox(height: spacing.s),
+                ],
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: Shortcuts(
+                    shortcuts: shortcuts,
+                    child: Actions(
+                      actions: actionsMap,
+                      child: Semantics(
+                        label: semanticsLabel ?? hintText,
+                        textField: true,
+                        child: AxiTextField(
+                          groupId: groupId,
+                          controller: controller,
+                          focusNode: focusNode,
+                          enabled: true,
+                          readOnly: !enabled,
+                          showCursor: enabled,
+                          enableInteractiveSelection: enabled,
+                          minLines: minLines,
+                          maxLines: maxLines,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: sendOnEnter
+                              ? TextInputAction.send
+                              : TextInputAction.newline,
+                          style: textStyle,
+                          strutStyle: textStrutStyle,
+                          cursorHeight: textStyle.fontSize,
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            isCollapsed: true,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: hintText,
+                            hintStyle: context.textTheme.muted.copyWith(
+                              color: colors.mutedForeground,
+                            ),
                           ),
+                          onEditingComplete: sendOnEnter
+                              ? controller.clearComposing
+                              : null,
+                          onTapOutside: (_) {},
+                          onSubmitted: (_) {
+                            if (enabled && sendEnabled && sendOnEnter) onSend();
+                          },
                         ),
-                        onEditingComplete: sendOnEnter
-                            ? controller.clearComposing
-                            : null,
-                        onTapOutside: (_) {},
-                        onSubmitted: (_) {
-                          if (enabled && sendEnabled && sendOnEnter) onSend();
-                        },
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -185,33 +185,100 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         settings.hideCompletedReminders &&
         settings.hideCompletedCriticalPaths;
     final l10n = context.l10n;
+    final history = _UndoRedoGroup(
+      onUndo: widget.onUndo,
+      onRedo: widget.onRedo,
+      canUndo: widget.state.canUndo,
+      canRedo: widget.state.canRedo,
+    );
     return AxiAppBar(
       showTitle: false,
       trailing: LayoutBuilder(
         builder: (context, constraints) {
           final requiredWidth =
               context.sizing.iconButtonTapTarget * 6 +
-              context.spacing.xs * 3 +
-              context.spacing.xs * 2;
+              (context.designMode.isRefined
+                  ? context.spacing.xs * 2 + context.spacing.s * 3
+                  : context.spacing.xs * 5);
           final showListControls = constraints.maxWidth >= requiredWidth;
+          final listControls = <Widget>[
+            CalendarTaskSortButton(
+              mode: settings.calendarTaskListSortMode,
+              iconOnly: true,
+              enabled: !_updatingSortMode,
+              onChanged: _setSortMode,
+            ),
+            SizedBox(width: context.spacing.xs),
+            AxiIconButton.outline(
+              iconData: allCompletedHidden
+                  ? Icons.visibility
+                  : Icons.visibility_off,
+              semanticLabel: allCompletedHidden
+                  ? l10n.calendarShowCompleted
+                  : l10n.calendarHideCompleted,
+              tooltip: allCompletedHidden
+                  ? l10n.calendarShowCompleted
+                  : l10n.calendarHideCompleted,
+              selected: allCompletedHidden,
+              onPressed: _updatingCompletedVisibility
+                  ? null
+                  : _toggleCompletedVisibility,
+            ),
+          ];
+          final overflowMenu = CalendarTaskPageOverflowScope(
+            actions: [
+              if (!showListControls) ...[
+                for (final mode in CalendarTaskListSortMode.values)
+                  AxiMenuAction(
+                    key: ('task-sort', mode),
+                    label: mode.label(l10n),
+                    icon: Icons.swap_vert,
+                    trailing: mode == settings.calendarTaskListSortMode
+                        ? const Icon(Icons.check)
+                        : null,
+                    enabled: !_updatingSortMode,
+                    onPressed: () => _setSortMode(mode),
+                  ),
+                AxiMenuAction(
+                  key: 'task-completed-visibility',
+                  icon: allCompletedHidden
+                      ? Icons.visibility
+                      : Icons.visibility_off,
+                  label: allCompletedHidden
+                      ? l10n.calendarShowCompleted
+                      : l10n.calendarHideCompleted,
+                  enabled: !_updatingCompletedVisibility,
+                  onPressed: _toggleCompletedVisibility,
+                ),
+              ],
+            ],
+            child: widget.transferMenu,
+          );
+          if (context.designMode.isRefined) {
+            return Row(
+              children: [
+                if (showListControls) ...[
+                  ...listControls,
+                  SizedBox(width: context.spacing.s),
+                ],
+                const Spacer(),
+                _TrailingControls(
+                  isCompact: ResponsiveHelper.isCompact(context),
+                  hasUndoRedo: true,
+                  undoRedoGroup: history,
+                  onSearchRequested: widget.onSearchRequested,
+                ),
+                SizedBox(width: context.spacing.s),
+                overflowMenu,
+              ],
+            );
+          }
           return Align(
             alignment: Alignment.centerRight,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _IconControlButton(
-                  icon: Icons.undo_rounded,
-                  tooltip: l10n.calendarUndo,
-                  compact: ResponsiveHelper.isCompact(context),
-                  onPressed: widget.state.canUndo ? widget.onUndo : null,
-                ),
-                SizedBox(width: context.spacing.xs),
-                _IconControlButton(
-                  icon: Icons.redo_rounded,
-                  tooltip: l10n.calendarRedo,
-                  compact: ResponsiveHelper.isCompact(context),
-                  onPressed: widget.state.canRedo ? widget.onRedo : null,
-                ),
+                history,
                 SizedBox(width: context.spacing.xs),
                 AxiIconButton.outline(
                   iconData: Icons.search,
@@ -221,59 +288,10 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                 ),
                 if (showListControls) ...[
                   SizedBox(width: context.spacing.xs),
-                  CalendarTaskSortButton(
-                    mode: settings.calendarTaskListSortMode,
-                    iconOnly: true,
-                    enabled: !_updatingSortMode,
-                    onChanged: _setSortMode,
-                  ),
-                  SizedBox(width: context.spacing.xs),
-                  AxiIconButton.outline(
-                    iconData: allCompletedHidden
-                        ? Icons.visibility
-                        : Icons.visibility_off,
-                    semanticLabel: allCompletedHidden
-                        ? l10n.calendarShowCompleted
-                        : l10n.calendarHideCompleted,
-                    tooltip: allCompletedHidden
-                        ? l10n.calendarShowCompleted
-                        : l10n.calendarHideCompleted,
-                    selected: allCompletedHidden,
-                    onPressed: _updatingCompletedVisibility
-                        ? null
-                        : _toggleCompletedVisibility,
-                  ),
+                  ...listControls,
                 ],
                 SizedBox(width: context.spacing.xs),
-                CalendarTaskPageOverflowScope(
-                  actions: [
-                    if (!showListControls) ...[
-                      for (final mode in CalendarTaskListSortMode.values)
-                        AxiMenuAction(
-                          key: ('task-sort', mode),
-                          label: mode.label(l10n),
-                          icon: Icons.swap_vert,
-                          trailing: mode == settings.calendarTaskListSortMode
-                              ? const Icon(Icons.check)
-                              : null,
-                          enabled: !_updatingSortMode,
-                          onPressed: () => _setSortMode(mode),
-                        ),
-                      AxiMenuAction(
-                        key: 'task-completed-visibility',
-                        icon: allCompletedHidden
-                            ? Icons.visibility
-                            : Icons.visibility_off,
-                        label: allCompletedHidden
-                            ? l10n.calendarShowCompleted
-                            : l10n.calendarHideCompleted,
-                        enabled: !_updatingCompletedVisibility,
-                        onPressed: _toggleCompletedVisibility,
-                      ),
-                    ],
-                  ],
-                  child: widget.transferMenu,
-                ),
+                overflowMenu,
               ],
             ),
           );
@@ -548,7 +566,11 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
               label: l10n.calendarToday,
               icon: null,
               highlighted: !_isToday(widget.state.selectedDate),
-              tooltip: l10n.calendarToday,
+              tooltip:
+                  context.designMode.isRefined &&
+                      _isToday(widget.state.selectedDate)
+                  ? l10n.calendarAlreadyOnToday
+                  : l10n.calendarToday,
               compact: useCompactViewControls,
               showLabelInCompact: true,
               onPressed: _isToday(widget.state.selectedDate)
@@ -565,7 +587,9 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
           final bool collapseDateText =
               useCompactViewControls ||
               availableWidth < _compactDateLabelCollapseWidth;
-          final double navSpacing = useCompactViewControls
+          final double navSpacing = context.designMode.isRefined
+              ? spacing.xs
+              : useCompactViewControls
               ? spacing.s
               : spacing.m;
           final Widget navRow = _NavigationButtonRow(
@@ -621,19 +645,39 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                   style: context.textTheme.label.copyWith(
                     color: colors.mutedForeground,
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    runAlignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: navSpacing,
-                    runSpacing: context.spacing.xxs,
-                    children: [
-                      if (widget.leadingActions != null) widget.leadingActions!,
-                      navRow,
-                      trailingRow,
-                      ?scopedTrailingActions,
-                    ],
-                  ),
+                  child: context.designMode.isRefined
+                      ? AxiAdaptiveRow(
+                          leading: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: navSpacing,
+                            runSpacing: context.spacing.xxs,
+                            children: [?widget.leadingActions, navRow],
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              trailingRow,
+                              if (scopedTrailingActions != null) ...[
+                                SizedBox(width: context.spacing.s),
+                                scopedTrailingActions,
+                              ],
+                            ],
+                          ),
+                        )
+                      : Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          runAlignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: navSpacing,
+                          runSpacing: context.spacing.xxs,
+                          children: [
+                            if (widget.leadingActions != null)
+                              widget.leadingActions!,
+                            navRow,
+                            trailingRow,
+                            ?scopedTrailingActions,
+                          ],
+                        ),
                 ),
               ),
             ),
@@ -796,6 +840,9 @@ class _NavigationButton extends StatelessWidget {
         heightFactor: 1,
         widthFactor: 1,
         child: AxiButton(
+          size: context.designMode.isRefined
+              ? AxiButtonSize.toolbar
+              : AxiButtonSize.regular,
           variant: highlighted
               ? AxiButtonVariant.primary
               : AxiButtonVariant.outline,
@@ -900,7 +947,7 @@ class _CompactNavButton extends StatelessWidget {
         : colors.mutedForeground;
     final Color background = highlighted ? colors.primary : colors.card;
     final Color border = highlighted ? colors.primary : colors.border;
-    final double buttonSize = dense
+    final double buttonSize = dense && !context.designMode.isRefined
         ? context.sizing.menuItemHeight
         : context.sizing.iconButtonSize;
     final double tapTarget = dense
@@ -1108,7 +1155,11 @@ class _TrailingControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double gap = isCompact ? context.spacing.s : context.spacing.m;
+    final double gap = context.designMode.isRefined
+        ? context.spacing.s
+        : isCompact
+        ? context.spacing.s
+        : context.spacing.m;
 
     final children = <Widget>[
       if (onSearchRequested != null)

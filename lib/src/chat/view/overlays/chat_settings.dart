@@ -722,7 +722,7 @@ class _ChatSettingsSwitchRow extends StatelessWidget {
       title: title,
       titleColor: titleColor,
       loading: loading,
-      trailing: ShadSwitch(
+      trailing: AxiSwitch(
         value: value,
         onChanged: onChanged,
         checkedTrackColor: checkedTrackColor,

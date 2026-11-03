@@ -3,6 +3,7 @@
 
 import 'dart:ui' as ui;
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/focus_extensions.dart';
 
 import 'package:flutter/gestures.dart';
@@ -252,6 +253,9 @@ class _ShadFormBuilderInputState
   void onControllerChanged() {
     if (controller.text != value) {
       didChange(controller.text);
+      if (hasError && context.designMode.isRefined) {
+        validate();
+      }
     }
   }
 }

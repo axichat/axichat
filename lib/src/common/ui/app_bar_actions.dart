@@ -11,6 +11,7 @@ class AppBarActionItem {
     required this.label,
     required this.iconData,
     this.icon,
+    this.count,
     this.estimatedWidth,
     this.onPressed,
     this.enabled = true,
@@ -25,6 +26,7 @@ class AppBarActionItem {
   final String label;
   final IconData iconData;
   final Widget? icon;
+  final int? count;
   final double? estimatedWidth;
   final VoidCallback? onPressed;
   final bool enabled;
@@ -41,7 +43,10 @@ class AppBarActionItem {
       loading: loading,
       label: label,
       icon: iconData,
-      leading: icon,
+      leading: count == null ? icon : null,
+      trailing: count != null && count! > 0
+          ? AxiCountBadge(count: count!)
+          : null,
       destructive: destructive,
       enabled: isEnabled,
       onPressed: isEnabled ? onPressed : null,

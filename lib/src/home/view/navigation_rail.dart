@@ -442,7 +442,9 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                     : () => widget.onCollapsedChanged!(!widget.collapsed),
                 toggleExpandedTooltip: l10n.homeRailHideMenu,
                 toggleCollapsedTooltip: l10n.homeRailShowMenu,
-                backgroundColor: context.colorScheme.background,
+                backgroundColor: context.designMode.isRefined
+                    ? context.colorScheme.card
+                    : context.colorScheme.background,
                 footer: _HomeNavigationRailFooter(
                   collapsed: widget.collapsed,
                   profileActive: widget.profileActive,

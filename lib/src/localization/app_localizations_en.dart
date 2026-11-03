@@ -9,6 +9,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get calendarAlreadyOnToday => 'The calendar is already on today.';
+
+  @override
   String get notificationChannelTransfers => 'Transfers';
 
   @override
@@ -369,8 +372,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# matches shown below.',
-      one: '# match shown below.',
+      other: '$count matches shown below.',
+      one: '$count match shown below.',
     );
     return '$_temp0';
   }
@@ -713,7 +716,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      'Email messages are taking longer than expected to load. If they do not appear, this device may need to rebuild its local email history. Try Import email history from Profile > Data, restart Axichat, log out and back in, or reinstall the app.';
+      'Email messages are taking longer than expected to load. If they do not appear, this device may need to rebuild its local email history. Try Import email history from Settings > Data, restart Axichat, log out and back in, or reinstall the app.';
 
   @override
   String get chatComposerEmailHint => 'Send email message';
@@ -1840,7 +1843,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSignupWelcomeMessage =>
-      'Welcome to the next evolution of messaging and email.\n\nAxichat is currently under the radar, so storage limits are low, and messages are only retained on the server for 31 days. Limits will be expanded over time. Please report bugs at https://github.com/axichat/axichat/issues.\n\nMany features are available by tapping message bubbles. Try tapping this one.\n\nFor reliable message delivery, we recommend turning on background notifications in the Profile screen.';
+      'Welcome to the next evolution of messaging and email.\n\nAxichat is currently under the radar, so storage limits are low, and messages are only retained on the server for 31 days. Limits will be expanded over time. Please report bugs at https://github.com/axichat/axichat/issues.\n\nMany features are available by tapping message bubbles. Try tapping this one.\n\nFor reliable message delivery, we recommend turning on background notifications in the Settings screen.';
 
   @override
   String get signupTitle => 'Sign up';
@@ -2491,9 +2494,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accessibilityNeedsAttention => 'Needs attention';
-
-  @override
-  String get profileTitle => 'Profile';
 
   @override
   String get profileJumpToTop => 'Back to top';
@@ -3309,7 +3309,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatAttachmentDownload => 'Download attachment';
 
   @override
+  String get commonDownload => 'Download';
+
+  @override
   String get chatAttachmentPreview => 'Preview';
+
+  @override
+  String get attachmentPreviewUnavailable =>
+      'Preview unavailable for this file.';
 
   @override
   String get chatAttachmentDownloadAndPreview => 'Download and preview';
@@ -3934,7 +3941,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatsArchivedRestored => 'Chat restored';
 
   @override
-  String get chatsArchivedHint => 'Chat archived (Profile → Archived chats)';
+  String get chatsArchivedHint => 'Chat archived (Settings → Archived chats)';
 
   @override
   String get chatsVisibleNotice => 'Chat is visible again';
@@ -5115,6 +5122,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarRemoveItem => 'Remove item';
 
   @override
+  String get calendarChecklistAddHint => 'Add an item';
+
+  @override
   String get calendarAddChecklistItem => 'Add checklist item';
 
   @override
@@ -5128,6 +5138,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarDates => 'Dates';
+
+  @override
+  String get calendarTaskEntryHint => 'What needs doing?';
+
+  @override
+  String get calendarDescriptionLabel => 'Description';
+
+  @override
+  String get calendarLocationLabel => 'Location';
+
+  @override
+  String get calendarSetDeadline => 'Set deadline';
 
   @override
   String get calendarTaskTitleHint => 'Task title';
@@ -5718,6 +5740,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarTaskMarkIncomplete => 'Mark incomplete';
+
+  @override
+  String get calendarTaskCompleteAction => 'Complete';
 
   @override
   String get calendarTaskMarkComplete => 'Mark complete';
@@ -9672,4 +9697,60 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shareIntentPreparationFailed =>
       'This share could not be opened. Try sharing it again from the original app.';
+
+  @override
+  String get designPreviewTitle => 'Design preview';
+
+  @override
+  String get designPreviewDescription =>
+      'Compare designs on this device. Experimental includes the refined UI. Turn both off to return to the current design.';
+
+  @override
+  String get designPreviewRefined => 'Refined UI';
+
+  @override
+  String get designPreviewExperimental => 'Experimental redesign';
+
+  @override
+  String get chatAddSubject => 'Add subject';
+
+  @override
+  String get chatHideSubject => 'Hide empty subject';
+
+  @override
+  String get recoverySendCodeAction => 'Send recovery code';
+
+  @override
+  String get recoveryVerifyCodeAction => 'Verify code';
+
+  @override
+  String get recoveryResetPasswordAction => 'Reset password';
+
+  @override
+  String get attachmentVideoBack => 'Back 10 seconds';
+
+  @override
+  String get attachmentVideoForward => 'Forward 10 seconds';
+
+  @override
+  String draftAttachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attachments',
+      one: '1 attachment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toastExpand => 'Expand notification';
+
+  @override
+  String get toastCollapse => 'Collapse notification';
+
+  @override
+  String toastStackPosition(int position, int count) {
+    return '$position of $count';
+  }
 }

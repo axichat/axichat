@@ -487,10 +487,22 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
   String get _primaryLabel {
     return switch (_step) {
       _RecoveryStep.method => context.l10n.commonContinue,
-      _RecoveryStep.emailAddress => context.l10n.commonContinue,
-      _RecoveryStep.emailCode => context.l10n.commonContinue,
-      _RecoveryStep.totpCode => context.l10n.commonContinue,
-      _RecoveryStep.newPassword => context.l10n.commonContinue,
+      _RecoveryStep.emailAddress =>
+        context.designMode.isRefined
+            ? context.l10n.recoverySendCodeAction
+            : context.l10n.commonContinue,
+      _RecoveryStep.emailCode =>
+        context.designMode.isRefined
+            ? context.l10n.recoveryVerifyCodeAction
+            : context.l10n.commonContinue,
+      _RecoveryStep.totpCode =>
+        context.designMode.isRefined
+            ? context.l10n.recoveryVerifyCodeAction
+            : context.l10n.commonContinue,
+      _RecoveryStep.newPassword =>
+        context.designMode.isRefined
+            ? context.l10n.recoveryResetPasswordAction
+            : context.l10n.commonContinue,
       _RecoveryStep.complete => context.l10n.commonDone,
     };
   }
@@ -776,6 +788,9 @@ class _RecoveryUsernameFields extends StatelessWidget {
       children: [
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           autofocus: autofocus,
           key: const ValueKey('recovery-username-field'),
           focusNode: focusNode,
@@ -785,7 +800,10 @@ class _RecoveryUsernameFields extends StatelessWidget {
           controller: controller,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          placeholder: Text(context.l10n.authUsername),
+          label: context.l10n.authUsername,
+          placeholder: context.designMode.isRefined
+              ? null
+              : Text(context.l10n.authUsername),
           trailing: const _RecoveryAxiImSuffix(),
           validator: (text) {
             final value = text.trim();
@@ -854,6 +872,9 @@ class _RecoveryEmailFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           focusNode: emailFocusNode,
           autofocus: autofocus && usernameController.text.trim().isNotEmpty,
           autocorrect: false,
@@ -862,7 +883,10 @@ class _RecoveryEmailFields extends StatelessWidget {
           controller: recoveryEmailController,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          placeholder: Text(context.l10n.recoveryEmailPlaceholder),
+          label: context.l10n.recoveryEmailTitle,
+          placeholder: context.designMode.isRefined
+              ? null
+              : Text(context.l10n.recoveryEmailPlaceholder),
           validator: (text) {
             if (text.trim().isEmpty) {
               return context.l10n.recoveryEmailRequired;

@@ -483,7 +483,7 @@ class _EmailHistoryImportBannerState extends State<_EmailHistoryImportBanner> {
     final actionsDisabled =
         importBusy || _pendingAction == _EmailHistoryImportBannerAction.dismiss;
     final completedLocation =
-        '${l10n.profileTitle} > ${l10n.settingsSectionData}';
+        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     final title = switch (widget.status) {
       EmailHistoryImportPromptStatus.completed =>
         l10n.emailHistoryImportCompletedTitle,

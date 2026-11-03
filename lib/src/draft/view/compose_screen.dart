@@ -193,7 +193,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
               type: MaterialType.transparency,
               child: XmppOperationOverlay(
                 visibleKinds: {XmppOperationKind.draftSave},
-                offsetForOpenChat: false,
               ),
             ),
           ],

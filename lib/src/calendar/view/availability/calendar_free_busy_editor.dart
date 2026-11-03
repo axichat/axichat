@@ -1457,7 +1457,7 @@ class _FreeBusyTileControls extends StatelessWidget {
                 children: [
                   Transform.scale(
                     scale: _freeBusySwitchScale,
-                    child: ShadSwitch(
+                    child: AxiSwitch(
                       value: isFree,
                       onChanged: (_) => onToggle(),
                     ),
@@ -1937,7 +1937,7 @@ class _FreeBusySheetActions extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: context.spacing.s),
-                ShadSwitch(value: isFree, onChanged: (_) => onToggle()),
+                AxiSwitch(value: isFree, onChanged: (_) => onToggle()),
               ],
             ),
           ),

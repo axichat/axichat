@@ -141,7 +141,9 @@ class RoomMembersContent extends StatelessWidget {
         memberSections.isEmpty && !showMembersLoading && roomState.hasJoinError;
     final roomJoinFailureDetail = roomState.joinErrorText?.trim();
     final Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: context.designMode.isRefined
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
       children: [
         Container(
           decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
@@ -173,22 +175,24 @@ class RoomMembersContent extends StatelessWidget {
                   : null,
             ),
           ),
-        if (onChangeNickname != null ||
-            onLeaveRoom != null ||
-            onDestroyRoom != null)
-          Padding(
-            padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
-            child: _RoomManagementActions(
-              onPromptNickname: onChangeNickname == null
-                  ? null
-                  : () => _promptNickname(context),
-              onLeaveRoom: onLeaveRoom,
-              onDestroyRoom: roomState.myAffiliation.isOwner
-                  ? onDestroyRoom
-                  : null,
-              currentNickname: currentNickname,
+        if (!context.designMode.isRefined) ...[
+          if (onChangeNickname != null ||
+              onLeaveRoom != null ||
+              onDestroyRoom != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
+              child: _RoomManagementActions(
+                onPromptNickname: onChangeNickname == null
+                    ? null
+                    : () => _promptNickname(context),
+                onLeaveRoom: onLeaveRoom,
+                onDestroyRoom: roomState.myAffiliation.isOwner
+                    ? onDestroyRoom
+                    : null,
+                currentNickname: currentNickname,
+              ),
             ),
-          ),
+        ],
         SizedBox(height: spacing.s),
         Expanded(
           child: Padding(
@@ -251,6 +255,26 @@ class RoomMembersContent extends StatelessWidget {
                   ),
           ),
         ),
+        if (context.designMode.isRefined) ...[
+          const AxiModalSectionDivider(),
+          SizedBox(height: spacing.s),
+          if (onChangeNickname != null ||
+              onLeaveRoom != null ||
+              onDestroyRoom != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
+              child: _RoomManagementActions(
+                onPromptNickname: onChangeNickname == null
+                    ? null
+                    : () => _promptNickname(context),
+                onLeaveRoom: onLeaveRoom,
+                onDestroyRoom: roomState.myAffiliation.isOwner
+                    ? onDestroyRoom
+                    : null,
+                currentNickname: currentNickname,
+              ),
+            ),
+        ],
       ],
     );
 
@@ -408,11 +432,12 @@ class _RoomAvatarSection extends StatelessWidget {
             child: Text(l10n.mucEditAvatar),
           )
         : null;
-    return Row(
+    final identity = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         avatar,
         SizedBox(width: avatarSpacing),
-        Expanded(
+        Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -432,6 +457,18 @@ class _RoomAvatarSection extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+    if (context.designMode.isRefined && editButton != null) {
+      return AxiAdaptiveRow(
+        allowLeadingWrap: true,
+        leading: identity,
+        trailing: editButton,
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: identity),
         if (editButton != null) SizedBox(width: avatarSpacing),
         ?editButton,
       ],
@@ -545,7 +582,10 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
                 ),
               ),
             if (widget.onLeaveRoom != null)
-              AxiButton.destructive(
+              AxiButton(
+                variant: context.designMode.isRefined
+                    ? AxiButtonVariant.destructiveGhost
+                    : AxiButtonVariant.destructive,
                 onPressed: _busy
                     ? null
                     : () => _handleConfirmedAction(
@@ -564,7 +604,10 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
                 child: Text(l10n.mucLeaveRoom),
               ),
             if (widget.onDestroyRoom != null)
-              AxiButton.destructive(
+              AxiButton(
+                variant: context.designMode.isRefined
+                    ? AxiButtonVariant.destructiveGhost
+                    : AxiButtonVariant.destructive,
                 onPressed: _busy
                     ? null
                     : () => _handleConfirmedAction(

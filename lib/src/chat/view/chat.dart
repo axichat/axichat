@@ -680,6 +680,7 @@ class Chat extends StatefulWidget {
     this.syncWithOpenChatRoute = true,
     this.calendarSurfaceActive = true,
     this.compactExitController,
+    this.operationOverlay,
     this.onExternalEmailUpgradeRequested,
   });
 
@@ -688,6 +689,7 @@ class Chat extends StatefulWidget {
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatCompactExitController? compactExitController;
+  final Widget? operationOverlay;
   final VoidCallback? onExternalEmailUpgradeRequested;
 
   static const Duration _loadingSpinnerTimeout = Duration(seconds: 10);
@@ -2604,10 +2606,12 @@ class _ChatState extends State<Chat> {
       if (showErrorLabel)
         Text(
           context.l10n.chatErrorLabel,
-          style: context.textTheme.small.copyWith(
-            color: textColor,
-            fontWeight: FontWeight.w600,
-          ),
+          style: context.designMode.isRefined
+              ? context.textTheme.destructiveAction
+              : context.textTheme.small.copyWith(
+                  color: textColor,
+                  fontWeight: FontWeight.w600,
+                ),
         ),
       _ParsedMessageBody(
         contentKey: bubbleContentKey,
@@ -3173,9 +3177,9 @@ class _ChatState extends State<Chat> {
               HtmlContentCodec.normalizeHtml(block.resolvedHtmlBody) != null,
         )
         .toList(growable: false);
-    final quotedHistoryExpanded = _expandedEmailQuoteMessageIds.contains(
-      timelineMessageId,
-    );
+    final quotedHistoryExpanded =
+        isSingleSelection ||
+        _expandedEmailQuoteMessageIds.contains(timelineMessageId);
     var showQuoteToggle = false;
     for (var index = 0; index < visibleBlocks.length; index += 1) {
       final block = visibleBlocks[index];
@@ -3221,7 +3225,9 @@ class _ChatState extends State<Chat> {
           );
       showQuoteToggle =
           showQuoteToggle ||
-          !shouldRenderOriginalHtmlBody &&
+          !isSingleSelection &&
+              !_multiSelectedMessageIds.contains(timelineMessageId) &&
+              !shouldRenderOriginalHtmlBody &&
               block.emailDisplayBody?.hasCollapsedHistory == true &&
               block.emailDisplayBody?.hasCollapsedHistoryFor(
                     useHtml:
@@ -3561,9 +3567,9 @@ class _ChatState extends State<Chat> {
         bubbleTextChildren: bubbleTextChildren,
       );
     }
-    final quotedHistoryExpanded = _expandedEmailQuoteMessageIds.contains(
-      messageModel.stanzaID,
-    );
+    final quotedHistoryExpanded =
+        isSingleSelection ||
+        _expandedEmailQuoteMessageIds.contains(messageModel.stanzaID);
     final rawRenderedText = quotedHistoryExpanded
         ? (timelineMessageItem.emailDisplayBody?.originalText ??
               timelineMessageItem.renderedText)
@@ -3709,6 +3715,8 @@ class _ChatState extends State<Chat> {
         state.chat?.emailRemoteImagesEnabled ??
         context.watch<SettingsCubit>().state.autoLoadEmailImages;
     final showQuoteToggle =
+        !isSingleSelection &&
+        !_multiSelectedMessageIds.contains(messageModel.stanzaID) &&
         groupedEmailBodyBlocks.isEmpty &&
         shouldRenderTextContent &&
         !shouldRenderSelectedOriginalEmailHtmlBody &&
@@ -3866,9 +3874,6 @@ class _ChatState extends State<Chat> {
       ChatTimelineMessageDelivery.failed => MessageStatus.failed,
     };
     final detailId = timelineMessageItem.id;
-    final extraStyle = context.textTheme.muted.copyWith(
-      fontStyle: FontStyle.italic,
-    );
     final self = timelineMessageItem.isSelf;
     final bubbleMaxWidth = self
         ? outboundMessageRowMaxWidth
@@ -3876,15 +3881,30 @@ class _ChatState extends State<Chat> {
     final isError =
         timelineMessageItem.error.isNotNone &&
         !timelineMessageItem.messageModel.isUnavailableEncryptedHistory;
-    final bubbleColor = isError
+    final extraStyle = context.designMode.isRefined
+        ? self && !isError && !context.usesMessageRows
+              ? context.textTheme.messageAnnotationOnAccent
+              : context.textTheme.messageAnnotation
+        : context.textTheme.muted.copyWith(fontStyle: FontStyle.italic);
+    final bubbleColor = context.usesMessageRows
+        ? Colors.transparent
+        : isError && context.designMode.isRefined
+        ? colors.card
+        : isError
         ? colors.destructive
         : self
         ? colors.primary
         : colors.card;
-    final borderColor = self || isError
+    final borderColor =
+        isError && context.designMode.isRefined && !context.usesMessageRows
+        ? colors.destructive
+        : context.designMode.isExperimental || self || isError
         ? Colors.transparent
         : chatTokens.recvEdge;
-    final textColor = isError
+    final textColor =
+        context.usesMessageRows || (isError && context.designMode.isRefined)
+        ? colors.foreground
+        : isError
         ? colors.destructiveForeground
         : self
         ? colors.primaryForeground
@@ -3896,10 +3916,17 @@ class _ChatState extends State<Chat> {
     final baseTextStyle = context.textTheme.small.copyWith(
       color: textColor,
       fontSize: messageFontSize + selectionFontDelta,
-      height: 1.3,
+      height: context.designMode.isRefined
+          ? context.textTheme.body.height
+          : 1.3,
     );
     final linkStyle = baseTextStyle.copyWith(
-      color: self ? colors.primaryForeground : colors.primary,
+      color:
+          self &&
+              !context.usesMessageRows &&
+              !(isError && context.designMode.isRefined)
+          ? colors.primaryForeground
+          : colors.primary,
       decoration: TextDecoration.underline,
       fontWeight: FontWeight.w600,
     );
@@ -3910,11 +3937,17 @@ class _ChatState extends State<Chat> {
     final messageText = isEmailMessage
         ? ChatSubjectCodec.previewBodyText(timelineMessageItem.renderedText)
         : timelineMessageItem.renderedText;
-    final detailStyle = context.textTheme.muted.copyWith(
-      color: textColor,
-      height: 1.0,
-      textBaseline: TextBaseline.alphabetic,
-    );
+    final detailStyle =
+        (context.designMode.isRefined
+                ? context.textTheme.metadata
+                : context.textTheme.muted)
+            .copyWith(
+              color: textColor,
+              height: context.designMode.isRefined
+                  ? context.textTheme.metadata.height
+                  : 1.0,
+              textBaseline: TextBaseline.alphabetic,
+            );
     final surfaceDetailStyle = detailStyle.copyWith(color: colors.foreground);
 
     TextSpan iconDetailSpan(
@@ -4193,11 +4226,11 @@ class _ChatState extends State<Chat> {
     required bool chainsFromPreviousMessage,
     required bool chainsIntoNextMessage,
   }) {
-    final alignRight = context
-        .watch<SettingsCubit>()
-        .state
-        .messageAlignment
-        .alignsRight(isSelf: self);
+    final alignRight =
+        !context.usesMessageRows &&
+        context.watch<SettingsCubit>().state.messageAlignment.alignsRight(
+          isSelf: self,
+        );
     final bubbleContentKey = detailId;
     final bubbleTextChildren = <Widget>[];
     final bubbleExtraChildren = <Widget>[];
@@ -4253,7 +4286,7 @@ class _ChatState extends State<Chat> {
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
-      if (!isEmailMessage)
+      if (!isEmailMessage) {
         if (messageModel.error.encryptionExplanation(context.l10n)
             case final explanation?) {
           bubbleTextChildren.add(
@@ -4268,6 +4301,7 @@ class _ChatState extends State<Chat> {
             ),
           );
         }
+      }
       if (!widget.readOnly &&
           !isEmailMessage &&
           (state.canRepairMessageEncryption(messageModel) ||
@@ -6349,13 +6383,16 @@ class _ChatState extends State<Chat> {
                 style: dialogContext.modalHeaderTextStyle,
               ),
               actions: [
-                AxiButton.destructive(
+                AxiButton(
+                  variant: dialogContext.designMode.isRefined
+                      ? AxiButtonVariant.destructiveGhost
+                      : AxiButtonVariant.destructive,
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.discard),
                   child: Text(l10n.draftDiscard),
                 ),
-                const Spacer(),
+                if (!dialogContext.designMode.isRefined) const Spacer(),
                 AxiButton.outline(
                   onPressed: saving
                       ? null

@@ -2,7 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
+
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
@@ -843,6 +845,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<SettingsCubit, SettingsState>(
+      listenWhen: (previous, current) =>
+          previous.endpointConfig != current.endpointConfig ||
+          previous.backgroundMessagingEnabled !=
+              current.backgroundMessagingEnabled ||
+          previous.chatNotificationsMuted != current.chatNotificationsMuted ||
+          previous.emailNotificationsMuted != current.emailNotificationsMuted ||
+          previous.notificationPreviewsEnabled !=
+              current.notificationPreviewsEnabled,
       listener: (context, state) {
         final capability = context.read<Capability>();
         context.read<ForegroundRuntimeController>().updateConfiguration(
@@ -869,12 +879,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         final localeOverride = state.language.locale;
         const chatNeutrals = ChatNeutrals();
         final lightTheme = AppTheme.build(
+          designMode: state.uiDesignMode,
           shadColor: state.shadColor,
           brightness: Brightness.light,
           platform: defaultTargetPlatform,
           neutrals: chatNeutrals,
         );
         final darkTheme = AppTheme.build(
+          designMode: state.uiDesignMode,
           shadColor: state.shadColor,
           brightness: Brightness.dark,
           platform: defaultTargetPlatform,
@@ -894,11 +906,38 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               size: MediaQuery.sizeOf(context),
               platform: theme.platform,
             );
-            final spacing = env.isDesktopPlatform
+            final baseSpacing = env.isDesktopPlatform
                 ? axiCompactSpacing
                 : axiSpacing;
-            final sizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
-            final motion = env.isDesktopPlatform ? axiDesktopMotion : axiMotion;
+            final spacing = state.uiDesignMode.isRefined
+                ? baseSpacing.copyWith(xxs: 4)
+                : baseSpacing;
+            final baseSizing = env.isDesktopPlatform
+                ? axiCompactSizing
+                : axiSizing;
+            final sizing = state.uiDesignMode.isRefined
+                ? baseSizing.copyWith(
+                    iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
+                    chatTileMinHeight: 56,
+                    buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
+                    chatMessageMaxWidth:
+                        state.uiDesignMode.isExperimental &&
+                            env.isDesktopPlatform
+                        ? baseSizing.timelineReadingMaxWidth
+                        : baseSizing.chatMessageMaxWidth,
+                  )
+                : baseSizing;
+            final baseMotion = env.isDesktopPlatform
+                ? axiDesktopMotion
+                : axiMotion;
+            final motion = state.uiDesignMode.isRefined
+                ? baseMotion.copyWith(
+                    buttonBounceScale: 0.98,
+                    buttonCompactBounceScale: 0.97,
+                    iconButtonBounceScale: 0.97,
+                    iconButtonCompactBounceScale: 0.97,
+                  )
+                : baseMotion;
             final bool useAppleSystemTypography = theme.platform.isApple;
             final shadTheme = theme.brightness == Brightness.light
                 ? lightTheme
@@ -956,7 +995,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     fontFamily: interFontFamily,
                     fontFamilyFallback: interFontFallback,
                   );
-            final appBarTitleStyle = useAppleSystemTypography
+            final appBarTitleStyle = state.uiDesignMode.isRefined
+                ? shadTheme.textTheme.pageTitle
+                : useAppleSystemTypography
                 ? shadTheme.textTheme.h4.copyWith(
                     color: materialColors.foreground,
                   )
@@ -965,7 +1006,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     fontFamilyFallback: interFontFallback,
                     color: materialColors.foreground,
                   );
-            final modalTitleStyle = useAppleSystemTypography
+            final modalTitleStyle = state.uiDesignMode.isRefined
+                ? shadTheme.textTheme.sectionTitle
+                : useAppleSystemTypography
                 ? shadTheme.textTheme.large.copyWith(
                     color: materialColors.foreground,
                   )
@@ -1088,8 +1131,16 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                   (extension) => extension is! ChatThemeTokens,
                 ),
                 chatTokens,
+                UiDesignTheme(state.uiDesignMode),
                 axiBorders,
-                axiRadii,
+                state.uiDesignMode.isExperimental
+                    ? axiRadii.copyWith(
+                        container: 8,
+                        containerSm: 8,
+                        squircle: 8,
+                        squircleSm: 8,
+                      )
+                    : axiRadii,
                 spacing,
                 sizing,
                 motion,
@@ -1914,6 +1965,12 @@ extension ThemeExtension on BuildContext {
   ThemeData get materialTheme => Theme.of(this);
 
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;
+
+  bool get usesMessageRows =>
+      designMode.isExperimental && EnvScope.of(this).isDesktopPlatform;
+
+  UiDesignMode get designMode =>
+      Theme.of(this).extension<UiDesignTheme>()?.mode ?? UiDesignMode.current;
 
   ShadTextTheme get textTheme => ShadTheme.of(this).textTheme;
 

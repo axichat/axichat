@@ -195,45 +195,22 @@ class _MeetingDetailsContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = details.scheduling?.model;
     final task = model?.tasks.values.firstOrNull;
-    return Column(
+    final Widget? failure = action?.status.isFailure == true
+        ? MeetingActionFailure(
+            action: action!,
+            recipientLabels:
+                action!.kind == MeetingActionKind.response &&
+                    responseRecipient != null
+                ? meetingComposerRecipientLabels([responseRecipient!])
+                : meetingComposerRecipientLabels(
+                    attendees.map(_recipientFromAttendee),
+                  ),
+          )
+        : null;
+    final Widget actions = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (range != null)
-          _MeetingSection(
-            title: context.l10n.meetingWhenLabel,
-            child: _MeetingScheduleSummary(
-              range: range!,
-              displayedStart: details.start!,
-              sourceStart: task == null
-                  ? null
-                  : const CalendarIcsCodec().schedulingTaskStart(
-                      task,
-                      model?.collection,
-                    ),
-              allDay: details.isAllDay,
-              recurring: details.isRecurring,
-              recurrence:
-                  model?.tasks.values.firstOrNull?.effectiveRecurrence ??
-                  model?.dayEvents.values.firstOrNull?.recurrence,
-            ),
-          ),
-        if (location?.isNotEmpty == true || meetingUrl?.isNotEmpty == true)
-          _MeetingSection(
-            title: context.l10n.meetingWhereLabel,
-            child: _MeetingPlaceDetails(
-              location: location,
-              meetingUrl: meetingUrl,
-            ),
-          ),
-        if (description?.isNotEmpty == true)
-          _MeetingSection(
-            title: context.l10n.meetingDescriptionFieldLabel,
-            child: Text(description!, style: context.textTheme.small),
-          ),
-        _MeetingSection(
-          title: context.l10n.meetingPeopleLabel,
-          child: _MeetingPeople(details: details, attendees: attendees),
-        ),
         if (details.lifecycle == MeetingLifecycle.invalid ||
             details.scheduling == null)
           _MeetingNotice(
@@ -285,44 +262,91 @@ class _MeetingDetailsContent extends StatelessWidget {
                         ),
                   ],
                 ),
+                if (context.designMode.isRefined && failure != null) ...[
+                  SizedBox(height: context.spacing.m),
+                  failure,
+                ],
               ],
             ),
           ),
         if (canManage || managementAction != null)
           _MeetingSection(
             title: context.l10n.meetingManageTitle,
-            child: Wrap(
-              spacing: context.spacing.s,
-              runSpacing: context.spacing.s,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ?managementAction,
-                if (canManage)
-                  _MeetingOrganizerButton(
-                    loading:
-                        action?.status.isSending == true &&
-                        action?.kind == MeetingActionKind.cancellation,
-                    disabled: action?.status.isSending == true,
-                    onPressed: onCancel!,
-                  ),
+                Wrap(
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
+                  children: [
+                    ?managementAction,
+                    if (canManage)
+                      _MeetingOrganizerButton(
+                        loading:
+                            action?.status.isSending == true &&
+                            action?.kind == MeetingActionKind.cancellation,
+                        disabled: action?.status.isSending == true,
+                        onPressed: onCancel!,
+                      ),
+                  ],
+                ),
+                if (context.designMode.isRefined && failure != null) ...[
+                  SizedBox(height: context.spacing.m),
+                  failure,
+                ],
               ],
             ),
           ),
-        if (action?.status.isFailure == true)
+        if (failure != null &&
+            (!context.designMode.isRefined ||
+                (!canRespond && !canManage && managementAction == null)))
           Padding(
             padding: EdgeInsets.only(bottom: context.spacing.m),
-            child: MeetingActionFailure(
-              action: action!,
-              recipientLabels:
-                  action!.kind == MeetingActionKind.response &&
-                      responseRecipient != null
-                  ? meetingComposerRecipientLabels(<ComposerRecipient>[
-                      responseRecipient!,
-                    ])
-                  : meetingComposerRecipientLabels(
-                      attendees.map(_recipientFromAttendee),
+            child: failure,
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (range != null)
+          _MeetingSection(
+            title: context.l10n.meetingWhenLabel,
+            child: _MeetingScheduleSummary(
+              range: range!,
+              displayedStart: details.start!,
+              sourceStart: task == null
+                  ? null
+                  : const CalendarIcsCodec().schedulingTaskStart(
+                      task,
+                      model?.collection,
                     ),
+              allDay: details.isAllDay,
+              recurring: details.isRecurring,
+              recurrence:
+                  model?.tasks.values.firstOrNull?.effectiveRecurrence ??
+                  model?.dayEvents.values.firstOrNull?.recurrence,
             ),
           ),
+        if (location?.isNotEmpty == true || meetingUrl?.isNotEmpty == true)
+          _MeetingSection(
+            title: context.l10n.meetingWhereLabel,
+            child: _MeetingPlaceDetails(
+              location: location,
+              meetingUrl: meetingUrl,
+            ),
+          ),
+        if (context.designMode.isRefined) actions,
+        if (description?.isNotEmpty == true)
+          _MeetingSection(
+            title: context.l10n.meetingDescriptionFieldLabel,
+            child: Text(description!, style: context.textTheme.small),
+          ),
+        _MeetingSection(
+          title: context.l10n.meetingPeopleLabel,
+          child: _MeetingPeople(details: details, attendees: attendees),
+        ),
+        if (!context.designMode.isRefined) actions,
         if (details.lifecycle != MeetingLifecycle.invalid &&
             (details.role.canManage || details.role.canRespond))
           _MeetingSection(
@@ -454,7 +478,9 @@ class _MeetingPlaceDetails extends StatelessWidget {
               children: [
                 Text(
                   context.l10n.meetingLocationFieldLabel,
-                  style: context.textTheme.small.strong,
+                  style: (context.designMode.isRefined
+                      ? context.textTheme.fieldLabel
+                      : context.textTheme.small.strong),
                 ),
                 Text(location!, style: context.textTheme.small),
               ],
@@ -470,7 +496,9 @@ class _MeetingPlaceDetails extends StatelessWidget {
               children: [
                 Text(
                   context.l10n.meetingUrlFieldLabel,
-                  style: context.textTheme.small.strong,
+                  style: (context.designMode.isRefined
+                      ? context.textTheme.fieldLabel
+                      : context.textTheme.small.strong),
                 ),
                 AxiLink(text: meetingUrl!, link: meetingUrl!),
               ],
@@ -508,7 +536,9 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
         SizedBox(height: context.spacing.m),
         Text(
           context.l10n.meetingLocalAccountLabel,
-          style: context.textTheme.small.strong,
+          style: (context.designMode.isRefined
+              ? context.textTheme.fieldLabel
+              : context.textTheme.small.strong),
         ),
         Text(
           widget.details.localAccountAddress,
@@ -518,7 +548,9 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           SizedBox(height: context.spacing.m),
           Text(
             context.l10n.meetingAttendeesTitle,
-            style: context.textTheme.small.strong,
+            style: (context.designMode.isRefined
+                ? context.textTheme.fieldLabel
+                : context.textTheme.small.strong),
           ),
         ],
         for (final CalendarAttendee attendee in widget.attendees.take(
@@ -606,7 +638,12 @@ class _MeetingScheduleSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(range, style: context.textTheme.label),
+          Text(
+            range,
+            style: context.designMode.isRefined
+                ? context.textTheme.sectionTitle
+                : context.textTheme.label,
+          ),
           if (allDay) ...[
             SizedBox(height: context.spacing.xxs),
             Text(
@@ -721,9 +758,19 @@ class _MeetingAttendeeSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(attendee.displayName, style: context.textTheme.small.strong),
+          Text(
+            attendee.displayName,
+            style: (context.designMode.isRefined
+                ? context.textTheme.fieldLabel
+                : context.textTheme.small.strong),
+          ),
           if (attendee.displayName != attendee.address)
-            Text(attendee.address, style: context.textTheme.small),
+            Text(
+              attendee.address,
+              style: context.designMode.isRefined
+                  ? context.textTheme.supporting
+                  : context.textTheme.small,
+            ),
           if (role != null || status != null) ...[
             SizedBox(height: context.spacing.xs),
             Wrap(
@@ -1218,8 +1265,13 @@ class _MeetingOrganizerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiButton.destructive(
-      size: AxiButtonSize.sm,
+    return AxiButton(
+      variant: context.designMode.isRefined
+          ? AxiButtonVariant.destructiveGhost
+          : AxiButtonVariant.destructive,
+      size: context.designMode.isRefined
+          ? AxiButtonSize.regular
+          : AxiButtonSize.sm,
       loading: loading,
       onPressed: disabled ? null : onPressed,
       child: Text(context.l10n.meetingCancelAction),
@@ -1249,8 +1301,18 @@ class _MeetingResponseButton extends StatelessWidget {
       CalendarParticipantStatus.declined => context.l10n.meetingDeclineAction,
       _ => throw ArgumentError.value(status, 'status'),
     };
-    return AxiButton.outline(
-      size: AxiButtonSize.sm,
+    return AxiButton(
+      variant: !context.designMode.isRefined
+          ? AxiButtonVariant.outline
+          : switch (status) {
+              CalendarParticipantStatus.accepted => AxiButtonVariant.primary,
+              CalendarParticipantStatus.declined =>
+                AxiButtonVariant.destructiveGhost,
+              _ => AxiButtonVariant.outline,
+            },
+      size: context.designMode.isRefined
+          ? AxiButtonSize.regular
+          : AxiButtonSize.sm,
       loading: loading,
       onPressed: disabled ? null : onPressed,
       child: Text(label),
@@ -2261,6 +2323,18 @@ String _meetingRangeLabel(
       : TimeFormatter.formatFriendlyDateTime(context.l10n, start);
   if (end == null) {
     return startLabel;
+  }
+  if (context.designMode.isRefined &&
+      !allDay &&
+      DateUtils.isSameDay(start, end)) {
+    final String startTime = TimeFormatter.formatTime(start);
+    final String endTime = TimeFormatter.formatTime(end);
+    return context.l10n.commonDateTimeLabel(
+      TimeFormatter.formatFriendlyDate(start),
+      startTime == endTime
+          ? startTime
+          : context.l10n.commonRangeLabel(startTime, endTime),
+    );
   }
   final String endLabel = allDay
       ? TimeFormatter.formatFriendlyDate(end)

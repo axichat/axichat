@@ -156,12 +156,16 @@ class AxiContentTabBar extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
           );
           var tabWidth = constraints.maxWidth / labels.length;
-          var tabHeight = sizing.iconButtonSize;
+          var tabHeight = context.designMode.isRefined
+              ? sizing.contentTabHeight
+              : sizing.iconButtonSize;
           for (var index = 0; index < labels.length; index++) {
             textPainter
               ..text = TextSpan(
                 text: labels[index],
-                style: context.textTheme.small.strong,
+                style: context.designMode.isRefined
+                    ? context.textTheme.buttonLabel
+                    : context.textTheme.small.strong,
               )
               ..layout();
             final count = index < badgeCounts.length ? badgeCounts[index] : 0;
@@ -177,7 +181,9 @@ class AxiContentTabBar extends StatelessWidget {
                 : 0;
             tabWidth = math.max(
               tabWidth,
-              textPainter.width + spacing.xs * 2 + badgeFootprint * 2,
+              textPainter.width +
+                  (context.designMode.isRefined ? spacing.m : spacing.xs) * 2 +
+                  badgeFootprint * 2,
             );
             tabHeight = math.max(
               tabHeight,
@@ -188,10 +194,16 @@ class AxiContentTabBar extends StatelessWidget {
           final scrollable = tabWidth * labels.length > constraints.maxWidth;
           return TabBarTheme(
             data: TabBarThemeData(
-              indicator: BoxDecoration(
-                color: colors.primary.withValues(alpha: motion.tapSplashAlpha),
-                borderRadius: BorderRadius.circular(context.radii.container),
-              ),
+              indicator: context.designMode.isRefined
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      color: colors.primary.withValues(
+                        alpha: motion.tapSplashAlpha,
+                      ),
+                      borderRadius: BorderRadius.circular(
+                        context.radii.container,
+                      ),
+                    ),
               labelPadding: EdgeInsets.zero,
               textScaler: MediaQuery.textScalerOf(context),
               splashBorderRadius: context.radius,
@@ -215,12 +227,14 @@ class AxiContentTabBar extends StatelessWidget {
                   : TabAlignment.fill,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: context.borderSide.width,
-              indicatorPadding: EdgeInsets.fromLTRB(
-                spacing.xs,
-                spacing.xs,
-                spacing.xs,
-                spacing.xs + context.borderSide.width,
-              ),
+              indicatorPadding: context.designMode.isRefined
+                  ? EdgeInsets.symmetric(horizontal: spacing.m)
+                  : EdgeInsets.fromLTRB(
+                      spacing.xs,
+                      spacing.xs,
+                      spacing.xs,
+                      spacing.xs + context.borderSide.width,
+                    ),
               labelColor: colors.foreground,
               unselectedLabelColor: colors.foreground,
               tabs: List<Widget>.generate(labels.length, (index) {
@@ -296,7 +310,11 @@ class _ContentTabItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: context.textTheme.small.strongIf(selected),
+                  style: context.designMode.isRefined
+                      ? (selected
+                            ? context.textTheme.buttonLabel
+                            : context.textTheme.secondaryControl)
+                      : context.textTheme.small.strongIf(selected),
                 ),
               ),
             )
@@ -325,7 +343,11 @@ class _ContentTabItem extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: context.textTheme.small.strongIf(selected),
+                        style: context.designMode.isRefined
+                            ? (selected
+                                  ? context.textTheme.buttonLabel
+                                  : context.textTheme.secondaryControl)
+                            : context.textTheme.small.strongIf(selected),
                       ),
                     ),
                     SizedBox(width: spacing.xxs),

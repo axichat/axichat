@@ -317,7 +317,10 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : context.borderSide.color);
         final Color variantBackground = switch (widget.variant) {
           AxiIconButtonVariant.outline => Colors.transparent,
-          AxiIconButtonVariant.ghost => context.colorScheme.secondary,
+          AxiIconButtonVariant.ghost =>
+            context.designMode.isRefined
+                ? Colors.transparent
+                : context.colorScheme.secondary,
           _ => context.colorScheme.card,
         };
         final Color baseBackground = usesDesktopIconOnlyTreatment

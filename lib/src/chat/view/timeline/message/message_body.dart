@@ -81,14 +81,19 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
     final textKey = widget.contentKey == null
         ? null
         : ValueKey(widget.contentKey);
-    return DynamicInlineText(
-      key: textKey,
-      text: _parsed.body,
-      details: widget.details,
-      detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-      links: _parsed.links,
-      onLinkTap: handleLinkTap,
-      onLinkLongPress: handleLinkLongPress,
+    return BlocSelector<ChatSearchCubit, ChatSearchState, String>(
+      selector: (state) => state.active ? state.query.trim() : '',
+      builder: (context, query) => DynamicInlineText(
+        key: textKey,
+        text: context.designMode.isRefined
+            ? _parsed.highlightedBody(query, context.textTheme.searchMatch)
+            : _parsed.body,
+        details: widget.details,
+        detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+        links: _parsed.links,
+        onLinkTap: handleLinkTap,
+        onLinkLongPress: handleLinkLongPress,
+      ),
     );
   }
 }

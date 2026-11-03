@@ -32,14 +32,15 @@ class AttachmentPdfPreviewContent extends StatelessWidget {
     create: (_) => AttachmentPdfCubit(path: file.path)..open(),
     child: SizedBox(
       width: maxWidth,
-      height: maxHeight,
-      child: const _PdfPreview(),
+      child: _PdfPreview(maxHeight: maxHeight),
     ),
   );
 }
 
 class _PdfPreview extends StatefulWidget {
-  const _PdfPreview();
+  const _PdfPreview({required this.maxHeight});
+
+  final double maxHeight;
 
   @override
   State<_PdfPreview> createState() => _PdfPreviewState();
@@ -120,162 +121,222 @@ class _PdfPreviewState extends State<_PdfPreview> {
       if (state.status == AttachmentPdfStatus.passwordRequired ||
           state.status == AttachmentPdfStatus.passwordRejected ||
           state.status == AttachmentPdfStatus.unlocking) {
-        return _PdfPasswordPrompt(
-          rejected: state.status == AttachmentPdfStatus.passwordRejected,
-          loading: state.status == AttachmentPdfStatus.unlocking,
+        return SizedBox(
+          height: context.designMode.isRefined ? null : widget.maxHeight,
+          child: _PdfPasswordPrompt(
+            rejected: state.status == AttachmentPdfStatus.passwordRejected,
+            loading: state.status == AttachmentPdfStatus.unlocking,
+          ),
         );
       }
       if (state.status == AttachmentPdfStatus.loading) {
-        return Center(
-          child: Semantics(
-            liveRegion: true,
-            label: l10n.attachmentPdfLoading,
-            child: const AxiProgressIndicator(),
+        return SizedBox(
+          height: widget.maxHeight,
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              label: l10n.attachmentPdfLoading,
+              child: const AxiProgressIndicator(),
+            ),
           ),
         );
       }
       if (state.status == AttachmentPdfStatus.failed ||
           state.status == AttachmentPdfStatus.empty) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  state.status == AttachmentPdfStatus.empty
-                      ? l10n.attachmentPdfEmpty
-                      : l10n.attachmentPdfOpenFailed,
-                  style: context.textTheme.p,
-                ),
+        final content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: context.designMode.isRefined
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                state.status == AttachmentPdfStatus.empty
+                    ? l10n.attachmentPdfEmpty
+                    : l10n.attachmentPdfOpenFailed,
+                style: context.textTheme.p,
               ),
-              if (state.status == AttachmentPdfStatus.failed)
-                AxiButton.outline(
-                  onPressed: () => context.read<AttachmentPdfCubit>().open(),
-                  child: Text(l10n.commonRetry),
-                ),
+            ),
+            if (state.status == AttachmentPdfStatus.failed) ...[
+              if (context.designMode.isRefined) SizedBox(height: spacing.m),
+              AxiButton.outline(
+                onPressed: () => context.read<AttachmentPdfCubit>().open(),
+                child: Text(l10n.commonRetry),
+              ),
             ],
-          ),
+          ],
         );
+        return context.designMode.isRefined
+            ? AxiModalSurface(
+                padding: EdgeInsets.all(spacing.m),
+                child: content,
+              )
+            : SizedBox(
+                height: widget.maxHeight,
+                child: Center(child: content),
+              );
       }
       final pageNumber = state.pageNumber;
       final documentRef = state.documentRef;
       if (pageNumber == null || documentRef == null) {
         throw StateError('Ready PDF has no document or page');
       }
-      return Column(
-        children: [
-          Wrap(
-            spacing: spacing.s,
-            runSpacing: spacing.s,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              AxiIconButton.ghost(
-                iconData: LucideIcons.chevronLeft,
-                semanticLabel: l10n.attachmentPdfPreviousPage,
-                tooltip: l10n.attachmentPdfPreviousPage,
-                onPressed: pageNumber > 1
-                    ? () => _goToPage(pageNumber - 1)
-                    : null,
-              ),
-              Focus(
-                focusNode: _pageHeading,
-                skipTraversal: true,
-                onKeyEvent: _handlePageKey,
-                onFocusChange: (_) => setState(() {}),
-                child: Semantics(
-                  header: true,
-                  liveRegion: true,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: context.radius,
-                        side: context.borderSide.copyWith(
-                          color: _pageHeading.hasFocus
-                              ? context.colorScheme.ring
-                              : Colors.transparent,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      l10n.attachmentPdfPageSummary(
-                        pageNumber,
-                        state.pageCount,
-                      ),
-                      style: context.textTheme.p,
-                    ),
+      final pageControls = <Widget>[
+        AxiIconButton.ghost(
+          iconData: LucideIcons.chevronLeft,
+          semanticLabel: l10n.attachmentPdfPreviousPage,
+          tooltip: l10n.attachmentPdfPreviousPage,
+          onPressed: pageNumber > 1 ? () => _goToPage(pageNumber - 1) : null,
+        ),
+        Focus(
+          focusNode: _pageHeading,
+          skipTraversal: true,
+          onKeyEvent: _handlePageKey,
+          onFocusChange: (_) => setState(() {}),
+          child: Semantics(
+            header: true,
+            liveRegion: true,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: context.radius,
+                  side: context.borderSide.copyWith(
+                    color: _pageHeading.hasFocus
+                        ? context.colorScheme.ring
+                        : Colors.transparent,
                   ),
                 ),
               ),
-              AxiIconButton.ghost(
-                iconData: LucideIcons.chevronRight,
-                semanticLabel: l10n.attachmentPdfNextPage,
-                tooltip: l10n.attachmentPdfNextPage,
-                onPressed: pageNumber < state.pageCount
-                    ? () => _goToPage(pageNumber + 1)
-                    : null,
-              ),
-              AxiButton.outline(
-                constrainChild: true,
-                onPressed: _toggleTextView,
+              child: Padding(
+                padding: context.designMode.isRefined
+                    ? EdgeInsets.all(spacing.xs)
+                    : EdgeInsets.zero,
                 child: Text(
-                  _showText
-                      ? l10n.attachmentPdfShowDocument
-                      : l10n.attachmentPdfShowText,
+                  l10n.attachmentPdfPageSummary(pageNumber, state.pageCount),
+                  style: context.designMode.isRefined
+                      ? context.textTheme.fieldLabel
+                      : context.textTheme.p,
                 ),
               ),
-            ],
-          ),
-          SizedBox(height: spacing.s),
-          Expanded(
-            child: Stack(
-              children: [
-                Offstage(
-                  offstage: _showText,
-                  child: ExcludeFocus(
-                    excluding: _showText,
-                    child: Semantics(
-                      label: l10n.attachmentPdfPageSummary(
-                        pageNumber,
-                        state.pageCount,
-                      ),
-                      child: PdfViewer(
-                        documentRef,
-                        key: ValueKey(state.sessionIdentity),
-                        controller: _viewer,
-                        initialPageNumber: pageNumber,
-                        params: PdfViewerParams(
-                          backgroundColor: context.colorScheme.background,
-                          margin: spacing.s,
-                          pageDropShadow: null,
-                          onPageChanged: (page) {
-                            if (page == null || !mounted || _showText) return;
-                            final current = context
-                                .read<AttachmentPdfCubit>()
-                                .state;
-                            if (current.sessionIdentity ==
-                                    state.sessionIdentity &&
-                                current.pageNumber != page) {
-                              context.read<AttachmentPdfCubit>().readPage(page);
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (_showText)
-                  Positioned.fill(
-                    child: _PdfPageReading(
-                      key: ValueKey((state.sessionIdentity, state.pageNumber)),
-                      state: state,
-                      onPageSelected: _goToPage,
-                    ),
-                  ),
-              ],
             ),
           ),
-        ],
+        ),
+        AxiIconButton.ghost(
+          iconData: LucideIcons.chevronRight,
+          semanticLabel: l10n.attachmentPdfNextPage,
+          tooltip: l10n.attachmentPdfNextPage,
+          onPressed: pageNumber < state.pageCount
+              ? () => _goToPage(pageNumber + 1)
+              : null,
+        ),
+      ];
+      return SizedBox(
+        height: widget.maxHeight,
+        child: Column(
+          crossAxisAlignment: context.designMode.isRefined
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.center,
+          children: [
+            ColoredBox(
+              color: context.designMode.isRefined
+                  ? context.colorScheme.card
+                  : Colors.transparent,
+              child: Padding(
+                padding: context.designMode.isRefined
+                    ? EdgeInsets.all(spacing.s)
+                    : EdgeInsets.zero,
+                child: Wrap(
+                  alignment: context.designMode.isRefined
+                      ? WrapAlignment.spaceBetween
+                      : WrapAlignment.start,
+                  spacing: spacing.s,
+                  runSpacing: spacing.s,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (context.designMode.isRefined)
+                      Wrap(
+                        spacing: spacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: pageControls,
+                      )
+                    else
+                      ...pageControls,
+                    AxiButton(
+                      variant: context.designMode.isRefined
+                          ? AxiButtonVariant.ghost
+                          : AxiButtonVariant.outline,
+                      size: context.designMode.isRefined
+                          ? AxiButtonSize.toolbar
+                          : AxiButtonSize.regular,
+                      onPressed: _toggleTextView,
+                      child: Text(
+                        _showText
+                            ? l10n.attachmentPdfShowDocument
+                            : l10n.attachmentPdfShowText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(height: spacing.s),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Offstage(
+                    offstage: _showText,
+                    child: ExcludeFocus(
+                      excluding: _showText,
+                      child: Semantics(
+                        label: l10n.attachmentPdfPageSummary(
+                          pageNumber,
+                          state.pageCount,
+                        ),
+                        child: PdfViewer(
+                          documentRef,
+                          key: ValueKey(state.sessionIdentity),
+                          controller: _viewer,
+                          initialPageNumber: pageNumber,
+                          params: PdfViewerParams(
+                            backgroundColor: context.colorScheme.background,
+                            margin: spacing.s,
+                            pageDropShadow: null,
+                            onPageChanged: (page) {
+                              if (page == null || !mounted || _showText) return;
+                              final current = context
+                                  .read<AttachmentPdfCubit>()
+                                  .state;
+                              if (current.sessionIdentity ==
+                                      state.sessionIdentity &&
+                                  current.pageNumber != page) {
+                                context.read<AttachmentPdfCubit>().readPage(
+                                  page,
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_showText)
+                    Positioned.fill(
+                      child: _PdfPageReading(
+                        key: ValueKey((
+                          state.sessionIdentity,
+                          state.pageNumber,
+                        )),
+                        state: state,
+                        onPageSelected: _goToPage,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     },
   );
@@ -301,51 +362,81 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
 
   void _submit() {
     final password = _password.text;
-    _password.clear();
     context.read<AttachmentPdfCubit>().submitPassword(password);
   }
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                widget.rejected
-                    ? context.l10n.attachmentPdfPasswordIncorrect
-                    : context.l10n.attachmentPdfPasswordRequired,
-                style: context.textTheme.p,
-              ),
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final l10n = context.l10n;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: context.designMode.isRefined
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.center,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            widget.rejected
+                ? l10n.attachmentPdfPasswordIncorrect
+                : l10n.attachmentPdfPasswordRequired,
+            style: context.designMode.isRefined
+                ? (widget.rejected
+                      ? context.textTheme.error
+                      : context.textTheme.p)
+                : context.textTheme.p,
+          ),
+        ),
+        SizedBox(height: context.designMode.isRefined ? spacing.m : spacing.s),
+        if (context.designMode.isRefined)
+          PasswordInput(
+            controller: _password,
+            semanticsLabel: l10n.attachmentPdfPasswordLabel,
+            readOnly: widget.loading,
+            maxLength: null,
+            textInputAction: TextInputAction.done,
+            onSubmitted: widget.loading ? null : (_) => _submit(),
+          )
+        else
+          AxiTextField(
+            controller: _password,
+            obscureText: true,
+            readOnly: widget.loading,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: l10n.attachmentPdfPasswordLabel,
             ),
-            SizedBox(height: context.spacing.s),
-            AxiTextField(
-              controller: _password,
-              obscureText: true,
-              readOnly: widget.loading,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: context.l10n.attachmentPdfPasswordLabel,
-              ),
-              onSubmitted: widget.loading ? null : (_) => _submit(),
-            ),
-            SizedBox(height: context.spacing.s),
-            AxiButton.primary(
-              onPressed: widget.loading ? null : _submit,
-              loading: widget.loading,
-              child: Text(context.l10n.attachmentPdfUnlock),
-            ),
-          ],
+            onSubmitted: widget.loading ? null : (_) => _submit(),
+          ),
+        SizedBox(height: context.designMode.isRefined ? spacing.l : spacing.s),
+        AxiButton.primary(
+          onPressed: widget.loading ? null : _submit,
+          loading: widget.loading,
+          widthBehavior: context.designMode.isRefined
+              ? AxiButtonWidth.expand
+              : AxiButtonWidth.fit,
+          child: Text(l10n.attachmentPdfUnlock),
+        ),
+      ],
+    );
+    if (context.designMode.isRefined) {
+      return AxiModalSurface(
+        padding: EdgeInsets.all(spacing.m),
+        child: SingleChildScrollView(child: content),
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+          child: content,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PdfPageReading extends StatelessWidget {
@@ -384,6 +475,8 @@ class _PdfPageReading extends StatelessWidget {
                   style: context.textTheme.p,
                 ),
               ),
+              if (context.designMode.isRefined)
+                SizedBox(height: context.spacing.m),
               AxiButton.outline(
                 onPressed: () {
                   final number = state.pageNumber;

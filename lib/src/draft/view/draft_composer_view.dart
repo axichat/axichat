@@ -183,7 +183,10 @@ class DraftComposerView extends StatelessWidget {
     final sectionSpacing = presentation.compact ? spacing.s : spacing.m;
     final smallGap = presentation.compact ? spacing.xs : spacing.s;
     final fieldPadding = presentation.compact
-        ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.s)
+        ? EdgeInsets.symmetric(
+            horizontal: context.designMode.isRefined ? spacing.m : spacing.s,
+            vertical: spacing.s,
+          )
         : null;
     final onAutosaveChanged = this.onAutosaveChanged;
 
@@ -274,7 +277,9 @@ class DraftComposerView extends StatelessWidget {
                           focusNode: subjectFocusNode,
                           readOnly: !enabled,
                           maxLines: 1,
-                          padding: fieldPadding,
+                          padding: context.designMode.isRefined
+                              ? null
+                              : fieldPadding,
                           textInputAction: TextInputAction.next,
                           onSubmitted: enabled
                               ? (_) => onSubjectSubmitted()
@@ -296,16 +301,34 @@ class DraftComposerView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SizedBox(width: sectionSpacing),
-                  _DraftSendIconButton(
-                    readyToSend: readyToSend,
-                    sending: sending,
-                    disabledReason: disabledSendReason,
-                    onPressed: sending ? null : onSendPressed,
-                    contextMenuActions: sending
-                        ? const <AxiMenuAction>[]
-                        : sendContextMenuActions,
-                  ),
+                  if (context.designMode.isRefined &&
+                      recipients.canSaveDraft) ...[
+                    SizedBox(width: spacing.s),
+                    AxiMore(
+                      ghost: true,
+                      actions: [
+                        AxiMenuAction(
+                          key: 'duplicate-draft',
+                          label: l10n.draftDuplicate,
+                          icon: LucideIcons.copy,
+                          enabled: canDuplicate,
+                          onPressed: canDuplicate ? onDuplicatePressed : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (!context.designMode.isRefined) ...[
+                    SizedBox(width: sectionSpacing),
+                    _DraftSendButton(
+                      readyToSend: readyToSend,
+                      sending: sending,
+                      disabledReason: disabledSendReason,
+                      onPressed: sending ? null : onSendPressed,
+                      contextMenuActions: sending
+                          ? const <AxiMenuAction>[]
+                          : sendContextMenuActions,
+                    ),
+                  ],
                 ],
               ),
               if (showSendBlockerMessage && sendBlockerMessage != null)
@@ -407,6 +430,14 @@ class DraftComposerView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: sectionSpacing),
+        if (context.designMode.isRefined) ...[
+          ShadSeparator.horizontal(
+            color: context.borderSide.color,
+            thickness: context.borderSide.width,
+            margin: EdgeInsets.zero,
+          ),
+          SizedBox(height: spacing.m),
+        ],
         Padding(
           padding: horizontalPadding,
           child: Column(
@@ -442,13 +473,19 @@ class DraftComposerView extends StatelessWidget {
                 ),
               AxiSeparatedActions(
                 leading: [
-                  AxiButton.destructive(
+                  AxiButton(
+                    variant: context.designMode.isRefined
+                        ? AxiButtonVariant.destructiveGhost
+                        : AxiButtonVariant.destructive,
+                    padding: context.designMode.isRefined
+                        ? EdgeInsets.all(spacing.s)
+                        : null,
                     onPressed: canDiscard ? onDiscardPressed : null,
                     child: Text(l10n.draftDiscard),
                   ),
                 ],
                 trailing: [
-                  if (recipients.canSaveDraft)
+                  if (recipients.canSaveDraft && !context.designMode.isRefined)
                     AxiButton.outline(
                       onPressed: canDuplicate ? onDuplicatePressed : null,
                       child: Text(l10n.draftDuplicate),
@@ -457,6 +494,16 @@ class DraftComposerView extends StatelessWidget {
                     AxiButton.outline(
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.draftSave),
+                    ),
+                  if (context.designMode.isRefined)
+                    _DraftSendButton(
+                      readyToSend: readyToSend,
+                      sending: sending,
+                      disabledReason: disabledSendReason,
+                      onPressed: sending ? null : onSendPressed,
+                      contextMenuActions: sending
+                          ? const <AxiMenuAction>[]
+                          : sendContextMenuActions,
                     ),
                 ],
               ),
@@ -813,7 +860,7 @@ class _DraftAutosaveControl extends StatelessWidget {
             ),
         ],
         SizedBox(width: spacing.s),
-        ShadSwitch(
+        AxiSwitch(
           value: autosaveEnabled,
           onChanged: enabled && !autosaveSaving && !autosaveUpdating
               ? onChanged
@@ -1169,8 +1216,8 @@ class _DraftTaskDragGhost extends StatelessWidget {
   }
 }
 
-class _DraftSendIconButton extends StatelessWidget {
-  const _DraftSendIconButton({
+class _DraftSendButton extends StatelessWidget {
+  const _DraftSendButton({
     required this.readyToSend,
     required this.sending,
     this.disabledReason,
@@ -1192,16 +1239,27 @@ class _DraftSendIconButton extends StatelessWidget {
     final iconColor = readyToSend && !sending ? colors.primary : disabledColor;
     final tooltip = sending
         ? l10n.draftSendingEllipsis
-        : disabledReason ?? l10n.draftSend;
+        : disabledReason ?? l10n.commonSend;
     return AxiActionContextMenuRegion(
       actions: sending ? const <AxiMenuAction>[] : contextMenuActions,
-      child: _DraftComposerIconButton(
-        tooltip: tooltip,
-        icon: LucideIcons.send,
-        onPressed: readyToSend && !sending ? onPressed : null,
-        loading: sending,
-        iconColorOverride: iconColor,
-      ),
+      child: context.designMode.isRefined
+          ? AxiButton.primary(
+              tooltip: tooltip,
+              onPressed: readyToSend && !sending ? onPressed : null,
+              loading: sending,
+              leading: Icon(
+                LucideIcons.send,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Text(l10n.commonSend),
+            )
+          : _DraftComposerIconButton(
+              tooltip: tooltip,
+              icon: LucideIcons.send,
+              onPressed: readyToSend && !sending ? onPressed : null,
+              loading: sending,
+              iconColorOverride: iconColor,
+            ),
     );
   }
 }
@@ -1306,7 +1364,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
             _DraftComposerIconButton(
               tooltip: l10n.draftAddAttachment,
               icon: LucideIcons.paperclip,
-              busy: addingAttachment,
+              loading: addingAttachment,
               onPressed: enabled && !loading && !addingAttachment
                   ? onAddAttachment
                   : null,
@@ -1325,7 +1383,6 @@ class _DraftComposerIconButton extends StatelessWidget {
     required this.icon,
     this.onPressed,
     this.loading = false,
-    this.busy = false,
     this.iconColorOverride,
   });
 
@@ -1333,7 +1390,6 @@ class _DraftComposerIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final bool loading;
-  final bool busy;
   final Color? iconColorOverride;
 
   @override
@@ -1350,7 +1406,6 @@ class _DraftComposerIconButton extends StatelessWidget {
       semanticLabel: tooltip,
       onPressed: onPressed,
       loading: loading,
-      busy: busy,
       color: iconColor,
       backgroundColor: colors.card,
       borderColor: context.borderSide.color,

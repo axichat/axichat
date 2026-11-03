@@ -41,7 +41,38 @@ class ComposerQuoteBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: hasSenderLabel
+            child: context.designMode.isRefined
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: context.l10n.chatReplyingToComposer,
+                              style: textTheme.supporting,
+                            ),
+                            if (hasSenderLabel)
+                              TextSpan(
+                                text: ' $normalizedSenderLabel',
+                                style: textTheme.fieldLabel,
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      SizedBox(height: spacing.xs),
+                      Text(
+                        previewText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.supporting,
+                      ),
+                    ],
+                  )
+                : hasSenderLabel
                 ? ReplyingToPreviewText(
                     senderLabel: normalizedSenderLabel,
                     quoteText: previewText,
@@ -162,9 +193,17 @@ class _ComposerQuoteBannerSurface extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.card,
-            border: Border(top: BorderSide(color: colors.border, width: 1)),
+            border: Border(top: context.borderSide),
           ),
-          child: Padding(padding: EdgeInsets.all(spacing.m), child: child),
+          child: Padding(
+            padding: context.designMode.isRefined
+                ? EdgeInsets.symmetric(
+                    horizontal: spacing.m,
+                    vertical: spacing.s,
+                  )
+                : EdgeInsets.all(spacing.m),
+            child: child,
+          ),
         ),
       ),
     );

@@ -121,11 +121,15 @@ class _LinkedXmppAccountList extends StatelessWidget {
       children: [
         Text(
           context.l10n.linkedXmppAccountsTitle,
-          style: context.textTheme.large,
+          style: context.designMode.isRefined
+              ? context.textTheme.pageTitle
+              : context.textTheme.large,
         ),
         Text(
           context.l10n.linkedXmppAccountsDescription,
-          style: context.textTheme.small,
+          style: context.designMode.isRefined
+              ? context.textTheme.supporting
+              : context.textTheme.small,
         ),
         if (state.hasCredentialStorageFailure)
           AxiModalSurface(
@@ -467,15 +471,22 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             widget.account == null
                 ? context.l10n.linkedXmppAddAccount
                 : context.l10n.linkedXmppEditAccount,
-            style: context.textTheme.large,
+            style: context.designMode.isRefined
+                ? context.textTheme.pageTitle
+                : context.textTheme.large,
           ),
           Text(
             context.l10n.linkedXmppAccountsReplyNotice,
-            style: context.textTheme.small,
+            style: context.designMode.isRefined
+                ? context.textTheme.supporting
+                : context.textTheme.small,
           ),
           _LinkedXmppFieldLabel(
             label: context.l10n.linkedXmppAccountJidLabel,
             child: AxiTextFormField(
+              variant: context.designMode.isRefined
+                  ? AxiInputVariant.outlined
+                  : AxiInputVariant.ghost,
               controller: _jidController,
               semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
               autofocus: false,
@@ -490,6 +501,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
           _LinkedXmppFieldLabel(
             label: context.l10n.authPassword,
             child: PasswordInput(
+              showLabel: !context.designMode.isRefined,
               controller: _passwordController,
               autofocus: false,
               enabled: true,
@@ -543,6 +555,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             _LinkedXmppFieldLabel(
               label: context.l10n.linkedXmppHostPlaceholder,
               child: AxiTextFormField(
+                variant: context.designMode.isRefined
+                    ? AxiInputVariant.outlined
+                    : AxiInputVariant.ghost,
                 controller: _hostController,
                 semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
                 readOnly: widget.state.busy,
@@ -553,6 +568,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             _LinkedXmppFieldLabel(
               label: context.l10n.authEndpointPortPlaceholder,
               child: AxiTextFormField(
+                variant: context.designMode.isRefined
+                    ? AxiInputVariant.outlined
+                    : AxiInputVariant.ghost,
                 controller: _portController,
                 semanticsLabel: context.l10n.authEndpointPortPlaceholder,
                 readOnly: widget.state.busy,
@@ -568,13 +586,18 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             _LinkedXmppFieldLabel(
               label: context.l10n.linkedXmppEndpointSecurityLabel,
               child: AxiDropdown<LinkedXmppEndpointSecurity>(
+                buttonSize: context.designMode.isRefined
+                    ? AxiButtonSize.regular
+                    : AxiButtonSize.sm,
                 semanticLabel: context.l10n.linkedXmppEndpointSecurityLabel,
                 enabled: !widget.state.busy,
                 value: _endpointSecurity,
                 widthBehavior: AxiButtonWidth.expand,
                 selectedBuilder: (context, value) => Text(
                   value.label(context.l10n),
-                  style: context.textTheme.small,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.fieldInput
+                      : context.textTheme.small,
                 ),
                 options: LinkedXmppEndpointSecurity.values
                     .map(
@@ -599,7 +622,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               liveRegion: true,
               child: Text(
                 failure.label(context.l10n),
-                style: context.textTheme.small,
+                style: context.designMode.isRefined
+                    ? context.textTheme.error
+                    : context.textTheme.small,
               ),
             ),
           Wrap(
@@ -697,7 +722,12 @@ class _LinkedXmppFieldLabel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.xs,
       children: [
-        Text(label, style: context.textTheme.small),
+        Text(
+          label,
+          style: context.designMode.isRefined
+              ? context.textTheme.fieldLabel
+              : context.textTheme.small,
+        ),
         child,
       ],
     );

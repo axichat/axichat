@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_fragment.dart';
+import 'package:axichat/src/calendar/view/tasks/fragment_card.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -168,6 +170,12 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
           ],
         ),
         sections: [
+          if (context.designMode.isRefined)
+            AxiSheetSection(
+              child: CalendarFragmentCard(
+                fragment: CalendarFragment.task(task: widget.task),
+              ),
+            ),
           AxiSheetSection.edge(
             child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
               bloc: widget.locate<ChatsCubit>(),
@@ -202,8 +210,12 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
             child: TaskDescriptionField(
               controller: _bodyController,
               enabled: !isSending,
-              labelText: l10n.calendarDescriptionHint,
-              hintText: l10n.calendarDescriptionHint,
+              labelText: context.designMode.isRefined
+                  ? l10n.calendarDescriptionLabel
+                  : l10n.calendarDescriptionHint,
+              hintText: context.designMode.isRefined
+                  ? ''
+                  : l10n.calendarDescriptionHint,
               minLines: messageMinLines,
               maxLines: messageMaxLines,
               contentPadding: messageContentPadding,

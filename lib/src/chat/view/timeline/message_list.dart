@@ -229,6 +229,7 @@ class _ChatHistoryRow extends StatefulWidget {
 }
 
 class _ChatHistoryRowState extends State<_ChatHistoryRow> {
+  bool _readingContent = false;
   final _contentFocusNode = FocusNode(
     debugLabel: 'Readable message content',
     skipTraversal: true,
@@ -240,7 +241,9 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
     _contentFocusNode.addListener(_contentFocusChanged);
   }
 
-  void _contentFocusChanged() => setState(() {});
+  void _contentFocusChanged() => setState(() {
+    if (!_contentFocusNode.hasFocus) _readingContent = false;
+  });
 
   void _rememberFocusedItem(bool focused) {
     if (!focused) return;
@@ -253,6 +256,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 
   void _enterContent() {
     _ChatHistoryScope.maybeOf(context)?.onEnterItem(widget.item.id);
+    setState(() => _readingContent = true);
     _contentFocusNode.requestFocus();
   }
 
@@ -314,7 +318,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     widget.child,
-                    if (_contentFocusNode.hasFocus)
+                    if (_readingContent && _contentFocusNode.hasFocus)
                       AxiButton.ghost(
                         size: AxiButtonSize.sm,
                         onPressed: rowNode.requestFocus,

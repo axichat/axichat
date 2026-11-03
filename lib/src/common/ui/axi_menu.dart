@@ -10,6 +10,7 @@ import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/context_action_button.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ class AxiMenuAction {
   const AxiMenuAction({
     required this.key,
     required this.label,
+    this.description,
     this.child,
     this.icon,
     this.leading,
@@ -33,6 +35,7 @@ class AxiMenuAction {
 
   final Object key;
   final String label;
+  final String? description;
   final Widget? child;
   final IconData? icon;
   final Widget? leading;
@@ -416,21 +419,52 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (widget.action.loading ||
-                    widget.action.leading != null ||
-                    widget.action.icon != null)
-                  leadingIcon,
-                Expanded(
-                  child: DefaultTextStyle(
-                    style: textStyle,
-                    child: ExcludeSemantics(
-                      child: widget.action.child ?? Text(widget.action.label),
+                Row(
+                  children: [
+                    if (widget.action.loading ||
+                        widget.action.leading != null ||
+                        widget.action.icon != null)
+                      leadingIcon,
+                    Expanded(
+                      child: DefaultTextStyle(
+                        style: textStyle,
+                        child: ExcludeSemantics(
+                          child:
+                              widget.action.child ?? Text(widget.action.label),
+                        ),
+                      ),
+                    ),
+                    if (widget.action.trailing != null) trailing,
+                  ],
+                ),
+                if (widget.action.description != null)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: context.spacing.xs,
+                      bottom: context.spacing.s,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.action.loading ||
+                            widget.action.leading != null ||
+                            widget.action.icon != null) ...[
+                          SizedBox(width: context.sizing.menuItemIconSize),
+                          SizedBox(width: context.spacing.s),
+                        ],
+                        Expanded(
+                          child: Text(
+                            widget.action.description!,
+                            style: context.textTheme.metadata,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                if (widget.action.trailing != null) trailing,
               ],
             ),
           ),

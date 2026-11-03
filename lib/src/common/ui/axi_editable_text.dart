@@ -4300,7 +4300,9 @@ class EditableTextState extends State<EditableText>
   }
 
   void _handleFocusedParentScroll(ScrollNotification notification) {
-    if (!_hasFocus || _isInternalScrollableNotification(notification.context)) {
+    if (!_hasFocus ||
+        _isInternalScrollableNotification(notification.context) ||
+        !_scrollableNotificationIsFromSameSubtree(notification.context)) {
       return;
     }
     _selectionOverlay?.updateForScroll();

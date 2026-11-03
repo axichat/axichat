@@ -633,6 +633,16 @@ class _ChatScaffoldBody extends StatelessWidget {
                         if (date.isAtSameMomentAs(_selectionSpacerTimestamp)) {
                           return const SizedBox.shrink();
                         }
+                        if (context.designMode.isRefined) {
+                          return DefaultDateSeparator(
+                            date: date,
+                            messageListOptions: dashMessageListOptions,
+                            padding: EdgeInsets.symmetric(
+                              vertical: context.spacing.m,
+                            ),
+                            textStyle: context.textTheme.metadata,
+                          );
+                        }
                         return DefaultDateSeparator(
                           date: date,
                           messageListOptions: dashMessageListOptions,
@@ -985,6 +995,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       } else {
                         composerChild = _ChatComposerSection(
                           key: owner._inlineComposerKey,
+                          isEmailComposer: isEmailComposer,
                           enabled:
                               !roomBootstrapInProgress &&
                               !roomJoinFailed &&
@@ -1115,7 +1126,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ?currentNotices,
                           _ComposerBannerVisibility(
                             visible:
-                                state.showAxichatInvitePrompt && !isChatBlocked,
+                                state.showAxichatInvitePrompt &&
+                                !isChatBlocked &&
+                                (!context.designMode.isRefined ||
+                                    (quotedMessage == null &&
+                                        composerErrorMessage == null)),
                             minimumVisibleDuration: Duration.zero,
                             slideOffset:
                                 context.motion.composerBannerSlideOffset,
@@ -1162,6 +1177,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       );
                     }
                     return _ChatMainConversationSection(
+                      operationOverlay: owner.widget.operationOverlay,
                       searchPanel: owner._chatRoute.isSearch
                           ? const _ChatTopPanelVisibility(
                               visible: true,

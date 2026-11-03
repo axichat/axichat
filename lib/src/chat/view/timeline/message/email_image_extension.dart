@@ -779,7 +779,16 @@ class EmailLoadImagesButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiButton.secondary(
+    return AxiButton(
+      variant: context.designMode.isRefined
+          ? AxiButtonVariant.ghost
+          : AxiButtonVariant.secondary,
+      size: context.designMode.isRefined
+          ? AxiButtonSize.toolbar
+          : AxiButtonSize.regular,
+      foregroundColor: context.designMode.isRefined
+          ? context.colorScheme.mutedForeground
+          : null,
       onPressed: onTap,
       child: Text(context.l10n.chatEmailLoadImagesButton),
     );
@@ -914,13 +923,28 @@ class _EmailOriginalContentButtonState
   @override
   Widget build(BuildContext context) {
     if (widget.action.isActive) {
-      return AxiButton.secondary(
+      return AxiButton(
+        variant: context.designMode.isRefined
+            ? AxiButtonVariant.ghost
+            : AxiButtonVariant.secondary,
+        size: context.designMode.isRefined
+            ? AxiButtonSize.toolbar
+            : AxiButtonSize.regular,
         selected: true,
         onPressed: null,
         child: Text(context.l10n.chatEmailViewingOriginalButton),
       );
     }
-    return AxiButton.secondary(
+    return AxiButton(
+      variant: context.designMode.isRefined
+          ? AxiButtonVariant.ghost
+          : AxiButtonVariant.secondary,
+      size: context.designMode.isRefined
+          ? AxiButtonSize.toolbar
+          : AxiButtonSize.regular,
+      foregroundColor: context.designMode.isRefined
+          ? context.colorScheme.mutedForeground
+          : null,
       onPressed: widget.onTap == null || _pending
           ? null
           : () => unawaited(_handleTap()),

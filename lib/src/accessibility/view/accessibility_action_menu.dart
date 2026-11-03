@@ -1109,9 +1109,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                             padding: EdgeInsets.zero,
                             child: Material(
                               type: MaterialType.transparency,
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final viewportHeight = constraints.maxHeight;
+                              child: Builder(
+                                builder: (context) {
                                   return Semantics(
                                     scopesRoute: true,
                                     namesRoute: true,
@@ -1119,64 +1118,84 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                         context.l10n.accessibilityDialogLabel,
                                     hint: context.l10n.accessibilityDialogHint,
                                     explicitChildNodes: true,
-                                    child: Scrollbar(
-                                      controller: _scrollController,
-                                      child: SingleChildScrollView(
-                                        controller: _scrollController,
-                                        physics: const ClampingScrollPhysics(),
-                                        padding: EdgeInsets.all(spacing.m),
-                                        clipBehavior: Clip.hardEdge,
-                                        child: ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            minHeight: viewportHeight,
-                                          ),
-                                          child: FocusTraversalGroup(
-                                            policy: OrderedTraversalPolicy(),
-                                            child: _AccessibilityChatScope(
+                                    child: Column(
+                                      children: [
+                                        if (context.designMode.isRefined)
+                                          Padding(
+                                            padding: EdgeInsets.all(spacing.m),
+                                            child: _AccessibilityMenuNavigation(
                                               state: widget.state,
-                                              builder: (context, chatState) =>
-                                                  _AccessibilityActionContent(
-                                                    state: widget.state,
-                                                    chatState: chatState,
-                                                    sectionsListKey:
-                                                        _sectionsListKey,
-                                                    actionsListKey:
-                                                        _actionsListKey,
-                                                    enableActivationShortcut:
-                                                        !_isEditingText,
-                                                    legendFocusNode:
-                                                        _shortcutLegendFocusNode,
-                                                    messageFocusNode:
-                                                        _messageFocusNode,
-                                                    composerFocusNode:
-                                                        _composerFocusNode,
-                                                    newContactFocusNode:
-                                                        _newContactFocusNode,
-                                                    legendGroupKey:
-                                                        _legendGroupKey,
-                                                    messageCarouselKey:
-                                                        _messageCarouselKey,
-                                                    composerGroupKey:
-                                                        _composerGroupKey,
-                                                    actionsGroupKey:
-                                                        _actionsGroupKey,
-                                                    actionsFocusNode:
-                                                        _actionsFocusNode,
-                                                    newContactGroupKey:
-                                                        _newContactGroupKey,
-                                                    viewportHeight:
-                                                        viewportHeight,
-                                                    activateItemActivator:
-                                                        activateItemActivator,
-                                                    nextGroupActivator:
-                                                        nextGroupActivator,
-                                                    previousGroupActivator:
-                                                        previousGroupActivator,
+                                            ),
+                                          ),
+                                        Expanded(
+                                          child: LayoutBuilder(
+                                            builder: (context, bodyConstraints) => Scrollbar(
+                                              controller: _scrollController,
+                                              child: SingleChildScrollView(
+                                                controller: _scrollController,
+                                                physics:
+                                                    const ClampingScrollPhysics(),
+                                                padding: EdgeInsets.all(
+                                                  spacing.m,
+                                                ),
+                                                clipBehavior: Clip.hardEdge,
+                                                child: ConstrainedBox(
+                                                  constraints: BoxConstraints(
+                                                    minHeight: bodyConstraints
+                                                        .maxHeight,
                                                   ),
+                                                  child: FocusTraversalGroup(
+                                                    policy:
+                                                        OrderedTraversalPolicy(),
+                                                    child: _AccessibilityChatScope(
+                                                      state: widget.state,
+                                                      builder: (context, chatState) => _AccessibilityActionContent(
+                                                        state: widget.state,
+                                                        chatState: chatState,
+                                                        sectionsListKey:
+                                                            _sectionsListKey,
+                                                        actionsListKey:
+                                                            _actionsListKey,
+                                                        enableActivationShortcut:
+                                                            !_isEditingText,
+                                                        legendFocusNode:
+                                                            _shortcutLegendFocusNode,
+                                                        messageFocusNode:
+                                                            _messageFocusNode,
+                                                        composerFocusNode:
+                                                            _composerFocusNode,
+                                                        newContactFocusNode:
+                                                            _newContactFocusNode,
+                                                        legendGroupKey:
+                                                            _legendGroupKey,
+                                                        messageCarouselKey:
+                                                            _messageCarouselKey,
+                                                        composerGroupKey:
+                                                            _composerGroupKey,
+                                                        actionsGroupKey:
+                                                            _actionsGroupKey,
+                                                        actionsFocusNode:
+                                                            _actionsFocusNode,
+                                                        newContactGroupKey:
+                                                            _newContactGroupKey,
+                                                        viewportHeight:
+                                                            bodyConstraints
+                                                                .maxHeight,
+                                                        activateItemActivator:
+                                                            activateItemActivator,
+                                                        nextGroupActivator:
+                                                            nextGroupActivator,
+                                                        previousGroupActivator:
+                                                            previousGroupActivator,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   );
                                 },
@@ -1628,10 +1647,10 @@ class _AccessibilityActionContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final breadcrumbLabels = _breadcrumbLabels(state, context);
-    final currentRecipients = state.currentEntry.recipients;
     final headerTitle = breadcrumbLabels.isNotEmpty
         ? breadcrumbLabels.last
-        : _entryLabel(state.currentEntry, context);
+        : _stepLabelFor(context, state.currentEntry);
+    final currentRecipients = state.currentEntry.recipients;
     final isConversation = _isChatStep(state.currentEntry);
     final hasChatState = chatState != null;
     final hasComposer = isConversation;
@@ -1687,7 +1706,6 @@ class _AccessibilityActionContent extends StatelessWidget {
       context.sizing,
     );
     final rootListHeight = _rootListHeight(viewportHeight, context.sizing);
-    const headerOrder = NumericFocusOrder(0);
     const statusOrder = NumericFocusOrder(1);
     const legendOrder = NumericFocusOrder(2);
     const messagesOrder = NumericFocusOrder(3);
@@ -1717,25 +1735,10 @@ class _AccessibilityActionContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        FocusTraversalOrder(
-          order: headerOrder,
-          child: _AccessibilityMenuHeader(
-            breadcrumb: headerTitle,
-            breadcrumbs: breadcrumbLabels,
-            onCrumbSelected: (index) => context
-                .read<AccessibilityActionBloc>()
-                .add(AccessibilityMenuJumpedTo(index)),
-            onBack: state.stack.length > 1
-                ? () => context.read<AccessibilityActionBloc>().add(
-                    const AccessibilityMenuBack(),
-                  )
-                : null,
-            onClose: () => context.read<AccessibilityActionBloc>().add(
-              const AccessibilityMenuClosed(),
-            ),
-          ),
-        ),
-        SizedBox(height: spacing.s),
+        if (!context.designMode.isRefined) ...[
+          _AccessibilityMenuNavigation(state: state),
+          SizedBox(height: spacing.s),
+        ],
         FocusTraversalOrder(
           order: legendOrder,
           child: _AccessibilityGroupMarker(
@@ -1893,15 +1896,42 @@ class _AccessibilityActionContent extends StatelessWidget {
     final boundedHeight = heightFromViewport.clamp(minHeight, maxHeight);
     return boundedHeight.toDouble();
   }
+}
 
-  String _entryLabel(AccessibilityStepEntry entry, BuildContext context) {
-    return _stepLabelFor(context, entry);
+List<String> _breadcrumbLabels(
+  AccessibilityActionState state,
+  BuildContext context,
+) => state.stack.map((entry) => _stepLabelFor(context, entry)).toList();
+
+class _AccessibilityMenuNavigation extends StatelessWidget {
+  const _AccessibilityMenuNavigation({required this.state});
+
+  final AccessibilityActionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final breadcrumbs = _breadcrumbLabels(state, context);
+    return FocusTraversalOrder(
+      order: const NumericFocusOrder(0),
+      child: _AccessibilityMenuHeader(
+        breadcrumb: breadcrumbs.isNotEmpty
+            ? breadcrumbs.last
+            : _stepLabelFor(context, state.currentEntry),
+        breadcrumbs: breadcrumbs,
+        onCrumbSelected: (index) => context.read<AccessibilityActionBloc>().add(
+          AccessibilityMenuJumpedTo(index),
+        ),
+        onBack: state.stack.length > 1
+            ? () => context.read<AccessibilityActionBloc>().add(
+                const AccessibilityMenuBack(),
+              )
+            : null,
+        onClose: () => context.read<AccessibilityActionBloc>().add(
+          const AccessibilityMenuClosed(),
+        ),
+      ),
+    );
   }
-
-  List<String> _breadcrumbLabels(
-    AccessibilityActionState state,
-    BuildContext context,
-  ) => state.stack.map((entry) => _entryLabel(entry, context)).toList();
 }
 
 class _AccessibilityMenuHeader extends StatelessWidget {
@@ -1924,6 +1954,43 @@ class _AccessibilityMenuHeader extends StatelessWidget {
     final findShortcut = findActionShortcut(EnvScope.of(context).platform);
     final escapeShortcutValue = escapeShortcut();
     final spacing = context.spacing;
+    if (context.designMode.isRefined) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (onBack != null) ...[
+                AxiIconButton.ghost(
+                  onPressed: onBack,
+                  iconData: Icons.arrow_back,
+                  semanticLabel: context.l10n.commonBack,
+                  tooltip: context.l10n.commonBack,
+                ),
+                SizedBox(width: spacing.s),
+              ],
+              Expanded(
+                child: Semantics(
+                  headingLevel: 1,
+                  child: Text(breadcrumb, style: context.textTheme.pageTitle),
+                ),
+              ),
+              SizedBox(width: spacing.s),
+              AxiIconButton.ghost(
+                onPressed: onClose,
+                iconData: Icons.close,
+                semanticLabel: context.l10n.commonClose,
+                tooltip: context.l10n.commonClose,
+              ),
+            ],
+          ),
+          if (breadcrumbs.length > 1) ...[
+            SizedBox(height: spacing.s),
+            _BreadcrumbChain(labels: breadcrumbs, onSelected: onCrumbSelected),
+          ],
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

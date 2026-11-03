@@ -496,6 +496,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
         widget.maxWidthFraction ?? sizing.dialogMaxHeightFraction;
     return RepaintBoundary(
       child: _AttachmentSurfaceScope(
+        galleryTapMode: widget.galleryTapMode,
         shape: resolvedShape,
         maxWidthFraction: maxWidthFraction,
         child: Builder(
@@ -766,27 +767,26 @@ class _BlockedAttachment extends StatelessWidget {
               details: messageDetails,
               detailOpticalOffsetFactors: detailOpticalOffsetFactors,
             ),
-          if (!galleryTapMode)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return Align(
-                  alignment: Alignment.centerRight,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                    child: AxiButton(
-                      variant: AxiButtonVariant.secondary,
-                      constrainChild: true,
-                      onPressed: onAllowPressed,
-                      child: Text(
-                        l10n.chatAttachmentLoad,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Align(
+                alignment: Alignment.centerRight,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                  child: AxiButton(
+                    variant: AxiButtonVariant.secondary,
+                    constrainChild: true,
+                    onPressed: onAllowPressed,
+                    child: Text(
+                      l10n.chatAttachmentLoad,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -1183,6 +1183,26 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.designMode.isRefined && !galleryTapMode) {
+      return _AttachmentSurface(
+        child: Semantics(
+          liveRegion: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AxiProgressIndicator(color: color),
+              SizedBox(width: context.spacing.s),
+              Flexible(
+                child: Text(
+                  context.l10n.chatAttachmentLoading,
+                  style: context.textTheme.supporting,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final targetWidth = _resolveAttachmentWidth(
@@ -1289,9 +1309,15 @@ class _AttachmentGalleryAspectFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!galleryTapMode) return child;
-    return AspectRatio(
-      aspectRatio: context.sizing.attachmentGalleryTileAspectRatio,
-      child: child,
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight:
+              constraints.maxWidth /
+              context.sizing.attachmentGalleryTileAspectRatio,
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -2549,9 +2575,9 @@ class _FileAttachmentState extends State<_FileAttachment>
       hasLocalFile: hasLocalFile,
       l10n: l10n,
     );
-    final fileNameStyle = context.textTheme.small.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final fileNameStyle = context.designMode.isRefined
+        ? context.textTheme.fieldLabel
+        : context.textTheme.small.copyWith(fontWeight: FontWeight.w600);
     final actionSpacing = spacing.s;
     final actionButtonCount = previewEnabled ? 4 : 3;
     final actionRowMinWidth =
@@ -2689,11 +2715,15 @@ class _FileAttachmentState extends State<_FileAttachment>
               ),
               Text(
                 sizeLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small.copyWith(
-                  color: colors.mutedForeground,
-                ),
+                maxLines: context.designMode.isRefined ? null : 1,
+                overflow: context.designMode.isRefined
+                    ? TextOverflow.clip
+                    : TextOverflow.ellipsis,
+                style: context.designMode.isRefined
+                    ? context.textTheme.metadata
+                    : context.textTheme.small.copyWith(
+                        color: colors.mutedForeground,
+                      ),
               ),
               if (_error case final error?)
                 Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -2721,12 +2751,14 @@ class _FileAttachmentState extends State<_FileAttachment>
             text: TextSpan(text: metadata.filename, style: fileNameStyle),
             maxLines: 1,
             textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
             ellipsis: '…',
           );
           final bool stackActions =
               !shouldMeasureText ||
               detailsWidth <= 0 ||
               (painter..layout(maxWidth: detailsWidth)).didExceedMaxLines;
+          painter.dispose();
           final compactRowMinWidth =
               (sizing.iconButtonTapTarget * 2) + (spacing.s * 2);
           final placeActionsBelow =
@@ -2810,11 +2842,15 @@ class _FileAttachmentState extends State<_FileAttachment>
               ),
               Text(
                 sizeLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small.copyWith(
-                  color: colors.mutedForeground,
-                ),
+                maxLines: context.designMode.isRefined ? null : 1,
+                overflow: context.designMode.isRefined
+                    ? TextOverflow.clip
+                    : TextOverflow.ellipsis,
+                style: context.designMode.isRefined
+                    ? context.textTheme.metadata
+                    : context.textTheme.small.copyWith(
+                        color: colors.mutedForeground,
+                      ),
               ),
               if (_error case final error?)
                 Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -3164,8 +3200,12 @@ class _EncryptedAttachment extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final openLabel = l10n.chatAttachmentPreview;
-    final openTooltip = l10n.chatAttachmentDownloadAndPreview;
+    final openLabel = galleryTapMode
+        ? l10n.commonDownload
+        : l10n.chatAttachmentPreview;
+    final openTooltip = galleryTapMode
+        ? l10n.chatAttachmentDownload
+        : l10n.chatAttachmentDownloadAndPreview;
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3226,23 +3266,30 @@ class _EncryptedAttachment extends StatelessWidget {
                         details: messageDetails,
                         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                       ),
-                    if (!galleryTapMode)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: AxiTooltip(
-                          builder: (_) => Text(openTooltip),
-                          child: AxiButton(
-                            variant: AxiButtonVariant.secondary,
-                            loading: downloading,
-                            onPressed: onPressed,
-                            child: Text(
-                              downloading
-                                  ? l10n.chatAttachmentLoading
-                                  : openLabel,
-                            ),
+                    Align(
+                      alignment: galleryTapMode
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      child: AxiTooltip(
+                        builder: (_) => Text(openTooltip),
+                        child: AxiButton(
+                          variant: AxiButtonVariant.secondary,
+                          loading: downloading,
+                          leading: galleryTapMode
+                              ? Icon(
+                                  LucideIcons.download,
+                                  size: sizing.menuItemIconSize,
+                                )
+                              : null,
+                          onPressed: onPressed,
+                          child: Text(
+                            downloading && !galleryTapMode
+                                ? l10n.chatAttachmentLoading
+                                : openLabel,
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -3288,8 +3335,12 @@ class _RemoteImageAttachment extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final openLabel = l10n.chatAttachmentPreview;
-    final openTooltip = l10n.chatAttachmentDownloadAndPreview;
+    final openLabel = galleryTapMode
+        ? l10n.commonDownload
+        : l10n.chatAttachmentPreview;
+    final openTooltip = galleryTapMode
+        ? l10n.chatAttachmentDownload
+        : l10n.chatAttachmentDownloadAndPreview;
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3328,9 +3379,12 @@ class _RemoteImageAttachment extends StatelessWidget {
                         Expanded(
                           child: _AttachmentFileNameText(
                             filename: metadata.filename,
-                            style: context.textTheme.small.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            maxLines: context.designMode.isRefined ? 2 : 1,
+                            style: context.designMode.isRefined
+                                ? context.textTheme.fieldLabel
+                                : context.textTheme.small.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                           ),
                         ),
                       ],
@@ -3339,9 +3393,11 @@ class _RemoteImageAttachment extends StatelessWidget {
                       sizeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.small.copyWith(
-                        color: colors.mutedForeground,
-                      ),
+                      style: context.designMode.isRefined
+                          ? context.textTheme.metadata
+                          : context.textTheme.small.copyWith(
+                              color: colors.mutedForeground,
+                            ),
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -3350,23 +3406,30 @@ class _RemoteImageAttachment extends StatelessWidget {
                         details: messageDetails,
                         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                       ),
-                    if (!galleryTapMode)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: AxiTooltip(
-                          builder: (_) => Text(openTooltip),
-                          child: AxiButton(
-                            variant: AxiButtonVariant.secondary,
-                            loading: downloading,
-                            onPressed: onPressed,
-                            child: Text(
-                              downloading
-                                  ? l10n.chatAttachmentLoading
-                                  : openLabel,
-                            ),
+                    Align(
+                      alignment: galleryTapMode
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      child: AxiTooltip(
+                        builder: (_) => Text(openTooltip),
+                        child: AxiButton(
+                          variant: AxiButtonVariant.secondary,
+                          loading: downloading,
+                          leading: galleryTapMode
+                              ? Icon(
+                                  LucideIcons.download,
+                                  size: sizing.menuItemIconSize,
+                                )
+                              : null,
+                          onPressed: onPressed,
+                          child: Text(
+                            downloading && !galleryTapMode
+                                ? l10n.chatAttachmentLoading
+                                : openLabel,
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -3412,8 +3475,12 @@ class _RemoteVideoAttachment extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final openLabel = l10n.chatAttachmentPreview;
-    final openTooltip = l10n.chatAttachmentDownloadAndPreview;
+    final openLabel = galleryTapMode
+        ? l10n.commonDownload
+        : l10n.chatAttachmentPreview;
+    final openTooltip = galleryTapMode
+        ? l10n.chatAttachmentDownload
+        : l10n.chatAttachmentDownloadAndPreview;
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3452,9 +3519,12 @@ class _RemoteVideoAttachment extends StatelessWidget {
                         Expanded(
                           child: _AttachmentFileNameText(
                             filename: metadata.filename,
-                            style: context.textTheme.small.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            maxLines: context.designMode.isRefined ? 2 : 1,
+                            style: context.designMode.isRefined
+                                ? context.textTheme.fieldLabel
+                                : context.textTheme.small.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                           ),
                         ),
                       ],
@@ -3463,9 +3533,11 @@ class _RemoteVideoAttachment extends StatelessWidget {
                       sizeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.small.copyWith(
-                        color: colors.mutedForeground,
-                      ),
+                      style: context.designMode.isRefined
+                          ? context.textTheme.metadata
+                          : context.textTheme.small.copyWith(
+                              color: colors.mutedForeground,
+                            ),
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -3474,23 +3546,30 @@ class _RemoteVideoAttachment extends StatelessWidget {
                         details: messageDetails,
                         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                       ),
-                    if (!galleryTapMode)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: AxiTooltip(
-                          builder: (_) => Text(openTooltip),
-                          child: AxiButton(
-                            variant: AxiButtonVariant.secondary,
-                            loading: downloading,
-                            onPressed: onPressed,
-                            child: Text(
-                              downloading
-                                  ? l10n.chatAttachmentLoading
-                                  : openLabel,
-                            ),
+                    Align(
+                      alignment: galleryTapMode
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      child: AxiTooltip(
+                        builder: (_) => Text(openTooltip),
+                        child: AxiButton(
+                          variant: AxiButtonVariant.secondary,
+                          loading: downloading,
+                          leading: galleryTapMode
+                              ? Icon(
+                                  LucideIcons.download,
+                                  size: sizing.menuItemIconSize,
+                                )
+                              : null,
+                          onPressed: onPressed,
+                          child: Text(
+                            downloading && !galleryTapMode
+                                ? l10n.chatAttachmentLoading
+                                : openLabel,
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -3524,6 +3603,13 @@ class _AttachmentTimelineDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     if (details.isEmpty) {
       return const SizedBox.shrink();
+    }
+    if (context.designMode.isRefined &&
+        _AttachmentSurfaceScope.maybeOf(context)?.galleryTapMode == true) {
+      return Text.rich(
+        TextSpan(children: details),
+        style: context.textTheme.metadata,
+      );
     }
     return ChatInlineDetails(
       details: details,
@@ -3696,6 +3782,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
 
 class _AttachmentSurfaceScope extends InheritedWidget {
   const _AttachmentSurfaceScope({
+    required this.galleryTapMode,
     required this.shape,
     required this.maxWidthFraction,
     required super.child,
@@ -3703,12 +3790,14 @@ class _AttachmentSurfaceScope extends InheritedWidget {
 
   final OutlinedBorder shape;
   final double maxWidthFraction;
+  final bool galleryTapMode;
 
   static _AttachmentSurfaceScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AttachmentSurfaceScope>();
 
   @override
   bool updateShouldNotify(_AttachmentSurfaceScope oldWidget) =>
+      galleryTapMode != oldWidget.galleryTapMode ||
       shape != oldWidget.shape ||
       maxWidthFraction != oldWidget.maxWidthFraction;
 }
@@ -4139,7 +4228,7 @@ String _formatSize(int? bytes, AppLocalizations l10n) {
     value /= 1024;
     unit++;
   }
-  return '${value.toStringAsFixed(value >= 10 || unit == 0 ? 0 : 1)} ${units[unit]}';
+  return '${value.toStringAsFixed(value >= 10 || unit == 0 ? 0 : 1)}\u00a0${units[unit]}';
 }
 
 String _attachmentTooLargeMessage(AppLocalizations l10n, int? maxBytes) {

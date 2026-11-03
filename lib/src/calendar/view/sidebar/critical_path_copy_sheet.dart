@@ -83,7 +83,9 @@ class _CalendarCriticalPathCopyDecisionSheetState
     final l10n = context.l10n;
     final header = AxiSheetHeader(
       title: Text(l10n.chatCriticalPathCopyTitle),
-      subtitle: Text(l10n.chatCriticalPathCopySubtitle),
+      subtitle: context.designMode.isRefined
+          ? null
+          : Text(l10n.chatCriticalPathCopySubtitle),
       onClose: () => Navigator.of(context).maybePop(),
     );
     return AxiSheetScaffold.scroll(
@@ -101,6 +103,13 @@ class _CalendarCriticalPathCopyDecisionSheetState
         ],
       ),
       children: [
+        if (context.designMode.isRefined) ...[
+          Text(
+            l10n.chatCriticalPathCopySubtitle,
+            style: context.textTheme.supporting,
+          ),
+          SizedBox(height: context.spacing.m),
+        ],
         _CriticalPathCopySectionLabel(
           text: l10n.chatCriticalPathCopyPreviewLabel,
         ),
@@ -180,6 +189,6 @@ class _CriticalPathCopyToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShadSwitch(label: Text(label), value: value, onChanged: onChanged);
+    return AxiSwitch(label: Text(label), value: value, onChanged: onChanged);
   }
 }

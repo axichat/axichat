@@ -13,6 +13,7 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -195,27 +196,80 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: AxiButton.secondary(
-                  onPressed: () => widget.onCreateEvent(_focusedDate),
-                  constrainChild: true,
-                  leading: const Icon(Icons.add),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: context.spacing.s,
-                    runSpacing: context.spacing.xs,
+              if (context.designMode.isRefined)
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.m,
+                    vertical: context.spacing.xs,
+                  ),
+                  child: Row(
                     children: [
-                      Text(context.l10n.calendarDayEventsAdd),
-                      Text(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatMediumDate(_focusedDate),
+                      Expanded(
+                        child: Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMonthYear(monthAnchor),
+                          style: context.textTheme.sectionTitle,
+                        ),
+                      ),
+                      AxiIconButton.ghost(
+                        iconData: Icons.chevron_left,
+                        semanticLabel: context.l10n.calendarPreviousUnit(
+                          context.l10n.calendarViewMonth,
+                        ),
+                        tooltip: context.l10n.calendarPreviousUnit(
+                          context.l10n.calendarViewMonth,
+                        ),
+                        onPressed: () => widget.onDateSelected(
+                          shiftedCalendarDate(widget.state, -1),
+                        ),
+                      ),
+                      AxiIconButton.ghost(
+                        iconData: Icons.chevron_right,
+                        semanticLabel: context.l10n.calendarNextUnit(
+                          context.l10n.calendarViewMonth,
+                        ),
+                        tooltip: context.l10n.calendarNextUnit(
+                          context.l10n.calendarViewMonth,
+                        ),
+                        onPressed: () => widget.onDateSelected(
+                          shiftedCalendarDate(widget.state, 1),
+                        ),
+                      ),
+                      SizedBox(width: context.spacing.s),
+                      AxiIconButton.secondary(
+                        iconData: Icons.add,
+                        semanticLabel:
+                            '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
+                        tooltip:
+                            '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
+                        onPressed: () => widget.onCreateEvent(_focusedDate),
                       ),
                     ],
                   ),
+                )
+              else
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: AxiButton.secondary(
+                    onPressed: () => widget.onCreateEvent(_focusedDate),
+                    constrainChild: true,
+                    leading: const Icon(Icons.add),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: context.spacing.s,
+                      runSpacing: context.spacing.xs,
+                      children: [
+                        Text(context.l10n.calendarDayEventsAdd),
+                        Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(_focusedDate),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
               Expanded(
                 child: CalendarDateGridViewport(
                   dateStyle: context.textTheme.small.strong,

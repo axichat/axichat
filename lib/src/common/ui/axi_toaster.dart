@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -30,6 +31,12 @@ class AxiToaster extends ShadToaster {
     if (toaster is _AxiToasterState) toaster._clear();
   }
 
+  static void setExpanded(BuildContext context, bool expanded) {
+    context
+        .getInheritedWidgetOfExactType<_ToastDismissScope>()
+        ?.onExpandedChanged(expanded);
+  }
+
   @override
   State<ShadToaster> createState() => _AxiToasterState();
 }
@@ -47,8 +54,14 @@ class _AxiToasterState extends State<ShadToaster>
   final List<_ToastEntry> _entries = [];
   bool _hovered = false;
   bool _accessibleNavigation = false;
+  _ToastEntry? _selected;
 
-  _ToastEntry? get _front => _entries.lastOrNull;
+  _ToastEntry? get _front {
+    if (_selected case final selected? when _entries.contains(selected)) {
+      return selected;
+    }
+    return _entries.lastOrNull;
+  }
 
   @override
   void didChangeDependencies() {
@@ -71,9 +84,11 @@ class _AxiToasterState extends State<ShadToaster>
     _pauseExpiry();
     setState(() {
       if (_front case final front? when !front.shown) {
-        _entries.removeLast();
+        _entries.remove(front);
       }
-      _entries.add(_ToastEntry(toast));
+      final entry = _ToastEntry(toast);
+      _entries.add(entry);
+      _selected = entry;
     });
     _animation.forward(from: 0);
     _updateExpiry();
@@ -88,6 +103,7 @@ class _AxiToasterState extends State<ShadToaster>
     if (!mounted || !_entries.contains(entry) || !entry.shown) return;
     if (!identical(_front, entry)) {
       setState(() => _entries.remove(entry));
+      _updateExpiry();
       return;
     }
     _pauseExpiry();
@@ -102,6 +118,7 @@ class _AxiToasterState extends State<ShadToaster>
     if (!mounted || !_entries.contains(entry)) return;
     setState(() {
       _entries.remove(entry);
+      _selected = null;
     });
     if (_front != null) _animation.forward(from: 0);
     _updateExpiry();
@@ -113,6 +130,7 @@ class _AxiToasterState extends State<ShadToaster>
     _focusNode.unfocus();
     setState(() {
       _entries.clear();
+      _selected = null;
       _hovered = false;
     });
   }
@@ -133,6 +151,7 @@ class _AxiToasterState extends State<ShadToaster>
     if (front == null ||
         !front.shown ||
         front.remaining == null ||
+        (front.expanded && context.designMode.isRefined) ||
         _accessibleNavigation ||
         _focusNode.hasFocus ||
         _hovered) {
@@ -152,6 +171,17 @@ class _AxiToasterState extends State<ShadToaster>
       if (_accessibleNavigation || _focusNode.hasFocus || _hovered) return;
       unawaited(_dismiss(front));
     });
+  }
+
+  void _select(_ToastEntry entry) {
+    _pauseExpiry();
+    setState(() => _selected = entry);
+    _updateExpiry();
+  }
+
+  void _setExpanded(_ToastEntry entry, bool expanded) {
+    entry.expanded = expanded;
+    _updateExpiry();
   }
 
   @override
@@ -235,7 +265,10 @@ class _AxiToasterState extends State<ShadToaster>
                                 : effects,
                             child: _ToastCardStack(
                               entries: _entries,
+                              selected: front,
                               onDismiss: _dismiss,
+                              onSelect: _select,
+                              onExpandedChanged: _setExpanded,
                             ),
                           ),
                         ),
@@ -261,12 +294,18 @@ class _ToastEntry {
   final ShadToast toast;
   Duration? remaining;
   bool shown = true;
+  bool expanded = false;
 }
 
 class _ToastDismissScope extends InheritedWidget {
-  const _ToastDismissScope({required this.onDismiss, required super.child});
+  const _ToastDismissScope({
+    required this.onDismiss,
+    required this.onExpandedChanged,
+    required super.child,
+  });
 
   final Future<void> Function({bool animate}) onDismiss;
+  final ValueChanged<bool> onExpandedChanged;
 
   @override
   bool updateShouldNotify(_ToastDismissScope oldWidget) =>
@@ -274,51 +313,120 @@ class _ToastDismissScope extends InheritedWidget {
 }
 
 class _ToastCardStack extends StatelessWidget {
-  const _ToastCardStack({required this.entries, required this.onDismiss});
+  const _ToastCardStack({
+    required this.entries,
+    required this.selected,
+    required this.onDismiss,
+    required this.onSelect,
+    required this.onExpandedChanged,
+  });
 
   static const _visibleCards = 3;
   final List<_ToastEntry> entries;
+  final _ToastEntry? selected;
   final Future<void> Function(_ToastEntry entry, {bool animate}) onDismiss;
+  final ValueChanged<_ToastEntry> onSelect;
+  final void Function(_ToastEntry entry, bool expanded) onExpandedChanged;
 
   @override
   Widget build(BuildContext context) {
-    final covered = entries.reversed.skip(1).take(_visibleCards - 1).toList();
-    return Padding(
-      padding: EdgeInsets.only(bottom: covered.length * context.spacing.xs),
-      child: Stack(
-        clipBehavior: Clip.none,
+    final covered = entries.reversed
+        .where((entry) => !identical(entry, selected))
+        .take(_visibleCards - 1)
+        .toList();
+    final selectedIndex = selected == null ? -1 : entries.indexOf(selected!);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: context.designMode.isRefined
+            ? context.sizing.toastMaxWidth
+            : context.sizing.dialogMaxWidth,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: context.designMode.isRefined
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.end,
         children: [
-          for (var index = covered.length - 1; index >= 0; index--)
-            Positioned.fill(
-              top: (index + 1) * context.spacing.xs,
-              bottom: -(index + 1) * context.spacing.xs,
-              left: (index + 1) * context.spacing.xs,
-              right: (index + 1) * context.spacing.xs,
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: FeedbackToastSurface(
-                    toast: covered[index].toast,
-                    child: const SizedBox.expand(),
-                  ),
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: covered.length * context.spacing.xs,
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var index = covered.length - 1; index >= 0; index--)
+                    Positioned.fill(
+                      top: (index + 1) * context.spacing.xs,
+                      bottom: -(index + 1) * context.spacing.xs,
+                      left: (index + 1) * context.spacing.xs,
+                      right: (index + 1) * context.spacing.xs,
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: FeedbackToastSurface(
+                            toast: covered[index].toast,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  for (final entry in entries)
+                    Offstage(
+                      key: ObjectKey(entry),
+                      offstage: !identical(entry, selected),
+                      child: TickerMode(
+                        enabled: identical(entry, selected),
+                        child: ExcludeFocus(
+                          excluding: !identical(entry, selected),
+                          child: _ToastDismissScope(
+                            onDismiss: ({bool animate = true}) =>
+                                onDismiss(entry, animate: animate),
+                            onExpandedChanged: (expanded) =>
+                                onExpandedChanged(entry, expanded),
+                            child: entry.toast,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (entries.length > 1 && context.designMode.isRefined) ...[
+            SizedBox(height: context.spacing.s),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AxiModalSurface(
+                cornerRadius: context.radii.container,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.chevronLeft,
+                      semanticLabel: context.l10n.commonPrevious,
+                      onPressed: selectedIndex > 0
+                          ? () => onSelect(entries[selectedIndex - 1])
+                          : null,
+                    ),
+                    Text(
+                      context.l10n.toastStackPosition(
+                        selectedIndex + 1,
+                        entries.length,
+                      ),
+                      style: context.textTheme.supporting,
+                    ),
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.chevronRight,
+                      semanticLabel: context.l10n.commonNext,
+                      onPressed: selectedIndex < entries.length - 1
+                          ? () => onSelect(entries[selectedIndex + 1])
+                          : null,
+                    ),
+                  ],
                 ),
               ),
             ),
-          for (final entry in entries)
-            Offstage(
-              key: ObjectKey(entry),
-              offstage: !identical(entry, entries.last),
-              child: TickerMode(
-                enabled: identical(entry, entries.last),
-                child: ExcludeFocus(
-                  excluding: !identical(entry, entries.last),
-                  child: _ToastDismissScope(
-                    onDismiss: ({bool animate = true}) =>
-                        onDismiss(entry, animate: animate),
-                    child: entry.toast,
-                  ),
-                ),
-              ),
-            ),
+          ],
         ],
       ),
     );

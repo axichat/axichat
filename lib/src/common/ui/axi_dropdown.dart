@@ -8,6 +8,7 @@ import 'package:axichat/src/common/ui/axi_popover.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -315,7 +316,11 @@ class _AxiDropdownTrigger extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Flexible(child: child),
+                  if (context.designMode.isRefined &&
+                      widthBehavior == AxiButtonWidth.expand)
+                    Expanded(child: child)
+                  else
+                    Flexible(child: child),
                   SizedBox(width: gap),
                   trailing ??
                       Icon(
@@ -345,10 +350,18 @@ class _AxiDropdownTrigger extends StatelessWidget {
           final triggerForeground = enabled ? foreground : disabledForeground;
           Widget content = ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: context.sizing.menuItemHeight,
+              minHeight: context.designMode.isRefined
+                  ? buttonSize.minHeight(context.sizing)
+                  : context.sizing.menuItemHeight,
             ),
             child: Padding(
-              padding: buttonSize.padding(context.spacing),
+              padding:
+                  context.designMode.isRefined &&
+                      widthBehavior == AxiButtonWidth.expand &&
+                      buttonSize == AxiButtonSize.regular
+                  ? ShadTheme.of(context).inputTheme.padding ??
+                        buttonSize.padding(context.spacing)
+                  : buttonSize.padding(context.spacing),
               child: Row(
                 mainAxisSize: widthBehavior == AxiButtonWidth.expand
                     ? MainAxisSize.max
@@ -356,7 +369,11 @@ class _AxiDropdownTrigger extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Flexible(child: child),
+                  if (context.designMode.isRefined &&
+                      widthBehavior == AxiButtonWidth.expand)
+                    Expanded(child: child)
+                  else
+                    Flexible(child: child),
                   SizedBox(width: gap),
                   trailing ??
                       Icon(
@@ -370,8 +387,19 @@ class _AxiDropdownTrigger extends StatelessWidget {
           content = IconTheme.merge(
             data: IconThemeData(color: triggerForeground),
             child: DefaultTextStyle(
-              style: context.textTheme.small.copyWith(color: triggerForeground),
-              textAlign: TextAlign.center,
+              style:
+                  context.designMode.isRefined &&
+                      widthBehavior == AxiButtonWidth.expand &&
+                      buttonSize == AxiButtonSize.regular
+                  ? context.textTheme.fieldInput.copyWith(
+                      color: triggerForeground,
+                    )
+                  : context.textTheme.small.copyWith(color: triggerForeground),
+              textAlign:
+                  context.designMode.isRefined &&
+                      widthBehavior == AxiButtonWidth.expand
+                  ? TextAlign.start
+                  : TextAlign.center,
               child: content,
             ),
           );

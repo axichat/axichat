@@ -18,7 +18,6 @@ class TaskChecklist extends StatefulWidget {
     super.key,
     required this.controller,
     this.label,
-    this.addPlaceholder,
     this.headerSize = TaskSectionLabelSize.medium,
     this.showDivider = true,
     this.showHeader = true,
@@ -28,7 +27,6 @@ class TaskChecklist extends StatefulWidget {
 
   final TaskChecklistController controller;
   final String? label;
-  final String? addPlaceholder;
   final TaskSectionLabelSize headerSize;
   final bool showDivider;
   final bool showHeader;
@@ -231,11 +229,13 @@ class _TaskChecklistState extends State<TaskChecklist> {
               child: _ChecklistAddField(
                 enabled: widget.enabled,
                 controller: _newItemController,
-                placeholder:
-                    widget.addPlaceholder ??
-                    context.l10n.calendarAddChecklistItem,
+                placeholder: context.designMode.isRefined
+                    ? context.l10n.calendarChecklistAddHint
+                    : context.l10n.calendarAddChecklistItem,
                 focusNode: _newItemFocusNode,
-                inputVariant: widget.inputVariant,
+                inputVariant: context.designMode.isRefined
+                    ? AxiInputVariant.outlined
+                    : widget.inputVariant,
                 onSubmitted: () {
                   if (!widget.enabled) return;
                   widget.controller.commitPendingEntry();
@@ -481,8 +481,9 @@ class _ChecklistTextInput extends StatelessWidget {
       keyboardType: TextInputType.text,
       textInputAction: textInputAction ?? TextInputAction.done,
       placeholder: Text(placeholder),
+      style: context.designMode.isRefined ? context.textTheme.fieldInput : null,
       variant: variant,
-      padding: variant == AxiInputVariant.ghost
+      padding: context.designMode.isRefined || variant == AxiInputVariant.ghost
           ? EdgeInsets.symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,

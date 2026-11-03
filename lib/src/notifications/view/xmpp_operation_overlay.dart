@@ -14,14 +14,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class XmppOperationOverlay extends StatefulWidget {
-  const XmppOperationOverlay({
-    super.key,
-    this.visibleKinds,
-    this.offsetForOpenChat = true,
-  });
+  const XmppOperationOverlay({super.key, this.visibleKinds, this.padding});
 
   final Set<XmppOperationKind>? visibleKinds;
-  final bool offsetForOpenChat;
+  final EdgeInsetsGeometry? padding;
 
   @override
   State<XmppOperationOverlay> createState() => _XmppOperationOverlayState();
@@ -494,12 +490,17 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
         child: Align(
           alignment: Alignment.bottomLeft,
           child: Padding(
-            padding: EdgeInsets.only(
-              left: context.spacing.m + MediaQuery.of(context).viewPadding.left,
-              right:
-                  context.spacing.m + MediaQuery.of(context).viewPadding.right,
-              bottom: _resolveBottomInset(context),
-            ),
+            padding:
+                widget.padding ??
+                EdgeInsets.only(
+                  left:
+                      context.spacing.m +
+                      MediaQuery.of(context).viewPadding.left,
+                  right:
+                      context.spacing.m +
+                      MediaQuery.of(context).viewPadding.right,
+                  bottom: context.spacing.l + _resolveBottomInset(context),
+                ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: context.sizing.menuMaxWidth,

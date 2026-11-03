@@ -203,6 +203,7 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
                     indicatorColor: colors.mutedForeground,
                   ),
                   categoryViewConfig: CategoryViewConfig(
+                    initCategory: Category.SMILEYS,
                     customCategoryView:
                         (config, state, tabController, pageController) =>
                             FocusScope(
@@ -238,11 +239,33 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
                     customBottomActionBar: (config, state, showSearchView) =>
                         FocusScope(
                           node: _footerScope,
-                          child: DefaultBottomActionBar(
-                            config,
-                            state,
-                            showSearchView,
-                          ),
+                          child: context.designMode.isRefined
+                              ? Padding(
+                                  padding: EdgeInsets.all(spacing.s),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: AxiButton.ghost(
+                                          onPressed: showSearchView,
+                                          leading: _searchIcon,
+                                          child: Text(l10n.commonSearch),
+                                        ),
+                                      ),
+                                      if (widget.textEditingController != null)
+                                        AxiIconButton.ghost(
+                                          iconData: Icons.backspace,
+                                          tooltip: l10n.emojiBackspace,
+                                          semanticLabel: l10n.emojiBackspace,
+                                          onPressed: state.onBackspacePressed,
+                                        ),
+                                    ],
+                                  ),
+                                )
+                              : DefaultBottomActionBar(
+                                  config,
+                                  state,
+                                  showSearchView,
+                                ),
                         ),
                     backgroundColor: colors.background,
                     buttonColor: colors.background,

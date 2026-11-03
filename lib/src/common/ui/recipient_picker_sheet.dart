@@ -38,6 +38,7 @@ class RecipientPickerSheet extends StatefulWidget {
     required this.onClose,
     required this.onSubmit,
     this.primaryIconData,
+    this.headerLabel,
     this.initialRecipients = const <ComposerRecipient>[],
     this.recipients,
     this.onRecipientsChanged,
@@ -56,6 +57,7 @@ class RecipientPickerSheet extends StatefulWidget {
 
   final Widget title;
   final String primaryLabel;
+  final String? headerLabel;
   final IconData? primaryIconData;
   final VoidCallback onClose;
   final RecipientPickerSubmit onSubmit;
@@ -213,6 +215,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
+                  headerLabel: widget.headerLabel,
                   autofocus: false,
                   inputController: _inputController,
                   inputFocusNode: _inputFocus,
@@ -230,7 +233,9 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   onRecipientAdded: _handleRecipientAdded,
                   onRecipientRemoved: _removeRecipient,
                   collapsedByDefault: false,
-                  horizontalPadding: EdgeInsets.zero.horizontal,
+                  horizontalPadding: context.designMode.isRefined
+                      ? spacing.s
+                      : EdgeInsets.zero.horizontal,
                   tapRegionGroup: _recipientTextInputTapRegionGroup,
                   recipientAddError: widget.recipientAddError,
                 ),

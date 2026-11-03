@@ -2,7 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
+
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -3061,6 +3063,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           icon: task.isCompleted ? Icons.undo : Icons.check_circle_outline,
           label: task.isCompleted
               ? l10n.calendarTaskMarkIncomplete
+              : context.designMode.isRefined
+              ? l10n.calendarTaskCompleteAction
               : l10n.calendarTaskMarkComplete,
           onSelected: () => _toggleTaskCompletion(task),
         ),

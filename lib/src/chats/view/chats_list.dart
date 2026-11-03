@@ -341,7 +341,9 @@ class _ChatTileSlot extends StatelessWidget {
         horizontalPadding,
         textScaler.scale(spacing.xs),
         horizontalPadding,
-        textScaler.scale(spacing.xs + spacing.xxs),
+        textScaler.scale(
+          context.designMode.isRefined ? spacing.xs : spacing.xs + spacing.xxs,
+        ),
       ),
       child: ChatListTile(
         item: chat,
@@ -403,10 +405,12 @@ class _GroupChatTitle extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small.copyWith(
-              color: colors.foreground,
-              fontWeight: FontWeight.w700,
-            ),
+            style: context.designMode.isRefined
+                ? context.textTheme.chatTitle
+                : context.textTheme.small.copyWith(
+                    color: colors.foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
           ),
         ),
       ],
@@ -433,10 +437,12 @@ class _VerifiedChatTitle extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small.copyWith(
-              color: colors.foreground,
-              fontWeight: FontWeight.w700,
-            ),
+            style: context.designMode.isRefined
+                ? context.textTheme.chatTitle
+                : context.textTheme.small.copyWith(
+                    color: colors.foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
           ),
         ),
         SizedBox(width: spacing.xs),
@@ -507,9 +513,11 @@ class _EmailChatTitle extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small.strong.copyWith(
-                  color: colors.foreground,
-                ),
+                style: context.designMode.isRefined
+                    ? context.textTheme.chatTitle
+                    : context.textTheme.small.strong.copyWith(
+                        color: colors.foreground,
+                      ),
               ),
             ],
           ),
@@ -1081,7 +1089,7 @@ class _ChatListTileState extends State<ChatListTile> {
         ? motion.tapHoverAlpha
         : motion.tapSplashAlpha;
     final selectionOverlay = colors.primary.withValues(alpha: overlayAlpha);
-    final selectedBackground = isSelected
+    final selectedBackground = isOpen || isSelected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
     final actions = _chatContextMenuActions(item, editContact);
@@ -1098,13 +1106,54 @@ class _ChatListTileState extends State<ChatListTile> {
     final cutoutGap = spacing.xxs;
     final iconButtonSize = sizing.iconButtonSize;
     final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
-    final tilePadding = EdgeInsetsDirectional.only(
-      start: scaled(spacing.s),
-      end: scaled((showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth),
-      top: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
-      bottom: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
-    );
+    final tilePadding = context.designMode.isExperimental
+        ? EdgeInsets.symmetric(
+            horizontal: spacing.pageInset,
+            vertical: spacing.s,
+          )
+        : EdgeInsetsDirectional.only(
+            start: scaled(spacing.s),
+            end: scaled(
+              (showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth,
+            ),
+            top: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
+            bottom: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
+          );
+    final tileAction = selectionActive
+        ? _ChatSelectionCutoutButton(
+            backgroundColor: selectedBackground,
+            selected: isSelected,
+            onPressed: () =>
+                context.read<ChatsCubit>().toggleChatSelection(item.chatId),
+          )
+        : FocusTraversalOrder(
+            order: const NumericFocusOrder(0),
+            child: _ChatActionsToggle(
+              focusNode: _actionsToggleFocusNode,
+              backgroundColor: selectedBackground,
+              expanded: _showActions,
+              loading: operationPending,
+              onPressed: _toggleActions,
+            ),
+          );
     final tileActions = <Widget>[
+      if (context.designMode.isExperimental) ...[
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (timestampLabel != null)
+              Text(timestampLabel, style: context.textTheme.metadata),
+            if (unreadBadgeMetrics != null)
+              _UnreadBadge(
+                count: unreadCount,
+                highlight: true,
+                metrics: unreadBadgeMetrics,
+              ),
+          ],
+        ),
+        tileAction,
+      ],
       if (widget.isBlocked) const _BlockedChatTileIndicator(),
     ];
     final tile = AxiListTile(
@@ -1131,6 +1180,7 @@ class _ChatListTileState extends State<ChatListTile> {
       showFocusIndicator: false,
       contentPadding: tilePadding,
       minTileHeight: scaled(sizing.chatTileMinHeight),
+      minVerticalPadding: context.designMode.isRefined ? spacing.xs : null,
       horizontalTitleGap: isEmailChatRow ? null : scaled(spacing.s),
       tapBounce: false,
       leading: isEmailChatRow
@@ -1160,7 +1210,11 @@ class _ChatListTileState extends State<ChatListTile> {
                       displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.small.strong,
+                      style: context.designMode.isRefined
+                          ? (showUnreadBadge
+                                ? context.textTheme.chatTitleUnread
+                                : context.textTheme.chatTitle)
+                          : context.textTheme.small.strong,
                     ),
             ),
           ),
@@ -1214,23 +1268,7 @@ class _ChatListTileState extends State<ChatListTile> {
         depth: iconCutoutDepth,
         thickness: iconCutoutThickness,
         cornerRadius: iconCutoutRadius,
-        child: selectionActive
-            ? _ChatSelectionCutoutButton(
-                backgroundColor: selectedBackground,
-                selected: isSelected,
-                onPressed: () =>
-                    context.read<ChatsCubit>().toggleChatSelection(item.chatId),
-              )
-            : FocusTraversalOrder(
-                order: const NumericFocusOrder(0),
-                child: _ChatActionsToggle(
-                  focusNode: _actionsToggleFocusNode,
-                  backgroundColor: selectedBackground,
-                  expanded: _showActions,
-                  loading: operationPending,
-                  onPressed: _toggleActions,
-                ),
-              ),
+        child: tileAction,
       ),
       if (timestampLabel != null)
         CutoutSpec(
@@ -1247,19 +1285,27 @@ class _ChatListTileState extends State<ChatListTile> {
     final surfaceBorderColor = _focused ? colors.primary : colors.border;
     final tileSurface = CutoutSurface(
       backgroundColor: selectedBackground,
-      borderColor: surfaceBorderColor,
-      cutouts: cutouts,
+      borderColor: context.designMode.isExperimental
+          ? Colors.transparent
+          : surfaceBorderColor,
+      cutouts: context.designMode.isExperimental ? const [] : cutouts,
       shape: SquircleBorder(
-        cornerRadius: context.radii.squircle,
+        cornerRadius: context.designMode.isExperimental
+            ? 0
+            : context.radii.squircle,
         side: BorderSide(
-          color: surfaceBorderColor,
+          color: context.designMode.isExperimental
+              ? Colors.transparent
+              : surfaceBorderColor,
           width: context.borderSide.width,
         ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          final inset = scaled(iconCutoutDepth);
+          final inset = context.designMode.isExperimental
+              ? 0.0
+              : scaled(iconCutoutDepth);
           final bodyWidth = (maxWidth - inset).clamp(0.0, maxWidth);
           return SizedBox(
             width: bodyWidth,
@@ -1316,7 +1362,9 @@ class _ChatListTileState extends State<ChatListTile> {
                         )
                       : const SizedBox.shrink(),
                 ),
-                if (timestampLabel != null) SizedBox(height: scaled(spacing.s)),
+                if (timestampLabel != null &&
+                    !context.designMode.isExperimental)
+                  SizedBox(height: scaled(spacing.s)),
               ],
             ),
           );

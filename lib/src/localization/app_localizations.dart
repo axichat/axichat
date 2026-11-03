@@ -105,6 +105,12 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @calendarAlreadyOnToday.
+  ///
+  /// In en, this message translates to:
+  /// **'The calendar is already on today.'**
+  String get calendarAlreadyOnToday;
+
   /// No description provided for @notificationChannelTransfers.
   ///
   /// In en, this message translates to:
@@ -768,7 +774,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSearchMatchCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {# match shown below.} other {# matches shown below.}}'**
+  /// **'{count, plural, one {{count} match shown below.} other {{count} matches shown below.}}'**
   String chatSearchMatchCount(num count);
 
   /// No description provided for @emailSearchOnDeviceHistoryHint.
@@ -1368,7 +1374,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailLoadTimedOutEmptyMessages.
   ///
   /// In en, this message translates to:
-  /// **'Email messages are taking longer than expected to load. If they do not appear, this device may need to rebuild its local email history. Try Import email history from Profile > Data, restart Axichat, log out and back in, or reinstall the app.'**
+  /// **'Email messages are taking longer than expected to load. If they do not appear, this device may need to rebuild its local email history. Try Import email history from Settings > Data, restart Axichat, log out and back in, or reinstall the app.'**
   String get chatEmailLoadTimedOutEmptyMessages;
 
   /// No description provided for @chatComposerEmailHint.
@@ -2235,12 +2241,28 @@ abstract class AppLocalizations {
   /// **'An attachment is unavailable on this device, so this draft cannot sync.'**
   String get draftSyncAttachmentUnavailable;
 
+  /// No description provided for @messageXmppContentTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This message is too large to send through XMPP. Shorten the message or quoted content.'**
   String get messageXmppContentTooLong;
 
+  /// No description provided for @messageEmailSubjectTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The email subject is too long. Shorten it before sending.'**
   String get messageEmailSubjectTooLong;
 
+  /// No description provided for @messageReactionLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You have reached this message’s reaction limit. Remove one of your reactions before adding another.'**
   String get messageReactionLimitReached;
 
+  /// No description provided for @draftSyncInvalidPayload.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft is saved on this device, but some fields are invalid or exceed sync limits. Edit the draft before retrying sync.'**
   String get draftSyncInvalidPayload;
 
   /// No description provided for @draftSyncServerRejected.
@@ -3360,7 +3382,7 @@ abstract class AppLocalizations {
   /// No description provided for @authSignupWelcomeMessage.
   ///
   /// In en, this message translates to:
-  /// **'Welcome to the next evolution of messaging and email.\n\nAxichat is currently under the radar, so storage limits are low, and messages are only retained on the server for 31 days. Limits will be expanded over time. Please report bugs at https://github.com/axichat/axichat/issues.\n\nMany features are available by tapping message bubbles. Try tapping this one.\n\nFor reliable message delivery, we recommend turning on background notifications in the Profile screen.'**
+  /// **'Welcome to the next evolution of messaging and email.\n\nAxichat is currently under the radar, so storage limits are low, and messages are only retained on the server for 31 days. Limits will be expanded over time. Please report bugs at https://github.com/axichat/axichat/issues.\n\nMany features are available by tapping message bubbles. Try tapping this one.\n\nFor reliable message delivery, we recommend turning on background notifications in the Settings screen.'**
   String get authSignupWelcomeMessage;
 
   /// No description provided for @signupTitle.
@@ -4490,12 +4512,6 @@ abstract class AppLocalizations {
   /// **'Needs attention'**
   String get accessibilityNeedsAttention;
 
-  /// No description provided for @profileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile'**
-  String get profileTitle;
-
   /// No description provided for @profileJumpToTop.
   ///
   /// In en, this message translates to:
@@ -5468,6 +5484,10 @@ abstract class AppLocalizations {
   /// **'Enter a sender name.'**
   String get settingsEmailSenderDisplayNameInvalid;
 
+  /// No description provided for @settingsEmailSenderDisplayNameTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender names must be {max} {unit} or less.'**
   String settingsEmailSenderDisplayNameTooLong(int max, String unit);
 
   /// No description provided for @settingsEmailSenderDisplayNameApplyFailure.
@@ -5914,11 +5934,23 @@ abstract class AppLocalizations {
   /// **'Download attachment'**
   String get chatAttachmentDownload;
 
+  /// No description provided for @commonDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get commonDownload;
+
   /// No description provided for @chatAttachmentPreview.
   ///
   /// In en, this message translates to:
   /// **'Preview'**
   String get chatAttachmentPreview;
+
+  /// No description provided for @attachmentPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview unavailable for this file.'**
+  String get attachmentPreviewUnavailable;
 
   /// No description provided for @chatAttachmentDownloadAndPreview.
   ///
@@ -7051,7 +7083,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsArchivedHint.
   ///
   /// In en, this message translates to:
-  /// **'Chat archived (Profile → Archived chats)'**
+  /// **'Chat archived (Settings → Archived chats)'**
   String get chatsArchivedHint;
 
   /// No description provided for @chatsVisibleNotice.
@@ -9076,6 +9108,12 @@ abstract class AppLocalizations {
   /// **'Remove item'**
   String get calendarRemoveItem;
 
+  /// No description provided for @calendarChecklistAddHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an item'**
+  String get calendarChecklistAddHint;
+
   /// No description provided for @calendarAddChecklistItem.
   ///
   /// In en, this message translates to:
@@ -9105,6 +9143,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dates'**
   String get calendarDates;
+
+  /// No description provided for @calendarTaskEntryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What needs doing?'**
+  String get calendarTaskEntryHint;
+
+  /// No description provided for @calendarDescriptionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get calendarDescriptionLabel;
+
+  /// No description provided for @calendarLocationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get calendarLocationLabel;
+
+  /// No description provided for @calendarSetDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Set deadline'**
+  String get calendarSetDeadline;
 
   /// No description provided for @calendarTaskTitleHint.
   ///
@@ -10071,6 +10133,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark incomplete'**
   String get calendarTaskMarkIncomplete;
+
+  /// No description provided for @calendarTaskCompleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get calendarTaskCompleteAction;
 
   /// No description provided for @calendarTaskMarkComplete.
   ///
@@ -14424,8 +14492,16 @@ abstract class AppLocalizations {
   /// **'Some meeting emails could not be sent. Check the recipients and try again.'**
   String get meetingSendFailed;
 
+  /// No description provided for @meetingSubjectTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The meeting email subject must be {max} {unit} or less. Shorten the meeting title and try again.'**
   String meetingSubjectTooLong(int max, String unit);
 
+  /// No description provided for @meetingInvitationTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The meeting invitation is too large (maximum {max} {unit}). Shorten its details and try again.'**
   String meetingInvitationTooLarge(int max, String unit);
 
   /// No description provided for @meetingInvitationUnsupported.
@@ -16637,15 +16713,125 @@ abstract class AppLocalizations {
   /// **'{provider} ({address}): {message}'**
   String emailAccountFailure(String provider, String address, String message);
 
+  /// No description provided for @shareIntentTextTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The shared text is too long. Select less text and share it again.'**
   String get shareIntentTextTooLong;
 
+  /// No description provided for @shareIntentInvalidText.
+  ///
+  /// In en, this message translates to:
+  /// **'The shared text contains unsupported characters. Share it again from the original app.'**
   String get shareIntentInvalidText;
 
+  /// No description provided for @shareIntentTooManyAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'You can share up to {count} attachments at once. Select fewer files and try again.'**
   String shareIntentTooManyAttachments(int count);
 
+  /// No description provided for @shareIntentAttachmentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'One or more shared attachments could not be read. Share the files again from the original app.'**
   String get shareIntentAttachmentUnavailable;
 
+  /// No description provided for @shareIntentPreparationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This share could not be opened. Try sharing it again from the original app.'**
   String get shareIntentPreparationFailed;
+
+  /// No description provided for @designPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Design preview'**
+  String get designPreviewTitle;
+
+  /// No description provided for @designPreviewDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare designs on this device. Experimental includes the refined UI. Turn both off to return to the current design.'**
+  String get designPreviewDescription;
+
+  /// No description provided for @designPreviewRefined.
+  ///
+  /// In en, this message translates to:
+  /// **'Refined UI'**
+  String get designPreviewRefined;
+
+  /// No description provided for @designPreviewExperimental.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental redesign'**
+  String get designPreviewExperimental;
+
+  /// No description provided for @chatAddSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Add subject'**
+  String get chatAddSubject;
+
+  /// No description provided for @chatHideSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide empty subject'**
+  String get chatHideSubject;
+
+  /// No description provided for @recoverySendCodeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send recovery code'**
+  String get recoverySendCodeAction;
+
+  /// No description provided for @recoveryVerifyCodeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify code'**
+  String get recoveryVerifyCodeAction;
+
+  /// No description provided for @recoveryResetPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get recoveryResetPasswordAction;
+
+  /// No description provided for @attachmentVideoBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 10 seconds'**
+  String get attachmentVideoBack;
+
+  /// No description provided for @attachmentVideoForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 10 seconds'**
+  String get attachmentVideoForward;
+
+  /// No description provided for @draftAttachmentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1 {1 attachment} other {{count} attachments}}'**
+  String draftAttachmentCount(int count);
+
+  /// No description provided for @toastExpand.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand notification'**
+  String get toastExpand;
+
+  /// No description provided for @toastCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse notification'**
+  String get toastCollapse;
+
+  /// Position within the stack of feedback notifications. Stacked notifications pause their expiry while the user browses.
+  ///
+  /// In en, this message translates to:
+  /// **'{position} of {count}'**
+  String toastStackPosition(int position, int count);
 }
 
 class _AppLocalizationsDelegate

@@ -227,6 +227,9 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
         : (_lastPreviewBytes?.isNotEmpty == true ? _lastPreviewBytes : null);
     final previewSize = sizing.iconButtonTapTarget * 1.5;
     final buttonWidthBehavior = AxiButtonWidth.expand;
+    final buttonSize = context.designMode.isRefined
+        ? AxiButtonSize.regular
+        : AxiButtonSize.sm;
     Widget preview = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,7 +253,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           children: [
             AxiButton.primary(
               autofocus: widget.autofocus && allowUseAction,
-              size: AxiButtonSize.sm,
+              size: buttonSize,
               widthBehavior: buttonWidthBehavior,
               onPressed: allowUseAction ? widget.onUseCurrent : null,
               leading: Icon(LucideIcons.check, size: avatarActionIconSize),
@@ -262,7 +265,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             ),
             AxiButton.secondary(
               autofocus: widget.autofocus && !allowUseAction,
-              size: AxiButtonSize.sm,
+              size: buttonSize,
               widthBehavior: buttonWidthBehavior,
               busy: busy,
               onPressed: busy ? null : _handleShuffle,
@@ -274,7 +277,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
               ),
             ),
             AxiButton.secondary(
-              size: AxiButtonSize.sm,
+              size: buttonSize,
               widthBehavior: buttonWidthBehavior,
               busy: busy,
               onPressed: busy || !allowBackgroundShuffle
@@ -290,7 +293,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
               ),
             ),
             AxiButton.outline(
-              size: AxiButtonSize.sm,
+              size: buttonSize,
               widthBehavior: buttonWidthBehavior,
               busy: busy,
               onPressed: busy ? null : _handleUpload,
@@ -314,6 +317,11 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           )
         : preview;
 
-    return ShadCard(padding: EdgeInsets.all(spacing.m), child: previewAndCrop);
+    return context.designMode.isRefined
+        ? AxiModalSurface(
+            padding: EdgeInsets.all(spacing.m),
+            child: previewAndCrop,
+          )
+        : ShadCard(padding: EdgeInsets.all(spacing.m), child: previewAndCrop);
   }
 }

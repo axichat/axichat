@@ -41,6 +41,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.suggestionDomains = const <String>{},
     this.horizontalPadding = chipsBarHorizontalPadding,
     this.visibilityLabel,
+    this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
     this.showSuggestionsWhenEmpty = true,
@@ -67,6 +68,7 @@ class RecipientChipsBar extends StatefulWidget {
   final Set<String> suggestionDomains;
   final double horizontalPadding;
   final String? visibilityLabel;
+  final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
   final bool showSuggestionsWhenEmpty;
@@ -418,8 +420,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                               Flexible(
                                 fit: FlexFit.loose,
                                 child: Text(
-                                  l10n.recipientsHeaderTitle.toUpperCase(),
-                                  style: headerStyle,
+                                  context.designMode.isRefined
+                                      ? widget.headerLabel ??
+                                            l10n.recipientsHeaderTitle
+                                      : (widget.headerLabel ??
+                                                l10n.recipientsHeaderTitle)
+                                            .toUpperCase(),
+                                  style: context.designMode.isRefined
+                                      ? context.textTheme.secondaryControl
+                                      : headerStyle,
                                 ),
                               ),
                               if (recipients.isNotEmpty) ...[
@@ -2298,8 +2307,13 @@ final class _RecipientAutocompleteOverlayState
     required String inputText,
   }) {
     final spacing = context.spacing;
+    final clearButtonWidth =
+        context.designMode.isRefined && inputText.isNotEmpty
+        ? context.sizing.iconButtonSize
+        : 0.0;
     final horizontalPadding =
-        (widget.fieldOuterPadding + widget.fieldInnerPadding) * 2;
+        (widget.fieldOuterPadding + widget.fieldInnerPadding) * 2 +
+        clearButtonWidth;
     final minWidth =
         context.sizing.iconButtonTapTarget + horizontalPadding + spacing.xs;
     final maxWidth = math.max(
@@ -2504,6 +2518,31 @@ final class _RecipientAutocompleteOverlayState
                           autocorrect: false,
                           autofillHints: const [AutofillHints.email],
                           decoration: InputDecoration(
+                            suffixIcon:
+                                context.designMode.isRefined &&
+                                    value.text.isNotEmpty
+                                ? AxiIconButton.ghost(
+                                    iconData: LucideIcons.x,
+                                    semanticLabel: context.l10n.commonClear,
+                                    tooltip: context.l10n.commonClear,
+                                    buttonSize:
+                                        context.sizing.inputSuffixButtonSize,
+                                    tapTargetSize:
+                                        context.sizing.iconButtonSize,
+                                    iconSize:
+                                        context.sizing.inputSuffixIconSize,
+                                    onPressed: widget.editingEnabled
+                                        ? () {
+                                            widget.controller.clear();
+                                            widget.focusNode.requestFocus();
+                                          }
+                                        : null,
+                                  )
+                                : null,
+                            suffixIconConstraints: BoxConstraints(
+                              minWidth: context.sizing.iconButtonSize,
+                              minHeight: context.sizing.iconButtonSize,
+                            ),
                             hintText: hintText,
                             hintStyle: textStyle.copyWith(color: hintColor),
                             isDense: true,

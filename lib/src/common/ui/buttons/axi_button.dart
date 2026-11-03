@@ -13,14 +13,16 @@ enum AxiButtonVariant {
   outline,
   ghost,
   link,
-  destructive;
+  destructive,
+  destructiveGhost;
 
   ShadButtonTheme themeFor(ShadThemeData theme) {
     return switch (this) {
       AxiButtonVariant.primary => theme.primaryButtonTheme,
       AxiButtonVariant.secondary => theme.secondaryButtonTheme,
       AxiButtonVariant.outline => theme.outlineButtonTheme,
-      AxiButtonVariant.ghost => theme.ghostButtonTheme,
+      AxiButtonVariant.ghost ||
+      AxiButtonVariant.destructiveGhost => theme.ghostButtonTheme,
       AxiButtonVariant.link => theme.linkButtonTheme,
       AxiButtonVariant.destructive => theme.destructiveButtonTheme,
     };
@@ -31,7 +33,8 @@ enum AxiButtonVariant {
       AxiButtonVariant.primary => colors.primary,
       AxiButtonVariant.secondary => colors.secondary,
       AxiButtonVariant.outline => colors.card,
-      AxiButtonVariant.ghost => Colors.transparent,
+      AxiButtonVariant.ghost ||
+      AxiButtonVariant.destructiveGhost => Colors.transparent,
       AxiButtonVariant.link => Colors.transparent,
       AxiButtonVariant.destructive => colors.destructive,
     };
@@ -45,6 +48,7 @@ enum AxiButtonVariant {
       AxiButtonVariant.ghost => colors.foreground,
       AxiButtonVariant.link => colors.primary,
       AxiButtonVariant.destructive => colors.destructiveForeground,
+      AxiButtonVariant.destructiveGhost => colors.destructive,
     };
   }
 
@@ -74,6 +78,7 @@ enum AxiButtonVariant {
     required bool hovered,
     required bool pressed,
   }) {
+    if (this == AxiButtonVariant.destructiveGhost) return colors.destructive;
     if (pressed) {
       return theme.pressedForegroundColor ??
           theme.hoverForegroundColor ??
@@ -104,14 +109,21 @@ enum AxiButtonVariant {
 }
 
 enum AxiButtonSize {
+  inline,
   sm,
+  toolbar,
   regular,
   lg;
 
   EdgeInsets padding(AxiSpacing spacing) {
     return switch (this) {
+      AxiButtonSize.inline => EdgeInsets.zero,
       AxiButtonSize.sm => EdgeInsets.symmetric(
         horizontal: spacing.s,
+        vertical: spacing.xs,
+      ),
+      AxiButtonSize.toolbar => EdgeInsets.symmetric(
+        horizontal: spacing.m,
         vertical: spacing.xs,
       ),
       AxiButtonSize.regular => EdgeInsets.symmetric(
@@ -127,7 +139,9 @@ enum AxiButtonSize {
 
   double minHeight(AxiSizing sizing) {
     return switch (this) {
+      AxiButtonSize.inline => sizing.inlineButtonHeight,
       AxiButtonSize.sm => sizing.buttonHeightSm,
+      AxiButtonSize.toolbar => sizing.iconButtonSize,
       AxiButtonSize.regular => sizing.buttonHeightRegular,
       AxiButtonSize.lg => sizing.buttonHeightLg,
     };
@@ -135,7 +149,9 @@ enum AxiButtonSize {
 
   double gap(AxiSpacing spacing) {
     return switch (this) {
+      AxiButtonSize.inline => spacing.xs,
       AxiButtonSize.sm => spacing.s,
+      AxiButtonSize.toolbar => spacing.s,
       AxiButtonSize.regular => spacing.s,
       AxiButtonSize.lg => spacing.m,
     };
@@ -143,7 +159,9 @@ enum AxiButtonSize {
 
   double cornerRadius(AxiRadii radii) {
     return switch (this) {
+      AxiButtonSize.inline => radii.squircleSm,
       AxiButtonSize.sm => radii.squircleSm,
+      AxiButtonSize.toolbar => radii.squircle,
       AxiButtonSize.regular => radii.squircle,
       AxiButtonSize.lg => radii.squircle,
     };
@@ -273,6 +291,30 @@ class AxiButton extends StatefulWidget {
     this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.ghost;
+
+  const AxiButton.destructiveGhost({
+    super.key,
+    this.size = AxiButtonSize.regular,
+    this.padding,
+    this.child,
+    this.constrainChild = true,
+    this.leading,
+    this.trailing,
+    this.selected,
+    this.onPressed,
+    this.onLongPress,
+    this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
+    this.widthBehavior = AxiButtonWidth.fit,
+    this.width,
+    this.tooltip,
+    this.semanticLabel,
+    this.semanticLink,
+    this.foregroundColor,
+  }) : variant = AxiButtonVariant.destructiveGhost;
 
   const AxiButton.link({
     super.key,
@@ -471,11 +513,17 @@ class _AxiButtonState extends State<AxiButton> {
           ),
           side: borderSide ?? BorderSide.none,
         );
-        final TextStyle baseTextStyle = switch (widget.size) {
-          AxiButtonSize.sm => context.textTheme.label,
-          AxiButtonSize.regular => context.textTheme.small,
-          AxiButtonSize.lg => context.textTheme.small,
-        };
+        final TextStyle baseTextStyle = widget.size == AxiButtonSize.inline
+            ? context.textTheme.small
+            : context.designMode.isRefined
+            ? context.textTheme.buttonLabel
+            : switch (widget.size) {
+                AxiButtonSize.inline => context.textTheme.small,
+                AxiButtonSize.sm => context.textTheme.label,
+                AxiButtonSize.toolbar => context.textTheme.buttonLabel,
+                AxiButtonSize.regular => context.textTheme.small,
+                AxiButtonSize.lg => context.textTheme.small,
+              };
         final textStyle = baseTextStyle.copyWith(
           color: foreground,
           decoration: widget.variant.textDecoration(),
@@ -539,57 +587,64 @@ class _AxiButtonState extends State<AxiButton> {
           content = SizedBox(width: widget.width, child: content);
         }
 
-        Widget button = Material(
+        content = Material(
           color: background,
           shape: shape,
           clipBehavior: Clip.antiAlias,
-          child: ShadGestureDetector(
-            excludeFromSemantics: true,
-            cursor: enabled
-                ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-                : MouseCursor.defer,
-            behavior: HitTestBehavior.opaque,
-            hoverStrategies:
-                buttonTheme.hoverStrategies ??
-                ShadTheme.of(context).hoverStrategies,
-            longPressDuration: buttonTheme.longPressDuration,
-            onHoverChange: enabled
-                ? (value) => _updateState(WidgetState.hovered, value)
-                : null,
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onTapDown: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.handleTapDown(details);
-                  }
-                : null,
-            onTapUp: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapUp(details);
-                  }
-                : null,
-            onTapCancel: enabled
-                ? () {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapCancel();
-                  }
-                : null,
-            onLongPressStart: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.setPressed(true);
-                  }
-                : null,
-            onLongPressEnd: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.setPressed(false);
-                  }
-                : null,
+          child: content,
+        );
+        if (widget.size == AxiButtonSize.toolbar) {
+          content = Padding(
+            padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
             child: content,
-          ),
+          );
+        }
+        Widget button = ShadGestureDetector(
+          excludeFromSemantics: true,
+          cursor: enabled
+              ? (buttonTheme.cursor ?? SystemMouseCursors.click)
+              : MouseCursor.defer,
+          behavior: HitTestBehavior.opaque,
+          hoverStrategies:
+              buttonTheme.hoverStrategies ??
+              ShadTheme.of(context).hoverStrategies,
+          longPressDuration: buttonTheme.longPressDuration,
+          onHoverChange: enabled
+              ? (value) => _updateState(WidgetState.hovered, value)
+              : null,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onTapDown: enabled
+              ? (details) {
+                  _updateState(WidgetState.pressed, true);
+                  _bounceController.handleTapDown(details);
+                }
+              : null,
+          onTapUp: enabled
+              ? (details) {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.handleTapUp(details);
+                }
+              : null,
+          onTapCancel: enabled
+              ? () {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.handleTapCancel();
+                }
+              : null,
+          onLongPressStart: enabled
+              ? (_) {
+                  _updateState(WidgetState.pressed, true);
+                  _bounceController.setPressed(true);
+                }
+              : null,
+          onLongPressEnd: enabled
+              ? (_) {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.setPressed(false);
+                }
+              : null,
+          child: content,
         );
 
         if (enabled) {

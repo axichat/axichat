@@ -380,7 +380,7 @@ class AttachmentGalleryControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final historyLocation =
-        '${l10n.profileTitle} > ${l10n.settingsSectionData}';
+        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.s,
@@ -909,7 +909,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                             iconData: Icons.more_horiz,
                             semanticLabel: l10n.commonMoreOptions,
                             tooltip: l10n.commonMoreOptions,
-                            loading: _busy,
+                            loading:
+                                _busy &&
+                                _activeAction != _FileTileAction.download,
                             iconSize: sizing.menuItemIconSize,
                             buttonSize: sizing.menuItemHeight,
                             tapTargetSize: sizing.menuItemHeight,
@@ -930,9 +932,11 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                   ),
                   Text(
                     _galleryDisplayFilename(metadata.filename),
-                    style: context.textTheme.small.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: context.designMode.isRefined
+                        ? context.textTheme.fieldLabel
+                        : context.textTheme.small.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -942,7 +946,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                       hasPath: hasPath,
                       l10n: l10n,
                     ),
-                    style: context.textTheme.muted,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.metadata
+                        : context.textTheme.muted,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -951,9 +957,24 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                   if (widget.metaText != null)
                     Text(
                       widget.metaText!,
-                      style: context.textTheme.muted,
+                      style: context.designMode.isRefined
+                          ? context.textTheme.metadata
+                          : context.textTheme.muted,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                    ),
+                  if (!hasPath && widget.allowed && canResolve)
+                    Padding(
+                      padding: EdgeInsets.only(top: spacing.xs),
+                      child: AxiButton.secondary(
+                        leading: Icon(
+                          LucideIcons.download,
+                          size: sizing.menuItemIconSize,
+                        ),
+                        loading: _activeAction == _FileTileAction.download,
+                        onPressed: _busy ? null : _downloadAttachment,
+                        child: Text(l10n.commonDownload),
+                      ),
                     ),
                 ],
               ),
@@ -1031,6 +1052,12 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
           return file;
         },
       );
+    });
+  }
+
+  Future<void> _downloadAttachment() async {
+    await _withAction(_FileTileAction.download, () async {
+      await _resolveLocalFile();
     });
   }
 
@@ -1197,7 +1224,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
   }
 }
 
-enum _FileTileAction { save, share, preview }
+enum _FileTileAction { download, save, share, preview }
 
 String _galleryFileTileSizeLabel({
   required int? bytes,

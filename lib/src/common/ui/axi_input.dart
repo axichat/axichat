@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_spell_check.dart';
 import 'package:axichat/src/common/ui/axi_system_context_menu.dart';
+import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_text_selection.dart';
 import 'package:axichat/src/common/ui/typing_text_input.dart';
 import 'package:flutter/cupertino.dart' hide SpellCheckConfiguration;
@@ -701,7 +702,9 @@ class AxiInputState extends State<AxiInput>
           return ValueListenableBuilder(
             valueListenable: effectiveController,
             builder: (context, textEditingValue, child) {
-              final Widget decoratedInput = ShadDecorator(
+              final Widget decoratedInput = _AxiInputSurface(
+                variant: widget.variant,
+                enabled: widget.enabled && !widget.readOnly,
                 decoration: effectiveDecoration,
                 focused: focused,
                 child: Container(
@@ -709,7 +712,9 @@ class AxiInputState extends State<AxiInput>
                       widget.padding == null &&
                           widget.variant != AxiInputVariant.plain
                       ? BoxConstraints(
-                          minHeight: context.sizing.iconButtonTapTarget,
+                          minHeight: context.designMode.isRefined
+                              ? context.sizing.inputHeight
+                              : context.sizing.iconButtonTapTarget,
                         )
                       : null,
                   padding: widget.padding != null || isMultiline
@@ -907,6 +912,73 @@ class AxiInputState extends State<AxiInput>
       child: Opacity(
         opacity: resolvedOpacity,
         child: AbsorbPointer(absorbing: !widget.enabled, child: inputBody),
+      ),
+    );
+  }
+}
+
+class _AxiInputSurface extends StatelessWidget {
+  const _AxiInputSurface({
+    required this.variant,
+    required this.enabled,
+    required this.decoration,
+    required this.focused,
+    required this.child,
+  });
+
+  final AxiInputVariant variant;
+  final bool enabled;
+  final ShadDecoration decoration;
+  final bool focused;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final refinedOutline =
+        context.designMode.isRefined && variant == AxiInputVariant.outlined;
+    return AxiTapBounce(
+      enabled: refinedOutline && enabled,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: refinedOutline
+              ? decoration.color ?? colors.card
+              : Colors.transparent,
+          shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: context.radius,
+              side: refinedOutline
+                  ? context.borderSide.copyWith(
+                      color: decoration.hasError == true
+                          ? colors.destructive
+                          : focused
+                          ? colors.primary
+                          : context.borderSide.color,
+                    )
+                  : BorderSide.none,
+            ),
+          ),
+          child: ShadDecorator(
+            focused: focused,
+            decoration: refinedOutline
+                ? decoration.copyWith(
+                    border: ShadBorder.none,
+                    focusedBorder: ShadBorder.none,
+                    errorBorder: ShadBorder.none,
+                    secondaryBorder: ShadBorder.none,
+                    secondaryFocusedBorder: ShadBorder.none,
+                    secondaryErrorBorder: ShadBorder.none,
+                    disableSecondaryBorder: true,
+                    color: Colors.transparent,
+                  )
+                : decoration,
+            child: child,
+          ),
+        ),
       ),
     );
   }

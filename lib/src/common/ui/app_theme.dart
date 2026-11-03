@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/common/ui/ui.dart'
     show
         axiBorderRadius,
         axiBorders,
+        axiSpacing,
         emojiFontFallback,
         inputSubtextInsets,
         interFontFallback,
@@ -19,6 +21,7 @@ class ChatNeutrals {
     this.cardLight = const Color(0xFFFFFFFF),
     this.borderLight = const Color(0xFFE2E8F0),
     this.foregroundLight = const Color(0xFF1E293B),
+    this.secondaryControlFgLight = const Color(0xFF526174),
     this.mutedFgLight = const Color(0xFF64748B),
     this.recvEdgeLight = const Color(0xFFE5E7EB),
     this.timestampLight = const Color(0xFF9CA3AF),
@@ -28,6 +31,7 @@ class ChatNeutrals {
     this.cardDark = const Color(0xFF141414),
     this.borderDark = const Color(0xFF2A2A2A),
     this.foregroundDark = const Color(0xFFF5F5F5),
+    this.secondaryControlFgDark = const Color(0xFF9B9B9B),
     this.mutedFgDark = const Color(0xFF9B9B9B),
     this.recvEdgeDark = const Color(0xFF3A3A3A),
     this.timestampDark = const Color(0xFF7B7B7B),
@@ -39,6 +43,7 @@ class ChatNeutrals {
   final Color cardLight;
   final Color borderLight;
   final Color foregroundLight;
+  final Color secondaryControlFgLight;
   final Color mutedFgLight;
   final Color recvEdgeLight;
   final Color timestampLight;
@@ -49,6 +54,7 @@ class ChatNeutrals {
   final Color cardDark;
   final Color borderDark;
   final Color foregroundDark;
+  final Color secondaryControlFgDark;
   final Color mutedFgDark;
   final Color recvEdgeDark;
   final Color timestampDark;
@@ -129,6 +135,7 @@ class AppTheme {
     required Brightness brightness,
     required TargetPlatform platform,
     ChatNeutrals neutrals = const ChatNeutrals(),
+    UiDesignMode designMode = UiDesignMode.current,
   }) {
     final bool useAppleSystemTypography =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
@@ -181,6 +188,17 @@ class AppTheme {
 
     final Color foreground = patchedScheme.foreground;
     final Color mutedForeground = patchedScheme.mutedForeground;
+    TextStyle semantic(
+      double size,
+      double lineHeight,
+      FontWeight weight,
+      Color color,
+    ) => inter(baseTextTheme.p, color).copyWith(
+      fontSize: size,
+      height: lineHeight / size,
+      fontWeight: weight,
+      letterSpacing: 0,
+    );
     final textTheme = baseTextTheme.copyWith(
       h1Large: heading(baseTextTheme.h1Large, foreground),
       h1: heading(baseTextTheme.h1, foreground),
@@ -189,12 +207,97 @@ class AppTheme {
       h4: heading(baseTextTheme.h4, foreground),
       lead: inter(baseTextTheme.lead, foreground),
       large: inter(baseTextTheme.large, foreground),
-      small: inter(baseTextTheme.small, foreground),
-      p: inter(baseTextTheme.p, foreground),
+      small: designMode.isRefined
+          ? semantic(14, 20, FontWeight.w400, foreground)
+          : inter(baseTextTheme.small, foreground),
+      p: designMode.isRefined
+          ? semantic(16, 24, FontWeight.w400, foreground)
+          : inter(baseTextTheme.p, foreground),
       blockquote: inter(baseTextTheme.blockquote, foreground),
       table: inter(baseTextTheme.table, foreground),
       list: inter(baseTextTheme.list, foreground),
       muted: inter(baseTextTheme.muted, mutedForeground),
+      custom: {
+        'axi.authTitle': semantic(
+          designMode.isExperimental
+              ? 32
+              : designMode.isRefined
+              ? 24
+              : 28,
+          designMode.isExperimental
+              ? 40
+              : designMode.isRefined
+              ? 32
+              : 36,
+          FontWeight.w600,
+          foreground,
+        ),
+        'axi.pageTitle': semantic(20, 28, FontWeight.w600, foreground),
+        'axi.sectionTitle': semantic(16, 24, FontWeight.w600, foreground),
+        'axi.chatTitle': semantic(16, 24, FontWeight.w500, foreground),
+        'axi.chatTitleUnread': semantic(16, 24, FontWeight.w600, foreground),
+        'axi.body': semantic(16, 24, FontWeight.w400, foreground),
+        'axi.compactBody': semantic(12, 16, FontWeight.w400, foreground),
+        'axi.supporting': semantic(14, 20, FontWeight.w400, mutedForeground),
+        'axi.secondaryControl': semantic(
+          14,
+          20,
+          FontWeight.w400,
+          brightness == Brightness.light
+              ? neutrals.secondaryControlFgLight
+              : neutrals.secondaryControlFgDark,
+        ),
+        'axi.fieldLabel': semantic(14, 20, FontWeight.w500, foreground),
+        'axi.fieldLabelSecondary': semantic(
+          14,
+          20,
+          FontWeight.w500,
+          brightness == Brightness.light
+              ? neutrals.secondaryControlFgLight
+              : neutrals.secondaryControlFgDark,
+        ),
+        'axi.fieldInput': semantic(
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS
+              ? 16
+              : 14,
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS
+              ? 24
+              : 20,
+          FontWeight.w400,
+          foreground,
+        ),
+        'axi.buttonLabel': semantic(14, 20, FontWeight.w600, foreground),
+        'axi.metadata': semantic(12, 16, FontWeight.w400, mutedForeground),
+        'axi.messageAnnotation': semantic(
+          12,
+          16,
+          FontWeight.w400,
+          mutedForeground,
+        ).copyWith(fontStyle: FontStyle.italic),
+        'axi.messageAnnotationOnAccent': semantic(
+          12,
+          16,
+          FontWeight.w400,
+          patchedScheme.primaryForeground,
+        ).copyWith(fontStyle: FontStyle.italic),
+        'axi.searchMatch': TextStyle(
+          color: patchedScheme.secondaryForeground,
+          backgroundColor: patchedScheme.secondary,
+          fontWeight: FontWeight.w600,
+        ),
+        'axi.error': semantic(
+          14,
+          20,
+          FontWeight.w400,
+          patchedScheme.destructive,
+        ),
+        'axi.destructiveAction': semantic(
+          14,
+          20,
+          FontWeight.w600,
+          patchedScheme.destructive,
+        ),
+      },
     );
 
     final theme = ShadThemeData(
@@ -202,8 +305,12 @@ class AppTheme {
       colorScheme: patchedScheme,
       textTheme: textTheme,
       inputTheme: ShadInputTheme(
-        style: textTheme.muted.copyWith(color: foreground),
-        placeholderStyle: textTheme.muted,
+        style: designMode.isRefined
+            ? textTheme.fieldInput
+            : textTheme.muted.copyWith(color: foreground),
+        placeholderStyle: designMode.isRefined
+            ? textTheme.fieldInput.copyWith(color: mutedForeground)
+            : textTheme.muted,
       ),
       ghostButtonTheme: ShadButtonTheme(
         foregroundColor: patchedScheme.foreground,
@@ -224,7 +331,10 @@ class AppTheme {
         expandActionsWhenTiny: false,
       ),
       decoration: ShadDecoration(
-        errorPadding: inputSubtextInsets,
+        errorStyle: designMode.isRefined ? textTheme.error : null,
+        errorPadding: designMode.isRefined
+            ? EdgeInsets.symmetric(vertical: axiSpacing.xs)
+            : inputSubtextInsets,
         border: ShadBorder.fromBorderSide(
           ShadBorderSide(color: patchedScheme.border, width: axiBorders.width),
         ),

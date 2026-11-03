@@ -183,7 +183,7 @@ class ContactsActionGroup extends StatelessWidget {
       runSpacing: spacing.s,
       children: [
         ContactsFilterButton(locate: locate),
-        const ContactsRequestsButton(),
+        if (!context.designMode.isRefined) const ContactsRequestsButton(),
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
@@ -200,16 +200,8 @@ class ContactsRequestsButton extends StatelessWidget {
     final locate = context.read;
     return BlocSelector<RosterCubit, RosterState, int?>(
       selector: (state) => state.invites?.length,
-      builder: (context, count) => AxiIconButton.outline(
-        key: const ValueKey('contact-requests'),
-        semanticLabel: count == null
-            ? l10n.contactsRequestsTitle
-            : l10n.contactsRequestsAction(count),
-        tooltip: count == null
-            ? l10n.contactsRequestsTitle
-            : l10n.contactsRequestsAction(count),
-        iconData: LucideIcons.userRoundCheck,
-        onPressed: () async {
+      builder: (context, count) {
+        Future<void> onPressed() async {
           await showAdaptiveBottomSheet<void>(
             context: context,
             isScrollControlled: true,
@@ -225,8 +217,45 @@ class ContactsRequestsButton extends StatelessWidget {
               child: const RosterInvitesList(),
             ),
           );
-        },
-      ),
+        }
+
+        if (context.designMode.isRefined) {
+          return AxiListButton(
+            key: const ValueKey('contact-requests'),
+            leading: Icon(
+              LucideIcons.userRoundPlus,
+              size: context.sizing.menuItemIconSize,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (count != null && count > 0) ...[
+                  AxiCountBadge(count: count),
+                  SizedBox(width: context.spacing.s),
+                ],
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+              ],
+            ),
+            onPressed: onPressed,
+            child: Text(l10n.contactsRequestsTitle),
+          );
+        }
+        return AxiIconButton.outline(
+          key: const ValueKey('contact-requests'),
+          semanticLabel: count == null
+              ? l10n.contactsRequestsTitle
+              : l10n.contactsRequestsAction(count),
+          tooltip: count == null
+              ? l10n.contactsRequestsTitle
+              : l10n.contactsRequestsAction(count),
+          iconData: LucideIcons.userRoundCheck,
+          onPressed: onPressed,
+        );
+      },
     );
   }
 }
@@ -354,6 +383,9 @@ class _ContactsImportButtonContent extends StatelessWidget {
       builder: (context, emailEnabled) {
         if (!emailEnabled) {
           return AxiFab(
+            variant: context.designMode.isRefined
+                ? AxiButtonVariant.secondary
+                : AxiButtonVariant.primary,
             tooltip: l10n.emailContactsImportAccountRequired,
             iconData: LucideIcons.userRoundPlus,
             text: l10n.emailContactsImportAction,
@@ -367,6 +399,9 @@ class _ContactsImportButtonContent extends StatelessWidget {
           selector: (state) => state is EmailContactImportInProgress,
           builder: (context, loading) {
             return AxiFab(
+              variant: context.designMode.isRefined
+                  ? AxiButtonVariant.secondary
+                  : AxiButtonVariant.primary,
               tooltip: l10n.emailContactsImportTitle,
               iconData: LucideIcons.userRoundPlus,
               text: l10n.emailContactsImportAction,
@@ -426,6 +461,16 @@ class _ContactsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
+        header: context.designMode.isRefined
+            ? Padding(
+                padding: EdgeInsets.only(
+                  left: spacing.m,
+                  right: spacing.m,
+                  bottom: spacing.s,
+                ),
+                child: const ContactsRequestsButton(),
+              )
+            : null,
         emptyLabel: context.l10n.rosterEmpty,
         empty: ExcludeSemantics(
           child: Center(
@@ -779,16 +824,33 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: context.designMode.isRefined
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 const PrincipalAccountActionNotice(),
-                SizedBox(height: spacing.s),
+                SizedBox(
+                  height: context.designMode.isRefined ? spacing.m : spacing.s,
+                ),
+                if (context.designMode.isRefined) ...[
+                  Text(
+                    l10n.contactsAddressLabel,
+                    style: context.textTheme.fieldLabel,
+                  ),
+                  SizedBox(height: spacing.xs),
+                ],
                 AddressAutocompleteField(
+                  variant: context.designMode.isRefined
+                      ? AxiInputVariant.outlined
+                      : AxiInputVariant.ghost,
                   semanticsLabel: l10n.contactsAddressLabel,
                   controller: _addressController,
                   focusNode: _addressFocusNode,
                   enabled: !loading,
                   error: addressErrorMessage,
-                  placeholder: Text(l10n.accessibilityNewContactLabel),
+                  placeholder: context.designMode.isRefined
+                      ? null
+                      : Text(l10n.accessibilityNewContactLabel),
                   textInputAction: TextInputAction.next,
                   onSubmitted: _handleAddressSubmitted,
                   knownAddresses:
@@ -806,11 +868,21 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                     });
                   },
                 ),
-                SizedBox(height: spacing.s),
+                SizedBox(
+                  height: context.designMode.isRefined ? spacing.m : spacing.s,
+                ),
                 AxiTextFormField(
+                  variant: context.designMode.isRefined
+                      ? AxiInputVariant.outlined
+                      : AxiInputVariant.ghost,
+                  label: context.designMode.isRefined
+                      ? l10n.contactsDisplayNameLabel
+                      : null,
                   focusNode: _displayNameFocusNode,
                   enabled: !loading,
-                  placeholder: Text(l10n.contactsDisplayNameLabel),
+                  placeholder: context.designMode.isRefined
+                      ? null
+                      : Text(l10n.contactsDisplayNameLabel),
                   textInputAction: TextInputAction.done,
                   onChanged: (value) => setState(() => _displayName = value),
                   onSubmitted: (_) => _submit(

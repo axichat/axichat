@@ -76,6 +76,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
   var _programmatic = false;
+  bool _filtersExpanded = false;
 
   @override
   void initState() {
@@ -131,7 +132,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
     final colors = context.colorScheme;
     final messageFilterOptions = _messageFilterOptions(l10n);
     final historyLocation =
-        '${l10n.profileTitle} > ${l10n.settingsSectionData}';
+        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     return ExcludeFocus(
       excluding: !state.active,
       child: ExcludeSemantics(
@@ -171,6 +172,24 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                       ),
                     ),
                     SizedBox(width: spacing.s),
+                    if (context.designMode.isRefined) ...[
+                      AxiIconButton.ghost(
+                        iconData: LucideIcons.listFilter,
+                        semanticLabel: l10n.commonFilter,
+                        tooltip: l10n.commonFilter,
+                        selected:
+                            _filtersExpanded ||
+                            state.importantOnly ||
+                            state.excludeSubject ||
+                            state.subjectFilter != null ||
+                            state.filter != MessageTimelineFilter.directOnly ||
+                            state.sort != SearchSortOrder.newestFirst,
+                        onPressed: () => setState(
+                          () => _filtersExpanded = !_filtersExpanded,
+                        ),
+                      ),
+                      SizedBox(width: spacing.s),
+                    ],
                     AxiButton(
                       variant: AxiButtonVariant.ghost,
                       onPressed: () =>
@@ -179,127 +198,150 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     ),
                   ],
                 ),
-                SizedBox(height: spacing.s),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: spacing.s,
-                    runSpacing: spacing.s,
+                Visibility(
+                  maintainState: true,
+                  visible: !context.designMode.isRefined || _filtersExpanded,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      AxiDropdown<SearchSortOrder>(
-                        value: state.sort,
-                        onChanged: (value) =>
-                            locate<ChatSearchCubit>().updateSort(value),
-                        options: SearchSortOrder.values
-                            .map(
-                              (order) => AxiDropdownOption<SearchSortOrder>(
-                                value: order,
-                                label: _sortLabel(order, l10n),
-                                child: Text(_sortLabel(order, l10n)),
+                      SizedBox(
+                        height: context.designMode.isRefined
+                            ? spacing.m
+                            : spacing.s,
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: spacing.s,
+                          runSpacing: spacing.s,
+                          children: [
+                            AxiDropdown<SearchSortOrder>(
+                              value: state.sort,
+                              onChanged: (value) =>
+                                  locate<ChatSearchCubit>().updateSort(value),
+                              options: SearchSortOrder.values
+                                  .map(
+                                    (order) =>
+                                        AxiDropdownOption<SearchSortOrder>(
+                                          value: order,
+                                          label: _sortLabel(order, l10n),
+                                          child: Text(_sortLabel(order, l10n)),
+                                        ),
+                                  )
+                                  .toList(),
+                              selectedBuilder: (_, value) => Text(
+                                l10n.commonLabeledValue(
+                                  l10n.commonSort,
+                                  _sortLabel(value, l10n),
+                                ),
                               ),
-                            )
-                            .toList(),
-                        selectedBuilder: (_, value) => Text(
-                          l10n.commonLabeledValue(
-                            l10n.commonSort,
-                            _sortLabel(value, l10n),
-                          ),
+                            ),
+                            AxiDropdown<MessageTimelineFilter>(
+                              value: state.filter,
+                              onChanged: (value) =>
+                                  locate<ChatSearchCubit>().updateFilter(value),
+                              options: messageFilterOptions
+                                  .map(
+                                    (option) =>
+                                        AxiDropdownOption<
+                                          MessageTimelineFilter
+                                        >(
+                                          value: option.filter,
+                                          label: option.label,
+                                          child: Text(option.label),
+                                        ),
+                                  )
+                                  .toList(),
+                              selectedBuilder: (_, value) {
+                                final label = messageFilterOptions
+                                    .firstWhere(
+                                      (option) => option.filter == value,
+                                    )
+                                    .label;
+                                return Text(
+                                  l10n.commonLabeledValue(
+                                    l10n.commonFilter,
+                                    label,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
-                      AxiDropdown<MessageTimelineFilter>(
-                        value: state.filter,
-                        onChanged: (value) =>
-                            locate<ChatSearchCubit>().updateFilter(value),
-                        options: messageFilterOptions
-                            .map(
-                              (option) =>
-                                  AxiDropdownOption<MessageTimelineFilter>(
-                                    value: option.filter,
-                                    label: option.label,
-                                    child: Text(option.label),
+                      SizedBox(height: spacing.s),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: spacing.s,
+                          runSpacing: spacing.s,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            AxiDropdown<String>(
+                              value: state.subjectFilter ?? '',
+                              onChanged: (value) {
+                                locate<ChatSearchCubit>().updateSubjectFilter(
+                                  value.isEmpty ? null : value,
+                                );
+                              },
+                              options: [
+                                AxiDropdownOption<String>(
+                                  value: '',
+                                  label: l10n.chatSearchAnySubject,
+                                  child: Text(l10n.chatSearchAnySubject),
+                                ),
+                                ...state.subjects.map(
+                                  (subject) => AxiDropdownOption<String>(
+                                    value: subject,
+                                    label: subject,
+                                    child: Text(subject),
                                   ),
-                            )
-                            .toList(),
-                        selectedBuilder: (_, value) {
-                          final label = messageFilterOptions
-                              .firstWhere((option) => option.filter == value)
-                              .label;
-                          return Text(
-                            l10n.commonLabeledValue(l10n.commonFilter, label),
-                          );
-                        },
+                                ),
+                              ],
+                              selectedBuilder: (_, value) => Text(
+                                l10n.commonLabeledValue(
+                                  l10n.chatMessageSubjectLabel,
+                                  value.isNotEmpty
+                                      ? value
+                                      : l10n.chatSearchAnySubject,
+                                ),
+                              ),
+                            ),
+                            AxiSwitch(
+                              value: state.excludeSubject,
+                              onChanged: (value) => locate<ChatSearchCubit>()
+                                  .toggleExcludeSubject(value),
+                            ),
+                            Text(
+                              l10n.chatSearchExcludeSubject,
+                              style: context.textTheme.muted,
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: spacing.s),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: spacing.s,
-                    runSpacing: spacing.s,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      AxiDropdown<String>(
-                        value: state.subjectFilter ?? '',
-                        onChanged: (value) {
-                          locate<ChatSearchCubit>().updateSubjectFilter(
-                            value.isEmpty ? null : value,
-                          );
-                        },
-                        options: [
-                          AxiDropdownOption<String>(
-                            value: '',
-                            label: l10n.chatSearchAnySubject,
-                            child: Text(l10n.chatSearchAnySubject),
+                      SizedBox(height: spacing.s),
+                      Row(
+                        children: [
+                          AxiSwitch(
+                            value: state.importantOnly,
+                            onChanged: (value) => locate<ChatSearchCubit>()
+                                .updateImportantOnly(value),
                           ),
-                          ...state.subjects.map(
-                            (subject) => AxiDropdownOption<String>(
-                              value: subject,
-                              label: subject,
-                              child: Text(subject),
+                          SizedBox(width: spacing.s),
+                          Expanded(
+                            child: Text(
+                              l10n.chatSearchImportantOnly,
+                              style: context.textTheme.muted,
                             ),
                           ),
                         ],
-                        selectedBuilder: (_, value) => Text(
-                          l10n.commonLabeledValue(
-                            l10n.chatMessageSubjectLabel,
-                            value.isNotEmpty
-                                ? value
-                                : l10n.chatSearchAnySubject,
-                          ),
-                        ),
                       ),
-                      ShadSwitch(
-                        value: state.excludeSubject,
-                        onChanged: (value) => locate<ChatSearchCubit>()
-                            .toggleExcludeSubject(value),
-                      ),
-                      Text(
-                        l10n.chatSearchExcludeSubject,
-                        style: context.textTheme.muted,
-                      ),
+                      SizedBox(height: spacing.s),
                     ],
                   ),
                 ),
-                SizedBox(height: spacing.s),
-                Row(
-                  children: [
-                    ShadSwitch(
-                      value: state.importantOnly,
-                      onChanged: (value) =>
-                          locate<ChatSearchCubit>().updateImportantOnly(value),
-                    ),
-                    SizedBox(width: spacing.s),
-                    Expanded(
-                      child: Text(
-                        l10n.chatSearchImportantOnly,
-                        style: context.textTheme.muted,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: spacing.s),
+                if (context.designMode.isRefined && !_filtersExpanded)
+                  SizedBox(height: spacing.s),
                 Builder(
                   builder: (context) {
                     final trimmedQuery = state.query.trim();

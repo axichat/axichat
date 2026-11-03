@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 export 'package:axichat/src/common/ui/focus_region.dart';
@@ -9,11 +11,17 @@ export 'package:axichat/src/common/ui/axi_collection_list_view.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 export 'axi_adaptive_layout.dart';
+
 export 'package:axichat/src/common/ui/axi_adaptive_row.dart';
+
 export 'axi_adaptive_sheet.dart';
 export 'axi_animated_size.dart';
 export 'axi_app_bar.dart';
 export 'app_theme.dart';
+
+export 'package:axichat/src/common/ui/ui_design.dart';
+export 'package:axichat/src/common/ui/axi_switch.dart';
+
 export 'axi_attention_shake.dart';
 export 'axi_avatar.dart';
 export 'axi_badge.dart';
@@ -98,7 +106,9 @@ export 'in_bounds_fade_scale.dart';
 export 'inline_details.dart';
 export 'jid_input.dart';
 export 'keyboard_pop_scope.dart';
+
 export 'package:axichat/src/common/address_tools.dart';
+
 export 'link_action_dialog.dart';
 export 'list_item_padding.dart';
 export 'password_input.dart';
@@ -131,9 +141,12 @@ const interFontFamily = 'Inter';
 const interFontFallback = <String>[dmSansFontFamily, emojiFontFamily];
 
 extension ModalTypography on BuildContext {
-  TextStyle get modalHeaderTextStyle => ShadTheme.of(this).textTheme.large;
+  TextStyle get modalHeaderTextStyle => designMode.isRefined
+      ? textTheme.sectionTitle
+      : ShadTheme.of(this).textTheme.large;
 
   TextStyle get pageTitleTextStyle {
+    if (designMode.isRefined) return textTheme.pageTitle;
     final theme = ShadTheme.of(this);
     if (defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS) {

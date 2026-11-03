@@ -619,20 +619,22 @@ class _SignupFormState extends State<SignupForm>
             final spacing = context.spacing;
             final sizing = context.sizing;
             final horizontalPadding = EdgeInsets.symmetric(
-              horizontal: spacing.s,
+              horizontal: context.designMode.isRefined ? 0 : spacing.s,
             );
             final errorPadding = EdgeInsets.fromLTRB(
-              spacing.s,
+              context.designMode.isRefined ? 0 : spacing.s,
               spacing.m,
-              spacing.s,
+              context.designMode.isRefined ? 0 : spacing.s,
               spacing.s,
             );
-            final globalErrorPadding = EdgeInsets.fromLTRB(
-              spacing.s,
-              spacing.s,
-              spacing.s,
-              spacing.m,
-            );
+            final globalErrorPadding = context.designMode.isRefined
+                ? EdgeInsets.only(top: spacing.s, bottom: spacing.m)
+                : EdgeInsets.fromLTRB(
+                    spacing.s,
+                    spacing.s,
+                    spacing.s,
+                    spacing.m,
+                  );
             final fieldSpacing = EdgeInsets.symmetric(vertical: spacing.s);
             final captchaWidth = _captchaFrameSize.width;
             final captchaHeight = _captchaFrameSize.height;
@@ -640,14 +642,32 @@ class _SignupFormState extends State<SignupForm>
             final destructiveTextStyle = context.textTheme.small.copyWith(
               color: context.colorScheme.destructive,
             );
+            final avatarSelector = SignupAvatarSelector(
+              bytes: avatarState.displayedBytes,
+              username: _jidTextController.text,
+              processing: avatarState.processing,
+              showRotationTimer: avatarState.carouselRunning,
+              rotationStartedAt: avatarState.carouselStartedAt,
+              rotationDuration: SignupAvatarCubit.avatarCarouselInterval,
+              onTap: _openAvatarEditor,
+            );
             return Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.dialogMaxWidth),
+                constraints: BoxConstraints(
+                  maxWidth: context.designMode.isRefined
+                      ? sizing.authFormMaxWidth
+                      : sizing.dialogMaxWidth,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (context.designMode.isRefined)
+                      Text(
+                        context.l10n.signupTitle,
+                        style: context.textTheme.authTitle,
+                      ),
                     Padding(
                       padding: errorPadding,
                       child: _SignupProgressMeter(
@@ -657,15 +677,20 @@ class _SignupFormState extends State<SignupForm>
                         currentStepLabel: _currentStepLabel,
                       ),
                     ),
-                    Padding(
-                      padding: horizontalPadding,
-                      child: Text(
-                        context.l10n.signupTitle,
-                        style: context.pageTitleTextStyle,
+                    if (!context.designMode.isRefined)
+                      Padding(
+                        padding: horizontalPadding,
+                        child: Text(
+                          context.l10n.signupTitle,
+                          style: context.pageTitleTextStyle,
+                        ),
                       ),
-                    ),
                     Padding(
-                      padding: globalErrorPadding,
+                      padding:
+                          context.designMode.isRefined &&
+                              (errorText == null || errorText.isEmpty)
+                          ? EdgeInsets.zero
+                          : globalErrorPadding,
                       child: AnimatedSwitcher(
                         duration: baseAnimationDuration,
                         child: (errorText?.isNotEmpty ?? false)
@@ -675,12 +700,17 @@ class _SignupFormState extends State<SignupForm>
                                 label: context.l10n.signupErrorPrefix(
                                   errorText ?? '',
                                 ),
-                                child: Text(
-                                  errorText ?? '',
-                                  key: const ValueKey(
-                                    'signup-global-error-text',
+                                child: Align(
+                                  alignment: context.designMode.isRefined
+                                      ? AlignmentDirectional.centerStart
+                                      : Alignment.center,
+                                  child: Text(
+                                    errorText ?? '',
+                                    key: const ValueKey(
+                                      'signup-global-error-text',
+                                    ),
+                                    style: destructiveTextStyle,
                                   ),
-                                  style: destructiveTextStyle,
                                 ),
                               )
                             : const SizedBox(
@@ -740,107 +770,159 @@ class _SignupFormState extends State<SignupForm>
                                                   spacing.s,
                                             ),
                                           );
-                                          return Wrap(
-                                            spacing: spacing.s,
-                                            runSpacing: spacing.s,
+                                          return Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
                                             children: [
-                                              SignupAvatarSelector(
-                                                bytes:
-                                                    avatarState.displayedBytes,
-                                                username:
-                                                    _jidTextController.text,
-                                                processing:
-                                                    avatarState.processing,
-                                                showRotationTimer:
-                                                    avatarState.carouselRunning,
-                                                rotationStartedAt: avatarState
-                                                    .carouselStartedAt,
-                                                rotationDuration:
-                                                    SignupAvatarCubit
-                                                        .avatarCarouselInterval,
-                                                onTap: _openAvatarEditor,
-                                              ),
-                                              SizedBox(
-                                                width: fieldWidth,
-                                                child: AxiTextFormField(
-                                                  autocorrect: false,
-                                                  maxLines: 1,
-                                                  keyboardType:
-                                                      TextInputType.name,
-                                                  autofillHints: const [
-                                                    AutofillHints.newUsername,
+                                              if (context
+                                                  .designMode
+                                                  .isRefined) ...[
+                                                Row(
+                                                  children: [
+                                                    SizedBox(
+                                                      width: sizing
+                                                          .iconButtonTapTarget,
+                                                    ),
+                                                    SizedBox(width: spacing.s),
+                                                    Expanded(
+                                                      child: Text(
+                                                        context
+                                                            .l10n
+                                                            .authUsername,
+                                                        style: context
+                                                            .textTheme
+                                                            .fieldLabel,
+                                                      ),
+                                                    ),
                                                   ],
-                                                  description: Padding(
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                          horizontal:
-                                                              spacing.xs,
-                                                        ),
-                                                    child:
-                                                        _signupEndpointConfigured
-                                                        ? Text(
-                                                            context
-                                                                .l10n
-                                                                .authUsernameCaseInsensitive,
-                                                          )
-                                                        : SignupRegisterLink(
-                                                            suffix: context
-                                                                .l10n
-                                                                .signupRegisterFormSuffix,
-                                                          ),
-                                                  ),
-                                                  placeholder: Text(
-                                                    context.l10n.authUsername,
-                                                  ),
-                                                  enabled: widget.enabled,
-                                                  readOnly: isBusy,
-                                                  controller:
-                                                      _jidTextController,
-                                                  focusNode: _usernameFocusNode,
-                                                  autofocus: false,
-                                                  textInputAction:
-                                                      TextInputAction.next,
-                                                  onEditingComplete: isBusy
-                                                      ? () {}
-                                                      : () => unawaited(
-                                                          _handleContinuePressed(
-                                                            context,
-                                                          ),
-                                                        ),
-                                                  trailing: ConstrainedBox(
-                                                    constraints: BoxConstraints(
-                                                      maxWidth: fieldWidth / 2,
-                                                    ),
-                                                    child: SignupEndpointSuffix(
-                                                      config:
-                                                          _signupEndpointConfig,
-                                                      onChanged: (config) =>
-                                                          _handleSignupEndpointChanged(
-                                                            config,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  validator: (text) {
-                                                    if (!_signupEndpointConfigured) {
-                                                      return context
-                                                          .l10n
-                                                          .signupCustomEndpointRequired;
-                                                    }
-                                                    if (text.isEmpty) {
-                                                      return context
-                                                          .l10n
-                                                          .authUsernameRequired;
-                                                    }
-                                                    if (!signupUsernameIsValid(
-                                                      text,
-                                                    )) {
-                                                      return context
-                                                          .l10n
-                                                          .authUsernameRules;
-                                                    }
-                                                    return null;
-                                                  },
                                                 ),
+                                                SizedBox(
+                                                  height: spacing.labelGap,
+                                                ),
+                                              ],
+                                              Wrap(
+                                                spacing: spacing.s,
+                                                runSpacing: spacing.s,
+                                                children: [
+                                                  avatarSelector,
+                                                  SizedBox(
+                                                    width: fieldWidth,
+                                                    child: AxiTextFormField(
+                                                      variant:
+                                                          context
+                                                              .designMode
+                                                              .isRefined
+                                                          ? AxiInputVariant
+                                                                .outlined
+                                                          : AxiInputVariant
+                                                                .ghost,
+                                                      autocorrect: false,
+                                                      maxLines: 1,
+                                                      keyboardType:
+                                                          TextInputType.name,
+                                                      autofillHints: const [
+                                                        AutofillHints
+                                                            .newUsername,
+                                                      ],
+                                                      description: Padding(
+                                                        padding:
+                                                            context
+                                                                .designMode
+                                                                .isRefined
+                                                            ? EdgeInsets.zero
+                                                            : EdgeInsets.symmetric(
+                                                                horizontal:
+                                                                    spacing.xs,
+                                                              ),
+                                                        child:
+                                                            _signupEndpointConfigured
+                                                            ? Text(
+                                                                context
+                                                                    .l10n
+                                                                    .authUsernameCaseInsensitive,
+                                                              )
+                                                            : SignupRegisterLink(
+                                                                suffix: context
+                                                                    .l10n
+                                                                    .signupRegisterFormSuffix,
+                                                              ),
+                                                      ),
+                                                      label:
+                                                          context
+                                                              .designMode
+                                                              .isRefined
+                                                          ? null
+                                                          : context
+                                                                .l10n
+                                                                .authUsername,
+                                                      semanticsLabel: context
+                                                          .l10n
+                                                          .authUsername,
+                                                      placeholder:
+                                                          context
+                                                              .designMode
+                                                              .isRefined
+                                                          ? null
+                                                          : Text(
+                                                              context
+                                                                  .l10n
+                                                                  .authUsername,
+                                                            ),
+                                                      enabled: widget.enabled,
+                                                      readOnly: isBusy,
+                                                      controller:
+                                                          _jidTextController,
+                                                      focusNode:
+                                                          _usernameFocusNode,
+                                                      autofocus: false,
+                                                      textInputAction:
+                                                          TextInputAction.next,
+                                                      onEditingComplete: isBusy
+                                                          ? () {}
+                                                          : () => unawaited(
+                                                              _handleContinuePressed(
+                                                                context,
+                                                              ),
+                                                            ),
+                                                      trailing: ConstrainedBox(
+                                                        constraints:
+                                                            BoxConstraints(
+                                                              maxWidth:
+                                                                  fieldWidth /
+                                                                  2,
+                                                            ),
+                                                        child: SignupEndpointSuffix(
+                                                          config:
+                                                              _signupEndpointConfig,
+                                                          onChanged: (config) =>
+                                                              _handleSignupEndpointChanged(
+                                                                config,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      validator: (text) {
+                                                        if (!_signupEndpointConfigured) {
+                                                          return context
+                                                              .l10n
+                                                              .signupCustomEndpointRequired;
+                                                        }
+                                                        if (text.isEmpty) {
+                                                          return context
+                                                              .l10n
+                                                              .authUsernameRequired;
+                                                        }
+                                                        if (!signupUsernameIsValid(
+                                                          text,
+                                                        )) {
+                                                          return context
+                                                              .l10n
+                                                              .authUsernameRules;
+                                                        }
+                                                        return null;
+                                                      },
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           );
@@ -1039,7 +1121,11 @@ class _SignupFormState extends State<SignupForm>
                                       ),
                                     ),
                                     Padding(
-                                      padding: fieldSpacing,
+                                      padding:
+                                          context.designMode.isRefined &&
+                                              _visibleSignupPasswordRisk == null
+                                          ? EdgeInsets.zero
+                                          : fieldSpacing,
                                       child: AuthPasswordRiskNotice(
                                         focusNode: _passwordRiskFocusNode,
                                         risk: _visibleSignupPasswordRisk,
@@ -1168,6 +1254,9 @@ class _SignupFormState extends State<SignupForm>
                                       child: SizedBox(
                                         width: captchaWidth,
                                         child: AxiTextFormField(
+                                          variant: context.designMode.isRefined
+                                              ? AxiInputVariant.outlined
+                                              : AxiInputVariant.ghost,
                                           autocorrect: false,
                                           keyboardType: TextInputType.number,
                                           placeholder: Text(
@@ -1212,6 +1301,9 @@ class _SignupFormState extends State<SignupForm>
                                           initialValue: rememberMe,
                                           inputLabel: Text(
                                             context.l10n.authRememberMeLabel,
+                                            style: context.designMode.isRefined
+                                                ? context.textTheme.supporting
+                                                : null,
                                           ),
                                           onChanged: (value) async {
                                             setState(() {
@@ -1267,6 +1359,9 @@ class _SignupFormState extends State<SignupForm>
 
                           final continueButton = showNextButton
                               ? AxiButton.primary(
+                                  widthBehavior: context.designMode.isRefined
+                                      ? AxiButtonWidth.expand
+                                      : AxiButtonWidth.fit,
                                   loading: isCheckingPwned,
                                   onPressed:
                                       !formEnabled ||
@@ -1295,6 +1390,9 @@ class _SignupFormState extends State<SignupForm>
 
                           final submitButton = showSubmitButton
                               ? AxiButton.primary(
+                                  widthBehavior: context.designMode.isRefined
+                                      ? AxiButtonWidth.expand
+                                      : AxiButtonWidth.fit,
                                   loading: isBusy,
                                   onPressed:
                                       !formEnabled ||
@@ -1306,6 +1404,27 @@ class _SignupFormState extends State<SignupForm>
                                 )
                               : const SizedBox.shrink();
 
+                          if (context.designMode.isRefined) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showNextButton) continueButton,
+                                if (showSubmitButton) submitButton,
+                                if (showBackButton ||
+                                    showSkipPasswordButton) ...[
+                                  SizedBox(height: spacing.fieldGap),
+                                  AxiSeparatedActions(
+                                    leading: [if (showBackButton) backButton],
+                                    trailing: [
+                                      if (showSkipPasswordButton)
+                                        skipPasswordButton,
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            );
+                          }
                           if (showSkipPasswordButton) {
                             return Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1424,9 +1543,11 @@ class _SignupProgressMeter extends StatelessWidget {
                   Container(
                     height: barHeight,
                     decoration: BoxDecoration(
-                      color: colors.muted.withValues(
-                        alpha: motion.tapHoverAlpha,
-                      ),
+                      color: context.designMode.isRefined
+                          ? colors.border
+                          : colors.muted.withValues(
+                              alpha: motion.tapHoverAlpha,
+                            ),
                       borderRadius: barRadius,
                     ),
                   ),
@@ -1442,7 +1563,7 @@ class _SignupProgressMeter extends StatelessWidget {
                   ),
                 ],
               ),
-              SizedBox(height: spacing.m),
+              if (!context.designMode.isRefined) SizedBox(height: spacing.m),
             ],
           ),
         );

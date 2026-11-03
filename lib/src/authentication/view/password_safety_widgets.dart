@@ -33,7 +33,11 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
       duration: animationDuration,
       curve: Curves.easeInOut,
       builder: (context, animatedFraction, child) {
-        final fillColor = _colorForLevel(assessment.strengthLevel, colors);
+        final fillColor =
+            context.designMode.isRefined &&
+                assessment.strengthLevel == AuthPasswordStrengthLevel.empty
+            ? colors.mutedForeground
+            : _colorForLevel(assessment.strengthLevel, colors);
         final barHeight = sizing.progressIndicatorBarHeight;
         final barRadius = context.radius;
         return Column(
@@ -60,7 +64,9 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
                 Container(
                   height: barHeight,
                   decoration: BoxDecoration(
-                    color: colors.muted.withValues(alpha: motion.tapHoverAlpha),
+                    color: context.designMode.isRefined
+                        ? colors.border
+                        : colors.muted.withValues(alpha: motion.tapHoverAlpha),
                     borderRadius: barRadius,
                   ),
                 ),

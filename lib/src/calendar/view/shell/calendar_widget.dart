@@ -410,15 +410,6 @@ class _CalendarWidgetState
               CalendarTransferMenu<CalendarBloc>(
                 state: state,
                 additionalActions: [
-                  AxiMenuAction(
-                    key: 'meetings',
-                    icon: Icons.calendar_today_outlined,
-                    label: context.l10n.meetingsTitle,
-                    trailing: pendingMeetingRequestCount > 0
-                        ? AxiCountBadge(count: pendingMeetingRequestCount)
-                        : null,
-                    onPressed: () => showMeetingsPage(context),
-                  ),
                   if (showViewActions)
                     ...calendarViewMenuActions(
                       context: context,
@@ -428,6 +419,26 @@ class _CalendarWidgetState
                         CalendarEvent.viewChanged(view: view),
                       ),
                     ),
+                  AxiMenuAction(
+                    key: 'meetings',
+                    icon: Icons.calendar_today_outlined,
+                    label: context.l10n.meetingsTitle,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (pendingMeetingRequestCount > 0) ...[
+                          AxiCountBadge(count: pendingMeetingRequestCount),
+                          SizedBox(width: context.spacing.s),
+                        ],
+                        Icon(
+                          Icons.arrow_forward,
+                          size: context.sizing.menuItemIconSize,
+                          color: context.colorScheme.mutedForeground,
+                        ),
+                      ],
+                    ),
+                    onPressed: () => showMeetingsPage(context),
+                  ),
                   AxiMenuAction(
                     key: 'toggle-completed',
                     icon: settings.hideCompletedScheduled

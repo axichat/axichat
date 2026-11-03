@@ -115,7 +115,7 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
         onPressed: widget.onTap,
         onFocusChange: (value) => setState(() => _focused = value),
         child: Semantics(
-          label: context.l10n.profileTitle,
+          label: context.l10n.settingsButtonLabel,
           child: ShadGestureDetector(
             excludeFromSemantics: true,
             cursor: SystemMouseCursors.click,

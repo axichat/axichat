@@ -14,15 +14,18 @@ class AxiLink extends StatelessWidget {
     required this.text,
     required this.link,
     this.confirmBeforeOpen = true,
+    this.inline = false,
   });
 
   final String text;
   final String link;
   final bool confirmBeforeOpen;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
     return AxiButton.link(
+      size: inline ? AxiButtonSize.inline : AxiButtonSize.regular,
       semanticLink: Uri.tryParse(link),
       onPressed: () => openAxiLink(
         context,

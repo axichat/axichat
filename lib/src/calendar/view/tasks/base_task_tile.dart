@@ -19,7 +19,9 @@ import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+
 import 'calendar_completion_checkbox.dart';
+
 import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporter.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';

@@ -219,7 +219,9 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final TextStyle fileStyle = _selectedFileName == null
             ? context.textTheme.muted
             : context.textTheme.small;
-        final TextStyle selectTextStyle = context.textTheme.small;
+        final TextStyle selectTextStyle = context.designMode.isRefined
+            ? context.textTheme.fieldInput
+            : context.textTheme.small;
         final EmailContactImportFailureReason? failureReason =
             state is EmailContactImportFailure ? state.reason : null;
         return AxiInputDialog(
@@ -239,10 +241,15 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
               SizedBox(height: spacing.m),
               Text(
                 l10n.emailContactsImportFormatLabel,
-                style: context.textTheme.small,
+                style: context.designMode.isRefined
+                    ? context.textTheme.fieldLabel
+                    : context.textTheme.small,
               ),
               SizedBox(height: spacing.s),
               AxiDropdown<EmailContactImportFormat>(
+                buttonSize: context.designMode.isRefined
+                    ? AxiButtonSize.regular
+                    : AxiButtonSize.sm,
                 semanticLabel: l10n.emailContactsImportFormatLabel,
                 value: _format,
                 widthBehavior: AxiButtonWidth.expand,
@@ -272,7 +279,9 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
               SizedBox(height: spacing.m),
               Text(
                 l10n.emailContactsImportFileLabel,
-                style: context.textTheme.small,
+                style: context.designMode.isRefined
+                    ? context.textTheme.fieldLabel
+                    : context.textTheme.small,
               ),
               SizedBox(height: spacing.s),
               Wrap(
@@ -300,7 +309,9 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                   liveRegion: true,
                   child: Text(
                     _fileError ?? _failureMessage(l10n, failureReason!),
-                    style: context.textTheme.small,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.error
+                        : context.textTheme.small,
                   ),
                 ),
               ],

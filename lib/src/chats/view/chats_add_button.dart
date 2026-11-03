@@ -240,11 +240,17 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const PrincipalAccountActionNotice(),
-                      SizedBox(height: spacing.s),
+                      SizedBox(
+                        height: context.designMode.isRefined
+                            ? spacing.m
+                            : spacing.s,
+                      ),
                       Padding(
                         padding: fieldPadding,
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                          crossAxisAlignment: context.designMode.isRefined
+                              ? CrossAxisAlignment.end
+                              : CrossAxisAlignment.center,
                           children: [
                             SignupAvatarSelector(
                               focusNode: _avatarFocusNode,
@@ -260,9 +266,13 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                             SizedBox(width: spacing.s),
                             Expanded(
                               child: AxiTextFormField(
-                                placeholder: Text(
-                                  l10n.chatsRoomNamePlaceholder,
-                                ),
+                                label: l10n.chatsRoomNamePlaceholder,
+                                placeholder: context.designMode.isRefined
+                                    ? null
+                                    : Text(l10n.chatsRoomNamePlaceholder),
+                                variant: context.designMode.isRefined
+                                    ? AxiInputVariant.outlined
+                                    : AxiInputVariant.ghost,
                                 semanticsLabel: l10n.chatsRoomNamePlaceholder,
                                 focusNode: _titleFocusNode,
                                 autofocus: false,
@@ -284,9 +294,11 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                               liveRegion: true,
                               child: Text(
                                 avatarErrorText,
-                                style: context.textTheme.small.copyWith(
-                                  color: context.colorScheme.destructive,
-                                ),
+                                style: context.designMode.isRefined
+                                    ? context.textTheme.error
+                                    : context.textTheme.small.copyWith(
+                                        color: context.colorScheme.destructive,
+                                      ),
                               ),
                             ),
                           ),
@@ -301,9 +313,11 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                               child: Text(
                                 _validationError ??
                                     _creationFailure!.resolve(l10n),
-                                style: context.textTheme.small.copyWith(
-                                  color: context.colorScheme.destructive,
-                                ),
+                                style: context.designMode.isRefined
+                                    ? context.textTheme.error
+                                    : context.textTheme.small.copyWith(
+                                        color: context.colorScheme.destructive,
+                                      ),
                               ),
                             ),
                           ),

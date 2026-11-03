@@ -544,20 +544,33 @@ class AxiSeparatedActions extends StatelessWidget {
   final double? gap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      Flexible(
-        flex: leading.length,
-        child: _AxiActionGroup(gap: gap, children: leading),
-      ),
-      SizedBox(width: context.spacing.m),
-      Flexible(
-        flex: trailing.length,
-        child: _AxiActionGroup(gap: gap, children: trailing),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => context.designMode.isRefined
+      ? OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: context.spacing.m,
+          overflowSpacing: context.spacing.s,
+          children: [
+            if (leading.isNotEmpty)
+              _AxiActionGroup(gap: gap, children: leading),
+            if (trailing.isNotEmpty)
+              _AxiActionGroup(gap: gap, children: trailing),
+          ],
+        )
+      : Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              flex: leading.length,
+              child: _AxiActionGroup(gap: gap, children: leading),
+            ),
+            SizedBox(width: context.spacing.m),
+            Flexible(
+              flex: trailing.length,
+              child: _AxiActionGroup(gap: gap, children: trailing),
+            ),
+          ],
+        );
 }
 
 class _AxiActionGroup extends StatelessWidget {
@@ -567,17 +580,24 @@ class _AxiActionGroup extends StatelessWidget {
   final double? gap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (var index = 0; index < children.length; index++) ...[
-        if (index > 0) SizedBox(width: gap ?? context.spacing.s),
-        children[index] is Flexible
-            ? children[index]
-            : Flexible(child: children[index]),
-      ],
-    ],
-  );
+  Widget build(BuildContext context) => context.designMode.isRefined
+      ? Wrap(
+          alignment: WrapAlignment.end,
+          spacing: gap ?? context.spacing.s,
+          runSpacing: context.spacing.s,
+          children: children,
+        )
+      : Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < children.length; index++) ...[
+              if (index > 0) SizedBox(width: gap ?? context.spacing.s),
+              children[index] is Flexible
+                  ? children[index]
+                  : Flexible(child: children[index]),
+            ],
+          ],
+        );
 }
 
 List<Widget> _withGaps({

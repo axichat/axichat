@@ -539,15 +539,30 @@ class _DraftListTileState extends State<_DraftListTile> {
                   ),
                   leading: widget.leading,
                   titleWidget: Text(
-                    '${_subjectLabel(context, widget.draft)} — ${_recipientLabel(context, widget.draft)}',
+                    context.designMode.isRefined
+                        ? _subjectLabel(context, widget.draft)
+                        : '${_subjectLabel(context, widget.draft)} — ${_recipientLabel(context, widget.draft)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.small.strong,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.chatTitle
+                        : context.textTheme.small.strong,
                   ),
                   minTileHeight: textScaler.scale(sizing.chatTileMinHeight),
                   horizontalTitleGap: textScaler.scale(spacing.s),
                   subtitle: widget.draft.hasConflict
                       ? context.l10n.draftConflictTitle
+                      : context.designMode.isRefined
+                      ? [
+                          widget.draft.jids.join(', '),
+                          if (widget.draft.body?.trim().isNotEmpty == true ||
+                              widget.draft.forwardedBlocks.isNotEmpty)
+                            draftListSubtitleLabel(widget.draft),
+                          if (widget.draft.attachmentMetadata.isNotEmpty)
+                            context.l10n.draftAttachmentCount(
+                              widget.draft.attachmentMetadata.values.length,
+                            ),
+                        ].where((part) => part.isNotEmpty).join(' · ')
                       : draftListSubtitleLabel(widget.draft),
                 ),
                 SizedBox(height: textScaler.scale(spacing.s)),

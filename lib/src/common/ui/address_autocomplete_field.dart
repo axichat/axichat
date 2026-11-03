@@ -19,6 +19,7 @@ class AddressAutocompleteField extends StatelessWidget {
     this.suggestionDomains = const <String>{},
     this.primaryDomain,
     this.placeholder,
+    this.variant = AxiInputVariant.ghost,
     this.semanticsLabel,
     this.error,
     this.enabled = true,
@@ -35,6 +36,7 @@ class AddressAutocompleteField extends StatelessWidget {
   final Set<String> suggestionDomains;
   final String? primaryDomain;
   final Widget? placeholder;
+  final AxiInputVariant variant;
   final String? semanticsLabel;
   final String? error;
   final bool enabled;
@@ -79,6 +81,7 @@ class AddressAutocompleteField extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             AxiTextInput(
+              variant: variant,
               semanticsLabel: semanticsLabel,
               groupId: tapRegionGroup ?? focusNode,
               controller: controller,

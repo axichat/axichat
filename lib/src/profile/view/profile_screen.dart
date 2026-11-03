@@ -419,7 +419,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                 ),
                 const Material(
                   type: MaterialType.transparency,
-                  child: XmppOperationOverlay(offsetForOpenChat: false),
+                  child: XmppOperationOverlay(),
                 ),
               ],
             );
@@ -472,7 +472,7 @@ class _ProfilePageScaffold extends StatelessWidget {
                 ),
               ),
         title: Text(
-          context.l10n.profileTitle,
+          context.l10n.settingsButtonLabel,
           style: context.pageTitleTextStyle,
         ),
         centerTitle: false,
@@ -667,7 +667,14 @@ class _ProfileMainView extends StatelessWidget {
                       padding: jumpMenuPadding,
                       child: _SettingsJumpMenu(
                         anchors: settingsAnchors,
-                        showImportantSection: true,
+                        showImportantSection:
+                            !context.designMode.isRefined ||
+                            (context
+                                    .watch<Capability>()
+                                    .canRequestNotificationPermission &&
+                                context
+                                    .watch<Capability>()
+                                    .canForegroundService),
                         emailEnabled: emailEnabled,
                         scrollOffsetListenable: settingsScrollOffset,
                         textAlign: TextAlign.right,
@@ -1164,13 +1171,18 @@ class _ProfileFormPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizing = context.sizing;
     final spacing = context.spacing;
-    return Center(
+    return Align(
+      alignment: context.designMode.isRefined
+          ? Alignment.topCenter
+          : Alignment.center,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: sizing.composeWindowExpandedWidth,
         ),
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(spacing.m),
+          padding: context.designMode.isRefined
+              ? EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.l)
+              : EdgeInsets.all(spacing.m),
           child: child,
         ),
       ),

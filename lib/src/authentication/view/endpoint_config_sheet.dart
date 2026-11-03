@@ -225,7 +225,13 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ],
           SizedBox(height: spacing.m),
           AxiTextFormField(
+            variant: context.designMode.isRefined
+                ? AxiInputVariant.outlined
+                : AxiInputVariant.ghost,
             focusNode: _domainFocusNode,
+            label: context.designMode.isRefined
+                ? context.l10n.authEndpointDomainPlaceholder
+                : null,
             autofocus: false,
             enabled: !_working,
             semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
@@ -235,10 +241,12 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             maxLines: 1,
             placeholderAlignment: Alignment.centerLeft,
             controller: _domainController,
-            placeholder: Text(
-              context.l10n.authEndpointDomainPlaceholder,
-              style: placeholderStyle,
-            ),
+            placeholder: context.designMode.isRefined
+                ? null
+                : Text(
+                    context.l10n.authEndpointDomainPlaceholder,
+                    style: placeholderStyle,
+                  ),
             placeholderStyle: placeholderStyle,
           ),
           SizedBox(height: spacing.s),
@@ -252,7 +260,13 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ),
           SizedBox(height: spacing.s),
           AxiTextFormField(
+            variant: context.designMode.isRefined
+                ? AxiInputVariant.outlined
+                : AxiInputVariant.ghost,
             autocorrect: false,
+            label: context.designMode.isRefined
+                ? context.l10n.authCustomServerEmailPublicTokenPlaceholder
+                : null,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.next,
             maxLines: 1,
@@ -260,10 +274,12 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             semanticsLabel:
                 context.l10n.authCustomServerEmailPublicTokenPlaceholder,
             onSubmitted: _working ? null : (_) => _save(),
-            placeholder: Text(
-              context.l10n.authCustomServerEmailPublicTokenPlaceholder,
-              style: placeholderStyle,
-            ),
+            placeholder: context.designMode.isRefined
+                ? null
+                : Text(
+                    context.l10n.authCustomServerEmailPublicTokenPlaceholder,
+                    style: placeholderStyle,
+                  ),
             placeholderStyle: placeholderStyle,
             controller: _emailProvisioningPublicTokenController,
           ),
@@ -338,12 +354,15 @@ class SignupRegisterLink extends StatelessWidget {
     final l10n = context.l10n;
     return Text.rich(
       TextSpan(
-        style: style,
+        style: context.designMode.isRefined
+            ? context.textTheme.supporting
+            : style,
         children: [
           TextSpan(text: l10n.signupRegisterPrefix),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: AxiLink(
+              inline: context.designMode.isRefined,
               text: Uri.parse(registerUrl).host,
               link: registerUrl,
               confirmBeforeOpen: false,

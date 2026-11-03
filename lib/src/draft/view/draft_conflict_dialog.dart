@@ -165,6 +165,7 @@ class _DraftConflictDialog extends StatefulWidget {
 class _DraftConflictDialogState extends State<_DraftConflictDialog> {
   bool _resolving = false;
   _DraftConflictDialogError? _error;
+  DraftReplicaValue? _selectedVersion;
 
   Future<void> _resolve(DraftReplicaValue value) async {
     if (_resolving) {
@@ -212,7 +213,11 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
         context.l10n.draftConflictTitle,
         style: context.modalHeaderTextStyle,
       ),
-      description: Text(context.l10n.draftConflictDescription),
+      description: context.designMode.isRefined
+          ? _error == null
+                ? null
+                : AxiErrorText(context.l10n.draftConflictUnavailable)
+          : Text(context.l10n.draftConflictDescription),
       actions: [
         AxiModalDismissRegion(
           enabled: !_resolving,
@@ -226,26 +231,53 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
             child: Text(context.l10n.commonCancel),
           ),
         ),
+        if (context.designMode.isRefined)
+          AxiButton.primary(
+            loading: _resolving,
+            onPressed: !_resolving && _selectedVersion != null
+                ? () => _resolve(_selectedVersion!)
+                : null,
+            child: Text(context.l10n.draftConflictKeepVersion),
+          ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (context.designMode.isRefined) ...[
+            Text(
+              context.l10n.draftConflictDescription,
+              style: context.textTheme.muted,
+            ),
+            SizedBox(height: spacing.m),
+          ],
           for (final value in widget.heads) ...[
             AxiListButton(
-              onPressed: !_resolving ? () => _resolve(value) : null,
+              selected:
+                  context.designMode.isRefined && _selectedVersion == value,
+              onPressed: _resolving
+                  ? null
+                  : () {
+                      if (context.designMode.isRefined) {
+                        setState(() => _selectedVersion = value);
+                      } else {
+                        _resolve(value);
+                      }
+                    },
               semanticLabel: _DraftConflictValueContent.semanticLabel(
                 context,
                 value,
               ),
               trailing: Icon(
-                Icons.check_rounded,
+                context.designMode.isRefined && _selectedVersion != value
+                    ? Icons.radio_button_unchecked
+                    : Icons.check_rounded,
                 size: context.sizing.menuItemIconSize,
               ),
               child: _DraftConflictValueContent(value: value),
             ),
             if (value != widget.heads.last) SizedBox(height: spacing.xs),
           ],
-          if (_error != null) ...[
+          if (_error != null && !context.designMode.isRefined) ...[
             SizedBox(height: spacing.s),
             AxiErrorText(switch (_error!) {
               _DraftConflictDialogError.unavailable =>

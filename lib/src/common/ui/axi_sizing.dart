@@ -6,6 +6,21 @@ import 'package:flutter/material.dart';
 
 class AxiSizing extends ThemeExtension<AxiSizing> {
   const AxiSizing({
+    this.authFormMaxWidth = 400,
+    this.authExperimentalFormMaxWidth = 448,
+    this.inputHeight = 48,
+    this.timelineLeadingWidth = 48,
+    this.timelineAvatarSize = 32,
+    this.timelineReadingMaxWidth = 768,
+    this.switchWidth = 48,
+    this.switchHeight = 28,
+    this.switchThumbSize = 20,
+    this.authenticatorQrSize = 224,
+    this.checkboxSize = 20,
+    this.checkboxCheckSize = 16,
+    this.inlineButtonHeight = 20,
+    this.contentTabHeight = 48,
+
     required this.iconButtonSize,
     required this.iconButtonTapTarget,
     required this.iconButtonIconSize,
@@ -29,6 +44,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.appBarElevation,
     required this.appBarScrolledUnderElevation,
     required this.dialogMaxWidth,
+    required this.toastMaxWidth,
     required this.dialogMaxHeightFraction,
     required this.composeWindowWidth,
     required this.composeWindowExpandedWidth,
@@ -75,6 +91,21 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.profileHeaderWideMaxWidth,
   });
 
+  final double authFormMaxWidth;
+  final double authExperimentalFormMaxWidth;
+  final double inputHeight;
+  final double timelineLeadingWidth;
+  final double timelineAvatarSize;
+  final double timelineReadingMaxWidth;
+  final double switchWidth;
+  final double switchHeight;
+  final double switchThumbSize;
+  final double authenticatorQrSize;
+  final double checkboxSize;
+  final double checkboxCheckSize;
+  final double inlineButtonHeight;
+  final double contentTabHeight;
+
   final double iconButtonSize;
   final double iconButtonTapTarget;
   final double iconButtonIconSize;
@@ -98,6 +129,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double appBarElevation;
   final double appBarScrolledUnderElevation;
   final double dialogMaxWidth;
+  final double toastMaxWidth;
   final double dialogMaxHeightFraction;
   final double composeWindowWidth;
   final double composeWindowExpandedWidth;
@@ -145,6 +177,21 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
 
   @override
   AxiSizing copyWith({
+    double? authFormMaxWidth,
+    double? authExperimentalFormMaxWidth,
+    double? inputHeight,
+    double? timelineLeadingWidth,
+    double? timelineAvatarSize,
+    double? timelineReadingMaxWidth,
+    double? switchWidth,
+    double? switchHeight,
+    double? switchThumbSize,
+    double? authenticatorQrSize,
+    double? checkboxSize,
+    double? checkboxCheckSize,
+    double? inlineButtonHeight,
+    double? contentTabHeight,
+
     double? iconButtonSize,
     double? iconButtonTapTarget,
     double? iconButtonIconSize,
@@ -168,6 +215,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? appBarElevation,
     double? appBarScrolledUnderElevation,
     double? dialogMaxWidth,
+    double? toastMaxWidth,
     double? dialogMaxHeightFraction,
     double? composeWindowWidth,
     double? composeWindowExpandedWidth,
@@ -214,6 +262,23 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? profileHeaderWideMaxWidth,
   }) {
     return AxiSizing(
+      authFormMaxWidth: authFormMaxWidth ?? this.authFormMaxWidth,
+      authExperimentalFormMaxWidth:
+          authExperimentalFormMaxWidth ?? this.authExperimentalFormMaxWidth,
+      inputHeight: inputHeight ?? this.inputHeight,
+      timelineLeadingWidth: timelineLeadingWidth ?? this.timelineLeadingWidth,
+      timelineAvatarSize: timelineAvatarSize ?? this.timelineAvatarSize,
+      timelineReadingMaxWidth:
+          timelineReadingMaxWidth ?? this.timelineReadingMaxWidth,
+      switchWidth: switchWidth ?? this.switchWidth,
+      switchHeight: switchHeight ?? this.switchHeight,
+      switchThumbSize: switchThumbSize ?? this.switchThumbSize,
+      authenticatorQrSize: authenticatorQrSize ?? this.authenticatorQrSize,
+      checkboxSize: checkboxSize ?? this.checkboxSize,
+      checkboxCheckSize: checkboxCheckSize ?? this.checkboxCheckSize,
+      inlineButtonHeight: inlineButtonHeight ?? this.inlineButtonHeight,
+      contentTabHeight: contentTabHeight ?? this.contentTabHeight,
+
       iconButtonSize: iconButtonSize ?? this.iconButtonSize,
       iconButtonTapTarget: iconButtonTapTarget ?? this.iconButtonTapTarget,
       iconButtonIconSize: iconButtonIconSize ?? this.iconButtonIconSize,
@@ -245,6 +310,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       appBarScrolledUnderElevation:
           appBarScrolledUnderElevation ?? this.appBarScrolledUnderElevation,
       dialogMaxWidth: dialogMaxWidth ?? this.dialogMaxWidth,
+      toastMaxWidth: toastMaxWidth ?? this.toastMaxWidth,
       dialogMaxHeightFraction:
           dialogMaxHeightFraction ?? this.dialogMaxHeightFraction,
       composeWindowWidth: composeWindowWidth ?? this.composeWindowWidth,
@@ -356,6 +422,7 @@ const AxiSizing axiSizing = AxiSizing(
   appBarElevation: 0,
   appBarScrolledUnderElevation: 0,
   dialogMaxWidth: 640,
+  toastMaxWidth: 512,
   dialogMaxHeightFraction: 0.9,
   composeWindowWidth: axiSpaceXxl * 4,
   composeWindowExpandedWidth: 720,
@@ -403,6 +470,7 @@ const AxiSizing axiSizing = AxiSizing(
 );
 
 const AxiSizing axiCompactSizing = AxiSizing(
+  inputHeight: 40,
   iconButtonSize: 36,
   iconButtonTapTarget: 40,
   iconButtonIconSize: 20,
@@ -426,6 +494,7 @@ const AxiSizing axiCompactSizing = AxiSizing(
   appBarElevation: 0,
   appBarScrolledUnderElevation: 0,
   dialogMaxWidth: 640,
+  toastMaxWidth: 512,
   dialogMaxHeightFraction: 0.9,
   composeWindowWidth: axiSpaceXxl * 4,
   composeWindowExpandedWidth: 720,

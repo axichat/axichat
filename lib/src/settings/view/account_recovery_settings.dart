@@ -299,81 +299,109 @@ class _AccountRecoverySettingsPageState
     }
     final spacing = context.spacing;
     final status = _status;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Focus(
-          focusNode: _statusHeadingFocus,
-          child: Semantics(
-            header: true,
-            child: Text(
-              AccountRecoverySettingsPage.title(context.l10n),
-              textAlign: TextAlign.center,
-              style: context.textTheme.h3,
-            ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: context.designMode.isExperimental
+              ? context.sizing.authExperimentalFormMaxWidth
+              : context.designMode.isRefined
+              ? context.sizing.authFormMaxWidth
+              : double.infinity,
+        ),
+        child: Padding(
+          padding: context.designMode.isRefined
+              ? EdgeInsets.symmetric(horizontal: spacing.s)
+              : EdgeInsets.zero,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Focus(
+                focusNode: _statusHeadingFocus,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    AccountRecoverySettingsPage.title(context.l10n),
+                    textAlign: context.designMode.isRefined
+                        ? TextAlign.start
+                        : TextAlign.center,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.authTitle
+                        : context.textTheme.h3,
+                  ),
+                ),
+              ),
+              SizedBox(height: spacing.s),
+              Text(
+                status == null
+                    ? context.l10n.recoverySettingsPasswordDescription
+                    : context.l10n.recoverySettingsDescription,
+                textAlign: context.designMode.isRefined
+                    ? TextAlign.start
+                    : TextAlign.center,
+                style: context.designMode.isRefined
+                    ? context.textTheme.supporting
+                    : context.textTheme.muted,
+              ),
+              SizedBox(
+                height: context.designMode.isRefined ? spacing.l : spacing.m,
+              ),
+              if (status == null)
+                _RecoveryStatusPasswordForm(
+                  autofocus: widget.active && _focusStatusPassword,
+                  formKey: _statusPasswordFormKey,
+                  controller: _statusPasswordController,
+                  errorText: _errorText,
+                  loading: _loading,
+                  onSubmit: _submitStatusPassword,
+                )
+              else ...[
+                _RecoverySettingsMethodButton(
+                  iconData: LucideIcons.mail,
+                  title: context.l10n.recoveryEmailTitle,
+                  value: status.recoveryEmailConfigured
+                      ? status.maskedRecoveryEmail ??
+                            context.l10n.recoveryEnabled
+                      : context.l10n.recoveryNotSet,
+                  actionIconData: status.recoveryEmailConfigured
+                      ? LucideIcons.pencil
+                      : LucideIcons.plus,
+                  onPressed: () => _showEmailSetup(
+                    recoveryEmailConfigured: status.recoveryEmailConfigured,
+                    currentRecoveryEmail: status.recoveryEmail,
+                  ),
+                ),
+                SizedBox(height: spacing.s),
+                _RecoverySettingsMethodButton(
+                  iconData: LucideIcons.smartphone,
+                  title: context.l10n.recoveryTotpTitle,
+                  value: status.totpConfigured
+                      ? context.l10n.recoveryEnabled
+                      : context.l10n.recoveryNotSet,
+                  actionIconData: status.totpConfigured
+                      ? LucideIcons.pencil
+                      : LucideIcons.plus,
+                  onPressed: () =>
+                      _showTotpSetup(totpConfigured: status.totpConfigured),
+                ),
+              ],
+              if (status != null) ...[
+                SizedBox(height: spacing.s),
+                _RecoverySettingsErrorText(errorText: _errorText),
+                Align(
+                  alignment: Alignment.center,
+                  child: AxiButton.secondary(
+                    loading: _loading,
+                    onPressed: _loading ? null : _refreshStatus,
+                    child: Text(context.l10n.commonRefresh),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
-        SizedBox(height: spacing.s),
-        Text(
-          status == null
-              ? context.l10n.recoverySettingsPasswordDescription
-              : context.l10n.recoverySettingsDescription,
-          textAlign: TextAlign.center,
-          style: context.textTheme.muted,
-        ),
-        SizedBox(height: spacing.m),
-        if (status == null)
-          _RecoveryStatusPasswordForm(
-            autofocus: widget.active && _focusStatusPassword,
-            formKey: _statusPasswordFormKey,
-            controller: _statusPasswordController,
-            errorText: _errorText,
-            loading: _loading,
-            onSubmit: _submitStatusPassword,
-          )
-        else ...[
-          _RecoverySettingsMethodButton(
-            iconData: LucideIcons.mail,
-            title: context.l10n.recoveryEmailTitle,
-            value: status.recoveryEmailConfigured
-                ? status.maskedRecoveryEmail ?? context.l10n.recoveryEnabled
-                : context.l10n.recoveryNotSet,
-            actionIconData: status.recoveryEmailConfigured
-                ? LucideIcons.pencil
-                : LucideIcons.plus,
-            onPressed: () => _showEmailSetup(
-              recoveryEmailConfigured: status.recoveryEmailConfigured,
-              currentRecoveryEmail: status.recoveryEmail,
-            ),
-          ),
-          SizedBox(height: spacing.s),
-          _RecoverySettingsMethodButton(
-            iconData: LucideIcons.smartphone,
-            title: context.l10n.recoveryTotpTitle,
-            value: status.totpConfigured
-                ? context.l10n.recoveryEnabled
-                : context.l10n.recoveryNotSet,
-            actionIconData: status.totpConfigured
-                ? LucideIcons.pencil
-                : LucideIcons.plus,
-            onPressed: () =>
-                _showTotpSetup(totpConfigured: status.totpConfigured),
-          ),
-        ],
-        if (status != null) ...[
-          SizedBox(height: spacing.s),
-          _RecoverySettingsErrorText(errorText: _errorText),
-          Align(
-            alignment: Alignment.center,
-            child: AxiButton.secondary(
-              loading: _loading,
-              onPressed: _loading ? null : _refreshStatus,
-              child: Text(context.l10n.commonRefresh),
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -406,7 +434,9 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
         children: [
           _RecoverySettingsErrorText(errorText: errorText),
           Padding(
-            padding: EdgeInsets.all(spacing.s),
+            padding: context.designMode.isRefined
+                ? EdgeInsets.zero
+                : EdgeInsets.all(spacing.s),
             child: PasswordInput(
               maxLength: null,
               controller: controller,
@@ -419,10 +449,15 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
               onEditingComplete: () async => await onSubmit(),
             ),
           ),
-          SizedBox(height: spacing.s),
+          SizedBox(
+            height: context.designMode.isRefined ? spacing.l : spacing.s,
+          ),
           Align(
             alignment: Alignment.center,
             child: AxiButton.primary(
+              widthBehavior: context.designMode.isRefined
+                  ? AxiButtonWidth.expand
+                  : AxiButtonWidth.fit,
               loading: loading,
               onPressed: loading ? null : () async => await onSubmit(),
               child: Text(context.l10n.commonContinue),
@@ -1242,10 +1277,11 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
               value: currentSetup.secret,
             ),
             SizedBox(height: spacing.s),
-            SelectableText(
-              currentSetup.otpauthUri,
-              style: context.textTheme.muted,
-            ),
+            if (!context.designMode.isRefined)
+              SelectableText(
+                currentSetup.otpauthUri,
+                style: context.textTheme.muted,
+              ),
             _RecoveryCopyButton(
               label: context.l10n.recoveryCopySetupUri,
               value: currentSetup.otpauthUri,
@@ -1335,7 +1371,9 @@ class _RecoveryTotpQrCode extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: context.sizing.profileHeaderCompactMaxWidth,
+          maxWidth: context.designMode.isRefined
+              ? context.sizing.authenticatorQrSize
+              : context.sizing.profileHeaderCompactMaxWidth,
         ),
         child: AxiModalSurface(
           backgroundColor: colors.background,

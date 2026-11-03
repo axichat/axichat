@@ -561,6 +561,7 @@ class _ChatComposerSection extends StatefulWidget {
   const _ChatComposerSection({
     super.key,
     this.enabled = true,
+    required this.isEmailComposer,
     required this.hintText,
     required this.controller,
     required this.recipients,
@@ -603,6 +604,7 @@ class _ChatComposerSection extends StatefulWidget {
   });
 
   final bool enabled;
+  final bool isEmailComposer;
   final String hintText;
   final _InlineComposerController controller;
   final List<ComposerRecipient> recipients;
@@ -656,6 +658,7 @@ class _ChatComposerSection extends StatefulWidget {
 
 class _ChatComposerSectionState extends State<_ChatComposerSection>
     implements _InlineComposerBinding {
+  bool _subjectExpanded = false;
   late final TextEditingController _subjectController;
   late final FocusNode _subjectFocusNode;
   late final TextEditingController _textController;
@@ -835,15 +838,11 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         (widget.composerHasText ||
             hasQueuedAttachments ||
             _subjectController.text.trim().isNotEmpty);
-    final subjectHeader = _SubjectTextField(
-      enabled: widget.enabled,
-      controller: _subjectController,
-      focusNode: _subjectFocusNode,
-      onSubmitted: widget.onSubjectSubmitted,
-      showExpandDraftAction: widget.showExpandDraftAction,
-      expandDraftEnabled: widget.expandDraftEnabled,
-      onExpandDraftPressed: widget.onExpandDraftPressed,
-      groupId: widget.tapRegionGroup,
+    final accessories = widget.buildComposerAccessories(
+      canSend: sendEnabled,
+      sending: widget.sending,
+      textController: _textController,
+      attachmentButtonFocusNode: _attachmentButtonFocusNode,
     );
     final showAttachmentTray = pendingAttachments.isNotEmpty;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -858,67 +857,127 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         contextMenuActionsBuilder: widget.pendingAttachmentMenuActionsBuilder,
       );
     }
-    final composer = SafeArea(
-      top: false,
-      left: false,
-      right: false,
-      bottom: !keyboardVisible,
-      child: SizedBox(
-        width: double.infinity,
-        child: ColoredBox(
-          color: colors.background,
-          child: DecoratedBox(
-            decoration: BoxDecoration(border: Border(top: context.borderSide)),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                leftPadding,
-                spacing.m,
-                rightPadding,
-                spacing.s,
+    final composer = ListenableBuilder(
+      listenable: Listenable.merge([_subjectController, _subjectFocusNode]),
+      builder: (context, _) => SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        bottom: !keyboardVisible,
+        child: SizedBox(
+          width: double.infinity,
+          child: ColoredBox(
+            color: colors.background,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: context.borderSide),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (sendingFromAddress?.isNotEmpty == true) ...[
-                    Text(
-                      context.l10n.chatComposerFromHint(sendingFromAddress!),
-                      style: context.textTheme.muted,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: spacing.xs),
-                  ],
-                  if (attachmentTray != null) ...[
-                    attachmentTray,
-                    SizedBox(height: spacing.m),
-                  ],
-                  _ComposerTaskDropRegion(
-                    onTaskDropped: attachmentDropEnabled
-                        ? widget.onTaskDropped
-                        : null,
-                    child: ChatCutoutComposer(
-                      controller: _textController,
-                      focusNode: _textFocusNode,
-                      hintText: widget.hintText,
-                      minLines: widget.composerMinLines,
-                      maxLines: widget.composerMaxLines,
-                      semanticsLabel: context.l10n.chatComposerSemantics,
-                      onSend: () => widget.onSend(hasInputFocus),
-                      groupId: widget.tapRegionGroup,
-                      header: subjectHeader,
-                      actions: widget.buildComposerAccessories(
-                        canSend: sendEnabled,
-                        sending: widget.sending,
-                        textController: _textController,
-                        attachmentButtonFocusNode: _attachmentButtonFocusNode,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  leftPadding,
+                  context.designMode.isRefined ? spacing.xs : spacing.m,
+                  rightPadding,
+                  spacing.s,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (sendingFromAddress?.isNotEmpty == true) ...[
+                      Text(
+                        context.l10n.chatComposerFromHint(sendingFromAddress!),
+                        style: context.textTheme.muted,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      sendEnabled: sendEnabled,
-                      sendOnEnter: widget.sendOnEnter,
-                      enabled: widget.enabled,
+                      SizedBox(height: spacing.xs),
+                    ],
+                    if (attachmentTray != null) ...[
+                      attachmentTray,
+                      SizedBox(height: spacing.m),
+                    ],
+                    if (context.designMode.isRefined) ...[
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                        child: Row(
+                          children: [
+                            for (final accessory in accessories)
+                              if (accessory.edge == CutoutEdge.left)
+                                accessory.child,
+                            const Spacer(),
+                            if (!widget.isEmailComposer &&
+                                _subjectController.text.trim().isEmpty)
+                              AxiButton.ghost(
+                                size: AxiButtonSize.toolbar,
+                                onPressed: widget.enabled
+                                    ? () {
+                                        setState(
+                                          () => _subjectExpanded =
+                                              !_subjectExpanded,
+                                        );
+                                        if (_subjectExpanded) {
+                                          _subjectFocusNode.requestFocus();
+                                        } else {
+                                          _textFocusNode.requestFocus();
+                                        }
+                                      }
+                                    : null,
+                                child: Text(
+                                  _subjectExpanded
+                                      ? context.l10n.chatHideSubject
+                                      : context.l10n.chatAddSubject,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: spacing.xs),
+                    ],
+                    _ComposerTaskDropRegion(
+                      onTaskDropped: attachmentDropEnabled
+                          ? widget.onTaskDropped
+                          : null,
+                      child: ChatCutoutComposer(
+                        controller: _textController,
+                        focusNode: _textFocusNode,
+                        hintText: widget.hintText,
+                        minLines: widget.composerMinLines,
+                        maxLines: widget.composerMaxLines,
+                        semanticsLabel: context.l10n.chatComposerSemantics,
+                        onSend: () => widget.onSend(hasInputFocus),
+                        groupId: widget.tapRegionGroup,
+                        header:
+                            !context.designMode.isRefined ||
+                                widget.isEmailComposer ||
+                                _subjectExpanded ||
+                                _subjectFocusNode.hasFocus ||
+                                _subjectController.text.trim().isNotEmpty
+                            ? _SubjectTextField(
+                                enabled: widget.enabled,
+                                controller: _subjectController,
+                                focusNode: _subjectFocusNode,
+                                onSubmitted: widget.onSubjectSubmitted,
+                                showExpandDraftAction:
+                                    widget.showExpandDraftAction,
+                                expandDraftEnabled: widget.expandDraftEnabled,
+                                onExpandDraftPressed:
+                                    widget.onExpandDraftPressed,
+                                groupId: widget.tapRegionGroup,
+                              )
+                            : null,
+                        actions: [
+                          for (final accessory in accessories)
+                            if (!context.designMode.isRefined ||
+                                accessory.edge != CutoutEdge.left)
+                              accessory,
+                        ],
+                        sendEnabled: sendEnabled,
+                        sendOnEnter: widget.sendOnEnter,
+                        enabled: widget.enabled,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1054,9 +1113,9 @@ class _SubjectTextField extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final subjectStyle = context.textTheme.small.copyWith(
-      color: colors.foreground,
-    );
+    final subjectStyle = context.designMode.isRefined
+        ? context.textTheme.fieldInput
+        : context.textTheme.small.copyWith(color: colors.foreground);
     final subjectStrutStyle = StrutStyle.fromTextStyle(
       subjectStyle,
       forceStrutHeight: true,
@@ -1483,11 +1542,13 @@ class _ComposerAttachedBannerSurface extends StatelessWidget {
     required this.child,
     this.backgroundColor,
     this.borderColor,
+    this.padding,
   });
 
   final Widget child;
   final Color? backgroundColor;
   final Color? borderColor;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -1511,7 +1572,17 @@ class _ComposerAttachedBannerSurface extends StatelessWidget {
                 top: borderSide.copyWith(color: borderColor ?? colors.border),
               ),
             ),
-            child: Padding(padding: EdgeInsets.all(spacing.m), child: child),
+            child: Padding(
+              padding:
+                  padding ??
+                  (context.designMode.isRefined
+                      ? EdgeInsets.symmetric(
+                          horizontal: spacing.m,
+                          vertical: spacing.s,
+                        )
+                      : EdgeInsets.all(spacing.m)),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -1561,6 +1632,7 @@ class _EmojiPickerAccessory extends StatelessWidget {
       controller: controller,
       child: _ChatComposerIconButton(
         icon: LucideIcons.smile,
+        ghost: context.designMode.isRefined,
         tooltip: context.l10n.chatEmojiPicker,
         onPressed: enabled ? controller.toggle : null,
       ),
@@ -1590,6 +1662,7 @@ class _AttachmentAccessoryButton extends StatelessWidget {
     final l10n = context.l10n;
     return _ChatComposerIconButton(
       icon: LucideIcons.paperclip,
+      ghost: context.designMode.isRefined,
       focusNode: focusNode,
       busy: busy,
       tooltip: enabled
@@ -1633,6 +1706,7 @@ class _ChatComposerIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     this.activeColor,
+    this.ghost = false,
     this.loading = false,
     this.busy = false,
     this.focusNode,
@@ -1642,6 +1716,7 @@ class _ChatComposerIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final Color? activeColor;
+  final bool ghost;
   final bool loading;
   final bool busy;
   final FocusNode? focusNode;
@@ -1663,8 +1738,8 @@ class _ChatComposerIconButton extends StatelessWidget {
       focusNode: focusNode,
       onPressed: onPressed,
       color: iconColor,
-      backgroundColor: colors.card,
-      borderColor: colors.border,
+      backgroundColor: ghost ? Colors.transparent : colors.card,
+      borderColor: ghost ? Colors.transparent : colors.border,
       borderWidth: context.borderSide.width,
       preserveDesktopSurface: true,
       cornerRadius: context.radii.squircle,
@@ -1734,10 +1809,12 @@ class _ComposerNotice extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: textTheme.p.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w600,
-              ),
+              style: context.designMode.isRefined
+                  ? textTheme.secondaryControl.copyWith(color: foreground)
+                  : textTheme.p.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w600,
+                    ),
             ),
           ),
           if (actionLabel != null && onAction != null)
@@ -1896,6 +1973,36 @@ class AxichatInvitePrompt extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
+    if (context.designMode.isRefined) {
+      return _ComposerAttachedBannerSurface(
+        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+        child: AxiAdaptiveRow(
+          leading: Text(
+            l10n.chatAxichatInvitePrompt,
+            style: context.textTheme.supporting,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: AxiButton.ghost(
+                  size: AxiButtonSize.sm,
+                  onPressed: onPrepare,
+                  child: Text(l10n.chatAxichatInviteAdd),
+                ),
+              ),
+              SizedBox(width: spacing.s),
+              AxiIconButton.ghost(
+                iconData: LucideIcons.x,
+                semanticLabel: l10n.chatAxichatInviteDismiss,
+                tooltip: l10n.chatAxichatInviteDismiss,
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return FocusTraversalGroup(
       policy: WidgetOrderTraversalPolicy(),
       child: Padding(
@@ -2092,7 +2199,7 @@ class _ComposerBannerVisibilityState extends State<_ComposerBannerVisibility> {
             key: ValueKey<Object>(switchKey),
             child: displayedChild!,
           );
-    return AnimatedSize(
+    return AxiAnimatedSize(
       duration: context.reduceOrnamentalMotion
           ? Duration.zero
           : baseAnimationDuration,

@@ -314,11 +314,15 @@ abstract class CalendarExperienceState<
               : Scaffold(
                   backgroundColor: context.colorScheme.background,
                   body: sidebar,
-                  floatingActionButton: AxiFab(
-                    text: context.l10n.meetingsTitle,
-                    iconData: Icons.groups_outlined,
-                    onPressed: onOpenMeetings,
-                  ),
+                  floatingActionButton:
+                      context.designMode.isRefined &&
+                          MediaQuery.viewInsetsOf(context).bottom > 0
+                      ? null
+                      : AxiFab(
+                          text: context.l10n.meetingsTitle,
+                          iconData: Icons.groups_outlined,
+                          onPressed: onOpenMeetings,
+                        ),
                 ),
           calendarGrid: calendarSurface,
           dragOverlay: dragTargets,

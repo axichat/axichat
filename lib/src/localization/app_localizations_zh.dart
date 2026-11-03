@@ -9,6 +9,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get calendarAlreadyOnToday => '日历已显示今天。';
+
+  @override
   String get notificationChannelTransfers => '传输';
 
   @override
@@ -351,8 +354,8 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '显示 # 个匹配结果。',
-      one: '显示 # 个匹配结果。',
+      other: '显示 $count 个匹配结果。',
+      one: '显示 $count 个匹配结果。',
     );
     return '$_temp0';
   }
@@ -682,7 +685,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      '邮件消息加载时间比预期更长。如果它们仍未出现，此设备可能需要重建本地邮件历史。请在个人资料 > 数据中尝试导入邮件历史，重启 Axichat，退出后重新登录，或重新安装应用。';
+      '邮件消息加载时间比预期更长。如果它们仍未出现，此设备可能需要重建本地邮件历史。请在设置 > 数据中尝试导入邮件历史，重启 Axichat，退出后重新登录，或重新安装应用。';
 
   @override
   String get chatComposerEmailHint => '发送邮件消息';
@@ -1752,7 +1755,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get authSignupWelcomeMessage =>
-      '欢迎来到消息和电子邮件的下一次进化。\n\nAxichat 仍然鲜为人知，所以当前存储空间限制较低，消息也只会在服务器上保留 31 天。限制后续会逐步提高。请在 https://github.com/axichat/axichat/issues 报告 bug。\n\n点按消息气泡可以使用很多功能。试着点一下这一条。\n\n为了更可靠地接收消息，我们建议通过个人资料页面启用后台通知。';
+      '欢迎来到消息和电子邮件的下一次进化。\n\nAxichat 仍然鲜为人知，所以当前存储空间限制较低，消息也只会在服务器上保留 31 天。限制后续会逐步提高。请在 https://github.com/axichat/axichat/issues 报告 bug。\n\n点按消息气泡可以使用很多功能。试着点一下这一条。\n\n为了更可靠地接收消息，我们建议通过设置页面启用后台通知。';
 
   @override
   String get signupTitle => '注册';
@@ -2372,9 +2375,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accessibilityNeedsAttention => '需要关注';
-
-  @override
-  String get profileTitle => '个人资料';
 
   @override
   String get profileJumpToTop => '返回顶部';
@@ -3159,7 +3159,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAttachmentDownload => '下载附件';
 
   @override
+  String get commonDownload => '下载';
+
+  @override
   String get chatAttachmentPreview => '预览';
+
+  @override
+  String get attachmentPreviewUnavailable => '无法预览此文件。';
 
   @override
   String get chatAttachmentDownloadAndPreview => '下载并预览';
@@ -3768,7 +3774,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsArchivedRestored => '聊天已恢复';
 
   @override
-  String get chatsArchivedHint => '聊天已存档（个人资料 → 已存档聊天）';
+  String get chatsArchivedHint => '聊天已存档（设置 → 已存档聊天）';
 
   @override
   String get chatsVisibleNotice => '聊天已重新可见';
@@ -4908,6 +4914,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarRemoveItem => '移除项目';
 
   @override
+  String get calendarChecklistAddHint => '添加一项';
+
+  @override
   String get calendarAddChecklistItem => '添加清单项目';
 
   @override
@@ -4921,6 +4930,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarDates => '日期';
+
+  @override
+  String get calendarTaskEntryHint => '需要做什么？';
+
+  @override
+  String get calendarDescriptionLabel => '描述';
+
+  @override
+  String get calendarLocationLabel => '位置';
+
+  @override
+  String get calendarSetDeadline => '设置截止时间';
 
   @override
   String get calendarTaskTitleHint => '任务标题';
@@ -5481,6 +5502,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarTaskMarkIncomplete => '标记为未完成';
+
+  @override
+  String get calendarTaskCompleteAction => '完成';
 
   @override
   String get calendarTaskMarkComplete => '标记为完成';
@@ -9193,11 +9217,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shareIntentPreparationFailed => '无法打开分享的内容。请尝试从原应用重新分享。';
+
+  @override
+  String get designPreviewTitle => '设计预览';
+
+  @override
+  String get designPreviewDescription =>
+      '在此设备上比较设计。实验性设计包含优化后的界面。关闭两个开关可恢复当前设计。';
+
+  @override
+  String get designPreviewRefined => '优化界面';
+
+  @override
+  String get designPreviewExperimental => '实验性重新设计';
+
+  @override
+  String get chatAddSubject => '添加主题';
+
+  @override
+  String get chatHideSubject => '隐藏空主题';
+
+  @override
+  String get recoverySendCodeAction => '发送恢复验证码';
+
+  @override
+  String get recoveryVerifyCodeAction => '验证验证码';
+
+  @override
+  String get recoveryResetPasswordAction => '重置密码';
+
+  @override
+  String get attachmentVideoBack => '后退 10 秒';
+
+  @override
+  String get attachmentVideoForward => '前进 10 秒';
+
+  @override
+  String draftAttachmentCount(int count) {
+    return '$count 个附件';
+  }
+
+  @override
+  String get toastExpand => '展开通知';
+
+  @override
+  String get toastCollapse => '收起通知';
+
+  @override
+  String toastStackPosition(int position, int count) {
+    return '第 $position 条，共 $count 条';
+  }
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get calendarAlreadyOnToday => '日曆已顯示今天。';
 
   @override
   String get notificationChannelTransfers => '傳輸';
@@ -9542,8 +9619,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '顯示 # 個配對結果。',
-      one: '顯示 # 個配對結果。',
+      other: '顯示 $count 個配對結果。',
+      one: '顯示 $count 個配對結果。',
     );
     return '$_temp0';
   }
@@ -9873,7 +9950,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      '電郵訊息載入時間比預期更長。如果仍未顯示，此裝置可能需要重建本機電郵歷史。請在個人檔案 > 資料中嘗試匯入電郵歷史、重新啟動 Axichat、登出後重新登入，或重新安裝應用程式。';
+      '電郵訊息載入時間比預期更長。如果仍未顯示，此裝置可能需要重建本機電郵歷史。請在設定 > 資料中嘗試匯入電郵歷史、重新啟動 Axichat、登出後重新登入，或重新安裝應用程式。';
 
   @override
   String get chatComposerEmailHint => '傳送電郵訊息';
@@ -10944,7 +11021,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authSignupWelcomeMessage =>
-      '歡迎來到訊息和電郵的下一次進化。\n\nAxichat 仍然鮮為人知，所以目前儲存空間限制較低，訊息也只會在伺服器上保留 31 天。限制之後會逐步提高。請在 https://github.com/axichat/axichat/issues 回報 bug。\n\n點按訊息氣泡即可使用很多功能。試試點一下這則。\n\n為了更可靠地接收訊息，我們建議透過個人資料畫面啟用背景通知。';
+      '歡迎來到訊息和電郵的下一次進化。\n\nAxichat 仍然鮮為人知，所以目前儲存空間限制較低，訊息也只會在伺服器上保留 31 天。限制之後會逐步提高。請在 https://github.com/axichat/axichat/issues 回報 bug。\n\n點按訊息氣泡即可使用很多功能。試試點一下這則。\n\n為了更可靠地接收訊息，我們建議透過設定畫面啟用背景通知。';
 
   @override
   String get signupTitle => '註冊';
@@ -11564,9 +11641,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get accessibilityNeedsAttention => '需要注意';
-
-  @override
-  String get profileTitle => '個人資料';
 
   @override
   String get profileJumpToTop => '返回頂部';
@@ -12351,7 +12425,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAttachmentDownload => '下載附件';
 
   @override
+  String get commonDownload => '下載';
+
+  @override
   String get chatAttachmentPreview => '預覽';
+
+  @override
+  String get attachmentPreviewUnavailable => '無法預覽此檔案。';
 
   @override
   String get chatAttachmentDownloadAndPreview => '下載並預覽';
@@ -12961,7 +13041,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatsArchivedRestored => '聊天已還原';
 
   @override
-  String get chatsArchivedHint => '聊天已封存（個人檔案 → 已封存聊天）';
+  String get chatsArchivedHint => '聊天已封存（設定 → 已封存聊天）';
 
   @override
   String get chatsVisibleNotice => '聊天已重新可見';
@@ -14101,6 +14181,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarRemoveItem => '移除項目';
 
   @override
+  String get calendarChecklistAddHint => '新增項目';
+
+  @override
   String get calendarAddChecklistItem => '新增清單項目';
 
   @override
@@ -14114,6 +14197,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarDates => '日期';
+
+  @override
+  String get calendarTaskEntryHint => '需要做甚麼？';
+
+  @override
+  String get calendarDescriptionLabel => '描述';
+
+  @override
+  String get calendarLocationLabel => '位置';
+
+  @override
+  String get calendarSetDeadline => '設定截止時間';
 
   @override
   String get calendarTaskTitleHint => '任務標題';
@@ -14674,6 +14769,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarTaskMarkIncomplete => '標記為未完成';
+
+  @override
+  String get calendarTaskCompleteAction => '完成';
 
   @override
   String get calendarTaskMarkComplete => '標記為完成';
@@ -18386,4 +18484,54 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get shareIntentPreparationFailed => '無法開啟分享的內容。請嘗試從原本的應用程式重新分享。';
+
+  @override
+  String get designPreviewTitle => '設計預覽';
+
+  @override
+  String get designPreviewDescription =>
+      '在此裝置上比較設計。實驗性設計包含優化後的介面。關閉兩個開關可恢復目前的設計。';
+
+  @override
+  String get designPreviewRefined => '優化介面';
+
+  @override
+  String get designPreviewExperimental => '實驗性重新設計';
+
+  @override
+  String get chatAddSubject => '新增主旨';
+
+  @override
+  String get chatHideSubject => '隱藏空白主旨';
+
+  @override
+  String get recoverySendCodeAction => '傳送復原驗證碼';
+
+  @override
+  String get recoveryVerifyCodeAction => '驗證驗證碼';
+
+  @override
+  String get recoveryResetPasswordAction => '重設密碼';
+
+  @override
+  String get attachmentVideoBack => '後退 10 秒';
+
+  @override
+  String get attachmentVideoForward => '前進 10 秒';
+
+  @override
+  String draftAttachmentCount(int count) {
+    return '$count 個附件';
+  }
+
+  @override
+  String get toastExpand => '展開通知';
+
+  @override
+  String get toastCollapse => '收起通知';
+
+  @override
+  String toastStackPosition(int position, int count) {
+    return '第 $position 則，共 $count 則';
+  }
 }

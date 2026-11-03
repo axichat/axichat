@@ -1210,7 +1210,9 @@ class _MeetingBasicsSection extends StatelessWidget {
           controller: titleController,
           autofocus: autofocus,
           labelText: context.l10n.commonTitle,
-          hintText: context.l10n.meetingTitleHint,
+          hintText: context.designMode.isRefined
+              ? ''
+              : context.l10n.meetingTitleHint,
           enabled: enabled,
           autovalidateMode: AutovalidateMode.onUserInteraction,
           validator: (value) => value?.trim().isEmpty == false
@@ -1634,18 +1636,30 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
           spacing: context.spacing.s,
           runSpacing: context.spacing.s,
           children: [
-            AxiButton.outline(
+            AxiButton(
+              variant: context.designMode.isRefined && _allDay
+                  ? AxiButtonVariant.primary
+                  : AxiButtonVariant.outline,
               selected: _allDay,
-              onPressed: widget.enabled && !_allDay ? _toggleAllDay : null,
+              onPressed:
+                  widget.enabled && (context.designMode.isRefined || !_allDay)
+                  ? () => _setAllDay(true)
+                  : null,
               leading: Icon(
                 Icons.today_outlined,
                 size: context.sizing.menuItemIconSize,
               ),
               child: Text(context.l10n.meetingAllDayLabel),
             ),
-            AxiButton.outline(
+            AxiButton(
+              variant: context.designMode.isRefined && !_allDay
+                  ? AxiButtonVariant.primary
+                  : AxiButtonVariant.outline,
               selected: !_allDay,
-              onPressed: widget.enabled && _allDay ? _toggleAllDay : null,
+              onPressed:
+                  widget.enabled && (context.designMode.isRefined || _allDay)
+                  ? () => _setAllDay(false)
+                  : null,
               leading: Icon(
                 Icons.schedule,
                 size: context.sizing.menuItemIconSize,
@@ -1709,9 +1723,13 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: _timeZoneError,
                 ),
+                if (context.designMode.isRefined)
+                  SizedBox(height: context.spacing.xs),
                 Text(
                   context.l10n.meetingFloatingTimeZoneHint,
-                  style: context.textTheme.small,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.supporting
+                      : context.textTheme.small,
                 ),
               ],
               if (widget.showReminders) ...[
@@ -1764,9 +1782,10 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     _notifyChanged();
   }
 
-  void _toggleAllDay() {
+  void _setAllDay(bool allDay) {
+    if (_allDay == allDay) return;
     setState(() {
-      _allDay = !_allDay;
+      _allDay = allDay;
       if (!_allDay && !_end.isAfter(_start)) {
         _end = _start.add(const Duration(hours: 1));
       }
@@ -1824,7 +1843,9 @@ class _MeetingDetailsSection extends StatelessWidget {
           ),
           controller: locationController,
           labelText: context.l10n.meetingLocationFieldLabel,
-          hintText: context.l10n.calendarLocationHint,
+          hintText: context.designMode.isRefined
+              ? null
+              : context.l10n.calendarLocationHint,
           enabled: enabled,
           groupId: groupId,
         ),
@@ -1836,7 +1857,9 @@ class _MeetingDetailsSection extends StatelessWidget {
           ),
           controller: meetingUrlController,
           labelText: context.l10n.meetingUrlFieldLabel,
-          hintText: context.l10n.calendarLinkHint,
+          hintText: context.designMode.isRefined
+              ? null
+              : context.l10n.calendarLinkHint,
           keyboardType: TextInputType.url,
           textCapitalization: TextCapitalization.none,
           enabled: enabled,

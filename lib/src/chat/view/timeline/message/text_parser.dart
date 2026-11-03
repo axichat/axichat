@@ -10,6 +10,52 @@ class ParsedMessageText {
 
   final TextSpan body;
   final List<DynamicTextLink> links;
+
+  TextSpan highlightedBody(String query, TextStyle highlightStyle) {
+    if (query.isEmpty) return body;
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+      unicode: true,
+    ).allMatches(body.toPlainText()).toList(growable: false);
+    if (matches.isEmpty) return body;
+    var offset = 0;
+    TextSpan highlight(TextSpan span) {
+      final text = span.text ?? '';
+      final start = offset;
+      final end = start + text.length;
+      final children = <InlineSpan>[];
+      var cursor = start;
+      for (final match in matches) {
+        if (match.end <= start) continue;
+        if (match.start >= end) break;
+        final matchStart = match.start.clamp(start, end);
+        final matchEnd = match.end.clamp(start, end);
+        if (matchStart > cursor) {
+          children.add(
+            TextSpan(text: text.substring(cursor - start, matchStart - start)),
+          );
+        }
+        children.add(
+          TextSpan(
+            text: text.substring(matchStart - start, matchEnd - start),
+            style: highlightStyle,
+          ),
+        );
+        cursor = matchEnd;
+      }
+      if (cursor < end) {
+        children.add(TextSpan(text: text.substring(cursor - start)));
+      }
+      offset = end;
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        children.add(child is TextSpan ? highlight(child) : child);
+      }
+      return TextSpan(style: span.style, children: children);
+    }
+
+    return highlight(body);
+  }
 }
 
 ParsedMessageText parseMessageText({

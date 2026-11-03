@@ -13,7 +13,6 @@ import 'package:axichat/src/notifications/view/notification_dialog.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum NotificationRequestDisplayMode {
   platformOnly,
@@ -115,7 +114,7 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
               actions: [
                 Semantics(
                   label: l10n.notificationsMessageToggle,
-                  child: ShadSwitch(
+                  child: AxiSwitch(
                     enabled: canToggle,
                     value: backgroundMessagingEnabled,
                     onChanged: canToggle

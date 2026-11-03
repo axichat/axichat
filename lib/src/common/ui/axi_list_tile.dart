@@ -29,6 +29,7 @@ class AxiListTile extends StatefulWidget {
     this.contentPadding,
     this.tapBounce = true,
     this.minTileHeight,
+    this.minVerticalPadding,
     this.horizontalTitleGap,
     this.focusNode,
     this.autofocus = false,
@@ -61,6 +62,7 @@ class AxiListTile extends StatefulWidget {
   final EdgeInsetsGeometry? contentPadding;
   final bool tapBounce;
   final double? minTileHeight;
+  final double? minVerticalPadding;
   final double? horizontalTitleGap;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -134,6 +136,7 @@ class _AxiListTileState extends State<AxiListTile> {
           widget.contentPadding ??
           EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
       minTileHeight: resolvedMinTileHeight,
+      minVerticalPadding: widget.minVerticalPadding,
       selected: widget.selected,
       selectedTileColor: Colors.transparent,
       hoverColor: selectionOverlay,
@@ -157,10 +160,12 @@ class _AxiListTileState extends State<AxiListTile> {
               ? null
               : Text(
                   widget.title!,
-                  style: context.textTheme.small.copyWith(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: context.designMode.isRefined
+                      ? context.textTheme.fieldLabel
+                      : context.textTheme.small.copyWith(
+                          color: colors.foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -183,9 +188,11 @@ class _AxiListTileState extends State<AxiListTile> {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: context.textTheme.muted.copyWith(
-                color: colors.mutedForeground,
-              ),
+              style: context.designMode.isRefined
+                  ? context.textTheme.supporting
+                  : context.textTheme.muted.copyWith(
+                      color: colors.mutedForeground,
+                    ),
             ),
       trailing: widget.actions == null || widget.actions!.isEmpty
           ? null

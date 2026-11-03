@@ -69,6 +69,7 @@ class _BlocklistAddSheet extends StatelessWidget {
       builder: (context, state) {
         return RecipientPickerSheet(
           title: Text(l10n.blocklistBlockUser),
+          headerLabel: l10n.homeTabContacts,
           primaryLabel: l10n.blocklistBlock,
           primaryIconData: LucideIcons.userX,
           loading: state is BlocklistLoading && state.operation.isBlock,

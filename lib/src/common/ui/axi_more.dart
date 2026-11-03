@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -63,6 +64,7 @@ class _AxiMoreState extends State<AxiMore> {
             loading: action.loading,
             selected: action.selected,
             label: action.label,
+            description: action.description,
             child: action.child,
             icon: action.icon,
             leading: action.leading,
@@ -81,30 +83,40 @@ class _AxiMoreState extends State<AxiMore> {
     final void Function()? popoverAction = _enabled
         ? popoverController.toggle
         : null;
-    return AxiPopover(
-      controller: popoverController,
-      closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
-      decoration: ShadDecoration.none,
-      shadows: const <BoxShadow>[],
-      popover: (context) {
-        return AxiMenu(actions: actions);
-      },
-      child: widget.ghost
-          ? AxiIconButton.ghost(
-              iconData: LucideIcons.ellipsisVertical,
-              semanticLabel: tooltip,
-              tooltip: tooltip,
-              onPressed: popoverAction,
-              selected: widget.selected,
-            )
-          : AxiIconButton.outline(
-              iconData: LucideIcons.ellipsisVertical,
-              semanticLabel: tooltip,
-              tooltip: tooltip,
-              onPressed: popoverAction,
-              selected: widget.selected,
-            ),
+    return ListenableBuilder(
+      listenable: popoverController,
+      builder: (context, _) => AxiPopover(
+        controller: popoverController,
+        anchor: context.designMode.isRefined
+            ? ShadAnchorAuto(
+                targetAnchor: AlignmentDirectional.bottomEnd,
+                followerAnchor: AlignmentDirectional.bottomStart,
+                offset: Offset(0, context.spacing.xs),
+              )
+            : null,
+        closeOnTapOutside: true,
+        padding: EdgeInsets.zero,
+        decoration: ShadDecoration.none,
+        shadows: const <BoxShadow>[],
+        popover: (context) {
+          return AxiMenu(actions: actions);
+        },
+        child: widget.ghost
+            ? AxiIconButton.ghost(
+                iconData: LucideIcons.ellipsisVertical,
+                semanticLabel: tooltip,
+                tooltip: tooltip,
+                onPressed: popoverAction,
+                selected: widget.selected || popoverController.isOpen,
+              )
+            : AxiIconButton.outline(
+                iconData: LucideIcons.ellipsisVertical,
+                semanticLabel: tooltip,
+                tooltip: tooltip,
+                onPressed: popoverAction,
+                selected: widget.selected || popoverController.isOpen,
+              ),
+      ),
     );
   }
 }

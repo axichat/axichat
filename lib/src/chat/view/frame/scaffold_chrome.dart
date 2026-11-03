@@ -376,7 +376,9 @@ class _ChatScaffoldLayout extends StatelessWidget {
             : context.l10n.chatSendingFromLabel(chatEntity!.accountJid!);
         const addressStatusSeparator = ' · ';
         final secondaryLabel = switch ((
-          addressLabel.isNotEmpty,
+          addressLabel.isNotEmpty &&
+              (!context.designMode.isRefined ||
+                  addressLabel != chatEntity?.displayName.trim()),
           statusLabel.isNotEmpty,
         )) {
           (true, true) => '$addressLabel$addressStatusSeparator$statusLabel',
@@ -900,6 +902,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                       ? l10n.commonClose
                       : l10n.chatImportantMessagesTooltip,
                   iconData: Icons.star_outline_rounded,
+                  count: importantCount,
                   icon: _ActionCountBadgeIcon(
                     iconData: Icons.star_outline_rounded,
                     count: importantCount,
@@ -914,6 +917,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                       ? l10n.commonClose
                       : l10n.chatPinnedMessagesTooltip,
                   iconData: pinnedIcon,
+                  count: pinnedCount,
                   icon: _PinnedBadgeIcon(
                     iconData: pinnedIcon,
                     count: pinnedCount,

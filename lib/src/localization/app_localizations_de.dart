@@ -9,6 +9,10 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get calendarAlreadyOnToday =>
+      'Der Kalender zeigt bereits den heutigen Tag.';
+
+  @override
   String get notificationChannelTransfers => 'Übertragungen';
 
   @override
@@ -377,8 +381,8 @@ class AppLocalizationsDe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# Treffer unten angezeigt.',
-      one: '# Treffer unten angezeigt.',
+      other: '$count Treffer unten angezeigt.',
+      one: '$count Treffer unten angezeigt.',
     );
     return '$_temp0';
   }
@@ -731,7 +735,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      'E-Mail-Nachrichten brauchen länger als erwartet zum Laden. Wenn sie nicht angezeigt werden, muss dieses Gerät möglicherweise seinen lokalen E-Mail-Verlauf neu aufbauen. Versuche E-Mail-Verlauf importieren unter Profil > Daten, starte Axichat neu, melde dich ab und wieder an oder installiere die App neu.';
+      'E-Mail-Nachrichten brauchen länger als erwartet zum Laden. Wenn sie nicht angezeigt werden, muss dieses Gerät möglicherweise seinen lokalen E-Mail-Verlauf neu aufbauen. Versuche E-Mail-Verlauf importieren unter Einstellungen > Daten, starte Axichat neu, melde dich ab und wieder an oder installiere die App neu.';
 
   @override
   String get chatComposerEmailHint => 'E-Mail-Nachricht senden';
@@ -1881,7 +1885,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get authSignupWelcomeMessage =>
-      'Willkommen zur nächsten Evolution von Messaging und E-Mail.\n\nAxichat ist noch unter dem Radar, daher sind die Speicherlimits derzeit niedrig und Nachrichten werden nur 31 Tage lang auf dem Server aufbewahrt. Die Limits werden im Laufe der Zeit erweitert. Bitte melde Bugs unter https://github.com/axichat/axichat/issues.\n\nViele Funktionen sind verfügbar, wenn du auf Nachrichtenblasen tippst. Tippe auf diese hier.\n\nFür eine zuverlässige Nachrichtenzustellung empfehlen wir, Hintergrundbenachrichtigungen im Profilbildschirm zu aktivieren.';
+      'Willkommen zur nächsten Evolution von Messaging und E-Mail.\n\nAxichat ist noch unter dem Radar, daher sind die Speicherlimits derzeit niedrig und Nachrichten werden nur 31 Tage lang auf dem Server aufbewahrt. Die Limits werden im Laufe der Zeit erweitert. Bitte melde Bugs unter https://github.com/axichat/axichat/issues.\n\nViele Funktionen sind verfügbar, wenn du auf Nachrichtenblasen tippst. Tippe auf diese hier.\n\nFür eine zuverlässige Nachrichtenzustellung empfehlen wir, Hintergrundbenachrichtigungen in den Einstellungen zu aktivieren.';
 
   @override
   String get signupTitle => 'Registrieren';
@@ -2548,9 +2552,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get accessibilityNeedsAttention => 'Benötigt Aufmerksamkeit';
-
-  @override
-  String get profileTitle => 'Profil';
 
   @override
   String get profileJumpToTop => 'Nach oben';
@@ -3382,7 +3383,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatAttachmentDownload => 'Anhang herunterladen';
 
   @override
+  String get commonDownload => 'Herunterladen';
+
+  @override
   String get chatAttachmentPreview => 'Vorschau';
+
+  @override
+  String get attachmentPreviewUnavailable =>
+      'Für diese Datei ist keine Vorschau verfügbar.';
 
   @override
   String get chatAttachmentDownloadAndPreview =>
@@ -4019,7 +4027,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatsArchivedHint =>
-      'Chat archiviert (Profil → Archivierte Chats)';
+      'Chat archiviert (Einstellungen → Archivierte Chats)';
 
   @override
   String get chatsVisibleNotice => 'Chat ist wieder sichtbar';
@@ -5212,6 +5220,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarRemoveItem => 'Eintrag entfernen';
 
   @override
+  String get calendarChecklistAddHint => 'Eintrag hinzufügen';
+
+  @override
   String get calendarAddChecklistItem => 'Checklistenpunkt hinzufügen';
 
   @override
@@ -5225,6 +5236,18 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarDates => 'Termine';
+
+  @override
+  String get calendarTaskEntryHint => 'Was ist zu tun?';
+
+  @override
+  String get calendarDescriptionLabel => 'Beschreibung';
+
+  @override
+  String get calendarLocationLabel => 'Ort';
+
+  @override
+  String get calendarSetDeadline => 'Frist festlegen';
 
   @override
   String get calendarTaskTitleHint => 'Aufgabentitel';
@@ -5834,6 +5857,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarTaskMarkIncomplete => 'Als unvollständig markieren';
+
+  @override
+  String get calendarTaskCompleteAction => 'Abschließen';
 
   @override
   String get calendarTaskMarkComplete => 'Als abgeschlossen markieren';
@@ -9849,4 +9875,60 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get shareIntentPreparationFailed =>
       'Der geteilte Inhalt konnte nicht geöffnet werden. Teile ihn erneut aus der ursprünglichen App.';
+
+  @override
+  String get designPreviewTitle => 'Designvorschau';
+
+  @override
+  String get designPreviewDescription =>
+      'Vergleiche Designs auf diesem Gerät. Das experimentelle Design umfasst die verfeinerte Oberfläche. Schalte beide aus, um zum aktuellen Design zurückzukehren.';
+
+  @override
+  String get designPreviewRefined => 'Verfeinerte Oberfläche';
+
+  @override
+  String get designPreviewExperimental => 'Experimentelles Design';
+
+  @override
+  String get chatAddSubject => 'Betreff hinzufügen';
+
+  @override
+  String get chatHideSubject => 'Leeren Betreff ausblenden';
+
+  @override
+  String get recoverySendCodeAction => 'Wiederherstellungscode senden';
+
+  @override
+  String get recoveryVerifyCodeAction => 'Code bestätigen';
+
+  @override
+  String get recoveryResetPasswordAction => 'Passwort zurücksetzen';
+
+  @override
+  String get attachmentVideoBack => '10 Sekunden zurück';
+
+  @override
+  String get attachmentVideoForward => '10 Sekunden vor';
+
+  @override
+  String draftAttachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Anhänge',
+      one: '1 Anhang',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get toastExpand => 'Hinweis erweitern';
+
+  @override
+  String get toastCollapse => 'Hinweis einklappen';
+
+  @override
+  String toastStackPosition(int position, int count) {
+    return '$position von $count';
+  }
 }
