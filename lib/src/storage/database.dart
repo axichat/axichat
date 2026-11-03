@@ -9089,7 +9089,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
                 ..addColumns([fileMetadata.path])
                 ..where(
                   fileMetadata.path.isNotNull() &
-                      fileMetadata.path.like('axichat-file:%').not() &
                       fileMetadata.path.like(
                         '%${_escapeLikePattern(p.basename(path))}%',
                         escapeChar: '\\',
@@ -9098,9 +9097,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
               .get();
       for (final row in siblings) {
         final value = row.read(fileMetadata.path)!;
-        if (scope
-            .releasedStorageAliases(value, principalJid: _releasedFileOwnerJid)
-            .any(aliases.contains)) {
+        final siblingAliases = scope.releasedStorageAliases(
+          value,
+          principalJid: _releasedFileOwnerJid,
+        );
+        if (siblingAliases.any(aliases.contains) ||
+            siblingAliases
+                .where(p.isAbsolute)
+                .any(
+                  (siblingPath) => aliases
+                      .where(p.isAbsolute)
+                      .any((path) => p.equals(siblingPath, path)),
+                )) {
           return null;
         }
       }
