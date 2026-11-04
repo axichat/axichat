@@ -1,5 +1,11 @@
 {
   "calendarAlreadyOnToday": "Le calendrier affiche déjà la journée d’aujourd’hui.",
+  "chatDeleteForMe": "Supprimer sur cet appareil",
+  "chatDeleteForMeConfirm": "Supprimer ce message de cet appareil ? Il restera sur vos autres appareils.",
+  "chatDeleteEmail": "Supprimer l’e-mail",
+  "chatDeleteEmailConfirm": "Supprimer cet e-mail de cet appareil et de votre boîte mail ? Les copies téléchargées sur d’autres appareils peuvent rester.",
+  "chatDeletionSuccess": "Message supprimé.",
+  "chatDeletionFailed": "Impossible de supprimer le message. Réessayez.",
   "notificationChannelTransfers": "Transferts",
   "transferStageSelecting": "Choisir la destination",
   "transferStageReading": "Lecture",
@@ -1379,14 +1385,14 @@
   "mucActionGrantModerator": "Donner le statut modérateur",
   "mucActionRevokeModerator": "Retirer le statut modérateur",
   "chatsEmptyList": "Pas encore de chats",
-  "chatsDeleteConfirmMessage": "Supprimer ce chat sur cet appareil : {chatTitle}",
+  "chatsDeleteConfirmMessage": "Supprimer {chatTitle} et ses messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.",
   "@chatsDeleteConfirmMessage": {
     "placeholders": {
       "chatTitle": {}
     }
   },
   "chatsDeleteMessagesOption": "Supprimer définitivement les messages",
-  "chatsDeleteSuccess": "Chat supprimé localement",
+  "chatsDeleteSuccess": "Discussion supprimée.",
   "chatsExportNoContent": "Aucun texte à exporter",
   "chatsExportShareText": "Export de chat depuis Axichat",
   "chatsExportShareSubject": "Chat avec {chatTitle}",
@@ -1434,7 +1440,7 @@
   "chatSelectionExportFailedTitle": "Échec de l’export",
   "chatSelectionExportFailedMessage": "Impossible d’exporter les chats sélectionnés",
   "chatSelectionDeleteConfirmTitle": "Supprimer les chats ?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Ceci supprime 1 chat et tous ses messages de cet appareil. Action irréversible ici.} other {Ceci supprime # chats et tous leurs messages de cet appareil. Action irréversible ici.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Supprimer 1 discussion et ses messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.} other {Supprimer # discussions et leurs messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

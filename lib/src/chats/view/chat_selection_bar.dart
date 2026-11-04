@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
@@ -14,6 +15,7 @@ import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,6 +32,7 @@ class ChatSelectionActionBar extends StatefulWidget {
 
 class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
   Future<void>? _exportOperation;
+  Future<void>? _deleteOperation;
   bool get _exporting => _exportOperation != null;
 
   @override
@@ -110,7 +113,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
                 icon: Icon(LucideIcons.trash2, size: sizing.menuItemIconSize),
                 label: l10n.commonDelete,
                 destructive: true,
-                onPressed: _confirmDelete,
+                onPressed: _deleteOperation == null ? _confirmDelete : null,
               ),
             ],
           ),
@@ -218,23 +221,45 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
   }
 
   Future<void> _confirmDelete() async {
-    final l10n = context.l10n;
-    final showToast = ShadToaster.maybeOf(context)?.show;
-    final deleteSelectedChats = context
-        .read<ChatsCubit>()
-        .bulkDeleteSelectedChats;
-    final confirmed = await confirm(
-      context,
-      title: l10n.chatSelectionDeleteConfirmTitle,
-      message: l10n.chatSelectionDeleteConfirmMessage(
-        widget.selectedChats.length,
-      ),
-      confirmLabel: l10n.commonDelete,
-      barrierDismissible: false,
-    );
-    if (!mounted || confirmed != true) return;
-    await deleteSelectedChats();
-    showToast?.call(FeedbackToast.success(message: l10n.chatsDeleteSuccess));
+    if (_deleteOperation case final pending?) return pending;
+    final completion = Completer<void>();
+    setState(() => _deleteOperation = completion.future);
+    try {
+      final l10n = context.l10n;
+      final showToast = ShadToaster.maybeOf(context)?.show;
+      final deleteSelectedChats = context
+          .read<ChatsCubit>()
+          .bulkDeleteSelectedChats;
+      final selections = await context
+          .read<ChatsCubit>()
+          .captureSelectedChatDeletions();
+      if (!mounted) return;
+      final confirmed = await confirm(
+        context,
+        title: l10n.chatSelectionDeleteConfirmTitle,
+        message: l10n.chatSelectionDeleteConfirmMessage(selections.length),
+        confirmLabel: l10n.commonDelete,
+        barrierDismissible: false,
+      );
+      if (!mounted || confirmed != true) return;
+      await deleteSelectedChats(selections: selections);
+      showToast?.call(FeedbackToast.success(message: l10n.chatsDeleteSuccess));
+    } on XmppMessageException {
+      if (mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.chatDeletionFailed));
+      }
+    } on FormatException {
+      if (mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.chatDeletionFailed));
+      }
+    } finally {
+      completion.complete();
+      if (mounted) setState(() => _deleteOperation = null);
+    }
   }
 
   Future<bool> _confirmChatExport() async {

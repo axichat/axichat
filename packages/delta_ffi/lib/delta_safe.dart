@@ -931,6 +931,7 @@ class DeltaEventCode {
   static const int msgDelivered = DC_EVENT_MSG_DELIVERED;
   static const int msgFailed = DC_EVENT_MSG_FAILED;
   static const int msgRead = DC_EVENT_MSG_READ;
+  static const int msgDeleted = 2016;
   static const int chatModified = DC_EVENT_CHAT_MODIFIED;
   static const int chatEphemeralTimerModified =
       DC_EVENT_CHAT_EPHEMERAL_TIMER_MODIFIED;
@@ -1053,7 +1054,6 @@ class DeltaContextHandle {
   bool? _supportsFreshMsgCount;
   bool? _supportsMarkNoticed;
   bool? _supportsMarkSeen;
-  bool? _supportsDeleteMsgs;
   bool? _supportsQuote;
   bool? _supportsForward;
   bool? _supportsDraft;
@@ -2118,19 +2118,22 @@ class DeltaContextHandle {
   }
 
   Future<bool> deleteMessages(List<int> messageIds) async {
-    if (_supportsDeleteMsgs == false || messageIds.isEmpty) return false;
+    if (messageIds.isEmpty ||
+        messageIds.any((id) => id <= 9 || id > 0xffffffff)) {
+      return false;
+    }
+    final delete = loadDeltaLibrary().lookupFunction<
+        ffi.Int32 Function(
+            ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, ffi.Size),
+        int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int)>(
+      'axichat_dc_delete_msgs_checked',
+    );
     final idsPointer = malloc<ffi.Uint32>(messageIds.length);
     try {
       for (var i = 0; i < messageIds.length; i++) {
         idsPointer[i] = messageIds[i];
       }
-      _bindings.dc_delete_msgs(_context, idsPointer, messageIds.length);
-      _supportsDeleteMsgs = true;
-      return true;
-    } on Object catch (error) {
-      if (error is! ArgumentError && error is! UnsupportedError) rethrow;
-      _supportsDeleteMsgs = false;
-      return false;
+      return delete(_context, idsPointer, messageIds.length) == 1;
     } finally {
       malloc.free(idsPointer);
     }

@@ -5,13 +5,26 @@ import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+enum AxiPopoverDismissReason {
+  action,
+  outsideTap,
+  navigation,
+  focusTraversal,
+  detachedOwner,
+  disposed,
+  actionsUnavailable,
+}
 
 class AxiPopoverController extends ShadPopoverController {
   AxiPopoverController({super.isOpen}) {
+    if (isOpen) _openDuration.start();
     if (_instances.isEmpty) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(_trackPointer);
     }
@@ -25,6 +38,39 @@ class AxiPopoverController extends ShadPopoverController {
   FocusScopeNode? _focusScopeNode;
   FocusNode? _openerFocusNode;
   bool _openedWithKeyboard = false;
+  FlutterView? _ownerView;
+  final Stopwatch _openDuration = Stopwatch();
+  static final Logger _log = Logger(SafeLogging.menuDiagnosticsLoggerName);
+
+  void _recordOpening() {
+    _openDuration
+      ..reset()
+      ..start();
+    _log.fine('Popover opened: $_diagnosticState');
+  }
+
+  String get _diagnosticState {
+    final focus = FocusManager.instance.primaryFocus;
+    final view = _ownerView;
+    final bool? imeVisible = view == null ? null : view.viewInsets.bottom > 0;
+    final focusCategory = focus == null
+        ? 'none'
+        : focus.isTextInputFocused
+        ? 'textInput'
+        : 'other';
+    return 'openingPointers=${_openingPointers.length}, keyboardActivation=$_openedWithKeyboard, '
+        'imeVisible=$imeVisible, focus=$focusCategory';
+  }
+
+  void _recordDismissal(AxiPopoverDismissReason reason) {
+    if (!_openDuration.isRunning) return;
+    _log.fine(
+      'Popover dismissed: reason=${reason.name}, '
+      'elapsedMs=${_openDuration.elapsedMilliseconds}, '
+      '$_diagnosticState',
+    );
+    _openDuration.stop();
+  }
 
   void _attachFocusScope(FocusScopeNode focusScopeNode) {
     _focusScopeNode = focusScopeNode;
@@ -37,6 +83,7 @@ class AxiPopoverController extends ShadPopoverController {
     if (identical(_focusScopeNode, focusScopeNode)) {
       _focusScopeNode = null;
       _openerFocusNode = null;
+      _ownerView = null;
     }
   }
 
@@ -75,6 +122,7 @@ class AxiPopoverController extends ShadPopoverController {
     _focusScopeNode?.enclosingScope
       ?..skipTraversal = false
       ..descendantsAreTraversable = true;
+    _recordOpening();
     super.show();
   }
 
@@ -90,6 +138,7 @@ class AxiPopoverController extends ShadPopoverController {
     _focusScopeNode?.enclosingScope
       ?..skipTraversal = false
       ..descendantsAreTraversable = true;
+    _recordOpening();
     super.show();
   }
 
@@ -101,6 +150,7 @@ class AxiPopoverController extends ShadPopoverController {
       return;
     }
     final FocusNode? opener = _openerFocusNode;
+    _recordDismissal(AxiPopoverDismissReason.action);
     _openerFocusNode = null;
     if (restoreFocus &&
         _focusScopeNode?.hasFocus == true &&
@@ -111,10 +161,16 @@ class AxiPopoverController extends ShadPopoverController {
     super.hide();
   }
 
+  void dismiss(AxiPopoverDismissReason reason, {bool restoreFocus = true}) {
+    if (!isOpen) return;
+    _recordDismissal(reason);
+    hide(restoreFocus: restoreFocus);
+  }
+
   void traverseOutside(bool forward) {
     final FocusNode? opener = _openerFocusNode;
     final bool ownsFocus = _focusScopeNode?.hasFocus == true;
-    hide(restoreFocus: false);
+    dismiss(AxiPopoverDismissReason.focusTraversal, restoreFocus: false);
     if (isOpen ||
         !ownsFocus ||
         opener?.context?.mounted != true ||
@@ -136,6 +192,7 @@ class AxiPopoverController extends ShadPopoverController {
   void hideForDetachedOwner() {
     _openerFocusNode = null;
     if (isOpen) {
+      _recordDismissal(AxiPopoverDismissReason.detachedOwner);
       super.hide();
     }
   }
@@ -159,6 +216,7 @@ class AxiPopoverController extends ShadPopoverController {
 
   @override
   void dispose() {
+    if (isOpen) _recordDismissal(AxiPopoverDismissReason.disposed);
     _instances.remove(this);
     _openingPointers.clear();
     if (_instances.isEmpty) {
@@ -254,7 +312,8 @@ final class _AxiPopoverState extends State<AxiPopover>
   bool get isAxiSurfaceOpen => widget.controller.isOpen;
 
   @override
-  VoidCallback get onAxiSurfaceDismiss => widget.controller.hide;
+  VoidCallback get onAxiSurfaceDismiss =>
+      () => widget.controller.dismiss(AxiPopoverDismissReason.navigation);
 
   @override
   AxiSurfaceController get axiSurfaceController =>
@@ -274,6 +333,7 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    widget.controller._ownerView = View.of(context);
     _outsideTouchTapRecognizer.gestureSettings =
         MediaQuery.maybeGestureSettingsOf(context);
     syncAxiSurfaceRegistration(notify: false);
@@ -288,6 +348,7 @@ final class _AxiPopoverState extends State<AxiPopover>
       oldWidget.controller._detachFocusScope(_popoverFocusScopeNode);
       widget.controller
         .._attachFocusScope(_popoverFocusScopeNode)
+        .._ownerView = View.of(context)
         ..addListener(_handleControllerChanged);
     }
     syncAxiSurfaceRegistration();
@@ -361,7 +422,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     if (!widget.controller.isOpen) {
       return;
     }
-    widget.controller.hide();
+    widget.controller.dismiss(AxiPopoverDismissReason.outsideTap);
     widget.onTapOutside?.call();
   }
 

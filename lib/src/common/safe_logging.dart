@@ -7,6 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 class SafeLogging {
+  static const bool menuDiagnosticsEnabled = bool.fromEnvironment(
+    'AXICHAT_MENU_DIAGNOSTICS',
+  );
+  static const String menuDiagnosticsLoggerName = 'AxiPopover';
   static const String _debugLogDefaultName = 'Axichat';
   static const String profileFrameTimingLoggerName = 'FrameTiming';
   static const String profileTraceLoggerName = 'ProfileTrace';
@@ -221,6 +225,10 @@ class SafeLogging {
   }
 
   static bool shouldEmitProfileRecord(LogRecord record) {
+    if (menuDiagnosticsEnabled &&
+        record.loggerName == menuDiagnosticsLoggerName) {
+      return true;
+    }
     if (record.error != null || record.stackTrace != null) {
       return true;
     }

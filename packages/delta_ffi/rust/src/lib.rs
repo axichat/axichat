@@ -87,6 +87,26 @@ fn _block_on<T>(future: impl std::future::Future<Output = T>) -> T {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_delete_msgs_checked(
+    context: *mut dc_context_t,
+    ids: *const u32,
+    count: usize,
+) -> i32 {
+    let Some(context) = context.as_ref() else {
+        return 0;
+    };
+    if ids.is_null() || count == 0 {
+        return 0;
+    }
+    let ids = std::slice::from_raw_parts(ids, count);
+    if ids.iter().any(|id| *id <= 9) {
+        return 0;
+    }
+    let ids: Vec<MsgId> = ids.iter().copied().map(MsgId::new).collect();
+    i32::from(_block_on(deltachat_core::message::delete_msgs(context, &ids)).is_ok())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_configure_wait(context: *mut dc_context_t) -> *mut c_char {
     let Some(context) = context.as_ref() else {
         return _string_to_c("Missing configuration context".to_string());

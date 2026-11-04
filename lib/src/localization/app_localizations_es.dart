@@ -13,6 +13,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'El calendario ya muestra el día de hoy.';
 
   @override
+  String get chatDeleteForMe => 'Eliminar en este dispositivo';
+
+  @override
+  String get chatDeleteForMeConfirm =>
+      '¿Eliminar este mensaje de este dispositivo? Permanecerá en tus otros dispositivos.';
+
+  @override
+  String get chatDeleteEmail => 'Eliminar correo';
+
+  @override
+  String get chatDeleteEmailConfirm =>
+      '¿Eliminar este correo de este dispositivo y de tu buzón? Las copias descargadas en otros dispositivos pueden permanecer.';
+
+  @override
+  String get chatDeletionSuccess => 'Mensaje eliminado.';
+
+  @override
+  String get chatDeletionFailed =>
+      'No se pudo eliminar el mensaje. Inténtalo de nuevo.';
+
+  @override
   String get notificationChannelTransfers => 'Transferencias';
 
   @override
@@ -3965,14 +3986,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return 'Eliminar este chat en este dispositivo: $chatTitle';
+    return '¿Eliminar $chatTitle y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.';
   }
 
   @override
   String get chatsDeleteMessagesOption => 'Eliminar mensajes permanentemente';
 
   @override
-  String get chatsDeleteSuccess => 'Chat eliminado localmente';
+  String get chatsDeleteSuccess => 'Chat eliminado.';
 
   @override
   String get chatsExportNoContent => 'No hay texto para exportar';
@@ -4103,9 +4124,9 @@ class AppLocalizationsEs extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Esto elimina # chats y todos sus mensajes de este dispositivo. No se puede deshacer aquí.',
+          '¿Eliminar # chats y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.',
       one:
-          'Esto elimina 1 chat y todos sus mensajes de este dispositivo. No se puede deshacer aquí.',
+          '¿Eliminar 1 chat y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.',
     );
     return '$_temp0';
   }

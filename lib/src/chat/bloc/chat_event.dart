@@ -32,7 +32,7 @@ final class ChatAxichatInvitePromptDismissed extends ChatEvent {
 final class _ChatUpdated extends ChatEvent {
   const _ChatUpdated(this.chat);
 
-  final Chat chat;
+  final Chat? chat;
 
   @override
   List<Object?> get props => [chat];
@@ -58,6 +58,20 @@ final class _ChatMessagesUpdated extends ChatEvent {
 
   @override
   List<Object?> get props => [items, generation, awaitPageEnrichment];
+}
+
+final class _ChatReferencedMessagesUpdated extends ChatEvent {
+  const _ChatReferencedMessagesUpdated(
+    this.messages,
+    this.chatId,
+    this.generation,
+  );
+  final List<Message> messages;
+  final String chatId;
+  final int generation;
+
+  @override
+  List<Object?> get props => [messages, chatId, generation];
 }
 
 final class _RelatedChatHistoryUpdated extends ChatEvent {

@@ -1911,7 +1911,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         widget.onDateSelected(normalized);
       }
     }
-    widget.onEmptySlotTapped?.call(slotStart, Offset.zero);
+    widget.onEmptySlotTapped?.call(slotStart, details.globalPosition);
   }
 
   void _handleGridPointerDown(PointerDownEvent event) {

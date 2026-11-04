@@ -29,6 +29,7 @@ import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:omemo_dart/omemo_dart.dart' as omemo;
 import 'package:path/path.dart' as p;
+import 'package:stream_transform/stream_transform.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart';
 import 'package:uuid/uuid.dart';
@@ -409,6 +410,21 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
   });
 
+  Future<ChatDeletionSelection> captureChatDeletion(String chatId);
+  Future<void> deleteMessagesLocally({
+    required ChatDeletionSelection selection,
+    bool removeChat = false,
+  });
+  Future<bool> isConversationDeleted({
+    required String accountJid,
+    required String peerJid,
+  });
+  Future<bool> isMessageDeleted(Message message, {required Chat chat});
+  Future<bool> discardEmptyChatForDeletedReplay(
+    Message message, {
+    required Chat chat,
+  });
+
   Future<List<Message>> searchChatMessages({
     required String chatId,
     String? query,
@@ -418,6 +434,17 @@ abstract interface class XmppDatabase implements Database {
     String? collectionId,
     int limit,
     bool ascending,
+  });
+
+  Stream<List<Message>> watchSearchChatMessages({
+    required String chatId,
+    String? query,
+    String? subject,
+    bool excludeSubject = false,
+    MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
+    String? collectionId,
+    int limit = 200,
+    bool ascending = false,
   });
 
   Future<List<String>> subjectsForChat(String chatId);
@@ -601,6 +628,11 @@ abstract interface class XmppDatabase implements Database {
     Iterable<String> messageIds, {
     required String chatId,
     String? senderJid,
+  });
+
+  Stream<List<Message>> watchMessagesByProtocolReferenceIds(
+    Iterable<String> messageIds, {
+    required String chatId,
   });
 
   Future<List<Message>> getEmailMessagesByRfcGroup({
@@ -1729,6 +1761,7 @@ extension SpamXmppDatabase on XmppDatabase {
     LinkedXmppMamSyncStates,
     LinkedXmppPendingMutations,
     Messages,
+    MessageDeletions,
     MdsDisplayedCursors,
     MessageCollections,
     MessageCollectionMemberships,
@@ -3432,22 +3465,432 @@ ORDER BY
     Iterable<String> stanzaIds, {
     required String chatId,
   }) async {
-    final ids = stanzaIds.toList(growable: false);
-    if (ids.isEmpty) return;
-    await transaction(() async {
+    final metadataIds = await transaction(() async {
+      final selected = await _messagesForDeletion(chatId, stanzaIds);
+      return _deleteMessageRows(chatId, selected);
+    });
+    for (final id in metadataIds) {
+      await _deleteFileMetadataIfOrphaned(id);
+    }
+  }
+
+  @override
+  Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
+      transaction(() async {
+        if (await getChat(chatId) == null) {
+          throw const FormatException('Missing conversation for deletion.');
+        }
+        final selected = await (select(
+          messages,
+        )..where((row) => row.chatId.equals(chatId))).get();
+        DateTime? archiveBefore;
+        for (final message in selected) {
+          final timestamp = message.archiveTimestamp;
+          if (timestamp != null &&
+              (archiveBefore == null || timestamp.isAfter(archiveBefore))) {
+            archiveBefore = timestamp;
+          }
+        }
+        return ChatDeletionSelection(
+          chatId: chatId,
+          messageIds: selected.map((message) => message.stanzaID).toList(),
+          archiveBefore: archiveBefore,
+        );
+      });
+
+  @override
+  Future<void> deleteMessagesLocally({
+    required ChatDeletionSelection selection,
+    bool removeChat = false,
+  }) async {
+    final metadataIds = await transaction(() async {
+      final chat = await getChat(selection.chatId);
+      if (chat == null) return <String>{};
+      final accountJid = validatedAccountAddress(chat.accountJid);
+      final peerJid = validatedBareAddress(chat.peerJid);
+      if ((accountJid == null || peerJid == null) &&
+          !chat.isAxichatWelcomeThread &&
+          chat.type != ChatType.note) {
+        throw const FormatException('Missing deletion conversation identity.');
+      }
+      final selected = await _messagesForDeletion(
+        chat.chatId,
+        selection.messageIds,
+      );
+      if (selected.any(
+        (message) =>
+            message.isEmailBacked &&
+            !message.isLocalPendingEmailFailureForChat(chat),
+      )) {
+        throw const FormatException('Email deletion requires Core acceptance.');
+      }
+      if (accountJid != null &&
+          peerJid != null &&
+          !chat.isAxichatWelcomeThread &&
+          chat.type != ChatType.note) {
+        for (final message in selected) {
+          if (message.isEmailBacked) continue;
+          await into(messageDeletions).insert(
+            MessageDeletionsCompanion.insert(
+              accountJid: accountJid,
+              peerJid: peerJid,
+              senderJid: Value(_messageDeletionSenderKey(message.senderJid)),
+              stanzaId: Value(message.stanzaID),
+              originId: Value(message.trimmedOriginId),
+              mucStanzaId: Value(message.trimmedMucStanzaId),
+              serverStanzaId: Value(message.serverStanzaId),
+              serverStanzaBy: Value(message.serverStanzaBy),
+            ),
+          );
+        }
+        if (removeChat) {
+          await into(messageDeletions).insert(
+            MessageDeletionsCompanion.insert(
+              accountJid: accountJid,
+              peerJid: peerJid,
+              beforeArchiveTime: Value(selection.archiveBefore),
+              removeChat: const Value(true),
+            ),
+          );
+        }
+      }
+      final retired = await _deleteMessageRows(chat.chatId, selected);
+      if (removeChat) await _removeEmptyDeletedChat(chat.chatId);
+      return retired;
+    });
+    for (final id in metadataIds) {
+      await _deleteFileMetadataIfOrphaned(id);
+    }
+  }
+
+  @override
+  Future<bool> isConversationDeleted({
+    required String accountJid,
+    required String peerJid,
+  }) async =>
+      await (select(messageDeletions)
+            ..where(
+              (row) =>
+                  row.accountJid.equals(accountJid) &
+                  row.peerJid.equals(peerJid) &
+                  row.removeChat.equals(true),
+            )
+            ..limit(1))
+          .getSingleOrNull() !=
+      null;
+
+  String _messageDeletionSenderKey(String senderJid) {
+    final parsed = parseJid(senderJid);
+    if (parsed == null) {
+      throw const FormatException('Invalid deletion sender identity.');
+    }
+    xmppDomainToAscii(parsed.domain);
+    final bare = parsed.toBare().toString().toLowerCase();
+    return parsed.resource.isEmpty ? bare : '$bare/${parsed.resource}';
+  }
+
+  @override
+  Future<bool> isMessageDeleted(Message message, {required Chat chat}) async {
+    if (message.isEmailBacked) return false;
+    final accountJid = validatedAccountAddress(chat.accountJid);
+    final peerJid = validatedBareAddress(chat.peerJid);
+    if (accountJid == null || peerJid == null) {
+      if (chat.isAxichatWelcomeThread || chat.type == ChatType.note) {
+        return false;
+      }
+      throw const FormatException('Missing replay conversation identity.');
+    }
+    return await (select(messageDeletions)
+              ..where((row) {
+                Expression<bool> reference = row.stanzaId.equals(
+                  message.stanzaID,
+                );
+                final originId = message.trimmedOriginId;
+                if (originId != null) {
+                  reference = reference | row.originId.equals(originId);
+                }
+                final mucId = message.trimmedMucStanzaId;
+                if (mucId != null) {
+                  reference = reference | row.mucStanzaId.equals(mucId);
+                }
+                final serverId = message.serverStanzaId;
+                final serverBy = message.serverStanzaBy;
+                if (serverId != null && serverBy != null) {
+                  reference =
+                      reference |
+                      (row.serverStanzaId.equals(serverId) &
+                          row.serverStanzaBy.equals(serverBy));
+                }
+                var match =
+                    row.senderJid.equals(
+                      _messageDeletionSenderKey(message.senderJid),
+                    ) &
+                    reference;
+                final archiveTimestamp = message.archiveTimestamp;
+                if (archiveTimestamp != null) {
+                  match =
+                      match |
+                      (row.removeChat.equals(true) &
+                          row.beforeArchiveTime.isBiggerThanValue(
+                            archiveTimestamp,
+                          ));
+                }
+                return row.accountJid.equals(accountJid) &
+                    row.peerJid.equals(peerJid) &
+                    match;
+              })
+              ..limit(1))
+            .getSingleOrNull() !=
+        null;
+  }
+
+  @override
+  Future<bool> discardEmptyChatForDeletedReplay(
+    Message message, {
+    required Chat chat,
+  }) => transaction(() async {
+    if (!await isMessageDeleted(message, chat: chat)) return false;
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    if (accountJid == null || peerJid == null) {
+      throw const FormatException('Missing replay conversation identity.');
+    }
+    if (await isConversationDeleted(accountJid: accountJid, peerJid: peerJid)) {
+      await _removeEmptyDeletedChat(chat.chatId);
+    }
+    return true;
+  });
+
+  Future<void> _removeEmptyDeletedChat(String chatId) async {
+    if (await (select(messages)
+              ..where((row) => row.chatId.equals(chatId))
+              ..limit(1))
+            .getSingleOrNull() !=
+        null) {
+      return;
+    }
+    await (delete(
+      emailChatAccounts,
+    )..where((row) => row.chatId.equals(chatId))).go();
+    await (delete(chats)..where((row) => row.chatId.equals(chatId))).go();
+  }
+
+  Iterable<List<T>> _messageDeletionBatches<T>(Iterable<T> values) sync* {
+    const batchSize = 100;
+    final items = values.toList(growable: false);
+    for (var start = 0; start < items.length; start += batchSize) {
+      final end = start + batchSize;
+      yield items.sublist(start, end < items.length ? end : items.length);
+    }
+  }
+
+  Future<List<Message>> _messagesForDeletion(
+    String chatId,
+    Iterable<String> messageIds,
+  ) async {
+    final selected = <Message>[];
+    for (final batch in _messageDeletionBatches(messageIds.toSet())) {
+      selected.addAll(
+        await (select(messages)..where(
+              (row) => row.chatId.equals(chatId) & row.stanzaID.isIn(batch),
+            ))
+            .get(),
+      );
+    }
+    return selected;
+  }
+
+  Future<Set<String>> _deleteMessageRows(
+    String chatId,
+    List<Message> selected,
+  ) async {
+    final metadataIds = <String>{};
+    final shareIds = <String>{};
+    for (final batch in _messageDeletionBatches(selected)) {
+      final ids = batch.map((message) => message.stanzaID).toList();
+      final references = batch
+          .expand((message) => message.referenceIds)
+          .toSet();
+      metadataIds.addAll(
+        batch.map((message) => message.fileMetadataID).whereType<String>(),
+      );
+      final attachments =
+          await (select(messageAttachments)..where(
+                (row) => row.chatId.equals(chatId) & row.messageId.isIn(ids),
+              ))
+              .get();
+      metadataIds.addAll(
+        attachments.map((attachment) => attachment.fileMetadataId),
+      );
       await reactionsAccessor.deleteByMessages(ids, chatId: chatId);
       await reactionsAccessor.deleteStatesByMessages(ids, chatId: chatId);
+      await (delete(messageCollectionMemberships)..where(
+            (row) => row.chatId.equals(chatId) & row.messageStanzaId.isIn(ids),
+          ))
+          .go();
+      final xmppReferences = <String>{};
+      final nativeIdsByAccount = <int, Set<int>>{};
+      final emailReferencesByAccount = <int, Set<String>>{};
+      for (final message in batch) {
+        if (!message.isEmailBacked) {
+          xmppReferences.addAll(message.referenceIds);
+          continue;
+        }
+        final accountId = message.deltaAccountId;
+        final nativeId = message.deltaMsgId;
+        if (accountId == null || nativeId == null) {
+          continue;
+        }
+        nativeIdsByAccount.putIfAbsent(accountId, () => {}).add(nativeId);
+        final references = emailReferencesByAccount.putIfAbsent(
+          accountId,
+          () => {},
+        );
+        final reference = message.collectionReference(isGroupChat: false);
+        if (reference != null) {
+          references.add(reference.value);
+        }
+      }
+      if (xmppReferences.isNotEmpty) {
+        await (delete(messageCollectionMemberships)..where(
+              (row) =>
+                  row.chatId.equals(chatId) &
+                  row.messageStanzaId.isNull() &
+                  row.deltaAccountId.isNull() &
+                  row.messageReferenceId.isIn(xmppReferences),
+            ))
+            .go();
+      }
+      for (final entry in nativeIdsByAccount.entries) {
+        final emailReferences = emailReferencesByAccount[entry.key]!;
+        await (delete(messageCollectionMemberships)..where((row) {
+              var match =
+                  row.deltaAccountId.equals(entry.key) &
+                  row.deltaMsgId.isIn(entry.value);
+              if (emailReferences.isNotEmpty) {
+                match =
+                    match |
+                    (row.deltaMsgId.isNull() &
+                        (row.deltaAccountId.equals(entry.key) |
+                            row.deltaAccountId.isNull()) &
+                        (row.messageOriginId.isIn(emailReferences) |
+                            row.messageReferenceId.isIn(emailReferences)));
+              }
+              return row.chatId.equals(chatId) &
+                  row.messageStanzaId.isNull() &
+                  match;
+            }))
+            .go();
+      }
+      await (delete(messageAttachments)..where(
+            (row) => row.chatId.equals(chatId) & row.messageId.isIn(ids),
+          ))
+          .go();
+      await (delete(messagePins)..where(
+            (row) =>
+                row.chatId.equals(chatId) &
+                row.messageReferenceId.isIn(references),
+          ))
+          .go();
+      await (delete(pinnedMessages)..where(
+            (row) =>
+                row.chatId.equals(chatId) &
+                row.messageStanzaId.isIn(references),
+          ))
+          .go();
       await (delete(mdsDisplayedCursors)..where(
-            (tbl) =>
-                (tbl.chatId.equals(chatId) & tbl.messageStanzaId.isIn(ids)),
+            (row) => row.chatId.equals(chatId) & row.messageStanzaId.isIn(ids),
           ))
           .go();
-      await (delete(messages)..where(
-            (tbl) => (tbl.chatId.equals(chatId) & tbl.stanzaID.isIn(ids)),
-          ))
+      await (delete(
+            messages,
+          )..where((row) => row.chatId.equals(chatId) & row.stanzaID.isIn(ids)))
           .go();
-    });
+      for (final message in batch) {
+        final accountId = message.deltaAccountId;
+        final nativeId = message.deltaMsgId;
+        if (accountId == null || nativeId == null) continue;
+        if (await (select(messages)
+                  ..where(
+                    (row) =>
+                        row.deltaAccountId.equals(accountId) &
+                        row.deltaMsgId.equals(nativeId),
+                  )
+                  ..limit(1))
+                .getSingleOrNull() !=
+            null) {
+          continue;
+        }
+        final copies =
+            await (select(messageCopies)..where(
+                  (row) =>
+                      row.dcAccountId.equals(accountId) &
+                      row.dcMsgId.equals(nativeId),
+                ))
+                .get();
+        shareIds.addAll(copies.map((copy) => copy.shareId));
+        await (delete(messageCopies)..where(
+              (row) =>
+                  row.dcAccountId.equals(accountId) &
+                  row.dcMsgId.equals(nativeId),
+            ))
+            .go();
+      }
+    }
+    for (final batch in _messageDeletionBatches(shareIds)) {
+      final remaining = await (select(
+        messageCopies,
+      )..where((row) => row.shareId.isIn(batch))).get();
+      final expired = batch.toSet().difference(
+        remaining.map((copy) => copy.shareId).toSet(),
+      );
+      await (delete(
+        messageParticipants,
+      )..where((row) => row.shareId.isIn(expired))).go();
+      await (delete(
+        messageShares,
+      )..where((row) => row.shareId.isIn(expired))).go();
+    }
+    await _refreshChatSummaryAfterMessageRemoval(jid: chatId);
+    return metadataIds;
   }
+
+  @override
+  Stream<List<Message>> watchSearchChatMessages({
+    required String chatId,
+    String? query,
+    String? subject,
+    bool excludeSubject = false,
+    MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
+    String? collectionId,
+    int limit = 200,
+    bool ascending = false,
+  }) =>
+      tableUpdates(
+            TableUpdateQuery.allOf([
+              TableUpdateQuery.onTable(messages),
+              TableUpdateQuery.onTable(messageCopies),
+              TableUpdateQuery.onTable(messageShares),
+              TableUpdateQuery.onTable(messageParticipants),
+              TableUpdateQuery.onTable(messageCollectionMemberships),
+              TableUpdateQuery.onTable(chats),
+              TableUpdateQuery.onTable(privateContactRecords),
+              TableUpdateQuery.onTable(messageCollections),
+            ]),
+          )
+          .startWith(const <TableUpdate>{})
+          .asyncMap(
+            (_) => searchChatMessages(
+              chatId: chatId,
+              query: query,
+              subject: subject,
+              excludeSubject: excludeSubject,
+              filter: filter,
+              collectionId: collectionId,
+              limit: limit,
+              ascending: ascending,
+            ),
+          );
 
   @override
   Future<List<Message>> searchChatMessages({
@@ -4939,17 +5382,49 @@ ORDER BY timestamp ASC, rowid ASC
     required String chatId,
     String? senderJid,
   }) async {
+    final ids = messageIds.toSet().toList(growable: false);
+    return transaction(() async {
+      final result = <String, Message>{};
+      for (final batch in _chunked(ids, batchSize: 100)) {
+        final matches = await _messagesByProtocolReferencesQuery(
+          batch,
+          chatId: chatId,
+          senderJid: senderJid,
+        ).get();
+        for (final message in matches) {
+          result[message.stanzaID] = message;
+        }
+      }
+      return result.values.toList(growable: false);
+    });
+  }
+
+  @override
+  Stream<List<Message>> watchMessagesByProtocolReferenceIds(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) {
+    final ids = messageIds.toSet().toList(growable: false);
+    return tableUpdates(TableUpdateQuery.onTable(messages))
+        .startWith(const <TableUpdate>{})
+        .asyncMap(
+          (_) => getMessagesByProtocolReferenceIds(ids, chatId: chatId),
+        );
+  }
+
+  Selectable<Message> _messagesByProtocolReferencesQuery(
+    Iterable<String> messageIds, {
+    required String chatId,
+    String? senderJid,
+  }) {
     final normalized = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList(growable: false);
-    if (normalized.isEmpty) {
-      return const <Message>[];
-    }
     final normalizedChatId = chatId.trim();
-    if (normalizedChatId.isEmpty) {
-      return const <Message>[];
+    if (normalized.isEmpty || normalizedChatId.isEmpty) {
+      return select(messages)..where((_) => const Constant(false));
     }
     final query = select(messages)
       ..where((tbl) {
@@ -4962,7 +5437,7 @@ ORDER BY timestamp ASC, rowid ASC
             _messageSenderPredicate(tbl, senderJid) &
             protocolReferences;
       });
-    return query.get();
+    return query;
   }
 
   @override
@@ -5615,7 +6090,7 @@ ORDER BY timestamp ASC, rowid ASC
     ChatType chatType = ChatType.chat,
     String? selfJid,
     EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
-  }) async {
+  }) => transaction(() async {
     if (chatType != ChatType.chat &&
         newDirectXmppChatEncryptionProtocol != null) {
       throw ArgumentError.value(
@@ -5648,10 +6123,16 @@ ORDER BY timestamp ASC, rowid ASC
     final bool shouldUpdateChatSummary =
         !isInternalSync && !_messageExcludedFromChatSummary(message);
     final currentChat = await getChat(message.chatId);
-    if (currentChat == null &&
-        !message.isEmailBacked &&
-        !isAxichatWelcomeThreadJid(message.chatId)) {
-      throw StateError('XMPP message $messageId has no canonical owning chat.');
+    if (currentChat != null &&
+        await isMessageDeleted(message, chat: currentChat)) {
+      return const MessageSaveResult(
+        change: MessageSaveChange.ignored,
+        unreadDelta: 0,
+        chatSummaryChanged: false,
+      );
+    }
+    if (currentChat == null && !isAxichatWelcomeThreadJid(message.chatId)) {
+      throw const FormatException('Message has no canonical owning chat.');
     }
     final currentUnreadCount = currentChat?.unreadCount ?? 0;
     final existingMessage = await messagesAccessor.selectOne((
@@ -5984,7 +6465,7 @@ ORDER BY timestamp ASC, rowid ASC
             : MessageSaveChange.merged,
       );
     });
-  }
+  });
 
   bool _messageCountsTowardUnread({required Message message}) {
     return message.hasUnreadContent;
@@ -6730,75 +7211,7 @@ WHERE chat_jid = ?
     required String chatId,
     String? selfJid,
     String? emailSelfJid,
-  }) async {
-    _log.info('Deleting message');
-    final existing = await messagesAccessor.selectOne((
-      chatId: chatId,
-      stanzaId: messageId,
-    ));
-    if (existing == null) return;
-    final metadataIds = <String>{};
-    final directMetadataId = existing.fileMetadataID?.trim();
-    if (directMetadataId != null && directMetadataId.isNotEmpty) {
-      metadataIds.add(directMetadataId);
-    }
-    await transaction(() async {
-      await reactionsAccessor.deleteByMessage(messageId, chatId: chatId);
-      await reactionsAccessor.deleteStatesByMessage(messageId, chatId: chatId);
-      await (delete(mdsDisplayedCursors)..where(
-            (tbl) =>
-                (tbl.chatId.equals(chatId) &
-                tbl.messageStanzaId.equals(messageId)),
-          ))
-          .go();
-      metadataIds.addAll(
-        await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
-      );
-      final referenceIds = existing.referenceIds;
-      if (referenceIds.isNotEmpty) {
-        await (delete(messagePins)
-              ..where((tbl) => tbl.chatId.equals(existing.chatId))
-              ..where((tbl) => tbl.messageReferenceId.isIn(referenceIds)))
-            .go();
-        await (delete(pinnedMessages)
-              ..where((tbl) => tbl.chatId.equals(existing.chatId))
-              ..where((tbl) => tbl.messageStanzaId.isIn(referenceIds)))
-            .go();
-      }
-      await messagesAccessor.deleteOne((chatId: chatId, stanzaId: messageId));
-      final chat = await getChat(existing.chatId);
-      if (chat == null) return;
-      final lastMessage = await getLastMessageForChat(chat.chatId);
-      final lastMessagePreview = await _messagePreview(
-        trimmedBody: lastMessage?.body?.trim(),
-        subject: lastMessage?.subject,
-        deltaChatId: lastMessage?.deltaChatId,
-        deltaMsgId: lastMessage?.deltaMsgId,
-        fileMetadataId: lastMessage?.fileMetadataID,
-        hasAttachment: lastMessage?.fileMetadataID?.isNotEmpty == true,
-        pseudoMessageType: lastMessage?.pseudoMessageType,
-        pseudoMessageData: lastMessage?.pseudoMessageData,
-      );
-      await (update(
-        chats,
-      )..where((row) => row.chatId.equals(chat.chatId))).write(
-        ChatsCompanion(
-          lastMessage: Value(lastMessagePreview),
-          lastChangeTimestamp: Value(
-            lastMessage?.timestamp ?? chat.lastChangeTimestamp,
-          ),
-          unreadCount: Value(
-            lastMessage == null
-                ? 0
-                : await countUnreadMessagesForChat(chat.chatId),
-          ),
-        ),
-      );
-    });
-    for (final metadataId in metadataIds) {
-      await _deleteFileMetadataIfOrphaned(metadataId);
-    }
-  }
+  }) => deleteMessagesByStanzaIds([messageId], chatId: chatId);
 
   @override
   Future<void> replaceDeltaPlaceholderSelfJids({
@@ -6939,199 +7352,15 @@ WHERE delta_account_id = ?
 
   @override
   Future<void> removeChatMessages(String jid) async {
-    const int deleteBatchSize = 900;
-    Iterable<List<T>> chunked<T>(List<T> items) sync* {
-      for (var index = 0; index < items.length; index += deleteBatchSize) {
-        final end = index + deleteBatchSize;
-        yield items.sublist(index, end > items.length ? items.length : end);
-      }
-    }
-
-    final pruned = await customSelect(
-      '''
-      SELECT stanza_i_d AS message_id, origin_i_d,
-             muc_stanza_id, delta_msg_id, delta_account_id
-      FROM messages
-      WHERE chat_jid = ?
-      ''',
-      variables: [Variable<String>(jid)],
-      readsFrom: {messages},
-    ).get();
-
-    if (pruned.isEmpty) {
-      await _refreshChatSummaryAfterMessageRemoval(jid: jid);
-      return;
-    }
-
-    final referenceIds = <String>{};
-    final Map<int, List<int>> deltaMsgIdsByAccount = {};
-    final messageIds = <String>[];
-    for (final row in pruned) {
-      final messageId = row.read<String>('message_id');
-      messageIds.add(messageId);
-      referenceIds.add(messageId);
-      final originId = row.read<String?>('origin_i_d')?.trim();
-      if (originId != null && originId.isNotEmpty) {
-        referenceIds.add(originId);
-      }
-      final mucStanzaId = row.read<String?>('muc_stanza_id')?.trim();
-      if (mucStanzaId != null && mucStanzaId.isNotEmpty) {
-        referenceIds.add(mucStanzaId);
-      }
-      final deltaMsgId = row.read<int?>('delta_msg_id');
-      final deltaAccountId = row.read<int>('delta_account_id');
-      if (deltaMsgId != null) {
-        deltaMsgIdsByAccount
-            .putIfAbsent(deltaAccountId, () => <int>[])
-            .add(deltaMsgId);
-      }
-    }
-
-    final metadataIds = <String>{};
-    if (messageIds.isNotEmpty) {
-      for (final batch in chunked(messageIds)) {
-        final rows =
-            await (selectOnly(messageAttachments)
-                  ..addColumns([messageAttachments.fileMetadataId])
-                  ..where(
-                    (messageAttachments.chatId.equals(jid) &
-                        messageAttachments.messageId.isIn(batch)),
-                  ))
-                .get();
-        for (final row in rows) {
-          final metadataId = row.read(messageAttachments.fileMetadataId);
-          if (metadataId != null && metadataId.isNotEmpty) {
-            metadataIds.add(metadataId);
-          }
-        }
-      }
-    }
-    if (messageIds.isNotEmpty) {
-      for (final batch in chunked(messageIds)) {
-        final rows =
-            await (selectOnly(messages)
-                  ..addColumns([messages.fileMetadataID])
-                  ..where(
-                    (messages.chatId.equals(jid) &
-                        messages.stanzaID.isIn(batch)),
-                  ))
-                .get();
-        for (final row in rows) {
-          final metadataId = row.read(messages.fileMetadataID)?.trim();
-          if (metadataId != null && metadataId.isNotEmpty) {
-            metadataIds.add(metadataId);
-          }
-        }
-      }
-    }
-
-    await transaction(() async {
-      await (delete(
-        reactionStates,
-      )..where((row) => row.chatId.equals(jid))).go();
-      final shareIds = <String>{};
-      if (deltaMsgIdsByAccount.isNotEmpty) {
-        for (final entry in deltaMsgIdsByAccount.entries) {
-          final accountId = entry.key;
-          final messageIds = entry.value;
-          for (final batch in chunked(messageIds)) {
-            final copies =
-                await (select(messageCopies)..where(
-                      (tbl) =>
-                          tbl.dcAccountId.equals(accountId) &
-                          tbl.dcMsgId.isIn(batch),
-                    ))
-                    .get();
-            shareIds.addAll(copies.map((copy) => copy.shareId));
-
-            await (delete(messageCopies)..where(
-                  (tbl) =>
-                      tbl.dcAccountId.equals(accountId) &
-                      tbl.dcMsgId.isIn(batch),
-                ))
-                .go();
-          }
-        }
-      }
-
-      if (messageIds.isNotEmpty) {
-        for (final batch in chunked(messageIds)) {
-          await (delete(reactions)..where(
-                (tbl) => (tbl.chatId.equals(jid) & tbl.messageID.isIn(batch)),
-              ))
-              .go();
-        }
-        for (final batch in chunked(messageIds)) {
-          await (delete(messageAttachments)..where(
-                (tbl) => (tbl.chatId.equals(jid) & tbl.messageId.isIn(batch)),
-              ))
-              .go();
-        }
-        for (final batch in chunked(referenceIds.toList(growable: false))) {
-          await (delete(messagePins)
-                ..where((tbl) => tbl.messageReferenceId.isIn(batch))
-                ..where((tbl) => tbl.chatId.equals(jid)))
-              .go();
-        }
-        for (final batch in chunked(referenceIds.toList(growable: false))) {
-          await (delete(pinnedMessages)
-                ..where((tbl) => tbl.messageStanzaId.isIn(batch))
-                ..where((tbl) => tbl.chatId.equals(jid)))
-              .go();
-        }
-        for (final batch in chunked(messageIds)) {
-          await (delete(mdsDisplayedCursors)..where(
-                (tbl) =>
-                    (tbl.chatId.equals(jid) & tbl.messageStanzaId.isIn(batch)),
-              ))
-              .go();
-        }
-        for (final batch in chunked(messageIds)) {
-          await (delete(messages)..where(
-                (tbl) => (tbl.chatId.equals(jid) & tbl.stanzaID.isIn(batch)),
-              ))
-              .go();
-        }
-      }
-
-      if (shareIds.isNotEmpty) {
-        final remainingShareIds = <String>{};
-        final shareIdList = shareIds.toList(growable: false);
-        for (final batch in chunked(shareIdList)) {
-          final rows =
-              await (selectOnly(messageCopies)
-                    ..addColumns([messageCopies.shareId])
-                    ..where(messageCopies.shareId.isIn(batch)))
-                  .get();
-          remainingShareIds.addAll(
-            rows
-                .map((row) => row.read(messageCopies.shareId))
-                .whereType<String>(),
-          );
-        }
-
-        final expiredShares = shareIds
-            .difference(remainingShareIds)
-            .toList(growable: false);
-        if (expiredShares.isNotEmpty) {
-          for (final batch in chunked(expiredShares)) {
-            await (delete(
-              messageParticipants,
-            )..where((tbl) => tbl.shareId.isIn(batch))).go();
-          }
-          for (final batch in chunked(expiredShares)) {
-            await (delete(
-              messageShares,
-            )..where((tbl) => tbl.shareId.isIn(batch))).go();
-          }
-        }
-      }
+    final metadataIds = await transaction(() async {
+      final selected = await (select(
+        messages,
+      )..where((row) => row.chatId.equals(jid))).get();
+      return _deleteMessageRows(jid, selected);
     });
-
-    for (final metadataId in metadataIds) {
-      await _deleteFileMetadataIfOrphaned(metadataId);
+    for (final id in metadataIds) {
+      await _deleteFileMetadataIfOrphaned(id);
     }
-    await _refreshChatSummaryAfterMessageRemoval(jid: jid);
   }
 
   Future<void> _refreshChatSummaryAfterMessageRemoval({

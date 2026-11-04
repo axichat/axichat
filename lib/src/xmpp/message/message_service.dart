@@ -1465,6 +1465,34 @@ enum _DraftReplicaPreparationStatus {
 enum _DraftSaveBasePolicy { merge, requireCurrent }
 
 mixin MessageService on XmppBase, BaseStreamService, BlockingService {
+  final AsyncQueue _messageDeletionOperations = AsyncQueue();
+
+  Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
+      _dbOpReturning<XmppDatabase, ChatDeletionSelection>(
+        (db) => db.captureChatDeletion(chatId),
+      );
+
+  Future<void> deleteMessagesForMe({
+    required String chatId,
+    required List<String> messageIds,
+  }) => _deleteMessagesLocally(
+    ChatDeletionSelection(chatId: chatId, messageIds: messageIds),
+  );
+
+  Future<void> _deleteMessagesLocally(
+    ChatDeletionSelection selection, {
+    bool removeChat = false,
+  }) => _messageDeletionOperations.run(() async {
+    final epoch = lifecycleEpoch;
+    await _dbOp<XmppDatabase>((db) async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      await db.deleteMessagesLocally(
+        selection: selection,
+        removeChat: removeChat,
+      );
+    });
+  });
+
   static const int _maxLinkedXmppPendingMutationsPerAccount = 256;
 
   LinkedXmppConnectionProvider? _linkedXmppConnectionProvider;
@@ -5197,37 +5225,55 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<Chat> _ensureInboundXmppChat({
+  Future<Chat?> _ensureInboundXmppChat({
     required String accountJid,
     required String peerJid,
     required ChatType chatType,
+    required mox.MessageEvent event,
   }) {
-    return Future<Chat>.value(
-      _dbOpReturning<XmppDatabase, Chat>((db) async {
+    return _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.transaction(() async {
         final existing = await db.getDirectChat(
           accountJid: accountJid,
           peerJid: peerJid,
         );
         if (existing != null) return existing;
+        final Chat persisted;
         if (chatType == ChatType.chat) {
-          return db.ensureXmppChat(accountJid: accountJid, peerJid: peerJid);
-        }
-        final created = Chat.xmpp(
-          chatId: sameBareAddress(accountJid, myJid)
-              ? peerJid
-              : const Uuid().v4(),
-          accountJid: accountJid,
-          peerJid: peerJid,
-        ).copyWith(type: chatType);
-        await db.createChat(created);
-        final persisted = await db.getDirectChat(
-          accountJid: accountJid,
-          peerJid: peerJid,
-        );
-        if (persisted == null) {
-          throw StateError(
-            'Failed to persist the canonical inbound XMPP chat identity.',
+          persisted = await db.ensureXmppChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
           );
+        } else {
+          final created = Chat.xmpp(
+            chatId: sameBareAddress(accountJid, myJid)
+                ? peerJid
+                : const Uuid().v4(),
+            accountJid: accountJid,
+            peerJid: peerJid,
+          ).copyWith(type: chatType);
+          await db.createChat(created);
+          final stored = await db.getDirectChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+          );
+          if (stored == null) {
+            throw StateError(
+              'Failed to persist the canonical inbound XMPP chat identity.',
+            );
+          }
+          persisted = stored;
+        }
+        if (normalizeWireMessageReferenceValue(event.id) != null &&
+            await db.discardEmptyChatForDeletedReplay(
+              Message.fromMox(
+                event,
+                chatId: persisted.chatId,
+                accountJid: accountJid,
+              ),
+              chat: persisted,
+            )) {
+          return null;
         }
         return persisted;
       }),
@@ -5255,10 +5301,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chat = await _ensureInboundXmppChat(
       accountJid: accountJid,
       peerJid: peerJid,
+      event: event,
       chatType: event.type == _messageTypeGroupchat
           ? ChatType.groupChat
           : ChatType.chat,
     );
+    if (chat == null) {
+      if (isPrincipalAccount) await _acknowledgeMessage(event);
+      return LinkedXmppIngestionOutcome.durableMessage;
+    }
 
     final reactionDisposition = await _handleReactions(
       event,
@@ -5369,6 +5420,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ? _axiWelcomeDuplicateKeyForEvent(message, event)
         : null;
     final stableScope = message.chatId;
+
+    if (await _dbOpReturning<XmppDatabase, bool>(
+      (db) => db.isMessageDeleted(message, chat: chat),
+    )) {
+      if (isPrincipalAccount) {
+        await _acknowledgeMessage(event, chatId: chat.chatId);
+      }
+      return LinkedXmppIngestionOutcome.durableMessage;
+    }
 
     if (await _isDuplicate(
       message,
@@ -6444,6 +6504,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final incomingMucStanzaId = incoming.trimmedMucStanzaId;
         if (existing == null) return;
         duplicateMessageId = existing.stanzaID;
+        if (incoming.archiveTimestamp != null &&
+            existing.archiveTimestamp == null) {
+          existing = existing.copyWith(
+            archiveTimestamp: incoming.archiveTimestamp,
+          );
+          await db.updateMessage(existing);
+        }
 
         final chat = await db.getChat(incoming.chatId);
         final chatAccountJid = chat?.accountJid;
@@ -7057,6 +7124,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ),
     );
   }
+
+  Stream<List<Message>> searchChatMessagesStream({
+    required String chatId,
+    String? query,
+    String? subject,
+    bool excludeSubject = false,
+    MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
+    String? collectionId,
+    SearchSortOrder sortOrder = SearchSortOrder.newestFirst,
+    int limit = 200,
+  }) => createSingleItemStream<List<Message>, XmppDatabase>(
+    watchFunction: (db) async => db.watchSearchChatMessages(
+      chatId: chatId,
+      query: query,
+      subject: subject,
+      excludeSubject: excludeSubject,
+      filter: filter,
+      collectionId: collectionId,
+      limit: limit,
+      ascending: sortOrder == SearchSortOrder.oldestFirst,
+    ),
+  );
 
   Future<List<String>> subjectsForChat(String chatId) async =>
       await _dbOpReturning<XmppDatabase, List<String>>(
@@ -9206,6 +9295,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message? quotedMessage,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
   }) async {
+    final db = await database;
+    final chat = await db.getChat(context.chatId);
+    if (chat == null || await db.isMessageDeleted(message, chat: chat)) {
+      throw XmppMessageException();
+    }
     final stanza = _buildOutgoingMessageEvent(
       message: message,
       peerJid: context.peerJid,
@@ -11322,6 +11416,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.getMessagesByProtocolReferenceIds(messageIds, chatId: chatId),
     );
   }
+
+  Stream<List<Message>> messagesByProtocolReferenceIdsStream(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) => createSingleItemStream<List<Message>, XmppDatabase>(
+    watchFunction: (db) async =>
+        db.watchMessagesByProtocolReferenceIds(messageIds, chatId: chatId),
+  );
 
   Future<List<Message>> loadEmailMessagesByRfcGroup(Message message) async {
     final originId = message.originID?.trim();
@@ -14391,6 +14493,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   @override
   Future<void> _reset() async {
+    await _messageDeletionOperations.pending;
     final abort = XmppAbortedException();
     final abortStackTrace = StackTrace.current;
     await _abortCalendarSyncQueue(abort, abortStackTrace);

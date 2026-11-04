@@ -13,6 +13,27 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le calendrier affiche déjà la journée d’aujourd’hui.';
 
   @override
+  String get chatDeleteForMe => 'Supprimer sur cet appareil';
+
+  @override
+  String get chatDeleteForMeConfirm =>
+      'Supprimer ce message de cet appareil ? Il restera sur vos autres appareils.';
+
+  @override
+  String get chatDeleteEmail => 'Supprimer l’e-mail';
+
+  @override
+  String get chatDeleteEmailConfirm =>
+      'Supprimer cet e-mail de cet appareil et de votre boîte mail ? Les copies téléchargées sur d’autres appareils peuvent rester.';
+
+  @override
+  String get chatDeletionSuccess => 'Message supprimé.';
+
+  @override
+  String get chatDeletionFailed =>
+      'Impossible de supprimer le message. Réessayez.';
+
+  @override
   String get notificationChannelTransfers => 'Transferts';
 
   @override
@@ -3980,7 +4001,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return 'Supprimer ce chat sur cet appareil : $chatTitle';
+    return 'Supprimer $chatTitle et ses messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.';
   }
 
   @override
@@ -3988,7 +4009,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Supprimer définitivement les messages';
 
   @override
-  String get chatsDeleteSuccess => 'Chat supprimé localement';
+  String get chatsDeleteSuccess => 'Discussion supprimée.';
 
   @override
   String get chatsExportNoContent => 'Aucun texte à exporter';
@@ -4119,9 +4140,9 @@ class AppLocalizationsFr extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Ceci supprime # chats et tous leurs messages de cet appareil. Action irréversible ici.',
+          'Supprimer # discussions et leurs messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
       one:
-          'Ceci supprime 1 chat et tous ses messages de cet appareil. Action irréversible ici.',
+          'Supprimer 1 discussion et ses messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
     );
     return '$_temp0';
   }

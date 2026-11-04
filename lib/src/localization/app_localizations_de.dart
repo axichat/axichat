@@ -13,6 +13,27 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Kalender zeigt bereits den heutigen Tag.';
 
   @override
+  String get chatDeleteForMe => 'Auf diesem Gerät löschen';
+
+  @override
+  String get chatDeleteForMeConfirm =>
+      'Diese Nachricht von diesem Gerät löschen? Auf deinen anderen Geräten bleibt sie erhalten.';
+
+  @override
+  String get chatDeleteEmail => 'E-Mail löschen';
+
+  @override
+  String get chatDeleteEmailConfirm =>
+      'Diese E-Mail von diesem Gerät und aus deinem Postfach löschen? Heruntergeladene Kopien auf anderen Geräten können erhalten bleiben.';
+
+  @override
+  String get chatDeletionSuccess => 'Nachricht gelöscht.';
+
+  @override
+  String get chatDeletionFailed =>
+      'Die Nachricht konnte nicht gelöscht werden. Versuche es erneut.';
+
+  @override
   String get notificationChannelTransfers => 'Übertragungen';
 
   @override
@@ -3978,14 +3999,14 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return 'Diesen Chat auf diesem Gerät löschen: $chatTitle';
+    return '$chatTitle und die Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.';
   }
 
   @override
   String get chatsDeleteMessagesOption => 'Nachrichten dauerhaft löschen';
 
   @override
-  String get chatsDeleteSuccess => 'Chat lokal gelöscht';
+  String get chatsDeleteSuccess => 'Chat gelöscht.';
 
   @override
   String get chatsExportNoContent => 'Kein Textinhalt zum Exportieren';
@@ -4115,9 +4136,9 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Dadurch werden # Chats mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
+          '# Chats und ihre Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.',
       one:
-          'Dadurch wird 1 Chat mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
+          '1 Chat und seine Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.',
     );
     return '$_temp0';
   }

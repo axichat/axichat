@@ -431,6 +431,29 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
          ),
        ) {
     on<_ChatUpdated>(_onChatUpdated, transformer: restartable());
+    on<_ChatReferencedMessagesUpdated>((event, emit) {
+      if (event.generation != _referencedMessagesGeneration ||
+          state.chat?.chatId != event.chatId) {
+        return;
+      }
+      final quoted = <String, Message>{};
+      for (final message in event.messages) {
+        _indexMessageByReference(quoted, message);
+      }
+      final focused = state.focused;
+      emit(
+        state.copyWith(
+          quotedMessagesById: quoted,
+          focused:
+              focused != null &&
+                  _referencedMessageIds.contains(focused.stanzaID)
+              ? event.messages
+                    .where((message) => message.stanzaID == focused.stanzaID)
+                    .firstOrNull
+              : focused,
+        ),
+      );
+    });
     on<_ChatEncryptionDevicesUpdated>(
       (event, emit) => emit(
         state.copyWith(
@@ -608,7 +631,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _chatSubscription = _chatsService.chatStream(selectedChatId).listen((
         chat,
       ) {
-        if (chat == null) {
+        if (chat == null && state.chat == null) {
           return;
         }
         add(_ChatUpdated(chat));
@@ -672,6 +695,33 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   static const messageBatchSize = 50;
+
+  Future<void> deleteMessageForMe({
+    required String chatId,
+    required String messageId,
+  }) async {
+    if (_selectedChatId != chatId || state.chat?.chatId != chatId) {
+      throw XmppMessageException();
+    }
+    final message = await _messageService.loadMessageByStanzaId(
+      messageId,
+      chatId: chatId,
+    );
+    if (message == null) return;
+    if (message.isEmailBacked) {
+      final emailService = _emailService;
+      if (emailService == null ||
+          !await emailService.deleteMessages([message])) {
+        throw XmppMessageException();
+      }
+      return;
+    }
+    await _messageService.deleteMessagesForMe(
+      chatId: chatId,
+      messageIds: [messageId],
+    );
+  }
+
   static const int _emailMessageBatchSize = 15;
   static const int _emailHydrationResultChunkSize = 4;
   static const int _emptyMessageCount = 0;
@@ -716,6 +766,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<Chat?>? _chatSubscription;
   StreamSubscription<LegacyOmemoDevices>? _encryptionDevicesSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
+  StreamSubscription<List<Message>>? _referencedMessagesSubscription;
+  Set<String> _referencedMessageIds = const {};
+  int _referencedMessagesGeneration = 0;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;
   String? _relatedChatHistoryPrincipalChatId;
@@ -2177,6 +2230,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   @override
   Future<void> close() async {
     _isClosing = true;
+    _referencedMessagesGeneration += 1;
+    await _detachAndCancelSubscription(_referencedMessagesSubscription);
+    _referencedMessagesSubscription = null;
     _chatSettingActionsDetached.complete();
     _clearVisibleEmailContentMessagesForCurrentChat();
     _restageUnresolvedUnreadBoundarySeed();
@@ -2273,14 +2329,41 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (_isClosing || isClosed) {
       return;
     }
-    _assertOwnsChat(event.chat);
+    final chat = event.chat;
+    if (chat == null) {
+      _referencedMessagesGeneration += 1;
+      final referencedSubscription = _referencedMessagesSubscription;
+      _referencedMessagesSubscription = null;
+      _referencedMessageIds = const {};
+      final messageSubscription = _messageSubscription;
+      _messageSubscription = null;
+      _messageSubscriptionGeneration += 1;
+      _clearVisibleEmailContentMessagesForCurrentChat();
+      emit(
+        state.copyWith(
+          chat: null,
+          items: const [],
+          messagesLoaded: false,
+          attachmentMetadataIdsByMessageId: const {},
+          attachmentGroupLeaderByMessageId: const {},
+          quotedMessagesById: const {},
+          pinnedMessages: const [],
+          focused: null,
+          typingParticipants: const [],
+        ),
+      );
+      await referencedSubscription?.cancel();
+      await messageSubscription?.cancel();
+      return;
+    }
+    _assertOwnsChat(chat);
     if (_encryptionDevicesSubscription == null &&
         _omemoService != null &&
         sessionMode.allowsRemoteActivity &&
-        event.chat.defaultTransport.isXmpp &&
-        event.chat.type == ChatType.chat) {
+        chat.defaultTransport.isXmpp &&
+        chat.type == ChatType.chat) {
       _encryptionDevicesSubscription = _omemoService
-          .encryptionDevicesStream(event.chat.chatId)
+          .encryptionDevicesStream(chat.chatId)
           .listen(
             (devices) => add(_ChatEncryptionDevicesUpdated(devices)),
             onError: (Object error, StackTrace stack) {
@@ -2292,7 +2375,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           );
     }
     final chatWasUninitialized = state.chat == null;
-    if (chatWasUninitialized || state.chat?.chatId != event.chat.chatId) {
+    if (chatWasUninitialized || state.chat?.chatId != chat.chatId) {
       if (!chatWasUninitialized) {
         _clearVisibleEmailContentMessagesForCurrentChat();
       }
@@ -2302,18 +2385,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _unreadBoundaryMessageId = null;
     }
     final transportChanged =
-        state.chat?.defaultTransport != event.chat.defaultTransport;
+        state.chat?.defaultTransport != chat.defaultTransport;
     final initialChatSideEffectsStarting =
         _chatStarted && !_initialChatSideEffectsStarted;
     final paginationContextChanged =
         chatWasUninitialized ||
-        state.chat?.chatId != event.chat.chatId ||
+        state.chat?.chatId != chat.chatId ||
         transportChanged ||
-        state.chat?.isEmailBacked != event.chat.isEmailBacked;
+        state.chat?.isEmailBacked != chat.isEmailBacked;
     final previousPinnedSourceKey = state.chat == null
         ? null
         : _resolvePinnedMessagesChatJid(state.chat!);
-    final nextPinnedSourceKey = _resolvePinnedMessagesChatJid(event.chat);
+    final nextPinnedSourceKey = _resolvePinnedMessagesChatJid(chat);
     final typingContextChanged =
         chatWasUninitialized ||
         transportChanged ||
@@ -2329,30 +2412,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final resetPinnedMessages =
         !chatWasUninitialized && previousPinnedSourceKey != nextPinnedSourceKey;
     final capabilitiesShouldReset = chatWasUninitialized || transportChanged;
-    final showXmppCapabilities = _xmppAllowedForChat(event.chat);
+    final showXmppCapabilities = _xmppAllowedForChat(chat);
     final typingShouldClear =
-        typingContextChanged || !_xmppAllowedForChat(event.chat);
+        typingContextChanged || !_xmppAllowedForChat(chat);
     const forcedViewFilter = MessageTimelineFilter.allWithContact;
-    final nextViewFilter = event.chat.defaultTransport.isEmail
+    final nextViewFilter = chat.defaultTransport.isEmail
         ? forcedViewFilter
         : state.viewFilter;
     final nextRoomState =
-        sessionMode.allowsRemoteActivity &&
-            event.chat.type == ChatType.groupChat
-        ? state.roomState ?? _mucService.roomStateForOrEmpty(event.chat.chatId)
+        sessionMode.allowsRemoteActivity && chat.type == ChatType.groupChat
+        ? state.roomState ?? _mucService.roomStateForOrEmpty(chat.chatId)
         : null;
     final nextRoomMemberSections = nextRoomState == null
         ? const <RoomMemberSection>[]
         : state.roomState == null
         ? _buildRoomMemberSections(nextRoomState)
         : state.roomMemberSections;
-    final unreadCount = event.chat.unreadCount;
+    final unreadCount = chat.unreadCount;
     final stagedUnreadCount = sessionMode.allowsRemoteActivity
         ? _initialChatSideEffectsStarted
-              ? _chatsService.consumeOpenChatUnreadBoundarySeed(
-                  event.chat.chatId,
-                )
-              : _chatsService.peekOpenChatUnreadBoundarySeed(event.chat.chatId)
+              ? _chatsService.consumeOpenChatUnreadBoundarySeed(chat.chatId)
+              : _chatsService.peekOpenChatUnreadBoundarySeed(chat.chatId)
         : null;
     final seededUnreadCount =
         _pendingUnreadBoundaryCount ??
@@ -2365,16 +2445,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _clearLastSeenPinnedMessageCache();
     }
     var nextState = state.copyWith(
-      chat: event.chat,
-      showAlert: event.chat.alert != null && state.chat?.alert == null,
+      chat: chat,
+      showAlert: chat.alert != null && state.chat?.alert == null,
       roomState: nextRoomState,
       roomMemberSections: nextRoomState == null
           ? const <RoomMemberSection>[]
           : nextRoomMemberSections,
       xmppOmemoReady:
-          event.chat.defaultTransport.isXmpp &&
-          (!_isLinkedXmppChat(event.chat) ||
-              _linkedXmppAccountService?.statuses[event.chat.accountJid] ==
+          chat.defaultTransport.isXmpp &&
+          (!_isLinkedXmppChat(chat) ||
+              _linkedXmppAccountService?.statuses[chat.accountJid] ==
                   LinkedXmppAccountStatus.connected),
       xmppCapabilities: capabilitiesShouldReset || !showXmppCapabilities
           ? null
@@ -2382,14 +2462,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       typingParticipants: typingShouldClear
           ? const []
           : state.typingParticipants,
-      typing: event.chat.defaultTransport.isEmail ? false : state.typing,
-      externalEmailAccount: _externalEmailAccountForChat(event.chat),
+      typing: chat.defaultTransport.isEmail ? false : state.typing,
+      externalEmailAccount: _externalEmailAccountForChat(chat),
       viewFilter: nextViewFilter,
       hasMoreLocalMessages: paginationContextChanged
           ? false
           : state.hasMoreLocalMessages,
       xmppHistoryPaginationState: _xmppPaginationStateFor(
-        event.chat,
+        chat,
         previous: state.xmppHistoryPaginationState,
         reset: paginationContextChanged,
       ),
@@ -2413,13 +2493,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ? ChatInitialUnreadBootstrapStatus.idle
           : state.initialUnreadBootstrapStatus,
     );
-    nextState = _withChatActionAvailability(nextState, event.chat);
+    nextState = _withChatActionAvailability(nextState, chat);
     emit(_withEmailContentPreparationProjection(nextState));
-    await _syncRelatedChatHistorySubscription(event.chat, emit);
+    await _syncRelatedChatHistorySubscription(chat, emit);
     if (_isClosing || emit.isDone) return;
-    await _syncEmailChatSendingAvailability(event.chat, emit);
+    await _syncEmailChatSendingAvailability(chat, emit);
     if (_isClosing || emit.isDone) return;
-    await _syncLinkedXmppAccountStatusSubscription(event.chat, emit);
+    await _syncLinkedXmppAccountStatusSubscription(chat, emit);
     if (_isClosing || emit.isDone) return;
     if (chatWasUninitialized) {
       _needsUnreadBootstrap =
@@ -2437,7 +2517,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     await _runStartedChatSideEffects(
-      event.chat,
+      chat,
       emit,
       firstChatSideEffects:
           chatWasUninitialized || initialChatSideEffectsStarting,
@@ -3166,20 +3246,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } else {
       _preChatMessagesSeen = false;
     }
-    final referencedQuotes = <String, Message>{};
-    final knownMessageIds = <String>{...state.quotedMessagesById.keys};
-    for (final message in filteredItems) {
-      _indexMessageByReference(referencedQuotes, message);
-    }
-    knownMessageIds.addAll(referencedQuotes.keys);
+    final updatedQuotedMessages = _quotedMessagesForPresentation(filteredItems);
     final missingQuoteIds = _quotedReferenceIdsForMessages(
       filteredItems,
-    ).where((id) => !knownMessageIds.contains(id)).toSet();
+    ).where((id) => !updatedQuotedMessages.containsKey(id)).toSet();
     missingQuoteCount = missingQuoteIds.length;
-    final updatedQuotedMessages = <String, Message>{
-      ...state.quotedMessagesById,
-      ...referencedQuotes,
-    };
     final storedBoundaryMessageId = _unreadBoundaryMessageId;
     final rawUnreadBoundary = _resolveStickyUnreadBoundaryMessageId(
       chat: state.chat,
@@ -3407,19 +3478,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       messages: prepared.items,
       attachmentMetadataIdsByMessageId: prepared.attachmentsByMessageId,
     );
-    final referencedQuotes = <String, Message>{};
-    final knownMessageIds = <String>{...state.quotedMessagesById.keys};
-    for (final message in filteredItems) {
-      _indexMessageByReference(referencedQuotes, message);
-    }
-    knownMessageIds.addAll(referencedQuotes.keys);
+    final updatedQuotedMessages = _quotedMessagesForPresentation(filteredItems);
     final missingQuoteIds = _quotedReferenceIdsForMessages(
       filteredItems,
-    ).where((id) => !knownMessageIds.contains(id)).toSet();
-    final updatedQuotedMessages = <String, Message>{
-      ...state.quotedMessagesById,
-      ...referencedQuotes,
-    };
+    ).where((id) => !updatedQuotedMessages.containsKey(id)).toSet();
     final enrichmentPendingUnreadBoundaryCount = pendingUnreadBoundaryCount;
     final rawUnreadBoundary = _resolveStickyUnreadBoundaryMessageId(
       chat: state.chat,
@@ -4155,11 +4217,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _refreshVisibleAttachmentProjection(emit);
   }
 
-  void _onChatRenderedMessagesHydrationRequested(
+  Future<void> _onChatRenderedMessagesHydrationRequested(
     ChatRenderedMessagesHydrationRequested event,
     Emitter<ChatState> _,
-  ) {
+  ) async {
     final messages = _messagesForRenderedEmailContentHydration(event.messages);
+    await _syncReferencedMessagesSubscription(
+      _quotedReferenceIdsForMessages(messages),
+    );
     SafeLogging.profileTrace(
       'chat.renderedHydration',
       'requested',
@@ -4301,51 +4366,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       messageCount = messages.length;
 
       final currentQuoteIds = _quotedReferenceIdsForMessages(messages);
-      final missingQuoteIds = event.missingQuoteIds
-          .where(
-            (id) =>
-                currentQuoteIds.contains(id) &&
-                !state.quotedMessagesById.containsKey(id),
-          )
-          .toSet();
-      missingQuoteCount = missingQuoteIds.length;
-      if (missingQuoteIds.isNotEmpty) {
-        final chatId = state.chat?.chatId;
-        if (chatId == null) {
-          return;
-        }
-        final loadedQuotes = await _messageService
-            .loadMessagesByProtocolReferenceIds(
-              missingQuoteIds,
-              chatId: chatId,
-            );
-        loadedQuoteCount = loadedQuotes.length;
-        if (emit.isDone) {
-          result = 'emitDoneAfterQuotes';
-          return;
-        }
-        messages = _messagesForPresentationHydration(event);
-        messageCount = messages.length;
-        final refreshedQuoteIds = _quotedReferenceIdsForMessages(messages);
-        final updatedQuotedMessages = <String, Message>{
-          ...state.quotedMessagesById,
-        };
-        var changed = false;
-        for (final message in loadedQuotes) {
-          if (!message.referenceIds.any(refreshedQuoteIds.contains)) {
-            continue;
-          }
-          for (final referenceId in message.referenceIds) {
-            if (updatedQuotedMessages[referenceId] != message) {
-              updatedQuotedMessages[referenceId] = message;
-              changed = true;
-            }
-          }
-        }
-        if (changed) {
-          emit(state.copyWith(quotedMessagesById: updatedQuotedMessages));
-        }
-      }
+      missingQuoteCount = currentQuoteIds
+          .where((id) => !state.quotedMessagesById.containsKey(id))
+          .length;
+      await _syncReferencedMessagesSubscription(currentQuoteIds);
+      loadedQuoteCount = state.quotedMessagesById.length;
 
       if (emit.isDone) {
         result = 'emitDoneBeforeMetadata';
@@ -4424,6 +4449,55 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         },
       );
     }
+  }
+
+  Set<String> _quoteReferenceIdsForPresentation(Iterable<Message> messages) =>
+      _quotedReferenceIdsForMessages([
+        ...messages,
+        ...state.pinnedMessages
+            .map((item) => item.message)
+            .whereType<Message>(),
+        ?state.focused,
+      ]);
+
+  Map<String, Message> _quotedMessagesForPresentation(
+    Iterable<Message> messages,
+  ) {
+    final quoteIds = _quoteReferenceIdsForPresentation(messages);
+    final result = <String, Message>{};
+    for (final message in [...state.quotedMessagesById.values, ...messages]) {
+      if (message.referenceIds.any(quoteIds.contains)) {
+        _indexMessageByReference(result, message);
+      }
+    }
+    return result;
+  }
+
+  Future<void> _syncReferencedMessagesSubscription(Set<String> quoteIds) async {
+    if (_isClosing) return;
+    final chatId = state.chat?.chatId;
+    if (chatId == null) return;
+    final ids = <String>{
+      ..._quoteReferenceIdsForPresentation(state.items),
+      ...quoteIds,
+      if (state.focused case final focused?) focused.stanzaID,
+    };
+    if (setEquals(ids, _referencedMessageIds)) return;
+    final generation = ++_referencedMessagesGeneration;
+    _referencedMessageIds = ids;
+    final previous = _referencedMessagesSubscription;
+    _referencedMessagesSubscription = null;
+    await previous?.cancel();
+    if (generation != _referencedMessagesGeneration ||
+        state.chat?.chatId != chatId) {
+      return;
+    }
+    _referencedMessagesSubscription = _messageService
+        .messagesByProtocolReferenceIdsStream(ids, chatId: chatId)
+        .listen(
+          (messages) =>
+              add(_ChatReferencedMessagesUpdated(messages, chatId, generation)),
+        );
   }
 
   String? _resolveStickyUnreadBoundaryMessageId({
@@ -4840,6 +4914,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ),
     );
     emit(nextState);
+    await _syncReferencedMessagesSubscription(const {});
+    if (!_isCurrentPinnedMessagesSource(sourceKey)) return;
     _requestPresentationHydrationForMessages(
       pinnedItems.map((item) => item.message).whereType<Message>(),
       hydrateEmailContent: true,
@@ -6456,6 +6532,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final chat = state.chat;
     if (messageId == null || chat == null) {
       emit(state.copyWith(focused: null));
+      await _syncReferencedMessagesSubscription(const {});
       return;
     }
     var target = state.items
@@ -6474,6 +6551,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           fetched,
         ]);
         emit(state.copyWith(items: updatedItems, focused: fetched));
+        await _syncReferencedMessagesSubscription(const {});
         _reportVisibleEmailContentMessages([fetched]);
         _requestEmailOriginalContent(fetched);
         _maybeRequestEmailQuotedText(fetched);
@@ -6481,6 +6559,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     emit(state.copyWith(focused: target));
+    await _syncReferencedMessagesSubscription(const {});
     if (target != null) {
       _reportVisibleEmailContentMessages([target]);
     }

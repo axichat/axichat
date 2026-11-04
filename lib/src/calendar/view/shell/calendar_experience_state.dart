@@ -72,6 +72,9 @@ abstract class CalendarExperienceState<
   String? _lastObservedFocusedCriticalPathId;
   int _calendarTaskDragTipMobileTabIndex = 0;
   CalendarTaskFocusRequest? _taskFocusRequest;
+  final AxiPopoverController _quickAddController = AxiPopoverController();
+  DateTime? _quickAddTime;
+  Offset? _quickAddPosition;
 
   @protected
   CalendarSizeClass? get previousLayoutSizeClass => _previousLayoutSizeClass;
@@ -147,6 +150,7 @@ abstract class CalendarExperienceState<
     _taskClipboardController.dispose();
     _cancelBucketHoverNotifier.dispose();
     _gridDragCompletionRevision.dispose();
+    _quickAddController.dispose();
     super.dispose();
   }
 
@@ -324,7 +328,40 @@ abstract class CalendarExperienceState<
                           onPressed: onOpenMeetings,
                         ),
                 ),
-          calendarGrid: calendarSurface,
+          calendarGrid: AxiContextMenu(
+            controller: _quickAddController,
+            anchor: _quickAddPosition == null
+                ? null
+                : ShadGlobalAnchor(_quickAddPosition!),
+            items: [
+              AxiMenu(
+                actions: [
+                  if (_quickAddTime case final time?) ...[
+                    AxiMenuAction(
+                      key: 'quick-add-task',
+                      label: context.l10n.meetingTypeTask,
+                      icon: Icons.check_box_outlined,
+                      onPressed: () {
+                        _quickAddController.hide();
+                        _showQuickAddTask(time);
+                      },
+                    ),
+                    if (meetingSchedulingEnabled)
+                      AxiMenuAction(
+                        key: 'quick-add-meeting',
+                        label: context.l10n.meetingTypeMeeting,
+                        icon: Icons.groups_outlined,
+                        onPressed: () {
+                          _quickAddController.hide();
+                          _showQuickAddMeeting(time);
+                        },
+                      ),
+                  ],
+                ],
+              ),
+            ],
+            child: calendarSurface,
+          ),
           dragOverlay: dragTargets,
           mobileTabShell: mobileTabShell,
           tabController: _mobileTabController,
@@ -565,26 +602,16 @@ abstract class CalendarExperienceState<
     );
   }
 
-  Future<void> _onEmptySlotTapped(DateTime time, Offset position) async {
+  void _onEmptySlotTapped(DateTime time, Offset position) {
     if (!meetingSchedulingEnabled) {
       _showQuickAddTask(time);
       return;
     }
-    final choice = await showAdaptiveBottomSheet<_CalendarQuickAddKind>(
-      context: calendarModalContext,
-      preferDialogOnMobile: true,
-      dialogMaxWidth: context.sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
-      showCloseButton: false,
-      builder: (_) => const _CalendarQuickAddChoice(),
-    );
-    if (!mounted || choice == null) return;
-    switch (choice) {
-      case _CalendarQuickAddKind.task:
-        _showQuickAddTask(time);
-      case _CalendarQuickAddKind.meeting:
-        if (meetingSchedulingEnabled) _showQuickAddMeeting(time);
-    }
+    setState(() {
+      _quickAddTime = time;
+      _quickAddPosition = position;
+    });
+    _quickAddController.show();
   }
 
   void _showQuickAddMeeting(DateTime time) {
@@ -1211,47 +1238,4 @@ class _CalendarExperienceLayout extends StatelessWidget {
       headerBuilder: headerBuilder,
     );
   }
-}
-
-enum _CalendarQuickAddKind { task, meeting }
-
-class _CalendarQuickAddChoice extends StatelessWidget {
-  const _CalendarQuickAddChoice();
-
-  @override
-  Widget build(BuildContext context) => AxiSheetScaffold.sections(
-    header: AxiSheetHeader(
-      title: Text(context.l10n.calendarQuickAddTitle),
-      onClose: () => Navigator.of(context).pop(),
-    ),
-    sections: [
-      AxiSheetSection(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AxiListButton(
-              leading: Icon(
-                Icons.check_box_outlined,
-                size: context.sizing.menuItemIconSize,
-              ),
-              onPressed: () =>
-                  Navigator.of(context).pop(_CalendarQuickAddKind.task),
-              child: Text(context.l10n.meetingTypeTask),
-            ),
-            SizedBox(height: context.spacing.s),
-            AxiListButton(
-              leading: Icon(
-                Icons.groups_outlined,
-                size: context.sizing.menuItemIconSize,
-              ),
-              onPressed: () =>
-                  Navigator.of(context).pop(_CalendarQuickAddKind.meeting),
-              child: Text(context.l10n.meetingTypeMeeting),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
 }

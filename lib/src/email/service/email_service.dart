@@ -9275,6 +9275,7 @@ class EmailService {
       case DeltaEventType.msgDelivered:
       case DeltaEventType.msgFailed:
       case DeltaEventType.msgRead:
+      case DeltaEventType.msgDeleted:
       case DeltaEventType.chatModified:
       case DeltaEventType.accountsBackgroundFetchDone:
       case DeltaEventType.channelOverflow:
@@ -14138,7 +14139,7 @@ class EmailService {
   }) async {
     final candidates = <({int accountId, int messageId}), Message>{};
     for (final message in messages) {
-      final messageCandidates = await _seenMessageCandidatesForRfcGroup(
+      final messageCandidates = await _messageCandidatesForRfcGroup(
         db: db,
         message: message,
       );
@@ -14243,7 +14244,7 @@ class EmailService {
         message;
   }
 
-  Future<List<Message>> _seenMessageCandidatesForRfcGroup({
+  Future<List<Message>> _messageCandidatesForRfcGroup({
     required XmppDatabase db,
     required Message message,
   }) async {
@@ -14267,21 +14268,74 @@ class EmailService {
   }
 
   Future<bool> deleteMessages(List<Message> messages) async {
-    final deltaMessages = messages
-        .where((message) => message.deltaMsgId != null)
-        .toList(growable: false);
-    if (deltaMessages.isEmpty) {
+    try {
+      return await _deleteMessages(messages);
+    } on DeltaChatException {
       return false;
+    } on DeltaSafeException {
+      return false;
+    } on EmailDeltaWorkerRuntimeException {
+      return false;
+    } on EmailProvisioningException {
+      return false;
+    } on EmailServiceStoppingException {
+      return false;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  Future<bool> _deleteMessages(List<Message> messages) async {
+    if (messages.isEmpty) return false;
+    if (_blocksRuntimeReentry || _nativeCleanupPending) {
+      throw const EmailServiceStoppingException();
+    }
+    final db = await _databaseBuilder();
+    final deltaMessages = <Message>[];
+    final localFailures = <Message>[];
+    for (final requested in messages) {
+      final stored = await db.getMessageByStanzaID(
+        requested.stanzaID,
+        chatId: requested.chatId,
+      );
+      if (stored == null) continue;
+      if (stored.deltaAccountId != requested.deltaAccountId ||
+          stored.deltaChatId != requested.deltaChatId ||
+          stored.deltaMsgId != requested.deltaMsgId) {
+        return false;
+      }
+      if (stored.deltaMsgId != null) {
+        deltaMessages.add(stored);
+      } else {
+        final chat = await db.getChat(stored.chatId);
+        if (chat == null || !stored.isLocalPendingEmailFailureForChat(chat)) {
+          return false;
+        }
+        localFailures.add(stored);
+      }
+    }
+    if (deltaMessages.isEmpty) {
+      await _deleteLocalPendingEmailFailures(db, localFailures);
+      return true;
     }
     await _ensureReady();
     final activeAccountIds = _usableDeltaAccountIds(
       await _transport.accountIds(),
     );
+    final candidates = <(String, String), Message>{};
+    for (final message in deltaMessages) {
+      for (final sibling in await _messageCandidatesForRfcGroup(
+        db: db,
+        message: message,
+      )) {
+        candidates[(sibling.chatId, sibling.stanzaID)] = sibling;
+      }
+    }
     final idsByAccount = <int, LinkedHashSet<int>>{};
     final localMessageIdsByAccount =
         <int, Map<int, ({String chatId, String stanzaId})>>{};
     var unresolved = false;
-    for (final message in deltaMessages) {
+    for (final message in candidates.values) {
       final storedMessage = await _resolveExactActiveStoredEmailMessage(
         message,
         activeAccountIds: activeAccountIds,
@@ -14353,7 +14407,26 @@ class EmailService {
         await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
       }
     }
+    if (success) await _deleteLocalPendingEmailFailures(db, localFailures);
     return success;
+  }
+
+  Future<void> _deleteLocalPendingEmailFailures(
+    XmppDatabase db,
+    List<Message> messages,
+  ) async {
+    final idsByChat = <String, List<String>>{};
+    for (final message in messages) {
+      idsByChat.putIfAbsent(message.chatId, () => []).add(message.stanzaID);
+    }
+    for (final entry in idsByChat.entries) {
+      await db.deleteMessagesLocally(
+        selection: ChatDeletionSelection(
+          chatId: entry.key,
+          messageIds: entry.value,
+        ),
+      );
+    }
   }
 
   Future<bool> setChatVisibility({

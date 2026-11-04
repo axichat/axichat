@@ -25,6 +25,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   final int resultLimit;
 
   Timer? _debounce;
+  StreamSubscription<List<Message>>? _resultsSubscription;
   bool _subjectsLoaded = false;
   int _searchGeneration = 0;
   int _activationGeneration = 0;
@@ -36,7 +37,8 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<void> setActive(bool active) async {
     final activationGeneration = ++_activationGeneration;
     if (!active) {
-      _invalidateSearch();
+      await _invalidateSearch();
+      if (activationGeneration != _activationGeneration) return;
       emit(
         state.copyWith(
           active: false,
@@ -114,14 +116,19 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     await _scheduleSearch(immediate: true);
   }
 
-  int _invalidateSearch() {
+  Future<int> _invalidateSearch() async {
+    final generation = ++_searchGeneration;
     _debounce?.cancel();
     _debounce = null;
-    return ++_searchGeneration;
+    final previous = _resultsSubscription;
+    _resultsSubscription = null;
+    await previous?.cancel();
+    return generation;
   }
 
   Future<void> _scheduleSearch({bool immediate = false}) async {
-    final generation = _invalidateSearch();
+    final generation = await _invalidateSearch();
+    if (generation != _searchGeneration) return;
     final hasQuery = state.query.trim().isNotEmpty;
     final hasSubject = state.subjectFilter?.isNotEmpty == true;
     if (!hasQuery && !hasSubject && !state.importantOnly) {
@@ -155,26 +162,52 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     }
     emit(state.copyWith(status: RequestStatus.loading, error: null));
     try {
-      final results = await _messageService.searchChatMessages(
-        chatId: chatId,
-        query: query,
-        subject: subject,
-        excludeSubject: state.excludeSubject,
-        filter: state.filter,
-        collectionId: state.importantOnly
-            ? SystemMessageCollection.important.id
-            : null,
-        sortOrder: state.sort,
-        limit: resultLimit,
-      );
-      if (generation != _searchGeneration) return;
-      emit(
-        state.copyWith(
-          status: RequestStatus.success,
-          results: results,
-          error: null,
-        ),
-      );
+      _resultsSubscription = _messageService
+          .searchChatMessagesStream(
+            chatId: chatId,
+            query: query,
+            subject: subject,
+            excludeSubject: state.excludeSubject,
+            filter: state.filter,
+            collectionId: state.importantOnly
+                ? SystemMessageCollection.important.id
+                : null,
+            sortOrder: state.sort,
+            limit: resultLimit,
+          )
+          .handleError((Object error, StackTrace stack) {
+            if (generation != _searchGeneration) return;
+            emit(
+              state.copyWith(
+                status: RequestStatus.failure,
+                error: error.toString(),
+              ),
+            );
+          }, test: (error) => error is XmppException)
+          .listen(
+            (results) {
+              if (generation != _searchGeneration) return;
+              emit(
+                state.copyWith(
+                  status: RequestStatus.success,
+                  results: results,
+                  error: null,
+                ),
+              );
+            },
+            onDone: () {
+              if (generation != _searchGeneration ||
+                  state.status != RequestStatus.loading) {
+                return;
+              }
+              emit(
+                state.copyWith(
+                  status: RequestStatus.failure,
+                  error: XmppAbortedException().toString(),
+                ),
+              );
+            },
+          );
     } on XmppException catch (error) {
       if (generation != _searchGeneration) return;
       emit(
@@ -184,9 +217,9 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close() async {
     _activationGeneration += 1;
-    _invalidateSearch();
-    return super.close();
+    await _invalidateSearch();
+    await super.close();
   }
 }

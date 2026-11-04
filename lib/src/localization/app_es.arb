@@ -1,5 +1,11 @@
 {
   "calendarAlreadyOnToday": "El calendario ya muestra el día de hoy.",
+  "chatDeleteForMe": "Eliminar en este dispositivo",
+  "chatDeleteForMeConfirm": "¿Eliminar este mensaje de este dispositivo? Permanecerá en tus otros dispositivos.",
+  "chatDeleteEmail": "Eliminar correo",
+  "chatDeleteEmailConfirm": "¿Eliminar este correo de este dispositivo y de tu buzón? Las copias descargadas en otros dispositivos pueden permanecer.",
+  "chatDeletionSuccess": "Mensaje eliminado.",
+  "chatDeletionFailed": "No se pudo eliminar el mensaje. Inténtalo de nuevo.",
   "notificationChannelTransfers": "Transferencias",
   "transferStageSelecting": "Elegir destino",
   "transferStageReading": "Leyendo",
@@ -1379,14 +1385,14 @@
   "mucActionGrantModerator": "Conceder moderador",
   "mucActionRevokeModerator": "Revocar moderador",
   "chatsEmptyList": "Aún no hay chats",
-  "chatsDeleteConfirmMessage": "Eliminar este chat en este dispositivo: {chatTitle}",
+  "chatsDeleteConfirmMessage": "¿Eliminar {chatTitle} y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.",
   "@chatsDeleteConfirmMessage": {
     "placeholders": {
       "chatTitle": {}
     }
   },
   "chatsDeleteMessagesOption": "Eliminar mensajes permanentemente",
-  "chatsDeleteSuccess": "Chat eliminado localmente",
+  "chatsDeleteSuccess": "Chat eliminado.",
   "chatsExportNoContent": "No hay texto para exportar",
   "chatsExportShareText": "Exportación de chat desde Axichat",
   "chatsExportShareSubject": "Chat con {chatTitle}",
@@ -1434,7 +1440,7 @@
   "chatSelectionExportFailedTitle": "Error de exportación",
   "chatSelectionExportFailedMessage": "No se pudieron exportar los chats seleccionados",
   "chatSelectionDeleteConfirmTitle": "¿Eliminar chats?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Esto elimina 1 chat y todos sus mensajes de este dispositivo. No se puede deshacer aquí.} other {Esto elimina # chats y todos sus mensajes de este dispositivo. No se puede deshacer aquí.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {¿Eliminar 1 chat y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.} other {¿Eliminar # chats y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

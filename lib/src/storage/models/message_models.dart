@@ -19,6 +19,7 @@ import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/database_converters.dart';
+import 'package:axichat/src/storage/models/chat_models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:drift/drift.dart' hide JsonKey;
@@ -26,6 +27,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:omemo_dart/omemo_dart.dart' as omemo;
 import 'package:uuid/uuid.dart';
+import 'package:uuid/validation.dart';
 
 part 'message_models.freezed.dart';
 
@@ -415,6 +417,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     String? senderRealJid,
     required String chatId,
     DateTime? timestamp,
+    DateTime? archiveTimestamp,
     String? originID,
     String? mucStanzaId,
     String? serverStanzaId,
@@ -471,6 +474,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String? htmlBody,
     required String? subject,
     required DateTime timestamp,
+    DateTime? archiveTimestamp,
     required MessageError error,
     required MessageWarning warning,
     required EncryptionProtocol encryptionProtocol,
@@ -622,6 +626,9 @@ abstract class Message with _$Message implements Insertable<Message> {
       htmlBody: normalizedHtml,
       subject: subjectText == null || subjectText.isEmpty ? null : subjectText,
       timestamp: get<mox.DelayedDeliveryData>()?.timestamp,
+      archiveTimestamp: get<mox.MAMContextData>()?.isFromMAM == true
+          ? get<mox.MAMContextData>()?.delay?.timestamp.toUtc()
+          : null,
       noStore:
           get<mox.MessageProcessingHintData>()?.hints.contains(
             mox.MessageProcessingHint.noStore,
@@ -914,6 +921,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (timestamp != null) {
       map['timestamp'] = Variable<DateTime>(timestamp!);
     }
+    if (archiveTimestamp != null) {
+      map['archive_timestamp'] = Variable<DateTime>(archiveTimestamp!);
+    }
     if (trust != null) {
       map['trust'] = Variable<int>(trust!.index);
     }
@@ -1029,6 +1039,26 @@ extension MessageContent on Message {
   }
 
   bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
+
+  bool isLocalPendingEmailFailureForChat(Chat chat) {
+    final accountId = deltaAccountId;
+    final nativeChatId = deltaChatId;
+    if (error != MessageError.emailSendFailure ||
+        deltaMsgId != null ||
+        accountId == null ||
+        accountId <= 0 ||
+        nativeChatId == null ||
+        nativeChatId <= 9 ||
+        chatId != chat.chatId ||
+        !sameBareAddress(senderJid, chat.accountJid)) {
+      return false;
+    }
+    final prefix = 'dc-pending-$accountId-$nativeChatId-';
+    return stanzaID.startsWith(prefix) &&
+        UuidValidation.isValidUUID(
+          fromString: stanzaID.substring(prefix.length),
+        );
+  }
 
   String? get emailRfcGroupKey {
     if (!isEmailBacked) {
@@ -1930,6 +1960,7 @@ class _ParsedInvite {
   unique: true,
 )
 class Messages extends Table {
+  DateTimeColumn get archiveTimestamp => dateTime().nullable()();
   TextColumn get stanzaID => text()();
 
   TextColumn get originID => text().nullable()();

@@ -53,6 +53,8 @@ _resolveTimelineMessageChromeActions({
   })
   onAddToCalendarRequested,
   required void Function(String detailId) onDetailsRequested,
+  required Future<void> Function(Message message) onDeleteRequested,
+  required bool deletionPending,
   required void Function(Message message) onStartMultiSelectRequested,
   required void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested,
@@ -121,6 +123,13 @@ _resolveTimelineMessageChromeActions({
     shareStatus: shareRequestStatus,
     onAddToCalendar: callbacks.onAddToCalendar,
     onDetails: callbacks.onDetails,
+    deleteLabel: messageModel.isEmailBacked
+        ? l10n.chatDeleteEmail
+        : l10n.chatDeleteForMe,
+    onDelete: readOnly || deletionPending
+        ? null
+        : () => unawaited(onDeleteRequested(messageModel)),
+    deletionPending: deletionPending,
     replyLoading: callbacks.replyLoading,
     onResend: callbacks.onResend,
     resendUsesSendAgainLabel: callbacks.resendUsesSendAgainLabel,
@@ -149,6 +158,19 @@ _resolveTimelineMessageChromeActions({
   final contextMenuActions = multiSelectActive
       ? const <AxiMenuAction>[]
       : <AxiMenuAction>[
+          if (!readOnly)
+            AxiMenuAction(
+              key: (detailId, 'delete-for-me'),
+              label: messageModel.isEmailBacked
+                  ? l10n.chatDeleteEmail
+                  : l10n.chatDeleteForMe,
+              icon: LucideIcons.trash2,
+              destructive: true,
+              enabled: !deletionPending,
+              onPressed: deletionPending
+                  ? null
+                  : () => unawaited(onDeleteRequested(messageModel)),
+            ),
           if (callbacks.onResend != null)
             AxiMenuAction(
               key: (detailId, 'resend'),

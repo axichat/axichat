@@ -1555,6 +1555,9 @@ class _MessageActionBar extends StatelessWidget {
     required this.shareStatus,
     required this.onAddToCalendar,
     required this.onDetails,
+    required this.deleteLabel,
+    required this.onDelete,
+    required this.deletionPending,
     this.replyLoading = false,
     this.onResend,
     this.resendUsesSendAgainLabel = false,
@@ -1576,6 +1579,9 @@ class _MessageActionBar extends StatelessWidget {
   final RequestStatus shareStatus;
   final VoidCallback onAddToCalendar;
   final VoidCallback onDetails;
+  final String deleteLabel;
+  final VoidCallback? onDelete;
+  final bool deletionPending;
   final bool replyLoading;
   final VoidCallback? onResend;
   final bool resendUsesSendAgainLabel;
@@ -1608,6 +1614,12 @@ class _MessageActionBar extends StatelessWidget {
             onPressed: resendLoading ? null : onResend,
           );
     final actions = <Widget>[
+      ContextActionButton(
+        icon: Icon(LucideIcons.trash2, size: iconSize),
+        label: deleteLabel,
+        destructive: true,
+        onPressed: deletionPending ? null : onDelete,
+      ),
       ?resendAction,
       if (onReply != null || replyLoading)
         ContextActionButton(

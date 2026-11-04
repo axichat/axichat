@@ -1237,42 +1237,33 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  Future<void> deleteChat({required String jid}) async {
-    if (state.openJid == jid) {
-      await closeAllChats();
-    }
-    await _chatsService.deleteChat(jid: jid);
-  }
+  Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
+      _xmppService.captureChatDeletion(chatId);
 
-  Future<void> deleteChatMessages({required String jid}) async {
-    final chat = await _resolveChat(jid);
-    final emailService = _emailService;
-    if (chat != null && chat.defaultTransport.isEmail && emailService != null) {
-      try {
-        await _deleteEmailMessagesForChat(
-          chat: chat,
-          emailService: emailService,
-        );
-      } on Exception {
-        // Best-effort: core delete should not block local cleanup.
+  Future<List<ChatDeletionSelection>> captureSelectedChatDeletions() =>
+      Future.wait(state.selectedJids.map(captureChatDeletion));
+
+  Future<void> deleteChat({
+    required String jid,
+    required ChatDeletionSelection selection,
+  }) async {
+    if (selection.chatId != jid) throw XmppMessageException();
+    final emailMessages = <Message>[];
+    for (final id in selection.messageIds) {
+      final message = await _xmppService.loadMessageByStanzaId(id, chatId: jid);
+      if (message != null && message.isEmailBacked) emailMessages.add(message);
+    }
+    if (emailMessages.isNotEmpty) {
+      final emailService = _emailService;
+      if (emailService == null ||
+          !await emailService.deleteMessages(emailMessages)) {
+        throw XmppMessageException();
       }
     }
-    await _chatsService.deleteChatMessages(jid: jid);
-  }
-
-  Future<void> _deleteEmailMessagesForChat({
-    required Chat chat,
-    required EmailService emailService,
-  }) async {
-    final messages = await _xmppService.loadAllMessagesForChat(chat.chatId);
-    if (messages.isEmpty) return;
-    await emailService.deleteMessages(messages);
-  }
-
-  Future<Chat?> _resolveChat(String jid) async {
-    final fromState = _chatFor(jid);
-    if (fromState != null) return fromState;
-    return _xmppService.loadChat(jid);
+    await _chatsService.deleteChat(jid: jid, selection: selection);
+    if (state.openJid == jid && await _xmppService.loadChat(jid) == null) {
+      await closeAllChats();
+    }
   }
 
   Future<bool> renameContact({
@@ -1371,13 +1362,12 @@ class ChatsCubit extends Cubit<ChatsState> {
     clearSelection();
   }
 
-  Future<void> bulkDeleteSelectedChats() async {
-    final targets = state.selectedJids.toList();
-    if (targets.isEmpty) return;
-    if (targets.contains(state.openJid)) {
-      await closeAllChats();
+  Future<void> bulkDeleteSelectedChats({
+    required List<ChatDeletionSelection> selections,
+  }) async {
+    for (final selection in selections) {
+      await deleteChat(jid: selection.chatId, selection: selection);
     }
-    await Future.wait(targets.map((jid) => _chatsService.deleteChat(jid: jid)));
     clearSelection();
   }
 

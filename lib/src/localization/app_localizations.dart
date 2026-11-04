@@ -111,6 +111,42 @@ abstract class AppLocalizations {
   /// **'The calendar is already on today.'**
   String get calendarAlreadyOnToday;
 
+  /// No description provided for @chatDeleteForMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete on this device'**
+  String get chatDeleteForMe;
+
+  /// No description provided for @chatDeleteForMeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this message from this device? It will remain on your other devices.'**
+  String get chatDeleteForMeConfirm;
+
+  /// No description provided for @chatDeleteEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete email'**
+  String get chatDeleteEmail;
+
+  /// No description provided for @chatDeleteEmailConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this email from this device and your mailbox? Downloaded copies on other devices may remain.'**
+  String get chatDeleteEmailConfirm;
+
+  /// No description provided for @chatDeletionSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Message deleted.'**
+  String get chatDeletionSuccess;
+
+  /// No description provided for @chatDeletionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the message. Try again.'**
+  String get chatDeletionFailed;
+
   /// No description provided for @notificationChannelTransfers.
   ///
   /// In en, this message translates to:
@@ -6999,7 +7035,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsDeleteConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'Delete this chat on this device: {chatTitle}'**
+  /// **'Delete {chatTitle} and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.'**
   String chatsDeleteConfirmMessage(Object chatTitle);
 
   /// No description provided for @chatsDeleteMessagesOption.
@@ -7011,7 +7047,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsDeleteSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Chat deleted locally'**
+  /// **'Chat deleted.'**
   String get chatsDeleteSuccess;
 
   /// No description provided for @chatsExportNoContent.
@@ -7209,7 +7245,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSelectionDeleteConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {This removes 1 chat and all of its messages from this device. This cannot be undone here.} other {This removes # chats and all of their messages from this device. This cannot be undone here.}}'**
+  /// **'{count, plural, one {Delete 1 chat and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.} other {Delete # chats and their messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.}}'**
   String chatSelectionDeleteConfirmMessage(num count);
 
   /// No description provided for @chatsCreateGroupChatTooltip.

@@ -12,6 +12,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarAlreadyOnToday => 'The calendar is already on today.';
 
   @override
+  String get chatDeleteForMe => 'Delete on this device';
+
+  @override
+  String get chatDeleteForMeConfirm =>
+      'Delete this message from this device? It will remain on your other devices.';
+
+  @override
+  String get chatDeleteEmail => 'Delete email';
+
+  @override
+  String get chatDeleteEmailConfirm =>
+      'Delete this email from this device and your mailbox? Downloaded copies on other devices may remain.';
+
+  @override
+  String get chatDeletionSuccess => 'Message deleted.';
+
+  @override
+  String get chatDeletionFailed => 'Could not delete the message. Try again.';
+
+  @override
   String get notificationChannelTransfers => 'Transfers';
 
   @override
@@ -3893,14 +3913,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return 'Delete this chat on this device: $chatTitle';
+    return 'Delete $chatTitle and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.';
   }
 
   @override
   String get chatsDeleteMessagesOption => 'Permanently delete messages';
 
   @override
-  String get chatsDeleteSuccess => 'Chat deleted locally';
+  String get chatsDeleteSuccess => 'Chat deleted.';
 
   @override
   String get chatsExportNoContent => 'No text content to export';
@@ -4028,9 +4048,9 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'This removes # chats and all of their messages from this device. This cannot be undone here.',
+          'Delete # chats and their messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.',
       one:
-          'This removes 1 chat and all of its messages from this device. This cannot be undone here.',
+          'Delete 1 chat and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.',
     );
     return '$_temp0';
   }

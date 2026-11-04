@@ -225,6 +225,8 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onShareRequested,
     required this.onAddToCalendarRequested,
     required this.onDetailsRequested,
+    required this.onDeleteRequested,
+    required this.deletionPending,
     required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
@@ -417,6 +419,8 @@ class _ChatMainTimelineList extends StatelessWidget {
   })
   onAddToCalendarRequested;
   final void Function(String detailId) onDetailsRequested;
+  final Future<void> Function(Message message) onDeleteRequested;
+  final bool deletionPending;
   final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
@@ -541,6 +545,8 @@ class _ChatMainTimelineList extends StatelessWidget {
                 onShareRequested: onShareRequested,
                 onAddToCalendarRequested: onAddToCalendarRequested,
                 onDetailsRequested: onDetailsRequested,
+                onDeleteRequested: onDeleteRequested,
+                deletionPending: deletionPending,
                 onStartMultiSelectRequested: onStartMultiSelectRequested,
                 onResendRequested: onResendRequested,
                 onEditRequested: onEditRequested,

@@ -1,5 +1,11 @@
 {
   "calendarAlreadyOnToday": "Der Kalender zeigt bereits den heutigen Tag.",
+  "chatDeleteForMe": "Auf diesem Gerät löschen",
+  "chatDeleteForMeConfirm": "Diese Nachricht von diesem Gerät löschen? Auf deinen anderen Geräten bleibt sie erhalten.",
+  "chatDeleteEmail": "E-Mail löschen",
+  "chatDeleteEmailConfirm": "Diese E-Mail von diesem Gerät und aus deinem Postfach löschen? Heruntergeladene Kopien auf anderen Geräten können erhalten bleiben.",
+  "chatDeletionSuccess": "Nachricht gelöscht.",
+  "chatDeletionFailed": "Die Nachricht konnte nicht gelöscht werden. Versuche es erneut.",
   "notificationChannelTransfers": "Übertragungen",
   "transferStageSelecting": "Ziel auswählen",
   "transferStageReading": "Lesen",
@@ -1383,14 +1389,14 @@
   "mucActionGrantModerator": "Moderatorrechte vergeben",
   "mucActionRevokeModerator": "Moderatorrechte entziehen",
   "chatsEmptyList": "Noch keine Chats",
-  "chatsDeleteConfirmMessage": "Diesen Chat auf diesem Gerät löschen: {chatTitle}",
+  "chatsDeleteConfirmMessage": "{chatTitle} und die Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.",
   "@chatsDeleteConfirmMessage": {
     "placeholders": {
       "chatTitle": {}
     }
   },
   "chatsDeleteMessagesOption": "Nachrichten dauerhaft löschen",
-  "chatsDeleteSuccess": "Chat lokal gelöscht",
+  "chatsDeleteSuccess": "Chat gelöscht.",
   "chatsExportNoContent": "Kein Textinhalt zum Exportieren",
   "chatsExportShareText": "Chat-Export von Axichat",
   "chatsExportShareSubject": "Chat mit {chatTitle}",
@@ -1438,7 +1444,7 @@
   "chatSelectionExportFailedTitle": "Export fehlgeschlagen",
   "chatSelectionExportFailedMessage": "Ausgewählte Chats können nicht exportiert werden",
   "chatSelectionDeleteConfirmTitle": "Chats löschen?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Dadurch wird 1 Chat mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.} other {Dadurch werden # Chats mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {1 Chat und seine Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.} other {# Chats und ihre Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

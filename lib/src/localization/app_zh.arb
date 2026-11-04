@@ -1,5 +1,11 @@
 {
   "calendarAlreadyOnToday": "日历已显示今天。",
+  "chatDeleteForMe": "从此设备删除",
+  "chatDeleteForMeConfirm": "从此设备删除这条消息？其他设备上仍会保留。",
+  "chatDeleteEmail": "删除邮件",
+  "chatDeleteEmailConfirm": "从此设备和邮箱中删除这封邮件？其他设备上已下载的副本可能仍会保留。",
+  "chatDeletionSuccess": "消息已删除。",
+  "chatDeletionFailed": "无法删除消息，请重试。",
   "notificationChannelTransfers": "传输",
   "transferStageSelecting": "选择保存位置",
   "transferStageReading": "正在读取",
@@ -1383,14 +1389,14 @@
   "mucActionGrantModerator": "授予版主",
   "mucActionRevokeModerator": "撤销版主",
   "chatsEmptyList": "暂时没有聊天",
-  "chatsDeleteConfirmMessage": "在此设备上删除聊天：{chatTitle}",
+  "chatsDeleteConfirmMessage": "从此设备删除 {chatTitle} 及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。",
   "@chatsDeleteConfirmMessage": {
     "placeholders": {
       "chatTitle": {}
     }
   },
   "chatsDeleteMessagesOption": "永久删除消息",
-  "chatsDeleteSuccess": "聊天已在本地删除",
+  "chatsDeleteSuccess": "聊天已删除。",
   "chatsExportNoContent": "没有可导出的文本内容",
   "chatsExportShareText": "来自 Axichat 的聊天导出",
   "chatsExportShareSubject": "与 {chatTitle} 的聊天",
@@ -1438,7 +1444,7 @@
   "chatSelectionExportFailedTitle": "导出失败",
   "chatSelectionExportFailedMessage": "无法导出所选聊天",
   "chatSelectionDeleteConfirmTitle": "删除聊天？",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {将从此设备删除 1 个聊天及其全部消息，此处无法恢复。} other {将从此设备删除 # 个聊天及其全部消息，此处无法恢复。}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, other {从此设备删除 # 个聊天及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

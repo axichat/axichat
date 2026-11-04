@@ -211,8 +211,23 @@ void _configureLogging() {
   if (_loggerConfigured) return;
   _loggerConfigured = true;
 
-  SafeLogging.setVerboseXmppTraffic(enabled: kDebugMode);
-  SafeLogging.setRawXmppTraffic(enabled: kDebugMode);
+  SafeLogging.setVerboseXmppTraffic(
+    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
+  );
+  SafeLogging.setRawXmppTraffic(
+    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
+  );
+
+  if (SafeLogging.menuDiagnosticsEnabled) {
+    Logger.root
+      ..level = Level.FINE
+      ..onRecord.listen((record) {
+        if (record.loggerName == SafeLogging.menuDiagnosticsLoggerName) {
+          print(SafeLogging.formatProfileRecord(record));
+        }
+      });
+    return;
+  }
 
   if (kDebugMode) {
     Logger.root

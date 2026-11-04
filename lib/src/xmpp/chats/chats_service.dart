@@ -2489,12 +2489,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
-  Future<void> deleteChat({required String jid}) async {
-    await _dbOp<XmppDatabase>((db) => db.removeChat(jid));
+  Future<void> deleteChat({
+    required String jid,
+    required ChatDeletionSelection selection,
+  }) async {
+    if (jid != selection.chatId) throw XmppMessageException();
+    await _deleteMessagesLocally(selection, removeChat: true);
   }
 
   Future<void> deleteChatMessages({required String jid}) async {
-    await _dbOp<XmppDatabase>((db) => db.removeChatMessages(jid));
+    await _deleteMessagesLocally(await captureChatDeletion(jid));
   }
 
   Future<void> renameChatContact({
@@ -2548,6 +2552,23 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             continue;
           }
           final isSelfChat = item.isDirect && peer == myJid;
+          final deletionAccountJid = switch (item.kind) {
+            ConvItemKind.direct || ConvItemKind.group => principalJid,
+            ConvItemKind.linked => validatedAccountAddress(item.accountJid),
+            ConvItemKind.email => null,
+          };
+          if (deletionAccountJid != null &&
+              await db.isConversationDeleted(
+                accountJid: deletionAccountJid,
+                peerJid: peer,
+              ) &&
+              await db.getDirectChat(
+                    accountJid: deletionAccountJid,
+                    peerJid: peer,
+                  ) ==
+                  null) {
+            continue;
+          }
 
           final messageTimestamp = item.lastTimestamp.toUtc();
           var lastChangeCandidate = messageTimestamp;

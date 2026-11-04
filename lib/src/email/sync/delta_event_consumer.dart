@@ -278,6 +278,7 @@ enum DeltaEventType {
   msgDelivered(DeltaEventCode.msgDelivered),
   msgFailed(DeltaEventCode.msgFailed),
   msgRead(DeltaEventCode.msgRead),
+  msgDeleted(DeltaEventCode.msgDeleted),
   chatModified(DeltaEventCode.chatModified),
   chatDeleted(DeltaEventCode.chatDeleted),
   contactsChanged(DeltaEventCode.contactsChanged),
@@ -1142,6 +1143,22 @@ class DeltaEventConsumer {
           continue;
         }
         if (cancelled()) return;
+        if (await _isLocallyDeletedChat(chatId)) {
+          final last =
+              entry.msgId > _deltaMessageIdUnset &&
+                  !_isDeltaMessageMarkerId(entry.msgId)
+              ? await _core.getMessage(entry.msgId)
+              : null;
+          if (last == null ||
+              last.chatId != chatId ||
+              last.isEncryptionStatusSystemMessage) {
+            final freshIds = freshIdsByChatId[chatId];
+            if (freshIds != null && freshIds.isNotEmpty) {
+              await syncFreshMessages(freshIds, isCurrent: isCurrent);
+            }
+            continue;
+          }
+        }
         final chat = await _ensureChat(chatId);
         if (cancelled()) return;
         var updated = chat;
@@ -1393,6 +1410,20 @@ class DeltaEventConsumer {
       case DeltaEventType.chatModified:
         _deltaSystemChatCoreCache.remove(event.data1);
         await _refreshChat(event.data1);
+        break;
+      case DeltaEventType.msgDeleted:
+        final db = await _db();
+        final message = await db.getMessageByDeltaId(
+          event.data2,
+          deltaAccountId: _deltaAccountId,
+        );
+        if (message != null && message.deltaChatId == event.data1) {
+          await db.deleteMessage(
+            message.stanzaID,
+            chatId: message.chatId,
+            emailSelfJid: _selfJid,
+          );
+        }
         break;
       case DeltaEventType.chatDeleted:
         _deltaSystemChatCoreCache.remove(event.data1);
@@ -2219,6 +2250,10 @@ class DeltaEventConsumer {
         );
       }
       final Chat resolvedChat;
+      if (msg.isEncryptionStatusSystemMessage &&
+          await _isLocallyDeletedChat(chatId)) {
+        return outcome(unreadStateResolved: true, ignoredFreshProjection: true);
+      }
       var changedChatMapping = false;
       if (chat != null) {
         resolvedChat = chat;
@@ -2387,7 +2422,12 @@ class DeltaEventConsumer {
       final emailAddress = normalizedAddressValue(resolvedChat.peerJid);
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
-          () => db.isEmailChatBlocked(resolvedChat.chatId),
+          () => _withStoredEmailChat(
+            db: db,
+            chat: resolvedChat,
+            nativeChatId: chatId,
+            operation: () => db.isEmailChatBlocked(resolvedChat.chatId),
+          ),
           (elapsedMs) => timing.blocklistMs += elapsedMs,
         );
         if (blocked) {
@@ -2407,7 +2447,12 @@ class DeltaEventConsumer {
       var warning = MessageWarning.none;
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final spam = await _timedDeltaTraceStep(
-          () => db.isEmailChatSpam(resolvedChat.chatId),
+          () => _withStoredEmailChat(
+            db: db,
+            chat: resolvedChat,
+            nativeChatId: chatId,
+            operation: () => db.isEmailChatSpam(resolvedChat.chatId),
+          ),
           (elapsedMs) => timing.spamCheckMs += elapsedMs,
         );
         if (spam) {
@@ -2476,7 +2521,7 @@ class DeltaEventConsumer {
         (elapsedMs) => timing.newDiagnosticMs += elapsedMs,
       );
       saveResult = await _timedDeltaTraceStep(
-        () => _storeMessage(db: db, message: message),
+        () => _storeMessage(db: db, message: message, chat: resolvedChat),
         (elapsedMs) => timing.storeMs += elapsedMs,
       );
       await _reconcileReconnectedEmailRfcGroup(db: db, message: message);
@@ -4112,8 +4157,20 @@ class DeltaEventConsumer {
       return;
     }
     final remote = await _core.getChat(chatId);
-    if (remote == null) return;
+    if (remote == null || await _isLocallyDeletedChat(chatId)) return;
     await _ensureChatWithResult(chatId);
+  }
+
+  Future<bool> _isLocallyDeletedChat(int chatId) async {
+    final remote = await _core.getChat(chatId);
+    if (remote == null) return false;
+    final db = await _db();
+    final peerJid = _requiredRemoteAddress(remote);
+    return await db.isConversationDeleted(
+          accountJid: _selfJid,
+          peerJid: peerJid,
+        ) &&
+        await db.getDirectChat(accountJid: _selfJid, peerJid: peerJid) == null;
   }
 
   ChatType _mapChatType(int? type) {
@@ -4469,8 +4526,45 @@ class DeltaEventConsumer {
   Future<MessageSaveResult> _storeMessage({
     required XmppDatabase db,
     required Message message,
+    required Chat chat,
   }) async {
-    return db.saveMessage(message, selfJid: _selfJid);
+    final nativeChatId = message.deltaChatId;
+    if (nativeChatId == null || message.deltaAccountId != _deltaAccountId) {
+      throw const FormatException(
+        'Missing native email conversation identity.',
+      );
+    }
+    return _withStoredEmailChat(
+      db: db,
+      chat: chat,
+      nativeChatId: nativeChatId,
+      operation: () => db.saveMessage(message, selfJid: _selfJid),
+    );
+  }
+
+  Future<T> _withStoredEmailChat<T>({
+    required XmppDatabase db,
+    required Chat chat,
+    required int nativeChatId,
+    required Future<T> Function() operation,
+  }) {
+    return db.transaction(() async {
+      final storedChat = await db.getChat(chat.chatId);
+      final Chat currentChat;
+      if (storedChat == null) {
+        currentChat = (await _ensureChatWithResult(nativeChatId)).chat;
+      } else {
+        currentChat = storedChat;
+      }
+      if (currentChat.chatId != chat.chatId ||
+          currentChat.accountJid != chat.accountJid ||
+          currentChat.peerJid != chat.peerJid) {
+        throw const FormatException(
+          'Email conversation identity changed during ingestion.',
+        );
+      }
+      return operation();
+    });
   }
 
   Future<void> _reconcileReconnectedEmailRfcGroup({

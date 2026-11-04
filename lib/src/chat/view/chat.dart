@@ -800,6 +800,44 @@ enum _WebViewAutoScrollTransition {
 }
 
 class _ChatState extends State<Chat> {
+  Future<void>? _messageDeletionAction;
+
+  Future<void> _handleDeleteMessageForMe(Message message) async {
+    final pending = _messageDeletionAction;
+    if (pending != null) return pending;
+    final completion = Completer<void>();
+    setState(() => _messageDeletionAction = completion.future);
+    final delete = context.read<ChatBloc>().deleteMessageForMe;
+    try {
+      final confirmed = await confirm(
+        context,
+        title: message.isEmailBacked
+            ? context.l10n.chatDeleteEmail
+            : context.l10n.chatDeleteForMe,
+        message: message.isEmailBacked
+            ? context.l10n.chatDeleteEmailConfirm
+            : context.l10n.chatDeleteForMeConfirm,
+        confirmLabel: context.l10n.commonDelete,
+      );
+      if (!mounted || confirmed != true) return;
+      await delete(chatId: message.chatId, messageId: message.stanzaID);
+      if (!mounted) return;
+      _clearMultiSelection();
+      FeedbackSystem.showInfo(context, context.l10n.chatDeletionSuccess);
+    } on XmppMessageException {
+      if (mounted) {
+        FeedbackSystem.showError(context, context.l10n.chatDeletionFailed);
+      }
+    } on FormatException {
+      if (mounted) {
+        FeedbackSystem.showError(context, context.l10n.chatDeletionFailed);
+      }
+    } finally {
+      completion.complete();
+      if (mounted) setState(() => _messageDeletionAction = null);
+    }
+  }
+
   static bool get _debugShowAllComposerBanners => kDebugMode && false;
 
   static bool get _debugCycleComposerBanners => kDebugMode && false;

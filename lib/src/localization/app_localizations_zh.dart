@@ -12,6 +12,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAlreadyOnToday => '日历已显示今天。';
 
   @override
+  String get chatDeleteForMe => '从此设备删除';
+
+  @override
+  String get chatDeleteForMeConfirm => '从此设备删除这条消息？其他设备上仍会保留。';
+
+  @override
+  String get chatDeleteEmail => '删除邮件';
+
+  @override
+  String get chatDeleteEmailConfirm => '从此设备和邮箱中删除这封邮件？其他设备上已下载的副本可能仍会保留。';
+
+  @override
+  String get chatDeletionSuccess => '消息已删除。';
+
+  @override
+  String get chatDeletionFailed => '无法删除消息，请重试。';
+
+  @override
   String get notificationChannelTransfers => '传输';
 
   @override
@@ -3728,14 +3746,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return '在此设备上删除聊天：$chatTitle';
+    return '从此设备删除 $chatTitle 及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。';
   }
 
   @override
   String get chatsDeleteMessagesOption => '永久删除消息';
 
   @override
-  String get chatsDeleteSuccess => '聊天已在本地删除';
+  String get chatsDeleteSuccess => '聊天已删除。';
 
   @override
   String get chatsExportNoContent => '没有可导出的文本内容';
@@ -3857,8 +3875,7 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '将从此设备删除 # 个聊天及其全部消息，此处无法恢复。',
-      one: '将从此设备删除 1 个聊天及其全部消息，此处无法恢复。',
+      other: '从此设备删除 # 个聊天及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。',
     );
     return '$_temp0';
   }
@@ -9277,6 +9294,24 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAlreadyOnToday => '日曆已顯示今天。';
 
   @override
+  String get chatDeleteForMe => '從此裝置刪除';
+
+  @override
+  String get chatDeleteForMeConfirm => '從此裝置刪除此訊息？其他裝置上仍會保留。';
+
+  @override
+  String get chatDeleteEmail => '刪除電郵';
+
+  @override
+  String get chatDeleteEmailConfirm => '從此裝置及郵箱刪除此電郵？其他裝置上已下載的副本可能仍會保留。';
+
+  @override
+  String get chatDeletionSuccess => '訊息已刪除。';
+
+  @override
+  String get chatDeletionFailed => '無法刪除訊息，請重試。';
+
+  @override
   String get notificationChannelTransfers => '傳輸';
 
   @override
@@ -12995,14 +13030,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String chatsDeleteConfirmMessage(Object chatTitle) {
-    return '在此裝置上刪除聊天：$chatTitle';
+    return '從此裝置刪除 $chatTitle 及其訊息？當中的電郵亦會從郵箱刪除。其他裝置上的副本可能仍會保留。';
   }
 
   @override
   String get chatsDeleteMessagesOption => '永久刪除訊息';
 
   @override
-  String get chatsDeleteSuccess => '聊天已在本機刪除';
+  String get chatsDeleteSuccess => '聊天已刪除。';
 
   @override
   String get chatsExportNoContent => '沒有可匯出的文字內容';
@@ -13124,8 +13159,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '將從此裝置刪除 # 個聊天及其所有訊息，此處無法復原。',
-      one: '將從此裝置刪除 1 個聊天及其所有訊息，此處無法復原。',
+      other: '從此裝置刪除 # 個聊天及其訊息？當中的電郵亦會從郵箱刪除。其他裝置上的副本可能仍會保留。',
     );
     return '$_temp0';
   }

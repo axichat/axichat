@@ -40,7 +40,7 @@ class _AxiMoreState extends State<AxiMore> {
   void didUpdateWidget(covariant AxiMore oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (popoverController.isOpen && !_enabled) {
-      popoverController.hide();
+      popoverController.dismiss(AxiPopoverDismissReason.actionsUnavailable);
     }
   }
 

@@ -1254,6 +1254,7 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
+    await m.addColumn(schema.messages, schema.messages.archiveTimestamp);
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailMessageId);
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailAccountJid);
     await m.addColumn(schema.drafts, schema.drafts.quoteSnapshot);
@@ -1266,6 +1267,7 @@ LIMIT 1
       schema.linkedXmppAccounts,
       schema.linkedXmppMamSyncStates,
       schema.linkedXmppPendingMutations,
+      schema.messageDeletions,
       schema.meetings,
       schema.meetingParticipants,
       schema.meetingMessages,

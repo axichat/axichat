@@ -28,12 +28,12 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, LogicalKeyboardKey, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatsList extends StatelessWidget {
@@ -1528,65 +1528,27 @@ class _ChatListTileState extends State<ChatListTile> {
   }
 
   Future<void> _confirmDelete(Chat chat) async {
-    final l10n = context.l10n;
-    var deleteMessages = false;
-    final spacing = context.spacing;
-    final confirmed = await showFadeScaleDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AxiDialog(
-              constraints: BoxConstraints(
-                maxWidth: context.sizing.dialogMaxWidth,
-              ),
-              title: Text(
-                l10n.commonConfirm,
-                style: context.modalHeaderTextStyle,
-              ),
-              actions: [
-                AxiButton.outline(
-                  onPressed: () => dialogContext.pop(false),
-                  child: Text(l10n.commonCancel),
-                ),
-                AxiButton.destructive(
-                  onPressed: () => dialogContext.pop(true),
-                  child: Text(l10n.commonContinue),
-                ),
-              ],
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.chatsDeleteConfirmMessage(chat.displayName),
-                      style: context.textTheme.small,
-                    ),
-                    SizedBox(height: spacing.s),
-                    AxiCheckboxFormField(
-                      initialValue: deleteMessages,
-                      inputLabel: Text(l10n.chatsDeleteMessagesOption),
-                      onChanged: (value) =>
-                          setState(() => deleteMessages = value),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-    if (!mounted) return;
-    if (confirmed != true) return;
-    if (deleteMessages) {
-      await context.read<ChatsCubit>().deleteChatMessages(jid: chat.chatId);
+    try {
+      final selection = await context.read<ChatsCubit>().captureChatDeletion(
+        chat.chatId,
+      );
       if (!mounted) return;
+      final confirmed = await confirm(
+        context,
+        message: context.l10n.chatsDeleteConfirmMessage(chat.displayName),
+        confirmLabel: context.l10n.commonDelete,
+      );
+      if (!mounted || confirmed != true) return;
+      await context.read<ChatsCubit>().deleteChat(
+        jid: chat.chatId,
+        selection: selection,
+      );
+      if (mounted) _showMessage(context.l10n.chatsDeleteSuccess);
+    } on XmppMessageException {
+      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
+    } on FormatException {
+      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
     }
-    await context.read<ChatsCubit>().deleteChat(jid: chat.chatId);
-    if (!mounted) return;
-    _showMessage(l10n.chatsDeleteSuccess);
   }
 
   void _showMessage(String message) {
