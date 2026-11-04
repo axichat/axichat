@@ -411,6 +411,21 @@ final class _LinkedXmppSession {
         }
         continue;
       }
+      if (event is LegacyOmemoPublicationChangedEvent) {
+        if (_phase == _LinkedXmppSessionPhase.connected &&
+            identical(
+              _connection?.getManager<LegacyOmemoManager>(),
+              event.manager,
+            ) &&
+            event.manager.isCurrentPublicationStream(event.streamRevision)) {
+          onStatus(
+            event.manager.ownDeviceReady
+                ? LinkedXmppAccountStatus.connected
+                : LinkedXmppAccountStatus.encryptionUnavailable,
+          );
+        }
+        continue;
+      }
       if (event is mox.ConnectionStateChangedEvent) {
         if (event.state == mox.XmppConnectionState.connecting &&
             _phase != _LinkedXmppSessionPhase.initialConnecting) {
@@ -526,12 +541,11 @@ final class _LinkedXmppSession {
       () => _resolveArchiveReadiness(connection, streamEpoch: streamEpoch),
       operationName: 'LinkedXmppSession.archiveBootstrap',
     );
-    final readiness = await Future.wait<bool>(<Future<bool>>[
+    await Future.wait<bool>(<Future<bool>>[
       _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
     ]);
     if (!_isCurrentStream(streamEpoch)) return;
-    final omemoReady = readiness.last;
     final presenceManager = _presenceManager;
     if (presenceManager == null) {
       throw const LinkedXmppAccountException(
@@ -542,7 +556,7 @@ final class _LinkedXmppSession {
     if (!_isCurrentStream(streamEpoch)) return;
     _phase = _LinkedXmppSessionPhase.connected;
     onStatus(
-      omemoReady
+      legacyOmemo?.ownDeviceReady == true
           ? LinkedXmppAccountStatus.connected
           : LinkedXmppAccountStatus.encryptionUnavailable,
     );

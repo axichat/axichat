@@ -286,6 +286,10 @@ class _OperationOverlayState extends State<OperationOverlay>
   void _scheduleExit(XmppOperation operation) {
     final id = operation.id;
     _cancelExitTimer(id);
+    if (operation.retryable &&
+        operation.status == XmppOperationStatus.failure) {
+      return;
+    }
     if (operation.kind == XmppOperationKind.draftSave && !isAxiVisible) {
       return;
     }
@@ -485,43 +489,46 @@ class _OperationOverlayState extends State<OperationOverlay>
   Widget build(BuildContext context) {
     return BlocListener<XmppActivityCubit, XmppActivityState>(
       listener: (context, state) => _syncOperations(state.operations),
-      child: IgnorePointer(
-        ignoring: true,
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          child: Padding(
-            padding:
-                widget.padding ??
-                EdgeInsets.only(
-                  left:
-                      context.spacing.m +
-                      MediaQuery.of(context).viewPadding.left,
-                  right:
-                      context.spacing.m +
-                      MediaQuery.of(context).viewPadding.right,
-                  bottom: context.spacing.l + _resolveBottomInset(context),
+      child: BlocSelector<XmppActivityCubit, XmppActivityState, bool>(
+        selector: (state) => state.hasRetryableFailureFor(widget.visibleKinds),
+        builder: (context, interactive) => IgnorePointer(
+          ignoring: !interactive,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Padding(
+              padding:
+                  widget.padding ??
+                  EdgeInsets.only(
+                    left:
+                        context.spacing.m +
+                        MediaQuery.of(context).viewPadding.left,
+                    right:
+                        context.spacing.m +
+                        MediaQuery.of(context).viewPadding.right,
+                    bottom: context.spacing.l + _resolveBottomInset(context),
+                  ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: context.sizing.menuMaxWidth,
+                  maxHeight: context.sizing.menuMaxHeight,
                 ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: context.sizing.menuMaxWidth,
-                maxHeight: context.sizing.menuMaxHeight,
-              ),
-              child: AnimatedList(
-                key: _listKey,
-                initialItemCount: _entries.length,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                clipBehavior: Clip.none,
-                itemBuilder: (context, index, animation) {
-                  final _ToastEntry entry = _entries[index];
-                  return _AnimatedToastListItem(
-                    key: ValueKey<String>(entry.operation.id),
-                    operation: entry.operation,
-                    animation: animation,
-                    spinnerController: entry.spinnerController,
-                  );
-                },
+                child: AnimatedList(
+                  key: _listKey,
+                  initialItemCount: _entries.length,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  clipBehavior: Clip.none,
+                  itemBuilder: (context, index, animation) {
+                    final _ToastEntry entry = _entries[index];
+                    return _AnimatedToastListItem(
+                      key: ValueKey<String>(entry.operation.id),
+                      operation: entry.operation,
+                      animation: animation,
+                      spinnerController: entry.spinnerController,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -650,11 +657,54 @@ class _OperationToast extends StatelessWidget {
                             )
                           : context.textTheme.metadata,
                     ),
+                  if (operation.retryable && isFailure)
+                    _PublicationRetryActions(operation: operation),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PublicationRetryActions extends StatelessWidget {
+  const _PublicationRetryActions({required this.operation});
+
+  final XmppOperation operation;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return BlocSelector<XmppActivityCubit, XmppActivityState, bool>(
+      selector: (state) =>
+          state.retryingAccounts.contains(operation.accountJid),
+      builder: (context, retrying) => Wrap(
+        spacing: context.spacing.xs,
+        runSpacing: context.spacing.xxs,
+        children: [
+          AxiButton.secondary(
+            size: AxiButtonSize.sm,
+            loading: retrying,
+            onPressed: retrying
+                ? null
+                : () => context.read<XmppActivityCubit>().retryOperation(
+                    operation.id,
+                  ),
+            child: Text(l10n.commonRetry),
+          ),
+          AxiButton.ghost(
+            size: AxiButtonSize.sm,
+            foregroundColor: context.colorScheme.destructiveForeground,
+            onPressed: retrying
+                ? null
+                : () => context.read<XmppActivityCubit>().dismissOperation(
+                    operation.id,
+                  ),
+            child: Text(l10n.commonDismiss),
+          ),
+        ],
       ),
     );
   }

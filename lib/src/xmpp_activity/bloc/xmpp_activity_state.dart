@@ -4,12 +4,28 @@
 part of 'xmpp_activity_cubit.dart';
 
 class XmppActivityState {
-  const XmppActivityState({this.operations = const []});
+  const XmppActivityState({
+    this.operations = const [],
+    this.retryingAccounts = const {},
+  });
 
   final List<XmppOperation> operations;
+  final Set<String> retryingAccounts;
+  bool hasRetryableFailureFor(Set<XmppOperationKind>? visibleKinds) =>
+      operations.any(
+        (operation) =>
+            operation.retryable &&
+            operation.status == XmppOperationStatus.failure &&
+            (visibleKinds == null || visibleKinds.contains(operation.kind)),
+      );
 
-  XmppActivityState copyWith({List<XmppOperation>? operations}) =>
-      XmppActivityState(operations: operations ?? this.operations);
+  XmppActivityState copyWith({
+    List<XmppOperation>? operations,
+    Set<String>? retryingAccounts,
+  }) => XmppActivityState(
+    operations: operations ?? this.operations,
+    retryingAccounts: retryingAccounts ?? this.retryingAccounts,
+  );
 }
 
 class XmppOperation {
@@ -22,6 +38,8 @@ class XmppOperation {
     this.status = XmppOperationStatus.inProgress,
     this.triggerRevision = 0,
     this.targetProgress,
+    this.retryable = false,
+    this.failure,
   });
 
   final String id;
@@ -32,6 +50,8 @@ class XmppOperation {
   final XmppOperationStatus status;
   final int triggerRevision;
   final ({int succeeded, int total})? targetProgress;
+  final bool retryable;
+  final Object? failure;
 
   XmppOperationLabelKey get labelKey => switch (status) {
     XmppOperationStatus.inProgress => switch (kind) {
@@ -141,6 +161,8 @@ class XmppOperation {
     DateTime? startedAt,
     int? triggerRevision,
     ({int succeeded, int total})? targetProgress,
+    bool? retryable,
+    Object? failure,
   }) => XmppOperation(
     id: id,
     kind: kind,
@@ -150,6 +172,8 @@ class XmppOperation {
     status: status ?? this.status,
     triggerRevision: triggerRevision ?? this.triggerRevision,
     targetProgress: targetProgress ?? this.targetProgress,
+    retryable: retryable ?? this.retryable,
+    failure: failure ?? this.failure,
   );
 }
 

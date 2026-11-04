@@ -279,6 +279,21 @@ mixin OmemoService on XmppBase, MucService {
     return action(manager, chat);
   }
 
+  @override
+  Future<void> retryEncryptionPublication(String accountJid) async {
+    final account = validatedBareAddress(accountJid);
+    final messageService = owner;
+    if (account == null || messageService is! MessageService) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final connection = messageService._connectionForAccount(account);
+    final manager = connection?.getManager<LegacyOmemoManager>();
+    if (manager == null || !manager.isInitialized) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+    await manager.retryOwnDevicePublication();
+  }
+
   Future<void> refreshEncryptionDevices(String chatId) => _withChatEncryption(
     chatId,
     (manager, chat) => manager.refreshTrust(chat.peerJid!, refresh: true),

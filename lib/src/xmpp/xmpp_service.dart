@@ -823,6 +823,8 @@ abstract interface class XmppBase {
 
   Stream<XmppOperationEvent> get xmppOperationStream;
 
+  Future<void> retryEncryptionPublication(String accountJid);
+
   void emitXmppOperation(XmppOperationEvent event) {}
 
   Stream<XmppMailPushHint> get mailPushHintStream;

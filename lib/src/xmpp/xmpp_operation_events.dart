@@ -38,10 +38,12 @@ final class XmppOmemoActivityEvent extends mox.OmemoActivityEvent {
     super.deviceId,
     super.error,
     this.cancelled = false,
+    this.retryable = false,
   });
 
   final Object operationToken;
   final bool cancelled;
+  final bool retryable;
 }
 
 extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
@@ -90,6 +92,8 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
       operationToken: activity is XmppOmemoActivityEvent
           ? activity.operationToken
           : null,
+      retryable: activity is XmppOmemoActivityEvent && activity.retryable,
+      error: error,
       trackingTarget: kind == XmppOperationKind.omemoSession
           ? (jid: normalizedAddressKey(jid), deviceId: deviceId)
           : null,
@@ -113,6 +117,8 @@ final class XmppOperationEvent extends mox.XmppEvent {
     this.accountJid,
     this.operationToken,
     this.trackingTarget,
+    this.retryable = false,
+    this.error,
   });
 
   final XmppOperationKind kind;
@@ -121,4 +127,6 @@ final class XmppOperationEvent extends mox.XmppEvent {
   final String? accountJid;
   final Object? operationToken;
   final ({String? jid, int? deviceId})? trackingTarget;
+  final bool retryable;
+  final Object? error;
 }
