@@ -6817,7 +6817,9 @@ class _AdvancedToggle extends StatelessWidget {
           leading: context.designMode.isRefined
               ? AnimatedRotation(
                   turns: uiState.showAdvancedOptions ? 0.5 : 0,
-                  duration: baseAnimationDuration,
+                  duration: context.reduceOrnamentalMotion
+                      ? Duration.zero
+                      : baseAnimationDuration,
                   child: Icon(
                     Icons.expand_more,
                     size: context.sizing.menuItemIconSize,

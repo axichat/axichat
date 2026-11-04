@@ -1951,7 +1951,7 @@ class _SettingsControlRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: (keepControlInline || context.designMode.isRefined)
+            child: keepControlInline
                 ? Row(
                     children: [
                       Expanded(child: text),
