@@ -539,6 +539,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       return true;
     }
     return switch (operation.kind) {
+      XmppOperationKind.pubSubDrafts => false,
       XmppOperationKind.pubSubFetch => false,
       XmppOperationKind.pubSubAvatarMetadata => false,
       XmppOperationKind.mamFetch => false,

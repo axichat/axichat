@@ -2481,6 +2481,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool autosaveEnabled = false,
   }) => _saveDraft(
     basePolicy: _DraftSaveBasePolicy.merge,
+    emitOperationEvents: true,
     id: id,
     baseCausalToken: baseCausalToken,
     recipients: recipients,
@@ -2548,6 +2549,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return _saveDraft(
       basePolicy: _DraftSaveBasePolicy.requireCurrent,
+      emitOperationEvents: false,
       id: id,
       baseCausalToken: baseCausalToken,
       recipients: recipients,
@@ -2569,6 +2571,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Draft> _saveDraft({
     required _DraftSaveBasePolicy basePolicy,
+    required bool emitOperationEvents,
     required int? id,
     required DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
@@ -2592,7 +2595,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _requireActiveDraftSendOperation(sendOperation, draftId: id);
     }
     if (id != null) _requireDraftNotSending(id, sendOperation: sendOperation);
-    emitXmppOperation(_draftSaveStartEvent);
+    if (emitOperationEvents) emitXmppOperation(_draftSaveStartEvent);
     var draftSaveSucceeded = false;
     try {
       var existingDraft = id == null
@@ -2875,9 +2878,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       return draftSave.draft;
     } finally {
-      emitXmppOperation(
-        draftSaveSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
-      );
+      if (emitOperationEvents) {
+        emitXmppOperation(
+          draftSaveSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
+        );
+      }
     }
   }
 
