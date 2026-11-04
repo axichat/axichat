@@ -1248,10 +1248,19 @@ class ChatsCubit extends Cubit<ChatsState> {
     required ChatDeletionSelection selection,
   }) async {
     if (selection.chatId != jid) throw XmppMessageException();
+    final chat = await _xmppService.loadChat(jid);
+    if (chat == null) return;
     final emailMessages = <Message>[];
-    for (final id in selection.messageIds) {
-      final message = await _xmppService.loadMessageByStanzaId(id, chatId: jid);
-      if (message != null && message.isEmailBacked) emailMessages.add(message);
+    if (!chat.isDetachedArchive) {
+      for (final id in selection.messageIds) {
+        final message = await _xmppService.loadMessageByStanzaId(
+          id,
+          chatId: jid,
+        );
+        if (message != null && message.isEmailBacked) {
+          emailMessages.add(message);
+        }
+      }
     }
     if (emailMessages.isNotEmpty) {
       final emailService = _emailService;

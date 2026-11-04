@@ -1,4 +1,6 @@
 {
+  "chatsDeleteLocalConfirmMessage": "{chatTitle} und die Nachrichten nur von diesem Gerät löschen?",
+  "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {1 Chat und seine Nachrichten nur von diesem Gerät löschen?} other {# Chats und ihre Nachrichten nur von diesem Gerät löschen?}}",
   "calendarAlreadyOnToday": "Der Kalender zeigt bereits den heutigen Tag.",
   "chatDeleteForMe": "Auf diesem Gerät löschen",
   "chatDeleteForMeConfirm": "Diese Nachricht von diesem Gerät löschen? Auf deinen anderen Geräten bleibt sie erhalten.",
@@ -1444,7 +1446,7 @@
   "chatSelectionExportFailedTitle": "Export fehlgeschlagen",
   "chatSelectionExportFailedMessage": "Ausgewählte Chats können nicht exportiert werden",
   "chatSelectionDeleteConfirmTitle": "Chats löschen?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {1 Chat und seine Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.} other {# Chats und ihre Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {1 Chat und seine Nachrichten von diesem Gerät löschen? Dabei werden auch E-Mails aus deinem Postfach gelöscht. Kopien auf anderen Geräten können erhalten bleiben.} other {# Chats und ihre Nachrichten von diesem Gerät löschen? Dabei werden auch E-Mails aus deinem Postfach gelöscht. Kopien auf anderen Geräten können erhalten bleiben.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

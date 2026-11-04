@@ -420,9 +420,15 @@ abstract interface class XmppDatabase implements Database {
     required String peerJid,
   });
   Future<bool> isMessageDeleted(Message message, {required Chat chat});
+  Future<bool> isDeletedMessageReference({
+    required String chatId,
+    required String senderJid,
+    required String referenceId,
+  });
   Future<bool> discardEmptyChatForDeletedReplay(
     Message message, {
     required Chat chat,
+    Iterable<String> mutationTargetIds = const [],
   });
 
   Future<List<Message>> searchChatMessages({
@@ -694,6 +700,7 @@ abstract interface class XmppDatabase implements Database {
     ChatType chatType = ChatType.chat,
     String? selfJid,
     EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
+    String? correctionTargetId,
   });
 
   Future<void> updateMessage(Message message);
@@ -3477,7 +3484,8 @@ ORDER BY
   @override
   Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
       transaction(() async {
-        if (await getChat(chatId) == null) {
+        final chat = await getChat(chatId);
+        if (chat == null) {
           throw const FormatException('Missing conversation for deletion.');
         }
         final selected = await (select(
@@ -3495,6 +3503,9 @@ ORDER BY
           chatId: chatId,
           messageIds: selected.map((message) => message.stanzaID).toList(),
           archiveBefore: archiveBefore,
+          deletesFromMailbox:
+              !chat.isDetachedArchive &&
+              selected.any((message) => message.deltaMsgId != null),
         );
       });
 
@@ -3506,34 +3517,26 @@ ORDER BY
     final metadataIds = await transaction(() async {
       final chat = await getChat(selection.chatId);
       if (chat == null) return <String>{};
-      final accountJid = validatedAccountAddress(chat.accountJid);
-      final peerJid = validatedBareAddress(chat.peerJid);
-      if ((accountJid == null || peerJid == null) &&
-          !chat.isAxichatWelcomeThread &&
-          chat.type != ChatType.note) {
-        throw const FormatException('Missing deletion conversation identity.');
-      }
+      final scope = _messageDeletionScope(chat);
       final selected = await _messagesForDeletion(
         chat.chatId,
         selection.messageIds,
       );
-      if (selected.any(
-        (message) =>
-            message.isEmailBacked &&
-            !message.isLocalPendingEmailFailureForChat(chat),
-      )) {
+      if (!chat.isDetachedArchive &&
+          selected.any(
+            (message) =>
+                message.isEmailBacked &&
+                !message.isLocalPendingEmailFailureForChat(chat),
+          )) {
         throw const FormatException('Email deletion requires Core acceptance.');
       }
-      if (accountJid != null &&
-          peerJid != null &&
-          !chat.isAxichatWelcomeThread &&
-          chat.type != ChatType.note) {
+      if (scope != null) {
         for (final message in selected) {
           if (message.isEmailBacked) continue;
           await into(messageDeletions).insert(
             MessageDeletionsCompanion.insert(
-              accountJid: accountJid,
-              peerJid: peerJid,
+              accountJid: scope.accountJid,
+              peerJid: scope.peerJid,
               senderJid: Value(_messageDeletionSenderKey(message.senderJid)),
               stanzaId: Value(message.stanzaID),
               originId: Value(message.trimmedOriginId),
@@ -3546,8 +3549,8 @@ ORDER BY
         if (removeChat) {
           await into(messageDeletions).insert(
             MessageDeletionsCompanion.insert(
-              accountJid: accountJid,
-              peerJid: peerJid,
+              accountJid: scope.accountJid,
+              peerJid: scope.peerJid,
               beforeArchiveTime: Value(selection.archiveBefore),
               removeChat: const Value(true),
             ),
@@ -3589,17 +3592,55 @@ ORDER BY
     return parsed.resource.isEmpty ? bare : '$bare/${parsed.resource}';
   }
 
-  @override
-  Future<bool> isMessageDeleted(Message message, {required Chat chat}) async {
-    if (message.isEmailBacked) return false;
+  ({String accountJid, String peerJid})? _messageDeletionScope(Chat chat) {
+    if (chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread ||
+        chat.type == ChatType.note) {
+      return null;
+    }
     final accountJid = validatedAccountAddress(chat.accountJid);
     final peerJid = validatedBareAddress(chat.peerJid);
     if (accountJid == null || peerJid == null) {
-      if (chat.isAxichatWelcomeThread || chat.type == ChatType.note) {
-        return false;
-      }
-      throw const FormatException('Missing replay conversation identity.');
+      throw const FormatException('Missing deletion conversation identity.');
     }
+    return (accountJid: accountJid, peerJid: peerJid);
+  }
+
+  @override
+  Future<bool> isDeletedMessageReference({
+    required String chatId,
+    required String senderJid,
+    required String referenceId,
+  }) async {
+    final reference = normalizeWireMessageReferenceValue(referenceId);
+    final chat = await getChat(chatId);
+    if (reference == null || chat == null) {
+      throw const FormatException('Missing mutation target identity.');
+    }
+    final scope = _messageDeletionScope(chat);
+    if (scope == null) return false;
+    return await (select(messageDeletions)
+              ..where(
+                (row) =>
+                    row.accountJid.equals(scope.accountJid) &
+                    row.peerJid.equals(scope.peerJid) &
+                    row.senderJid.equals(_messageDeletionSenderKey(senderJid)) &
+                    (row.stanzaId.equals(reference) |
+                        row.originId.equals(reference) |
+                        row.mucStanzaId.equals(reference) |
+                        (row.serverStanzaId.equals(reference) &
+                            row.serverStanzaBy.equals(scope.accountJid))),
+              )
+              ..limit(1))
+            .getSingleOrNull() !=
+        null;
+  }
+
+  @override
+  Future<bool> isMessageDeleted(Message message, {required Chat chat}) async {
+    if (message.isEmailBacked) return false;
+    final scope = _messageDeletionScope(chat);
+    if (scope == null) return false;
     return await (select(messageDeletions)
               ..where((row) {
                 Expression<bool> reference = row.stanzaId.equals(
@@ -3635,8 +3676,8 @@ ORDER BY
                             archiveTimestamp,
                           ));
                 }
-                return row.accountJid.equals(accountJid) &
-                    row.peerJid.equals(peerJid) &
+                return row.accountJid.equals(scope.accountJid) &
+                    row.peerJid.equals(scope.peerJid) &
                     match;
               })
               ..limit(1))
@@ -3648,8 +3689,18 @@ ORDER BY
   Future<bool> discardEmptyChatForDeletedReplay(
     Message message, {
     required Chat chat,
+    Iterable<String> mutationTargetIds = const [],
   }) => transaction(() async {
-    if (!await isMessageDeleted(message, chat: chat)) return false;
+    var deleted = await isMessageDeleted(message, chat: chat);
+    for (final referenceId in mutationTargetIds) {
+      if (deleted) break;
+      deleted = await isDeletedMessageReference(
+        chatId: chat.chatId,
+        senderJid: message.senderJid,
+        referenceId: referenceId,
+      );
+    }
+    if (!deleted) return false;
     final accountJid = chat.accountJid;
     final peerJid = chat.peerJid;
     if (accountJid == null || peerJid == null) {
@@ -6090,6 +6141,7 @@ ORDER BY timestamp ASC, rowid ASC
     ChatType chatType = ChatType.chat,
     String? selfJid,
     EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
+    String? correctionTargetId,
   }) => transaction(() async {
     if (chatType != ChatType.chat &&
         newDirectXmppChatEncryptionProtocol != null) {
@@ -6123,6 +6175,30 @@ ORDER BY timestamp ASC, rowid ASC
     final bool shouldUpdateChatSummary =
         !isInternalSync && !_messageExcludedFromChatSummary(message);
     final currentChat = await getChat(message.chatId);
+    if (currentChat != null && correctionTargetId != null) {
+      if (message.isEmailBacked) {
+        throw const FormatException(
+          'Email message has an XMPP correction target.',
+        );
+      }
+      final deleted = await isDeletedMessageReference(
+        chatId: currentChat.chatId,
+        senderJid: message.senderJid,
+        referenceId: correctionTargetId,
+      );
+      final targets = await getMessagesByProtocolReferenceIds(
+        [correctionTargetId],
+        chatId: currentChat.chatId,
+        senderJid: message.senderJid,
+      );
+      if (deleted || targets.any((target) => target.retracted)) {
+        return const MessageSaveResult(
+          change: MessageSaveChange.ignored,
+          unreadDelta: 0,
+          chatSummaryChanged: false,
+        );
+      }
+    }
     if (currentChat != null &&
         await isMessageDeleted(message, chat: currentChat)) {
       return const MessageSaveResult(
@@ -6719,7 +6795,7 @@ ORDER BY timestamp ASC, rowid ASC
         chatId: chatId,
         stanzaId: messageId,
       ));
-      if (message == null) return;
+      if (message == null || message.retracted) return;
       await messagesAccessor.updateOne(
         MessagesCompanion(
           chatId: Value(chatId),
@@ -6795,17 +6871,16 @@ LIMIT 1
     String? body,
   }) async {
     await transaction(() async {
+      final existing = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
+      if (existing == null || existing.retracted) return;
       final normalizedMetadata = metadata == null
           ? null
           : _normalizedFileMetadataData(metadata);
       if (normalizedMetadata != null) {
         await saveFileMetadata(normalizedMetadata);
-      }
-      final existing = await messagesAccessor.selectOne((
-        chatId: chatId,
-        stanzaId: messageId,
-      ));
-      if (normalizedMetadata != null && existing != null) {
         await addMessageAttachment(
           messageId: existing.stanzaID,
           fileMetadataId: normalizedMetadata.id,

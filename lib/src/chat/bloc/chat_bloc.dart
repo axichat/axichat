@@ -708,7 +708,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chatId: chatId,
     );
     if (message == null) return;
-    if (message.isEmailBacked) {
+    final chat = await _messageService.loadChat(chatId);
+    if (chat == null) throw XmppMessageException();
+    if (message.isEmailBacked && !chat.isDetachedArchive) {
       final emailService = _emailService;
       if (emailService == null ||
           !await emailService.deleteMessages([message])) {

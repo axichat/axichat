@@ -1,4 +1,8 @@
 {
+  "chatsDeleteLocalConfirmMessage": "Delete {chatTitle} and its messages from this device only?",
+  "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {Delete 1 chat and its messages from this device only?} other {Delete # chats and their messages from this device only?}}",
+  "@chatsDeleteLocalConfirmMessage": {"placeholders": {"chatTitle": {}}},
+  "@chatSelectionDeleteLocalConfirmMessage": {"placeholders": {"count": {"type": "num"}}},
   "calendarAlreadyOnToday": "The calendar is already on today.",
   "chatDeleteForMe": "Delete on this device",
   "chatDeleteForMeConfirm": "Delete this message from this device? It will remain on your other devices.",
@@ -1662,7 +1666,7 @@
   "chatSelectionExportFailedTitle": "Export failed",
   "chatSelectionExportFailedMessage": "Unable to export selected chats",
   "chatSelectionDeleteConfirmTitle": "Delete chats?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Delete 1 chat and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.} other {Delete # chats and their messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {Delete 1 chat and its messages from this device? This also deletes email from your mailbox. Copies on other devices may remain.} other {Delete # chats and their messages from this device? This also deletes email from your mailbox. Copies on other devices may remain.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

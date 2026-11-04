@@ -1,4 +1,6 @@
 {
+  "chatsDeleteLocalConfirmMessage": "僅從此裝置刪除 {chatTitle} 及其訊息？",
+  "chatSelectionDeleteLocalConfirmMessage": "{count, plural, other {僅從此裝置刪除 # 個聊天及其訊息？}}",
   "calendarAlreadyOnToday": "日曆已顯示今天。",
   "chatDeleteForMe": "從此裝置刪除",
   "chatDeleteForMeConfirm": "從此裝置刪除此訊息？其他裝置上仍會保留。",
@@ -1437,7 +1439,7 @@
   "chatSelectionExportFailedTitle": "匯出失敗",
   "chatSelectionExportFailedMessage": "無法匯出所選聊天",
   "chatSelectionDeleteConfirmTitle": "刪除聊天？",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, other {從此裝置刪除 # 個聊天及其訊息？當中的電郵亦會從郵箱刪除。其他裝置上的副本可能仍會保留。}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, other {從此裝置刪除 # 個聊天及其訊息？這亦會刪除郵箱中的電郵。其他裝置上的副本可能仍會保留。}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

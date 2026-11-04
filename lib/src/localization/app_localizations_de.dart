@@ -9,6 +9,22 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String chatsDeleteLocalConfirmMessage(Object chatTitle) {
+    return '$chatTitle und die Nachrichten nur von diesem Gerät löschen?';
+  }
+
+  @override
+  String chatSelectionDeleteLocalConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# Chats und ihre Nachrichten nur von diesem Gerät löschen?',
+      one: '1 Chat und seine Nachrichten nur von diesem Gerät löschen?',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get calendarAlreadyOnToday =>
       'Der Kalender zeigt bereits den heutigen Tag.';
 
@@ -4136,9 +4152,9 @@ class AppLocalizationsDe extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '# Chats und ihre Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.',
+          '# Chats und ihre Nachrichten von diesem Gerät löschen? Dabei werden auch E-Mails aus deinem Postfach gelöscht. Kopien auf anderen Geräten können erhalten bleiben.',
       one:
-          '1 Chat und seine Nachrichten von diesem Gerät löschen? E-Mails werden auch aus deinem Postfach entfernt. Kopien auf anderen Geräten können erhalten bleiben.',
+          '1 Chat und seine Nachrichten von diesem Gerät löschen? Dabei werden auch E-Mails aus deinem Postfach gelöscht. Kopien auf anderen Geräten können erhalten bleiben.',
     );
     return '$_temp0';
   }

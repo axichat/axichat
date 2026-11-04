@@ -115,6 +115,11 @@ _resolveTimelineMessageChromeActions({
     onToggleQuickReactionRequested: onToggleQuickReactionRequested,
     onReactionSelectionRequested: onReactionSelectionRequested,
   );
+  final canDelete = !readOnly || chatEntity?.isDetachedArchive == true;
+  final deleteFromMailbox =
+      messageModel.isEmailBacked &&
+      messageModel.deltaMsgId != null &&
+      chatEntity?.isDetachedArchive != true;
   final actionBar = _MessageActionBar(
     onReply: callbacks.onReply,
     onForward: callbacks.onForward,
@@ -123,10 +128,10 @@ _resolveTimelineMessageChromeActions({
     shareStatus: shareRequestStatus,
     onAddToCalendar: callbacks.onAddToCalendar,
     onDetails: callbacks.onDetails,
-    deleteLabel: messageModel.isEmailBacked
+    deleteLabel: deleteFromMailbox
         ? l10n.chatDeleteEmail
         : l10n.chatDeleteForMe,
-    onDelete: readOnly || deletionPending
+    onDelete: !canDelete || deletionPending
         ? null
         : () => unawaited(onDeleteRequested(messageModel)),
     deletionPending: deletionPending,
@@ -158,10 +163,10 @@ _resolveTimelineMessageChromeActions({
   final contextMenuActions = multiSelectActive
       ? const <AxiMenuAction>[]
       : <AxiMenuAction>[
-          if (!readOnly)
+          if (canDelete)
             AxiMenuAction(
               key: (detailId, 'delete-for-me'),
-              label: messageModel.isEmailBacked
+              label: deleteFromMailbox
                   ? l10n.chatDeleteEmail
                   : l10n.chatDeleteForMe,
               icon: LucideIcons.trash2,

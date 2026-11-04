@@ -105,6 +105,18 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @chatsDeleteLocalConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {chatTitle} and its messages from this device only?'**
+  String chatsDeleteLocalConfirmMessage(Object chatTitle);
+
+  /// No description provided for @chatSelectionDeleteLocalConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {Delete 1 chat and its messages from this device only?} other {Delete # chats and their messages from this device only?}}'**
+  String chatSelectionDeleteLocalConfirmMessage(num count);
+
   /// No description provided for @calendarAlreadyOnToday.
   ///
   /// In en, this message translates to:
@@ -7245,7 +7257,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSelectionDeleteConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {Delete 1 chat and its messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.} other {Delete # chats and their messages from this device? Any emails will also be removed from your mailbox. Copies on other devices may remain.}}'**
+  /// **'{count, plural, one {Delete 1 chat and its messages from this device? This also deletes email from your mailbox. Copies on other devices may remain.} other {Delete # chats and their messages from this device? This also deletes email from your mailbox. Copies on other devices may remain.}}'**
   String chatSelectionDeleteConfirmMessage(num count);
 
   /// No description provided for @chatsCreateGroupChatTooltip.

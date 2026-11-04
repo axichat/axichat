@@ -802,7 +802,10 @@ enum _WebViewAutoScrollTransition {
 class _ChatState extends State<Chat> {
   Future<void>? _messageDeletionAction;
 
-  Future<void> _handleDeleteMessageForMe(Message message) async {
+  Future<void> _handleDeleteMessageForMe(
+    Message message, {
+    required bool deleteFromMailbox,
+  }) async {
     final pending = _messageDeletionAction;
     if (pending != null) return pending;
     final completion = Completer<void>();
@@ -811,10 +814,10 @@ class _ChatState extends State<Chat> {
     try {
       final confirmed = await confirm(
         context,
-        title: message.isEmailBacked
+        title: deleteFromMailbox
             ? context.l10n.chatDeleteEmail
             : context.l10n.chatDeleteForMe,
-        message: message.isEmailBacked
+        message: deleteFromMailbox
             ? context.l10n.chatDeleteEmailConfirm
             : context.l10n.chatDeleteForMeConfirm,
         confirmLabel: context.l10n.commonDelete,

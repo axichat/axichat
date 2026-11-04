@@ -9,6 +9,22 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String chatsDeleteLocalConfirmMessage(Object chatTitle) {
+    return '¿Eliminar $chatTitle y sus mensajes solo de este dispositivo?';
+  }
+
+  @override
+  String chatSelectionDeleteLocalConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '¿Eliminar # chats y sus mensajes solo de este dispositivo?',
+      one: '¿Eliminar 1 chat y sus mensajes solo de este dispositivo?',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get calendarAlreadyOnToday =>
       'El calendario ya muestra el día de hoy.';
 
@@ -4124,9 +4140,9 @@ class AppLocalizationsEs extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '¿Eliminar # chats y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.',
+          '¿Eliminar # chats y sus mensajes de este dispositivo? Esto también elimina correo de tu buzón. Las copias en otros dispositivos pueden permanecer.',
       one:
-          '¿Eliminar 1 chat y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.',
+          '¿Eliminar 1 chat y sus mensajes de este dispositivo? Esto también elimina correo de tu buzón. Las copias en otros dispositivos pueden permanecer.',
     );
     return '$_temp0';
   }

@@ -5277,6 +5277,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 accountJid: accountJid,
               ),
               chat: persisted,
+              mutationTargetIds: {
+                if (event.extensions.get<mox.LastMessageCorrectionData>()
+                    case final correction?)
+                  ?normalizeWireMessageReferenceValue(correction.id),
+                if (event.extensions.get<mox.MessageRetractionData>()
+                    case final retraction?)
+                  ?normalizeWireMessageReferenceValue(retraction.id),
+              },
             )) {
           return null;
         }
@@ -5550,7 +5558,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     if (!message.noStore) {
-      await _storeMessage(message);
+      final correctionTargetId = event.extensions
+          .get<mox.LastMessageCorrectionData>()
+          ?.id;
+      await _storeMessage(message, correctionTargetId: correctionTargetId);
+      if (correctionTargetId != null &&
+          await loadMessageByStanzaId(
+                message.stanzaID,
+                chatId: message.chatId,
+              ) ==
+              null) {
+        return LinkedXmppIngestionOutcome.durableMutation;
+      }
     }
     if (persistedMetadata == null &&
         !message.noStore &&
@@ -5632,6 +5651,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message message, {
     Attachment? attachment,
     FileMetadataData? uploadedMetadata,
+    String? correctionTargetId,
   }) async {
     final chat = await loadChat(message.chatId);
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
@@ -5653,6 +5673,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         });
     final committedAttachments = <ComposerAttachmentCommit>[];
     FileMetadataData? attachmentMetadata;
+    var messageSaved = false;
     try {
       await _dbOp<XmppDatabase>((db) async {
         await db.transaction(() async {
@@ -5684,15 +5705,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
             await db.markDirectChatXmppCapable(message.chatId);
           }
-          await db.saveMessage(
+          final result = await db.saveMessage(
             message,
             chatType: resolvedChatType,
             selfJid: accountJid,
+            correctionTargetId: correctionTargetId,
             newDirectXmppChatEncryptionProtocol:
                 resolvedChatType == ChatType.chat
                 ? EncryptionProtocol.defaultDirectXmpp
                 : null,
           );
+          if (result.change == MessageSaveChange.ignored) return;
+          messageSaved = true;
           if (!isPrincipalAccount) {
             await _applyPendingXmppMutations(
               db: db,
@@ -5712,6 +5736,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _deleteCommittedComposerAttachments(committedAttachments);
       rethrow;
     }
+    if (!messageSaved) return attachmentMetadata;
     await _applyMucInviteLifecycleToRoomState(message);
     if (shouldSeedConversationIndex) {
       await _seedConversationIndexForDirectChatCreation(message.chatId);
@@ -5742,10 +5767,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final chat = await db.getChat(message.chatId);
     for (final mutation in pending) {
+      final stored = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
+      if (stored == null ||
+          ((mutation.kind == LinkedXmppPendingMutationKind.correction ||
+                  mutation.kind == LinkedXmppPendingMutationKind.retraction) &&
+              await db.isDeletedMessageReference(
+                chatId: message.chatId,
+                senderJid: mutation.senderJid,
+                referenceId: mutation.referenceId,
+              ))) {
+        await db.deleteLinkedXmppPendingMutation(mutation);
+        continue;
+      }
+      message = stored;
       final sender = mox.JID.fromString(mutation.senderJid);
       switch (mutation.kind) {
         case LinkedXmppPendingMutationKind.correction:
           if (mutation.body != null &&
+              !message.retracted &&
               message.editable &&
               _correctionEncryptionIdentityMatches(
                 message: message,
@@ -14831,6 +14873,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final correction = event.extensions.get<mox.LastMessageCorrectionData>();
     if (correction == null) return _InboundMutationDisposition.notMutation;
+    if (normalizeWireMessageReferenceValue(correction.id) == null) {
+      return _InboundMutationDisposition.permanentlyRejected;
+    }
     final correctedBody = event.extensions.get<mox.MessageBodyData>()?.body;
     final correctionFingerprint = _legacyOmemoFingerprintForEvent(event);
     if (correctedBody == null ||
@@ -14861,14 +14906,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             preferredSenderJid: event.from.toBare().toString(),
             allowUniqueFallback: false,
           );
+          if (await db.isDeletedMessageReference(
+            chatId: chatId,
+            senderJid: event.type == _messageTypeGroupchat
+                ? event.from.toString()
+                : event.from.toBare().toString(),
+            referenceId: correction.id,
+          )) {
+            return _InboundMutationDisposition.permanentlyRejected;
+          }
           if (message != null) {
             if (!_messageAuthorizedForMutation(
-                  message: message,
-                  event: event,
-                  targetId: correction.id,
-                  actorRealJid: actorRealJid,
-                ) ||
-                !_correctionEncryptionIdentityMatches(
+              message: message,
+              event: event,
+              targetId: correction.id,
+              actorRealJid: actorRealJid,
+            )) {
+              return isPrincipalAccount
+                  ? _InboundMutationDisposition.unresolved
+                  : _InboundMutationDisposition.permanentlyRejected;
+            }
+            if (message.retracted) {
+              return _InboundMutationDisposition.permanentlyRejected;
+            }
+            if (!_correctionEncryptionIdentityMatches(
                   message: message,
                   correctionFingerprint: correctionFingerprint,
                 ) ||
@@ -14965,6 +15026,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final retraction = event.extensions.get<mox.MessageRetractionData>();
     if (retraction == null) return _InboundMutationDisposition.notMutation;
+    if (normalizeWireMessageReferenceValue(retraction.id) == null) {
+      return _InboundMutationDisposition.permanentlyRejected;
+    }
     if (!_isInboundMessageMutationAuthorized(event)) {
       _log.warning(_mucMutationRejectedLog);
       return _InboundMutationDisposition.permanentlyRejected;
@@ -14988,6 +15052,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             preferredSenderJid: event.from.toBare().toString(),
             allowUniqueFallback: false,
           );
+          if (await db.isDeletedMessageReference(
+            chatId: chatId,
+            senderJid: event.type == _messageTypeGroupchat
+                ? event.from.toString()
+                : event.from.toBare().toString(),
+            referenceId: retraction.id,
+          )) {
+            return _InboundMutationDisposition.permanentlyRejected;
+          }
           if (message != null) {
             if (!_messageAuthorizedForMutation(
               message: message,
@@ -15007,9 +15080,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           return _InboundMutationDisposition.unresolved;
         });
-    if (disposition != _InboundMutationDisposition.unresolved ||
-        isPrincipalAccount) {
+    if (disposition != _InboundMutationDisposition.unresolved) {
       return disposition;
+    }
+    if (isPrincipalAccount) {
+      return _InboundMutationDisposition.permanentlyRejected;
     }
     return _savePendingXmppMutation(
       event: event,

@@ -1,4 +1,6 @@
 {
+  "chatsDeleteLocalConfirmMessage": "仅从此设备删除 {chatTitle} 及其消息？",
+  "chatSelectionDeleteLocalConfirmMessage": "{count, plural, other {仅从此设备删除 # 个聊天及其消息？}}",
   "calendarAlreadyOnToday": "日历已显示今天。",
   "chatDeleteForMe": "从此设备删除",
   "chatDeleteForMeConfirm": "从此设备删除这条消息？其他设备上仍会保留。",
@@ -1444,7 +1446,7 @@
   "chatSelectionExportFailedTitle": "导出失败",
   "chatSelectionExportFailedMessage": "无法导出所选聊天",
   "chatSelectionDeleteConfirmTitle": "删除聊天？",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, other {从此设备删除 # 个聊天及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, other {从此设备删除 # 个聊天及其消息？这也会删除邮箱中的邮件。其他设备上的副本可能仍会保留。}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

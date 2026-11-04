@@ -1,4 +1,6 @@
 {
+  "chatsDeleteLocalConfirmMessage": "¿Eliminar {chatTitle} y sus mensajes solo de este dispositivo?",
+  "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {¿Eliminar 1 chat y sus mensajes solo de este dispositivo?} other {¿Eliminar # chats y sus mensajes solo de este dispositivo?}}",
   "calendarAlreadyOnToday": "El calendario ya muestra el día de hoy.",
   "chatDeleteForMe": "Eliminar en este dispositivo",
   "chatDeleteForMeConfirm": "¿Eliminar este mensaje de este dispositivo? Permanecerá en tus otros dispositivos.",
@@ -1440,7 +1442,7 @@
   "chatSelectionExportFailedTitle": "Error de exportación",
   "chatSelectionExportFailedMessage": "No se pudieron exportar los chats seleccionados",
   "chatSelectionDeleteConfirmTitle": "¿Eliminar chats?",
-  "chatSelectionDeleteConfirmMessage": "{count, plural, one {¿Eliminar 1 chat y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.} other {¿Eliminar # chats y sus mensajes de este dispositivo? Los correos también se eliminarán de tu buzón. Las copias en otros dispositivos pueden permanecer.}}",
+  "chatSelectionDeleteConfirmMessage": "{count, plural, one {¿Eliminar 1 chat y sus mensajes de este dispositivo? Esto también elimina correo de tu buzón. Las copias en otros dispositivos pueden permanecer.} other {¿Eliminar # chats y sus mensajes de este dispositivo? Esto también elimina correo de tu buzón. Las copias en otros dispositivos pueden permanecer.}}",
   "@chatSelectionDeleteConfirmMessage": {
     "placeholders": {
       "count": {}

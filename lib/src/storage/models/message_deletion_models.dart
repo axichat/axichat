@@ -8,11 +8,13 @@ final class ChatDeletionSelection {
     required this.chatId,
     required List<String> messageIds,
     this.archiveBefore,
+    this.deletesFromMailbox = false,
   }) : messageIds = List.unmodifiable(messageIds);
 
   final String chatId;
   final List<String> messageIds;
   final DateTime? archiveBefore;
+  final bool deletesFromMailbox;
 }
 
 @DataClassName('MessageDeletionRecord')

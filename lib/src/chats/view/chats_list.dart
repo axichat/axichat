@@ -1535,7 +1535,9 @@ class _ChatListTileState extends State<ChatListTile> {
       if (!mounted) return;
       final confirmed = await confirm(
         context,
-        message: context.l10n.chatsDeleteConfirmMessage(chat.displayName),
+        message: selection.deletesFromMailbox
+            ? context.l10n.chatsDeleteConfirmMessage(chat.displayName)
+            : context.l10n.chatsDeleteLocalConfirmMessage(chat.displayName),
         confirmLabel: context.l10n.commonDelete,
       );
       if (!mounted || confirmed != true) return;

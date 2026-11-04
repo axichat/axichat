@@ -9,6 +9,21 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String chatsDeleteLocalConfirmMessage(Object chatTitle) {
+    return '仅从此设备删除 $chatTitle 及其消息？';
+  }
+
+  @override
+  String chatSelectionDeleteLocalConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '仅从此设备删除 # 个聊天及其消息？',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get calendarAlreadyOnToday => '日历已显示今天。';
 
   @override
@@ -3875,7 +3890,7 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '从此设备删除 # 个聊天及其消息？其中的邮件也会从邮箱中删除。其他设备上的副本可能仍会保留。',
+      other: '从此设备删除 # 个聊天及其消息？这也会删除邮箱中的邮件。其他设备上的副本可能仍会保留。',
     );
     return '$_temp0';
   }
@@ -9291,6 +9306,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
 
   @override
+  String chatsDeleteLocalConfirmMessage(Object chatTitle) {
+    return '僅從此裝置刪除 $chatTitle 及其訊息？';
+  }
+
+  @override
+  String chatSelectionDeleteLocalConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '僅從此裝置刪除 # 個聊天及其訊息？',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get calendarAlreadyOnToday => '日曆已顯示今天。';
 
   @override
@@ -13159,7 +13189,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '從此裝置刪除 # 個聊天及其訊息？當中的電郵亦會從郵箱刪除。其他裝置上的副本可能仍會保留。',
+      other: '從此裝置刪除 # 個聊天及其訊息？這亦會刪除郵箱中的電郵。其他裝置上的副本可能仍會保留。',
     );
     return '$_temp0';
   }

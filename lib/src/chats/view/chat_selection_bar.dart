@@ -237,7 +237,9 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
       final confirmed = await confirm(
         context,
         title: l10n.chatSelectionDeleteConfirmTitle,
-        message: l10n.chatSelectionDeleteConfirmMessage(selections.length),
+        message: selections.any((selection) => selection.deletesFromMailbox)
+            ? l10n.chatSelectionDeleteConfirmMessage(selections.length)
+            : l10n.chatSelectionDeleteLocalConfirmMessage(selections.length),
         confirmLabel: l10n.commonDelete,
         barrierDismissible: false,
       );

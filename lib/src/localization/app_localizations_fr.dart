@@ -9,6 +9,24 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String chatsDeleteLocalConfirmMessage(Object chatTitle) {
+    return 'Supprimer $chatTitle et ses messages uniquement sur cet appareil ?';
+  }
+
+  @override
+  String chatSelectionDeleteLocalConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Supprimer # discussions et leurs messages uniquement sur cet appareil ?',
+      one:
+          'Supprimer 1 discussion et ses messages uniquement sur cet appareil ?',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get calendarAlreadyOnToday =>
       'Le calendrier affiche déjà la journée d’aujourd’hui.';
 
@@ -4140,9 +4158,9 @@ class AppLocalizationsFr extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Supprimer # discussions et leurs messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
+          'Supprimer # discussions et leurs messages de cet appareil ? Cela supprime aussi des e-mails de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
       one:
-          'Supprimer 1 discussion et ses messages de cet appareil ? Les e-mails seront aussi supprimés de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
+          'Supprimer 1 discussion et ses messages de cet appareil ? Cela supprime aussi des e-mails de votre boîte mail. Les copies sur d’autres appareils peuvent rester.',
     );
     return '$_temp0';
   }

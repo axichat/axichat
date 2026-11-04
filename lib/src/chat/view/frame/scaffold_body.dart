@@ -1328,7 +1328,13 @@ class _ChatScaffoldBody extends StatelessWidget {
                       onShareRequested: owner._shareMessage,
                       onAddToCalendarRequested: owner._handleAddToCalendar,
                       onDetailsRequested: owner._showMessageDetailsById,
-                      onDeleteRequested: owner._handleDeleteMessageForMe,
+                      onDeleteRequested: (message) =>
+                          owner._handleDeleteMessageForMe(
+                            message,
+                            deleteFromMailbox:
+                                state.chat?.isDetachedArchive == false &&
+                                message.deltaMsgId != null,
+                          ),
                       deletionPending: owner._messageDeletionAction != null,
                       onStartMultiSelectRequested: (message) =>
                           unawaited(owner._startMultiSelect(message)),
