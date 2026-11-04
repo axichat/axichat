@@ -201,7 +201,7 @@ class _CalendarWidgetState
   bool get focusedCriticalPathNoticeActive => widget.active;
 
   @override
-  bool get showXmppOperationOverlay => true;
+  bool get showOperationOverlay => true;
 
   @override
   void onCalendarDragSessionStarted() {

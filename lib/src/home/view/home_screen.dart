@@ -58,7 +58,7 @@ import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -2830,7 +2830,7 @@ class _HomeSecondaryChatPane extends StatelessWidget {
       syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
       calendarSurfaceActive: chatCalendarActive,
       compactExitController: compactExitController,
-      operationOverlay: XmppOperationOverlay(
+      operationOverlay: OperationOverlay(
         padding: EdgeInsets.all(context.spacing.m),
       ),
     );
@@ -2984,7 +2984,7 @@ class _VisibleHomeOperationOverlays extends StatelessWidget {
               if (!route.chat)
                 const Material(
                   type: MaterialType.transparency,
-                  child: XmppOperationOverlay(),
+                  child: OperationOverlay(),
                 ),
             ],
           ),

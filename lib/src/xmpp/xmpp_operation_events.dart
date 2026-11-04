@@ -29,11 +29,30 @@ enum XmppOperationKind {
   bool get canStartWhileDisconnected => this == XmppOperationKind.draftSave;
 }
 
+final class XmppOmemoActivityEvent extends mox.OmemoActivityEvent {
+  XmppOmemoActivityEvent({
+    required this.operationToken,
+    required super.operation,
+    required super.stage,
+    super.jid,
+    super.deviceId,
+    super.error,
+    this.cancelled = false,
+  });
+
+  final Object operationToken;
+  final bool cancelled;
+}
+
 extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
-  XmppOperationEvent? toXmppOperationEvent({String? accountJid}) {
+  XmppOperationEvent? toXmppOperationEvent({required String accountJid}) {
     if (operation == mox.OmemoActivityOperation.persistRatchets &&
         deviceId == null) {
       return null;
+    }
+    final bareAccountJid = validatedBareAddress(accountJid);
+    if (bareAccountJid == null) {
+      throw ArgumentError.value(accountJid, 'accountJid');
     }
     final XmppOperationKind kind = switch (operation) {
       mox.OmemoActivityOperation.initializeRuntime =>
@@ -56,26 +75,34 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
       mox.OmemoActivityOperation.rotatePreKeys =>
         XmppOperationKind.omemoPreKeyRotation,
     };
+    final activity = this;
     return XmppOperationEvent(
       kind: kind,
-      stage: switch (stage) {
-        mox.OmemoActivityStage.start => XmppOperationStage.start,
-        mox.OmemoActivityStage.end => XmppOperationStage.end,
+      stage: switch (activity) {
+        XmppOmemoActivityEvent(cancelled: true) => XmppOperationStage.cancel,
+        _ => switch (stage) {
+          mox.OmemoActivityStage.start => XmppOperationStage.start,
+          mox.OmemoActivityStage.end => XmppOperationStage.end,
+        },
       },
       isSuccess: error == null,
-      accountJid: normalizedBareAddressValue(accountJid),
+      accountJid: bareAccountJid,
+      operationToken: activity is XmppOmemoActivityEvent
+          ? activity.operationToken
+          : null,
       trackingTarget: kind == XmppOperationKind.omemoSession
-          ? (jid: normalizedAddressKey(jid) ?? jid, deviceId: deviceId)
+          ? (jid: normalizedAddressKey(jid), deviceId: deviceId)
           : null,
     );
   }
 }
 
-enum XmppOperationStage { start, end }
+enum XmppOperationStage { start, end, cancel }
 
 extension XmppOperationStageState on XmppOperationStage {
   bool get isStart => this == XmppOperationStage.start;
   bool get isEnd => this == XmppOperationStage.end;
+  bool get isCancel => this == XmppOperationStage.cancel;
 }
 
 final class XmppOperationEvent extends mox.XmppEvent {
@@ -84,6 +111,7 @@ final class XmppOperationEvent extends mox.XmppEvent {
     required this.stage,
     this.isSuccess = true,
     this.accountJid,
+    this.operationToken,
     this.trackingTarget,
   });
 
@@ -91,5 +119,6 @@ final class XmppOperationEvent extends mox.XmppEvent {
   final XmppOperationStage stage;
   final bool isSuccess;
   final String? accountJid;
+  final Object? operationToken;
   final ({String? jid, int? deviceId})? trackingTarget;
 }

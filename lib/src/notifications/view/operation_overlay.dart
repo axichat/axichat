@@ -13,18 +13,18 @@ import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-class XmppOperationOverlay extends StatefulWidget {
-  const XmppOperationOverlay({super.key, this.visibleKinds, this.padding});
+class OperationOverlay extends StatefulWidget {
+  const OperationOverlay({super.key, this.visibleKinds, this.padding});
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
 
   @override
-  State<XmppOperationOverlay> createState() => _XmppOperationOverlayState();
+  State<OperationOverlay> createState() => _OperationOverlayState();
 }
 
-class _XmppOperationOverlayState extends State<XmppOperationOverlay>
-    with TickerProviderStateMixin, AxiVisibilityState<XmppOperationOverlay> {
+class _OperationOverlayState extends State<OperationOverlay>
+    with TickerProviderStateMixin, AxiVisibilityState<OperationOverlay> {
   static const _completionExitDelay = Duration(seconds: 1);
   static const _toastSlideOffset = Offset(0.22, 0.0);
 
@@ -61,7 +61,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 
   @override
-  void didUpdateWidget(XmppOperationOverlay oldWidget) {
+  void didUpdateWidget(OperationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visibleKinds != widget.visibleKinds) {
       _syncOperations(context.read<XmppActivityCubit>().state.operations);
@@ -588,8 +588,8 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 }
 
-class _XmppOperationToast extends StatelessWidget {
-  const _XmppOperationToast({
+class _OperationToast extends StatelessWidget {
+  const _OperationToast({
     required this.operation,
     required this.spinnerController,
   });
@@ -631,10 +631,26 @@ class _XmppOperationToast extends StatelessWidget {
             ),
             SizedBox(width: context.spacing.xs),
             Flexible(
-              child: Text(
-                statusLabel,
-                textAlign: TextAlign.start,
-                style: context.textTheme.small.copyWith(color: textColor),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.spacing.xxs,
+                children: [
+                  Text(
+                    statusLabel,
+                    textAlign: TextAlign.start,
+                    style: context.textTheme.small.copyWith(color: textColor),
+                  ),
+                  if (operation.accountLabel case final accountLabel?)
+                    Text(
+                      accountLabel,
+                      style: isFailure
+                          ? context.textTheme.metadata.copyWith(
+                              color: textColor,
+                            )
+                          : context.textTheme.metadata,
+                    ),
+                ],
               ),
             ),
           ],
@@ -795,7 +811,7 @@ class _EnteringToastListItem extends StatelessWidget {
       end: 1.0,
     ).animate(curve);
     final Animation<Offset> slideAnimation = Tween<Offset>(
-      begin: _XmppOperationOverlayState._toastSlideOffset,
+      begin: _OperationOverlayState._toastSlideOffset,
       end: Offset.zero,
     ).animate(curve);
 
@@ -805,7 +821,7 @@ class _EnteringToastListItem extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
           animation: curve,
-          child: _XmppOperationToast(
+          child: _OperationToast(
             operation: operation,
             spinnerController: spinnerController,
           ),
@@ -866,7 +882,7 @@ class _RemovingToastListItem extends StatelessWidget {
     ).animate(motionCurve);
     final Animation<Offset> slideAnimation = Tween<Offset>(
       begin: Offset.zero,
-      end: _XmppOperationOverlayState._toastSlideOffset,
+      end: _OperationOverlayState._toastSlideOffset,
     ).animate(motionCurve);
 
     return Padding(
@@ -875,7 +891,7 @@ class _RemovingToastListItem extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
           animation: removalProgress,
-          child: _XmppOperationToast(
+          child: _OperationToast(
             operation: operation,
             spinnerController: spinnerController,
           ),

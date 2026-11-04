@@ -313,7 +313,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _engine.applyDeviceList(bareJid: bareJid, deviceList: deviceList);
     if (!_isCurrentPepStream(streamRevision)) {
       _refreshedDeviceLists.remove(bareJid);
-      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+      throw const LegacyOmemoException(LegacyOmemoFailure.cancelled);
     }
     _refreshedDeviceLists.add(bareJid);
     return deviceList;
@@ -1090,6 +1090,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         });
         if (!published) return;
       } on LegacyOmemoException catch (error, stackTrace) {
+        if (error.failure == LegacyOmemoFailure.cancelled) return;
         if (error.failure != LegacyOmemoFailure.pepUnavailable) rethrow;
         logger.warning(
           'Legacy OMEMO bundle publication remains pending.',
@@ -1466,9 +1467,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     int? deviceId,
   }) async {
     final connection = getAttributes().getConnection();
+    final operationToken = Object();
+    final streamRevision = _activePepStreamRevision;
     LegacyOmemoException? failure;
     connection.emitOmemoActivity(
-      mox.OmemoActivityEvent(
+      XmppOmemoActivityEvent(
+        operationToken: operationToken,
         operation: operation,
         stage: mox.OmemoActivityStage.start,
         jid: jid,
@@ -1476,18 +1480,24 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       ),
     );
     try {
-      return await action();
+      final result = await action();
+      if (streamRevision != null) _requirePepStream(streamRevision);
+      return result;
     } on LegacyOmemoException catch (error) {
       failure = error;
       rethrow;
     } finally {
       connection.emitOmemoActivity(
-        mox.OmemoActivityEvent(
+        XmppOmemoActivityEvent(
+          operationToken: operationToken,
           operation: operation,
           stage: mox.OmemoActivityStage.end,
           jid: jid,
           deviceId: deviceId,
           error: failure,
+          cancelled:
+              failure?.failure == LegacyOmemoFailure.cancelled ||
+              (streamRevision != null && !_isCurrentPepStream(streamRevision)),
         ),
       );
     }
@@ -1521,7 +1531,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
 
   void _requirePepStream(int streamRevision) {
     if (!_isCurrentPepStream(streamRevision)) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+      throw const LegacyOmemoException(LegacyOmemoFailure.cancelled);
     }
   }
 
@@ -1536,14 +1546,13 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       final result = await Future.any(<Future<T>>[
         request().timeout(_pepRequestTimeout),
         abort.future.then<T>(
-          (_) => throw const LegacyOmemoException(
-            LegacyOmemoFailure.pepUnavailable,
-          ),
+          (_) => throw const LegacyOmemoException(LegacyOmemoFailure.cancelled),
         ),
       ]);
       _requirePepStream(streamRevision);
       return result;
     } on TimeoutException catch (error) {
+      _requirePepStream(streamRevision);
       throw LegacyOmemoException(
         LegacyOmemoFailure.pepUnavailable,
         cause: error,

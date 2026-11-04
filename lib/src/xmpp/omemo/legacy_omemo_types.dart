@@ -21,6 +21,7 @@ enum LegacyOmemoTrustLevel {
 enum LegacyOmemoFailure {
   invalidAccount,
   pepUnavailable,
+  cancelled,
   malformedEnvelope,
   invalidBundle,
   notEncryptedForDevice,

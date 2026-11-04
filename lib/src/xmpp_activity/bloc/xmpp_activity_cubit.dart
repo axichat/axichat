@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -93,16 +94,31 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     final now = _now();
 
     if (event.stage.isStart) {
+      final principalJid = normalizedBareAddressValue(_xmppBase.myJid);
+      if (event.accountJid != null && principalJid == null) {
+        _logger.fine('Ignoring account activity without a principal identity.');
+        return;
+      }
+      final operationToken = event.operationToken;
+      if (operationToken != null &&
+          _activeOperations[key]?.hasOperationToken(operationToken) == true) {
+        return;
+      }
       final operationId = _startOperation(
         event.kind,
         accountJid: event.accountJid,
+        accountLabel:
+            event.accountJid != null &&
+                !sameBareAddress(event.accountJid, principalJid)
+            ? event.accountJid
+            : null,
       );
       final batch = _activeOperations[key];
       if (batch == null) {
         final created = _XmppOperationBatch(
           operationId: operationId,
           startedAt: now,
-        )..start(event.trackingTarget);
+        )..start(event.trackingTarget, operationToken: operationToken);
         _activeOperations[key] = created;
         _scheduleStaleOperationDeadline();
         _updateTargetProgress(operationId, created.targetProgress);
@@ -115,7 +131,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       }
       batch
         ..operationId = operationId
-        ..start(event.trackingTarget);
+        ..start(event.trackingTarget, operationToken: operationToken);
       _updateTargetProgress(operationId, batch.targetProgress);
       return;
     }
@@ -128,9 +144,21 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       return;
     }
 
-    if (!batch.finish(event.trackingTarget, isSuccess: event.isSuccess)) {
+    if (!batch.finish(event)) {
       _logger.fine(
         'Received XMPP activity end without active count: ${event.kind}.',
+      );
+      return;
+    }
+
+    if (!batch.hasPending && !batch.hasCompleted) {
+      _activeOperations.remove(key);
+      _cancelCompletion(batch.operationId);
+      _cancelRetention(batch.operationId);
+      _setOperations(
+        _operations
+            .where((operation) => operation.id != batch.operationId)
+            .toList(growable: false),
       );
       return;
     }
@@ -147,6 +175,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   String _startOperation(
     XmppOperationKind kind, {
     required String? accountJid,
+    required String? accountLabel,
   }) {
     final operations = List<XmppOperation>.of(_operations);
     final index = operations.lastIndexWhere(
@@ -171,6 +200,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       id: id,
       kind: kind,
       accountJid: accountJid,
+      accountLabel: accountLabel,
       startedAt: _now(),
       triggerRevision: 1,
     );
@@ -191,15 +221,20 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     String id,
     ({int succeeded, int total})? targetProgress,
   ) {
-    if (targetProgress == null) {
-      return;
-    }
     final operations = List<XmppOperation>.of(_operations);
     final index = operations.indexWhere((item) => item.id == id);
     if (index == -1 || operations[index].targetProgress == targetProgress) {
       return;
     }
-    operations[index] = operations[index].copyWith(
+    final operation = operations[index];
+    operations[index] = XmppOperation(
+      id: operation.id,
+      kind: operation.kind,
+      accountJid: operation.accountJid,
+      accountLabel: operation.accountLabel,
+      startedAt: operation.startedAt,
+      status: operation.status,
+      triggerRevision: operation.triggerRevision,
       targetProgress: targetProgress,
     );
     _setOperations(operations);
@@ -502,6 +537,18 @@ class _XmppOperationBatch {
   int completionToken;
   final Map<({String? jid, int? deviceId}), _XmppOperationTargetBatch>
   targetBatches = <({String? jid, int? deviceId}), _XmppOperationTargetBatch>{};
+  final Map<Object, ({String? jid, int? deviceId})?> _pendingOperationTokens =
+      {};
+
+  bool hasOperationToken(Object token) =>
+      _pendingOperationTokens.containsKey(token);
+
+  bool get hasCompleted =>
+      hadSuccess ||
+      hadFailure ||
+      targetBatches.values.any(
+        (target) => target.hadSuccess || target.hadFailure,
+      );
 
   bool get hasPending =>
       pendingCount > 0 ||
@@ -527,7 +574,13 @@ class _XmppOperationBatch {
           total: targetBatches.length,
         );
 
-  void start(({String? jid, int? deviceId})? trackingTarget) {
+  void start(
+    ({String? jid, int? deviceId})? trackingTarget, {
+    Object? operationToken,
+  }) {
+    if (operationToken != null) {
+      _pendingOperationTokens[operationToken] = trackingTarget;
+    }
     if (trackingTarget == null) {
       if (pendingCount == 0) {
         hadFailure = false;
@@ -549,17 +602,35 @@ class _XmppOperationBatch {
     target.pendingCount += 1;
   }
 
-  bool finish(
-    ({String? jid, int? deviceId})? trackingTarget, {
-    required bool isSuccess,
-  }) {
+  bool finish(XmppOperationEvent event) {
+    final trackingTarget = event.trackingTarget;
+    final operationToken = event.operationToken;
+    if (operationToken != null) {
+      if (!_pendingOperationTokens.containsKey(operationToken) ||
+          _pendingOperationTokens[operationToken] != trackingTarget) {
+        return false;
+      }
+      _pendingOperationTokens.remove(operationToken);
+    } else {
+      final correlatedPendingCount = _pendingOperationTokens.values
+          .where((target) => target == trackingTarget)
+          .length;
+      final activeCount = trackingTarget == null
+          ? pendingCount
+          : targetBatches[trackingTarget]?.pendingCount;
+      if (activeCount == null || activeCount <= correlatedPendingCount) {
+        return false;
+      }
+    }
     if (trackingTarget == null) {
       if (pendingCount <= 0) {
         return false;
       }
       pendingCount -= 1;
-      hadSuccess = hadSuccess || isSuccess;
-      hadFailure = hadFailure || !isSuccess;
+      if (!event.stage.isCancel) {
+        hadSuccess = hadSuccess || event.isSuccess;
+        hadFailure = hadFailure || !event.isSuccess;
+      }
       return true;
     }
 
@@ -568,8 +639,16 @@ class _XmppOperationBatch {
       return false;
     }
     target.pendingCount -= 1;
-    target.hadSuccess = target.hadSuccess || isSuccess;
-    target.hadFailure = target.hadFailure || !isSuccess;
+    if (event.stage.isCancel) {
+      if (target.pendingCount == 0 &&
+          !target.hadSuccess &&
+          !target.hadFailure) {
+        targetBatches.remove(trackingTarget);
+      }
+    } else {
+      target.hadSuccess = target.hadSuccess || event.isSuccess;
+      target.hadFailure = target.hadFailure || !event.isSuccess;
+    }
     return true;
   }
 

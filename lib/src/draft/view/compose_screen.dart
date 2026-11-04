@@ -12,7 +12,7 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -191,7 +191,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             ),
             const Material(
               type: MaterialType.transparency,
-              child: XmppOperationOverlay(
+              child: OperationOverlay(
                 visibleKinds: {XmppOperationKind.draftSave},
               ),
             ),

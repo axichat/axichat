@@ -179,7 +179,10 @@ enum MessageError {
       omemoRecipientUnavailable,
     LegacyOmemoException(failure: LegacyOmemoFailure.recipientKeyUnavailable) =>
       omemoRecipientKeyUnavailable,
-    LegacyOmemoException(failure: LegacyOmemoFailure.pepUnavailable) =>
+    LegacyOmemoException(
+      failure: LegacyOmemoFailure.pepUnavailable ||
+          LegacyOmemoFailure.cancelled,
+    ) =>
       omemoOwnDeviceUnavailable,
     LegacyOmemoException(failure: LegacyOmemoFailure.untrustedDevice) =>
       omemoUntrustedDevice,
