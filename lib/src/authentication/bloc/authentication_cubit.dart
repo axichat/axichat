@@ -2,7 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -384,7 +386,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final _log = Logger('AuthenticationCubit');
   final ForegroundRuntimeController? _foregroundRuntimeController;
 
-  static const Duration _logoutCleanupTimeout = Duration(seconds: 4);
+  static const Duration _logoutCleanupTimeout = Duration(seconds: 5);
   static const String _registerBodyKeyUsername = 'username';
   static const String _registerBodyKeyHost = 'host';
   static const String _registerBodyKeyPassword = 'password';
@@ -1406,12 +1408,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Future<T> Function() operation,
   ) async {
     final stopwatch = Stopwatch()..start();
-    _log.info('Logout step started: $step');
+    Logger('ProfileTrace').info('Logout step started: $step');
     try {
       return await operation();
     } finally {
       stopwatch.stop();
-      _log.info(
+      Logger('ProfileTrace').info(
         'Logout step finished: $step '
         'elapsedMs=${stopwatch.elapsedMilliseconds}',
       );

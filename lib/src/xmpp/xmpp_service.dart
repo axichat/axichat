@@ -4770,22 +4770,28 @@ class XmppService extends XmppBase
       );
     }
 
-    await _eventSubscription?.cancel();
+    await _runResetStep(
+      'event subscription cancellation',
+      () async => _eventSubscription?.cancel(),
+    );
     _eventSubscription = null;
 
-    await _messageSubscription?.cancel();
+    await _runResetStep(
+      'message subscription cancellation',
+      () async => _messageSubscription?.cancel(),
+    );
     _messageSubscription = null;
 
     await _omemoActivitySubscription?.cancel();
     _omemoActivitySubscription = null;
     _foregroundNotificationDedupeKeys.clear();
 
-    await _closeManagerStreams();
+    await _runResetStep('manager stream drain', _closeManagerStreams);
 
     if (shouldDisconnectMox) {
       try {
         await _connection.setShouldReconnect(false);
-        await _connection.disconnect();
+        await _runResetStep('protocol disconnect', _connection.disconnect);
         _xmppLogger.info('Gracefully disconnected.');
       } catch (e, s) {
         _xmppLogger.severe(
@@ -4796,13 +4802,19 @@ class XmppService extends XmppBase
       }
     }
     if (_connection.socketWrapper is ForegroundSocketWrapper) {
-      await _connection.reset();
+      await _runResetStep('foreground socket release', _connection.reset);
     }
-    await _connection.socketWrapper.closeStreams();
+    await _runResetStep(
+      'socket stream drain',
+      _connection.socketWrapper.closeStreams,
+    );
     _setConnection(await _connectionFactory());
     _configureSocketCallbacks();
     if (_activeDbOperations != 0) {
-      await _dbOperationsDrained?.future;
+      await _runResetStep(
+        'database operation drain',
+        () async => _dbOperationsDrained?.future,
+      );
     }
 
     final previousStateStore = _stateStore;
@@ -4816,7 +4828,10 @@ class XmppService extends XmppBase
       previousStateStore.completeError(XmppAbortedException());
     } else {
       _xmppLogger.info('Closing state store...');
-      await previousStateStore.value?.close();
+      await _runResetStep(
+        'state store close',
+        () async => previousStateStore.value?.close(),
+      );
     }
 
     if (!previousDatabase.isCompleted) {
@@ -4824,7 +4839,10 @@ class XmppService extends XmppBase
       previousDatabase.completeError(XmppAbortedException());
     } else {
       _xmppLogger.info('Closing database...');
-      await previousDatabase.value?.close();
+      await _runResetStep(
+        'database close',
+        () async => previousDatabase.value?.close(),
+      );
     }
     _databasePrefix = null;
     _cachedChatList = null;
@@ -4852,6 +4870,23 @@ class XmppService extends XmppBase
     }
 
     assert(residuals.isEmpty);
+  }
+
+  Future<T> _runResetStep<T>(
+    String phase,
+    Future<T> Function() operation,
+  ) async {
+    final elapsed = Stopwatch()..start();
+    Logger(
+      SafeLogging.profileTraceLoggerName,
+    ).info('XMPP reset: $phase started');
+    try {
+      return await operation();
+    } finally {
+      Logger(SafeLogging.profileTraceLoggerName).info(
+        'XMPP reset: $phase finished elapsedMs=${elapsed.elapsedMilliseconds}',
+      );
+    }
   }
 
   Future<bool> _moxConnectionStateIsConnectedForReset() async {

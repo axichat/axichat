@@ -5026,7 +5026,10 @@ class EmailService {
     final activeOperationBarrier = _stopTransportEventDeliveryForLogout(
       transport,
     );
-    await _stopForegroundKeepalive();
+    await _runLogoutStep(
+      'foreground keepalive release',
+      _stopForegroundKeepalive,
+    );
     _stopImapSyncLoop();
     _cancelContactsSyncTimer();
     _cancelConnectivityDowngrade();
@@ -5037,7 +5040,10 @@ class EmailService {
     _resetDeltaOperationQueue();
     _resetImapCapabilities();
 
-    await _awaitLogoutRuntimeWork(pendingDatabaseRuntimeWork);
+    await _runLogoutStep(
+      'app database drain',
+      () => _awaitLogoutRuntimeWork(pendingDatabaseRuntimeWork),
+    );
 
     var durableCleanupSucceeded = true;
     if (clearCredentials) {
@@ -5046,7 +5052,10 @@ class EmailService {
         durableCleanupSucceeded = false;
       } else {
         try {
-          if (!await _clearCredentials(scope)) {
+          if (!await _runLogoutStep(
+            'credential cleanup',
+            () => _clearCredentials(scope),
+          )) {
             durableCleanupSucceeded = false;
           }
         } on Exception catch (error, stackTrace) {
@@ -5200,18 +5209,41 @@ class EmailService {
     }
   }
 
+  Future<T> _runLogoutStep<T>(
+    String phase,
+    Future<T> Function() operation,
+  ) async {
+    final elapsed = Stopwatch()..start();
+    Logger(
+      SafeLogging.profileTraceLoggerName,
+    ).info('Email logout: $phase started');
+    try {
+      return await operation();
+    } finally {
+      Logger(SafeLogging.profileTraceLoggerName).info(
+        'Email logout: $phase finished elapsedMs=${elapsed.elapsedMilliseconds}',
+      );
+    }
+  }
+
   Future<bool> _runNativeLogoutCleanup({
     required EmailDeltaRuntime transport,
     required Future<void> pendingRuntimeWork,
     required Future<void>? activeStop,
     required Future<void>? matchingStopFuture,
   }) async {
-    await _stopTransportForNativeLogoutCleanup(
-      transport: transport,
-      activeStop: activeStop,
-      matchingStopFuture: matchingStopFuture,
+    await _runLogoutStep(
+      'transport stop',
+      () => _stopTransportForNativeLogoutCleanup(
+        transport: transport,
+        activeStop: activeStop,
+        matchingStopFuture: matchingStopFuture,
+      ),
     );
-    await _awaitLogoutRuntimeWork(pendingRuntimeWork);
+    await _runLogoutStep(
+      'service request drain',
+      () => _awaitLogoutRuntimeWork(pendingRuntimeWork),
+    );
 
     Object? runtimeCleanupError;
     StackTrace? runtimeCleanupStackTrace;
@@ -5221,7 +5253,7 @@ class EmailService {
       Future<void> Function() operation,
     ) async {
       try {
-        await operation();
+        await _runLogoutStep(step, operation);
       } on Exception catch (error, stackTrace) {
         runtimeCleanupError ??= error;
         runtimeCleanupStackTrace ??= stackTrace;
