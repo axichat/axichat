@@ -117,6 +117,30 @@ abstract class AppLocalizations {
   /// **'{count, plural, one {Delete 1 chat and its messages from this device only?} other {Delete # chats and their messages from this device only?}}'**
   String chatSelectionDeleteLocalConfirmMessage(num count);
 
+  /// No description provided for @calendarCompletedTasksHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed tasks hidden.'**
+  String get calendarCompletedTasksHidden;
+
+  /// No description provided for @calendarCompletedTasksShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed tasks shown.'**
+  String get calendarCompletedTasksShown;
+
+  /// No description provided for @calendarNothingToUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes to undo.'**
+  String get calendarNothingToUndo;
+
+  /// No description provided for @calendarNothingToRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes to redo.'**
+  String get calendarNothingToRedo;
+
   /// No description provided for @calendarAlreadyOnToday.
   ///
   /// In en, this message translates to:
@@ -13598,6 +13622,30 @@ abstract class AppLocalizations {
   /// **'Encryption pre-key rotation failed'**
   String get xmppOperationOmemoPreKeyRotationFailure;
 
+  /// No description provided for @chatCapabilityReadReceipts.
+  ///
+  /// In en, this message translates to:
+  /// **'Read receipts'**
+  String get chatCapabilityReadReceipts;
+
+  /// No description provided for @chatCapabilityTypingIndicators.
+  ///
+  /// In en, this message translates to:
+  /// **'Typing indicators'**
+  String get chatCapabilityTypingIndicators;
+
+  /// No description provided for @chatCapabilityMessageHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Message history'**
+  String get chatCapabilityMessageHistory;
+
+  /// No description provided for @chatCapabilityGroupChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Group chat'**
+  String get chatCapabilityGroupChat;
+
   /// No description provided for @chatSettingsCapabilitiesTitle.
   ///
   /// In en, this message translates to:
@@ -14353,6 +14401,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Time zone'**
   String get meetingTimeZoneLabel;
+
+  /// No description provided for @meetingTimeZoneSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search city or time zone'**
+  String get meetingTimeZoneSearchHint;
+
+  /// No description provided for @meetingLocationMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No location added'**
+  String get meetingLocationMissing;
+
+  /// No description provided for @meetingOpenLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Open meeting link'**
+  String get meetingOpenLink;
 
   /// No description provided for @meetingLocationFieldLabel.
   ///
@@ -16800,7 +16866,7 @@ abstract class AppLocalizations {
   /// No description provided for @designPreviewDescription.
   ///
   /// In en, this message translates to:
-  /// **'Compare designs on this device. Experimental includes the refined UI. Turn both off to return to the current design.'**
+  /// **'Compare the refined interface with the current design on this device.'**
   String get designPreviewDescription;
 
   /// No description provided for @designPreviewRefined.
@@ -16808,12 +16874,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refined UI'**
   String get designPreviewRefined;
-
-  /// No description provided for @designPreviewExperimental.
-  ///
-  /// In en, this message translates to:
-  /// **'Experimental redesign'**
-  String get designPreviewExperimental;
 
   /// No description provided for @chatAddSubject.
   ///

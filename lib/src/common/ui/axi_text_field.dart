@@ -96,6 +96,7 @@ class AxiTextField extends StatefulWidget {
     this.textAlignVertical,
     this.textDirection,
     this.readOnly = false,
+    this.retainInputConnectionOnReadOnly = false,
     this.showCursor,
     this.autofocus = false,
     this.statesController,
@@ -239,6 +240,8 @@ class AxiTextField extends StatefulWidget {
   final bool expands;
 
   final bool readOnly;
+
+  final bool retainInputConnectionOnReadOnly;
 
   final bool? showCursor;
 
@@ -1428,6 +1431,8 @@ class _AxiTextFieldState extends State<AxiTextField>
         child: axi.EditableText(
           key: editableTextKey,
           readOnly: widget.readOnly || !_isEnabled,
+          retainInputConnectionOnReadOnly:
+              _isEnabled && widget.retainInputConnectionOnReadOnly,
           showCursor: widget.showCursor,
           showSelectionHandles: _showSelectionHandles,
           controller: controller,

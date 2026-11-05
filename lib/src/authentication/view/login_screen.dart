@@ -538,16 +538,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                             constraints: BoxConstraints(
                                                               maxWidth:
                                                                   context
-                                                                          .designMode
-                                                                          .isExperimental &&
-                                                                      _selectedFlow ==
-                                                                          _AuthFlow
-                                                                              .login
-                                                                  ? sizing
-                                                                        .authExperimentalFormMaxWidth
-                                                                  : context
-                                                                        .designMode
-                                                                        .isRefined
+                                                                      .designMode
+                                                                      .isRefined
                                                                   ? sizing
                                                                         .authFormMaxWidth
                                                                   : sizing

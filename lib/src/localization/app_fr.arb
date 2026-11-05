@@ -1,4 +1,11 @@
 {
+  "meetingTimeZoneSearchHint": "Rechercher une ville ou un fuseau horaire",
+  "meetingLocationMissing": "Aucun lieu renseigné",
+  "meetingOpenLink": "Ouvrir le lien de la réunion",
+  "calendarCompletedTasksHidden": "Tâches terminées masquées.",
+  "calendarCompletedTasksShown": "Tâches terminées affichées.",
+  "calendarNothingToUndo": "Aucune modification à annuler.",
+  "calendarNothingToRedo": "Aucune modification à rétablir.",
   "chatsDeleteLocalConfirmMessage": "Supprimer {chatTitle} et ses messages uniquement sur cet appareil ?",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {Supprimer 1 discussion et ses messages uniquement sur cet appareil ?} other {Supprimer # discussions et leurs messages uniquement sur cet appareil ?}}",
   "calendarAlreadyOnToday": "Le calendrier affiche déjà la journée d’aujourd’hui.",
@@ -3432,6 +3439,10 @@
   "xmppOperationOmemoPreKeyRotationStart": "Rotation des préclés de chiffrement...",
   "xmppOperationOmemoPreKeyRotationSuccess": "Préclés de chiffrement renouvelées",
   "xmppOperationOmemoPreKeyRotationFailure": "Échec de la rotation des préclés de chiffrement",
+  "chatCapabilityReadReceipts": "Accusés de lecture",
+  "chatCapabilityTypingIndicators": "Indicateurs de saisie",
+  "chatCapabilityMessageHistory": "Historique des messages",
+  "chatCapabilityGroupChat": "Discussion de groupe",
   "chatSettingsCapabilitiesTitle": "Capacités",
   "chatSettingsCapabilitiesUpdated": "Dernière vérification : {timestamp}",
   "@chatSettingsCapabilitiesUpdated": {
@@ -4174,9 +4185,8 @@
     }
   },
   "designPreviewTitle": "Aperçu du design",
-  "designPreviewDescription": "Comparez les designs sur cet appareil. Le design expérimental inclut l’interface affinée. Désactivez les deux pour revenir au design actuel.",
+  "designPreviewDescription": "Comparez l’interface affinée au design actuel sur cet appareil.",
   "designPreviewRefined": "Interface affinée",
-  "designPreviewExperimental": "Refonte expérimentale",
   "chatAddSubject": "Ajouter un objet",
   "chatHideSubject": "Masquer l’objet vide",
   "recoverySendCodeAction": "Envoyer le code de récupération",

@@ -9,21 +9,21 @@ import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/view/tasks/task_title_validation.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
-const double _taskTitleLimitWarningBottomPadding = 4;
-
 class TaskFieldCharacterHint extends StatelessWidget {
   const TaskFieldCharacterHint({
     super.key,
     required this.controller,
     this.limit = calendarTaskTitleMaxLength,
-    this.padding = const EdgeInsets.only(top: 6),
+    this.padding,
     this.showWarningText = true,
   });
 
   final TextEditingController controller;
   final int limit;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
   final bool showWarningText;
+
+  static const double _warningThreshold = 0.9;
 
   @override
   Widget build(BuildContext context) {
@@ -31,21 +31,23 @@ class TaskFieldCharacterHint extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) {
         final int length = TaskTitleValidation.characterCount(value.text);
+        if (context.designMode.isRefined &&
+            length < limit * _warningThreshold) {
+          return const SizedBox.shrink();
+        }
         final bool overLimit = length > limit;
         final Color counterColor = overLimit
             ? calendarDangerColor
             : calendarSubtitleColor;
 
         return Padding(
-          padding: padding,
+          padding: padding ?? EdgeInsets.only(top: context.spacing.xs),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (showWarningText && overLimit)
                 Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: _taskTitleLimitWarningBottomPadding,
-                  ),
+                  padding: EdgeInsets.only(bottom: context.spacing.xs),
                   child: _TaskTitleLimitWarningText(
                     message: context.l10n.calendarTaskTitleLimitWarning(limit),
                   ),

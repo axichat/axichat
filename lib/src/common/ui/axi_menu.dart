@@ -20,6 +20,7 @@ class AxiMenuAction {
   const AxiMenuAction({
     required this.key,
     required this.label,
+    this.sectionLabel,
     this.description,
     this.child,
     this.icon,
@@ -35,6 +36,7 @@ class AxiMenuAction {
 
   final Object key;
   final String label;
+  final String? sectionLabel;
   final String? description;
   final Widget? child;
   final IconData? icon;
@@ -168,7 +170,25 @@ class _AxiMenuState extends State<AxiMenu> {
         !widget.isInline &&
         (AxiMenuDismissScope.maybeOf(context)?.autofocus ?? true);
     final items = <Widget>[
-      for (final action in widget.actions)
+      for (final action in widget.actions) ...[
+        if (!widget.isInline && action.sectionLabel != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              context.spacing.s,
+              action == widget.actions.first
+                  ? context.spacing.s
+                  : context.spacing.m,
+              context.spacing.s,
+              context.spacing.xs,
+            ),
+            child: Semantics(
+              header: true,
+              child: Text(
+                action.sectionLabel!,
+                style: context.textTheme.menuSectionLabel,
+              ),
+            ),
+          ),
         AxiCollectionItem(
           key: ValueKey(action.key),
           itemKey: action.key,
@@ -186,6 +206,7 @@ class _AxiMenuState extends State<AxiMenu> {
                 )
               : AxiMenuItem(action: action, focusNode: focusNode),
         ),
+      ],
     ];
     final menu = AxiCollectionFocus(
       controller: _focusController,
@@ -210,6 +231,7 @@ class _AxiMenuState extends State<AxiMenu> {
                 physics: const ClampingScrollPhysics(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ...items,
                     if (widget.footer != null) widget.footer!,
@@ -419,50 +441,64 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (widget.action.loading ||
-                        widget.action.leading != null ||
-                        widget.action.icon != null)
-                      leadingIcon,
-                    Expanded(
-                      child: DefaultTextStyle(
-                        style: textStyle,
-                        child: ExcludeSemantics(
-                          child:
-                              widget.action.child ?? Text(widget.action.label),
+                if (widget.action.loading ||
+                    widget.action.leading != null ||
+                    widget.action.icon != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: context.sizing.menuItemHeight,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: leadingIcon,
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: context.sizing.menuItemHeight,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          heightFactor: 1,
+                          child: DefaultTextStyle(
+                            style: textStyle,
+                            child: ExcludeSemantics(
+                              child:
+                                  widget.action.child ??
+                                  Text(widget.action.label),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    if (widget.action.trailing != null) trailing,
-                  ],
-                ),
-                if (widget.action.description != null)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: context.spacing.xs,
-                      bottom: context.spacing.s,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (widget.action.loading ||
-                            widget.action.leading != null ||
-                            widget.action.icon != null) ...[
-                          SizedBox(width: context.sizing.menuItemIconSize),
-                          SizedBox(width: context.spacing.s),
-                        ],
-                        Expanded(
+                      if (widget.action.description != null)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: context.spacing.s),
                           child: Text(
                             widget.action.description!,
                             style: context.textTheme.metadata,
                           ),
                         ),
-                      ],
+                    ],
+                  ),
+                ),
+                if (widget.action.trailing != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: context.sizing.menuItemHeight,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: trailing,
                     ),
                   ),
               ],

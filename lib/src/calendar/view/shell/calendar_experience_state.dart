@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -84,6 +85,24 @@ abstract class CalendarExperienceState<
 
   @protected
   B get calendarBloc => context.read<B>();
+
+  @protected
+  Future<void> toggleCompletedScheduledVisibility() async {
+    final hide = !context.read<SettingsCubit>().state.hideCompletedScheduled;
+    final update = context.read<SettingsCubit>().setHideCompletedScheduled(
+      hide,
+    );
+    if (context.designMode.isRefined &&
+        context.read<SettingsCubit>().state.hideCompletedScheduled == hide) {
+      FeedbackSystem.showInfo(
+        context,
+        hide
+            ? context.l10n.calendarCompletedTasksHidden
+            : context.l10n.calendarCompletedTasksShown,
+      );
+    }
+    await update;
+  }
 
   @protected
   GlobalKey<TaskSidebarState<B>> get sidebarKey => _sidebarKey;

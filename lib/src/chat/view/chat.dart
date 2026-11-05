@@ -3923,27 +3923,23 @@ class _ChatState extends State<Chat> {
         timelineMessageItem.error.isNotNone &&
         !timelineMessageItem.messageModel.isUnavailableEncryptedHistory;
     final extraStyle = context.designMode.isRefined
-        ? self && !isError && !context.usesMessageRows
+        ? self && !isError
               ? context.textTheme.messageAnnotationOnAccent
               : context.textTheme.messageAnnotation
         : context.textTheme.muted.copyWith(fontStyle: FontStyle.italic);
-    final bubbleColor = context.usesMessageRows
-        ? Colors.transparent
-        : isError && context.designMode.isRefined
+    final bubbleColor = isError && context.designMode.isRefined
         ? colors.card
         : isError
         ? colors.destructive
         : self
         ? colors.primary
         : colors.card;
-    final borderColor =
-        isError && context.designMode.isRefined && !context.usesMessageRows
+    final borderColor = isError && context.designMode.isRefined
         ? colors.destructive
-        : context.designMode.isExperimental || self || isError
+        : self || isError
         ? Colors.transparent
         : chatTokens.recvEdge;
-    final textColor =
-        context.usesMessageRows || (isError && context.designMode.isRefined)
+    final textColor = isError && context.designMode.isRefined
         ? colors.foreground
         : isError
         ? colors.destructiveForeground
@@ -3962,10 +3958,7 @@ class _ChatState extends State<Chat> {
           : 1.3,
     );
     final linkStyle = baseTextStyle.copyWith(
-      color:
-          self &&
-              !context.usesMessageRows &&
-              !(isError && context.designMode.isRefined)
+      color: self && !(isError && context.designMode.isRefined)
           ? colors.primaryForeground
           : colors.primary,
       decoration: TextDecoration.underline,
@@ -3995,8 +3988,10 @@ class _ChatState extends State<Chat> {
       IconData icon,
       Color color, {
       required TextStyle baseStyle,
+      String? semanticsLabel,
     }) => TextSpan(
       text: String.fromCharCode(icon.codePoint),
+      semanticsLabel: semanticsLabel,
       style: baseStyle.copyWith(
         color: color,
         fontFamily: icon.fontFamily,
@@ -4030,9 +4025,20 @@ class _ChatState extends State<Chat> {
       colors.foreground,
       baseStyle: surfaceDetailStyle,
     );
+    final unexpectedPlaintext = context.select<ChatBloc, bool>(
+      (bloc) =>
+          bloc.state.isUnexpectedPlaintext(timelineMessageItem.messageModel),
+    );
     final encryptionDetail =
         timelineMessageItem.messageModel.encryptionProtocol.isNotNone
         ? iconDetailSpan(LucideIcons.lock, textColor, baseStyle: detailStyle)
+        : unexpectedPlaintext
+        ? iconDetailSpan(
+            LucideIcons.lockOpen,
+            colors.destructive,
+            baseStyle: detailStyle,
+            semanticsLabel: context.l10n.chatMessageUnencrypted,
+          )
         : null;
     final surfaceEncryptionDetail =
         timelineMessageItem.messageModel.encryptionProtocol.isNotNone
@@ -4040,6 +4046,13 @@ class _ChatState extends State<Chat> {
             LucideIcons.lock,
             colors.foreground,
             baseStyle: surfaceDetailStyle,
+          )
+        : unexpectedPlaintext
+        ? iconDetailSpan(
+            LucideIcons.lockOpen,
+            colors.destructive,
+            baseStyle: surfaceDetailStyle,
+            semanticsLabel: context.l10n.chatMessageUnencrypted,
           )
         : null;
     final trusted = timelineMessageItem.trusted;
@@ -4267,11 +4280,11 @@ class _ChatState extends State<Chat> {
     required bool chainsFromPreviousMessage,
     required bool chainsIntoNextMessage,
   }) {
-    final alignRight =
-        !context.usesMessageRows &&
-        context.watch<SettingsCubit>().state.messageAlignment.alignsRight(
-          isSelf: self,
-        );
+    final alignRight = context
+        .watch<SettingsCubit>()
+        .state
+        .messageAlignment
+        .alignsRight(isSelf: self);
     final bubbleContentKey = detailId;
     final bubbleTextChildren = <Widget>[];
     final bubbleExtraChildren = <Widget>[];

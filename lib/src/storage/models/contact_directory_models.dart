@@ -64,6 +64,8 @@ class ContactDirectoryEntry extends Equatable {
 
   bool get isEmailOnly => hasEmailContact && !hasXmppRoster;
 
+  bool get isXmppOnly => hasXmppRoster && !hasEmailContact;
+
   bool get hasManualState => hasPrivateContact && isManualContact;
 
   String get displayName {

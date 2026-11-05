@@ -73,7 +73,6 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   ChatBubbleSurface({
     super.key,
     required this.alignRight,
-    this.showCutouts = true,
     required this.backgroundColor,
     required this.borderColor,
     required this.borderRadius,
@@ -120,7 +119,6 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
        );
 
   final bool alignRight;
-  final bool showCutouts;
   final Color backgroundColor;
   final Color borderColor;
   final BorderRadius borderRadius;
@@ -144,7 +142,6 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) =>
       RenderChatBubbleSurface(
         alignRight: alignRight,
-        showCutouts: showCutouts,
         backgroundColor: backgroundColor,
         borderColor: borderColor,
         borderRadius: borderRadius,
@@ -168,7 +165,6 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   ) {
     renderObject
       ..alignRight = alignRight
-      ..showCutouts = showCutouts
       ..backgroundColor = backgroundColor
       ..borderColor = borderColor
       ..borderRadius = borderRadius
@@ -192,7 +188,6 @@ class RenderChatBubbleSurface extends RenderBox
         RenderBoxContainerDefaultsMixin<RenderBox, _ChatBubbleParentData> {
   RenderChatBubbleSurface({
     required bool alignRight,
-    bool showCutouts = true,
     required Color backgroundColor,
     required Color borderColor,
     required BorderRadius borderRadius,
@@ -208,7 +203,6 @@ class RenderChatBubbleSurface extends RenderBox
     CutoutStyle? avatarStyle,
     ChatBubbleCutoutAnchor avatarAnchor = ChatBubbleCutoutAnchor.left,
   }) : _alignRight = alignRight,
-       _showCutouts = showCutouts,
        _backgroundColor = backgroundColor,
        _borderColor = borderColor,
        _borderRadius = borderRadius,
@@ -223,14 +217,6 @@ class RenderChatBubbleSurface extends RenderBox
        _recipientAnchor = _toInternalAnchor(recipientAnchor),
        _avatarStyle = avatarStyle,
        _avatarAnchor = _toInternalAnchor(avatarAnchor);
-
-  bool _showCutouts;
-  bool get showCutouts => _showCutouts;
-  set showCutouts(bool value) {
-    if (_showCutouts == value) return;
-    _showCutouts = value;
-    markNeedsPaint();
-  }
 
   bool _alignRight;
   bool get alignRight => _alignRight;
@@ -634,9 +620,7 @@ class RenderChatBubbleSurface extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final localPath = showCutouts
-        ? _resolveBubblePath()
-        : _bubblePath(size, borderRadius, const []);
+    final localPath = _resolveBubblePath();
     final canvas = context.canvas;
 
     canvas.save();

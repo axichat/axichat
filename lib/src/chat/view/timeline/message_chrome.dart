@@ -66,9 +66,7 @@ Widget? _senderLabelForTimelineMessage({
     return null;
   }
   final spacing = context.spacing;
-  final leftInset = context.usesMessageRows
-      ? context.sizing.timelineLeadingWidth
-      : !isSelfBubble && hasAvatarSlot
+  final leftInset = !isSelfBubble && hasAvatarSlot
       ? avatarContentInset + _bubblePadding(context).left + spacing.xxs
       : 0.0;
   return _MessageSenderLabel(
@@ -1038,11 +1036,11 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       inviteRevoked: inviteRevoked,
       showRecipientCutout: showRecipientCutout,
     ) = interactionData;
-    final alignRight =
-        !context.usesMessageRows &&
-        context.watch<SettingsCubit>().state.messageAlignment.alignsRight(
-          isSelf: self,
-        );
+    final alignRight = context
+        .watch<SettingsCubit>()
+        .state
+        .messageAlignment
+        .alignsRight(isSelf: self);
     final messageUser = ChatUser(
       id: timelineMessageItem.authorId,
       firstName: timelineMessageItem.authorDisplayName,
@@ -1245,9 +1243,7 @@ _resolveTimelineMessageCutoutData({
   required void Function(chat_models.Chat chat) onRecipientTap,
 }) {
   final spacing = context.spacing;
-  final messageAvatarSize = context.usesMessageRows && !isEmailMessage
-      ? context.sizing.timelineAvatarSize
-      : spacing.l;
+  final messageAvatarSize = spacing.l;
   final avatarCutoutDepth = messageAvatarSize / 2;
   final avatarCutoutRadius = avatarCutoutDepth + spacing.xs;
   final avatarOuterInset = avatarCutoutDepth;
@@ -1489,14 +1485,7 @@ _resolveTimelineMessageBubbleLayout({
   }
   final chainedPrevious = chatTimelineItemsShouldChain(currentItem, previous);
   final showAvatarContentInset = hasAvatarSlot && !chainedPrevious;
-  if (context.usesMessageRows) {
-    bubblePadding = EdgeInsetsDirectional.only(
-      start: context.sizing.timelineLeadingWidth,
-      top: spacing.xs,
-      bottom: spacing.xs,
-      end: spacing.s,
-    );
-  } else if (showAvatarContentInset) {
+  if (showAvatarContentInset) {
     bubblePadding = bubblePadding.add(
       EdgeInsets.only(left: avatarContentInset + spacing.xxs),
     );

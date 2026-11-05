@@ -1,4 +1,11 @@
 {
+  "meetingTimeZoneSearchHint": "Stadt oder Zeitzone suchen",
+  "meetingLocationMissing": "Kein Ort angegeben",
+  "meetingOpenLink": "Besprechungslink öffnen",
+  "calendarCompletedTasksHidden": "Erledigte Aufgaben ausgeblendet.",
+  "calendarCompletedTasksShown": "Erledigte Aufgaben eingeblendet.",
+  "calendarNothingToUndo": "Keine Änderungen zum Rückgängigmachen.",
+  "calendarNothingToRedo": "Keine Änderungen zum Wiederholen.",
   "chatsDeleteLocalConfirmMessage": "{chatTitle} und die Nachrichten nur von diesem Gerät löschen?",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {1 Chat und seine Nachrichten nur von diesem Gerät löschen?} other {# Chats und ihre Nachrichten nur von diesem Gerät löschen?}}",
   "calendarAlreadyOnToday": "Der Kalender zeigt bereits den heutigen Tag.",
@@ -3437,6 +3444,10 @@
   "xmppOperationOmemoPreKeyRotationStart": "Verschlüsselungs-Pre-Keys werden rotiert...",
   "xmppOperationOmemoPreKeyRotationSuccess": "Verschlüsselungs-Pre-Keys rotiert",
   "xmppOperationOmemoPreKeyRotationFailure": "Rotation der Verschlüsselungs-Pre-Keys fehlgeschlagen",
+  "chatCapabilityReadReceipts": "Lesebestätigungen",
+  "chatCapabilityTypingIndicators": "Schreibanzeigen",
+  "chatCapabilityMessageHistory": "Nachrichtenverlauf",
+  "chatCapabilityGroupChat": "Gruppenchat",
   "chatSettingsCapabilitiesTitle": "Funktionen",
   "chatSettingsCapabilitiesUpdated": "Zuletzt geprüft: {timestamp}",
   "@chatSettingsCapabilitiesUpdated": {
@@ -4174,9 +4185,8 @@
     }
   },
   "designPreviewTitle": "Designvorschau",
-  "designPreviewDescription": "Vergleiche Designs auf diesem Gerät. Das experimentelle Design umfasst die verfeinerte Oberfläche. Schalte beide aus, um zum aktuellen Design zurückzukehren.",
+  "designPreviewDescription": "Vergleiche die verfeinerte Oberfläche mit dem aktuellen Design auf diesem Gerät.",
   "designPreviewRefined": "Verfeinerte Oberfläche",
-  "designPreviewExperimental": "Experimentelles Design",
   "chatAddSubject": "Betreff hinzufügen",
   "chatHideSubject": "Leeren Betreff ausblenden",
   "recoverySendCodeAction": "Wiederherstellungscode senden",

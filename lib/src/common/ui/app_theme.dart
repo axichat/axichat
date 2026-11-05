@@ -147,6 +147,13 @@ class AppTheme {
         ? _lightScheme(baseScheme, neutrals)
         : _darkScheme(baseScheme, neutrals);
     final patchedScheme = neutralScheme.copyWith(
+      custom: {
+        ...neutralScheme.custom,
+        'axi.info': ShadColorScheme.fromName(
+          ShadColor.blue.name,
+          brightness: brightness,
+        ).primary,
+      },
       primaryForeground: _primaryForeground(
         preferred: baseScheme.primaryForeground,
         fill: baseScheme.primary,
@@ -219,16 +226,8 @@ class AppTheme {
       muted: inter(baseTextTheme.muted, mutedForeground),
       custom: {
         'axi.authTitle': semantic(
-          designMode.isExperimental
-              ? 32
-              : designMode.isRefined
-              ? 24
-              : 28,
-          designMode.isExperimental
-              ? 40
-              : designMode.isRefined
-              ? 32
-              : 36,
+          designMode.isRefined ? 24 : 28,
+          designMode.isRefined ? 32 : 36,
           FontWeight.w600,
           foreground,
         ),
@@ -268,6 +267,15 @@ class AppTheme {
         ),
         'axi.buttonLabel': semantic(14, 20, FontWeight.w600, foreground),
         'axi.metadata': semantic(12, 16, FontWeight.w400, mutedForeground),
+        'axi.accountLabel': semantic(14, 20, FontWeight.w400, foreground),
+        'axi.menuSectionLabel': semantic(
+          12,
+          16,
+          FontWeight.w600,
+          mutedForeground,
+        ),
+        'axi.toastBody': semantic(14, 20, FontWeight.w400, foreground),
+        'axi.toastTitle': semantic(14, 20, FontWeight.w600, foreground),
         'axi.messageAnnotation': semantic(
           12,
           16,

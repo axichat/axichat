@@ -303,9 +303,7 @@ class _AccountRecoverySettingsPageState
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: context.designMode.isExperimental
-              ? context.sizing.authExperimentalFormMaxWidth
-              : context.designMode.isRefined
+          maxWidth: context.designMode.isRefined
               ? context.sizing.authFormMaxWidth
               : double.infinity,
         ),

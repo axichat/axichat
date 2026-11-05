@@ -1,4 +1,11 @@
 {
+  "meetingTimeZoneSearchHint": "搜尋城市或時區",
+  "meetingLocationMissing": "未有新增地點",
+  "meetingOpenLink": "開啟會議連結",
+  "calendarCompletedTasksHidden": "已隱藏已完成的任務。",
+  "calendarCompletedTasksShown": "已顯示已完成的任務。",
+  "calendarNothingToUndo": "沒有可復原的變更。",
+  "calendarNothingToRedo": "沒有可重做的變更。",
   "chatsDeleteLocalConfirmMessage": "僅從此裝置刪除 {chatTitle} 及其訊息？",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, other {僅從此裝置刪除 # 個聊天及其訊息？}}",
   "calendarAlreadyOnToday": "日曆已顯示今天。",
@@ -3429,6 +3436,10 @@
   "xmppOperationOmemoPreKeyRotationStart": "正在輪換加密預先金鑰...",
   "xmppOperationOmemoPreKeyRotationSuccess": "加密預先金鑰已輪換",
   "xmppOperationOmemoPreKeyRotationFailure": "加密預先金鑰輪換失敗",
+  "chatCapabilityReadReceipts": "已讀回條",
+  "chatCapabilityTypingIndicators": "正在輸入提示",
+  "chatCapabilityMessageHistory": "訊息記錄",
+  "chatCapabilityGroupChat": "群組聊天",
   "chatSettingsCapabilitiesTitle": "功能",
   "chatSettingsCapabilitiesUpdated": "上次檢查：{timestamp}",
   "@chatSettingsCapabilitiesUpdated": {
@@ -4174,9 +4185,8 @@
     }
   },
   "designPreviewTitle": "設計預覽",
-  "designPreviewDescription": "在此裝置上比較設計。實驗性設計包含優化後的介面。關閉兩個開關可恢復目前的設計。",
+  "designPreviewDescription": "在此裝置上比較優化後的介面與目前的設計。",
   "designPreviewRefined": "優化介面",
-  "designPreviewExperimental": "實驗性重新設計",
   "chatAddSubject": "新增主旨",
   "chatHideSubject": "隱藏空白主旨",
   "recoverySendCodeAction": "傳送復原驗證碼",

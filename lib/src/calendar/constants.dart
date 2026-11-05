@@ -3,17 +3,18 @@
 
 import 'package:characters/characters.dart';
 
-const int calendarTaskTitleMaxLength = 1000;
-const int calendarTaskDescriptionMaxLength = 1000;
+const int calendarTaskTitleMaxLength = 10000;
+const int calendarTaskDescriptionMaxLength = 10000;
 
-int calendarTaskTitleCharacterCount(String title) => title.characters.length;
+int calendarTaskTextCharacterCount(String text) => text.characters.length;
 
 bool isCalendarTaskTitleTooLong(String title) =>
-    calendarTaskTitleCharacterCount(title) > calendarTaskTitleMaxLength;
+    calendarTaskTextCharacterCount(title) > calendarTaskTitleMaxLength;
 
 bool isCalendarTaskDescriptionTooLong(String? description) =>
     description != null &&
-    description.length > calendarTaskDescriptionMaxLength;
+    calendarTaskTextCharacterCount(description) >
+        calendarTaskDescriptionMaxLength;
 
 const Duration calendarDefaultTaskDuration = Duration(hours: 1);
 const Duration calendarMinimumTaskDuration = Duration(minutes: 15);

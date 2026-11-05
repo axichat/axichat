@@ -1,4 +1,11 @@
 {
+  "meetingTimeZoneSearchHint": "搜索城市或时区",
+  "meetingLocationMissing": "未添加地点",
+  "meetingOpenLink": "打开会议链接",
+  "calendarCompletedTasksHidden": "已隐藏已完成的任务。",
+  "calendarCompletedTasksShown": "已显示已完成的任务。",
+  "calendarNothingToUndo": "没有可撤销的更改。",
+  "calendarNothingToRedo": "没有可重做的更改。",
   "chatsDeleteLocalConfirmMessage": "仅从此设备删除 {chatTitle} 及其消息？",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, other {仅从此设备删除 # 个聊天及其消息？}}",
   "calendarAlreadyOnToday": "日历已显示今天。",
@@ -3437,6 +3444,10 @@
   "xmppOperationOmemoPreKeyRotationStart": "正在轮换加密预密钥...",
   "xmppOperationOmemoPreKeyRotationSuccess": "加密预密钥已轮换",
   "xmppOperationOmemoPreKeyRotationFailure": "加密预密钥轮换失败",
+  "chatCapabilityReadReceipts": "已读回执",
+  "chatCapabilityTypingIndicators": "正在输入指示",
+  "chatCapabilityMessageHistory": "消息历史记录",
+  "chatCapabilityGroupChat": "群聊",
   "chatSettingsCapabilitiesTitle": "功能",
   "chatSettingsCapabilitiesUpdated": "上次检查：{timestamp}",
   "@chatSettingsCapabilitiesUpdated": {
@@ -4174,9 +4185,8 @@
     }
   },
   "designPreviewTitle": "设计预览",
-  "designPreviewDescription": "在此设备上比较设计。实验性设计包含优化后的界面。关闭两个开关可恢复当前设计。",
+  "designPreviewDescription": "在此设备上比较优化后的界面与当前设计。",
   "designPreviewRefined": "优化界面",
-  "designPreviewExperimental": "实验性重新设计",
   "chatAddSubject": "添加主题",
   "chatHideSubject": "隐藏空主题",
   "recoverySendCodeAction": "发送恢复验证码",

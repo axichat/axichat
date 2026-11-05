@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -208,23 +209,52 @@ class _LinkedXmppAccountList extends StatelessWidget {
             children: [
               for (final account in state.accounts)
                 AxiListButton(
-                  leading: Icon(
-                    LucideIcons.messageSquareMore,
-                    size: sizing.menuItemIconSize,
-                  ),
+                  leading: context.designMode.isRefined
+                      ? AccountAxiAvatar(
+                          accountJid: account.accountJid,
+                          size: sizing.iconButtonSize,
+                        )
+                      : Icon(
+                          LucideIcons.messageSquareMore,
+                          size: sizing.menuItemIconSize,
+                        ),
+                  trailing: context.designMode.isRefined
+                      ? Icon(
+                          LucideIcons.chevronRight,
+                          size: sizing.menuItemIconSize,
+                          color: context.colorScheme.mutedForeground,
+                        )
+                      : null,
                   onPressed: state.busy ? null : () => onEdit(account),
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: spacing.s,
-                    overflowSpacing: spacing.xs,
-                    overflowAlignment: OverflowBarAlignment.start,
-                    children: [
-                      Text(account.accountJid),
-                      _LinkedXmppStatusChip(
-                        status: state.statuses[account.accountJid],
-                      ),
-                    ],
-                  ),
+                  child: context.designMode.isRefined
+                      ? Padding(
+                          padding: EdgeInsets.symmetric(vertical: spacing.s),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: spacing.xs,
+                            children: [
+                              Text(
+                                account.accountJid,
+                                style: context.textTheme.accountLabel,
+                              ),
+                              _LinkedXmppStatusChip(
+                                status: state.statuses[account.accountJid],
+                              ),
+                            ],
+                          ),
+                        )
+                      : OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: spacing.s,
+                          overflowSpacing: spacing.xs,
+                          overflowAlignment: OverflowBarAlignment.start,
+                          children: [
+                            Text(account.accountJid),
+                            _LinkedXmppStatusChip(
+                              status: state.statuses[account.accountJid],
+                            ),
+                          ],
+                        ),
                 ),
             ],
           ),
@@ -246,9 +276,31 @@ class _LinkedXmppStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.designMode.isRefined &&
+        (status == LinkedXmppAccountStatus.connecting ||
+            status == LinkedXmppAccountStatus.syncing)) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: context.sizing.menuItemIconSize,
+            child: AxiProgressIndicator(color: context.colorScheme.info),
+          ),
+          SizedBox(width: context.spacing.s),
+          Flexible(
+            child: AxiStatusChip(
+              label: status!.label(context.l10n),
+              tone: AxiStatusChipTone.info,
+              maxLines: null,
+            ),
+          ),
+        ],
+      );
+    }
     return AxiStatusChip(
       label: status?.label(context.l10n) ?? context.l10n.commonUnknownLabel,
       tone: status?.tone ?? AxiStatusChipTone.neutral,
+      maxLines: context.designMode.isRefined ? null : 1,
     );
   }
 }
@@ -276,6 +328,7 @@ class _LinkedXmppAccountForm extends StatefulWidget {
 class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _jidController;
+  final FocusNode _jidFocusNode = FocusNode();
   late final TextEditingController _passwordController;
   late final TextEditingController _hostController;
   late final TextEditingController _portController;
@@ -343,6 +396,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   @override
   void dispose() {
     _jidController.dispose();
+    _jidFocusNode.dispose();
     _passwordController.dispose();
     _hostController.dispose();
     _portController.dispose();
@@ -483,20 +537,37 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
           ),
           _LinkedXmppFieldLabel(
             label: context.l10n.linkedXmppAccountJidLabel,
-            child: AxiTextFormField(
-              variant: context.designMode.isRefined
-                  ? AxiInputVariant.outlined
-                  : AxiInputVariant.ghost,
-              controller: _jidController,
-              semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
-              autofocus: false,
-              readOnly: widget.account != null || widget.state.busy,
-              autocorrect: false,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              validator: _validateJid,
-              autofillHints: const <String>[AutofillHints.username],
-            ),
+            child: context.designMode.isRefined
+                ? AddressAutocompleteField(
+                    variant: AxiInputVariant.outlined,
+                    controller: _jidController,
+                    focusNode: _jidFocusNode,
+                    semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
+                    readOnly: widget.account != null || widget.state.busy,
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                    validator: _validateJid,
+                    autofillHints: const [AutofillHints.username],
+                    requireEmailAddress: false,
+                    knownAddresses: const [],
+                    suggestionDomains: xmppAddressDomainHints.toSet(),
+                    preferredDomains: xmppAddressDomainHints,
+                  )
+                : AxiTextFormField(
+                    variant: context.designMode.isRefined
+                        ? AxiInputVariant.outlined
+                        : AxiInputVariant.ghost,
+                    controller: _jidController,
+                    focusNode: _jidFocusNode,
+                    semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
+                    autofocus: false,
+                    readOnly: widget.account != null || widget.state.busy,
+                    autocorrect: false,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    validator: _validateJid,
+                    autofillHints: const <String>[AutofillHints.username],
+                  ),
           ),
           _LinkedXmppFieldLabel(
             label: context.l10n.authPassword,
@@ -533,20 +604,36 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               });
             },
           ),
-          AxiButton.ghost(
-            leading: Icon(
-              _showAdvanced ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-              size: sizing.menuItemIconSize,
+          if (context.designMode.isRefined)
+            AxiDisclosureButton(
+              label: context.l10n.linkedXmppAdvancedOptions,
+              expanded: _showAdvanced,
+              onPressed: widget.state.busy
+                  ? null
+                  : () => setState(() => _showAdvanced = !_showAdvanced),
+            )
+          else
+            Align(
+              alignment: AlignmentDirectional.center,
+              widthFactor: 1,
+              child: AxiButton.ghost(
+                widthBehavior: AxiButtonWidth.expand,
+                leading: Icon(
+                  _showAdvanced
+                      ? LucideIcons.chevronUp
+                      : LucideIcons.chevronDown,
+                  size: sizing.menuItemIconSize,
+                ),
+                onPressed: widget.state.busy
+                    ? null
+                    : () {
+                        setState(() {
+                          _showAdvanced = !_showAdvanced;
+                        });
+                      },
+                child: Text(context.l10n.linkedXmppAdvancedOptions),
+              ),
             ),
-            onPressed: widget.state.busy
-                ? null
-                : () {
-                    setState(() {
-                      _showAdvanced = !_showAdvanced;
-                    });
-                  },
-            child: Text(context.l10n.linkedXmppAdvancedOptions),
-          ),
           if (_showAdvanced) ...[
             Text(
               context.l10n.linkedXmppDiscoveryDescription,
@@ -734,7 +821,7 @@ class _LinkedXmppFieldLabel extends StatelessWidget {
   }
 }
 
-extension on LinkedXmppAccountStatus {
+extension LinkedXmppAccountStatusPresentation on LinkedXmppAccountStatus {
   String label(AppLocalizations l10n) => switch (this) {
     LinkedXmppAccountStatus.disabled => l10n.linkedXmppStatusDisabled,
     LinkedXmppAccountStatus.paused => l10n.linkedXmppStatusPaused,

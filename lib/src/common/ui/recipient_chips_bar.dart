@@ -438,6 +438,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   child: _RecipientsAvatarStrip(
                                     recipients: recipients,
                                     avatarPathsByJid: avatarPathsByJid,
+                                    selfIdentity: widget.selfIdentity,
                                     backgroundColor: barBackground,
                                   ),
                                 ),
@@ -1431,48 +1432,52 @@ class _RecipientChipAvatar extends StatelessWidget {
     required this.target,
     required this.avatarPathsByJid,
     required this.selfIdentity,
+    this.size,
   });
 
   final Contact target;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
+  final double? size;
 
   @override
   Widget build(BuildContext context) {
     final chat = target.chat;
-    const double avatarSize = 20.0;
-    final avatar = chat != null
-        ? (() {
-            final avatarData = chat.avatarPresentation(
-              selfAvatar: selfIdentity,
-              avatarOverride: Avatar.tryParse(
-                path: _avatarPathForChat(chat),
-                hash: null,
-              ),
-            );
-            if (avatarData.isAppIcon) {
-              return const AxichatAppIconAvatar(size: avatarSize);
-            }
-            return HydratedAxiAvatar(
-              avatar: avatarData,
+    final avatarSize = size ?? context.sizing.recipientAvatarSize;
+    final AvatarPresentation avatar;
+    if (chat != null) {
+      avatar = chat.avatarPresentation(
+        selfAvatar: selfIdentity,
+        avatarOverride: Avatar.tryParse(
+          path: _avatarPathForChat(chat),
+          hash: null,
+        ),
+      );
+    } else {
+      final address = target.resolvedAddress;
+      if (address == null) {
+        return const SizedBox.shrink();
+      }
+      avatar = AvatarPresentation.avatar(
+        label: address,
+        colorSeed: address,
+        avatar: Avatar.tryParse(
+          path: _avatarPathForContact(target),
+          hash: null,
+        ),
+        loading: false,
+      );
+    }
+    return SizedBox.square(
+      dimension: avatarSize,
+      child: avatar.isAppIcon
+          ? AxichatAppIconAvatar(size: avatarSize)
+          : HydratedAxiAvatar(
+              avatar: avatar,
               size: avatarSize,
               shape: AxiAvatarShape.squircle,
-            );
-          })()
-        : HydratedAxiAvatar(
-            avatar: AvatarPresentation.avatar(
-              label: target.recipientId ?? '',
-              colorSeed: target.recipientId ?? '',
-              avatar: Avatar.tryParse(
-                path: _avatarPathForContact(target),
-                hash: null,
-              ),
-              loading: false,
             ),
-            size: avatarSize,
-            shape: AxiAvatarShape.squircle,
-          );
-    return SizedBox.square(dimension: avatarSize, child: avatar);
+    );
   }
 
   String? _avatarPathForKey(String? key) {
@@ -1997,16 +2002,9 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
 
 final class _RecipientAutocompleteOverlayState
     extends State<_RecipientAutocompleteOverlay>
-    with AxiSurfaceRegistration<_RecipientAutocompleteOverlay> {
-  static const double _overlayGap = 6;
-  static const double _overlayMargin = 8;
-  static const double _overlayHorizontalMargin = 16;
-  static const double _overlayPreferredMaxWidth = 420;
-  static const double _overlayPreferredMinWidth = 180;
-  static const double _suggestionMaxHeight = 360;
-
-  final GlobalKey _triggerKey = GlobalKey();
-  final LayerLink _layerLink = LayerLink();
+    with
+        AxiSurfaceRegistration<_RecipientAutocompleteOverlay>,
+        WidgetsBindingObserver {
   final OverlayPortalController _portalController = OverlayPortalController();
   final AxiPopoverController _lifecycleController = AxiPopoverController();
 
@@ -2105,9 +2103,15 @@ final class _RecipientAutocompleteOverlayState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_recomputeOptions);
     widget.focusNode.addListener(_syncPortalVisibility);
     _recomputeOptions();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (_portalController.isShowing) setState(() {});
   }
 
   @override
@@ -2127,6 +2131,7 @@ final class _RecipientAutocompleteOverlayState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_recomputeOptions);
     widget.focusNode.removeListener(_syncPortalVisibility);
     if (_portalController.isShowing) {
@@ -2134,155 +2139,6 @@ final class _RecipientAutocompleteOverlayState
     }
     _lifecycleController.dispose();
     super.dispose();
-  }
-
-  _AutocompleteOverlayLimits _overlayLimits(BuildContext overlayContext) {
-    final triggerBox =
-        _triggerKey.currentContext?.findRenderObject() as RenderBox?;
-    final triggerSize = triggerBox?.size ?? Size.zero;
-    final overlayBox =
-        Overlay.of(overlayContext).context.findRenderObject() as RenderBox?;
-    final triggerOrigin = triggerBox != null && overlayBox != null
-        ? triggerBox.localToGlobal(Offset.zero, ancestor: overlayBox)
-        : (triggerBox?.localToGlobal(Offset.zero) ?? Offset.zero);
-
-    final view = View.of(overlayContext);
-    final viewPadding = EdgeInsets.fromViewPadding(
-      view.padding,
-      view.devicePixelRatio,
-    );
-    final viewInsets = EdgeInsets.fromViewPadding(
-      view.viewInsets,
-      view.devicePixelRatio,
-    );
-    final fallbackScreenSize = view.physicalSize / view.devicePixelRatio;
-
-    final screenSize = overlayBox?.size ?? fallbackScreenSize;
-    final topSafe = viewPadding.top;
-    final bottomSafe = viewPadding.bottom;
-    final keyboardInset = viewInsets.bottom;
-    final visibleHeight = math.max(0.0, screenSize.height - keyboardInset);
-
-    const desiredHeight = _suggestionMaxHeight;
-    final belowSpace =
-        visibleHeight -
-        (triggerOrigin.dy + triggerSize.height) -
-        bottomSafe -
-        _overlayMargin;
-    final aboveSpace = triggerOrigin.dy - topSafe - _overlayMargin;
-
-    final normalizedBelow = math.max(0.0, belowSpace);
-    final normalizedAbove = math.max(0.0, aboveSpace);
-
-    final belowHeight = math.min(desiredHeight, normalizedBelow);
-    final aboveHeight = math.min(desiredHeight, normalizedAbove);
-    final placeBelow = belowHeight >= aboveHeight;
-    final maxHeight = placeBelow ? belowHeight : aboveHeight;
-
-    final maxAllowedWidth = math.max(
-      0.0,
-      screenSize.width - _overlayHorizontalMargin * 2,
-    );
-    final maxWidth = math.min(_overlayPreferredMaxWidth, maxAllowedWidth);
-    final minWidth = math.min(_overlayPreferredMinWidth, maxWidth);
-
-    final verticalOffset = placeBelow ? _overlayGap : -_overlayGap;
-
-    return _AutocompleteOverlayLimits(
-      triggerOrigin: triggerOrigin,
-      screenWidth: screenSize.width,
-      verticalOffset: verticalOffset,
-      placeBelow: placeBelow,
-      maxHeight: maxHeight,
-      minWidth: minWidth,
-      maxWidth: maxWidth,
-    );
-  }
-
-  double _computeOverlayWidth({
-    required BuildContext overlayContext,
-    required _AutocompleteOverlayLimits limits,
-    required TextStyle? titleStyle,
-    required TextStyle? subtitleStyle,
-  }) {
-    const double tileHorizontalPadding = 14.0 * 2;
-    const double avatarSize = 32.0;
-    const double gapAfterAvatar = 12.0;
-    const double gapBeforeTrailingIcon = 12.0;
-    const double trailingIconSize = 16.0;
-    const double extraTextBreathingRoom = 8.0;
-    const double fixedWidth =
-        tileHorizontalPadding +
-        avatarSize +
-        gapAfterAvatar +
-        gapBeforeTrailingIcon +
-        trailingIconSize +
-        extraTextBreathingRoom;
-
-    final availableTextWidth = math.max(0.0, limits.maxWidth - fixedWidth);
-    final direction = Directionality.of(overlayContext);
-    final painter = TextPainter(
-      textDirection: direction,
-      textScaler: MediaQuery.textScalerOf(overlayContext),
-      maxLines: 1,
-      ellipsis: '…',
-    );
-
-    double widestText = 0.0;
-    for (final option in _options) {
-      final chat = option.chat;
-      final title = option.displayName;
-      final String? subtitleSource = chat == null
-          ? option.address
-          : switch (chat.defaultTransport) {
-              MessageTransport.xmpp => chat.peerJid,
-              MessageTransport.email => chat.emailAddress,
-            };
-      final subtitle =
-          subtitleSource == null ||
-              subtitleSource.isEmpty ||
-              subtitleSource == title
-          ? null
-          : subtitleSource;
-
-      painter
-        ..text = TextSpan(text: title, style: titleStyle)
-        ..layout(minWidth: 0, maxWidth: availableTextWidth);
-      widestText = math.max(widestText, painter.width);
-      if (widestText >= availableTextWidth) {
-        break;
-      }
-
-      if (subtitle != null) {
-        painter
-          ..text = TextSpan(text: subtitle, style: subtitleStyle)
-          ..layout(minWidth: 0, maxWidth: availableTextWidth);
-        widestText = math.max(widestText, painter.width);
-        if (widestText >= availableTextWidth) {
-          break;
-        }
-      }
-    }
-
-    final idealWidth = fixedWidth + widestText;
-    return idealWidth.clamp(limits.minWidth, limits.maxWidth).toDouble();
-  }
-
-  Offset _overlayOffsetForWidth({
-    required _AutocompleteOverlayLimits limits,
-    required double width,
-  }) {
-    double horizontalOffset = 0;
-    final rightEdge = limits.triggerOrigin.dx + width;
-    final maxRight = limits.screenWidth - _overlayHorizontalMargin;
-    if (rightEdge > maxRight) {
-      horizontalOffset = maxRight - rightEdge;
-    }
-    final adjustedLeft = limits.triggerOrigin.dx + horizontalOffset;
-    if (adjustedLeft < _overlayHorizontalMargin) {
-      horizontalOffset += _overlayHorizontalMargin - adjustedLeft;
-    }
-    return Offset(horizontalOffset, limits.verticalOffset);
   }
 
   void _dismissOverlay() {
@@ -2349,229 +2205,211 @@ final class _RecipientAutocompleteOverlayState
     final hintColor = colors.mutedForeground.withValues(alpha: 0.8);
     final textStyle = context.textTheme.p;
     final hintText = context.l10n.recipientsAddHint;
-    final Widget child = CompositedTransformTarget(
-      link: _layerLink,
-      child: OverlayPortal(
-        controller: _portalController,
-        overlayChildBuilder: (overlayContext) {
-          if (!widget.editingEnabled ||
-              _options.isEmpty ||
-              !widget.focusNode.hasFocus) {
-            return const SizedBox.shrink();
-          }
-
-          final limits = _overlayLimits(overlayContext);
-          if (limits.maxHeight <= 0) {
-            return const SizedBox.shrink();
-          }
-
-          final overlayColors = overlayContext.colorScheme;
-          final overlayTextTheme = overlayContext.textTheme;
-          final overlayRadius = BorderRadius.circular(20);
-          final titleStyle = overlayTextTheme.p.copyWith(
-            fontWeight: FontWeight.w600,
-            color: overlayColors.foreground,
-          );
-          final subtitleStyle = overlayTextTheme.small.copyWith(
-            color: overlayColors.mutedForeground,
-          );
-          final overlayWidth = _computeOverlayWidth(
-            overlayContext: overlayContext,
-            limits: limits,
-            titleStyle: titleStyle,
-            subtitleStyle: subtitleStyle,
-          );
-          final overlayOffset = _overlayOffsetForWidth(
-            limits: limits,
-            width: overlayWidth,
-          );
-
-          return Stack(
-            children: [
-              CompositedTransformFollower(
-                link: _layerLink,
-                showWhenUnlinked: false,
-                offset: overlayOffset,
-                targetAnchor: limits.placeBelow
-                    ? Alignment.bottomLeft
-                    : Alignment.topLeft,
-                followerAnchor: limits.placeBelow
-                    ? Alignment.topLeft
-                    : Alignment.bottomLeft,
-                child: TapRegion(
-                  groupId: widget.tapRegionGroup,
-                  onTapOutside: _handleOutsideTap,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: limits.minWidth,
-                        maxWidth: limits.maxWidth,
-                        maxHeight: limits.maxHeight,
-                      ),
-                      child: SizedBox(
-                        width: overlayWidth,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: overlayColors.card,
-                            borderRadius: overlayRadius,
-                            border: Border.all(
-                              color: overlayColors.border.withValues(
-                                alpha: 0.9,
-                              ),
-                              width: 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.12),
-                                blurRadius: 28,
-                                offset: const Offset(0, 18),
-                              ),
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.05),
-                                blurRadius: 8,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: overlayRadius,
-                            child: Material(
-                              color: Colors.transparent,
-                              child: _AutocompleteOptionsList(
-                                options: _options,
-                                avatarPathsByJid: widget.avatarPathsByJid,
-                                selfIdentity: widget.selfIdentity,
-                                onSelected: (option) async {
-                                  final added = await widget.onRecipientAdded(
-                                    option,
-                                  );
-                                  if (!added || !mounted) return;
-                                  _recomputeOptions();
-                                },
-                                titleStyle: titleStyle,
-                                subtitleStyle: subtitleStyle,
-                                highlightedIndexListenable:
-                                    widget.highlightedIndexListenable,
-                                maxHeight: limits.maxHeight,
-                              ),
-                            ),
-                          ),
+    final Widget child = OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portalController,
+      overlayChildBuilder: (overlayContext, info) {
+        if (!widget.editingEnabled ||
+            _options.isEmpty ||
+            !widget.focusNode.hasFocus) {
+          return const SizedBox.shrink();
+        }
+        final spacing = overlayContext.spacing;
+        final sizing = overlayContext.sizing;
+        final media = MediaQuery.of(overlayContext);
+        final triggerRect = MatrixUtils.transformRect(
+          info.childPaintTransform,
+          Offset.zero & info.childSize,
+        );
+        final view = View.of(overlayContext);
+        final overlayBox =
+            Overlay.of(overlayContext).context.findRenderObject()! as RenderBox;
+        final overlayOrigin = overlayBox.localToGlobal(Offset.zero);
+        final safeArea = Rect.fromLTRB(
+          math.max(
+                0,
+                view.padding.left / media.devicePixelRatio - overlayOrigin.dx,
+              ) +
+              spacing.m,
+          math.max(
+                0,
+                view.padding.top / media.devicePixelRatio - overlayOrigin.dy,
+              ) +
+              spacing.s,
+          math.min(
+                info.overlaySize.width,
+                (view.physicalSize.width - view.padding.right) /
+                        media.devicePixelRatio -
+                    overlayOrigin.dx,
+              ) -
+              spacing.m,
+          math.min(
+                info.overlaySize.height,
+                (view.physicalSize.height -
+                            math.max(
+                              view.padding.bottom,
+                              view.viewInsets.bottom,
+                            )) /
+                        media.devicePixelRatio -
+                    overlayOrigin.dy,
+              ) -
+              spacing.s,
+        );
+        if (!safeArea.overlaps(triggerRect) || safeArea.width <= 0) {
+          return const SizedBox.shrink();
+        }
+        final belowHeight = math.min(
+          sizing.menuMaxHeight,
+          math.max(0.0, safeArea.bottom - triggerRect.bottom - spacing.xs),
+        );
+        final aboveHeight = math.min(
+          sizing.menuMaxHeight,
+          math.max(0.0, triggerRect.top - safeArea.top - spacing.xs),
+        );
+        final placeBelow = belowHeight >= aboveHeight;
+        final maxHeight = placeBelow ? belowHeight : aboveHeight;
+        if (maxHeight <= 0) return const SizedBox.shrink();
+        final width = math.min(sizing.menuMaxWidth, safeArea.width);
+        return Stack(
+          children: [
+            Positioned(
+              left: triggerRect.left.clamp(
+                safeArea.left,
+                safeArea.right - width,
+              ),
+              top: placeBelow ? triggerRect.bottom + spacing.xs : null,
+              bottom: placeBelow
+                  ? null
+                  : info.overlaySize.height - triggerRect.top + spacing.xs,
+              width: width,
+              child: TapRegion(
+                groupId: widget.tapRegionGroup,
+                onTapOutside: _handleOutsideTap,
+                child: AxiModalSurface(
+                  child: _AutocompleteOptionsList(
+                    options: _options,
+                    avatarPathsByJid: widget.avatarPathsByJid,
+                    selfIdentity: widget.selfIdentity,
+                    onSelected: (option) async {
+                      final added = await widget.onRecipientAdded(option);
+                      if (!added || !mounted) return;
+                      _recomputeOptions();
+                    },
+                    titleStyle: overlayContext.designMode.isRefined
+                        ? overlayContext.textTheme.body
+                        : overlayContext.textTheme.small,
+                    subtitleStyle: overlayContext.designMode.isRefined
+                        ? overlayContext.textTheme.metadata
+                        : overlayContext.textTheme.muted,
+                    highlightedIndexListenable:
+                        widget.highlightedIndexListenable,
+                    maxHeight: maxHeight,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: TapRegion(
+        groupId: widget.tapRegionGroup,
+        onTapOutside: _handleOutsideTap,
+        child: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.controller,
+          builder: (context, value, _) {
+            final triggerWidth = _triggerWidth(
+              context: context,
+              textStyle: textStyle,
+              hintText: hintText,
+              inputText: value.text,
+            );
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: triggerWidth,
+                maxWidth: triggerWidth,
+                minHeight: chipsBarHeight,
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.fieldOuterPadding,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: widget.backgroundColor,
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(
+                          context.radii.squircle,
                         ),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: widget.fieldInnerPadding,
+                      ),
+                      child: AxiTextField(
+                        autofocus: widget.autofocus,
+                        readOnly: !widget.editingEnabled,
+                        groupId: widget.tapRegionGroup,
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        maxLines: 1,
+                        keyboardType: TextInputType.emailAddress,
+                        textCapitalization: TextCapitalization.none,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.email],
+                        decoration: InputDecoration(
+                          suffixIcon:
+                              context.designMode.isRefined &&
+                                  value.text.isNotEmpty
+                              ? AxiIconButton.ghost(
+                                  iconData: LucideIcons.x,
+                                  semanticLabel: context.l10n.commonClear,
+                                  tooltip: context.l10n.commonClear,
+                                  buttonSize:
+                                      context.sizing.inputSuffixButtonSize,
+                                  tapTargetSize: context.sizing.iconButtonSize,
+                                  iconSize: context.sizing.inputSuffixIconSize,
+                                  onPressed: widget.editingEnabled
+                                      ? () {
+                                          widget.controller.clear();
+                                          widget.focusNode.requestFocus();
+                                        }
+                                      : null,
+                                )
+                              : null,
+                          suffixIconConstraints: BoxConstraints(
+                            minWidth: context.sizing.iconButtonSize,
+                            minHeight: context.sizing.iconButtonSize,
+                          ),
+                          hintText: hintText,
+                          hintStyle: textStyle.copyWith(color: hintColor),
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        style: textStyle,
+                        cursorHeight: textStyle.fontSize,
+                        textInputAction: TextInputAction.go,
+                        onEditingComplete: () =>
+                            widget.focusNode.requestFocus(),
+                        onTapOutside: _handleOutsideTap,
+                        textAlignVertical: TextAlignVertical.center,
+                        onSubmitted: (_) async {
+                          await widget.onSubmitted();
+                        },
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          );
-        },
-        child: TapRegion(
-          groupId: widget.tapRegionGroup,
-          onTapOutside: _handleOutsideTap,
-          child: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: widget.controller,
-            builder: (context, value, _) {
-              final triggerWidth = _triggerWidth(
-                context: context,
-                textStyle: textStyle,
-                hintText: hintText,
-                inputText: value.text,
-              );
-              return ConstrainedBox(
-                key: _triggerKey,
-                constraints: BoxConstraints(
-                  minWidth: triggerWidth,
-                  maxWidth: triggerWidth,
-                  minHeight: chipsBarHeight,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.fieldOuterPadding,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: widget.backgroundColor,
-                        shape: RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.circular(
-                            context.radii.squircle,
-                          ),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: widget.fieldInnerPadding,
-                        ),
-                        child: AxiTextField(
-                          autofocus: widget.autofocus,
-                          readOnly: !widget.editingEnabled,
-                          groupId: widget.tapRegionGroup,
-                          controller: widget.controller,
-                          focusNode: widget.focusNode,
-                          maxLines: 1,
-                          keyboardType: TextInputType.emailAddress,
-                          textCapitalization: TextCapitalization.none,
-                          autocorrect: false,
-                          autofillHints: const [AutofillHints.email],
-                          decoration: InputDecoration(
-                            suffixIcon:
-                                context.designMode.isRefined &&
-                                    value.text.isNotEmpty
-                                ? AxiIconButton.ghost(
-                                    iconData: LucideIcons.x,
-                                    semanticLabel: context.l10n.commonClear,
-                                    tooltip: context.l10n.commonClear,
-                                    buttonSize:
-                                        context.sizing.inputSuffixButtonSize,
-                                    tapTargetSize:
-                                        context.sizing.iconButtonSize,
-                                    iconSize:
-                                        context.sizing.inputSuffixIconSize,
-                                    onPressed: widget.editingEnabled
-                                        ? () {
-                                            widget.controller.clear();
-                                            widget.focusNode.requestFocus();
-                                          }
-                                        : null,
-                                  )
-                                : null,
-                            suffixIconConstraints: BoxConstraints(
-                              minWidth: context.sizing.iconButtonSize,
-                              minHeight: context.sizing.iconButtonSize,
-                            ),
-                            hintText: hintText,
-                            hintStyle: textStyle.copyWith(color: hintColor),
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            errorBorder: InputBorder.none,
-                            focusedErrorBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                          style: textStyle,
-                          cursorHeight: textStyle.fontSize,
-                          textInputAction: TextInputAction.go,
-                          onEditingComplete: () =>
-                              widget.focusNode.requestFocus(),
-                          onTapOutside: _handleOutsideTap,
-                          textAlignVertical: TextAlignVertical.center,
-                          onSubmitted: (_) async {
-                            await widget.onSubmitted();
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
+            );
+          },
         ),
       ),
     );
@@ -2590,26 +2428,6 @@ final class _RecipientAutocompleteOverlayState
       child: child,
     );
   }
-}
-
-final class _AutocompleteOverlayLimits {
-  const _AutocompleteOverlayLimits({
-    required this.triggerOrigin,
-    required this.screenWidth,
-    required this.verticalOffset,
-    required this.placeBelow,
-    required this.maxHeight,
-    required this.minWidth,
-    required this.maxWidth,
-  });
-
-  final Offset triggerOrigin;
-  final double screenWidth;
-  final double verticalOffset;
-  final bool placeBelow;
-  final double maxHeight;
-  final double minWidth;
-  final double maxWidth;
 }
 
 class _AutocompleteOptionsList extends StatefulWidget {
@@ -2795,7 +2613,9 @@ class _AutocompleteOption extends StatelessWidget {
             if (chat?.accountJid case final account?)
               Text(
                 '${context.l10n.conversationSendingAccount}: $account',
-                style: context.textTheme.muted,
+                style: context.designMode.isRefined
+                    ? context.textTheme.metadata
+                    : context.textTheme.muted,
               ),
           ],
         ),
@@ -2808,11 +2628,13 @@ class _RecipientsAvatarStrip extends StatelessWidget {
   const _RecipientsAvatarStrip({
     required this.recipients,
     required this.avatarPathsByJid,
+    required this.selfIdentity,
     required this.backgroundColor,
   });
 
   final List<ComposerRecipient> recipients;
   final Map<String, String> avatarPathsByJid;
+  final SelfAvatar selfIdentity;
   final Color backgroundColor;
 
   @override
@@ -2820,40 +2642,10 @@ class _RecipientsAvatarStrip extends StatelessWidget {
     if (recipients.isEmpty) {
       return const SizedBox.shrink();
     }
-    final participants = <String>[];
-    for (final recipient in recipients) {
-      final jid = recipient.target.recipientId ?? recipient.key;
-      if (jid.isEmpty) continue;
-      participants.add(jid);
-    }
-    if (participants.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return _CaterpillarAvatarStrip(
-      participants: participants,
-      avatarPathsByJid: avatarPathsByJid,
-      backgroundColor: backgroundColor,
-    );
-  }
-}
-
-class _CaterpillarAvatarStrip extends StatelessWidget {
-  const _CaterpillarAvatarStrip({
-    required this.participants,
-    required this.avatarPathsByJid,
-    required this.backgroundColor,
-  });
-
-  final List<String> participants;
-  final Map<String, String> avatarPathsByJid;
-  final Color backgroundColor;
-
-  @override
-  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final spacing = context.spacing;
-        final recipientAvatarSize = spacing.m;
+        final recipientAvatarSize = context.sizing.recipientSummaryAvatarSize;
         final recipientAvatarOverlap = spacing.xs;
         final recipientOverflowGap = spacing.xs;
         final maxWidth =
@@ -2864,7 +2656,7 @@ class _CaterpillarAvatarStrip extends StatelessWidget {
             : double.infinity;
         final layout = _layoutRecipientStrip(
           context: context,
-          participants: participants,
+          participants: recipients,
           maxContentWidth: maxWidth,
         );
         final visible = layout.items;
@@ -2876,8 +2668,9 @@ class _CaterpillarAvatarStrip extends StatelessWidget {
             Positioned(
               left: offset,
               child: _RecipientHeaderAvatar(
-                jid: visible[i],
-                avatarPath: avatarPathsByJid[visible[i].toLowerCase()],
+                target: visible[i].target,
+                avatarPathsByJid: avatarPathsByJid,
+                selfIdentity: selfIdentity,
                 backgroundColor: backgroundColor,
               ),
             ),
@@ -2890,10 +2683,7 @@ class _CaterpillarAvatarStrip extends StatelessWidget {
                         (recipientAvatarSize - recipientAvatarOverlap) +
                     recipientOverflowGap;
           children.add(
-            Positioned(
-              left: offset,
-              child: _RecipientOverflowAvatar(backgroundColor: backgroundColor),
-            ),
+            Positioned(left: offset, child: const _RecipientOverflowAvatar()),
           );
         }
         final baseWidth = layout.totalWidth;
@@ -2910,22 +2700,22 @@ class _CaterpillarAvatarStrip extends StatelessWidget {
   }
 }
 
-_CutoutLayoutResult<String> _layoutRecipientStrip({
+_CutoutLayoutResult<ComposerRecipient> _layoutRecipientStrip({
   required BuildContext context,
-  required List<String> participants,
+  required List<ComposerRecipient> participants,
   required double maxContentWidth,
 }) {
   if (participants.isEmpty || maxContentWidth <= 0) {
     return const _CutoutLayoutResult(
-      items: <String>[],
+      items: <ComposerRecipient>[],
       overflowed: false,
       totalWidth: 0,
     );
   }
   final spacing = context.spacing;
-  final recipientAvatarSize = spacing.m;
+  final recipientAvatarSize = context.sizing.recipientSummaryAvatarSize;
   final recipientAvatarOverlap = spacing.xs;
-  final visible = <String>[];
+  final visible = <ComposerRecipient>[];
   final additions = <double>[];
   double used = 0;
 
@@ -2982,14 +2772,11 @@ class _CutoutLayoutResult<T> {
 }
 
 class _RecipientOverflowAvatar extends StatelessWidget {
-  const _RecipientOverflowAvatar({required this.backgroundColor});
-
-  final Color backgroundColor;
+  const _RecipientOverflowAvatar();
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final recipientAvatarSize = spacing.m;
+    final recipientAvatarSize = context.sizing.recipientSummaryAvatarSize;
     return SizedBox(
       width: recipientAvatarSize,
       height: recipientAvatarSize,
@@ -3011,20 +2798,21 @@ class _RecipientOverflowAvatar extends StatelessWidget {
 
 class _RecipientHeaderAvatar extends StatelessWidget {
   const _RecipientHeaderAvatar({
-    required this.jid,
+    required this.target,
+    required this.avatarPathsByJid,
+    required this.selfIdentity,
     required this.backgroundColor,
-    this.avatarPath,
   });
 
-  final String jid;
+  final Contact target;
+  final Map<String, String> avatarPathsByJid;
+  final SelfAvatar selfIdentity;
   final Color backgroundColor;
-  final String? avatarPath;
 
   @override
   Widget build(BuildContext context) {
     final borderWidth = context.borderSide.width;
-    final spacing = context.spacing;
-    final recipientAvatarSize = spacing.m;
+    final recipientAvatarSize = context.sizing.recipientSummaryAvatarSize;
     final shape = SquircleBorder(
       cornerRadius: axiAvatarSquircleRadius(context, recipientAvatarSize),
     );
@@ -3033,13 +2821,10 @@ class _RecipientHeaderAvatar extends StatelessWidget {
       height: recipientAvatarSize,
       padding: EdgeInsets.all(borderWidth),
       decoration: ShapeDecoration(color: backgroundColor, shape: shape),
-      child: HydratedAxiAvatar(
-        avatar: AvatarPresentation.avatar(
-          label: jid,
-          colorSeed: jid,
-          avatar: Avatar.tryParse(path: avatarPath, hash: null),
-          loading: false,
-        ),
+      child: _RecipientChipAvatar(
+        target: target,
+        avatarPathsByJid: avatarPathsByJid,
+        selfIdentity: selfIdentity,
         size: recipientAvatarSize - (borderWidth * 2),
       ),
     );

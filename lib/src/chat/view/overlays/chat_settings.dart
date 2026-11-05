@@ -56,7 +56,12 @@ class _ChatSettingsButtons extends StatelessWidget {
     final bool showXmppCapabilities =
         chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
     final blockTransport = chat.defaultTransport;
-    final itemPadding = EdgeInsets.all(context.spacing.m);
+    final itemPadding = EdgeInsets.symmetric(
+      horizontal: context.spacing.m,
+      vertical: context.designMode.isRefined
+          ? context.spacing.s
+          : context.spacing.m,
+    );
     final bool spamActionInFlight = chatsState.spamUpdatingJids.contains(
       chat.chatId,
     );
@@ -77,6 +82,26 @@ class _ChatSettingsButtons extends StatelessWidget {
         (isChatBlocked ? hasBlockEntry : hasBlockAddress);
     final encryptionControlAvailability = state.encryptionControlAvailability;
     final List<Widget> tiles = [
+      if (context.designMode.isRefined && !chat.isAxichatWelcomeThread)
+        Padding(
+          padding: EdgeInsets.all(context.spacing.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.m,
+            children: [
+              if (chat.peerJid case final peerJid?)
+                _ChatSettingsAddress(
+                  label: l10n.contactsAddressLabel,
+                  address: peerJid,
+                ),
+              if (chat.accountJid case final accountJid?)
+                _ChatSettingsAddress(
+                  label: l10n.settingsSectionAccount,
+                  address: accountJid,
+                ),
+            ],
+          ),
+        ),
       _ChatSettingsSection(
         label: l10n.accessibilityConversationLabel,
         showDivider: false,
@@ -117,7 +142,7 @@ class _ChatSettingsButtons extends StatelessWidget {
               onChanged: onViewFilterChanged,
             ),
           ),
-          if (showXmppCapabilities)
+          if (showXmppCapabilities && !context.designMode.isRefined)
             Padding(
               padding: itemPadding,
               child: _ChatCapabilitiesSection(
@@ -381,9 +406,35 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
         ],
       ),
+      if (showXmppCapabilities && context.designMode.isRefined)
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: context.spacing.m),
+          child: _ChatCapabilitiesSection(
+            key: ValueKey(chat.chatId),
+            capabilities: state.xmppCapabilities,
+            isGroupChat: chat.type == ChatType.groupChat,
+          ),
+        ),
     ];
     return ListView(padding: EdgeInsets.zero, children: tiles);
   }
+}
+
+class _ChatSettingsAddress extends StatelessWidget {
+  const _ChatSettingsAddress({required this.label, required this.address});
+
+  final String label;
+  final String address;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: context.spacing.xs,
+    children: [
+      Text(label, style: context.textTheme.metadata),
+      SelectableText(address, style: context.textTheme.body),
+    ],
+  );
 }
 
 class _ChatSettingsSection extends StatelessWidget {
@@ -431,14 +482,23 @@ class _ChatSettingsSection extends StatelessWidget {
   }
 }
 
-class _ChatCapabilitiesSection extends StatelessWidget {
+class _ChatCapabilitiesSection extends StatefulWidget {
   const _ChatCapabilitiesSection({
+    super.key,
     required this.capabilities,
     required this.isGroupChat,
   });
 
   final XmppPeerCapabilities? capabilities;
   final bool isGroupChat;
+
+  @override
+  State<_ChatCapabilitiesSection> createState() =>
+      _ChatCapabilitiesSectionState();
+}
+
+class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
+  bool _expanded = false;
 
   String _formatFeatureLabel(String feature) {
     final trimmed = feature.trim();
@@ -476,6 +536,7 @@ class _ChatCapabilitiesSection extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final capabilities = widget.capabilities;
     final capabilitiesResolvedAt = capabilities?.capabilitiesResolvedAt;
     final String subtitle = capabilitiesResolvedAt == null
         ? l10n.commonUnknownLabel
@@ -490,29 +551,87 @@ class _ChatCapabilitiesSection extends StatelessWidget {
         capabilities?.supportsFeature(mox.messageReactionsXmlns) ?? false;
     final supportsMam = capabilities?.supportsFeature(mox.mamXmlns) ?? false;
     final supportsMuc =
-        isGroupChat && (capabilities?.supportsFeature(mox.mucXmlns) ?? false);
+        widget.isGroupChat &&
+        (capabilities?.supportsFeature(mox.mucXmlns) ?? false);
     final List<_CapabilityEntry> entries = [
       if (supportsMarkers || supportsReceipts)
         _CapabilityEntry(
-          label: l10n.settingsChatReadReceipts,
+          label: context.designMode.isRefined
+              ? l10n.chatCapabilityReadReceipts
+              : l10n.settingsChatReadReceipts,
           detail: l10n.settingsChatReadReceiptsDescription,
         ),
       if (supportsTypingIndicators)
         _CapabilityEntry(
-          label: l10n.settingsTypingIndicators,
+          label: context.designMode.isRefined
+              ? l10n.chatCapabilityTypingIndicators
+              : l10n.settingsTypingIndicators,
           detail: l10n.settingsTypingIndicatorsDescription,
         ),
       if (supportsReactions)
         _CapabilityEntry(
-          label: _formatFeatureLabel(mox.messageReactionsXmlns),
+          label: context.designMode.isRefined
+              ? l10n.chatMessageReactionsLabel
+              : _formatFeatureLabel(mox.messageReactionsXmlns),
           detail: l10n.chatReactionsPrompt,
         ),
       if (supportsMam)
-        _CapabilityEntry(label: _formatFeatureLabel(mox.mamXmlns)),
+        _CapabilityEntry(
+          label: context.designMode.isRefined
+              ? l10n.chatCapabilityMessageHistory
+              : _formatFeatureLabel(mox.mamXmlns),
+        ),
       if (supportsMuc)
-        _CapabilityEntry(label: _formatFeatureLabel(mox.mucXmlns)),
+        _CapabilityEntry(
+          label: context.designMode.isRefined
+              ? l10n.chatCapabilityGroupChat
+              : _formatFeatureLabel(mox.mucXmlns),
+        ),
       if (supportsMuc) _CapabilityEntry(label: l10n.mucSectionModerators),
     ];
+
+    if (context.designMode.isRefined) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShadSeparator.horizontal(
+            color: context.borderSide.color,
+            thickness: context.borderSide.width,
+            margin: EdgeInsets.symmetric(horizontal: spacing.m),
+          ),
+          Semantics(
+            expanded: _expanded,
+            child: AxiListButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              trailing: Icon(
+                _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                size: sizing.menuItemIconSize,
+              ),
+              child: Text(l10n.chatSettingsCapabilitiesTitle),
+            ),
+          ),
+          if (_expanded)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: spacing.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: spacing.s,
+                children: [
+                  Text(subtitle, style: context.textTheme.metadata),
+                  if (entries.isEmpty)
+                    Text(
+                      l10n.chatSettingsCapabilitiesEmpty,
+                      style: context.textTheme.supporting,
+                    )
+                  else
+                    for (final entry in entries)
+                      Text(entry.label, style: context.textTheme.body),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -620,7 +739,9 @@ class _ChatSettingsRow extends StatelessWidget {
     final String? resolvedSubtitle = subtitle;
     final Color? resolvedTitleColor = titleColor;
     final TextStyle mutedStyle = context.textTheme.muted;
-    final TextStyle subtitleStyle = mutedStyle;
+    final TextStyle subtitleStyle = context.designMode.isRefined
+        ? context.textTheme.supporting
+        : mutedStyle;
     final List<Widget> textChildren = [
       Text(
         title,
@@ -644,7 +765,9 @@ class _ChatSettingsRow extends StatelessWidget {
         alignment: MainAxisAlignment.spaceBetween,
         spacing: spacing.m,
         overflowSpacing: spacing.s,
-        overflowAlignment: OverflowBarAlignment.end,
+        overflowAlignment: context.designMode.isRefined
+            ? OverflowBarAlignment.start
+            : OverflowBarAlignment.end,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

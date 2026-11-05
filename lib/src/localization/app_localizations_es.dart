@@ -25,6 +25,18 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get calendarCompletedTasksHidden => 'Tareas completadas ocultas.';
+
+  @override
+  String get calendarCompletedTasksShown => 'Tareas completadas visibles.';
+
+  @override
+  String get calendarNothingToUndo => 'No hay cambios que deshacer.';
+
+  @override
+  String get calendarNothingToRedo => 'No hay cambios que rehacer.';
+
+  @override
   String get calendarAlreadyOnToday =>
       'El calendario ya muestra el día de hoy.';
 
@@ -8017,6 +8029,18 @@ class AppLocalizationsEs extends AppLocalizations {
       'Error al rotar las preclaves de cifrado';
 
   @override
+  String get chatCapabilityReadReceipts => 'Confirmaciones de lectura';
+
+  @override
+  String get chatCapabilityTypingIndicators => 'Indicadores de escritura';
+
+  @override
+  String get chatCapabilityMessageHistory => 'Historial de mensajes';
+
+  @override
+  String get chatCapabilityGroupChat => 'Chat de grupo';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capacidades';
 
   @override
@@ -8448,6 +8472,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingTimeZoneLabel => 'Zona horaria';
+
+  @override
+  String get meetingTimeZoneSearchHint => 'Buscar ciudad o zona horaria';
+
+  @override
+  String get meetingLocationMissing => 'No se ha añadido una ubicación';
+
+  @override
+  String get meetingOpenLink => 'Abrir enlace de la reunión';
 
   @override
   String get meetingLocationFieldLabel => 'Ubicación';
@@ -9904,13 +9937,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get designPreviewDescription =>
-      'Compara diseños en este dispositivo. El experimental incluye la interfaz refinada. Desactiva ambos para volver al diseño actual.';
+      'Compara la interfaz refinada con el diseño actual en este dispositivo.';
 
   @override
   String get designPreviewRefined => 'Interfaz refinada';
-
-  @override
-  String get designPreviewExperimental => 'Rediseño experimental';
 
   @override
   String get chatAddSubject => 'Añadir asunto';

@@ -86,7 +86,12 @@ class _AxiToasterState extends State<ShadToaster>
       if (_front case final front? when !front.shown) {
         _entries.remove(front);
       }
-      final entry = _ToastEntry(toast);
+      final entry = _ToastEntry(
+        toast,
+        duration: toast is FeedbackToast
+            ? toast.readingDuration(context)
+            : toast.duration ?? kDefaultToastDuration,
+      );
       _entries.add(entry);
       _selected = entry;
     });
@@ -286,10 +291,10 @@ class _AxiToasterState extends State<ShadToaster>
 }
 
 class _ToastEntry {
-  _ToastEntry(this.toast)
+  _ToastEntry(this.toast, {required Duration duration})
     : remaining = toast is FeedbackToast && toast.tone == FeedbackTone.error
           ? null
-          : toast.duration ?? kDefaultToastDuration;
+          : duration;
 
   final ShadToast toast;
   Duration? remaining;

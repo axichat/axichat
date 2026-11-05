@@ -588,6 +588,7 @@ class EditableText extends StatefulWidget {
     required this.controller,
     required this.focusNode,
     this.readOnly = false,
+    this.retainInputConnectionOnReadOnly = false,
     this.obscuringCharacter = '•',
     this.obscureText = false,
     bool? autocorrect,
@@ -754,6 +755,8 @@ class EditableText extends StatefulWidget {
   /// Defaults to false.
   /// {@endtemplate}
   final bool readOnly;
+
+  final bool retainInputConnectionOnReadOnly;
 
   /// Whether the text will take the full width regardless of the text width.
   ///
@@ -2451,7 +2454,8 @@ class EditableTextState extends State<EditableText>
   bool get _shouldCreateInputConnection =>
       kIsWeb ||
       defaultTargetPlatform == TargetPlatform.macOS ||
-      !widget.readOnly;
+      !widget.readOnly ||
+      (widget.retainInputConnectionOnReadOnly && _hasInputConnection);
 
   // The time it takes for the floating cursor to snap to the text aligned
   // cursor position after the user has finished placing it.
@@ -3281,7 +3285,7 @@ class EditableTextState extends State<EditableText>
 
     if (!_shouldCreateInputConnection) {
       _closeInputConnectionIfNeeded();
-    } else if (oldWidget.readOnly && _hasFocus) {
+    } else if (oldWidget.readOnly && !widget.readOnly && _hasFocus) {
       // _openInputConnection must be called after layout information is available.
       // See https://github.com/flutter/flutter/issues/126312
       SchedulerBinding.instance.addPostFrameCallback((Duration _) {
@@ -3453,6 +3457,13 @@ class EditableTextState extends State<EditableText>
     }
 
     if (widget.readOnly) {
+      if (widget.retainInputConnectionOnReadOnly &&
+          _hasInputConnection &&
+          (value.text != _value.text || value.composing != _value.composing)) {
+        _textInputConnection!.setEditingState(_value);
+        _lastKnownRemoteTextEditingValue = _value;
+        return;
+      }
       // In the read-only case, we only care about selection changes, and reject
       // everything else.
       value = _value.copyWith(selection: value.selection);

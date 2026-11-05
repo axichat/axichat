@@ -25,6 +25,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get calendarCompletedTasksHidden => 'Completed tasks hidden.';
+
+  @override
+  String get calendarCompletedTasksShown => 'Completed tasks shown.';
+
+  @override
+  String get calendarNothingToUndo => 'No changes to undo.';
+
+  @override
+  String get calendarNothingToRedo => 'No changes to redo.';
+
+  @override
   String get calendarAlreadyOnToday => 'The calendar is already on today.';
 
   @override
@@ -7872,6 +7884,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encryption pre-key rotation failed';
 
   @override
+  String get chatCapabilityReadReceipts => 'Read receipts';
+
+  @override
+  String get chatCapabilityTypingIndicators => 'Typing indicators';
+
+  @override
+  String get chatCapabilityMessageHistory => 'Message history';
+
+  @override
+  String get chatCapabilityGroupChat => 'Group chat';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capabilities';
 
   @override
@@ -8295,6 +8319,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingTimeZoneLabel => 'Time zone';
+
+  @override
+  String get meetingTimeZoneSearchHint => 'Search city or time zone';
+
+  @override
+  String get meetingLocationMissing => 'No location added';
+
+  @override
+  String get meetingOpenLink => 'Open meeting link';
 
   @override
   String get meetingLocationFieldLabel => 'Location';
@@ -9739,13 +9772,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get designPreviewDescription =>
-      'Compare designs on this device. Experimental includes the refined UI. Turn both off to return to the current design.';
+      'Compare the refined interface with the current design on this device.';
 
   @override
   String get designPreviewRefined => 'Refined UI';
-
-  @override
-  String get designPreviewExperimental => 'Experimental redesign';
 
   @override
   String get chatAddSubject => 'Add subject';

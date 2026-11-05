@@ -6,17 +6,17 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum UiDesignMode {
   current,
-  refined,
-  experimental;
+  refined;
 
-  bool get isRefined => this != current;
-  bool get isExperimental => this == experimental;
+  bool get isRefined => this == refined;
 
-  UiDesignMode withRefined(bool enabled) =>
-      enabled ? (this == current ? refined : this) : current;
+  static UiDesignMode fromJson(String? value) => switch (value) {
+    null || 'current' => current,
+    'refined' || 'experimental' => refined,
+    _ => throw FormatException('Unknown UI design mode: $value'),
+  };
 
-  UiDesignMode withExperimental(bool enabled) =>
-      enabled ? experimental : (this == experimental ? refined : this);
+  UiDesignMode withRefined(bool enabled) => enabled ? refined : current;
 }
 
 class UiDesignTheme extends ThemeExtension<UiDesignTheme> {
@@ -49,6 +49,10 @@ extension AxiSemanticTextTheme on ShadTextTheme {
   TextStyle get fieldInput => custom['axi.fieldInput'] ?? p;
   TextStyle get buttonLabel => custom['axi.buttonLabel'] ?? small;
   TextStyle get metadata => custom['axi.metadata'] ?? muted;
+  TextStyle get accountLabel => custom['axi.accountLabel'] ?? p;
+  TextStyle get menuSectionLabel => custom['axi.menuSectionLabel'] ?? small;
+  TextStyle get toastBody => custom['axi.toastBody'] ?? small;
+  TextStyle get toastTitle => custom['axi.toastTitle'] ?? small;
   TextStyle get messageAnnotation => custom['axi.messageAnnotation'] ?? muted;
   TextStyle get messageAnnotationOnAccent =>
       custom['axi.messageAnnotationOnAccent'] ?? muted;

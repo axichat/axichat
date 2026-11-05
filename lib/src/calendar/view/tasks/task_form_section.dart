@@ -5,12 +5,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/priority_checkbox_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
+import 'package:axichat/src/calendar/view/tasks/task_field_character_hint.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
@@ -187,20 +189,27 @@ class TaskSectionExpander extends StatelessWidget {
       size: context.spacing.m,
       color: calendarSubtitleColor,
     );
-    final Widget header = AxiPlainHeaderButton(
-      onPressed: enabled ? onToggle : null,
-      padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
-      child: SizedBox(
-        width: double.infinity,
-        child: TaskSectionHeader(
-          title: title,
-          size: headerSize,
-          uppercase: uppercase,
-          leading: leading,
-          trailing: trailing,
-        ),
-      ),
-    );
+    final Widget header = context.designMode.isRefined
+        ? AxiDisclosureButton(
+            label: title,
+            expanded: isExpanded,
+            onPressed: enabled ? onToggle : null,
+            trailing: badge,
+          )
+        : AxiPlainHeaderButton(
+            onPressed: enabled ? onToggle : null,
+            padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
+            child: SizedBox(
+              width: double.infinity,
+              child: TaskSectionHeader(
+                title: title,
+                size: headerSize,
+                uppercase: uppercase,
+                leading: leading,
+                trailing: trailing,
+              ),
+            ),
+          );
     final Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1275,22 +1284,34 @@ class TaskDescriptionField extends StatelessWidget {
               (context.designMode.isRefined
                   ? context.l10n.calendarDescriptionLabel
                   : context.l10n.calendarTaskDescriptionHint);
-    return TaskTextFormField(
-      controller: controller,
-      focusNode: focusNode,
-      labelText: labelText,
-      hintText: resolvedHint,
-      minLines: minLines,
-      maxLines: maxLines ?? minLines,
-      textCapitalization: textCapitalization,
-      autofocus: autofocus,
-      onChanged: onChanged,
-      validator: validator,
-      enabled: enabled,
-      readOnly: readOnly,
-      contentPadding: contentPadding,
-      variant: variant,
-      groupId: groupId,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TaskTextFormField(
+          controller: controller,
+          focusNode: focusNode,
+          labelText: labelText,
+          hintText: resolvedHint,
+          minLines: minLines,
+          maxLines: maxLines ?? minLines,
+          textCapitalization: textCapitalization,
+          autofocus: autofocus,
+          onChanged: onChanged,
+          validator: validator,
+          enabled: enabled,
+          readOnly: readOnly,
+          contentPadding: contentPadding,
+          variant: variant,
+          groupId: groupId,
+        ),
+        if (context.designMode.isRefined)
+          TaskFieldCharacterHint(
+            controller: controller,
+            limit: calendarTaskDescriptionMaxLength,
+            showWarningText: false,
+          ),
+      ],
     );
   }
 }

@@ -234,9 +234,15 @@ class ProfileRoute extends TransitionGoRouteData
 
   static const path = '/profile';
   static const accountRecoverySection = 'account-recovery';
+  static const linkedXmppAccountsSection = 'linked-xmpp-accounts';
+  static const externalEmailAccountsSection = 'linked-email-accounts';
   static const _sectionQueryKey = 'section';
   static const accountRecoveryLocation =
       '$path?$_sectionQueryKey=$accountRecoverySection';
+  static const linkedXmppAccountsLocation =
+      '$path?$_sectionQueryKey=$linkedXmppAccountsSection';
+  static const externalEmailAccountsLocation =
+      '$path?$_sectionQueryKey=$externalEmailAccountsSection';
 
   @override
   bool get authenticationRequired => true;
@@ -259,8 +265,12 @@ class ProfileRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) => ProfileScreen(
-    initialAccountRecovery:
-        state.uri.queryParameters[_sectionQueryKey] == accountRecoverySection,
+    initialPage: switch (state.uri.queryParameters[_sectionQueryKey]) {
+      accountRecoverySection => ProfilePage.accountRecovery,
+      linkedXmppAccountsSection => ProfilePage.linkedXmppAccounts,
+      externalEmailAccountsSection => ProfilePage.externalEmailAccounts,
+      _ => ProfilePage.main,
+    },
   );
 }
 

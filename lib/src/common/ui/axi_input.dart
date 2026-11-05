@@ -9,7 +9,6 @@ import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_spell_check.dart';
 import 'package:axichat/src/common/ui/axi_system_context_menu.dart';
-import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_text_selection.dart';
 import 'package:axichat/src/common/ui/typing_text_input.dart';
 import 'package:flutter/cupertino.dart' hide SpellCheckConfiguration;
@@ -43,6 +42,7 @@ class AxiInput extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.textDirection,
     this.readOnly = false,
+    this.retainInputConnectionOnReadOnly = false,
     this.showCursor,
     this.autofocus = false,
     this.obscuringCharacter = '•',
@@ -150,6 +150,8 @@ class AxiInput extends StatefulWidget {
   final TextDirection? textDirection;
 
   final bool readOnly;
+
+  final bool retainInputConnectionOnReadOnly;
 
   final bool? showCursor;
 
@@ -328,6 +330,7 @@ class AxiInputState extends State<AxiInput>
     }
     effectiveFocusNode.canRequestFocus = widget.enabled;
     effectiveFocusNode.addListener(onFocusChange);
+    FocusManager.instance.addHighlightModeListener(_onHighlightModeChanged);
 
     if (widget.controller == null) {
       _createLocalController(TextEditingValue(text: widget.initialValue ?? ''));
@@ -376,6 +379,7 @@ class AxiInputState extends State<AxiInput>
   @override
   void dispose() {
     effectiveFocusNode.removeListener(onFocusChange);
+    FocusManager.instance.removeHighlightModeListener(_onHighlightModeChanged);
 
     _focusNode?.dispose();
     hasFocus.dispose();
@@ -383,6 +387,10 @@ class AxiInputState extends State<AxiInput>
     _typingController?.dispose();
     _scrollController?.dispose();
     super.dispose();
+  }
+
+  void _onHighlightModeChanged(FocusHighlightMode mode) {
+    if (hasFocus.value) setState(() {});
   }
 
   void _registerController() {
@@ -704,9 +712,12 @@ class AxiInputState extends State<AxiInput>
             builder: (context, textEditingValue, child) {
               final Widget decoratedInput = _AxiInputSurface(
                 variant: widget.variant,
-                enabled: widget.enabled && !widget.readOnly,
                 decoration: effectiveDecoration,
-                focused: focused,
+                focused:
+                    focused &&
+                    (!context.designMode.isRefined ||
+                        FocusManager.instance.highlightMode ==
+                            FocusHighlightMode.traditional),
                 child: Container(
                   constraints:
                       widget.padding == null &&
@@ -775,6 +786,10 @@ class AxiInputState extends State<AxiInput>
                                           readOnly:
                                               widget.readOnly ||
                                               !widget.enabled,
+                                          retainInputConnectionOnReadOnly:
+                                              widget.enabled &&
+                                              widget
+                                                  .retainInputConnectionOnReadOnly,
                                           focusNode: effectiveFocusNode,
                                           onSelectionChanged:
                                               _handleSelectionChanged,
@@ -920,14 +935,12 @@ class AxiInputState extends State<AxiInput>
 class _AxiInputSurface extends StatelessWidget {
   const _AxiInputSurface({
     required this.variant,
-    required this.enabled,
     required this.decoration,
     required this.focused,
     required this.child,
   });
 
   final AxiInputVariant variant;
-  final bool enabled;
   final ShadDecoration decoration;
   final bool focused;
   final Widget child;
@@ -937,47 +950,44 @@ class _AxiInputSurface extends StatelessWidget {
     final colors = context.colorScheme;
     final refinedOutline =
         context.designMode.isRefined && variant == AxiInputVariant.outlined;
-    return AxiTapBounce(
-      enabled: refinedOutline && enabled,
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: refinedOutline
+            ? decoration.color ?? colors.card
+            : Colors.transparent,
+        shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+      ),
       child: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: ShapeDecoration(
-          color: refinedOutline
-              ? decoration.color ?? colors.card
-              : Colors.transparent,
-          shape: RoundedSuperellipseBorder(borderRadius: context.radius),
-        ),
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: context.radius,
-              side: refinedOutline
-                  ? context.borderSide.copyWith(
-                      color: decoration.hasError == true
-                          ? colors.destructive
-                          : focused
-                          ? colors.primary
-                          : context.borderSide.color,
-                    )
-                  : BorderSide.none,
-            ),
-          ),
-          child: ShadDecorator(
-            focused: focused,
-            decoration: refinedOutline
-                ? decoration.copyWith(
-                    border: ShadBorder.none,
-                    focusedBorder: ShadBorder.none,
-                    errorBorder: ShadBorder.none,
-                    secondaryBorder: ShadBorder.none,
-                    secondaryFocusedBorder: ShadBorder.none,
-                    secondaryErrorBorder: ShadBorder.none,
-                    disableSecondaryBorder: true,
-                    color: Colors.transparent,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: context.radius,
+            side: refinedOutline
+                ? context.borderSide.copyWith(
+                    color: decoration.hasError == true
+                        ? colors.destructive
+                        : focused
+                        ? colors.primary
+                        : context.borderSide.color,
                   )
-                : decoration,
-            child: child,
+                : BorderSide.none,
           ),
+        ),
+        child: ShadDecorator(
+          focused: focused,
+          decoration: refinedOutline
+              ? decoration.copyWith(
+                  border: ShadBorder.none,
+                  focusedBorder: ShadBorder.none,
+                  errorBorder: ShadBorder.none,
+                  secondaryBorder: ShadBorder.none,
+                  secondaryFocusedBorder: ShadBorder.none,
+                  secondaryErrorBorder: ShadBorder.none,
+                  disableSecondaryBorder: true,
+                  color: Colors.transparent,
+                )
+              : decoration,
+          child: child,
         ),
       ),
     );

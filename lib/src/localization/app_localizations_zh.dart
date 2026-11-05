@@ -24,6 +24,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get calendarCompletedTasksHidden => '已隐藏已完成的任务。';
+
+  @override
+  String get calendarCompletedTasksShown => '已显示已完成的任务。';
+
+  @override
+  String get calendarNothingToUndo => '没有可撤销的更改。';
+
+  @override
+  String get calendarNothingToRedo => '没有可重做的更改。';
+
+  @override
   String get calendarAlreadyOnToday => '日历已显示今天。';
 
   @override
@@ -7492,6 +7504,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get xmppOperationOmemoPreKeyRotationFailure => '加密预密钥轮换失败';
 
   @override
+  String get chatCapabilityReadReceipts => '已读回执';
+
+  @override
+  String get chatCapabilityTypingIndicators => '正在输入指示';
+
+  @override
+  String get chatCapabilityMessageHistory => '消息历史记录';
+
+  @override
+  String get chatCapabilityGroupChat => '群聊';
+
+  @override
   String get chatSettingsCapabilitiesTitle => '功能';
 
   @override
@@ -7882,6 +7906,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingTimeZoneLabel => '时区';
+
+  @override
+  String get meetingTimeZoneSearchHint => '搜索城市或时区';
+
+  @override
+  String get meetingLocationMissing => '未添加地点';
+
+  @override
+  String get meetingOpenLink => '打开会议链接';
 
   @override
   String get meetingLocationFieldLabel => '地点';
@@ -9254,14 +9287,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get designPreviewTitle => '设计预览';
 
   @override
-  String get designPreviewDescription =>
-      '在此设备上比较设计。实验性设计包含优化后的界面。关闭两个开关可恢复当前设计。';
+  String get designPreviewDescription => '在此设备上比较优化后的界面与当前设计。';
 
   @override
   String get designPreviewRefined => '优化界面';
-
-  @override
-  String get designPreviewExperimental => '实验性重新设计';
 
   @override
   String get chatAddSubject => '添加主题';
@@ -9319,6 +9348,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     );
     return '$_temp0';
   }
+
+  @override
+  String get calendarCompletedTasksHidden => '已隱藏已完成的任務。';
+
+  @override
+  String get calendarCompletedTasksShown => '已顯示已完成的任務。';
+
+  @override
+  String get calendarNothingToUndo => '沒有可復原的變更。';
+
+  @override
+  String get calendarNothingToRedo => '沒有可重做的變更。';
 
   @override
   String get calendarAlreadyOnToday => '日曆已顯示今天。';
@@ -16792,6 +16833,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get xmppOperationOmemoPreKeyRotationFailure => '加密預先金鑰輪換失敗';
 
   @override
+  String get chatCapabilityReadReceipts => '已讀回條';
+
+  @override
+  String get chatCapabilityTypingIndicators => '正在輸入提示';
+
+  @override
+  String get chatCapabilityMessageHistory => '訊息記錄';
+
+  @override
+  String get chatCapabilityGroupChat => '群組聊天';
+
+  @override
   String get chatSettingsCapabilitiesTitle => '功能';
 
   @override
@@ -17181,6 +17234,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingTimeZoneLabel => '時區';
+
+  @override
+  String get meetingTimeZoneSearchHint => '搜尋城市或時區';
+
+  @override
+  String get meetingLocationMissing => '未有新增地點';
+
+  @override
+  String get meetingOpenLink => '開啟會議連結';
 
   @override
   String get meetingLocationFieldLabel => '地點';
@@ -18553,14 +18615,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get designPreviewTitle => '設計預覽';
 
   @override
-  String get designPreviewDescription =>
-      '在此裝置上比較設計。實驗性設計包含優化後的介面。關閉兩個開關可恢復目前的設計。';
+  String get designPreviewDescription => '在此裝置上比較優化後的介面與目前的設計。';
 
   @override
   String get designPreviewRefined => '優化介面';
-
-  @override
-  String get designPreviewExperimental => '實驗性重新設計';
 
   @override
   String get chatAddSubject => '新增主旨';

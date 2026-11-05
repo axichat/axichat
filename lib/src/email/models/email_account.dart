@@ -26,7 +26,17 @@ enum ExternalEmailAccountStatus {
   connected,
   offline,
   authenticationRequired,
-  error,
+  error;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    connected => l10n.externalEmailAccountStatusConnected,
+    configured => l10n.emailAccountConfigured,
+    connecting => l10n.emailAccountConnecting,
+    offline => l10n.emailAccountOffline,
+    error => l10n.emailAccountError,
+    authenticationRequired =>
+      l10n.externalEmailAccountStatusAuthenticationRequired,
+  };
 }
 
 final class ExternalEmailAccountSummary extends Equatable {

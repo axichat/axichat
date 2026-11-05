@@ -1172,7 +1172,12 @@ class DynamicInlineTextRenderObject extends RenderBox
     super.describeSemanticsConfiguration(config);
 
     config
-      ..label = '${_text.text}'
+      ..label = [
+        _text.toPlainText(),
+        for (final detail in _details)
+          if (detail is TextSpan && detail.semanticsLabel != null)
+            detail.semanticsLabel!,
+      ].where((label) => label.isNotEmpty).join(', ')
       ..textDirection = _textDirection
       ..isButton = true;
   }

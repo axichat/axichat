@@ -82,7 +82,7 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
   @override
   Widget build(BuildContext context) {
     final enabled = _dropEnabledForRoute;
-    if (!enabled) {
+    if (!axiAttachmentDropTargetPlatformEnabled) {
       return widget.child;
     }
     final colors = context.colorScheme;

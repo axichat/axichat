@@ -27,6 +27,18 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get calendarCompletedTasksHidden => 'Tâches terminées masquées.';
+
+  @override
+  String get calendarCompletedTasksShown => 'Tâches terminées affichées.';
+
+  @override
+  String get calendarNothingToUndo => 'Aucune modification à annuler.';
+
+  @override
+  String get calendarNothingToRedo => 'Aucune modification à rétablir.';
+
+  @override
   String get calendarAlreadyOnToday =>
       'Le calendrier affiche déjà la journée d’aujourd’hui.';
 
@@ -8055,6 +8067,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Échec de la rotation des préclés de chiffrement';
 
   @override
+  String get chatCapabilityReadReceipts => 'Accusés de lecture';
+
+  @override
+  String get chatCapabilityTypingIndicators => 'Indicateurs de saisie';
+
+  @override
+  String get chatCapabilityMessageHistory => 'Historique des messages';
+
+  @override
+  String get chatCapabilityGroupChat => 'Discussion de groupe';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capacités';
 
   @override
@@ -8487,6 +8511,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingTimeZoneLabel => 'Fuseau horaire';
+
+  @override
+  String get meetingTimeZoneSearchHint =>
+      'Rechercher une ville ou un fuseau horaire';
+
+  @override
+  String get meetingLocationMissing => 'Aucun lieu renseigné';
+
+  @override
+  String get meetingOpenLink => 'Ouvrir le lien de la réunion';
 
   @override
   String get meetingLocationFieldLabel => 'Lieu';
@@ -9948,13 +9982,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get designPreviewDescription =>
-      'Comparez les designs sur cet appareil. Le design expérimental inclut l’interface affinée. Désactivez les deux pour revenir au design actuel.';
+      'Comparez l’interface affinée au design actuel sur cet appareil.';
 
   @override
   String get designPreviewRefined => 'Interface affinée';
-
-  @override
-  String get designPreviewExperimental => 'Refonte expérimentale';
 
   @override
   String get chatAddSubject => 'Ajouter un objet';

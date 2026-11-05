@@ -286,16 +286,19 @@ class _ChatCalendarWidgetState
               ),
             AxiMenuAction(
               key: 'toggle-completed',
+              sectionLabel: context.designMode.isRefined
+                  ? context.l10n.calendarActions
+                  : null,
               icon: settings.hideCompletedScheduled
                   ? Icons.visibility
                   : Icons.visibility_off,
               label: settings.hideCompletedScheduled
                   ? context.l10n.calendarShowCompleted
                   : context.l10n.calendarHideCompleted,
-              onPressed: () =>
-                  context.read<SettingsCubit>().setHideCompletedScheduled(
-                    !context.read<SettingsCubit>().state.hideCompletedScheduled,
-                  ),
+              loading: settings.isGlobalSettingLoading(
+                GlobalSettingId.hideCompletedScheduled,
+              ),
+              onPressed: toggleCompletedScheduledVisibility,
             ),
           ],
         );

@@ -29,7 +29,7 @@ class TaskTitleValidation {
       : null;
 
   static int characterCount(String raw) {
-    return calendarTaskTitleCharacterCount(raw);
+    return calendarTaskTextCharacterCount(raw);
   }
 
   static TextInputFormatter get inputFormatter =>

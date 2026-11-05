@@ -421,6 +421,9 @@ class _CalendarWidgetState
                     ),
                   AxiMenuAction(
                     key: 'meetings',
+                    sectionLabel: context.designMode.isRefined
+                        ? context.l10n.calendarActions
+                        : null,
                     icon: Icons.calendar_today_outlined,
                     label: context.l10n.meetingsTitle,
                     trailing: Row(
@@ -447,13 +450,10 @@ class _CalendarWidgetState
                     label: settings.hideCompletedScheduled
                         ? context.l10n.calendarShowCompleted
                         : context.l10n.calendarHideCompleted,
-                    onPressed: () =>
-                        context.read<SettingsCubit>().setHideCompletedScheduled(
-                          !context
-                              .read<SettingsCubit>()
-                              .state
-                              .hideCompletedScheduled,
-                        ),
+                    loading: settings.isGlobalSettingLoading(
+                      GlobalSettingId.hideCompletedScheduled,
+                    ),
+                    onPressed: toggleCompletedScheduledVisibility,
                   ),
                 ],
               ),

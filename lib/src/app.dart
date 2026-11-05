@@ -920,11 +920,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
                     chatTileMinHeight: 56,
                     buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
-                    chatMessageMaxWidth:
-                        state.uiDesignMode.isExperimental &&
-                            env.isDesktopPlatform
-                        ? baseSizing.timelineReadingMaxWidth
-                        : baseSizing.chatMessageMaxWidth,
                   )
                 : baseSizing;
             final baseMotion = env.isDesktopPlatform
@@ -1133,14 +1128,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 chatTokens,
                 UiDesignTheme(state.uiDesignMode),
                 axiBorders,
-                state.uiDesignMode.isExperimental
-                    ? axiRadii.copyWith(
-                        container: 8,
-                        containerSm: 8,
-                        squircle: 8,
-                        squircleSm: 8,
-                      )
-                    : axiRadii,
+                axiRadii,
                 spacing,
                 sizing,
                 motion,
@@ -1965,9 +1953,6 @@ extension ThemeExtension on BuildContext {
   ThemeData get materialTheme => Theme.of(this);
 
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;
-
-  bool get usesMessageRows =>
-      designMode.isExperimental && EnvScope.of(this).isDesktopPlatform;
 
   UiDesignMode get designMode =>
       Theme.of(this).extension<UiDesignTheme>()?.mode ?? UiDesignMode.current;

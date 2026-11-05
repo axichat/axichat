@@ -7,11 +7,9 @@ import 'package:flutter/material.dart';
 class AxiSizing extends ThemeExtension<AxiSizing> {
   const AxiSizing({
     this.authFormMaxWidth = 400,
-    this.authExperimentalFormMaxWidth = 448,
     this.inputHeight = 48,
-    this.timelineLeadingWidth = 48,
-    this.timelineAvatarSize = 32,
-    this.timelineReadingMaxWidth = 768,
+    this.recipientAvatarSize = 20,
+    this.recipientSummaryAvatarSize = 16,
     this.switchWidth = 48,
     this.switchHeight = 28,
     this.switchThumbSize = 20,
@@ -20,6 +18,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.checkboxCheckSize = 16,
     this.inlineButtonHeight = 20,
     this.contentTabHeight = 48,
+    this.toastTintHeight = 32,
 
     required this.iconButtonSize,
     required this.iconButtonTapTarget,
@@ -92,11 +91,9 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   });
 
   final double authFormMaxWidth;
-  final double authExperimentalFormMaxWidth;
   final double inputHeight;
-  final double timelineLeadingWidth;
-  final double timelineAvatarSize;
-  final double timelineReadingMaxWidth;
+  final double recipientAvatarSize;
+  final double recipientSummaryAvatarSize;
   final double switchWidth;
   final double switchHeight;
   final double switchThumbSize;
@@ -130,6 +127,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double appBarScrolledUnderElevation;
   final double dialogMaxWidth;
   final double toastMaxWidth;
+  final double toastTintHeight;
   final double dialogMaxHeightFraction;
   final double composeWindowWidth;
   final double composeWindowExpandedWidth;
@@ -178,11 +176,9 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   @override
   AxiSizing copyWith({
     double? authFormMaxWidth,
-    double? authExperimentalFormMaxWidth,
     double? inputHeight,
-    double? timelineLeadingWidth,
-    double? timelineAvatarSize,
-    double? timelineReadingMaxWidth,
+    double? recipientAvatarSize,
+    double? recipientSummaryAvatarSize,
     double? switchWidth,
     double? switchHeight,
     double? switchThumbSize,
@@ -216,6 +212,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? appBarScrolledUnderElevation,
     double? dialogMaxWidth,
     double? toastMaxWidth,
+    double? toastTintHeight,
     double? dialogMaxHeightFraction,
     double? composeWindowWidth,
     double? composeWindowExpandedWidth,
@@ -263,13 +260,10 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   }) {
     return AxiSizing(
       authFormMaxWidth: authFormMaxWidth ?? this.authFormMaxWidth,
-      authExperimentalFormMaxWidth:
-          authExperimentalFormMaxWidth ?? this.authExperimentalFormMaxWidth,
       inputHeight: inputHeight ?? this.inputHeight,
-      timelineLeadingWidth: timelineLeadingWidth ?? this.timelineLeadingWidth,
-      timelineAvatarSize: timelineAvatarSize ?? this.timelineAvatarSize,
-      timelineReadingMaxWidth:
-          timelineReadingMaxWidth ?? this.timelineReadingMaxWidth,
+      recipientAvatarSize: recipientAvatarSize ?? this.recipientAvatarSize,
+      recipientSummaryAvatarSize:
+          recipientSummaryAvatarSize ?? this.recipientSummaryAvatarSize,
       switchWidth: switchWidth ?? this.switchWidth,
       switchHeight: switchHeight ?? this.switchHeight,
       switchThumbSize: switchThumbSize ?? this.switchThumbSize,
@@ -311,6 +305,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           appBarScrolledUnderElevation ?? this.appBarScrolledUnderElevation,
       dialogMaxWidth: dialogMaxWidth ?? this.dialogMaxWidth,
       toastMaxWidth: toastMaxWidth ?? this.toastMaxWidth,
+      toastTintHeight: toastTintHeight ?? this.toastTintHeight,
       dialogMaxHeightFraction:
           dialogMaxHeightFraction ?? this.dialogMaxHeightFraction,
       composeWindowWidth: composeWindowWidth ?? this.composeWindowWidth,

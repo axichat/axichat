@@ -790,17 +790,21 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                 SizedBox(width: context.spacing.s),
                               if (linkedAccountLabel.isNotEmpty)
                                 Flexible(
-                                  child: AxiTooltip(
-                                    builder: (context) =>
-                                        Text(linkedAccountLabel),
-                                    child: Text(
-                                      chatEntity!.accountJid!,
-                                      semanticsLabel: linkedAccountLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: subtitleStyle,
-                                    ),
-                                  ),
+                                  child: context.designMode.isRefined
+                                      ? AccountAddressLabel(
+                                          address: chatEntity!.accountJid!,
+                                        )
+                                      : AxiTooltip(
+                                          builder: (context) =>
+                                              Text(linkedAccountLabel),
+                                          child: Text(
+                                            chatEntity!.accountJid!,
+                                            semanticsLabel: linkedAccountLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: subtitleStyle,
+                                          ),
+                                        ),
                                 ),
                             ],
                           ),

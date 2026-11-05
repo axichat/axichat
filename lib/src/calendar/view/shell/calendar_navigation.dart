@@ -16,6 +16,7 @@ import 'package:axichat/src/calendar/models/calendar_acl.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
+import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -163,13 +164,29 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
 
   Future<void> _toggleCompletedVisibility() async {
     final settings = context.read<SettingsCubit>().state;
-    setState(() => _updatingCompletedVisibility = true);
-    try {
-      await context.read<SettingsCubit>().setHideCompletedTaskPage(
+    final hide =
         !(settings.hideCompletedUnscheduled &&
             settings.hideCompletedReminders &&
-            settings.hideCompletedCriticalPaths),
+            settings.hideCompletedCriticalPaths);
+    setState(() => _updatingCompletedVisibility = true);
+    try {
+      final update = context.read<SettingsCubit>().setHideCompletedTaskPage(
+        hide,
       );
+      if (mounted && context.designMode.isRefined) {
+        final updated = context.read<SettingsCubit>().state;
+        if (updated.hideCompletedUnscheduled == hide &&
+            updated.hideCompletedReminders == hide &&
+            updated.hideCompletedCriticalPaths == hide) {
+          FeedbackSystem.showInfo(
+            context,
+            hide
+                ? context.l10n.calendarCompletedTasksHidden
+                : context.l10n.calendarCompletedTasksShown,
+          );
+        }
+      }
+      await update;
     } finally {
       if (mounted) {
         setState(() => _updatingCompletedVisibility = false);
@@ -231,6 +248,11 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                 for (final mode in CalendarTaskListSortMode.values)
                   AxiMenuAction(
                     key: ('task-sort', mode),
+                    sectionLabel:
+                        context.designMode.isRefined &&
+                            mode == CalendarTaskListSortMode.values.first
+                        ? l10n.calendarTaskSortTooltip
+                        : null,
                     label: mode.label(l10n),
                     icon: Icons.swap_vert,
                     trailing: mode == settings.calendarTaskListSortMode
@@ -576,6 +598,11 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
               onPressed: _isToday(widget.state.selectedDate)
                   ? null
                   : () => widget.onDateSelected(DateTime.now()),
+              unavailableReason:
+                  context.designMode.isRefined &&
+                      _isToday(widget.state.selectedDate)
+                  ? l10n.calendarAlreadyOnToday
+                  : null,
             ),
             if (showNavChevrons)
               _IconNavButton(
@@ -809,6 +836,7 @@ class _NavigationButton extends StatelessWidget {
     this.compact = false,
     this.tooltip,
     this.showLabelInCompact = false,
+    this.unavailableReason,
   });
 
   final String label;
@@ -818,6 +846,7 @@ class _NavigationButton extends StatelessWidget {
   final bool compact;
   final String? tooltip;
   final bool showLabelInCompact;
+  final String? unavailableReason;
 
   @override
   Widget build(BuildContext context) {
@@ -848,7 +877,14 @@ class _NavigationButton extends StatelessWidget {
               : AxiButtonVariant.outline,
           semanticLabel: label,
           tooltip: tooltip,
-          onPressed: onPressed,
+          onPressed:
+              onPressed ??
+              (unavailableReason == null
+                  ? null
+                  : () => FeedbackSystem.showInfo(context, unavailableReason!)),
+          foregroundColor: unavailableReason == null
+              ? null
+              : context.colorScheme.mutedForeground,
           constrainChild: true,
           leading: icon == null
               ? null
@@ -889,12 +925,14 @@ class _IconControlButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     required this.compact,
+    this.unavailableReason,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool compact;
+  final String? unavailableReason;
 
   @override
   Widget build(BuildContext context) {
@@ -907,12 +945,15 @@ class _IconControlButton extends StatelessWidget {
     );
     return _CompactNavButton(
       icon: icon,
-      tooltip: message,
+      tooltip: unavailableReason ?? message,
       onPressed: onPressed,
       highlighted: false,
       enabled: onPressed != null,
       dense: compact,
       tapTargetSize: context.sizing.iconButtonTapTarget,
+      onUnavailablePressed: unavailableReason == null
+          ? null
+          : () => FeedbackSystem.showInfo(context, unavailableReason!),
     );
   }
 }
@@ -926,6 +967,7 @@ class _CompactNavButton extends StatelessWidget {
     this.enabled = true,
     this.dense = false,
     this.tapTargetSize,
+    this.onUnavailablePressed,
   });
 
   final IconData icon;
@@ -935,6 +977,7 @@ class _CompactNavButton extends StatelessWidget {
   final bool enabled;
   final bool dense;
   final double? tapTargetSize;
+  final VoidCallback? onUnavailablePressed;
 
   @override
   Widget build(BuildContext context) {
@@ -956,9 +999,21 @@ class _CompactNavButton extends StatelessWidget {
     final double iconSize = dense
         ? context.sizing.menuItemIconSize
         : context.sizing.iconButtonIconSize;
+    if (context.designMode.isRefined && !highlighted) {
+      return AxiIconButton.outline(
+        iconData: icon,
+        onPressed: active ? onPressed : onUnavailablePressed,
+        semanticLabel: tooltip,
+        tooltip: tooltip,
+        color: active ? null : colors.mutedForeground,
+        iconSize: iconSize,
+        buttonSize: buttonSize,
+        tapTargetSize: tapTargetSize ?? tapTarget,
+      );
+    }
     return AxiIconButton(
       iconData: icon,
-      onPressed: active ? onPressed : null,
+      onPressed: active ? onPressed : onUnavailablePressed,
       semanticLabel: tooltip,
       tooltip: tooltip,
       color: foreground,
@@ -1052,6 +1107,9 @@ class _UndoRedoGroup extends StatelessWidget {
           tooltip: context.l10n.calendarUndo,
           onPressed: canUndo ? onUndo : null,
           compact: isCompact,
+          unavailableReason: context.designMode.isRefined && !canUndo
+              ? context.l10n.calendarNothingToUndo
+              : null,
         ),
       );
     }
@@ -1065,6 +1123,9 @@ class _UndoRedoGroup extends StatelessWidget {
           tooltip: context.l10n.calendarRedo,
           onPressed: canRedo ? onRedo : null,
           compact: isCompact,
+          unavailableReason: context.designMode.isRefined && !canRedo
+              ? context.l10n.calendarNothingToRedo
+              : null,
         ),
       );
     }

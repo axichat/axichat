@@ -14,15 +14,19 @@ class AddressAutocompleteField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
-    required this.onChanged,
+    this.onChanged,
     required this.knownAddresses,
     this.suggestionDomains = const <String>{},
+    this.preferredDomains = defaultAddressAutocompleteDomains,
     this.primaryDomain,
     this.placeholder,
     this.variant = AxiInputVariant.ghost,
     this.semanticsLabel,
     this.error,
     this.enabled = true,
+    this.readOnly = false,
+    this.validator,
+    this.autofillHints,
     this.textInputAction,
     this.onSubmitted,
     this.requireEmailAddress = true,
@@ -31,15 +35,19 @@ class AddressAutocompleteField extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
   final Iterable<String> knownAddresses;
   final Set<String> suggestionDomains;
+  final List<String> preferredDomains;
   final String? primaryDomain;
   final Widget? placeholder;
   final AxiInputVariant variant;
   final String? semanticsLabel;
   final String? error;
   final bool enabled;
+  final bool readOnly;
+  final String? Function(String)? validator;
+  final Iterable<String>? autofillHints;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final bool requireEmailAddress;
@@ -53,11 +61,11 @@ class AddressAutocompleteField extends StatelessWidget {
       focusNode: focusNode,
       displayStringForOption: (option) => option,
       onSelected: (value) {
-        onChanged(value);
+        onChanged?.call(value);
         focusNode.requestFocus();
       },
       optionsBuilder: (value) {
-        if (value.text.trim().isEmpty) {
+        if (!enabled || readOnly || value.text.trim().isEmpty) {
           return const <String>[];
         }
         return addressAutocompleteSuggestions(
@@ -65,6 +73,7 @@ class AddressAutocompleteField extends StatelessWidget {
           knownDomains: suggestionDomains,
           knownAddresses: knownAddresses,
           primaryDomain: primaryDomain,
+          preferredDomains: preferredDomains,
           requireEmailAddress: requireEmailAddress,
         );
       },
@@ -80,25 +89,49 @@ class AddressAutocompleteField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            AxiTextInput(
-              variant: variant,
-              semanticsLabel: semanticsLabel,
-              groupId: tapRegionGroup ?? focusNode,
-              controller: controller,
-              focusNode: focusNode,
-              enabled: enabled,
-              autocorrect: false,
-              keyboardType: TextInputType.emailAddress,
-              textCapitalization: TextCapitalization.none,
-              textInputAction: textInputAction,
-              placeholder: placeholder,
-              onChanged: onChanged,
-              onEditingComplete: () {},
-              onSubmitted: (_) {
-                selectHighlighted();
-                onSubmitted?.call(controller.text);
-              },
-            ),
+            if (validator != null)
+              AxiTextFormField(
+                variant: variant,
+                semanticsLabel: semanticsLabel,
+                groupId: tapRegionGroup ?? focusNode,
+                controller: controller,
+                focusNode: focusNode,
+                enabled: enabled,
+                readOnly: readOnly,
+                validator: validator,
+                autofillHints: autofillHints,
+                autocorrect: false,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: textInputAction,
+                placeholder: placeholder,
+                onChanged: onChanged,
+                onEditingComplete: () {},
+                onSubmitted: (_) {
+                  selectHighlighted();
+                  onSubmitted?.call(controller.text);
+                },
+              )
+            else
+              AxiTextInput(
+                variant: variant,
+                semanticsLabel: semanticsLabel,
+                groupId: tapRegionGroup ?? focusNode,
+                controller: controller,
+                focusNode: focusNode,
+                enabled: enabled,
+                readOnly: readOnly,
+                autocorrect: false,
+                keyboardType: TextInputType.emailAddress,
+                textCapitalization: TextCapitalization.none,
+                textInputAction: textInputAction,
+                placeholder: placeholder,
+                onChanged: onChanged,
+                onEditingComplete: () {},
+                onSubmitted: (_) {
+                  selectHighlighted();
+                  onSubmitted?.call(controller.text);
+                },
+              ),
             if (error != null)
               Padding(
                 padding: inputSubtextInsets,

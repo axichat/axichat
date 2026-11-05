@@ -883,12 +883,29 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (sendingFromAddress?.isNotEmpty == true) ...[
-                      Text(
-                        context.l10n.chatComposerFromHint(sendingFromAddress!),
-                        style: context.textTheme.muted,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    if (sendingFromAddress != null &&
+                        sendingFromAddress.isNotEmpty) ...[
+                      Padding(
+                        padding: context.designMode.isRefined
+                            ? EdgeInsets.symmetric(horizontal: spacing.s)
+                            : EdgeInsets.zero,
+                        child: context.designMode.isRefined
+                            ? AccountAddressLabel(address: sendingFromAddress)
+                            : AxiTooltip(
+                                builder: (context) => Text(
+                                  context.l10n.chatComposerFromHint(
+                                    sendingFromAddress,
+                                  ),
+                                ),
+                                child: Text(
+                                  context.l10n.chatComposerFromHint(
+                                    sendingFromAddress,
+                                  ),
+                                  style: context.textTheme.muted,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                       ),
                       SizedBox(height: spacing.xs),
                     ],
@@ -898,34 +915,40 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                     ],
                     if (context.designMode.isRefined) ...[
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                        padding: EdgeInsets.symmetric(horizontal: spacing.s),
                         child: Row(
                           children: [
                             for (final accessory in accessories)
                               if (accessory.edge == CutoutEdge.left)
                                 accessory.child,
-                            const Spacer(),
                             if (!widget.isEmailComposer &&
                                 _subjectController.text.trim().isEmpty)
-                              AxiButton.ghost(
-                                size: AxiButtonSize.toolbar,
-                                onPressed: widget.enabled
-                                    ? () {
-                                        setState(
-                                          () => _subjectExpanded =
-                                              !_subjectExpanded,
-                                        );
-                                        if (_subjectExpanded) {
-                                          _subjectFocusNode.requestFocus();
-                                        } else {
-                                          _textFocusNode.requestFocus();
-                                        }
-                                      }
-                                    : null,
-                                child: Text(
-                                  _subjectExpanded
-                                      ? context.l10n.chatHideSubject
-                                      : context.l10n.chatAddSubject,
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: AxiButton.ghost(
+                                    size: AxiButtonSize.toolbar,
+                                    constrainChild: true,
+                                    onPressed: widget.enabled
+                                        ? () {
+                                            setState(
+                                              () => _subjectExpanded =
+                                                  !_subjectExpanded,
+                                            );
+                                            if (_subjectExpanded) {
+                                              _subjectFocusNode.requestFocus();
+                                            } else {
+                                              _textFocusNode.requestFocus();
+                                            }
+                                          }
+                                        : null,
+                                    child: Text(
+                                      _subjectExpanded
+                                          ? context.l10n.chatHideSubject
+                                          : context.l10n.chatAddSubject,
+                                      style: context.textTheme.secondaryControl,
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -1057,16 +1080,13 @@ class _ComposerTaskDropRegion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onTaskDropped = this.onTaskDropped;
-    if (onTaskDropped == null) {
-      return child;
-    }
     final colors = context.colorScheme;
     final borderSide = context.borderSide;
     return DragTarget<CalendarDragPayload>(
-      onWillAcceptWithDetails: (_) => true,
-      onAcceptWithDetails: (details) => onTaskDropped(details.data),
+      onWillAcceptWithDetails: (_) => onTaskDropped != null,
+      onAcceptWithDetails: (details) => onTaskDropped?.call(details.data),
       builder: (context, candidate, rejected) {
-        final hovering = candidate.isNotEmpty;
+        final hovering = onTaskDropped != null && candidate.isNotEmpty;
         return AnimatedContainer(
           duration: context.reduceOrnamentalMotion
               ? Duration.zero
@@ -1156,6 +1176,7 @@ class _SubjectTextField extends StatelessWidget {
                   controller: controller,
                   focusNode: focusNode,
                   readOnly: !enabled,
+                  retainInputConnectionOnReadOnly: true,
                   textInputAction: TextInputAction.next,
                   textCapitalization: TextCapitalization.sentences,
                   onSubmitted: enabled ? (_) => onSubmitted() : null,

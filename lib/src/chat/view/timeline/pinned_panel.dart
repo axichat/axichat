@@ -632,17 +632,33 @@ class PinnedMessageTile extends StatelessWidget {
     final isImportant =
         effectiveMessage?.referenceIds.any(importantMessageIds.contains) ??
         false;
-    TextSpan iconDetailSpan(IconData icon, Color color) => TextSpan(
+    TextSpan iconDetailSpan(
+      IconData icon,
+      Color color, {
+      String? semanticsLabel,
+    }) => TextSpan(
       text: String.fromCharCode(icon.codePoint),
+      semanticsLabel: semanticsLabel,
       style: detailStyle.copyWith(
         color: color,
         fontFamily: icon.fontFamily,
         package: icon.fontPackage,
       ),
     );
+    final unexpectedPlaintext = context.select<ChatBloc, bool>(
+      (bloc) =>
+          effectiveMessage != null &&
+          bloc.state.isUnexpectedPlaintext(effectiveMessage),
+    );
     final encryptionIcon =
         effectiveMessage?.encryptionProtocol.isNotNone == true
         ? iconDetailSpan(LucideIcons.lock, detailColor)
+        : unexpectedPlaintext
+        ? iconDetailSpan(
+            LucideIcons.lockOpen,
+            colors.destructive,
+            semanticsLabel: context.l10n.chatMessageUnencrypted,
+          )
         : null;
 
     final timestamp = (effectiveMessage?.timestamp ?? item.pinnedAt).toLocal();

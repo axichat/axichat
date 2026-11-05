@@ -39,17 +39,6 @@ class DesignPreviewControls extends StatelessWidget {
                 .read<SettingsCubit>()
                 .updateUiDesignMode(state.uiDesignMode.withRefined(enabled)),
           ),
-          _DesignPreviewRow(
-            label: context.l10n.designPreviewExperimental,
-            value: state.uiDesignMode.isExperimental,
-            enabled: !state.isGlobalSettingLoading(
-              GlobalSettingId.uiDesignMode,
-            ),
-            onChanged: (enabled) =>
-                context.read<SettingsCubit>().updateUiDesignMode(
-                  state.uiDesignMode.withExperimental(enabled),
-                ),
-          ),
         ],
       ),
     );

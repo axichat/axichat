@@ -1,4 +1,11 @@
 {
+  "meetingTimeZoneSearchHint": "Buscar ciudad o zona horaria",
+  "meetingLocationMissing": "No se ha añadido una ubicación",
+  "meetingOpenLink": "Abrir enlace de la reunión",
+  "calendarCompletedTasksHidden": "Tareas completadas ocultas.",
+  "calendarCompletedTasksShown": "Tareas completadas visibles.",
+  "calendarNothingToUndo": "No hay cambios que deshacer.",
+  "calendarNothingToRedo": "No hay cambios que rehacer.",
   "chatsDeleteLocalConfirmMessage": "¿Eliminar {chatTitle} y sus mensajes solo de este dispositivo?",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {¿Eliminar 1 chat y sus mensajes solo de este dispositivo?} other {¿Eliminar # chats y sus mensajes solo de este dispositivo?}}",
   "calendarAlreadyOnToday": "El calendario ya muestra el día de hoy.",
@@ -3432,6 +3439,10 @@
   "xmppOperationOmemoPreKeyRotationStart": "Rotando las preclaves de cifrado...",
   "xmppOperationOmemoPreKeyRotationSuccess": "Preclaves de cifrado rotadas",
   "xmppOperationOmemoPreKeyRotationFailure": "Error al rotar las preclaves de cifrado",
+  "chatCapabilityReadReceipts": "Confirmaciones de lectura",
+  "chatCapabilityTypingIndicators": "Indicadores de escritura",
+  "chatCapabilityMessageHistory": "Historial de mensajes",
+  "chatCapabilityGroupChat": "Chat de grupo",
   "chatSettingsCapabilitiesTitle": "Capacidades",
   "chatSettingsCapabilitiesUpdated": "Última comprobación: {timestamp}",
   "@chatSettingsCapabilitiesUpdated": {
@@ -4174,9 +4185,8 @@
     }
   },
   "designPreviewTitle": "Vista previa del diseño",
-  "designPreviewDescription": "Compara diseños en este dispositivo. El experimental incluye la interfaz refinada. Desactiva ambos para volver al diseño actual.",
+  "designPreviewDescription": "Compara la interfaz refinada con el diseño actual en este dispositivo.",
   "designPreviewRefined": "Interfaz refinada",
-  "designPreviewExperimental": "Rediseño experimental",
   "chatAddSubject": "Añadir asunto",
   "chatHideSubject": "Ocultar asunto vacío",
   "recoverySendCodeAction": "Enviar código de recuperación",

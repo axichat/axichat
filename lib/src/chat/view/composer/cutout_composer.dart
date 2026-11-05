@@ -95,13 +95,19 @@ class ChatCutoutComposer extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final horizontalInset = spacing.l;
-    final verticalInset = spacing.m;
+    final horizontalInset = context.designMode.isRefined
+        ? spacing.s
+        : spacing.l;
+    final verticalInset = context.designMode.isRefined ? spacing.s : spacing.m;
     final headerAwareTopInset = header == null ? verticalInset : spacing.s;
-    final padding = EdgeInsetsDirectional.fromSTEB(
-      horizontalInset,
+    final padding = EdgeInsets.fromLTRB(
+      actions.any((action) => action.edge == CutoutEdge.left)
+          ? spacing.l
+          : horizontalInset,
       headerAwareTopInset,
-      horizontalInset,
+      actions.any((action) => action.edge == CutoutEdge.right)
+          ? spacing.l
+          : horizontalInset,
       verticalInset,
     );
     final shortcuts = enabled && sendEnabled && sendOnEnter
@@ -186,6 +192,8 @@ class ChatCutoutComposer extends StatelessWidget {
                       (sizing.iconButtonTapTarget + spacing.s) *
                       sideActionCount,
                 )
+              : context.designMode.isRefined
+              ? BoxConstraints(minHeight: sizing.inputHeight)
               : const BoxConstraints(),
           child: Padding(
             padding: padding,
@@ -224,6 +232,7 @@ class ChatCutoutComposer extends StatelessWidget {
                           focusNode: focusNode,
                           enabled: true,
                           readOnly: !enabled,
+                          retainInputConnectionOnReadOnly: true,
                           showCursor: enabled,
                           enableInteractiveSelection: enabled,
                           minLines: minLines,

@@ -145,21 +145,39 @@ class RoomMembersContent extends StatelessWidget {
           ? CrossAxisAlignment.stretch
           : CrossAxisAlignment.start,
       children: [
-        Container(
-          decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-          padding: EdgeInsets.fromLTRB(
-            spacing.m,
-            spacing.m,
-            spacing.m,
-            spacing.s,
-          ),
-          child: _HeaderRow(
-            canInvite: canInvite,
-            onInviteTap: () => _handleInvite(context),
+        if (context.designMode.isRefined)
+          AxiSheetHeader(
+            title: Text(l10n.mucMembersTitle),
             onClose: onClose,
-            l10n: l10n,
+            showCloseButton: onClose != null,
+            actions: [
+              if (canInvite)
+                AxiIconButton.ghost(
+                  iconData: LucideIcons.userPlus,
+                  semanticLabel: l10n.mucInviteUser,
+                  tooltip: l10n.mucInviteUser,
+                  onPressed: () => _handleInvite(context),
+                ),
+            ],
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              border: Border(bottom: context.borderSide),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              spacing.m,
+              spacing.m,
+              spacing.m,
+              spacing.s,
+            ),
+            child: _HeaderRow(
+              canInvite: canInvite,
+              onInviteTap: () => _handleInvite(context),
+              onClose: onClose,
+              l10n: l10n,
+            ),
           ),
-        ),
         SizedBox(height: spacing.s),
         if (showAvatarSection)
           Padding(

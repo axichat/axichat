@@ -221,9 +221,7 @@ class _LoginFormState extends State<LoginForm> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: context.designMode.isExperimental
-                      ? sizing.authExperimentalFormMaxWidth
-                      : context.designMode.isRefined
+                  maxWidth: context.designMode.isRefined
                       ? sizing.authFormMaxWidth
                       : sizing.dialogMaxWidth,
                 ),

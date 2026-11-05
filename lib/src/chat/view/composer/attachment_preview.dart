@@ -830,7 +830,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     with AutomaticKeepAliveClientMixin<_ImageAttachment> {
   var _downloading = false;
   String? _downloadError;
-  Future<bool>? _previewAllowed;
+  Future<({bool allowed, Size? size})>? _previewValidation;
   Object? _previewValidationRequestKey;
 
   bool get _encrypted =>
@@ -845,7 +845,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     final oldPath = oldWidget.metadata.path?.trim();
     final nextPath = widget.metadata.path?.trim();
     if (oldPath != nextPath) {
-      _previewAllowed = null;
+      _previewValidation = null;
       _previewValidationRequestKey = null;
     }
   }
@@ -900,12 +900,12 @@ class _ImageAttachmentState extends State<_ImageAttachment>
       );
     }
     final previewFile = localFile;
-    final previewAllowedFuture = _resolvePreviewAllowed(
+    final previewValidationFuture = _resolvePreviewValidation(
       previewFile,
       metadata: metadata,
     );
-    return FutureBuilder<bool>(
-      future: previewAllowedFuture,
+    return FutureBuilder<({bool allowed, Size? size})>(
+      future: previewValidationFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return _ImageAttachmentFrame(
@@ -915,7 +915,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                 Center(child: AxiProgressIndicator(color: colors.primary)),
           );
         }
-        final allowed = snapshot.data ?? false;
+        final allowed = snapshot.data?.allowed ?? false;
         if (!allowed) {
           return _FileAttachment(
             metadata: metadata,
@@ -944,17 +944,25 @@ class _ImageAttachmentState extends State<_ImageAttachment>
               targetWidth: targetWidth,
               aspectRatio: aspectRatio,
               devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-              intrinsicWidth: metadata.width,
-              intrinsicHeight: metadata.height,
+              intrinsicWidth:
+                  snapshot.data?.size?.width.toInt() ?? metadata.width,
+              intrinsicHeight:
+                  snapshot.data?.size?.height.toInt() ?? metadata.height,
+              cover: widget.galleryTapMode,
             );
             return Stack(
               fit: StackFit.expand,
               children: [
-                Image.file(
-                  previewFile,
-                  fit: BoxFit.cover,
-                  cacheWidth: cacheDimensions?.width,
-                  cacheHeight: cacheDimensions?.height,
+                Image(
+                  image: cacheDimensions == null
+                      ? FileImage(previewFile)
+                      : ResizeImage(
+                          FileImage(previewFile),
+                          width: cacheDimensions.width,
+                          height: cacheDimensions.height,
+                          policy: ResizeImagePolicy.fit,
+                        ),
+                  fit: widget.galleryTapMode ? BoxFit.cover : BoxFit.contain,
                   errorBuilder: (_, _, _) =>
                       const Center(child: Icon(Icons.broken_image_outlined)),
                 ),
@@ -988,22 +996,42 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     );
   }
 
-  Future<bool> _resolvePreviewAllowed(
+  Future<({bool allowed, Size? size})> _resolvePreviewValidation(
     File file, {
     required FileMetadataData metadata,
   }) {
-    final requestKey = _imagePreviewValidationRequestKey(
-      file: file,
-      metadata: metadata,
+    final requestKey = (
+      _imagePreviewValidationRequestKey(file: file, metadata: metadata),
+      widget.galleryTapMode,
     );
-    final cachedFuture = _previewAllowed;
+    final cachedFuture = _previewValidation;
     if (cachedFuture != null && _previewValidationRequestKey == requestKey) {
       return cachedFuture;
     }
     _previewValidationRequestKey = requestKey;
-    final nextFuture = _isImagePreviewAllowed(file, metadata: metadata);
-    _previewAllowed = nextFuture;
+    final nextFuture = _validatePreview(
+      file,
+      metadata: metadata,
+      galleryTapMode: widget.galleryTapMode,
+    );
+    _previewValidation = nextFuture;
     return nextFuture;
+  }
+
+  Future<({bool allowed, Size? size})> _validatePreview(
+    File file, {
+    required FileMetadataData metadata,
+    required bool galleryTapMode,
+  }) async {
+    final allowed = await _isImagePreviewAllowed(file, metadata: metadata);
+    final size = allowed && galleryTapMode
+        ? await readEncodedImageSize(
+            file,
+            maxBytes: _attachmentImagePreviewMaxBytes,
+            timeout: _attachmentImageDecodeTimeout,
+          )
+        : null;
+    return (allowed: allowed, size: size);
   }
 
   Future<void> _downloadAttachment({
@@ -2009,6 +2037,7 @@ double _attachmentPreviewActionRowMinWidth(
   required double devicePixelRatio,
   required int? intrinsicWidth,
   required int? intrinsicHeight,
+  required bool cover,
 }) {
   if (!targetWidth.isFinite ||
       targetWidth <= 0 ||
@@ -2026,8 +2055,20 @@ double _attachmentPreviewActionRowMinWidth(
     devicePixelRatio,
     _attachmentImagePreviewMaxDevicePixelRatio,
   );
-  final desiredWidth = targetWidth * effectiveDevicePixelRatio;
-  final desiredHeight = targetHeight * effectiveDevicePixelRatio;
+  var desiredWidth = targetWidth * effectiveDevicePixelRatio;
+  var desiredHeight = targetHeight * effectiveDevicePixelRatio;
+  if (cover &&
+      intrinsicWidth != null &&
+      intrinsicWidth > 0 &&
+      intrinsicHeight != null &&
+      intrinsicHeight > 0) {
+    final sourceAspectRatio = intrinsicWidth / intrinsicHeight;
+    if (sourceAspectRatio > aspectRatio) {
+      desiredWidth = desiredHeight * sourceAspectRatio;
+    } else {
+      desiredHeight = desiredWidth / sourceAspectRatio;
+    }
+  }
   var scale = 1.0;
   if (desiredWidth > _attachmentImagePreviewMaxCacheDimension) {
     scale = math.min(

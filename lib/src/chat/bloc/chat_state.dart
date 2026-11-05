@@ -563,6 +563,16 @@ extension ChatStateResendLoading on ChatState {
 }
 
 extension ChatStateEncryption on ChatState {
+  bool isUnexpectedPlaintext(Message message) {
+    final currentChat = chat;
+    return currentChat != null &&
+        message.chatId == currentChat.chatId &&
+        currentChat.defaultTransport.isXmpp &&
+        currentChat.encryptionProtocol.isNotNone &&
+        !message.isEmailBacked &&
+        message.encryptionProtocol.isNone;
+  }
+
   bool isMessageVerified(Message message) {
     final devices = encryptionDevices;
     final currentChat = chat;

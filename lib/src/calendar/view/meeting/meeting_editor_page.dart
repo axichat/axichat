@@ -19,6 +19,7 @@ import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart'
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
@@ -635,18 +636,36 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                   ),
                                 ],
                                 if (widget.quickAdd) ...[
-                                  AxiButton.outline(
-                                    selected: _detailsExpanded,
-                                    onPressed: interactionDisabled
-                                        ? null
-                                        : () => setState(
-                                            () => _detailsExpanded =
-                                                !_detailsExpanded,
-                                          ),
-                                    child: Text(
-                                      context.l10n.calendarAdvancedLabel,
+                                  if (context.designMode.isRefined)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: context.spacing.m,
+                                      ),
+                                      child: AxiDisclosureButton(
+                                        label:
+                                            context.l10n.calendarAdvancedLabel,
+                                        expanded: _detailsExpanded,
+                                        onPressed: interactionDisabled
+                                            ? null
+                                            : () => setState(
+                                                () => _detailsExpanded =
+                                                    !_detailsExpanded,
+                                              ),
+                                      ),
+                                    )
+                                  else
+                                    AxiButton.outline(
+                                      selected: _detailsExpanded,
+                                      onPressed: interactionDisabled
+                                          ? null
+                                          : () => setState(
+                                              () => _detailsExpanded =
+                                                  !_detailsExpanded,
+                                            ),
+                                      child: Text(
+                                        context.l10n.calendarAdvancedLabel,
+                                      ),
                                     ),
-                                  ),
                                   SizedBox(height: context.spacing.m),
                                 ],
                                 Visibility(
@@ -1203,6 +1222,9 @@ class _MeetingBasicsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTitleField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           contentPadding: EdgeInsets.symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
@@ -1349,26 +1371,50 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
             ),
           ],
           SizedBox(height: context.spacing.m),
-          AxiListButton(
-            selected: _requestResponses,
-            onPressed: widget.enabled
-                ? () {
-                    setState(() => _requestResponses = !_requestResponses);
-                    _notifyChanged();
-                  }
-                : null,
-            leading: Icon(
-              Icons.mark_email_read_outlined,
-              size: context.sizing.menuItemIconSize,
+          if (context.designMode.isRefined)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AxiButton.ghost(
+                selected: _requestResponses,
+                onPressed: widget.enabled
+                    ? () {
+                        setState(() => _requestResponses = !_requestResponses);
+                        _notifyChanged();
+                      }
+                    : null,
+                leading: Icon(
+                  _requestResponses
+                      ? Icons.check_box_outlined
+                      : Icons.check_box_outline_blank,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                child: Text(
+                  context.l10n.meetingRequestResponsesLabel,
+                  style: context.textTheme.secondaryControl,
+                ),
+              ),
+            )
+          else
+            AxiListButton(
+              selected: _requestResponses,
+              onPressed: widget.enabled
+                  ? () {
+                      setState(() => _requestResponses = !_requestResponses);
+                      _notifyChanged();
+                    }
+                  : null,
+              leading: Icon(
+                Icons.mark_email_read_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              trailing: Icon(
+                _requestResponses
+                    ? Icons.check_circle
+                    : Icons.radio_button_unchecked,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Text(context.l10n.meetingRequestResponsesLabel),
             ),
-            trailing: Icon(
-              _requestResponses
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
-              size: context.sizing.menuItemIconSize,
-            ),
-            child: Text(context.l10n.meetingRequestResponsesLabel),
-          ),
         ],
       ),
     );
@@ -1712,25 +1758,34 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
               ),
               if (!_allDay) ...[
                 SizedBox(height: context.spacing.m),
-                TaskTextFormField(
-                  controller: widget.timeZoneController,
-                  labelText: context.l10n.meetingTimeZoneLabel,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.m,
-                    vertical: context.spacing.s,
-                  ),
-                  enabled: widget.enabled,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: _timeZoneError,
-                ),
                 if (context.designMode.isRefined)
-                  SizedBox(height: context.spacing.xs),
-                Text(
-                  context.l10n.meetingFloatingTimeZoneHint,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.supporting
-                      : context.textTheme.small,
-                ),
+                  CalendarTimeZoneField(
+                    controller: widget.timeZoneController,
+                    wallTime: _start,
+                    enabled: widget.enabled,
+                    validator: _timeZoneError,
+                  )
+                else ...[
+                  TaskTextFormField(
+                    controller: widget.timeZoneController,
+                    labelText: context.l10n.meetingTimeZoneLabel,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.m,
+                      vertical: context.spacing.s,
+                    ),
+                    enabled: widget.enabled,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: _timeZoneError,
+                  ),
+                  if (context.designMode.isRefined)
+                    SizedBox(height: context.spacing.xs),
+                  Text(
+                    context.l10n.meetingFloatingTimeZoneHint,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.supporting
+                        : context.textTheme.small,
+                  ),
+                ],
               ],
               if (widget.showReminders) ...[
                 SizedBox(height: context.spacing.l),
@@ -1837,6 +1892,9 @@ class _MeetingDetailsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTextField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           contentPadding: EdgeInsets.symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
@@ -1851,6 +1909,9 @@ class _MeetingDetailsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskTextField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           contentPadding: EdgeInsets.symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
@@ -1867,6 +1928,9 @@ class _MeetingDetailsSection extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         TaskDescriptionField(
+          variant: context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost,
           controller: descriptionController,
           labelText: context.l10n.meetingDescriptionFieldLabel,
           enabled: enabled,

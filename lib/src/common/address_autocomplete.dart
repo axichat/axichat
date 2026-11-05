@@ -5,7 +5,7 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 
-const List<String> _popularAddressAutocompleteDomains = <String>[
+const List<String> defaultAddressAutocompleteDomains = <String>[
   EndpointConfig.defaultDomain,
   'gmail.com',
   'outlook.com',
@@ -34,6 +34,7 @@ List<String> addressAutocompleteSuggestions({
   Iterable<String> knownAddresses = const <String>[],
   Iterable<String> excludedAddresses = const <String>[],
   String? primaryDomain,
+  List<String> preferredDomains = defaultAddressAutocompleteDomains,
   bool requireEmailAddress = true,
   int limit = 8,
 }) {
@@ -112,7 +113,8 @@ List<String> addressAutocompleteSuggestions({
                 return entry.domain == normalizedPrimaryDomain ||
                     entry.domain == EndpointConfig.defaultDomain ||
                     entry.knownCount > 0 ||
-                    _popularDomainRank(entry.domain) != null;
+                    _preferredDomainRank(entry.domain, preferredDomains) !=
+                        null;
               }
               return entry.domain.startsWith(typedDomain);
             })
@@ -125,11 +127,13 @@ List<String> addressAutocompleteSuggestions({
               domain: a.domain,
               knownCount: a.knownCount,
               primaryDomain: normalizedPrimaryDomain,
+              preferredDomains: preferredDomains,
             );
             final bSection = _domainAutocompleteSection(
               domain: b.domain,
               knownCount: b.knownCount,
               primaryDomain: normalizedPrimaryDomain,
+              preferredDomains: preferredDomains,
             );
             if (aSection != bSection) {
               return aSection.compareTo(bSection);
@@ -138,8 +142,8 @@ List<String> addressAutocompleteSuggestions({
                 a.knownCount != b.knownCount) {
               return b.knownCount.compareTo(a.knownCount);
             }
-            final aRank = _popularDomainRank(a.domain);
-            final bRank = _popularDomainRank(b.domain);
+            final aRank = _preferredDomainRank(a.domain, preferredDomains);
+            final bRank = _preferredDomainRank(b.domain, preferredDomains);
             if (aRank != null || bRank != null) {
               if (aRank == null) {
                 return 1;
@@ -161,8 +165,8 @@ List<String> addressAutocompleteSuggestions({
   return List<String>.unmodifiable(results);
 }
 
-int? _popularDomainRank(String domain) {
-  final index = _popularAddressAutocompleteDomains.indexOf(domain);
+int? _preferredDomainRank(String domain, List<String> preferredDomains) {
+  final index = preferredDomains.indexOf(domain);
   return index < 0 ? null : index;
 }
 
@@ -199,6 +203,7 @@ int _domainAutocompleteSection({
   required String domain,
   required int knownCount,
   required String? primaryDomain,
+  required List<String> preferredDomains,
 }) {
   if (domain == primaryDomain) {
     return _AutocompleteDomainSection.primary.index;
@@ -209,7 +214,7 @@ int _domainAutocompleteSection({
   if (knownCount > 0) {
     return _AutocompleteDomainSection.known.index;
   }
-  if (_popularDomainRank(domain) != null) {
+  if (_preferredDomainRank(domain, preferredDomains) != null) {
     return _AutocompleteDomainSection.popular.index;
   }
   return _AutocompleteDomainSection.other.index;

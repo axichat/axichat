@@ -2764,6 +2764,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         calendarState.model.collection?.method;
     final closeController = EditTaskCloseController();
     try {
+      final FocusNode? focusedInput = FocusManager.instance.primaryFocus;
+      if (focusedInput != null && focusedInput.isTextInputFocused) {
+        focusedInput.unfocus();
+      }
       final BuildContext modalContext = context.calendarModalContext;
       final selected = await showAdaptiveBottomSheet<bool>(
         context: modalContext,
@@ -6802,42 +6806,28 @@ class _AdvancedToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (context.designMode.isRefined) {
+      return AxiDisclosureButton(
+        label: l10n.calendarAdvancedLabel,
+        expanded: uiState.showAdvancedOptions,
+        onPressed: onPressed,
+      );
+    }
     return Align(
       alignment: Alignment.centerLeft,
-      child: Transform.translate(
-        offset: context.designMode.isRefined
-            ? Offset(-context.spacing.s, 0)
-            : Offset.zero,
-        child: AxiButton.ghost(
-          size: AxiButtonSize.sm,
-          onPressed: onPressed,
-          padding: context.designMode.isRefined
-              ? EdgeInsets.all(context.spacing.s)
-              : EdgeInsets.symmetric(vertical: context.spacing.s),
-          leading: context.designMode.isRefined
-              ? AnimatedRotation(
-                  turns: uiState.showAdvancedOptions ? 0.5 : 0,
-                  duration: context.reduceOrnamentalMotion
-                      ? Duration.zero
-                      : baseAnimationDuration,
-                  child: Icon(
-                    Icons.expand_more,
-                    size: context.sizing.menuItemIconSize,
-                    color: context.colorScheme.mutedForeground,
-                  ),
-                )
-              : Icon(
-                  uiState.showAdvancedOptions
-                      ? Icons.expand_less
-                      : Icons.expand_more,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
-                ),
-          child: Text(
-            l10n.calendarAdvancedLabel,
-            style: context.textTheme.label.copyWith(
-              color: context.colorScheme.mutedForeground,
-            ),
+      child: AxiButton.ghost(
+        size: AxiButtonSize.sm,
+        onPressed: onPressed,
+        padding: EdgeInsets.symmetric(vertical: context.spacing.s),
+        leading: Icon(
+          uiState.showAdvancedOptions ? Icons.expand_less : Icons.expand_more,
+          size: context.sizing.menuItemIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+        child: Text(
+          l10n.calendarAdvancedLabel,
+          style: context.textTheme.label.copyWith(
+            color: context.colorScheme.mutedForeground,
           ),
         ),
       ),

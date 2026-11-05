@@ -27,7 +27,8 @@ class AxiStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final Color foreground = switch (tone) {
-      AxiStatusChipTone.info => colors.primary,
+      AxiStatusChipTone.info =>
+        context.designMode.isRefined ? colors.info : colors.primary,
       AxiStatusChipTone.success => colors.green,
       AxiStatusChipTone.warning => colors.warning,
       AxiStatusChipTone.neutral => colors.mutedForeground,

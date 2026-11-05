@@ -208,31 +208,15 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       child: measuredBubbleStack,
     );
     final bubbleStackWithReply = _ReplyPreviewBubbleColumn(
-      forwardedPreview: context.usesMessageRows && forwardedPreview != null
-          ? Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: context.sizing.timelineLeadingWidth,
-              ),
-              child: forwardedPreview,
-            )
-          : forwardedPreview,
-      quotedPreview: context.usesMessageRows && quotedPreview != null
-          ? Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: context.sizing.timelineLeadingWidth,
-              ),
-              child: quotedPreview,
-            )
-          : quotedPreview,
+      forwardedPreview: forwardedPreview,
+      quotedPreview: quotedPreview,
       senderLabel: senderLabel,
       bubble: _MessageBubbleRegion(
         messageId: messageId,
         registry: bubbleRegionRegistry,
         child: bubbleWithSlack,
       ),
-      previewMaxWidth: context.usesMessageRows
-          ? bubblePreviewWidth
-          : replyPreviewMaxWidth,
+      previewMaxWidth: replyPreviewMaxWidth,
       spacing: spacing.s,
       previewSpacing: spacing.xxs,
       alignRight: alignRight,
@@ -256,16 +240,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
           registry: bubbleTopAnchorRegistry,
         ),
         animatedBubbleStackWithReply,
-        if (showExtras)
-          if (context.usesMessageRows)
-            Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: context.sizing.timelineLeadingWidth,
-              ),
-              child: extrasAligned,
-            )
-          else
-            extrasAligned,
+        if (showExtras) extrasAligned,
       ],
     );
     final messageBody = Column(
@@ -432,37 +407,15 @@ class _ChatTimelineBubbleView extends StatelessWidget {
             alignRight: alignRight,
             backgroundColor: bubbleSurfaceColor,
             borderColor: bubbleSurfaceBorder,
-            borderRadius: context.usesMessageRows
-                ? BorderRadius.zero
-                : bubbleBorderRadius,
-            showCutouts: !context.designMode.isExperimental,
-            shadowOpacity: context.designMode.isExperimental
-                ? 0
-                : showBubbleSurface
-                ? shadowValue
-                : 0.0,
+            borderRadius: bubbleBorderRadius,
+            shadowOpacity: showBubbleSurface ? shadowValue : 0.0,
             shadows: bubbleShadows.isNotEmpty
                 ? bubbleShadows
                 : _selectedBubbleShadows(bubbleHighlightColor),
             bubbleWidthFraction: 1.0,
             cornerClearance: cornerClearance,
-            body: context.usesMessageRows && reactionOverlay != null
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      child!,
-                      Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          start: context.sizing.timelineLeadingWidth,
-                          bottom: context.spacing.xs,
-                        ),
-                        child: reactionOverlay,
-                      ),
-                    ],
-                  )
-                : child!,
-            reactionOverlay: context.usesMessageRows ? null : reactionOverlay,
+            body: child!,
+            reactionOverlay: reactionOverlay,
             reactionStyle: reactionStyle,
             recipientOverlay: recipientOverlay,
             recipientStyle: recipientStyle,

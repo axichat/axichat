@@ -44,7 +44,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/authentication/view/logout_button.dart';
 
-enum _ProfileRoute {
+enum ProfilePage {
   main,
   accountRecovery,
   attachments,
@@ -81,9 +81,9 @@ EmailSyncState _emailStateFor(
 const Curve _profileFadeCurve = Curves.easeInOutCubic;
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.initialAccountRecovery = false});
+  const ProfileScreen({super.key, this.initialPage = ProfilePage.main});
 
-  final bool initialAccountRecovery;
+  final ProfilePage initialPage;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +128,13 @@ class ProfileScreen extends StatelessWidget {
         ],
         child: _ProfileBody(
           locate: locate,
-          initialAccountRecovery: initialAccountRecovery,
+          initialPage: switch (initialPage) {
+            ProfilePage.linkedXmppAccounts when !linkedXmppAccountsAvailable =>
+              ProfilePage.main,
+            ProfilePage.externalEmailAccounts when !emailEnabled =>
+              ProfilePage.main,
+            _ => initialPage,
+          },
           linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
         ),
       ),
@@ -139,12 +145,12 @@ class ProfileScreen extends StatelessWidget {
 class _ProfileBody extends StatefulWidget {
   const _ProfileBody({
     required this.locate,
-    required this.initialAccountRecovery,
+    required this.initialPage,
     required this.linkedXmppAccountsAvailable,
   });
 
   final T Function<T>() locate;
-  final bool initialAccountRecovery;
+  final ProfilePage initialPage;
   final bool linkedXmppAccountsAvailable;
 
   @override
@@ -160,7 +166,7 @@ class _ProfileBodyState extends State<_ProfileBody>
   Future<int?>? _githubStarsPending;
   DateTime? _githubStarsRefreshAt;
 
-  var _profileRoute = _ProfileRoute.main;
+  var _profileRoute = ProfilePage.main;
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
   final GlobalKey _settingsScrollKey = GlobalKey();
@@ -174,23 +180,16 @@ class _ProfileBodyState extends State<_ProfileBody>
     unawaited(
       widget.locate<SettingsCubit>().verifyEmailSenderDisplayNameApplication(),
     );
-    if (widget.initialAccountRecovery) {
-      _profileRoute = _ProfileRoute.accountRecovery;
-    }
+    _profileRoute = widget.initialPage;
     _getApplicationVersion();
   }
 
   @override
   void didUpdateWidget(_ProfileBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialAccountRecovery == widget.initialAccountRecovery) {
-      return;
+    if (oldWidget.initialPage != widget.initialPage) {
+      _setRoute(widget.initialPage);
     }
-    _setRoute(
-      widget.initialAccountRecovery
-          ? _ProfileRoute.accountRecovery
-          : _ProfileRoute.main,
-    );
   }
 
   Future<void> _getApplicationVersion() async {
@@ -203,7 +202,7 @@ class _ProfileBodyState extends State<_ProfileBody>
     });
   }
 
-  void _setRoute(_ProfileRoute route) {
+  void _setRoute(ProfilePage route) {
     if (_profileRoute == route) {
       return;
     }
@@ -222,12 +221,12 @@ class _ProfileBodyState extends State<_ProfileBody>
 
   void _handlePageRemoved(Page<Object?> page) {
     if (!mounted ||
-        _profileRoute == _ProfileRoute.main ||
-        page.key != ValueKey<_ProfileRoute>(_profileRoute)) {
+        _profileRoute == ProfilePage.main ||
+        page.key != ValueKey<ProfilePage>(_profileRoute)) {
       return;
     }
     setState(() {
-      _profileRoute = _ProfileRoute.main;
+      _profileRoute = ProfilePage.main;
     });
   }
 
@@ -313,35 +312,35 @@ class _ProfileBodyState extends State<_ProfileBody>
             final sizing = context.sizing;
             final demoOffline = connectivityState.demoOffline;
             final profileSidebarColor = colors.background;
-            final showingProfileSubpage = _profileRoute != _ProfileRoute.main;
+            final showingProfileSubpage = _profileRoute != ProfilePage.main;
             final subpage = switch (_profileRoute) {
-              _ProfileRoute.main => null,
-              _ProfileRoute.avatar => AvatarEditorScreen(
+              ProfilePage.main => null,
+              ProfilePage.avatar => AvatarEditorScreen(
                 locate: widget.locate,
                 onBack: _popSubpage,
               ),
-              _ProfileRoute.blocklist => BlocProvider.value(
+              ProfilePage.blocklist => BlocProvider.value(
                 value: widget.locate<BlocklistCubit>(),
                 child: const BlocklistScreen(),
               ),
-              _ProfileRoute.archives => ArchivesScreen(locate: widget.locate),
-              _ProfileRoute.accountRecovery => const _ProfileFormPage(
+              ProfilePage.archives => ArchivesScreen(locate: widget.locate),
+              ProfilePage.accountRecovery => const _ProfileFormPage(
                 child: AccountRecoverySettingsPage(active: true),
               ),
-              _ProfileRoute.attachments => AttachmentGalleryScreen(
+              ProfilePage.attachments => AttachmentGalleryScreen(
                 locate: widget.locate,
                 onBack: _popSubpage,
               ),
-              _ProfileRoute.changePassword => const _ProfileFormPage(
+              ProfilePage.changePassword => const _ProfileFormPage(
                 child: ChangePasswordForm(),
               ),
-              _ProfileRoute.delete => const _ProfileFormPage(
+              ProfilePage.delete => const _ProfileFormPage(
                 child: UnregisterForm(),
               ),
-              _ProfileRoute.externalEmailAccounts => const _ProfileFormPage(
+              ProfilePage.externalEmailAccounts => const _ProfileFormPage(
                 child: ExternalEmailAccountsPage(),
               ),
-              _ProfileRoute.linkedXmppAccounts => const _ProfileFormPage(
+              ProfilePage.linkedXmppAccounts => const _ProfileFormPage(
                 child: LinkedXmppAccountsPage(),
               ),
             };
@@ -383,10 +382,10 @@ class _ProfileBodyState extends State<_ProfileBody>
             final Widget? routedSubpage = subpage == null
                 ? null
                 : {
-                    _ProfileRoute.attachments,
-                    _ProfileRoute.avatar,
-                    _ProfileRoute.blocklist,
-                    _ProfileRoute.archives,
+                    ProfilePage.attachments,
+                    ProfilePage.avatar,
+                    ProfilePage.blocklist,
+                    ProfilePage.archives,
                   }.contains(_profileRoute)
                 ? subpage
                 : _ProfilePageScaffold(
@@ -406,12 +405,12 @@ class _ProfileBodyState extends State<_ProfileBody>
                     onDidRemovePage: _handlePageRemoved,
                     pages: <Page<void>>[
                       MaterialPage<void>(
-                        key: const ValueKey<_ProfileRoute>(_ProfileRoute.main),
+                        key: const ValueKey<ProfilePage>(ProfilePage.main),
                         child: mainPage,
                       ),
                       if (routedSubpage != null)
                         AxiPage<void>(
-                          key: ValueKey<_ProfileRoute>(_profileRoute),
+                          key: ValueKey<ProfilePage>(_profileRoute),
                           child: routedSubpage,
                         ),
                     ],
@@ -530,7 +529,7 @@ class _ProfileMainView extends StatelessWidget {
   final ValueNotifier<double> settingsScrollOffset;
   final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
-  final ValueChanged<_ProfileRoute> onNavigate;
+  final ValueChanged<ProfilePage> onNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -709,7 +708,7 @@ class _ProfileCardSection extends StatelessWidget {
   final bool demoOffline;
   final bool isWideLayout;
   final T Function<T>() locate;
-  final ValueChanged<_ProfileRoute> onNavigate;
+  final ValueChanged<ProfilePage> onNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -750,7 +749,7 @@ class _ProfileCardSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     _EditableAvatarButton(
-                      onTap: () => onNavigate(_ProfileRoute.avatar),
+                      onTap: () => onNavigate(ProfilePage.avatar),
                     ),
                     SizedBox(width: headerSpacing),
                     Flexible(
@@ -983,7 +982,7 @@ class _SettingsPanel extends StatelessWidget {
   final SettingsSectionAnchors anchors;
   final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
-  final ValueChanged<_ProfileRoute> onNavigate;
+  final ValueChanged<ProfilePage> onNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -995,18 +994,18 @@ class _SettingsPanel extends StatelessWidget {
           fullWidthDividers: true,
           anchors: anchors,
           locate: locate,
-          onAccountRecovery: () => onNavigate(_ProfileRoute.accountRecovery),
+          onAccountRecovery: () => onNavigate(ProfilePage.accountRecovery),
           onExternalEmailAccounts: () =>
-              onNavigate(_ProfileRoute.externalEmailAccounts),
+              onNavigate(ProfilePage.externalEmailAccounts),
           onLinkedXmppAccounts: linkedXmppAccountsAvailable
-              ? () => onNavigate(_ProfileRoute.linkedXmppAccounts)
+              ? () => onNavigate(ProfilePage.linkedXmppAccounts)
               : null,
-          onAttachments: () => onNavigate(_ProfileRoute.attachments),
-          onAvatar: () => onNavigate(_ProfileRoute.avatar),
-          onBlocklist: () => onNavigate(_ProfileRoute.blocklist),
-          onArchives: () => onNavigate(_ProfileRoute.archives),
-          onChangePassword: () => onNavigate(_ProfileRoute.changePassword),
-          onDeleteAccount: () => onNavigate(_ProfileRoute.delete),
+          onAttachments: () => onNavigate(ProfilePage.attachments),
+          onAvatar: () => onNavigate(ProfilePage.avatar),
+          onBlocklist: () => onNavigate(ProfilePage.blocklist),
+          onArchives: () => onNavigate(ProfilePage.archives),
+          onChangePassword: () => onNavigate(ProfilePage.changePassword),
+          onDeleteAccount: () => onNavigate(ProfilePage.delete),
           applicationVersion: applicationVersion,
           githubStarCount: githubStarCount,
         ),

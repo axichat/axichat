@@ -217,6 +217,32 @@ class HydratedAxiAvatar extends StatefulWidget {
   State<HydratedAxiAvatar> createState() => _HydratedAxiAvatarState();
 }
 
+class AccountAxiAvatar extends StatelessWidget {
+  const AccountAxiAvatar({
+    super.key,
+    required this.accountJid,
+    required this.size,
+  });
+
+  final String accountJid;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ProfileCubit, ProfileState>(
+    builder: (context, state) => HydratedAxiAvatar(
+      avatar: AvatarPresentation.avatar(
+        label: accountJid,
+        colorSeed: accountJid,
+        avatar: state.jid == accountJid
+            ? Avatar.tryParse(path: state.avatarPath, hash: state.avatarHash)
+            : null,
+        loading: state.jid == accountJid && state.avatarHydrating,
+      ),
+      size: size,
+    ),
+  );
+}
+
 class SelfAxiAvatar extends StatelessWidget {
   const SelfAxiAvatar({
     super.key,

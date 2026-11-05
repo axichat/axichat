@@ -8,7 +8,27 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum FeedbackTone { success, info, warning, error }
+enum FeedbackTone {
+  success,
+  info,
+  warning,
+  error;
+
+  Color color(ShadColorScheme colors) => switch (this) {
+    success => colors.green,
+    info => colors.info,
+    warning => colors.warning,
+    error => colors.destructive,
+  };
+
+  Duration readingDuration(BuildContext context) => context.designMode.isRefined
+      ? context.motion.longSnackBarDuration
+      : switch (this) {
+          success || info => const Duration(seconds: 3),
+          warning => const Duration(seconds: 4),
+          error => const Duration(seconds: 5),
+        };
+}
 
 class FeedbackToast extends ShadToast {
   FeedbackToast({
@@ -16,14 +36,14 @@ class FeedbackToast extends ShadToast {
     required this.tone,
     String? title,
     String? message,
-    Duration? duration,
+    super.duration,
     VoidCallback? onTap,
     String? actionLabel,
     VoidCallback? onAction,
     Widget? action,
     this.onDismiss,
     Alignment? alignment,
-    bool showCloseIconOnlyWhenHovered = false,
+    bool super.showCloseIconOnlyWhenHovered = false,
   }) : super.raw(
          variant: _variantForTone(tone),
          title: _resolvedText(_titleForTone(tone, title, message)),
@@ -32,12 +52,13 @@ class FeedbackToast extends ShadToast {
              : _FeedbackToastDescription(message: message, onTap: onTap),
          action: action ?? _actionWidget(actionLabel, onAction, onDismiss),
          alignment: alignment ?? _defaultAlignment,
-         duration: duration ?? _defaultDurationForTone(tone),
-         showCloseIconOnlyWhenHovered: showCloseIconOnlyWhenHovered,
        );
 
   final FeedbackTone tone;
   final VoidCallback? onDismiss;
+
+  Duration readingDuration(BuildContext context) =>
+      duration ?? tone.readingDuration(context);
 
   @override
   State<FeedbackToast> createState() => _FeedbackToastState();
@@ -235,18 +256,6 @@ class FeedbackToast extends ShadToast {
         return 'Whoops!';
     }
   }
-
-  static Duration _defaultDurationForTone(FeedbackTone tone) {
-    switch (tone) {
-      case FeedbackTone.success:
-      case FeedbackTone.info:
-        return const Duration(seconds: 3);
-      case FeedbackTone.warning:
-        return const Duration(seconds: 4);
-      case FeedbackTone.error:
-        return const Duration(seconds: 5);
-    }
-  }
 }
 
 class _FeedbackToastState extends State<FeedbackToast> {
@@ -274,9 +283,15 @@ class _FeedbackToastState extends State<FeedbackToast> {
               widget.closeIconData ??
               effectiveToastTheme.closeIconData ??
               LucideIcons.x,
-          iconSize: context.sizing.inputSuffixIconSize,
-          buttonSize: context.sizing.inputSuffixButtonSize,
-          tapTargetSize: context.sizing.inputSuffixButtonSize,
+          iconSize: context.designMode.isRefined
+              ? context.sizing.iconButtonIconSize
+              : context.sizing.inputSuffixIconSize,
+          buttonSize: context.designMode.isRefined
+              ? context.sizing.iconButtonSize
+              : context.sizing.inputSuffixButtonSize,
+          tapTargetSize: context.designMode.isRefined
+              ? context.sizing.iconButtonTapTarget
+              : context.sizing.inputSuffixButtonSize,
           color: context.designMode.isRefined
               ? context.colorScheme.mutedForeground
               : effectiveForegroundColor.withValues(alpha: .5),
@@ -336,9 +351,18 @@ class _FeedbackToastState extends State<FeedbackToast> {
       liveRegion: true,
       child: Dismissible(
         key: dismissibleKey,
-        direction: compactWidth
+        direction: context.designMode.isRefined
+            ? switch ((widget.alignment ?? FeedbackToast._defaultAlignment).y) {
+                < 0 => DismissDirection.up,
+                > 0 => DismissDirection.down,
+                _ => DismissDirection.horizontal,
+              }
+            : compactWidth
             ? DismissDirection.up
             : DismissDirection.horizontal,
+        movementDuration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
         resizeDuration: null,
         background: const SizedBox.expand(),
         secondaryBackground: const SizedBox.expand(),
@@ -423,7 +447,40 @@ class FeedbackToastSurface extends StatelessWidget {
     if (context.designMode.isRefined) {
       return AxiModalSurface(
         cornerRadius: context.radii.container,
-        child: child,
+        child: toast is FeedbackToast
+            ? Stack(
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: SizedBox(
+                          height: context.sizing.toastTintHeight,
+                          width: double.infinity,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                                colors: [
+                                  context.colorScheme.feedbackTint(
+                                    (toast as FeedbackToast).tone.color(
+                                      context.colorScheme,
+                                    ),
+                                  ),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  child,
+                ],
+              )
+            : child,
       );
     }
     final theme = ShadTheme.of(context);
@@ -499,21 +556,19 @@ class _RefinedToastContent extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: EdgeInsets.only(top: context.spacing.xs),
-          child: Icon(
-            switch (toast.tone) {
-              FeedbackTone.success => LucideIcons.circleCheck,
-              FeedbackTone.info => LucideIcons.info,
-              FeedbackTone.warning => LucideIcons.triangleAlert,
-              FeedbackTone.error => LucideIcons.circleAlert,
-            },
-            size: context.sizing.menuItemIconSize,
-            color: switch (toast.tone) {
-              FeedbackTone.success => colors.green,
-              FeedbackTone.info => colors.mutedForeground,
-              FeedbackTone.warning || FeedbackTone.error => colors.destructive,
-            },
+        SizedBox(
+          height: context.sizing.iconButtonTapTarget,
+          child: Center(
+            child: Icon(
+              switch (toast.tone) {
+                FeedbackTone.success => LucideIcons.circleCheck,
+                FeedbackTone.info => LucideIcons.info,
+                FeedbackTone.warning => LucideIcons.triangleAlert,
+                FeedbackTone.error => LucideIcons.circleAlert,
+              },
+              size: context.sizing.menuItemIconSize,
+              color: toast.tone.color(colors),
+            ),
           ),
         ),
         SizedBox(width: context.spacing.s),
@@ -521,7 +576,7 @@ class _RefinedToastContent extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final painter = TextPainter(
-                text: TextSpan(text: message, style: textTheme.compactBody),
+                text: TextSpan(text: message, style: textTheme.toastBody),
                 textDirection: Directionality.of(context),
                 textScaler: MediaQuery.textScalerOf(context),
                 maxLines: 2,
@@ -530,43 +585,49 @@ class _RefinedToastContent extends StatelessWidget {
               painter.dispose();
               return Padding(
                 padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null)
-                      DefaultTextStyle(
-                        style: textTheme.fieldLabel,
-                        child: title,
-                      ),
-                    if (description != null)
-                      DefaultTextStyle(
-                        style: textTheme.compactBody,
-                        maxLines: expanded ? null : 2,
-                        overflow: expanded
-                            ? TextOverflow.visible
-                            : TextOverflow.ellipsis,
-                        child: description,
-                      ),
-                    if (overflows || toast.action != null)
-                      Wrap(
-                        spacing: context.spacing.s,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (overflows)
-                            AxiIconButton.ghost(
-                              iconData: expanded
-                                  ? LucideIcons.chevronUp
-                                  : LucideIcons.chevronDown,
-                              semanticLabel: expanded
-                                  ? context.l10n.toastCollapse
-                                  : context.l10n.toastExpand,
-                              onPressed: onExpandedChanged,
-                            ),
-                          ?toast.action,
-                        ],
-                      ),
-                  ],
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: context.sizing.iconButtonSize,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (title != null)
+                        DefaultTextStyle(
+                          style: textTheme.toastTitle,
+                          child: title,
+                        ),
+                      if (description != null)
+                        DefaultTextStyle(
+                          style: textTheme.toastBody,
+                          maxLines: expanded ? null : 2,
+                          overflow: expanded
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          child: description,
+                        ),
+                      if (overflows || toast.action != null)
+                        Wrap(
+                          spacing: context.spacing.s,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (overflows)
+                              AxiIconButton.ghost(
+                                iconData: expanded
+                                    ? LucideIcons.chevronUp
+                                    : LucideIcons.chevronDown,
+                                semanticLabel: expanded
+                                    ? context.l10n.toastCollapse
+                                    : context.l10n.toastExpand,
+                                onPressed: onExpandedChanged,
+                              ),
+                            ?toast.action,
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               );
             },

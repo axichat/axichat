@@ -10,6 +10,7 @@ import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum _ExternalEmailAccountsPageMode { list, form }
@@ -208,18 +209,7 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiStatusChip(
-      label: switch (status) {
-        ExternalEmailAccountStatus.connected =>
-          context.l10n.externalEmailAccountStatusConnected,
-        ExternalEmailAccountStatus.configured =>
-          context.l10n.emailAccountConfigured,
-        ExternalEmailAccountStatus.connecting =>
-          context.l10n.emailAccountConnecting,
-        ExternalEmailAccountStatus.offline => context.l10n.emailAccountOffline,
-        ExternalEmailAccountStatus.error => context.l10n.emailAccountError,
-        ExternalEmailAccountStatus.authenticationRequired =>
-          context.l10n.externalEmailAccountStatusAuthenticationRequired,
-      },
+      label: status.label(context.l10n),
       tone: switch (status) {
         ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
         ExternalEmailAccountStatus.authenticationRequired ||
@@ -505,19 +495,40 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     if (provider == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.s,
+        spacing: context.designMode.isRefined ? spacing.xs : spacing.s,
         children: [
-          Text(
-            context.l10n.emailChooseProvider,
-            style: context.designMode.isRefined
-                ? context.textTheme.pageTitle
-                : context.textTheme.large,
+          Padding(
+            padding: context.designMode.isRefined
+                ? EdgeInsets.only(bottom: spacing.m)
+                : EdgeInsets.zero,
+            child: Text(
+              context.l10n.emailChooseProvider,
+              style: context.designMode.isRefined
+                  ? context.textTheme.pageTitle
+                  : context.textTheme.large,
+            ),
           ),
           for (final option in ExternalEmailProvider.values)
             AxiListButton(
               onPressed: () => _selectProvider(option),
-              child: Text(option.label(context.l10n)),
+              leading: context.designMode.isRefined
+                  ? _EmailProviderIcon(provider: option)
+                  : null,
+              trailing: context.designMode.isRefined
+                  ? Icon(
+                      LucideIcons.chevronRight,
+                      size: context.sizing.menuItemIconSize,
+                      color: context.colorScheme.mutedForeground,
+                    )
+                  : null,
+              child: Text(
+                option.label(context.l10n),
+                style: context.designMode.isRefined
+                    ? context.textTheme.accountLabel
+                    : null,
+              ),
             ),
+          if (context.designMode.isRefined) SizedBox(height: spacing.s),
           AxiButton.outline(
             onPressed: widget.onCancel,
             child: Text(context.l10n.commonCancel),
@@ -548,11 +559,23 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 : AxiButtonSize.sm,
             value: provider,
             semanticLabel: context.l10n.emailChooseProvider,
+            selectedBuilder: context.designMode.isRefined
+                ? (context, value) => Row(
+                    children: [
+                      _EmailProviderIcon(provider: value),
+                      SizedBox(width: context.spacing.s),
+                      Flexible(child: Text(value.label(context.l10n))),
+                    ],
+                  )
+                : null,
             options: [
               for (final option in ExternalEmailProvider.values)
                 AxiDropdownOption(
                   value: option,
                   label: option.label(context.l10n),
+                  leading: context.designMode.isRefined
+                      ? _EmailProviderIcon(provider: option)
+                      : null,
                 ),
             ],
             onChanged: _busy ? null : _selectProvider,
@@ -623,16 +646,25 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                   onSubmitted: _busy ? null : (_) => _save(),
                 ),
               ),
-              AxiButton.outline(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() => _advanced = !_advanced),
-                leading: Icon(
-                  _advanced ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                  size: context.sizing.menuItemIconSize,
+              if (context.designMode.isRefined)
+                AxiDisclosureButton(
+                  label: context.l10n.emailAdvancedSettings,
+                  expanded: _advanced,
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _advanced = !_advanced),
+                )
+              else
+                AxiButton.outline(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _advanced = !_advanced),
+                  leading: Icon(
+                    _advanced ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  child: Text(context.l10n.emailAdvancedSettings),
                 ),
-                child: Text(context.l10n.emailAdvancedSettings),
-              ),
               if (_advanced) ...[
                 AxiDropdown<ExternalEmailSetupMode>(
                   widthBehavior: context.designMode.isRefined
@@ -899,6 +931,43 @@ class _EmailServerFields extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EmailProviderIcon extends StatelessWidget {
+  const _EmailProviderIcon({required this.provider});
+
+  final ExternalEmailProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final brandIcon = switch (provider) {
+      ExternalEmailProvider.gmail => FontAwesomeIcons.google,
+      ExternalEmailProvider.microsoft => FontAwesomeIcons.microsoft,
+      ExternalEmailProvider.yahoo => FontAwesomeIcons.yahoo,
+      ExternalEmailProvider.yandex => FontAwesomeIcons.yandex,
+      _ => null,
+    };
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: context.sizing.iconButtonIconSize,
+        child: Center(
+          child: brandIcon == null
+              ? Icon(
+                  provider == ExternalEmailProvider.other
+                      ? LucideIcons.server
+                      : LucideIcons.mail,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                )
+              : FaIcon(
+                  brandIcon,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+        ),
+      ),
     );
   }
 }

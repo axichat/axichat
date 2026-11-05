@@ -70,12 +70,12 @@ const Set<String> _emailDomainHints = <String>{
   'gmx.com',
 };
 
-const Set<String> _xmppDomainHints = <String>{
+const List<String> xmppAddressDomainHints = <String>[
   EndpointConfig.defaultDomain,
   'conversations.im',
   'disroot.org',
   'jabber.org',
-};
+];
 
 Set<String> knownMessageTransportDomainHints({
   Iterable<String> xmppDomainHints = const <String>[],
@@ -83,7 +83,7 @@ Set<String> knownMessageTransportDomainHints({
   return <String>{
     EndpointConfig.defaultDomain,
     ..._emailDomainHints,
-    ..._xmppDomainHints,
+    ...xmppAddressDomainHints,
     ..._normalizedHintDomains(xmppDomainHints),
   };
 }
@@ -103,7 +103,7 @@ MessageTransport? hintTransportForAddress(
   if (_matchesHintedDomain(domain, _emailDomainHints)) {
     return MessageTransport.email;
   }
-  if (_matchesHintedDomain(domain, _xmppDomainHints)) {
+  if (_matchesHintedDomain(domain, xmppAddressDomainHints)) {
     return MessageTransport.xmpp;
   }
   return null;
@@ -134,7 +134,7 @@ Set<String> _normalizedHintDomains(Iterable<String> domains) {
   return normalized;
 }
 
-bool _matchesHintedDomain(String domain, Set<String> hints) {
+bool _matchesHintedDomain(String domain, Iterable<String> hints) {
   for (final hint in hints) {
     if (domain == hint || domain.endsWith('.$hint')) {
       return true;

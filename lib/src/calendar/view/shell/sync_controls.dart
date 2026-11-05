@@ -107,10 +107,23 @@ List<AxiMenuAction> calendarViewMenuActions({
     for (final view in views)
       AxiMenuAction(
         key: view,
+        sectionLabel: context.designMode.isRefined && view == views.first
+            ? l10n.calendarViewLabel
+            : null,
         icon: _calendarViewMenuIcon(view),
         label: _calendarViewMenuLabel(view, l10n),
-        enabled: view != selectedView,
-        onPressed: view == selectedView ? null : () => onChanged(view),
+        selected: context.designMode.isRefined ? view == selectedView : null,
+        trailing: context.designMode.isRefined && view == selectedView
+            ? const Icon(LucideIcons.check)
+            : null,
+        enabled: context.designMode.isRefined || view != selectedView,
+        onPressed: context.designMode.isRefined
+            ? () {
+                if (view != selectedView) onChanged(view);
+              }
+            : view == selectedView
+            ? null
+            : () => onChanged(view),
       ),
   ];
 }
@@ -667,10 +680,13 @@ class CalendarTransferMenuButton extends StatelessWidget {
     final bool canImport = !busy;
     return AxiMore(
       actions: [
-        ...?CalendarTaskPageOverflowScope.maybeOf(context)?.actions,
         ...?additionalActions,
+        ...?CalendarTaskPageOverflowScope.maybeOf(context)?.actions,
         AxiMenuAction(
           key: 'import',
+          sectionLabel: context.designMode.isRefined
+              ? l10n.settingsSectionData
+              : null,
           icon: LucideIcons.download,
           label: l10n.calendarImportCalendar,
           description: context.designMode.isRefined

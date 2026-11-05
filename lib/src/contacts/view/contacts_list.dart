@@ -45,7 +45,9 @@ Future<void> showContactDetailsSheet({
   required ContactDirectoryEntry contact,
 }) async {
   final locate = context.read;
-  final emailService = locate<SettingsCubit>().state.endpointConfig.smtpEnabled
+  final emailService =
+      !contact.isXmppOnly &&
+          locate<SettingsCubit>().state.endpointConfig.smtpEnabled
       ? _maybeLocateEmailService(locate)
       : null;
   final action = await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
@@ -206,7 +208,7 @@ class ContactsRequestsButton extends StatelessWidget {
             context: context,
             isScrollControlled: true,
             surfacePadding: EdgeInsets.zero,
-            preferDialogOnMobile: count == 0,
+            preferDialogOnMobile: !context.designMode.isRefined && count == 0,
             semanticsLabel: l10n.contactsRequestsTitle,
             builder: (context) => MultiBlocProvider(
               providers: [
@@ -466,7 +468,7 @@ class _ContactsListBody extends StatelessWidget {
                 padding: EdgeInsets.only(
                   left: spacing.m,
                   right: spacing.m,
-                  bottom: spacing.s,
+                  top: spacing.m,
                 ),
                 child: const ContactsRequestsButton(),
               )
@@ -2190,6 +2192,7 @@ bool _emailContactKeyManagementEnabled({
   required bool emailContactKeysAvailable,
 }) =>
     emailContactKeysAvailable &&
+    !contact.isXmppOnly &&
     _emailComposeEnabled(contact: contact, emailEnabled: emailEnabled);
 
 ContactDirectoryEntry _currentContactForSheet(
