@@ -32,12 +32,32 @@ class DeltaSafe {
     DeltaBackgroundFetchRunner? backgroundFetchRunner,
     DeltaContextBackgroundFetchRunner? contextBackgroundFetchRunner,
   })  : _bindings = bindings ?? deltaBindings,
+        _accountsFinalizer = bindings == null ? _nativeAccountsFinalizer : null,
+        _contextFinalizer = bindings == null ? _nativeContextFinalizer : null,
+        _contextReferenceFinalizer =
+            bindings == null ? _nativeContextReferenceFinalizer : null,
         _backgroundFetchRunner =
             backgroundFetchRunner ?? _runNativeAccountsBackgroundFetch,
         _contextBackgroundFetchRunner =
             contextBackgroundFetchRunner ?? _runNativeContextBackgroundFetch;
 
   final DeltaChatBindings _bindings;
+  static final _nativeAccountsFinalizer = ffi.NativeFinalizer(
+    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>(
+      'axichat_dc_accounts_finalize',
+    ),
+  );
+  static final _nativeContextFinalizer = ffi.NativeFinalizer(
+    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>(
+      'axichat_dc_context_finalize',
+    ),
+  );
+  static final _nativeContextReferenceFinalizer = ffi.NativeFinalizer(
+    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>('dc_context_unref'),
+  );
+  final ffi.NativeFinalizer? _accountsFinalizer;
+  final ffi.NativeFinalizer? _contextFinalizer;
+  final ffi.NativeFinalizer? _contextReferenceFinalizer;
   final DeltaBackgroundFetchRunner _backgroundFetchRunner;
   final DeltaContextBackgroundFetchRunner _contextBackgroundFetchRunner;
 
@@ -74,6 +94,7 @@ class DeltaSafe {
     return DeltaContextHandle._owned(
       _bindings,
       ctx,
+      finalizer: _contextFinalizer,
       contextBackgroundFetchRunner: _contextBackgroundFetchRunner,
     );
   }
@@ -91,6 +112,8 @@ class DeltaSafe {
     return DeltaAccountsHandle._(
       _bindings,
       accounts,
+      finalizer: _accountsFinalizer,
+      contextFinalizer: _contextReferenceFinalizer,
       backgroundFetchRunner: _backgroundFetchRunner,
       contextBackgroundFetchRunner: _contextBackgroundFetchRunner,
     );
@@ -141,6 +164,16 @@ Future<void> _runNativeConfiguration(int contextAddress) async {
   }
   if (error.isNotEmpty) throw DeltaOperationException(error);
 }
+
+Future<bool> _runNativeAccountRemoval(int accountsAddress, int accountId) =>
+    Isolate.run(() {
+      final bindings = DeltaChatBindings(loadDeltaLibrary());
+      return bindings.dc_accounts_remove_account(
+            ffi.Pointer<dc_accounts_t>.fromAddress(accountsAddress),
+            accountId,
+          ) !=
+          0;
+    });
 
 Future<void> _runNativeIo(int address,
         {required bool accounts, required bool start}) =>
@@ -993,14 +1026,18 @@ class DeltaFreshMessageCount {
   final bool supported;
 }
 
-class DeltaContextHandle {
+class DeltaContextHandle implements ffi.Finalizable {
   DeltaContextHandle._owned(
     this._bindings,
     this._context, {
+    required ffi.NativeFinalizer? finalizer,
     required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
-  })  : _contextBackgroundFetchRunner = contextBackgroundFetchRunner,
+  })  : _finalizer = finalizer,
+        _contextBackgroundFetchRunner = contextBackgroundFetchRunner,
         _accountsOwner = null,
-        _accountId = null;
+        _accountId = null {
+    _finalizer?.attach(this, _context.cast(), detach: this);
+  }
 
   DeltaContextHandle._accountReference(
     this._bindings,
@@ -1008,10 +1045,14 @@ class DeltaContextHandle {
     this._accountsOwner,
     this._accountId,
     this._contextBackgroundFetchRunner,
-  );
+    this._finalizer,
+  ) {
+    _finalizer?.attach(this, _context.cast(), detach: this);
+  }
 
   final DeltaChatBindings _bindings;
   final ffi.Pointer<dc_context_t> _context;
+  final ffi.NativeFinalizer? _finalizer;
   final DeltaAccountsHandle? _accountsOwner;
   final int? _accountId;
   final DeltaContextBackgroundFetchRunner? _contextBackgroundFetchRunner;
@@ -2578,6 +2619,7 @@ class DeltaContextHandle {
       }
     } finally {
       _opened = false;
+      _finalizer?.detach(this);
       _bindings.dc_context_unref(_context);
     }
   }
@@ -2761,17 +2803,25 @@ class DeltaContextHandle {
   }
 }
 
-class DeltaAccountsHandle {
+class DeltaAccountsHandle implements ffi.Finalizable {
   DeltaAccountsHandle._(
     this._bindings,
     this._accounts, {
+    required ffi.NativeFinalizer? finalizer,
+    required ffi.NativeFinalizer? contextFinalizer,
     required DeltaBackgroundFetchRunner backgroundFetchRunner,
     required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
-  })  : _backgroundFetchRunner = backgroundFetchRunner,
-        _contextBackgroundFetchRunner = contextBackgroundFetchRunner;
+  })  : _finalizer = finalizer,
+        _contextFinalizer = contextFinalizer,
+        _backgroundFetchRunner = backgroundFetchRunner,
+        _contextBackgroundFetchRunner = contextBackgroundFetchRunner {
+    _finalizer?.attach(this, _accounts.cast(), detach: this);
+  }
 
   final DeltaChatBindings _bindings;
   final ffi.Pointer<dc_accounts_t> _accounts;
+  final ffi.NativeFinalizer? _finalizer;
+  final ffi.NativeFinalizer? _contextFinalizer;
   final DeltaBackgroundFetchRunner _backgroundFetchRunner;
   final DeltaContextBackgroundFetchRunner _contextBackgroundFetchRunner;
 
@@ -2825,13 +2875,7 @@ class DeltaAccountsHandle {
 
   Future<bool> removeAccount(int accountId) async {
     _ensureState(!_disposed && _activeRemoval == null, 'remove account');
-    final address = _accounts.address;
-    final operation = Isolate.run(() {
-      final bindings = DeltaChatBindings(loadDeltaLibrary());
-      return bindings.dc_accounts_remove_account(
-              ffi.Pointer<dc_accounts_t>.fromAddress(address), accountId) !=
-          0;
-    });
+    final operation = _runNativeAccountRemoval(_accounts.address, accountId);
     _activeRemoval = operation;
     try {
       return await operation;
@@ -2851,6 +2895,7 @@ class DeltaAccountsHandle {
       this,
       accountId,
       _contextBackgroundFetchRunner,
+      _contextFinalizer,
     );
   }
 
@@ -2970,6 +3015,7 @@ class DeltaAccountsHandle {
           }
         }
       } finally {
+        _finalizer?.detach(this);
         _bindings.dc_accounts_unref(_accounts);
       }
     }

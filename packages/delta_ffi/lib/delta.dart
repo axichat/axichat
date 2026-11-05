@@ -52,6 +52,10 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       library.lookup<ffi.NativeFunction<ffi.Pointer<ffi.Void> Function()>>(
         'dc_context_new',
       );
+      library
+          .lookup<ffi.NativeFinalizerFunction>('axichat_dc_accounts_finalize');
+      library
+          .lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_finalize');
       library.lookup<
           ffi.NativeFunction<
               ffi.Int Function(

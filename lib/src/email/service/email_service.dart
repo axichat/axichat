@@ -776,6 +776,11 @@ final class EmailProvisioningAccountUnavailableException
   const EmailProvisioningAccountUnavailableException();
 }
 
+final class EmailProvisioningInitializationException
+    extends EmailProvisioningException {
+  const EmailProvisioningInitializationException() : super(isRecoverable: true);
+}
+
 final class EmailProvisioningTimeoutException
     extends EmailProvisioningException {
   const EmailProvisioningTimeoutException() : super(isRecoverable: true);
@@ -1296,7 +1301,7 @@ class EmailService {
   final _readyTransitionController = StreamController<void>.broadcast(
     sync: true,
   );
-  EmailSyncState _syncState = const EmailSyncState.ready();
+  EmailSyncState _syncState = const EmailSyncState.uninitialized();
   Timer? _connectivityDowngradeTimer;
   int? _pendingConnectivityLevel;
   int? _lastConnectivityValue;
@@ -3510,8 +3515,13 @@ class EmailService {
   Future<void> _ensureExternalAccountManagementReady({
     required int generation,
   }) async {
-    if (generation != _credentialSession.generation ||
-        kEnableDemoChats ||
+    if (generation != _credentialSession.generation) {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+    if (_provisioningBlockedScope != null) {
+      throw ExternalEmailAccountFailure.initialization;
+    }
+    if (kEnableDemoChats ||
         normalizedAddressValue(_activeAccount?.address) == null) {
       throw ExternalEmailAccountFailure.unavailable;
     }
@@ -3520,6 +3530,10 @@ class EmailService {
       if (generation != _credentialSession.generation) {
         throw ExternalEmailAccountFailure.unavailable;
       }
+    } on EmailProvisioningInitializationException {
+      throw ExternalEmailAccountFailure.initialization;
+    } on DeltaSafeException catch (error) {
+      throw _externalAccountFailure(error);
     } on EmailProvisioningException {
       throw ExternalEmailAccountFailure.unavailable;
     } on EmailServiceStoppingException {
@@ -3538,6 +3552,9 @@ class EmailService {
   ExternalEmailAccountFailure _externalAccountFailure(
     DeltaSafeException error,
   ) {
+    if (error is DeltaAllocationException) {
+      return ExternalEmailAccountFailure.initialization;
+    }
     if (error is DeltaConfigurationTimeoutException) {
       return ExternalEmailAccountFailure.timeout;
     }
@@ -3929,6 +3946,7 @@ class EmailService {
     final wasRunning = isRunning;
     final previousAccount = activeAccount;
     final previousDeltaAccountId = principalDeltaAccountId;
+    final generation = _credentialSession.generation;
     final traceId = _nextTraceId('email.ensureProvisioned');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -3947,6 +3965,11 @@ class EmailService {
         'caller': _traceCaller(StackTrace.current),
       },
     );
+    if (!hasActiveSession || !isRunning) {
+      _updateSyncState(
+        EmailSyncState.recovering(_l10n.emailSyncMessageConnecting),
+      );
+    }
     try {
       final account = await _ensureProvisioned(
         databasePrefix: databasePrefix,
@@ -3977,6 +4000,9 @@ class EmailService {
       );
       return account;
     } on EmailDeltaStorageRelocationException catch (error, stackTrace) {
+      if (generation == _credentialSession.generation) {
+        _updateSyncState(EmailSyncState.error(_l10n.emailInitializationError));
+      }
       _log.warning(
         'Email storage relocation validation failed.',
         error,
@@ -3985,8 +4011,17 @@ class EmailService {
       throw const EmailProvisioningConfigurationException();
     } on Exception catch (error, stackTrace) {
       final scope = _scopeForJid(jid);
-      if (_isProvisioningRuntimeFailure(error)) {
-        _recordProvisioningRuntimeFailure(scope);
+      if (generation == _credentialSession.generation) {
+        if (_isProvisioningRuntimeFailure(error)) {
+          _recordProvisioningRuntimeFailure(scope);
+        }
+        _updateSyncState(
+          EmailSyncState.error(
+            _isProvisioningRuntimeFailure(error)
+                ? _l10n.emailInitializationError
+                : _l10n.emailSyncMessageRefreshFailed,
+          ),
+        );
       }
       _traceEmailOperation(
         'email.ensureProvisioned',
@@ -3999,6 +4034,9 @@ class EmailService {
         },
       );
       _log.warning('Email provisioning failed.', error, stackTrace);
+      if (error is DeltaAllocationException) {
+        throw const EmailProvisioningInitializationException();
+      }
       rethrow;
     }
   }
@@ -4765,6 +4803,9 @@ class EmailService {
     if (_runtimePhase != _EmailRuntimePhase.disposing) {
       _runtimePhase = _EmailRuntimePhase.stopping;
     }
+    _lastConnectivityValue = null;
+    _lastHealthyConnectivityReadAt = null;
+    _updateSyncState(const EmailSyncState.uninitialized());
     _detachTransportListener(transport: transport);
     await _stopForegroundKeepalive();
     _stopImapSyncLoop();
@@ -4862,6 +4903,7 @@ class EmailService {
       await pendingCleanup;
     }
     _runtimePhase = _EmailRuntimePhase.disposing;
+    _updateSyncState(const EmailSyncState.uninitialized());
     try {
       await stop();
     } on Exception catch (error, stackTrace) {
@@ -4970,6 +5012,7 @@ class EmailService {
     required bool clearCredentials,
   }) async {
     _runtimePhase = _EmailRuntimePhase.disposing;
+    _updateSyncState(const EmailSyncState.uninitialized());
     _clearExternalAccountSessionState();
     _cancelExistingHistoryImports();
     final transport = _transport;
@@ -11386,6 +11429,14 @@ class EmailService {
     bool preserveHistoryImportPromptStatus = true,
     bool preserveHistoryImportAccountAddresses = true,
   }) {
+    if (next.status == EmailSyncStatus.ready &&
+        (!hasActiveSession ||
+            !_acceptsRuntimeWork ||
+            !_transport.isIoRunning ||
+            _lastConnectivityValue == null ||
+            _lastConnectivityValue! < _connectivityWorkingMin)) {
+      return;
+    }
     var resolvedNext = preserveHistoryImportPromptStatus
         ? next.withHistoryImportPromptStatus(
             _syncState.historyImportPromptStatus,

@@ -9716,6 +9716,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Account settings could not be saved. Check available storage and try again.';
 
   @override
+  String get emailInitializationError =>
+      'Email storage could not be opened on this device. Restart Axichat and try again.';
+
+  @override
   String get emailSetupBusy =>
       'Another account operation is still running. Please wait for it to finish.';
 

@@ -16785,6 +16785,12 @@ abstract class AppLocalizations {
   /// **'Account settings could not be saved. Check available storage and try again.'**
   String get emailSetupStorageError;
 
+  /// No description provided for @emailInitializationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Email storage could not be opened on this device. Restart Axichat and try again.'**
+  String get emailInitializationError;
+
   /// No description provided for @emailSetupBusy.
   ///
   /// In en, this message translates to:

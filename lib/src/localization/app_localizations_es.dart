@@ -9881,6 +9881,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron guardar los ajustes. Comprueba el almacenamiento disponible e inténtalo de nuevo.';
 
   @override
+  String get emailInitializationError =>
+      'No se pudo abrir el almacenamiento de correo en este dispositivo. Reinicia Axichat e inténtalo de nuevo.';
+
+  @override
   String get emailSetupBusy =>
       'Hay otra operación de cuenta en curso. Espera a que termine.';
 

@@ -32,7 +32,8 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
        super(
          stateMap(
            xmppBase.connectionState,
-           emailState: emailService?.syncState ?? const EmailSyncState.ready(),
+           emailState:
+               emailService?.syncState ?? const EmailSyncState.uninitialized(),
            emailEnabled: emailEnabled,
            demoOffline: xmppBase.demoOfflineMode,
            hasActiveEmailSession:
@@ -198,7 +199,8 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     emit(
       stateMap(
         _xmppBase.connectionState,
-        emailState: emailService?.syncState ?? const EmailSyncState.ready(),
+        emailState:
+            emailService?.syncState ?? const EmailSyncState.uninitialized(),
         emailEnabled: _emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
         hasActiveEmailSession: _hasActiveEmailSession,

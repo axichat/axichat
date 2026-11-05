@@ -4165,6 +4165,7 @@
   "emailSetupTimeout": "Le délai de connexion a expiré. Vérifiez les paramètres et réessayez.",
   "emailSetupCertificateError": "La connexion sécurisée n’a pas pu être vérifiée. Vérifiez le nom du serveur et le certificat auprès du fournisseur.",
   "emailSetupStorageError": "Impossible d’enregistrer les paramètres. Vérifiez l’espace disponible et réessayez.",
+  "emailInitializationError": "Impossible d’ouvrir le stockage des e-mails sur cet appareil. Redémarrez Axichat et réessayez.",
   "emailSetupBusy": "Une autre opération de compte est en cours. Attendez sa fin.",
   "emailSetupRecoveryRequired": "L’opération de compte est toujours en cours. Son résultat est encore inconnu. Attendez avant toute autre modification. Si cela persiste, redémarrez Axichat et vérifiez les paramètres du compte.",
   "emailAdvancedSettings": "Paramètres avancés",

@@ -311,10 +311,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         initialState?.config ?? initialEndpointConfig ?? const EndpointConfig();
     _handleEndpointConfigUpdated(initialConfig);
     _lifecycleListener = AppLifecycleListener(
-      onResume: () {
+      onShow: () {
         fireAndForget(
           () => _handleLifecycleResume(
-            'onResume',
+            'onShow',
             emailRecovery: _EmailReconnectRecovery.foregroundResume,
           ),
           operationName: 'AuthenticationCubit.handleLifecycleResume',
@@ -1986,10 +1986,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   bool _canReconnectWithInMemoryCredentials() {
     final EndpointConfig config = endpointConfig;
-    final bool xmppReady =
-        !config.xmppEnabled || _xmppService.hasInMemoryReconnectContext;
-    final bool emailReady = _hasEmailReconnectContext(config);
-    return xmppReady && emailReady;
+    if (config.xmppEnabled && !_xmppService.hasInMemoryReconnectContext) {
+      return false;
+    }
+    if (_hasEmailReconnectContext(config)) {
+      return true;
+    }
+    final sessionCredentials = _emailService?.sessionCredentials;
+    return _lastEmailProvisioningError
+            is EmailProvisioningInitializationException &&
+        sessionCredentials != null &&
+        sessionCredentials.password.isNotEmpty &&
+        sameNormalizedAddressValue(
+          sessionCredentials.address,
+          _xmppService.myJid,
+        );
   }
 
   Future<void> _reconnectXmppForStickySession({required String source}) async {
@@ -3596,6 +3607,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     EmailProvisioningAuthenticationFailedException() =>
       AuthMessageKey.emailAuthFailed,
     EmailProvisioningMissingAddressException() ||
+    EmailProvisioningInitializationException() ||
     EmailProvisioningAccountUnavailableException() ||
     EmailProvisioningConfigurationException() =>
       AuthMessageKey.emailSetupFailed,

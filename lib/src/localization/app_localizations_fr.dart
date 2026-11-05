@@ -9926,6 +9926,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer les paramètres. Vérifiez l’espace disponible et réessayez.';
 
   @override
+  String get emailInitializationError =>
+      'Impossible d’ouvrir le stockage des e-mails sur cet appareil. Redémarrez Axichat et réessayez.';
+
+  @override
   String get emailSetupBusy =>
       'Une autre opération de compte est en cours. Attendez sa fin.';
 

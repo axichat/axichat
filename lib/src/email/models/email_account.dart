@@ -113,6 +113,7 @@ enum ExternalEmailAccountFailure implements Exception {
   storage,
   busy,
   recoveryRequired,
+  initialization,
   unavailable;
 
   String resolve(AppLocalizations l10n) => switch (this) {
@@ -124,6 +125,7 @@ enum ExternalEmailAccountFailure implements Exception {
     ExternalEmailAccountFailure.timeout => l10n.emailSetupTimeout,
     ExternalEmailAccountFailure.certificate => l10n.emailSetupCertificateError,
     ExternalEmailAccountFailure.storage => l10n.emailSetupStorageError,
+    ExternalEmailAccountFailure.initialization => l10n.emailInitializationError,
     ExternalEmailAccountFailure.busy => l10n.emailSetupBusy,
     ExternalEmailAccountFailure.recoveryRequired =>
       l10n.emailSetupRecoveryRequired,

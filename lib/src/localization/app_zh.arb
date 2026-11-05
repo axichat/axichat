@@ -4165,6 +4165,7 @@
   "emailSetupTimeout": "连接尝试超时。请检查设置后重试。",
   "emailSetupCertificateError": "无法验证服务器的安全连接。请向服务商确认服务器名称及证书。",
   "emailSetupStorageError": "无法保存账号设置。请检查可用存储空间后重试。",
+  "emailInitializationError": "无法打开此设备上的邮件存储。请重启 Axichat 后重试。",
   "emailSetupBusy": "另一项账号操作仍在进行，请等待完成。",
   "emailSetupRecoveryRequired": "账号操作仍在进行，结果尚未确定。请等待完成后再更改设置。如果问题持续，请重启 Axichat 并检查账号设置。",
   "emailAdvancedSettings": "高级设置",

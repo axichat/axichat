@@ -40,6 +40,8 @@ class EmailSyncState extends Equatable {
   const EmailSyncState.ready()
     : this._(EmailSyncStatus.ready, message: null, exception: null);
 
+  const EmailSyncState.uninitialized() : this._(EmailSyncStatus.offline);
+
   const EmailSyncState.offline(String message, {DeltaChatException? exception})
     : this._(
         EmailSyncStatus.offline,

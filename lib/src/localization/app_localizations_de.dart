@@ -9895,6 +9895,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Kontoeinstellungen konnten nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.';
 
   @override
+  String get emailInitializationError =>
+      'Der E-Mail-Speicher auf diesem Gerät konnte nicht geöffnet werden. Starte Axichat neu und versuche es erneut.';
+
+  @override
   String get emailSetupBusy =>
       'Ein anderer Kontovorgang läuft noch. Warte, bis er abgeschlossen ist.';
 

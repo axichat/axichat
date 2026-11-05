@@ -4165,6 +4165,7 @@
   "emailSetupTimeout": "Zeitüberschreitung beim Verbindungsversuch. Prüfe deine Einstellungen und versuche es erneut.",
   "emailSetupCertificateError": "Die sichere Verbindung konnte nicht überprüft werden. Prüfe Servername und Zertifikat beim Anbieter.",
   "emailSetupStorageError": "Kontoeinstellungen konnten nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.",
+  "emailInitializationError": "Der E-Mail-Speicher auf diesem Gerät konnte nicht geöffnet werden. Starte Axichat neu und versuche es erneut.",
   "emailSetupBusy": "Ein anderer Kontovorgang läuft noch. Warte, bis er abgeschlossen ist.",
   "emailSetupRecoveryRequired": "Der Kontovorgang läuft noch. Das Ergebnis steht noch nicht fest. Warte vor einer weiteren Änderung. Falls das Problem bleibt, starte Axichat neu und prüfe die Kontoeinstellungen.",
   "emailAdvancedSettings": "Erweiterte Einstellungen",

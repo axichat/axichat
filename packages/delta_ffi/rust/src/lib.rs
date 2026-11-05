@@ -1,5 +1,26 @@
 pub use deltachat::*;
 
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_accounts_finalize(token: *mut std::ffi::c_void) {
+    let accounts = token.cast::<dc_accounts_t>();
+    if accounts.is_null() {
+        return;
+    }
+    dc_accounts_stop_io(accounts);
+    dc_accounts_unref(accounts);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_context_finalize(token: *mut std::ffi::c_void) {
+    let context = token.cast::<dc_context_t>();
+    if context.is_null() {
+        return;
+    }
+    dc_stop_ongoing_process(context);
+    dc_stop_io(context);
+    dc_context_unref(context);
+}
+
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::io::Write;

@@ -9236,6 +9236,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailSetupStorageError => '无法保存账号设置。请检查可用存储空间后重试。';
 
   @override
+  String get emailInitializationError => '无法打开此设备上的邮件存储。请重启 Axichat 后重试。';
+
+  @override
   String get emailSetupBusy => '另一项账号操作仍在进行，请等待完成。';
 
   @override
@@ -18562,6 +18565,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailSetupStorageError => '無法儲存帳戶設定。請檢查可用儲存空間後重試。';
+
+  @override
+  String get emailInitializationError => '無法開啟此裝置上的郵件儲存空間。請重新啟動 Axichat 後再試。';
 
   @override
   String get emailSetupBusy => '另一項帳戶操作仍在進行，請等待完成。';

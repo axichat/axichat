@@ -4344,6 +4344,7 @@
   "emailSetupTimeout": "The connection attempt timed out. Check your settings and try again.",
   "emailSetupCertificateError": "The server’s secure connection could not be verified. Check the server name and certificate with your provider.",
   "emailSetupStorageError": "Account settings could not be saved. Check available storage and try again.",
+  "emailInitializationError": "Email storage could not be opened on this device. Restart Axichat and try again.",
   "emailSetupBusy": "Another account operation is still running. Please wait for it to finish.",
   "emailSetupRecoveryRequired": "The account operation is still finishing. Its result is not yet known. Wait before making another change. If this persists, restart Axichat and check the account settings.",
   "emailAdvancedSettings": "Advanced settings",
