@@ -1803,7 +1803,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       state.allowsAuthenticatedOperations &&
       (_isDesktopLifecyclePlatform ||
           foregroundServiceActive.value ||
-          !_isXmppReconnectPauseBackground(lifecycleState));
+          !_isXmppReconnectPauseBackground(lifecycleState) ||
+          _xmppReconnectPauseTimer?.isActive == true);
 
   void _syncXmppReconnectPauseTimer() {
     if (!state.allowsAuthenticatedOperations ||
@@ -1828,19 +1829,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _xmppReconnectPauseTimer = null;
   }
 
-  void _handleXmppReconnectPauseTimer() {
-    _xmppReconnectPauseTimer = null;
-    Future<void>(() async {
-      try {
-        await _pauseXmppAutomaticReconnectIfStillBackgrounded();
-      } on Exception catch (error, stackTrace) {
-        _log.fine(
-          'Failed to pause background XMPP automatic reconnect.',
-          error,
-          stackTrace,
-        );
-      }
-    });
+  Future<void> _handleXmppReconnectPauseTimer() async {
+    try {
+      await _pauseXmppAutomaticReconnectIfStillBackgrounded();
+    } on Exception catch (error, stackTrace) {
+      _log.fine(
+        'Failed to pause background XMPP automatic reconnect.',
+        error,
+        stackTrace,
+      );
+    }
   }
 
   Future<void> _pauseXmppAutomaticReconnectIfStillBackgrounded() async {
@@ -1856,7 +1854,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (foregroundServiceActive.value) {
       return;
     }
-    await _xmppService.pauseAutomaticReconnect();
+    try {
+      await _xmppService.pauseAutomaticReconnect();
+    } finally {
+      await _linkedXmppAccountService?.setForeground(
+        _linkedXmppSessionsShouldRun(_effectiveLifecycleState),
+      );
+    }
   }
 
   Future<void> _runLifecycleResume({
