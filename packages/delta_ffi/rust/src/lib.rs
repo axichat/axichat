@@ -6,6 +6,16 @@ pub unsafe extern "C" fn axichat_dc_accounts_finalize(token: *mut std::ffi::c_vo
     if accounts.is_null() {
         return;
     }
+    _discard_native_operations(accounts as usize, &[]);
+    let contexts = {
+        let accounts = _block_on((&*accounts).read());
+        accounts
+            .get_all()
+            .into_iter()
+            .filter_map(|id| accounts.get_account(id))
+            .collect::<Vec<_>>()
+    };
+    _discard_native_operations(accounts as usize, &contexts);
     dc_accounts_stop_io(accounts);
     dc_accounts_unref(accounts);
 }
@@ -16,9 +26,19 @@ pub unsafe extern "C" fn axichat_dc_context_finalize(token: *mut std::ffi::c_voi
     if context.is_null() {
         return;
     }
+    _discard_native_operations(context as usize, &[]);
     dc_stop_ongoing_process(context);
     dc_stop_io(context);
     dc_context_unref(context);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_context_release(token: *mut std::ffi::c_void) {
+    let context = token.cast::<dc_context_t>();
+    if !context.is_null() {
+        _discard_native_operations(context as usize, &[]);
+        dc_context_unref(context);
+    }
 }
 
 use std::collections::HashMap;
@@ -31,6 +51,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use brotli::DecompressorWriter;
+use deltachat_core::accounts::Accounts;
 use deltachat_core::chat::ChatId;
 use deltachat_core::constants::{Blocked, Chattype, DC_CHAT_ID_LAST_SPECIAL};
 use deltachat_core::contact::{self, Origin};
@@ -43,7 +64,7 @@ use mailparse::{parse_mail, DispositionType, ParsedMail};
 use pgp::types::KeyDetails;
 use serde_json::json;
 use tokio::runtime::Runtime;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, RwLock};
 
 const STORED_MIME_QUERY: &str = "SELECT mime_headers, mime_compressed FROM msgs WHERE id=?";
 const RFC724_MID_QUERY: &str = "SELECT rfc724_mid FROM msgs WHERE id=?";
@@ -102,6 +123,328 @@ static _ACTIVE_BACKGROUND_FETCHES: LazyLock<Mutex<HashMap<usize, Arc<Notify>>>> 
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static _ACTIVE_CONTEXT_BACKGROUND_FETCHES: LazyLock<Mutex<HashMap<usize, Arc<Notify>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static _NATIVE_OPERATIONS: LazyLock<Mutex<_NativeOperations>> =
+    LazyLock::new(|| Mutex::new(_NativeOperations::default()));
+
+#[derive(Default)]
+struct _NativeOperations {
+    next_id: u64,
+    pending: HashMap<u64, _NativeOperation>,
+    active: HashMap<u64, Arc<_NativeOperationCancellation>>,
+}
+
+struct _NativeOperationCancellation {
+    owner: usize,
+    kind: i32,
+    context_identity: Option<usize>,
+    stopped: AtomicBool,
+    signal: Arc<Notify>,
+}
+
+impl _NativeOperationCancellation {
+    fn clear_fetch_registration(&self) {
+        let registry = match self.kind {
+            1 => &*_ACTIVE_CONTEXT_BACKGROUND_FETCHES,
+            6 => &*_ACTIVE_BACKGROUND_FETCHES,
+            _ => return,
+        };
+        let mut active = registry
+            .lock()
+            .expect("active background fetch registry poisoned");
+        if active
+            .get(&self.owner)
+            .is_some_and(|signal| Arc::ptr_eq(signal, &self.signal))
+        {
+            active.remove(&self.owner);
+        }
+    }
+}
+
+enum _NativeOperationResource {
+    Context(Context),
+    Accounts(Arc<RwLock<Accounts>>),
+}
+
+struct _NativeOperation {
+    resource: _NativeOperationResource,
+    kind: i32,
+    argument: u64,
+    cancellation: Arc<_NativeOperationCancellation>,
+}
+
+struct _NativeOperationGuard {
+    id: u64,
+    cancellation: Arc<_NativeOperationCancellation>,
+}
+
+impl Drop for _NativeOperationGuard {
+    fn drop(&mut self) {
+        self.cancellation.clear_fetch_registration();
+        _NATIVE_OPERATIONS
+            .lock()
+            .expect("native operations poisoned")
+            .active
+            .remove(&self.id);
+    }
+}
+
+fn _prepare_native_operation(
+    owner: usize,
+    resource: _NativeOperationResource,
+    kind: i32,
+    argument: u64,
+) -> u64 {
+    let id = {
+        let mut operations = _NATIVE_OPERATIONS
+            .lock()
+            .expect("native operations poisoned");
+        let Some(id) = operations.next_id.checked_add(1) else {
+            return 0;
+        };
+        operations.next_id = id;
+        id
+    };
+    let signal = match kind {
+        1 => _register_active_context_background_fetch(owner),
+        6 => _register_active_background_fetch(owner),
+        _ => Some(Arc::new(Notify::new())),
+    };
+    let Some(signal) = signal else {
+        return 0;
+    };
+    let cancellation = Arc::new(_NativeOperationCancellation {
+        owner,
+        kind,
+        context_identity: match &resource {
+            _NativeOperationResource::Context(context) => Some(_context_identity(context)),
+            _NativeOperationResource::Accounts(_) => None,
+        },
+        stopped: AtomicBool::new(false),
+        signal,
+    });
+    let mut operations = _NATIVE_OPERATIONS
+        .lock()
+        .expect("native operations poisoned");
+    operations.active.insert(id, cancellation.clone());
+    operations.pending.insert(
+        id,
+        _NativeOperation {
+            resource,
+            kind,
+            argument,
+            cancellation,
+        },
+    );
+    id
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_context_prepare_operation(
+    context: *mut dc_context_t,
+    kind: i32,
+    argument: u64,
+) -> u64 {
+    let Some(context_ref) = context.as_ref() else {
+        return 0;
+    };
+    if !matches!(kind, 1..=4) || (kind == 1 && argument <= 2) {
+        return 0;
+    }
+    _prepare_native_operation(
+        context as usize,
+        _NativeOperationResource::Context(context_ref.clone()),
+        kind,
+        argument,
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_accounts_prepare_operation(
+    accounts: *mut dc_accounts_t,
+    kind: i32,
+    argument: u64,
+) -> u64 {
+    let Some(accounts_ref) = accounts.as_ref() else {
+        return 0;
+    };
+    if !matches!(kind, 3..=6)
+        || (kind == 6 && argument <= 2)
+        || (kind == 5 && u32::try_from(argument).is_err())
+    {
+        return 0;
+    }
+    _prepare_native_operation(
+        accounts as usize,
+        _NativeOperationResource::Accounts(std::ops::Deref::deref(accounts_ref).clone()),
+        kind,
+        argument,
+    )
+}
+
+fn _context_identity(context: &Context) -> usize {
+    std::ptr::from_ref(std::ops::Deref::deref(context)) as usize
+}
+
+fn _discard_native_operations(owner: usize, contexts: &[Context]) {
+    let (pending, cancellations) = {
+        let mut operations = _NATIVE_OPERATIONS
+            .lock()
+            .expect("native operations poisoned");
+        let ids: Vec<u64> = operations
+            .active
+            .iter()
+            .filter_map(|(id, cancellation)| {
+                (cancellation.owner == owner
+                    || contexts.iter().any(|context| {
+                        Some(_context_identity(context)) == cancellation.context_identity
+                    }))
+                .then_some(*id)
+            })
+            .collect();
+        let mut pending = Vec::new();
+        let mut cancellations = Vec::new();
+        for id in ids {
+            if let Some(operation) = operations.pending.remove(&id) {
+                pending.push((id, operation));
+            }
+            if let Some(cancellation) = operations.active.remove(&id) {
+                cancellation.stopped.store(true, Ordering::Release);
+                cancellation.clear_fetch_registration();
+                cancellations.push(cancellation);
+            }
+        }
+        (pending, cancellations)
+    };
+    for cancellation in &cancellations {
+        cancellation.signal.notify_one();
+    }
+    for (id, operation) in pending {
+        drop(_NativeOperationGuard {
+            id,
+            cancellation: operation.cancellation.clone(),
+        });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn axichat_dc_discard_operation(id: u64) {
+    let operation = _NATIVE_OPERATIONS
+        .lock()
+        .expect("native operations poisoned")
+        .pending
+        .remove(&id);
+    if let Some(operation) = operation {
+        drop(_NativeOperationGuard {
+            id,
+            cancellation: operation.cancellation.clone(),
+        });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
+    let operation = _NATIVE_OPERATIONS
+        .lock()
+        .expect("native operations poisoned")
+        .pending
+        .remove(&id);
+    let Some(operation) = operation else {
+        return _string_to_c("Native operation is no longer available".to_string());
+    };
+    let _guard = _NativeOperationGuard {
+        id,
+        cancellation: operation.cancellation.clone(),
+    };
+    let cancellation = &operation.cancellation;
+    let result = _block_on(async {
+        if cancellation.stopped.load(Ordering::Acquire) {
+            return "Canceled".to_string();
+        }
+        match (&operation.resource, operation.kind) {
+            (_NativeOperationResource::Context(context), 1) => {
+                let fetched = tokio::select! {
+                    biased;
+                    _ = cancellation.signal.notified() => false,
+                    result = context.background_fetch() => result.is_ok(),
+                    _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
+                };
+                if fetched { "1" } else { "0" }.to_string()
+            }
+            (_NativeOperationResource::Context(context), 2) => {
+                #[allow(deprecated)]
+                let configure = context.configure();
+                tokio::pin!(configure);
+                let result = loop {
+                    if cancellation.stopped.load(Ordering::Acquire) {
+                        context.stop_ongoing().await;
+                    }
+                    tokio::select! {
+                        result = &mut configure => break result,
+                        _ = cancellation.signal.notified() => {},
+                        _ = tokio::time::sleep(Duration::from_millis(10)), if cancellation.stopped.load(Ordering::Acquire) => {},
+                    }
+                };
+                match result {
+                    Ok(()) => String::new(),
+                    Err(error) => format!("{error:#}"),
+                }
+            }
+            (_NativeOperationResource::Context(context), kind @ (3 | 4)) => {
+                if kind == 3 && !cancellation.stopped.load(Ordering::Acquire) {
+                    context.start_io().await;
+                } else {
+                    context.stop_io().await;
+                }
+                if cancellation.stopped.load(Ordering::Acquire) {
+                    context.stop_io().await;
+                }
+                String::new()
+            }
+            (_NativeOperationResource::Accounts(accounts), kind @ (3 | 4)) => {
+                let mut accounts = accounts.write().await;
+                if !cancellation.stopped.load(Ordering::Acquire) && kind == 3 {
+                    accounts.start_io().await;
+                } else {
+                    accounts.stop_io().await;
+                }
+                if cancellation.stopped.load(Ordering::Acquire) {
+                    accounts.stop_io().await;
+                }
+                String::new()
+            }
+            (_NativeOperationResource::Accounts(accounts), 5) => {
+                let mut accounts = accounts.write().await;
+                if cancellation.stopped.load(Ordering::Acquire) {
+                    return "0".to_string();
+                }
+                match accounts.remove_account(operation.argument as u32).await {
+                    Ok(()) => "1",
+                    Err(error) => {
+                        accounts.emit_event(EventType::Error(format!(
+                            "Failed to remove account: {error:#}"
+                        )));
+                        "0"
+                    }
+                }
+                .to_string()
+            }
+            (_NativeOperationResource::Accounts(accounts), 6) => {
+                let fetch = accounts
+                    .read()
+                    .await
+                    .background_fetch(Duration::from_secs(operation.argument));
+                let fetched = tokio::select! {
+                    biased;
+                    _ = cancellation.signal.notified() => false,
+                    _ = fetch => true,
+                };
+                if fetched { "1" } else { "0" }.to_string()
+            }
+            _ => "Invalid native operation".to_string(),
+        }
+    });
+    _string_to_c(result)
+}
 
 fn _block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     _RUNTIME.block_on(future)

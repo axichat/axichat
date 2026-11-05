@@ -53,7 +53,8 @@ class DeltaSafe {
     ),
   );
   static final _nativeContextReferenceFinalizer = ffi.NativeFinalizer(
-    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>('dc_context_unref'),
+    loadDeltaLibrary()
+        .lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_release'),
   );
   final ffi.NativeFinalizer? _accountsFinalizer;
   final ffi.NativeFinalizer? _contextFinalizer;
@@ -120,81 +121,130 @@ class DeltaSafe {
   }
 }
 
+enum _NativeOperation {
+  contextBackgroundFetch(1),
+  configure(2),
+  startIo(3),
+  stopIo(4),
+  removeAccount(5),
+  accountsBackgroundFetch(6);
+
+  const _NativeOperation(this.nativeValue);
+
+  final int nativeValue;
+}
+
+Future<String> _runNativeOperation(
+  int address,
+  _NativeOperation operation, {
+  required bool accounts,
+  int argument = 0,
+}) async {
+  final prepare = loadDeltaLibrary().lookupFunction<
+      ffi.Uint64 Function(ffi.Pointer<ffi.Void>, ffi.Int32, ffi.Uint64),
+      int Function(ffi.Pointer<ffi.Void>, int, int)>(
+    accounts
+        ? 'axichat_dc_accounts_prepare_operation'
+        : 'axichat_dc_context_prepare_operation',
+  );
+  final id = prepare(
+    ffi.Pointer<ffi.Void>.fromAddress(address),
+    operation.nativeValue,
+    argument,
+  );
+  if (id == 0) {
+    throw const DeltaOperationException('Could not prepare native operation');
+  }
+  try {
+    final result = await _executeNativeOperation(id);
+    if (result == null) {
+      throw const DeltaOperationException('Missing native operation result');
+    }
+    return result;
+  } finally {
+    final discard = loadDeltaLibrary()
+        .lookupFunction<ffi.Void Function(ffi.Uint64), void Function(int)>(
+      'axichat_dc_discard_operation',
+    );
+    discard(id);
+  }
+}
+
+Future<String?> _executeNativeOperation(int id) => Isolate.run(() {
+      final bindings = DeltaChatBindings(loadDeltaLibrary());
+      final run = loadDeltaLibrary().lookupFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Uint64),
+          ffi.Pointer<ffi.Char> Function(int)>(
+        'axichat_dc_run_operation',
+      );
+      return _takeString(run(id), bindings: bindings);
+    });
+
+Future<bool> _runNativeBooleanOperation(
+  int address,
+  _NativeOperation operation, {
+  required bool accounts,
+  required int argument,
+}) async =>
+    switch (await _runNativeOperation(
+      address,
+      operation,
+      accounts: accounts,
+      argument: argument,
+    )) {
+      '1' => true,
+      '0' => false,
+      final error => throw DeltaOperationException(error),
+    };
+
 Future<bool> _runNativeAccountsBackgroundFetch({
   required int accountsAddress,
   required int timeoutSeconds,
-}) {
-  return Isolate.run(() {
-    final bindings = DeltaChatBindings(loadDeltaLibrary());
-    final accounts = ffi.Pointer<dc_accounts_t>.fromAddress(accountsAddress);
-    return bindings.axichat_dc_accounts_background_fetch(
-          accounts,
-          timeoutSeconds,
-        ) !=
-        0;
-  });
-}
+}) =>
+    _runNativeBooleanOperation(
+      accountsAddress,
+      _NativeOperation.accountsBackgroundFetch,
+      accounts: true,
+      argument: timeoutSeconds,
+    );
 
 Future<bool> _runNativeContextBackgroundFetch({
   required int contextAddress,
   required int timeoutSeconds,
-}) {
-  return Isolate.run(() {
-    final bindings = DeltaChatBindings(loadDeltaLibrary());
-    final context = ffi.Pointer<dc_context_t>.fromAddress(contextAddress);
-    return bindings.axichat_dc_context_background_fetch(
-          context,
-          timeoutSeconds,
-        ) !=
-        0;
-  });
-}
+}) =>
+    _runNativeBooleanOperation(
+      contextAddress,
+      _NativeOperation.contextBackgroundFetch,
+      accounts: false,
+      argument: timeoutSeconds,
+    );
 
 Future<void> _runNativeConfiguration(int contextAddress) async {
-  final error = await Isolate.run(() {
-    final bindings = DeltaChatBindings(loadDeltaLibrary());
-    final context = ffi.Pointer<dc_context_t>.fromAddress(contextAddress);
-    return _takeString(
-      bindings.axichat_dc_configure_wait(context),
-      bindings: bindings,
-    );
-  });
-  if (error == null) {
-    throw const DeltaOperationException('Missing native configuration result');
-  }
+  final error = await _runNativeOperation(
+    contextAddress,
+    _NativeOperation.configure,
+    accounts: false,
+  );
   if (error.isNotEmpty) throw DeltaOperationException(error);
 }
 
 Future<bool> _runNativeAccountRemoval(int accountsAddress, int accountId) =>
-    Isolate.run(() {
-      final bindings = DeltaChatBindings(loadDeltaLibrary());
-      return bindings.dc_accounts_remove_account(
-            ffi.Pointer<dc_accounts_t>.fromAddress(accountsAddress),
-            accountId,
-          ) !=
-          0;
-    });
+    _runNativeBooleanOperation(
+      accountsAddress,
+      _NativeOperation.removeAccount,
+      accounts: true,
+      argument: accountId,
+    );
 
 Future<void> _runNativeIo(int address,
-        {required bool accounts, required bool start}) =>
-    Isolate.run(() {
-      final bindings = DeltaChatBindings(loadDeltaLibrary());
-      if (accounts) {
-        final pointer = ffi.Pointer<dc_accounts_t>.fromAddress(address);
-        if (start) {
-          bindings.dc_accounts_start_io(pointer);
-        } else {
-          bindings.dc_accounts_stop_io(pointer);
-        }
-      } else {
-        final pointer = ffi.Pointer<dc_context_t>.fromAddress(address);
-        if (start) {
-          bindings.dc_start_io(pointer);
-        } else {
-          bindings.dc_stop_io(pointer);
-        }
-      }
-    });
+    {required bool accounts, required bool start}) async {
+  final error = await _runNativeOperation(
+    address,
+    start ? _NativeOperation.startIo : _NativeOperation.stopIo,
+    accounts: accounts,
+  );
+  if (error.isNotEmpty) throw DeltaOperationException(error);
+}
 
 typedef _DcGetConfigNative = ffi.Pointer<ffi.Char> Function(
   ffi.Pointer<dc_context_t>,

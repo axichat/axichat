@@ -56,6 +56,15 @@ ffi.DynamicLibrary _openDeltaLibrary() {
           .lookup<ffi.NativeFinalizerFunction>('axichat_dc_accounts_finalize');
       library
           .lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_finalize');
+      library.lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_release');
+      for (final symbol in const [
+        'axichat_dc_context_prepare_operation',
+        'axichat_dc_accounts_prepare_operation',
+        'axichat_dc_run_operation',
+        'axichat_dc_discard_operation',
+      ]) {
+        library.lookup<ffi.Void>(symbol);
+      }
       library.lookup<
           ffi.NativeFunction<
               ffi.Int Function(
