@@ -15647,6 +15647,10 @@ QueryExecutor _openDatabase(File file, String passphrase) {
 
 QueryExecutor _openInMemoryDatabase() {
   return LazyDatabase(() async {
+    if (Platform.isAndroid) {
+      await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
+      open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+    }
     return NativeDatabase.memory();
   });
 }
