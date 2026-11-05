@@ -390,12 +390,6 @@ final class _LinkedXmppSession {
         );
         continue;
       }
-      if (event is mox.AuthenticationFailedEvent) {
-        throw LinkedXmppAccountException(
-          LinkedXmppAccountFailure.authentication,
-          event.saslError,
-        );
-      }
       if (event is mox.NonRecoverableErrorEvent) {
         throw LinkedXmppAccountException(
           _isAuthenticationError(event.error)
@@ -1043,12 +1037,12 @@ final class _LinkedXmppSession {
 
   bool _isAuthenticationError(mox.XmppError error) {
     if (error is mox.NegotiatorReturnedError) {
-      final inner = error.error;
-      return inner is mox.SaslNotAuthorizedError ||
-          inner is mox.SaslCredentialsExpiredError ||
-          inner is mox.SaslAccountDisabledError;
+      return _isAuthenticationError(error.error);
     }
-    return error is mox.InvalidHandshakeCredentialsError;
+    return error is mox.SaslNotAuthorizedError ||
+        error is mox.SaslCredentialsExpiredError ||
+        error is mox.SaslAccountDisabledError ||
+        error is mox.InvalidHandshakeCredentialsError;
   }
 
   bool _isCurrentStream(int streamEpoch) =>
