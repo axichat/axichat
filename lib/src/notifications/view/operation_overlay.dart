@@ -774,17 +774,32 @@ class _PendingInsertion {
 }
 
 class _ToastEntry {
-  _ToastEntry({required this.operation, required TickerProvider vsync})
-    : spinnerController = AnimationController(
+  _ToastEntry({required XmppOperation operation, required TickerProvider vsync})
+    : _operation = operation,
+      spinnerController = AnimationController(
         duration: CircularProgressIndicator.defaultAnimationDuration,
         vsync: vsync,
       ) {
-    spinnerController
-      ..value = _initialSpinnerPhaseFor(operation)
-      ..repeat();
+    spinnerController.value = _initialSpinnerPhaseFor(operation);
+    _syncSpinner();
   }
 
-  XmppOperation operation;
+  XmppOperation _operation;
+  XmppOperation get operation => _operation;
+
+  set operation(XmppOperation value) {
+    _operation = value;
+    _syncSpinner();
+  }
+
+  void _syncSpinner() {
+    if (operation.status == XmppOperationStatus.inProgress) {
+      if (!spinnerController.isAnimating) spinnerController.repeat();
+    } else {
+      spinnerController.stop();
+    }
+  }
+
   bool spinnerMinimumElapsed = false;
   XmppOperation? pendingFinalOperation;
   final AnimationController spinnerController;
