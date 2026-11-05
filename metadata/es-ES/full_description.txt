@@ -1,30 +1,35 @@
-Axichat es un cliente de correo y chat de código abierto, con notificaciones push de primera parte (nunca FCM) y una interfaz centrada en conversaciones.
+Axichat es un cliente multiplataforma de correo electrónico, chat y calendario, con notificaciones push propias (sin FCM) y una interfaz centrada en las conversaciones.
 
-Conecta cuentas compatibles con IMAP/SMTP mediante ajustes predefinidos, ayuda o configuración TLS manual. El proveedor debe permitir el acceso con contraseña y puede exigir una contraseña de aplicación o un plan compatible. No se admite la conexión directa con Outlook ni Microsoft 365. Puedes reenviar correo a tu dirección axi.im; esto no sincroniza el buzón original.
+Consigue tu dirección name@axi.im. Regístrate aquí: https://axi.chat/register/
 
-Consigue tu dirección username@axi.im en https://axi.chat/register.
+Tus contactos no necesitan Axichat para hablar contigo. Tu dirección axi.im sirve tanto para chat XMPP como para correo electrónico. También puedes conectar cuentas XMPP existentes y cuentas de correo IMAP/SMTP compatibles con acceso mediante contraseña. Hay ajustes predefinidos y ayuda para Gmail, Fastmail, Yahoo Mail, AOL Mail, GMX, mail.com, WEB.DE, Zoho Mail, Yandex Mail, Mail.ru, T-Online, mailbox.org, StartMail, Runbox y Purelymail. Se aplican las restricciones del proveedor, los requisitos de contraseñas de aplicación y las condiciones del plan. No se admite la conexión directa con Outlook ni Microsoft 365.
 
-Para más privacidad y seguridad, aloja tu propio servidor siguiendo la guía en https://github.com/axichat/selfhost.
+Axichat admite el cifrado de extremo a extremo OMEMO (E2EE) para mantener privados los mensajes XMPP directos y los archivos adjuntos. El cifrado del correo usa PGP (OpenPGP) y es opcional y experimental. Una base de datos cifrada protege el historial local de mensajes. El chat XMPP federado y el correo a través de SMTP e IMAP te permiten comunicarte entre proveedores. Para tener más control sobre tu privacidad y seguridad en estas redes descentralizadas, puedes usar un servidor autoalojado: https://github.com/axichat/selfhost.
+
+El calendario integrado combina una agenda y un planificador de tareas: convierte mensajes en tareas y añade una lista de verificación para los siguientes pasos. La programación de reuniones utiliza invitaciones por correo electrónico y puedes compartir calendarios con otras aplicaciones mediante archivos adjuntos iCalendar (ICS). El modo invitado te permite usar el calendario como organizador sin conexión y sin iniciar sesión.
 
 Características destacadas:
-- Notificaciones push de primera parte
-- Convierte el correo tradicional en mensajería instantánea
-- Sincronización entre todos tus dispositivos (móvil y escritorio)
-- Chats de grupo
+- Notificaciones push propias
+- Convierte los hilos de correo tradicionales en chats sencillos
+- Sincronización entre móviles y equipos de escritorio
+- Chat de grupo y mensajería instantánea (IM)
 - Avatares
-- Reenvío y respuesta fáciles
+- Respuestas, citas y reenvíos
 - Reacciones con emojis
 - Confirmaciones de entrega y lectura
 - Indicadores de escritura
 - Adjuntos
 - Mensajes fijados
-- Reconexión automática para que no se pierdan mensajes
-- Calendario fácil con arrastrar y soltar
-- Programación en lenguaje natural sin IA
-- Añadir al calendario con un toque desde mensajes de texto
+- Reconexión automática
+- Calendario con arrastrar y soltar y lista de tareas pendientes
+- Eventos recurrentes, listas de verificación, fechas límite y recordatorios
+- Planificador de reuniones con invitaciones por correo y seguimiento de respuestas (RSVP)
 - Modo invitado para planificar sin conexión
-- Funciona sin Google, Firebase ni FCM
+- Cifrado de extremo a extremo para el chat directo
+- Funciona sin Google Services, Firebase ni FCM
 - Sin rastreadores ni anuncios
+
+Disponible para Android (incluidos los dispositivos sin servicios de Google), iOS, Linux, macOS y Windows.
 
 <strong>Nota:</strong> Axichat sigue en desarrollo activo, por lo que algunas funciones pueden fallar.
 

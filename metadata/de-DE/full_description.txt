@@ -1,30 +1,35 @@
-Axichat ist ein Open-Source-Client für E-Mail und Chat, mit First-Party-Push-Benachrichtigungen (niemals FCM) und einer gesprächszentrierten Oberfläche.
+Axichat ist ein plattformübergreifender Client für E-Mail, Chat und Kalender mit First-Party-Push-Benachrichtigungen (ohne FCM) und einer auf Unterhaltungen ausgerichteten Oberfläche.
 
-Verknüpfe kompatible IMAP/SMTP-E-Mail-Konten mit Anbietervorgaben, Einrichtungshilfe oder manuellen TLS-Einstellungen. Der Anbieter muss passwortbasierten Zugriff erlauben und kann ein App-Passwort oder einen geeigneten Tarif verlangen. Direkte Verbindungen mit Outlook und Microsoft 365 werden nicht unterstützt. Die Weiterleitung an deine axi.im-Adresse bleibt möglich; sie synchronisiert das ursprüngliche Postfach nicht.
+Hol dir deine name@axi.im-Adresse. Registriere dich hier: https://axi.chat/register/
 
-Hol dir deine username@axi.im-Adresse auf https://axi.chat/register.
+Deine Kontakte brauchen Axichat nicht, um mit dir zu kommunizieren. Deine axi.im-Adresse funktioniert sowohl für XMPP-Chat als auch für E-Mail. Du kannst auch bestehende XMPP-Konten sowie kompatible passwortbasierte IMAP/SMTP-E-Mail-Konten verbinden. Anbietervorgaben und Einrichtungshilfe gibt es für Gmail, Fastmail, Yahoo Mail, AOL Mail, GMX, mail.com, WEB.DE, Zoho Mail, Yandex Mail, Mail.ru, T-Online, mailbox.org, StartMail, Runbox und Purelymail. Es gelten Einschränkungen des Anbieters, Anforderungen an App-Passwörter und Tarifvoraussetzungen. Direkte Verbindungen zu Outlook und Microsoft 365 werden nicht unterstützt.
 
-Für zusätzliche Privatsphäre und Sicherheit kannst du deinen eigenen Server betreiben – folge dazu der Anleitung auf https://github.com/axichat/selfhost.
+Axichat unterstützt OMEMO-Ende-zu-Ende-Verschlüsselung (E2EE), um direkte XMPP-Nachrichten und Dateianhänge privat zu halten. Die E-Mail-Verschlüsselung verwendet PGP (OpenPGP) und ist optional und experimentell. Eine verschlüsselte Datenbank schützt deinen lokalen Nachrichtenverlauf. Föderierter XMPP-Chat und E-Mail über SMTP und IMAP verbinden dich über Anbietergrenzen hinweg. Für mehr Kontrolle über Privatsphäre und Sicherheit in diesen dezentralen Netzwerken kannst du einen selbst gehosteten Server verwenden: https://github.com/axichat/selfhost.
+
+Der integrierte Kalender kombiniert eine Terminübersicht mit einem Aufgabenplaner: Wandle Nachrichten in Aufgaben um und ergänze eine Checkliste für die nächsten Schritte. Die Besprechungsplanung nutzt E-Mail-Einladungen, und Kalender lassen sich über Anhänge im Format iCalendar (ICS) mit anderen Apps teilen. Im Gastmodus kannst du den Kalender ohne Anmeldung als Offline-Planer nutzen.
 
 Funktionshighlights:
 - First-Party-Push-Benachrichtigungen
-- Verwandelt klassische E-Mail in Instant-Messenger-Stil
-- Synchronisierung auf allen deinen Geräten (Mobil und Desktop)
-- Gruppenchats
+- Verwandelt klassische E-Mail-Verläufe in einfache Chats
+- Synchronisierung zwischen Mobilgeräten und Desktop
+- Gruppenchat und Instant Messaging (IM)
 - Avatare
-- Einfaches Weiterleiten und Antworten
+- Antworten, Zitieren und Weiterleiten
 - Emoji-Reaktionen
 - Zustell- und Lesebestätigungen
 - Tippindikatoren
 - Anhänge
 - Angepinnte Nachrichten
-- Automatische Wiederverbindung, damit Nachrichten nicht verloren gehen
-- Einfacher Drag-and-drop-Kalender
-- Planung in natürlicher Sprache ohne KI
-- Mit einem Tipp aus einfachen Textnachrichten in den Kalender
+- Automatische Wiederverbindung
+- Drag-and-drop-Kalender und To-do-Liste
+- Wiederkehrende Termine, Checklisten, Fristen und Erinnerungen
+- Besprechungsplaner mit E-Mail-Einladungen und RSVP-Nachverfolgung
 - Gastmodus für Offline-Planung
-- Funktioniert ohne Google, Firebase und FCM
+- Ende-zu-Ende-Verschlüsselung für direkte Chats
+- Funktioniert ohne Google Services, Firebase oder FCM
 - Keine Tracker und keine Werbung
+
+Verfügbar für Android (einschließlich Geräten ohne Google-Dienste), iOS, Linux, macOS und Windows.
 
 <strong>Hinweis:</strong> Axichat wird noch aktiv entwickelt, daher können Dinge kaputtgehen.
 

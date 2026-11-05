@@ -1,32 +1,35 @@
-Axichat is a free, open-source, cross-platform email, chat, and calendar client with first-party push notifications (without FCM) and a conversation-focused interface.
-
-Link compatible IMAP/SMTP email accounts with provider presets, setup help, or manual TLS settings. Your provider must allow password-based access and may require an app password or eligible plan. Direct Outlook and Microsoft 365 linking is not supported. Forwarding mail to your axi.im address remains available; it does not synchronize the original mailbox.
+Axichat is a cross-platform email, chat, and calendar client with first-party push notifications (without FCM) and a conversation-focused interface.
 
 Claim your name@axi.im. Register here: https://axi.chat/register/
 
-Your chat address (JID) and email address are the same.
+Your contacts don't need Axichat to talk to you. Your axi.im address works for both XMPP chat and email. You can also connect existing XMPP accounts, plus compatible password-based IMAP/SMTP email accounts. Provider presets and help are available for Gmail, Fastmail, Yahoo Mail, AOL Mail, GMX, mail.com, WEB.DE, Zoho Mail, Yandex Mail, Mail.ru, T-Online, mailbox.org, StartMail, Runbox, and Purelymail. Provider restrictions, app-password requirements, and plan eligibility apply. Direct Outlook and Microsoft 365 linking is not supported.
 
-For additional privacy and security, run your own server by following the self-hosting guide at https://github.com/axichat/selfhost.
+Axichat supports OMEMO end-to-end encryption (E2EE) to keep direct XMPP messages and file attachments private. Email encryption uses PGP (OpenPGP) and is optional and experimental. An encrypted database keeps local message history secure. Federated XMPP chat and email over SMTP and IMAP connect you across providers. For more control over privacy and security on these decentralized networks, you can use a self hosted server: https://github.com/axichat/selfhost.
+
+The built-in calendar combines an agenda and a task planner: turn messages into tasks and add a checklist for the next steps. Meeting scheduling uses email invitations, and calendar sharing works with other apps through iCalendar (ICS) attachments. Guest mode lets you use the calendar as an offline organizer without signing in.
 
 Feature highlights:
 - First-party push notifications
 - Turn traditional email threads into easy chats
-- Sync across all your devices (mobile and desktop)
-- Group chats
+- Sync across mobile and desktop
+- Group chat and instant messaging (IM)
 - Avatars
-- Easy forwarding and replying
+- Replying, quoting, and forwarding
 - Emoji reactions
 - Delivery and read receipts
 - Typing indicators
 - Attachments
 - Pinned messages
-- Automatic reconnect to keep messages from dropping
-- Easy drag-and-drop calendar
-- Explicit calendar scheduling controls
-- Add shared calendar attachments to your calendar
+- Automatic reconnect
+- Drag-and-drop calendar and todo list
+- Recurring events, checklists, deadlines, and reminders
+- Meeting scheduler with email invitations and RSVP tracking
 - Guest mode for offline planning
+- End-to-end encryption for direct chat
 - Works without Google Services, Firebase, or FCM
 - No trackers or ads
+
+Available on Android (including degoogled devices), iOS, Linux, macOS, and Windows.
 
 <strong>Note:</strong> Axichat is still under active development, so things may break.
 
