@@ -135,8 +135,7 @@ Future<ExportSaveResult> savePreparedExport({
         )) {
       try {
         if (await source.exists()) await source.delete();
-      } on FileSystemException {
-      }
+      } on FileSystemException {}
     }
   }
 }

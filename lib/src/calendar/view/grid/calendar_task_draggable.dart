@@ -13,6 +13,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
+
 import 'calendar_task_geometry.dart';
 
 typedef CalendarTaskSnapshotBuilder = CalendarTask Function();

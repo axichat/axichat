@@ -2,8 +2,11 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
+
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+
 import 'dart:io';
+
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 
@@ -204,8 +207,7 @@ class CalendarTransferService {
     } on FileSystemException {
       try {
         await file.delete();
-      } on FileSystemException {
-      }
+      } on FileSystemException {}
       rethrow;
     }
   }

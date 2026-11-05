@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
+
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 
