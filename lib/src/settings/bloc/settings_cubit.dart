@@ -23,6 +23,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/storage/credential_store.dart';
+import 'package:axichat/src/storage/saved_login_store.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -129,8 +130,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       CredentialStore.registerKey(_storedLoginJidKeyName);
   final RegisteredCredentialKey _backgroundMessagingPreferencesKey =
       CredentialStore.registerKey('background_messaging_by_address_v1');
-  final RegisteredCredentialKey _accountWelcomeShownKey =
-      CredentialStore.registerKey('account_welcome_shown_by_address_v1');
   final RegisteredCredentialKey _emailWebViewTipShownKey =
       CredentialStore.registerKey('email_webview_tip_shown_by_address_v1');
   final RegisteredCredentialKey _calendarTaskDragTipShownKey =
@@ -346,7 +345,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  int _accountActivation = 0;
+
   Future<void> activateAccountSettings(String? accountJid) async {
+    final activation = ++_accountActivation;
     final requestedAccountJid = _normalizedAccountJid(accountJid);
     final principalJid = _normalizedAccountJid(_xmppService?.myJid);
     if (requestedAccountJid != null &&
@@ -355,7 +357,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       throw StateError('Settings account must match the principal XMPP JID.');
     }
     await _settingsSyncSubscription?.cancel();
+    if (activation != _accountActivation) return;
     _settingsSyncSubscription = null;
+    _pendingOfflineAccessChoice = null;
     _cancelFeedbackPromptTimer();
     if (requestedAccountJid == null) {
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
@@ -365,7 +369,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _applySettingsSideEffects(nextState);
       return;
     }
-    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+    if (activation != _accountActivation ||
+        !sameBareAddress(_xmppService?.myJid, principalJid)) {
       return;
     }
     final accountKey = _accountKeyForJid(principalJid)!;
@@ -393,7 +398,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       final legacyAccountJson = await _legacyAccountSettingsJsonFor(
         principalJid,
       );
-      if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+      if (activation != _accountActivation ||
+          !sameBareAddress(_xmppService?.myJid, principalJid)) {
         return;
       }
       if (legacyAccountJson != null) {
@@ -406,7 +412,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       }
       final legacyBackgroundPreference =
           await _legacyBackgroundMessagingPreference(principalJid);
-      if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+      if (activation != _accountActivation ||
+          !sameBareAddress(_xmppService?.myJid, principalJid)) {
         return;
       }
       if (legacyBackgroundPreference != null) {
@@ -434,6 +441,19 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         ),
       );
     }
+    final access = await _savedLoginStore?.readAccess(requestedAccountJid);
+    if (activation != _accountActivation ||
+        _normalizedAccountJid(_xmppService?.myJid) != requestedAccountJid) {
+      return;
+    }
+    nextState = nextState.copyWith(
+      allowOfflineAccess: access == SavedLoginAccess.offline,
+    );
+    if (access == null || access == SavedLoginAccess.unavailable) {
+      nextState = nextState.markGlobalSettingsFailed({
+        GlobalSettingId.allowOfflineAccess,
+      });
+    }
     nextState = _feedbackPromptStateForNow(nextState);
     nextState = _withBootstrapDeviceSettings(nextState);
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(nextState);
@@ -442,13 +462,15 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _applySettingsSideEffects(nextState);
     await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
-    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+    if (activation != _accountActivation ||
+        !sameBareAddress(_xmppService?.myJid, principalJid)) {
       return;
     }
     if (hadPendingDeviceSettingsMigration) {
       await _persistHydratedEnvelope();
     }
-    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+    if (activation != _accountActivation ||
+        !sameBareAddress(_xmppService?.myJid, principalJid)) {
       return;
     }
     final latestAccountJson = _accountSettingsJsonByKey[accountKey];
@@ -493,7 +515,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     await _removeBackgroundMessagingPreference(normalizedAccountJid);
     await _removeDismissedAccount(
-      key: _accountWelcomeShownKey,
+      key: CredentialStore.registerKey('account_welcome_shown_by_address_v1'),
       accountJid: normalizedAccountJid,
     );
     await _removeDismissedAccount(
@@ -771,25 +793,112 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<bool> accountWelcomeShownFor(String? accountJid) async {
-    final normalized = _normalizedAccountJid(accountJid);
-    if (normalized == null) {
-      return true;
-    }
-    final shown = await _readAccountWelcomeShown();
-    return shown.contains(normalized);
+  SavedLoginStore? get _savedLoginStore {
+    final credentials = _credentialStore;
+    return credentials == null ? null : SavedLoginStore(credentials);
   }
 
-  Future<void> markAccountWelcomeShownFor(String? accountJid) async {
-    final normalized = _normalizedAccountJid(accountJid);
-    if (normalized == null) {
-      return;
+  bool? _pendingOfflineAccessChoice;
+
+  Future<void> setAllowOfflineAccess(bool enabled) =>
+      _updateOfflineAccess(enabled);
+
+  Future<void> _updateOfflineAccess(bool? enabled) async {
+    final activation = _accountActivation;
+    final principal = _normalizedAccountJid(_xmppService?.myJid);
+    final store = _savedLoginStore;
+    if (principal == null || store == null) return;
+    if (enabled != null) _pendingOfflineAccessChoice = enabled;
+    final previous = _pendingSettingsWrites[GlobalSettingId.allowOfflineAccess];
+    final completion = Completer<void>();
+    final operation = completion.future;
+    _pendingSettingsWrites[GlobalSettingId.allowOfflineAccess] = operation;
+    emit(state.markGlobalSettingsLoading({GlobalSettingId.allowOfflineAccess}));
+    var saved = false;
+    try {
+      await previous;
+      if (activation != _accountActivation ||
+          _normalizedAccountJid(_xmppService?.myJid) != principal) {
+        return;
+      }
+      if (enabled == null) {
+        final access = await store.readAccess(principal);
+        saved = access != SavedLoginAccess.unavailable;
+        enabled = access == SavedLoginAccess.offline;
+      } else {
+        saved = await store.writeAccess(principal, enabled);
+      }
+      if (saved &&
+          activation == _accountActivation &&
+          _normalizedAccountJid(_xmppService?.myJid) == principal) {
+        emit(state.copyWith(allowOfflineAccess: enabled));
+      }
+    } finally {
+      completion.complete();
+      if (identical(
+        _pendingSettingsWrites[GlobalSettingId.allowOfflineAccess],
+        operation,
+      )) {
+        _pendingSettingsWrites.remove(GlobalSettingId.allowOfflineAccess);
+        if (activation == _accountActivation &&
+            _normalizedAccountJid(_xmppService?.myJid) == principal) {
+          var next = state.clearGlobalSettingsLoading({
+            GlobalSettingId.allowOfflineAccess,
+          });
+          if (!saved) {
+            next = next.markGlobalSettingsFailed({
+              GlobalSettingId.allowOfflineAccess,
+            });
+          }
+          emit(next);
+        }
+      }
     }
-    final shown = await _readAccountWelcomeShown();
-    if (shown.contains(normalized)) {
-      return;
+  }
+
+  Future<bool> accountWelcomeShownFor(String? accountJid) async {
+    final principal = _normalizedAccountJid(accountJid);
+    if (principal == null) return true;
+    return await _savedLoginStore?.welcomeShown(principal) == true;
+  }
+
+  Future<bool> markAccountWelcomeShownFor(String? accountJid) async {
+    final activation = _accountActivation;
+    final principal = _normalizedAccountJid(accountJid);
+    if (principal == null ||
+        _normalizedAccountJid(_xmppService?.myJid) != principal) {
+      return false;
     }
-    await _writeAccountWelcomeShown({...shown, normalized});
+    await Future.wait(_pendingSettingsWrites.values.toList(growable: false));
+    try {
+      await _persistHydratedEnvelope();
+    } on FileSystemException {
+      return false;
+    }
+    if (_normalizedAccountJid(_xmppService?.myJid) != principal ||
+        state.globalSettingStatuses[GlobalSettingId.allowOfflineAccess] ==
+            RequestStatus.failure) {
+      return false;
+    }
+    final choice = state.allowOfflineAccess;
+    final store = _savedLoginStore;
+    if (store == null ||
+        await store.readAccess(principal) == SavedLoginAccess.unavailable) {
+      return false;
+    }
+    if (activation != _accountActivation ||
+        _normalizedAccountJid(_xmppService?.myJid) != principal) {
+      return false;
+    }
+    if (!await store.writeAccess(principal, choice)) {
+      return false;
+    }
+    if (_normalizedAccountJid(_xmppService?.myJid) != principal) return false;
+    if (activation != _accountActivation) return false;
+    final saved = await store.completeWelcome(principal);
+    return saved &&
+        activation == _accountActivation &&
+        _normalizedAccountJid(_xmppService?.myJid) == principal;
   }
 
   Future<bool> emailWebViewTipShownFor(String? accountJid) async {
@@ -1433,6 +1542,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<void> retrySettingSave(GlobalSettingId settingId) async {
+    if (settingId == GlobalSettingId.allowOfflineAccess) {
+      await _updateOfflineAccess(_pendingOfflineAccessChoice);
+      return;
+    }
     final service = _xmppService;
     final key = settingId.jsonKey;
     if (service == null ||
@@ -1884,23 +1997,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     return _readDismissedAccounts(_recoveryWelcomeDismissedKey);
   }
 
-  Future<Set<String>> _readAccountWelcomeShown() async {
-    return _readDismissedAccounts(_accountWelcomeShownKey);
-  }
-
   Future<Set<String>> _readEmailWebViewTipShown() async {
     return _readDismissedAccounts(_emailWebViewTipShownKey);
   }
 
   Future<Set<String>> _readCalendarTaskDragTipShown() async {
     return _readDismissedAccounts(_calendarTaskDragTipShownKey);
-  }
-
-  Future<void> _writeAccountWelcomeShown(Set<String> shownAccounts) async {
-    await _writeDismissedAccounts(
-      key: _accountWelcomeShownKey,
-      dismissedAccounts: shownAccounts,
-    );
   }
 
   Future<void> _writeEmailWebViewTipShown(Set<String> shownAccounts) async {

@@ -4246,5 +4246,7 @@
   "attachmentCalendarShowSource": "Kalender-Quelldaten anzeigen (.ics)",
   "attachmentCalendarHideSource": "Kalender-Quelldaten ausblenden",
   "accountWebsitePlansAction": "Tarife ansehen",
-  "accountWebsiteBillingAction": "Abonnement auf der Website verwalten"
+  "accountWebsiteBillingAction": "Abonnement auf der Website verwalten",
+  "settingsAllowOfflineAccess": "Offlinezugriff erlauben",
+  "settingsAllowOfflineAccessDescription": "Erlaube Offlinezugriff nur auf Geräten, denen du vertraust."
 }

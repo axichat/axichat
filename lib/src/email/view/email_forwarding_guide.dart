@@ -14,10 +14,11 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/notification_request.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -159,80 +160,150 @@ class EmailForwardingGuideDialog extends StatelessWidget {
   }
 }
 
-class AccountWelcomePage extends StatelessWidget {
+class AccountWelcomePage extends StatefulWidget {
   const AccountWelcomePage({
     super.key,
     required this.accountJid,
     required this.showNotifications,
     required this.showRecoveryPrompt,
     required this.onRecoveryDismissed,
-    required this.onRecoveryConfigured,
   });
 
   final String accountJid;
   final bool showNotifications;
   final bool showRecoveryPrompt;
   final Future<void> Function() onRecoveryDismissed;
-  final Future<void> Function() onRecoveryConfigured;
 
-  Future<void> _dismiss(BuildContext context) async {
-    if (showRecoveryPrompt) {
-      await onRecoveryDismissed();
+  @override
+  State<AccountWelcomePage> createState() => _AccountWelcomePageState();
+}
+
+class _AccountWelcomePageState extends State<AccountWelcomePage> {
+  bool _saving = false;
+  bool _saveFailed = false;
+
+  Future<bool> _save() async {
+    if (_saving) {
+      return false;
     }
-    if (context.mounted) {
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      if (!context.read<AuthenticationCubit>().state.allowsForegroundAccess) {
+        return false;
+      }
+      final saved = await context
+          .read<SettingsCubit>()
+          .markAccountWelcomeShownFor(widget.accountJid);
+      if (!saved) {
+        if (mounted) {
+          setState(() {
+            _saveFailed = true;
+          });
+        }
+        return false;
+      }
+      if (widget.showRecoveryPrompt) await widget.onRecoveryDismissed();
+      return true;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _dismiss() async {
+    if (await _save() && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _close() async {
+    if (_saveFailed) {
       Navigator.of(context).pop();
+      return;
     }
+    await _dismiss();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    return Scaffold(
-      backgroundColor: context.colorScheme.background,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: context.sizing.dialogMaxWidth,
-            ),
-            child: AxiSheetScaffold.scroll(
-              header: AxiSheetHeader(
-                title: Text(l10n.emailForwardingWelcomeTitle),
-                onClose: () => _dismiss(context),
-              ),
-              footer: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  spacing.m,
-                  0,
-                  spacing.m,
-                  spacing.m,
+    return BlocListener<AuthenticationCubit, AuthenticationState>(
+      listenWhen: (previous, current) => !current.allowsForegroundAccess,
+      listener: (context, state) => Navigator.of(context).pop(),
+      child: PopScope(
+        canPop: _saveFailed && !_saving,
+        child: Scaffold(
+          backgroundColor: context.colorScheme.background,
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: context.sizing.dialogMaxWidth,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: AxiSheetScaffold.scroll(
+                  header: AxiSheetHeader(
+                    title: Text(l10n.emailForwardingWelcomeTitle),
+                    onClose: _saving ? null : _close,
+                  ),
+                  footer: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      spacing.m,
+                      0,
+                      spacing.m,
+                      spacing.m,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: AxiButton.outline(
+                            onPressed: _saving ? null : _dismiss,
+                            child: Text(l10n.commonDone),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: AxiButton.outline(
-                        onPressed: () => _dismiss(context),
-                        child: Text(l10n.commonDone),
+                    ExcludeFocus(
+                      excluding: _saving,
+                      child: IgnorePointer(
+                        ignoring: _saving,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OfflineAccessSetting(enabled: !_saving),
+                            SizedBox(height: spacing.l),
+                            if (_saveFailed)
+                              Text(
+                                l10n.settingsSaveStatusNotSaved,
+                                style: context.textTheme.muted,
+                              ),
+                            if (widget.showNotifications)
+                              const NotificationRequest(),
+                            if (widget.showRecoveryPrompt) ...[
+                              if (widget.showNotifications)
+                                SizedBox(height: spacing.xl),
+                              AccountRecoveryWelcomeContent(
+                                accountJid: widget.accountJid,
+                                onRecoveryConfigured: _save,
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              children: [
-                if (showNotifications) ...[const NotificationRequest()],
-                if (showRecoveryPrompt) ...[
-                  if (showNotifications) SizedBox(height: spacing.xl),
-                  AccountRecoveryWelcomeContent(
-                    accountJid: accountJid,
-                    onRecoveryConfigured: onRecoveryConfigured,
-                  ),
-                ],
-              ],
             ),
           ),
         ),
@@ -275,7 +346,7 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
   });
 
   final String accountJid;
-  final Future<void> Function() onRecoveryConfigured;
+  final Future<bool> Function() onRecoveryConfigured;
 
   Future<void> _showEmailSetup(BuildContext context) async {
     final changed = await showRecoveryEmailSetupDialog(
@@ -285,8 +356,8 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
     if (!context.mounted || !changed) {
       return;
     }
-    await onRecoveryConfigured();
-    if (context.mounted) {
+    final saved = await onRecoveryConfigured();
+    if (context.mounted && saved) {
       Navigator.of(context).pop();
     }
   }
@@ -299,8 +370,8 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
     if (!context.mounted || !changed) {
       return;
     }
-    await onRecoveryConfigured();
-    if (context.mounted) {
+    final saved = await onRecoveryConfigured();
+    if (context.mounted && saved) {
       Navigator.of(context).pop();
     }
   }
@@ -535,8 +606,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
   Widget build(BuildContext context) {
     return BlocListener<AuthenticationCubit, AuthenticationState>(
       listenWhen: (previous, current) =>
-          current.allowsAuthenticatedOperations &&
-          !previous.allowsAuthenticatedOperations,
+          current.allowsForegroundAccess && !previous.allowsForegroundAccess,
       listener: (context, state) => _scheduleWelcomeDialog(),
       child: widget.child,
     );
@@ -562,7 +632,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     }
     final authenticationCubit = context.read<AuthenticationCubit>();
     final authState = authenticationCubit.state;
-    if (!_debugAlwaysShowWelcome && !authState.allowsAuthenticatedOperations) {
+    if (!_debugAlwaysShowWelcome && !authState.allowsForegroundAccess) {
       return;
     }
     final accountJid = _resolveForwardingAddress(context.read<XmppService>());
@@ -574,7 +644,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
         .read<Capability>()
         .canRequestNotificationPermission;
     if (!_debugAlwaysShowWelcome &&
-        await settingsCubit.accountWelcomeShownFor(accountJid)) {
+        await settingsCubit.accountWelcomeShownFor(accountJid) != false) {
       return;
     }
     final showRecoveryPrompt = await _shouldShowRecoverySetup(
@@ -585,13 +655,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     if (!mounted) {
       return;
     }
-    if (!showRecoveryPrompt && !showNotifications) {
-      return;
-    }
     _dialogShownForAccount = accountJid;
-    if (!_debugAlwaysShowWelcome) {
-      await settingsCubit.markAccountWelcomeShownFor(accountJid);
-    }
     if (!mounted) {
       return;
     }
@@ -615,8 +679,6 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
               showNotifications: showNotifications,
               showRecoveryPrompt: showRecoveryPrompt,
               onRecoveryDismissed: () =>
-                  settingsCubit.dismissRecoveryWelcomeFor(accountJid),
-              onRecoveryConfigured: () =>
                   settingsCubit.dismissRecoveryWelcomeFor(accountJid),
             ),
           ),

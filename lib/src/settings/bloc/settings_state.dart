@@ -73,6 +73,7 @@ enum GlobalSettingId {
   appIcon,
   endpointConfig,
   backgroundMessaging,
+  allowOfflineAccess,
   chatNotificationsMuted,
   emailNotificationsMuted,
   notificationPreviews,
@@ -138,6 +139,7 @@ enum GlobalSettingId {
     appIcon,
     endpointConfig,
     backgroundMessaging,
+    allowOfflineAccess,
     chatNotificationsMuted,
     emailNotificationsMuted,
     notificationPreviews,
@@ -210,6 +212,10 @@ abstract class SettingsState with _$SettingsState {
     @Default(AppIconStyle.whiteOnBlack) AppIconStyle appIconStyle,
     @Default(EndpointConfig()) EndpointConfig endpointConfig,
     @Default(false) bool backgroundMessagingEnabled,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default(false)
+    bool allowOfflineAccess,
     @Default(false) bool chatNotificationsMuted,
     @Default(false) bool emailNotificationsMuted,
     @Default(false) bool notificationPreviewsEnabled,
@@ -321,6 +327,7 @@ extension SettingsStateSync on SettingsState {
         final parsed = SettingsState.fromJson(merged);
         mergedState = parsed.copyWith(
           feedbackPromptVisible: mergedState.feedbackPromptVisible,
+          allowOfflineAccess: mergedState.allowOfflineAccess,
           emailSenderDisplayNameApplicationStatus:
               parsed.emailSenderDisplayName ==
                   mergedState.emailSenderDisplayName
@@ -398,7 +405,8 @@ extension SettingsStateSync on SettingsState {
       globalSettingStatuses,
     );
     for (final settingId in settingIds) {
-      if (settingId.isSynced) {
+      if (settingId.isSynced ||
+          settingId == GlobalSettingId.allowOfflineAccess) {
         nextStatuses[settingId] = RequestStatus.loading;
       }
     }

@@ -10182,4 +10182,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get accountWebsiteBillingAction => 'Gérer l’abonnement sur le site';
+
+  @override
+  String get settingsAllowOfflineAccess => 'Autoriser l’accès hors ligne';
+
+  @override
+  String get settingsAllowOfflineAccessDescription =>
+      'Autorisez l’accès hors ligne uniquement sur les appareils de confiance.';
 }

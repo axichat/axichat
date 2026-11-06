@@ -4488,5 +4488,7 @@
   "attachmentCalendarShowSource": "Show calendar source (.ics)",
   "attachmentCalendarHideSource": "Hide calendar source",
   "accountWebsitePlansAction": "View plans",
-  "accountWebsiteBillingAction": "Manage subscription on website"
+  "accountWebsiteBillingAction": "Manage subscription on website",
+  "settingsAllowOfflineAccess": "Allow offline access",
+  "settingsAllowOfflineAccessDescription": "Only allow offline access on devices you trust."
 }

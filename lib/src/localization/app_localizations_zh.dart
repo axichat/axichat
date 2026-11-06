@@ -9466,6 +9466,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountWebsiteBillingAction => '在网站上管理订阅';
+
+  @override
+  String get settingsAllowOfflineAccess => '允许离线访问';
+
+  @override
+  String get settingsAllowOfflineAccessDescription => '仅在您信任的设备上允许离线访问。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -18932,4 +18938,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get accountWebsiteBillingAction => '在網站上管理訂閱';
+
+  @override
+  String get settingsAllowOfflineAccess => '允許離線存取';
+
+  @override
+  String get settingsAllowOfflineAccessDescription => '僅在您信任的裝置上允許離線存取。';
 }

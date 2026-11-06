@@ -17192,6 +17192,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Manage subscription on website'**
   String get accountWebsiteBillingAction;
+
+  /// No description provided for @settingsAllowOfflineAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow offline access'**
+  String get settingsAllowOfflineAccess;
+
+  /// No description provided for @settingsAllowOfflineAccessDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Only allow offline access on devices you trust.'**
+  String get settingsAllowOfflineAccessDescription;
 }
 
 class _AppLocalizationsDelegate

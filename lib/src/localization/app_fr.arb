@@ -4246,5 +4246,7 @@
   "attachmentCalendarShowSource": "Afficher la source du calendrier (.ics)",
   "attachmentCalendarHideSource": "Masquer la source du calendrier",
   "accountWebsitePlansAction": "Voir les forfaits",
-  "accountWebsiteBillingAction": "Gérer l’abonnement sur le site"
+  "accountWebsiteBillingAction": "Gérer l’abonnement sur le site",
+  "settingsAllowOfflineAccess": "Autoriser l’accès hors ligne",
+  "settingsAllowOfflineAccessDescription": "Autorisez l’accès hors ligne uniquement sur les appareils de confiance."
 }

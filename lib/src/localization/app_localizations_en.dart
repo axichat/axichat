@@ -9970,4 +9970,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountWebsiteBillingAction => 'Manage subscription on website';
+
+  @override
+  String get settingsAllowOfflineAccess => 'Allow offline access';
+
+  @override
+  String get settingsAllowOfflineAccessDescription =>
+      'Only allow offline access on devices you trust.';
 }

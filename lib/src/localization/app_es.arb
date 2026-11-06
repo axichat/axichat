@@ -4246,5 +4246,7 @@
   "attachmentCalendarShowSource": "Mostrar código del calendario (.ics)",
   "attachmentCalendarHideSource": "Ocultar código del calendario",
   "accountWebsitePlansAction": "Ver planes",
-  "accountWebsiteBillingAction": "Gestionar suscripción en la web"
+  "accountWebsiteBillingAction": "Gestionar suscripción en la web",
+  "settingsAllowOfflineAccess": "Permitir acceso sin conexión",
+  "settingsAllowOfflineAccessDescription": "Permite el acceso sin conexión solo en dispositivos de confianza."
 }

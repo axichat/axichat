@@ -704,6 +704,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                   widget.onBlocklist ??
                   () => context.push(const BlocklistRoute().location),
             ),
+            OfflineAccessSetting(contentPadding: switchPadding),
             const ProfileFingerprint(),
             _EmailEncryptionBetaRow(
               settingsState: state,
@@ -2317,8 +2318,7 @@ _SettingsStatusKind? _settingsStatusKind(
   if (state.isGlobalSettingLoading(settingId)) {
     return null;
   }
-  if (settingId.isSynced &&
-      state.globalSettingStatuses[settingId] == RequestStatus.failure) {
+  if (state.globalSettingStatuses[settingId] == RequestStatus.failure) {
     return _SettingsStatusKind.notSaved;
   }
   if (settingId.isDeviceOnly) {
@@ -3292,4 +3292,32 @@ extension ProfileExportKindLabels on ProfileExportKind {
     ProfileExportKind.emailMessages => l10n.profileExportEmailMessagesLabel,
     ProfileExportKind.emailContacts => l10n.profileExportEmailContactsLabel,
   };
+}
+
+class OfflineAccessSetting extends StatelessWidget {
+  const OfflineAccessSetting({
+    super.key,
+    this.contentPadding,
+    this.enabled = true,
+  });
+
+  final EdgeInsetsGeometry? contentPadding;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocBuilder<SettingsCubit, SettingsState>(
+        builder: (context, state) => _SettingsSwitchRow(
+          title: context.l10n.settingsAllowOfflineAccess,
+          subtitle: context.l10n.settingsAllowOfflineAccessDescription,
+          state: state,
+          settingId: GlobalSettingId.allowOfflineAccess,
+          value: state.allowOfflineAccess,
+          enabled: enabled,
+          chats: const [],
+          contentPadding: contentPadding,
+          onChanged: (enabled) =>
+              context.read<SettingsCubit>().setAllowOfflineAccess(enabled),
+        ),
+      );
 }

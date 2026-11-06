@@ -10151,4 +10151,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get accountWebsiteBillingAction =>
       'Abonnement auf der Website verwalten';
+
+  @override
+  String get settingsAllowOfflineAccess => 'Offlinezugriff erlauben';
+
+  @override
+  String get settingsAllowOfflineAccessDescription =>
+      'Erlaube Offlinezugriff nur auf Geräten, denen du vertraust.';
 }

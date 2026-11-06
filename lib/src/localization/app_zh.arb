@@ -4246,5 +4246,7 @@
   "attachmentCalendarShowSource": "显示日历源文件（.ics）",
   "attachmentCalendarHideSource": "隐藏日历源文件",
   "accountWebsitePlansAction": "查看方案",
-  "accountWebsiteBillingAction": "在网站上管理订阅"
+  "accountWebsiteBillingAction": "在网站上管理订阅",
+  "settingsAllowOfflineAccess": "允许离线访问",
+  "settingsAllowOfflineAccessDescription": "仅在您信任的设备上允许离线访问。"
 }
