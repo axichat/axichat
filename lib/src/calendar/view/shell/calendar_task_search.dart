@@ -191,11 +191,10 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                   onClose: closeSheet,
                   scaffoldMessenger: scaffoldMessenger,
                   locationHelper: locationHelper,
-                  onTaskUpdated: (updatedTask) {
-                    context.read<B>().add(
-                      CalendarEvent.taskUpdated(task: updatedTask),
-                    );
-                  },
+                  onTaskUpdated: (updatedTask) =>
+                      context.read<B>().saveTaskEdit(
+                        CalendarEvent.taskUpdated(task: updatedTask),
+                      ),
                   onOccurrenceUpdated: shouldUpdateOccurrence
                       ? (
                           updatedTask,
@@ -203,11 +202,11 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                           required bool scheduleTouched,
                           required bool checklistTouched,
                           required bool completionTouched,
-                        }) {
+                        }) async {
                           if (scheduleTouched ||
                               checklistTouched ||
                               completionTouched) {
-                            context.read<B>().add(
+                            return await context.read<B>().saveTaskEdit(
                               CalendarEvent.taskOccurrenceUpdated(
                                 taskId: baseId,
                                 occurrenceId: task.id,
@@ -230,6 +229,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                               ),
                             );
                           }
+                          return null;
                         }
                       : null,
                   onTaskDeleted: (taskId) {

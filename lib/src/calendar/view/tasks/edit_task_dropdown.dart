@@ -18,6 +18,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -43,6 +44,7 @@ import 'package:axichat/src/calendar/view/tasks/task_field_character_hint.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
+import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 
 const List<String> _emptyCategories = <String>[];
 const List<CalendarAttachment> _emptyAttachments = <CalendarAttachment>[];
@@ -163,11 +165,11 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final CalendarTask task;
 
   final VoidCallback onClose;
-  final void Function(CalendarTask task) onTaskUpdated;
+  final Future<CalendarFailure?> Function(CalendarTask task) onTaskUpdated;
 
   final void Function(String taskId) onTaskDeleted;
   final double maxHeight;
-  final void Function(
+  final Future<CalendarFailure?> Function(
     CalendarTask task,
     OccurrenceUpdateScope scope, {
     required bool scheduleTouched,
@@ -198,6 +200,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final FocusNode _titleFocusNode = FocusNode(debugLabel: 'Task title');
   final FocusNode _scheduleFocusNode = FocusNode(debugLabel: 'Task schedule');
   final FocusNode _deadlineFocusNode = FocusNode(debugLabel: 'Task deadline');
+  Future<bool>? _pendingSave;
+  CalendarFailure? _saveFailure;
 
   bool get _canClearSchedule =>
       !widget.task.isOccurrence || widget.onOccurrenceUpdated == null;
@@ -386,7 +390,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   CalendarTask? _resolveLatestSeriesSnapshot() {
     final String baseId = baseTaskIdFrom(widget.task.id);
     final task = context.read<B>().state.model.tasks[baseId];
-    if (task == null || task.id != baseId || !task.hasRecurrenceData) {
+    if (task == null || task.id != baseId) {
       return null;
     }
     return task;
@@ -462,6 +466,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   Future<bool> _confirmPassiveClose() async {
+    if (_pendingSave != null) return false;
     if (!_hasUnsavedChanges) {
       return true;
     }
@@ -470,7 +475,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return false;
     }
     return switch (action) {
-      _EditTaskCloseAction.save => _saveChanges(),
+      _EditTaskCloseAction.save => await _saveChanges(),
       _EditTaskCloseAction.discard => true,
       _EditTaskCloseAction.cancel || null => false,
     };
@@ -617,14 +622,16 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     iconData: Icons.check,
                     semanticLabel: context.l10n.commonSave,
                     tooltip: context.l10n.commonSave,
-                    onPressed: canSave ? _handleSave : null,
+                    onPressed: canSave && _pendingSave == null
+                        ? _handleSave
+                        : null,
                     color: calendarPrimaryColor,
                   ),
                   AxiIconButton.outline(
                     iconData: Icons.close,
                     semanticLabel: context.l10n.calendarCloseTooltip,
                     tooltip: context.l10n.calendarCloseTooltip,
-                    onPressed: _handleCancel,
+                    onPressed: _pendingSave == null ? _handleCancel : null,
                     color: calendarSubtitleColor,
                   ),
                 ],
@@ -669,7 +676,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               },
               onCancel: _handleCancel,
               onSave: _handleSave,
-              canSave: canSave,
+              canSave: canSave && _pendingSave == null,
+              saving: _pendingSave != null,
               showDelete: true,
             );
           },
@@ -680,6 +688,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_saveFailure case final failure?) ...[
+            AxiErrorText(failure.resolve(context.l10n)),
+            SizedBox(height: context.spacing.s),
+          ],
           if (_taskUnavailable) ...[
             Semantics(
               liveRegion: true,
@@ -1260,7 +1272,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         if (didPop) return;
         unawaited(_handlePassiveClose());
       },
-      child: editor,
+      child: ExcludeFocus(
+        excluding: _pendingSave != null,
+        child: AbsorbPointer(absorbing: _pendingSave != null, child: editor),
+      ),
     );
   }
 
@@ -1329,10 +1344,33 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     return value.normalizeLimitFields();
   }
 
-  void _handleSave() {
-    if (_saveChanges()) {
+  Future<void> _handleSave() async {
+    if (await _saveChanges() && mounted) {
       _dismiss();
     }
+  }
+
+  Future<bool> _saveChanges() {
+    final pending = _pendingSave;
+    if (pending != null) return pending;
+    late final Future<bool> operation;
+    operation = _persistChanges().whenComplete(() {
+      if (mounted && identical(_pendingSave, operation)) {
+        setState(() => _pendingSave = null);
+      }
+    });
+    setState(() {
+      _pendingSave = operation;
+      _saveFailure = null;
+    });
+    return operation;
+  }
+
+  bool _acceptSaveResult(CalendarFailure? failure) {
+    if (!mounted) return false;
+    if (failure == null) return true;
+    setState(() => _saveFailure = failure);
+    return false;
   }
 
   String? _validateEditedTitle(String? value) =>
@@ -1346,7 +1384,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ? null
       : TaskTitleValidation.validateDescription(value, context.l10n);
 
-  bool _saveChanges() {
+  Future<bool> _persistChanges() async {
     _checklistController.commitPendingEntry();
     final bool isOccurrenceEdit =
         widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
@@ -1355,12 +1393,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return false;
     }
     if (!_metadata.validate()) return false;
+    if (!_hasUnsavedChanges && _saveFailure == null) return true;
 
     final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
-    final CalendarTask? seriesTask = isOccurrenceEdit
-        ? _resolveLatestSeriesSnapshot()
-        : null;
-    if (baseTask == null || (isOccurrenceEdit && seriesTask == null)) {
+    if (baseTask == null ||
+        (isOccurrenceEdit && _resolveLatestSeriesSnapshot() == null)) {
       setState(() => _taskUnavailable = true);
       return false;
     }
@@ -1468,15 +1505,18 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
     if (isOccurrenceEdit) {
       if (scheduleTouched || checklistTouched || completionTouched) {
-        widget.onOccurrenceUpdated!(
+        final failure = await widget.onOccurrenceUpdated!(
           updatedTask,
           _occurrenceScope,
           scheduleTouched: scheduleTouched,
           checklistTouched: checklistTouched,
           completionTouched: completionTouched,
         );
+        if (!_acceptSaveResult(failure)) return false;
       }
 
+      if (!mounted) return false;
+      final CalendarTask? seriesTask = _resolveLatestSeriesSnapshot();
       if (seriesTask != null) {
         final CalendarIcsMeta? seriesIcsMeta = _metadata.applyTo(
           seriesTask.icsMeta,
@@ -1507,16 +1547,28 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             checklistTouched: checklistTouched,
             completionTouched: completionTouched,
           );
-          widget.onTaskUpdated(seriesUpdate);
+          if (!_acceptSaveResult(await widget.onTaskUpdated(seriesUpdate))) {
+            return false;
+          }
         }
+      } else {
+        setState(() => _taskUnavailable = true);
+        return false;
       }
     } else {
-      widget.onTaskUpdated(updatedTask);
+      if (!_acceptSaveResult(await widget.onTaskUpdated(updatedTask))) {
+        return false;
+      }
+    }
+    if (!mounted) return false;
+    if (context.designMode.isRefined) {
+      FeedbackSystem.showSuccess(context, context.l10n.transferSaved);
     }
     return true;
   }
 
   void _handleCancel() {
+    if (_pendingSave != null) return;
     _dismiss();
   }
 }
@@ -2027,6 +2079,7 @@ class _EditTaskActionsRow extends StatelessWidget {
     required this.onCancel,
     required this.onSave,
     required this.canSave,
+    required this.saving,
     required this.showDelete,
   });
 
@@ -2035,6 +2088,7 @@ class _EditTaskActionsRow extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onSave;
   final bool canSave;
+  final bool saving;
   final bool showDelete;
 
   @override
@@ -2045,12 +2099,12 @@ class _EditTaskActionsRow extends StatelessWidget {
         if (showDelete)
           TaskDestructiveButton(
             label: context.l10n.commonDelete,
-            onPressed: onDelete,
+            onPressed: saving ? null : onDelete,
           ),
         const Spacer(),
         TaskSecondaryButton(
           label: context.l10n.commonCancel,
-          onPressed: onCancel,
+          onPressed: saving ? null : onCancel,
         ),
         TaskPrimaryButton(
           label: context.l10n.commonSave,

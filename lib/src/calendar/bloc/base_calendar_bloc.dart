@@ -42,6 +42,13 @@ final class _CalendarReminderSourcesSubscriptionRequested
   const _CalendarReminderSourcesSubscriptionRequested();
 }
 
+final class _CalendarTaskEditRequested implements CalendarEvent {
+  const _CalendarTaskEditRequested(this.edit, this.result);
+
+  final CalendarEvent edit;
+  final Completer<CalendarFailure?> result;
+}
+
 enum _CalendarHistoryAction { undo, redo, targetedUndo, rollback }
 
 class _CalendarHistoryEntry {
@@ -106,14 +113,22 @@ abstract class BaseCalendarBloc
       transformer: restartable(),
     );
     on<CalendarTaskAdded>(_onTaskAdded);
-    on<CalendarTaskUpdated>(_onTaskUpdated);
+    on<CalendarTaskUpdated>((event, emit) async {
+      await _onTaskUpdated(event, emit);
+    });
+    on<_CalendarTaskEditRequested>(
+      _onTaskEditRequested,
+      transformer: sequential(),
+    );
     on<CalendarTaskInteractionAcknowledged>(_onTaskInteractionAcknowledged);
     on<CalendarAlertBadgesAcknowledged>(_onAlertBadgesAcknowledged);
     on<CalendarTaskDeleted>(_onTaskDeleted);
     on<CalendarTaskCompleted>(_onTaskCompleted);
     on<CalendarTaskDropped>(_onTaskDropped);
     on<CalendarTaskResized>(_onTaskResized);
-    on<CalendarTaskOccurrenceUpdated>(_onTaskOccurrenceUpdated);
+    on<CalendarTaskOccurrenceUpdated>((event, emit) async {
+      await _onTaskOccurrenceUpdated(event, emit);
+    });
     on<CalendarTaskPriorityChanged>(_onTaskPriorityChanged);
     on<CalendarTaskSplit>(_onTaskSplit);
     on<CalendarTaskRepeated>(_onTaskRepeated);
@@ -213,6 +228,89 @@ abstract class BaseCalendarBloc
     } finally {
       await observation.cancel();
     }
+  }
+
+  Future<CalendarFailure?> saveTaskEdit(CalendarEvent edit) async {
+    if (edit is! CalendarTaskUpdated &&
+        edit is! CalendarTaskOccurrenceUpdated) {
+      throw ArgumentError.value(edit, 'edit', 'Expected a task edit.');
+    }
+    final result = Completer<CalendarFailure?>();
+    final observation = stream.listen(
+      (_) {},
+      onDone: () {
+        if (!result.isCompleted) result.complete(CalendarFailure.updateFailed);
+      },
+    );
+    try {
+      add(_CalendarTaskEditRequested(edit, result));
+      return await result.future;
+    } finally {
+      await observation.cancel();
+    }
+  }
+
+  Future<void> _onTaskEditRequested(
+    _CalendarTaskEditRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    try {
+      final failure = switch (event.edit) {
+        CalendarTaskUpdated edit => await _onTaskUpdated(
+          edit,
+          emit,
+          confirmStorage: true,
+        ),
+        CalendarTaskOccurrenceUpdated edit => await _onTaskOccurrenceUpdated(
+          edit,
+          emit,
+          confirmStorage: true,
+        ),
+        _ => throw StateError('Unsupported task edit.'),
+      };
+      if (!event.result.isCompleted) event.result.complete(failure);
+    } finally {
+      if (!event.result.isCompleted) {
+        event.result.complete(CalendarFailure.updateFailed);
+      }
+    }
+  }
+
+  Future<void> _persistTaskEdit(
+    CalendarTask task,
+    Emitter<CalendarState> emit, {
+    required bool confirmStorage,
+  }) async {
+    final model = state.model.updateTask(task);
+    if (!confirmStorage) {
+      emitModel(model, emit, isLoading: false);
+      await onTaskUpdated(task);
+      return;
+    }
+    final registry = HydratedBloc.storage;
+    if (registry is! CalendarStorageRegistry) {
+      throw const CalendarStorageException('Calendar storage is unavailable.');
+    }
+    _CalendarHistoryEntry? history;
+    try {
+      await registry.confirmWrite(
+        storage: _storage,
+        key: storageToken,
+        update: () => history = _emitModelForRollback(
+          model,
+          emit,
+          isLoading: null,
+          clearError: true,
+        ),
+      );
+    } on CalendarStorageException {
+      if (!emit.isDone) _rollbackOperation(history, emit);
+      rethrow;
+    } on FileSystemException {
+      if (!emit.isDone) _rollbackOperation(history, emit);
+      rethrow;
+    }
+    await onTaskUpdated(task);
   }
 
   Future<File> exportSavedTasksIcs({
@@ -485,9 +583,16 @@ abstract class BaseCalendarBloc
 
   _CalendarHistoryEntry? _emitModelForRollback(
     CalendarModel model,
-    Emitter<CalendarState> emit,
-  ) {
-    final operation = emitModel(model, emit, isLoading: false);
+    Emitter<CalendarState> emit, {
+    bool? isLoading = false,
+    bool clearError = false,
+  }) {
+    final operation = emitModel(
+      model,
+      emit,
+      isLoading: isLoading,
+      clearError: clearError,
+    );
     if (operation == null) return null;
     return _historyEntryFor(operation.id)!;
   }
@@ -979,10 +1084,11 @@ abstract class BaseCalendarBloc
     }
   }
 
-  Future<void> _onTaskUpdated(
+  Future<CalendarFailure?> _onTaskUpdated(
     CalendarTaskUpdated event,
-    Emitter<CalendarState> emit,
-  ) async {
+    Emitter<CalendarState> emit, {
+    bool confirmStorage = false,
+  }) async {
     try {
       final existingTask = state.model.tasks[event.task.id];
       if (existingTask == null) {
@@ -1037,8 +1143,9 @@ abstract class BaseCalendarBloc
         );
       }
 
-      emit(state.copyWith(isLoading: true, error: null));
-
+      if (!confirmStorage) {
+        emit(state.copyWith(isLoading: true, error: null));
+      }
       final List<TaskChecklistItem> checklist = _normalizedChecklist(
         event.task.checklist,
       );
@@ -1077,17 +1184,21 @@ abstract class BaseCalendarBloc
           alarms: existingTask.icsMeta?.alarms ?? const [],
         ),
       );
-      final updatedModel = state.model.updateTask(updatedTask);
-      emitModel(updatedModel, emit, isLoading: false);
-
-      await onTaskUpdated(updatedTask);
-    } catch (error) {
-      await _handleError(
-        error,
-        'Failed to update task',
-        emit,
-        fallback: CalendarFailure.updateFailed,
-      );
+      await _persistTaskEdit(updatedTask, emit, confirmStorage: confirmStorage);
+      return null;
+    } on CalendarException catch (error) {
+      final failure = CalendarFailure.from(error);
+      logError('Failed to update task', error);
+      if (!confirmStorage && !emit.isDone) {
+        emit(state.copyWith(isLoading: false, error: failure));
+      }
+      return failure;
+    } on FileSystemException catch (error) {
+      logError('Failed to update task', error);
+      if (!confirmStorage && !emit.isDone) {
+        emit(state.copyWith(isLoading: false, error: CalendarFailure.storage));
+      }
+      return CalendarFailure.storage;
     }
   }
 
@@ -1380,10 +1491,11 @@ abstract class BaseCalendarBloc
     }
   }
 
-  Future<void> _onTaskOccurrenceUpdated(
+  Future<CalendarFailure?> _onTaskOccurrenceUpdated(
     CalendarTaskOccurrenceUpdated event,
-    Emitter<CalendarState> emit,
-  ) async {
+    Emitter<CalendarState> emit, {
+    bool confirmStorage = false,
+  }) async {
     try {
       final task = state.model.tasks[event.taskId];
       if (task == null) {
@@ -1434,13 +1546,19 @@ abstract class BaseCalendarBloc
         occurrenceOverrides: overrides,
         modifiedAt: now,
       );
-      final updatedModel = state.model.updateTask(updatedTask);
-      emitModel(updatedModel, emit);
-
-      await onTaskUpdated(updatedTask);
-    } catch (error) {
+      await _persistTaskEdit(updatedTask, emit, confirmStorage: confirmStorage);
+      return null;
+    } on CalendarException catch (error) {
+      final failure = CalendarFailure.from(error);
       logError('Failed to update occurrence', error);
-      emit(state.copyWith(error: CalendarFailure.from(error)));
+      if (!confirmStorage && !emit.isDone) emit(state.copyWith(error: failure));
+      return failure;
+    } on FileSystemException catch (error) {
+      logError('Failed to update occurrence', error);
+      if (!confirmStorage && !emit.isDone) {
+        emit(state.copyWith(error: CalendarFailure.storage));
+      }
+      return CalendarFailure.storage;
     }
   }
 
@@ -3649,6 +3767,7 @@ abstract class BaseCalendarBloc
     CalendarModelOperation? operation,
     DateTime? selectedDate,
     CalendarFailure? error,
+    bool clearError = false,
     bool? isLoading,
     DateTime? lastSyncTime,
     bool? isSelectionMode,
@@ -3719,7 +3838,7 @@ abstract class BaseCalendarBloc
       dueReminders: _getDueReminders(reminderModel),
       nextTask: _getNextTask(model),
       selectedDate: selectedDate ?? state.selectedDate,
-      error: error ?? state.error,
+      error: clearError ? null : error ?? state.error,
       isLoading: isLoading ?? state.isLoading,
       lastSyncTime: lastSyncTime ?? state.lastSyncTime,
       isSelectionMode: resolvedSelectionMode,

@@ -1689,11 +1689,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                 onClose: () => Navigator.of(sheetContext).pop(),
                 scaffoldMessenger: scaffoldMessenger,
                 locationHelper: locationHelper,
-                onTaskUpdated: (updatedTask) {
-                  context.read<T>().add(
-                    CalendarEvent.taskUpdated(task: updatedTask),
-                  );
-                },
+                onTaskUpdated: (updatedTask) => context.read<T>().saveTaskEdit(
+                  CalendarEvent.taskUpdated(task: updatedTask),
+                ),
                 onOccurrenceUpdated: shouldUpdateOccurrence
                     ? (
                         updatedTask,
@@ -1701,11 +1699,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                         required bool scheduleTouched,
                         required bool checklistTouched,
                         required bool completionTouched,
-                      }) {
+                      }) async {
                         if (scheduleTouched ||
                             checklistTouched ||
                             completionTouched) {
-                          context.read<T>().add(
+                          return await context.read<T>().saveTaskEdit(
                             CalendarEvent.taskOccurrenceUpdated(
                               taskId: displayTask.baseId,
                               occurrenceId: task.id,
@@ -1728,6 +1726,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                             ),
                           );
                         }
+                        return null;
                       }
                     : null,
                 onTaskDeleted: (taskId) {
@@ -3773,13 +3772,12 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
                                       LocationAutocompleteHelper.fromState(
                                         state,
                                       ),
-                                  onTaskUpdated: (updatedTask) {
-                                    context.read<T>().add(
-                                      CalendarEvent.taskUpdated(
-                                        task: updatedTask,
+                                  onTaskUpdated: (updatedTask) =>
+                                      context.read<T>().saveTaskEdit(
+                                        CalendarEvent.taskUpdated(
+                                          task: updatedTask,
+                                        ),
                                       ),
-                                    );
-                                  },
                                   onOccurrenceUpdated: shouldUpdateOccurrence
                                       ? (
                                           updatedTask,
@@ -3787,35 +3785,42 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
                                           required bool scheduleTouched,
                                           required bool checklistTouched,
                                           required bool completionTouched,
-                                        }) {
+                                        }) async {
                                           if (scheduleTouched ||
                                               checklistTouched ||
                                               completionTouched) {
-                                            context.read<T>().add(
-                                              CalendarEvent.taskOccurrenceUpdated(
-                                                taskId: displayTask.baseId,
-                                                occurrenceId: taskId,
-                                                scheduledTime: scheduleTouched
-                                                    ? updatedTask.scheduledTime
-                                                    : null,
-                                                duration: scheduleTouched
-                                                    ? updatedTask.duration
-                                                    : null,
-                                                endDate: scheduleTouched
-                                                    ? updatedTask.endDate
-                                                    : null,
-                                                isCompleted: completionTouched
-                                                    ? updatedTask.isCompleted
-                                                    : null,
-                                                checklist: checklistTouched
-                                                    ? updatedTask.checklist
-                                                    : null,
-                                                range: scheduleTouched
-                                                    ? scope.range
-                                                    : null,
-                                              ),
-                                            );
+                                            return await context
+                                                .read<T>()
+                                                .saveTaskEdit(
+                                                  CalendarEvent.taskOccurrenceUpdated(
+                                                    taskId: displayTask.baseId,
+                                                    occurrenceId: taskId,
+                                                    scheduledTime:
+                                                        scheduleTouched
+                                                        ? updatedTask
+                                                              .scheduledTime
+                                                        : null,
+                                                    duration: scheduleTouched
+                                                        ? updatedTask.duration
+                                                        : null,
+                                                    endDate: scheduleTouched
+                                                        ? updatedTask.endDate
+                                                        : null,
+                                                    isCompleted:
+                                                        completionTouched
+                                                        ? updatedTask
+                                                              .isCompleted
+                                                        : null,
+                                                    checklist: checklistTouched
+                                                        ? updatedTask.checklist
+                                                        : null,
+                                                    range: scheduleTouched
+                                                        ? scope.range
+                                                        : null,
+                                                  ),
+                                                );
                                           }
+                                          return null;
                                         }
                                       : null,
                                   onTaskDeleted: (deletedTaskId) {

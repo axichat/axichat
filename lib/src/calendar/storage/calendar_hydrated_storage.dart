@@ -8,6 +8,8 @@ import 'package:hive_ce/hive.dart';
 import 'package:logging/logging.dart';
 
 import 'package:axichat/src/storage/hive_extensions.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
+
 import 'calendar_hive_adapters.dart';
 
 class CalendarHydratedStorage implements Storage {
@@ -81,7 +83,7 @@ class CalendarHydratedStorage implements Storage {
   @override
   Future<void> write(String key, dynamic value) async {
     if (!_box.isOpen) {
-      return;
+      throw const CalendarStorageException('Calendar storage is closed.');
     }
     await _box.put(_namespaced(key), value);
   }

@@ -2819,11 +2819,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                 onClose: closeSheet,
                 scaffoldMessenger: scaffoldMessenger,
                 locationHelper: locationHelper,
-                onTaskUpdated: (updatedTask) {
-                  context.read<B>().add(
-                    CalendarEvent.taskUpdated(task: updatedTask),
-                  );
-                },
+                onTaskUpdated: (updatedTask) => context.read<B>().saveTaskEdit(
+                  CalendarEvent.taskUpdated(task: updatedTask),
+                ),
                 onOccurrenceUpdated: shouldUpdateOccurrence
                     ? (
                         updatedTask,
@@ -2831,11 +2829,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         required bool scheduleTouched,
                         required bool checklistTouched,
                         required bool completionTouched,
-                      }) {
+                      }) async {
                         if (scheduleTouched ||
                             checklistTouched ||
                             completionTouched) {
-                          context.read<B>().add(
+                          return await context.read<B>().saveTaskEdit(
                             CalendarEvent.taskOccurrenceUpdated(
                               taskId: baseId,
                               occurrenceId: task.id,
@@ -2858,6 +2856,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             ),
                           );
                         }
+                        return null;
                       }
                     : null,
                 onTaskDeleted: (taskId) {
@@ -6447,11 +6446,10 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                         locationHelper: LocationAutocompleteHelper.fromState(
                           state,
                         ),
-                        onTaskUpdated: (updatedTask) {
-                          context.read<B>().add(
-                            CalendarEvent.taskUpdated(task: updatedTask),
-                          );
-                        },
+                        onTaskUpdated: (updatedTask) =>
+                            context.read<B>().saveTaskEdit(
+                              CalendarEvent.taskUpdated(task: updatedTask),
+                            ),
                         onOccurrenceUpdated: shouldUpdateOccurrence
                             ? (
                                 updatedTask,
@@ -6459,11 +6457,11 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                                 required bool scheduleTouched,
                                 required bool checklistTouched,
                                 required bool completionTouched,
-                              }) {
+                              }) async {
                                 if (scheduleTouched ||
                                     checklistTouched ||
                                     completionTouched) {
-                                  context.read<B>().add(
+                                  return await context.read<B>().saveTaskEdit(
                                     CalendarEvent.taskOccurrenceUpdated(
                                       taskId: baseId,
                                       occurrenceId: task.id,
@@ -6488,6 +6486,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                                     ),
                                   );
                                 }
+                                return null;
                               }
                             : null,
                         onTaskDeleted: (taskId) {
