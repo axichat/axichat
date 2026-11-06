@@ -121,64 +121,65 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     scheduleForegroundNotificationSnapshotPublish();
   }
 
-  Future<void> initializeMessageRequests() =>
-      _chatSettingsLocalOperations.run(() async {
-        final operationEpoch = lifecycleEpoch;
+  Future<void> initializeMessageRequests() => _chatSettingsLocalOperations.run(
+    () async {
+      final operationEpoch = lifecycleEpoch;
+      _requireChatSettingsSession(operationEpoch);
+      final initialized = await _dbOpReturning<XmppStateStore, bool>(
+        (store) => store.read(key: _messageRequestsInitializedKey) == true,
+      );
+      if (initialized) return;
+      final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+        (db) => db.getAllChats(),
+      );
+      _requireChatSettingsSession(operationEpoch);
+      await _dbOpReturning<XmppStateStore, void>((store) async {
         _requireChatSettingsSession(operationEpoch);
-        final initialized = await _dbOpReturning<XmppStateStore, bool>(
-          (store) => store.read(key: _messageRequestsInitializedKey) == true,
+        final states = _chatSettingsStatesFromStored(
+          store.read(key: _chatSettingsSyncStatesKey),
         );
-        if (initialized) return;
-        final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-          (db) => db.getAllChats(),
-        );
-        _requireChatSettingsSession(operationEpoch);
-        await _dbOpReturning<XmppStateStore, void>((store) async {
-          _requireChatSettingsSession(operationEpoch);
-          final states = _chatSettingsStatesFromStored(
-            store.read(key: _chatSettingsSyncStatesKey),
+        for (final chat in chats) {
+          if (chat.type != ChatType.chat) continue;
+          final identity = chat.chatSettingsSyncIdentity;
+          if (identity == null || identity.accountJid == null) continue;
+          final previous = states[identity.itemId];
+          if (previous?.settings.current[ChatSettingId
+                  .requestPlacement
+                  .syncKey] !=
+              null) {
+            continue;
+          }
+          states[identity.itemId] = ChatSettingsSyncState(
+            itemId: identity.itemId,
+            accountJid: identity.accountJid,
+            addressKey: identity.addressKey,
+            settings: SettingsSyncState(
+              current: {
+                ...?previous?.settings.current,
+                if (previous == null) ...chat.completeChatSettingsSyncJson,
+                ChatSettingId.requestPlacement.syncKey:
+                    ChatRequestPlacement.chats.name,
+              },
+              pendingPatch:
+                  previous?.settings.pendingPatch ?? const <String, dynamic>{},
+            ),
           );
-          for (final chat in chats) {
-            if (chat.type != ChatType.chat) continue;
-            final identity = chat.chatSettingsSyncIdentity;
-            if (identity == null || identity.accountJid == null) continue;
-            final previous = states[identity.itemId];
-            if (previous?.settings.current[ChatSettingId
-                    .requestPlacement
-                    .syncKey] !=
-                null) {
-              continue;
-            }
-            states[identity.itemId] = ChatSettingsSyncState(
-              itemId: identity.itemId,
-              accountJid: identity.accountJid,
-              addressKey: identity.addressKey,
-              settings:
-                  (previous?.settings ??
-                          SettingsSyncState(
-                            current: chat.completeChatSettingsSyncJson,
-                            pendingPatch: const <String, dynamic>{},
-                          ))
-                      .applyLocalPatch({
-                        ChatSettingId.requestPlacement.syncKey:
-                            ChatRequestPlacement.chats.name,
-                      }),
-            );
-          }
-          if (!await store.write(
-            key: _chatSettingsSyncStatesKey,
-            value: _storedChatSettingsStates(states),
-          )) {
-            throw XmppAbortedException();
-          }
-          if (!await store.write(
-            key: _messageRequestsInitializedKey,
-            value: true,
-          )) {
-            throw XmppAbortedException();
-          }
-        });
+        }
+        if (!await store.write(
+          key: _chatSettingsSyncStatesKey,
+          value: _storedChatSettingsStates(states),
+        )) {
+          throw XmppAbortedException();
+        }
+        if (!await store.write(
+          key: _messageRequestsInitializedKey,
+          value: true,
+        )) {
+          throw XmppAbortedException();
+        }
       });
+    },
+  );
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
     if (chat.type != ChatType.chat ||

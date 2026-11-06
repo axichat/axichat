@@ -329,6 +329,10 @@ abstract interface class DeltaEventCore {
   Future<String?> getMessageRfc724Mid(int messageId);
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId);
   Future<Map<String, Object?>> getProviderSpamState(int messageId);
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+  });
   Future<String?> getMessageInfo(int messageId);
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
@@ -442,6 +446,15 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<Map<String, Object?>> getProviderSpamState(int messageId) =>
       _context.getProviderSpamState(messageId);
+
+  @override
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+  }) => _context.getProviderSpamStates(
+    afterMessageId: afterMessageId,
+    limit: limit,
+  );
 
   @override
   Future<String?> getMessageInfo(int messageId) =>
@@ -1396,6 +1409,67 @@ class DeltaEventConsumer {
 
   Future<void> handle(DeltaCoreEvent event) {
     return _eventQueue.run(() => _handleSerialized(event));
+  }
+
+  Future<void> reconcileProviderSpamStates({bool Function()? isCurrent}) async {
+    const pageSize = 200;
+    var cursor = 0;
+    while (isCurrent?.call() != false) {
+      final states = await _eventQueue.run(
+        () => _trackDatabaseOperation(() async {
+          if (isCurrent?.call() == false) return <Map<String, Object?>>[];
+          final states = await _core.getProviderSpamStates(
+            afterMessageId: cursor,
+            limit: pageSize,
+          );
+          if (states.isEmpty || isCurrent?.call() == false) {
+            return <Map<String, Object?>>[];
+          }
+          final statesById = <int, Map<String, Object?>>{};
+          var previousId = cursor;
+          for (final state in states) {
+            final messageId = state['message_id'];
+            if (messageId is! int || messageId <= previousId) {
+              throw StateError('Invalid provider spam message identity');
+            }
+            previousId = messageId;
+            statesById[messageId] = state;
+          }
+          final db = await _db();
+          if (isCurrent?.call() == false) return <Map<String, Object?>>[];
+          await db.transaction(() async {
+            final messages = await db.getMessagesByDeltaIds(
+              statesById.keys.toList(growable: false),
+              deltaAccountId: _deltaAccountId,
+            );
+            final affectedChatIds = <String>{};
+            for (final message in messages) {
+              final state = statesById[message.deltaMsgId];
+              if (state == null || message.deltaAccountId != _deltaAccountId) {
+                throw StateError('Provider spam account identity changed');
+              }
+              final next = _applyProviderSpamState(message, state);
+              if (message.providerSpam != next.providerSpam) {
+                affectedChatIds.add(message.chatId);
+              }
+              if (message.diffFields(next).isNotEmpty) {
+                await db.updateMessage(next);
+              }
+            }
+            for (final chatId in affectedChatIds) {
+              await _refreshStoredChatSummary(
+                chatId: chatId,
+                db: db,
+                providerSpamChanged: true,
+              );
+            }
+          });
+          return states;
+        }),
+      );
+      if (states.length < pageSize) return;
+      cursor = states.last['message_id'] as int;
+    }
   }
 
   Future<void> _handleSerialized(DeltaCoreEvent event) async {
@@ -3263,11 +3337,17 @@ class DeltaEventConsumer {
       return (repairedUnread: false, updatedFields: const <MessageDiffField>[]);
     }
     await db.updateMessage(next);
-    if (updatedFields.contains(MessageDiffField.providerSpam)) {
-      await _refreshStoredChatSummary(chatId: next.chatId, db: db);
-    }
     var repairedUnread = false;
-    if (updatedFields.contains(MessageDiffField.displayed) &&
+    if (updatedFields.contains(MessageDiffField.providerSpam)) {
+      await _refreshStoredChatSummary(
+        chatId: next.chatId,
+        db: db,
+        providerSpamChanged: true,
+      );
+      repairedUnread = true;
+    }
+    if (!repairedUnread &&
+        updatedFields.contains(MessageDiffField.displayed) &&
         !status.isOutgoing) {
       await db.repairUnreadCountForChat(next.chatId);
       repairedUnread = true;
@@ -3290,11 +3370,18 @@ class DeltaEventConsumer {
       return (repairedUnread: false, updatedFields: const <MessageDiffField>[]);
     }
     await db.updateMessage(next);
-    if (updatedFields.contains(MessageDiffField.providerSpam)) {
-      await _refreshStoredChatSummary(chatId: next.chatId, db: db);
-    }
     var repairedUnread = false;
-    if (updatedFields.contains(MessageDiffField.displayed) && !msg.isOutgoing) {
+    if (updatedFields.contains(MessageDiffField.providerSpam)) {
+      await _refreshStoredChatSummary(
+        chatId: next.chatId,
+        db: db,
+        providerSpamChanged: true,
+      );
+      repairedUnread = true;
+    }
+    if (!repairedUnread &&
+        updatedFields.contains(MessageDiffField.displayed) &&
+        !msg.isOutgoing) {
       await db.repairUnreadCountForChat(next.chatId);
       repairedUnread = true;
     }
@@ -3313,6 +3400,10 @@ class DeltaEventConsumer {
       throw StateError('Email message identity is unavailable');
     }
     final state = await _core.getProviderSpamState(messageId);
+    return _applyProviderSpamState(message, state);
+  }
+
+  Message _applyProviderSpamState(Message message, Map<String, Object?> state) {
     return message.copyWith(
       providerSpam: state['spam'] == true,
       providerSpamMoveTarget: state['pending_spam'] as bool?,
@@ -3451,7 +3542,14 @@ class DeltaEventConsumer {
         );
       }
       await db.updateMessage(next);
-      if (updatedFields.contains(MessageDiffField.displayed) ||
+      if (updatedFields.contains(MessageDiffField.providerSpam)) {
+        await _refreshStoredChatSummary(
+          chatId: next.chatId,
+          db: db,
+          providerSpamChanged: true,
+        );
+        repairedUnread = true;
+      } else if (updatedFields.contains(MessageDiffField.displayed) ||
           updatedFields.contains(MessageDiffField.originId)) {
         await db.repairUnreadCountForChat(next.chatId);
         repairedUnread = true;
@@ -4082,9 +4180,15 @@ class DeltaEventConsumer {
   Future<void> _refreshStoredChatSummary({
     required String chatId,
     XmppDatabase? db,
+    bool providerSpamChanged = false,
   }) async {
     final resolvedDb = db ?? await _db();
-    await resolvedDb.repairChatSummaryFromMessages(chatId);
+    await resolvedDb.repairChatSummaryFromMessages(
+      chatId,
+      clearStaleLastMessage: providerSpamChanged,
+      allowEarlierTimestamp: providerSpamChanged,
+    );
+    if (providerSpamChanged) await resolvedDb.repairUnreadCountForChat(chatId);
   }
 
   Future<String?> _previewTextForStoredMessage({

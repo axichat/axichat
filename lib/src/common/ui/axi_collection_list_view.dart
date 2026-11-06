@@ -75,6 +75,7 @@ class AxiCollectionListView extends StatefulWidget {
     required this.itemBuilder,
     this.controller,
     this.header,
+    this.leadingSlivers = const <Widget>[],
     this.empty,
     this.emptyLabel,
     this.padding,
@@ -87,6 +88,7 @@ class AxiCollectionListView extends StatefulWidget {
   itemBuilder;
   final AxiCollectionFocusController? controller;
   final Widget? header;
+  final List<Widget> leadingSlivers;
   final Widget? empty;
   final String? emptyLabel;
   final EdgeInsetsGeometry? padding;
@@ -177,6 +179,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
         controller: _scrollController,
         physics: widget.physics,
         slivers: [
+          ...widget.leadingSlivers,
           if (widget.header != null)
             SliverToBoxAdapter(
               key: const ValueKey('collection-header'),

@@ -367,6 +367,11 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int messageId, {
     required int accountId,
   });
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+    required int accountId,
+  });
   Future<void> queueProviderSpamMove(
     int messageId, {
     required int accountId,
@@ -3471,6 +3476,24 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw DeltaOperationException('Email account is unavailable');
     }
     return context.getProviderSpamState(messageId);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    if (context == null) {
+      throw DeltaOperationException('Email account is unavailable');
+    }
+    return context.getProviderSpamStates(
+      afterMessageId: afterMessageId,
+      limit: limit,
+    );
   }
 
   @override

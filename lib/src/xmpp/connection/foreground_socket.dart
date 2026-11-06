@@ -756,10 +756,7 @@ class ForegroundSocket extends TaskHandler {
           attemptId != _attemptId) {
         return;
       }
-      final requests = _notificationResolver.resolve(
-        data,
-        onMailPushHint: _schedulePeriodicEmailBackgroundFetch,
-      );
+      final requests = _notificationResolver.resolve(data);
       if (requests.isNotEmpty) {
         _scheduleFallbackNotifications(requests);
       }
@@ -1395,10 +1392,7 @@ final class ForegroundSocketNotificationResolver {
     return true;
   }
 
-  List<ForegroundSocketNotificationRequest> resolve(
-    String socketData, {
-    void Function()? onMailPushHint,
-  }) {
+  List<ForegroundSocketNotificationRequest> resolve(String socketData) {
     final snapshot = _snapshot;
     if (snapshot == null ||
         (!snapshot.strings.hasMessageLabels &&
@@ -1409,10 +1403,6 @@ final class ForegroundSocketNotificationResolver {
     for (final stanza in _buffer.add(socketData)) {
       final candidate = _extractor.extract(stanza, snapshot: snapshot);
       if (candidate == null) {
-        continue;
-      }
-      if (candidate.isMailPushHint) {
-        onMailPushHint?.call();
         continue;
       }
       final request = _requestFor(candidate, snapshot);
@@ -1452,6 +1442,9 @@ final class ForegroundSocketNotificationResolver {
   ) {
     if (!snapshot.backgroundMessageNotificationsEnabled) {
       return null;
+    }
+    if (candidate.isMailPushHint) {
+      return _mailPushRequestFor(candidate, snapshot);
     }
     if (!snapshot.strings.hasMessageLabels) {
       return null;
@@ -1509,6 +1502,29 @@ final class ForegroundSocketNotificationResolver {
       payload: threadKey,
       channelName: snapshot.strings.channelMessages,
       showPreview: sanitizedBody != null,
+      dedupeKeys: dedupeKeys,
+    );
+  }
+
+  ForegroundSocketNotificationRequest? _mailPushRequestFor(
+    ForegroundSocketMessageCandidate candidate,
+    ForegroundNotificationSnapshot snapshot,
+  ) {
+    if (snapshot.emailNotificationsMuted || !snapshot.strings.hasEmailLabels) {
+      return null;
+    }
+    final dedupeKeys = candidate.dedupeKeys;
+    if (!_reserveDedupeKeys(dedupeKeys)) {
+      return null;
+    }
+    final payload = const NotificationPayloadCodec().emailInboxPayload;
+    return ForegroundSocketNotificationRequest(
+      notificationId: foregroundNotificationStableId(payload),
+      title: snapshot.strings.newEmailTitle.trim(),
+      body: null,
+      payload: payload,
+      channelName: snapshot.strings.channelMessages,
+      showPreview: false,
       dedupeKeys: dedupeKeys,
     );
   }

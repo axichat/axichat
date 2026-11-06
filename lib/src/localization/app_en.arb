@@ -4506,7 +4506,7 @@
   "settingsUnknownSendersRequests": "Keep unknown senders in Requests",
   "settingsUnknownSendersRequestsDescription": "New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.",
   "settingsNotifyMessageRequests": "Notify about message requests",
-  "settingsNotifyMessageRequestsDescription": "Receive notifications for first messages, subject to your normal mute and preview settings.",
+  "settingsNotifyMessageRequestsDescription": "Receive first-message notifications when the sender is identified. Generic server email alerts follow your email notification setting.",
   "messageRequestsWithCount": "Message requests ({count})",
   "providerSpamNotSpam": "Not spam",
   "providerSpamPreview": "Preview message",

@@ -10212,7 +10212,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsNotifyMessageRequestsDescription =>
-      'Benachrichtigungen für erste Nachrichten erhalten. Deine Einstellungen für Stummschaltung und Vorschau gelten weiterhin.';
+      'Benachrichtigungen für erste Nachrichten bei bekanntem Absender erhalten. Allgemeine E-Mail-Hinweise des Servers folgen deiner E-Mail-Benachrichtigungseinstellung.';
 
   @override
   String messageRequestsWithCount(int count) {

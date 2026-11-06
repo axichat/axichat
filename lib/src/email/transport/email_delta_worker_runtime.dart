@@ -2266,6 +2266,22 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+    required int accountId,
+  }) async {
+    final result = await _invoke<List<Object?>>('getProviderSpamStates', {
+      'afterMessageId': afterMessageId,
+      'limit': limit,
+      'accountId': accountId,
+    });
+    return result
+        .map((state) => Map<String, Object?>.from(state as Map))
+        .toList(growable: false);
+  }
+
+  @override
   Future<void> queueProviderSpamMove(
     int messageId, {
     required int accountId,
@@ -3029,6 +3045,12 @@ final class _EmailDeltaWorkerServer {
           spam: payload['spam'] as bool,
         );
         return null;
+      case 'getProviderSpamStates':
+        return _transport.getProviderSpamStates(
+          afterMessageId: payload['afterMessageId'] as int,
+          limit: payload['limit'] as int,
+          accountId: payload['accountId'] as int,
+        );
       case 'getMessageInfo':
         return _transport.getMessageInfo(
           payload['messageId'] as int,

@@ -4263,7 +4263,7 @@
   "settingsUnknownSendersRequests": "Garder les expéditeurs inconnus dans Demandes",
   "settingsUnknownSendersRequestsDescription": "Les nouvelles conversations avec des personnes que vous n’avez pas enregistrées ni contactées apparaissent dans Contacts. Les notifications sont réglées séparément.",
   "settingsNotifyMessageRequests": "Notifier les demandes de messages",
-  "settingsNotifyMessageRequestsDescription": "Recevoir les notifications des premiers messages selon vos réglages habituels de sourdine et d’aperçu.",
+  "settingsNotifyMessageRequestsDescription": "Recevoir les notifications des premiers messages lorsque l’expéditeur est identifié. Les alertes génériques du serveur suivent le réglage des notifications e-mail.",
   "messageRequestsWithCount": "Demandes de messages ({count})",
   "providerSpamNotSpam": "Non indésirable",
   "providerSpamPreview": "Afficher le message",

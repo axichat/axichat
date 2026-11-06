@@ -4263,7 +4263,7 @@
   "settingsUnknownSendersRequests": "将陌生发件人保留在请求中",
   "settingsUnknownSendersRequestsDescription": "未保存或未联系过的人的新会话显示在联系人中。通知单独设置。",
   "settingsNotifyMessageRequests": "接收消息请求通知",
-  "settingsNotifyMessageRequestsDescription": "接收首次消息的通知，并遵循现有静音和预览设置。",
+  "settingsNotifyMessageRequestsDescription": "在能识别发件人时接收首次消息通知。服务器通用邮件提醒遵循邮件通知设置。",
   "messageRequestsWithCount": "消息请求（{count}）",
   "providerSpamNotSpam": "不是垃圾邮件",
   "providerSpamPreview": "预览消息",

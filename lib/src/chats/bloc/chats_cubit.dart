@@ -464,10 +464,9 @@ class ChatsCubit extends Cubit<ChatsState> {
           filterId: state.spamSearchFilter,
           sortOrder: state.spamSearchSortOrder,
         ),
-        spamUnreadCount: entries.where((entry) => !entry.chat.hidden).fold<int>(
-          0,
-          (sum, entry) => sum + entry.unreadCount,
-        ),
+        spamUnreadCount: entries
+            .where((entry) => !entry.chat.hidden)
+            .fold<int>(0, (sum, entry) => sum + entry.unreadCount),
       ),
     );
   }

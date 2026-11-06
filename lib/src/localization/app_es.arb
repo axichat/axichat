@@ -4263,7 +4263,7 @@
   "settingsUnknownSendersRequests": "Mantener remitentes desconocidos en Solicitudes",
   "settingsUnknownSendersRequestsDescription": "Las conversaciones nuevas de personas que no has guardado ni contactado aparecen en Contactos. Las notificaciones se controlan por separado.",
   "settingsNotifyMessageRequests": "Notificar solicitudes de mensajes",
-  "settingsNotifyMessageRequestsDescription": "Recibe notificaciones de los primeros mensajes respetando tus ajustes habituales de silencio y vista previa.",
+  "settingsNotifyMessageRequestsDescription": "Recibe notificaciones del primer mensaje cuando se identifica al remitente. Los avisos genéricos del servidor siguen el ajuste de notificaciones de correo.",
   "messageRequestsWithCount": "Solicitudes de mensajes ({count})",
   "providerSpamNotSpam": "No es spam",
   "providerSpamPreview": "Ver mensaje",

@@ -17292,7 +17292,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNotifyMessageRequestsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Receive notifications for first messages, subject to your normal mute and preview settings.'**
+  /// **'Receive first-message notifications when the sender is identified. Generic server email alerts follow your email notification setting.'**
   String get settingsNotifyMessageRequestsDescription;
 
   /// No description provided for @messageRequestsWithCount.

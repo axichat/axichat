@@ -469,33 +469,41 @@ class _MessageRequestsSection extends StatelessWidget {
         previous.requestsUnreadCount != current.requestsUnreadCount,
     builder: (context, state) => BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, profile) {
-        if (state.messageRequests.isEmpty) return const SizedBox.shrink();
+        if (state.messageRequests.isEmpty) return const SliverToBoxAdapter();
         final selfIdentity = SelfAvatar(
           jid: profile.jid.isEmpty ? null : profile.jid,
           avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
           hydrating: profile.avatarHydrating,
         );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(context.spacing.m),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.messageRequestsWithCount(
-                    state.requestsUnreadCount,
+        final indexes = <Key, int>{
+          for (var index = 0; index < state.messageRequests.length; index++)
+            ValueKey(state.messageRequests[index].chatId): index,
+        };
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(context.spacing.m),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    context.l10n.messageRequestsWithCount(
+                      state.requestsUnreadCount,
+                    ),
+                    style: context.textTheme.h4,
                   ),
-                  style: context.textTheme.h4,
                 ),
               ),
             ),
-            for (final chat in state.messageRequests)
-              _MessageRequestRow(
-                key: ValueKey(chat.chatId),
-                chat: chat,
+            SliverList.builder(
+              itemCount: state.messageRequests.length,
+              findChildIndexCallback: (key) => indexes[key],
+              itemBuilder: (context, index) => _MessageRequestRow(
+                key: ValueKey(state.messageRequests[index].chatId),
+                chat: state.messageRequests[index],
                 selfIdentity: selfIdentity,
               ),
+            ),
           ],
         );
       },
@@ -582,10 +590,10 @@ class _ContactsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
+        leadingSlivers: const [_MessageRequestsSection()],
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _MessageRequestsSection(),
             if (context.designMode.isRefined)
               Padding(
                 padding: EdgeInsets.only(

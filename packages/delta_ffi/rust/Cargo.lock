@@ -2107,7 +2107,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hickory-proto"
 version = "0.25.2"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=874e6652017e7785cd180d1adcd520a9b3d4089f#874e6652017e7785cd180d1adcd520a9b3d4089f"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=c13668ada87ab968cf803f2a9272f0cec091e0fe#c13668ada87ab968cf803f2a9272f0cec091e0fe"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -2131,7 +2131,7 @@ dependencies = [
 [[package]]
 name = "hickory-resolver"
 version = "0.25.2"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=874e6652017e7785cd180d1adcd520a9b3d4089f#874e6652017e7785cd180d1adcd520a9b3d4089f"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=c13668ada87ab968cf803f2a9272f0cec091e0fe#c13668ada87ab968cf803f2a9272f0cec091e0fe"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -2749,7 +2749,7 @@ dependencies = [
 [[package]]
 name = "iroh-quinn-proto"
 version = "0.13.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=874e6652017e7785cd180d1adcd520a9b3d4089f#874e6652017e7785cd180d1adcd520a9b3d4089f"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=c13668ada87ab968cf803f2a9272f0cec091e0fe#c13668ada87ab968cf803f2a9272f0cec091e0fe"
 dependencies = [
  "bytes",
  "getrandom 0.2.16",
@@ -4620,7 +4620,7 @@ dependencies = [
 [[package]]
 name = "rustls-webpki"
 version = "0.102.8"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=874e6652017e7785cd180d1adcd520a9b3d4089f#874e6652017e7785cd180d1adcd520a9b3d4089f"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=c13668ada87ab968cf803f2a9272f0cec091e0fe#c13668ada87ab968cf803f2a9272f0cec091e0fe"
 dependencies = [
  "ring",
  "rustls-pki-types",

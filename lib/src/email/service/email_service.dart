@@ -729,6 +729,16 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getProviderSpamState(messageId, accountId: _accountId);
 
   @override
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+  }) => _transport.getProviderSpamStates(
+    afterMessageId: afterMessageId,
+    limit: limit,
+    accountId: _accountId,
+  );
+
+  @override
   Future<String?> getMessageInfo(int messageId) =>
       _transport.getMessageInfo(messageId, accountId: _accountId);
 
@@ -1837,8 +1847,18 @@ class EmailService {
             _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback) {
       final incrementalProjection =
           _shouldProjectDeltaMessageCursorForCatchUp(reason)
-          ? await _syncIncrementalFromCore(isStillRelevant: isStillRelevant)
-          : await _syncFreshFromCore(isStillRelevant: isStillRelevant);
+          ? await _syncIncrementalFromCore(
+              isStillRelevant: isStillRelevant,
+              reconcileProviderSpam:
+                  reason == _EmailCatchUpReason.foregroundResume ||
+                  reason == _EmailCatchUpReason.periodicIdleTick,
+            )
+          : await _syncFreshFromCore(
+              isStillRelevant: isStillRelevant,
+              reconcileProviderSpam:
+                  reason == _EmailCatchUpReason.foregroundResume ||
+                  reason == _EmailCatchUpReason.periodicIdleTick,
+            );
       projectedMessageCount = incrementalProjection.syncedMessageCount;
       projectedFreshIdCount = incrementalProjection.freshIdCount;
       projectedAffectedChatCount = incrementalProjection.affectedChatCount;
@@ -9792,6 +9812,9 @@ class EmailService {
     int? accountId,
     bool allowExistingHistoryImportProjection = false,
   }) async {
+    final epoch = _deltaOperationQueueEpoch;
+    bool isCurrent() =>
+        epoch == _deltaOperationQueueEpoch && _canProcessDeltaWork;
     final traceId = _nextTraceId('email.chatlistSnapshot');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -9812,6 +9835,7 @@ class EmailService {
     );
     var allAccountsRefreshed = true;
     for (final resolvedAccountId in accountIds) {
+      if (!isCurrent()) return;
       if (_blocksExistingHistoryImportProjectionCall(
         accountId: resolvedAccountId,
         allowExistingHistoryImportProjection:
@@ -9831,9 +9855,10 @@ class EmailService {
             scope: _activeCredentialScope,
             accountId: resolvedAccountId,
           );
-          await _deltaConsumerForAccount(
-            resolvedAccountId,
-          ).refreshChatlistSnapshot();
+          final consumer = _deltaConsumerForAccount(resolvedAccountId);
+          await consumer.reconcileProviderSpamStates(isCurrent: isCurrent);
+          if (!isCurrent()) return;
+          await consumer.refreshChatlistSnapshot(isCurrent: isCurrent);
           _traceEmailOperation(
             'email.chatlistSnapshot.account',
             'end',
@@ -9855,7 +9880,7 @@ class EmailService {
       id: traceId,
       fields: <String, Object?>{'elapsedMs': stopwatch.elapsedMilliseconds},
     );
-    if (allAccountsRefreshed) {
+    if (allAccountsRefreshed && isCurrent()) {
       _recordChatlistRefreshCompleted(accountId: accountId);
     }
   }
@@ -10123,6 +10148,7 @@ class EmailService {
     int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
+    bool reconcileProviderSpam = false,
   }) async {
     final projectedMessageCount = await _projectNewDeltaMessagesFromCore(
       accountId: accountId,
@@ -10133,6 +10159,7 @@ class EmailService {
     final freshProjection = await _syncFreshFromCore(
       accountId: accountId,
       isStillRelevant: isStillRelevant,
+      reconcileProviderSpam: reconcileProviderSpam,
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
     );
@@ -10273,6 +10300,7 @@ class EmailService {
     int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
+    bool reconcileProviderSpam = false,
   }) async {
     bool cancelled() => isStillRelevant?.call() == false;
     final traceId = _nextTraceId('email.freshProjection');
@@ -10324,6 +10352,7 @@ class EmailService {
             accountId: accountId,
             isStillRelevant: isStillRelevant,
             traceId: traceId,
+            reconcileProviderSpam: reconcileProviderSpam,
           );
         },
       );
@@ -10355,16 +10384,29 @@ class EmailService {
     required int accountId,
     required bool Function()? isStillRelevant,
     required String traceId,
+    required bool reconcileProviderSpam,
   }) async {
+    final epoch = _deltaOperationQueueEpoch;
+    bool isCurrent() =>
+        epoch == _deltaOperationQueueEpoch &&
+        _canProcessDeltaWork &&
+        isStillRelevant?.call() != false;
     final accountWatch = Stopwatch()..start();
+    if (!isCurrent()) return const _EmailFreshProjectionResult();
     await _transport.ensureAccountSession(accountId);
+    if (reconcileProviderSpam) {
+      await _deltaConsumerForAccount(
+        accountId,
+      ).reconcileProviderSpamStates(isCurrent: isCurrent);
+    }
+    if (!isCurrent()) return const _EmailFreshProjectionResult();
     final freshIds = await _transport.getFreshMessageIds(accountId: accountId);
     var syncedMessageCount = 0;
     var affectedChatCount = 0;
-    if (freshIds.isNotEmpty && isStillRelevant?.call() != false) {
+    if (freshIds.isNotEmpty && isCurrent()) {
       final syncResult = await _deltaConsumerForAccount(
         accountId,
-      ).syncFreshMessages(freshIds, isCurrent: isStillRelevant);
+      ).syncFreshMessages(freshIds, isCurrent: isCurrent);
       syncedMessageCount = syncResult.hydratedCount;
       affectedChatCount = syncResult.affectedChatCount;
     }

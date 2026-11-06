@@ -2174,15 +2174,69 @@ class DeltaContextHandle implements ffi.Finalizable {
       throw DeltaOperationException('Provider spam state is unavailable');
     }
     final decoded = jsonDecode(raw);
-    if (decoded is! Map ||
-        decoded['ok'] != true ||
-        decoded['spam'] is! bool ||
-        decoded['move_failed'] is! bool ||
-        decoded['can_move'] is! bool ||
-        (decoded['pending_spam'] != null && decoded['pending_spam'] is! bool)) {
+    if (decoded is! Map || decoded['ok'] != true) {
       throw DeltaOperationException('Provider spam state is unavailable');
     }
-    return Map<String, Object?>.from(decoded);
+    return _validatedProviderSpamState(decoded);
+  }
+
+  static Map<String, Object?> _validatedProviderSpamState(Object? value) {
+    if (value is! Map ||
+        value['spam'] is! bool ||
+        value['move_failed'] is! bool ||
+        value['can_move'] is! bool ||
+        (value['pending_spam'] != null && value['pending_spam'] is! bool)) {
+      throw DeltaOperationException('Provider spam state is unavailable');
+    }
+    return Map<String, Object?>.from(value);
+  }
+
+  Future<List<Map<String, Object?>>> getProviderSpamStates({
+    required int afterMessageId,
+    required int limit,
+  }) async {
+    _ensureState(_opened, 'get provider spam states');
+    if (afterMessageId < 0 ||
+        afterMessageId > 0xffffffff ||
+        limit < 1 ||
+        limit > 500) {
+      throw DeltaOperationException('Invalid provider spam page');
+    }
+    final read = loadDeltaLibrary().lookupFunction<
+        ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<dc_context_t>, ffi.Uint32, ffi.Uint32),
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int, int)>(
+      'axichat_dc_get_provider_spam_states',
+    );
+    final raw =
+        _takeString(read(_context, afterMessageId, limit), bindings: _bindings);
+    if (raw == null) {
+      throw DeltaOperationException('Provider spam states are unavailable');
+    }
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map ||
+        decoded['ok'] != true ||
+        decoded['states'] is! List) {
+      throw DeltaOperationException('Provider spam states are unavailable');
+    }
+    final values = decoded['states'] as List;
+    if (values.length > limit) {
+      throw DeltaOperationException('Invalid provider spam page');
+    }
+    final states = <Map<String, Object?>>[];
+    var previousId = afterMessageId;
+    for (final value in values) {
+      final state = _validatedProviderSpamState(value);
+      final messageId = state['message_id'];
+      if (messageId is! int ||
+          messageId <= previousId ||
+          messageId > 0xffffffff) {
+        throw DeltaOperationException('Invalid provider spam message identity');
+      }
+      previousId = messageId;
+      states.add(state);
+    }
+    return states;
   }
 
   Future<void> queueProviderSpamMove(

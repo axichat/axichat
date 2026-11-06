@@ -10196,7 +10196,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsNotifyMessageRequestsDescription =>
-      'Recibe notificaciones de los primeros mensajes respetando tus ajustes habituales de silencio y vista previa.';
+      'Recibe notificaciones del primer mensaje cuando se identifica al remitente. Los avisos genéricos del servidor siguen el ajuste de notificaciones de correo.';
 
   @override
   String messageRequestsWithCount(int count) {

@@ -1512,6 +1512,29 @@ pub unsafe extern "C" fn axichat_dc_get_provider_spam_state(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_provider_spam_states(
+    context: *mut dc_context_t,
+    after_msg_id: u32,
+    limit: u32,
+) -> *mut c_char {
+    if context.is_null() || !(1..=500).contains(&limit) {
+        return _string_to_c(_json_error("invalid_provider_spam_page"));
+    }
+    let ctx = &*(context as *mut Context);
+    let result = _block_on(ctx.provider_spam_states(after_msg_id, limit));
+    let payload = match result {
+        Ok(states) => {
+            let states: Vec<_> = states.into_iter().map(|(message_id, state)| {
+                json!({"message_id": message_id, "spam": state.spam, "pending_spam": state.pending_spam, "move_failed": state.move_failed, "can_move": state.can_move})
+            }).collect();
+            json!({"ok": true, "states": states})
+        }
+        Err(_) => json!({"ok": false, "reason": "provider_spam_unavailable"}),
+    };
+    _string_to_c(payload.to_string())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_queue_provider_spam_move(
     context: *mut dc_context_t,
     msg_id: u32,

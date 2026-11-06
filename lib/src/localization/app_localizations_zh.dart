@@ -9520,7 +9520,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsNotifyMessageRequestsDescription =>
-      '接收首次消息的通知，并遵循现有静音和预览设置。';
+      '在能识别发件人时接收首次消息通知。服务器通用邮件提醒遵循邮件通知设置。';
 
   @override
   String messageRequestsWithCount(int count) {
@@ -19073,7 +19073,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsNotifyMessageRequestsDescription =>
-      '接收首次訊息的通知，並遵從現有靜音及預覽設定。';
+      '在能識別寄件者時接收首次訊息通知。伺服器的一般郵件提示遵從郵件通知設定。';
 
   @override
   String messageRequestsWithCount(int count) {

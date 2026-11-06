@@ -10243,7 +10243,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsNotifyMessageRequestsDescription =>
-      'Recevoir les notifications des premiers messages selon vos réglages habituels de sourdine et d’aperçu.';
+      'Recevoir les notifications des premiers messages lorsque l’expéditeur est identifié. Les alertes génériques du serveur suivent le réglage des notifications e-mail.';
 
   @override
   String messageRequestsWithCount(int count) {

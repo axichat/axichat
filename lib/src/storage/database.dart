@@ -1374,6 +1374,7 @@ abstract interface class XmppDatabase implements Database {
   Future<void> repairChatSummaryFromMessages(
     String jid, {
     bool clearStaleLastMessage = false,
+    bool allowEarlierTimestamp = false,
   });
 
   Future<void> clearChatsEmailFromAddress(String address);
@@ -13428,6 +13429,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> repairChatSummaryFromMessages(
     String jid, {
     bool clearStaleLastMessage = false,
+    bool allowEarlierTimestamp = false,
   }) async {
     const summaryFilter = MessageTimelineFilter.allWithContact;
     final chat = await getChat(jid);
@@ -13457,7 +13459,8 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       pseudoMessageType: lastMessage.pseudoMessageType,
       pseudoMessageData: lastMessage.pseudoMessageData,
     );
-    if (timestamp.isBefore(chat.lastChangeTimestamp)) {
+    if (!allowEarlierTimestamp &&
+        timestamp.isBefore(chat.lastChangeTimestamp)) {
       if (!clearStaleLastMessage || chat.lastMessage == lastMessagePreview) {
         return;
       }
