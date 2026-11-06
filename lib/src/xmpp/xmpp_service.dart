@@ -730,6 +730,12 @@ abstract interface class XmppBase {
     bool forceFreshAuthentication = false,
   });
 
+  Future<void> authenticateCurrentSession(
+    String principalJid, {
+    required Duration timeout,
+    Future<void>? cancelled,
+  });
+
   Future<void> resumeOfflineSession({
     required String jid,
     required String databasePrefix,
@@ -2338,6 +2344,39 @@ class XmppService extends XmppBase
         'policyShouldReconnect=$policyShouldReconnect '
         'lifecycle=$lifecycleState '
         'hasSettings=${_connection.hasConnectionSettings}';
+  }
+
+  @override
+  Future<void> authenticateCurrentSession(
+    String principalJid, {
+    required Duration timeout,
+    Future<void>? cancelled,
+  }) async {
+    final epoch = _lifecycleEpoch;
+    if (myJid != principalJid) throw XmppAbortedException();
+    if (connected && protocolActionsReady) return;
+    final operation = () async {
+      await requestReconnect(ReconnectTrigger.resume);
+      if (epoch != _lifecycleEpoch || myJid != principalJid) {
+        throw XmppAbortedException();
+      }
+      if (!protocolActionsReady) await _streamNegotiationsDone.future;
+      if (epoch != _lifecycleEpoch ||
+          myJid != principalJid ||
+          !connected ||
+          !protocolActionsReady) {
+        throw XmppAbortedException();
+      }
+    }();
+    try {
+      await Future.any<void>([
+        operation,
+        if (cancelled != null)
+          cancelled.then<void>((_) => throw XmppAbortedException()),
+      ]).timeout(timeout);
+    } on TimeoutException catch (error) {
+      throw XmppNetworkException(error);
+    }
   }
 
   @override

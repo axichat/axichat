@@ -949,6 +949,17 @@ final class _ResolvedFanOutTarget {
       FanOutRecipientTargetSnapshot.fromIntent(intent);
 }
 
+final class EmailAuthenticationFailure {
+  const EmailAuthenticationFailure({
+    required this.accountJid,
+    required this.generation,
+    required this.evidence,
+  });
+  final String accountJid;
+  final int generation;
+  final DeltaAuthenticationEvidence evidence;
+}
+
 class EmailService {
   static final Logger _profileTraceLog = Logger(
     SafeLogging.profileTraceLoggerName,
@@ -1311,9 +1322,13 @@ class EmailService {
   Future<void>? _stopFuture;
   EmailDeltaRuntime? _stopFutureTransport;
   Future<bool>? _pendingNativeCleanup;
-  final _authFailureController = StreamController<DeltaChatException>.broadcast(
-    sync: true,
-  );
+  final _authFailureController =
+      StreamController<EmailAuthenticationFailure>.broadcast(sync: true);
+  final _authenticationEvidenceController =
+      StreamController<DeltaAuthenticationEvidence>.broadcast(sync: true);
+  final Map<int, DeltaAuthenticationEvidence> _authenticatedNativeSessions = {};
+  final Map<(int, String), int> _authenticationAttempts = {};
+
   final _externalAccountsController =
       StreamController<ExternalEmailAccountsSnapshot>.broadcast(sync: true);
   ExternalEmailAccountsSnapshot _externalAccounts =
@@ -2845,7 +2860,7 @@ class EmailService {
   Stream<EmailOriginalContentSnapshot> get originalContentStream =>
       _originalContentController.stream;
 
-  Stream<DeltaChatException> get authFailureStream =>
+  Stream<EmailAuthenticationFailure> get authFailureStream =>
       _authFailureController.stream;
 
   ExternalEmailAccountsSnapshot get externalAccounts => _externalAccounts;
@@ -3630,7 +3645,9 @@ class EmailService {
         text.contains('unreachable')) {
       return ExternalEmailAccountFailure.network;
     }
-    if (DeltaChatExceptionMapper.isAuthenticationFailure(text)) {
+    if (error is DeltaOperationException &&
+        error.authenticationEvidence?.outcome ==
+            DeltaAuthenticationOutcome.rejected) {
       return ExternalEmailAccountFailure.authentication;
     }
     return ExternalEmailAccountFailure.configuration;
@@ -4026,6 +4043,9 @@ class EmailService {
         traceId: traceId,
         traceStopwatch: stopwatch,
       );
+      if (generation != _credentialSession.generation) {
+        throw const EmailServiceStoppingException();
+      }
       if (!wasRunning ||
           previousDeltaAccountId != principalDeltaAccountId ||
           previousAccount == null ||
@@ -4096,6 +4116,7 @@ class EmailService {
     required String traceId,
     required Stopwatch traceStopwatch,
   }) async {
+    final generation = _credentialSession.generation;
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
       final cleanupWatch = Stopwatch()..start();
@@ -4359,6 +4380,9 @@ class EmailService {
           additional: configureOverrides,
           accountId: deltaAccountId,
         );
+        if (generation != _credentialSession.generation) {
+          throw const EmailServiceStoppingException();
+        }
         _traceEmailOperation(
           'email.ensureProvisioned.configureAccount',
           'end',
@@ -4382,6 +4406,9 @@ class EmailService {
           _credentialSession.markEphemerallyProvisioned(scope);
         }
       } on DeltaSafeException catch (error, stackTrace) {
+        if (generation != _credentialSession.generation) {
+          throw const EmailServiceStoppingException();
+        }
         if (shouldPersistCredentials) {
           await _credentialStore.write(
             key: provisionedKey,
@@ -4413,9 +4440,7 @@ class EmailService {
             mapped.code == DeltaChatErrorCode.server) {
           throw const EmailProvisioningNetworkUnavailableException();
         }
-        final isAuthFailure =
-            mapped.code == DeltaChatErrorCode.permission ||
-            mapped.code == DeltaChatErrorCode.auth;
+        final isAuthFailure = mapped is DeltaAuthException;
         throw isAuthFailure
             ? const EmailProvisioningAuthenticationFailedException()
             : const EmailProvisioningConfigurationException();
@@ -5130,6 +5155,8 @@ class EmailService {
   void _clearExternalAccountSessionState() {
     _credentialSession.generation += 1;
     _pendingSubmissionRecords.clear();
+    _authenticatedNativeSessions.clear();
+    _authenticationAttempts.clear();
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
     _externalAccountsRequiringAuthentication.clear();
     _externalAccountFailures.clear();
@@ -9496,6 +9523,7 @@ class EmailService {
       case DeltaEventType.chatModified:
       case DeltaEventType.accountsBackgroundFetchDone:
       case DeltaEventType.channelOverflow:
+      case DeltaEventType.authenticationCompleted:
       case DeltaEventType.warning:
       case DeltaEventType.error:
       case DeltaEventType.errorSelfNotInGroup:
@@ -10373,6 +10401,8 @@ class EmailService {
 
     try {
       switch (eventType) {
+        case DeltaEventType.authenticationCompleted:
+          break;
         case DeltaEventType.warning:
           _log.fine(event.data2Text ?? event.data1Text ?? 'Delta warning.');
           break;
@@ -11053,6 +11083,167 @@ class EmailService {
     }
   }
 
+  bool isCurrentAuthenticationFailure(EmailAuthenticationFailure failure) =>
+      failure.generation == _credentialSession.generation &&
+      sameBareAddress(failure.accountJid, _requiredPrincipalAddress());
+
+  Future<void> _handleAuthenticationCompleted(
+    DeltaCoreEvent event,
+    int generation,
+    EmailDeltaRuntime source,
+  ) async {
+    final evidence = DeltaAuthenticationEvidence.parse(event.data2Text);
+    final accountId = event.accountId;
+    if (evidence == null ||
+        accountId == null ||
+        generation != _credentialSession.generation ||
+        !identical(source, _transport)) {
+      return;
+    }
+    final nativeSession = await source.authenticationSession(
+      accountId: accountId,
+    );
+    if (generation != _credentialSession.generation ||
+        !identical(source, _transport) ||
+        nativeSession != evidence.session) {
+      return;
+    }
+    final address = await _validatedDeltaAccountAddress(accountId);
+    if (generation != _credentialSession.generation ||
+        !sameBareAddress(address, evidence.account)) {
+      return;
+    }
+    final key = (evidence.session, evidence.protocol);
+    final previous = _authenticationAttempts[key];
+    if (previous != null && previous >= evidence.attempt) return;
+    _authenticationAttempts[key] = evidence.attempt;
+    if (evidence.outcome == DeltaAuthenticationOutcome.authenticated) {
+      _authenticatedNativeSessions[evidence.session] = evidence;
+    } else if (evidence.outcome == DeltaAuthenticationOutcome.rejected) {
+      _authenticatedNativeSessions.remove(evidence.session);
+      if (_activeAccount == null && evidence.protocol == 'configuration') {
+        _authenticationEvidenceController.add(evidence);
+        return;
+      }
+      if (sameBareAddress(address, _requiredPrincipalAddress())) {
+        _authFailureController.add(
+          EmailAuthenticationFailure(
+            accountJid: address,
+            generation: generation,
+            evidence: evidence,
+          ),
+        );
+      } else {
+        _externalAccountsRequiringAuthentication.add(address);
+        await _refreshExternalAccountsSnapshot();
+      }
+    }
+    if (generation == _credentialSession.generation) {
+      _authenticationEvidenceController.add(evidence);
+    }
+  }
+
+  Future<void> authenticateCurrentSession(
+    String principalJid, {
+    required Duration timeout,
+    Future<void>? cancelled,
+  }) async {
+    final budget = Stopwatch()..start();
+    Duration remaining() {
+      final value = timeout - budget.elapsed;
+      if (value <= Duration.zero) {
+        throw TimeoutException('Email authentication timed out');
+      }
+      return value;
+    }
+
+    Future<T> wait<T>(Future<T> operation) => Future.any<T>([
+      operation,
+      if (cancelled != null)
+        cancelled.then<T>(
+          (_) => throw const EmailProvisioningAccountUnavailableException(),
+        ),
+    ]).timeout(remaining());
+    final generation = _credentialSession.generation;
+    if (!sameBareAddress(principalJid, _requiredPrincipalAddress())) {
+      throw const EmailServiceMissingRecipientMetadataException();
+    }
+    final accountId = _transport.primaryAccountId;
+    if (accountId == null) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final nativeSession = await wait(
+      _transport.authenticationSession(accountId: accountId),
+    );
+    if (nativeSession == null) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final ready = Completer<void>();
+    final rejectionOrReady = ready.future.then<DeltaAuthException?>(
+      (_) => null,
+      onError: (Object error, StackTrace stack) {
+        if (error is DeltaAuthException) return error;
+        Error.throwWithStackTrace(error, stack);
+      },
+    );
+    final subscription = _authenticationEvidenceController.stream.listen((
+      evidence,
+    ) {
+      if (ready.isCompleted ||
+          generation != _credentialSession.generation ||
+          evidence.session != nativeSession ||
+          !sameBareAddress(evidence.account, principalJid)) {
+        return;
+      }
+      if (evidence.outcome == DeltaAuthenticationOutcome.authenticated) {
+        ready.complete();
+      }
+      if (evidence.outcome == DeltaAuthenticationOutcome.rejected) {
+        ready.completeError(
+          DeltaAuthException(
+            operation: 'restore email account',
+            message: 'Server rejected authentication',
+            evidence: evidence,
+          ),
+        );
+      }
+    });
+    try {
+      final proof = _authenticatedNativeSessions[nativeSession];
+      final connectivity = await wait(
+        _transport.connectivity(accountId: accountId),
+      );
+      if (generation != _credentialSession.generation) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      if (proof != null &&
+          sameBareAddress(proof.account, principalJid) &&
+          connectivity != null &&
+          connectivity >= _connectivityWorkingMin) {
+        return;
+      }
+      final authentication = () async {
+        final rejection = await rejectionOrReady;
+        if (rejection != null) throw rejection;
+      }();
+      await Future.any<void>([
+        Future.wait<void>([
+          _transport.notifyNetworkAvailable(),
+          authentication,
+        ]),
+        if (cancelled != null)
+          cancelled.then<void>(
+            (_) => throw const EmailProvisioningAccountUnavailableException(),
+          ),
+      ]).timeout(remaining());
+      if (generation != _credentialSession.generation) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   Future<void> _handleCoreError(
     String? message, {
     required int deltaAccountId,
@@ -11065,19 +11256,10 @@ class EmailService {
     final accountAddress = await _validatedDeltaAccountAddress(deltaAccountId);
     final principalAddress = _requiredPrincipalAddress();
     if (!sameBareAddress(accountAddress, principalAddress)) {
-      if (exception.code == DeltaChatErrorCode.auth ||
-          exception.code == DeltaChatErrorCode.permission) {
-        _externalAccountsRequiringAuthentication.add(accountAddress);
-      } else {
-        _externalAccountFailures[accountAddress] =
-            ExternalEmailAccountFailure.configuration;
-      }
+      _externalAccountFailures[accountAddress] =
+          ExternalEmailAccountFailure.configuration;
       await _refreshExternalAccountsSnapshot();
       return;
-    }
-    if (exception.code == DeltaChatErrorCode.auth ||
-        exception.code == DeltaChatErrorCode.permission) {
-      _authFailureController.add(exception);
     }
     final syncMessage = exception.code == DeltaChatErrorCode.network
         ? _l10n.emailSyncMessageDisconnected
@@ -11656,6 +11838,16 @@ class EmailService {
     _detachTransportListener();
     void listener(DeltaCoreEvent event) {
       if (!_canProcessDeltaWork) {
+        return;
+      }
+      if (event.type == DeltaEventCode.authenticationCompleted) {
+        unawaited(
+          _handleAuthenticationCompleted(
+            event,
+            _credentialSession.generation,
+            target,
+          ),
+        );
         return;
       }
       if (_shouldDropConnectivityChangedEvent(event)) {
@@ -13738,6 +13930,7 @@ class EmailService {
     required _EmailAccountBinding account,
     bool forceProvisioning = false,
   }) async {
+    final generation = _credentialSession.generation;
     await _transport.ensureAccountSession(account.deltaAccountId);
     final configured = await _transport.isConfigured(
       accountId: account.deltaAccountId,
@@ -13748,7 +13941,7 @@ class EmailService {
     final principalAccount = await _accountBindingForScope(scope: scope);
     if (principalAccount.deltaAccountId != account.deltaAccountId ||
         !sameBareAddress(principalAccount.address, account.address)) {
-      throw const EmailProvisioningAuthenticationFailedException();
+      throw const EmailProvisioningConfigurationException();
     }
     final EmailAccount? credentials = await _accountForScope(scope);
     if (credentials == null || credentials.password.isEmpty) {
@@ -13768,6 +13961,9 @@ class EmailService {
         accountId: account.deltaAccountId,
       );
     } on DeltaSafeException catch (error, stackTrace) {
+      if (generation != _credentialSession.generation) {
+        throw const EmailServiceStoppingException();
+      }
       final mapped = DeltaChatExceptionMapper.fromDeltaSafe(
         error,
         operation: 'configure email account',
@@ -13782,9 +13978,7 @@ class EmailService {
           mapped.code == DeltaChatErrorCode.server) {
         throw const EmailProvisioningNetworkUnavailableException();
       }
-      final isAuthFailure =
-          mapped.code == DeltaChatErrorCode.permission ||
-          mapped.code == DeltaChatErrorCode.auth;
+      final isAuthFailure = mapped is DeltaAuthException;
       throw isAuthFailure
           ? const EmailProvisioningAuthenticationFailedException()
           : const EmailProvisioningConfigurationException();

@@ -265,6 +265,7 @@ T _timedDeltaTraceStepSync<T>(
 }
 
 enum DeltaEventType {
+  authenticationCompleted(DeltaEventCode.authenticationCompleted),
   warning(DeltaEventCode.warning),
   error(DeltaEventCode.error),
   errorSelfNotInGroup(DeltaEventCode.errorSelfNotInGroup),

@@ -233,13 +233,23 @@ Future<bool> _runNativeContextBackgroundFetch({
       argument: timeoutSeconds,
     );
 
-Future<void> _runNativeConfiguration(int contextAddress) async {
+Future<void> _runNativeConfiguration(int contextAddress,
+    {required int session, required String account}) async {
   final error = await _runNativeOperation(
     contextAddress,
     _NativeOperation.configure,
     accounts: false,
   );
-  if (error.isNotEmpty) throw DeltaOperationException(error);
+  if (error.isNotEmpty) {
+    final exception = DeltaOperationException(error);
+    final evidence = exception.authenticationEvidence;
+    if (evidence != null &&
+        (evidence.session != session || evidence.account != account)) {
+      throw const DeltaStateException(
+          'Authentication evidence does not match its configuration attempt');
+    }
+    throw exception;
+  }
 }
 
 Future<bool> _runNativeAccountRemoval(int accountsAddress, int accountId) =>
@@ -1014,6 +1024,7 @@ class DeltaMediaQuality {
 }
 
 class DeltaEventCode {
+  static const int authenticationCompleted = 2601;
   static const int info = DC_EVENT_INFO;
   static const int warning = DC_EVENT_WARNING;
   static const int error = DC_EVENT_ERROR;
@@ -1119,6 +1130,16 @@ class DeltaContextHandle implements ffi.Finalizable {
 
   final DeltaChatBindings _bindings;
   final ffi.Pointer<dc_context_t> _context;
+
+  int get authenticationSession {
+    _ensureState(_opened && !_closed, 'read authentication session');
+    final read = loadDeltaLibrary().lookupFunction<
+        ffi.Uint64 Function(ffi.Pointer<dc_context_t>),
+        int Function(
+            ffi.Pointer<dc_context_t>)>('axichat_dc_authentication_session');
+    return read(_context);
+  }
+
   final ffi.NativeFinalizer? _finalizer;
   final DeltaAccountsHandle? _accountsOwner;
   final int? _accountId;
@@ -1218,6 +1239,8 @@ class DeltaContextHandle implements ffi.Finalizable {
 
   Future<void> _configureAccount(
       String address, String password, Map<String, String> additional) async {
+    final session = authenticationSession;
+    final contextAddress = _context.address;
     await _setConfig('addr', address);
     await _setConfig('mail_pw', password);
 
@@ -1225,7 +1248,8 @@ class DeltaContextHandle implements ffi.Finalizable {
       await _setConfig(entry.key, entry.value);
     }
 
-    await _runNativeConfiguration(_context.address);
+    await _runNativeConfiguration(contextAddress,
+        session: session, account: address);
   }
 
   Future<void> setConfig({required String key, required String value}) async {
@@ -3546,8 +3570,77 @@ final class DeltaAllocationException extends DeltaSafeException {
   const DeltaAllocationException(super.message);
 }
 
+enum DeltaAuthenticationOutcome {
+  authenticated,
+  connected,
+  rejected,
+  inconclusive
+}
+
+final class DeltaAuthenticationEvidence {
+  const DeltaAuthenticationEvidence(
+      {required this.session,
+      required this.attempt,
+      required this.account,
+      required this.protocol,
+      required this.outcome});
+  final int session;
+  final int attempt;
+  final String account;
+  final String protocol;
+  final DeltaAuthenticationOutcome outcome;
+
+  static DeltaAuthenticationEvidence? parse(String? source) {
+    if (source == null) return null;
+    try {
+      final value = jsonDecode(source);
+      if (value is! Map<String, dynamic> || value['version'] != 1) return null;
+      final session = value['session'];
+      final attempt = value['attempt'];
+      final account = value['account'];
+      final protocol = value['protocol'];
+      final result = value['outcome'];
+      if (session is! int ||
+          session <= 0 ||
+          attempt is! int ||
+          attempt <= 0 ||
+          account is! String ||
+          account.isEmpty ||
+          protocol is! String ||
+          !const {'imap', 'smtp', 'configuration'}.contains(protocol)) {
+        return null;
+      }
+      final outcome = DeltaAuthenticationOutcome.values
+          .where((item) => item.name == result)
+          .firstOrNull;
+      if (outcome == null) return null;
+      return DeltaAuthenticationEvidence(
+          session: session,
+          attempt: attempt,
+          account: account,
+          protocol: protocol,
+          outcome: outcome);
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
 final class DeltaOperationException extends DeltaSafeException {
   const DeltaOperationException(super.message);
+
+  DeltaAuthenticationEvidence? get authenticationEvidence {
+    try {
+      final value = jsonDecode(message);
+      if (value is! Map<String, dynamic>) return null;
+      final encoded = value['axichatAuthentication'];
+      return encoded is String
+          ? DeltaAuthenticationEvidence.parse(encoded)
+          : null;
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 final class DeltaStateException extends DeltaSafeException {

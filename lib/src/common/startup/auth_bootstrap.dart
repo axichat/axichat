@@ -33,16 +33,23 @@ final class AuthBootstrap {
 
   final bool credentialStorageAvailable;
   final LogoutBarrierStore logoutBarrierStore;
-  bool _shouldAttemptStoredLogin;
+  final bool _shouldAttemptStoredLogin;
+  Future<void>? _startupRestoration;
 
   bool get canAttemptStoredLogin => _shouldAttemptStoredLogin;
 
-  bool takeStoredLoginAttempt() {
-    if (!_shouldAttemptStoredLogin) {
-      return false;
-    }
-    _shouldAttemptStoredLogin = false;
-    return true;
+  Future<void> restoreOnStartup(Future<void> Function() restore) {
+    if (!_shouldAttemptStoredLogin) return Future<void>.value();
+    final pending = _startupRestoration;
+    if (pending != null) return pending;
+    late final Future<void> restoration;
+    restoration = Future<void>.value().then((_) => restore()).whenComplete(() {
+      if (identical(_startupRestoration, restoration)) {
+        _startupRestoration = null;
+      }
+    });
+    _startupRestoration = restoration;
+    return restoration;
   }
 }
 

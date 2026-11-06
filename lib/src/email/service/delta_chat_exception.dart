@@ -39,8 +39,13 @@ class DeltaNetworkException extends DeltaChatException {
 }
 
 class DeltaAuthException extends DeltaChatException {
-  const DeltaAuthException({required super.operation, required super.message})
-    : super(code: DeltaChatErrorCode.auth);
+  const DeltaAuthException({
+    required super.operation,
+    required super.message,
+    required this.evidence,
+  }) : super(code: DeltaChatErrorCode.auth);
+
+  final DeltaAuthenticationEvidence evidence;
 }
 
 class DeltaServerException extends DeltaChatException {
@@ -77,6 +82,17 @@ class DeltaChatExceptionMapper {
     required String operation,
     String? fallbackMessage,
   }) {
+    final evidence = error is DeltaOperationException
+        ? error.authenticationEvidence
+        : null;
+    if (evidence != null &&
+        evidence.outcome == DeltaAuthenticationOutcome.rejected) {
+      return DeltaAuthException(
+        operation: operation,
+        message: error.message,
+        evidence: evidence,
+      );
+    }
     return fromCoreMessage(
       operation: operation,
       message: error.message,
@@ -99,9 +115,6 @@ class DeltaChatExceptionMapper {
         operation: operation,
         message: resolvedMessage,
       );
-    }
-    if (isAuthenticationFailure(lower)) {
-      return DeltaAuthException(operation: operation, message: resolvedMessage);
     }
     if (_matchesAny(lower, const [
       'too large',

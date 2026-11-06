@@ -17,6 +17,7 @@ class LoginForm extends StatefulWidget {
   const LoginForm({
     super.key,
     this.onSubmitStart,
+    this.onEdited,
     this.onTargetChanged,
     this.onRecovery,
     this.busy = false,
@@ -24,6 +25,7 @@ class LoginForm extends StatefulWidget {
   });
 
   final VoidCallback? onSubmitStart;
+  final VoidCallback? onEdited;
   final ValueChanged<EndpointConfig?>? onTargetChanged;
   final VoidCallback? onRecovery;
   final bool busy;
@@ -44,13 +46,17 @@ class _LoginFormState extends State<LoginForm> {
   final _rememberMeFieldKey = GlobalKey<FormFieldState<bool>>();
 
   bool rememberMe = true;
+  String? _rememberedPrincipal;
 
   @override
   void initState() {
     super.initState();
     _jidTextController = TextEditingController();
     _passwordTextController = TextEditingController();
+    _jidTextController.addListener(_handleEditing);
+    _passwordTextController.addListener(_handleEditing);
     _restoreRememberMePreference();
+    _restoreRememberedPrincipal();
   }
 
   Future<void> _restoreRememberMePreference() async {
@@ -63,6 +69,31 @@ class _LoginFormState extends State<LoginForm> {
     });
     _rememberMeFieldKey.currentState?.didChange(preference);
   }
+
+  Future<void> _restoreRememberedPrincipal() async {
+    final principal = await context
+        .read<AuthenticationCubit>()
+        .rememberedPrincipal();
+    if (!mounted ||
+        principal == null ||
+        _jidTextController.text.isNotEmpty ||
+        _passwordTextController.text.isNotEmpty) {
+      return;
+    }
+    _jidTextController.removeListener(_handleEditing);
+    setState(() {
+      _rememberedPrincipal = principal;
+      _jidTextController.text = principal;
+    });
+    _jidTextController.addListener(_handleEditing);
+  }
+
+  void _handleEditing() => widget.onEdited?.call();
+
+  bool get _usingRememberedPrincipal =>
+      _rememberedPrincipal != null &&
+      _jidTextController.text == _rememberedPrincipal &&
+      _passwordTextController.text.isEmpty;
 
   void _notifyTargetChanged() {
     widget.onTargetChanged?.call(
@@ -80,6 +111,11 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _onPressed() {
+    if (_usingRememberedPrincipal) {
+      widget.onSubmitStart?.call();
+      context.read<AuthenticationCubit>().login();
+      return;
+    }
     final formState = _formKey.currentState;
     if (formState == null || !formState.validateAndFocus()) {
       return;
@@ -116,13 +152,23 @@ class _LoginFormState extends State<LoginForm> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
-      listenWhen: (previous, current) => previous.config != current.config,
-      listener: (context, state) => _notifyTargetChanged(),
+      listener: (context, state) {
+        _notifyTargetChanged();
+        if (state case AuthenticationFailure(
+          message: AuthKeyMessage(
+            key: AuthMessageKey.invalidCredentials ||
+                AuthMessageKey.emailAuthFailed,
+          ),
+        )) {
+          _rememberedPrincipal = null;
+        }
+      },
       builder: (context, state) {
         final loading =
             state is AuthenticationInProgress &&
                 state is! AuthenticationSessionEnding ||
-            state is AuthenticationComplete;
+            state is AuthenticationComplete &&
+                (state.foregroundRestoring || state.foregroundAccess);
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;
         final showRecovery =
@@ -147,6 +193,8 @@ class _LoginFormState extends State<LoginForm> {
           AuthenticationFailure(:final message) => message.resolve(
             context.l10n,
           ),
+          AuthenticationComplete(:final foregroundFailure) =>
+            foregroundFailure?.resolve(context.l10n),
           AuthenticationCredentialStorageUnavailable() =>
             context.l10n.authCredentialStorageUnavailable,
           _ => null,
@@ -266,10 +314,15 @@ class _LoginFormState extends State<LoginForm> {
                       padding: horizontalPadding,
                       child: PasswordInput(
                         key: loginPasswordKey,
+                        placeholder: context.l10n.authPasswordPlaceholder,
                         enabled: widget.enabled,
                         readOnly: isBusy,
                         controller: _passwordTextController,
                         maxLength: null,
+                        confirmValidator: (value) =>
+                            _usingRememberedPrincipal || value.isNotEmpty
+                            ? null
+                            : context.l10n.authPasswordRequired,
                         focusNode: _passwordFocusNode,
                         autofillHints: const [AutofillHints.password],
                         textInputAction: TextInputAction.done,

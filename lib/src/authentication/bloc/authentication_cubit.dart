@@ -3,6 +3,8 @@
 
 import 'dart:async';
 
+import 'package:delta_ffi/delta_safe.dart' show DeltaAuthenticationOutcome;
+
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'dart:convert';
@@ -30,6 +32,7 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/credential_store.dart';
+import 'package:axichat/src/storage/saved_login_store.dart';
 import 'package:axichat/src/storage/hive_extensions.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -271,6 +274,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Future<void> Function(String accountJid)? beforeXmppConnect,
     Future<bool> Function(String accountJid)? beforeStoredLogin,
     void Function()? checkStoredLoginCurrent,
+    bool Function()? isBackgroundRestore,
     Future<void> Function(String accountJid)? onLocalSessionReady,
     Future<void> Function(bool restored)? onLoginFinished,
     bool preserveSessionOnDetach = false,
@@ -295,12 +299,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _beforeXmppConnect = beforeXmppConnect,
        _beforeStoredLogin = beforeStoredLogin,
        _checkStoredLoginCurrent = checkStoredLoginCurrent,
+       _isBackgroundRestore = isBackgroundRestore,
        _onLocalSessionReady = onLocalSessionReady,
        _onLoginFinished = onLoginFinished,
        _preserveSessionOnDetach = preserveSessionOnDetach,
        _terminateProcess = terminateProcess ?? _terminateCurrentProcess,
        _accountLocalDataCleanup = accountLocalDataCleanup,
        super(initialState ?? const AuthenticationNone()) {
+    if (initialState?.allowsForegroundAccess == true) {
+      _foregroundPrincipalJid = xmppService.myJid;
+    }
     _ownedHttpClient = httpClient == null ? http.Client() : null;
     _httpClient = httpClient ?? _ownedHttpClient!;
     _injectedEmailProvisioningClient = emailProvisioningClient;
@@ -488,6 +496,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final Future<void> Function(String accountJid)? _beforeXmppConnect;
   final Future<bool> Function(String accountJid)? _beforeStoredLogin;
   final void Function()? _checkStoredLoginCurrent;
+  final bool Function()? _isBackgroundRestore;
+  String? _foregroundPrincipalJid;
+  AuthMessage? _foregroundFailure;
+  bool _foregroundRestoring = false;
+
   final Future<void> Function(String accountJid)? _onLocalSessionReady;
   final Future<void> Function(bool restored)? _onLoginFinished;
   final bool _preserveSessionOnDetach;
@@ -776,10 +789,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   StreamSubscription<void> _listenToEmailAuthFailures(
     EmailService emailService,
   ) => emailService.authFailureStream
-      .asyncMap(
-        (failure) =>
-            _handleEmailAuthFailure(failure, failedJid: _xmppService.myJid),
-      )
+      .asyncMap((failure) => _handleEmailAuthFailure(failure))
       .listen((_) {});
 
   void _attachXmppAntiAbuseSubscriptions(EmailService emailService) {
@@ -1169,6 +1179,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ),
       );
     }
+    if (nextState is AuthenticationComplete) {
+      nextState = nextState.copyWithExternalEmailAccounts(
+        nextState.externalEmailAccounts,
+        foregroundAccess:
+            _foregroundPrincipalJid != null &&
+            _foregroundPrincipalJid == _xmppService.myJid,
+        foregroundRestoring: _foregroundRestoring,
+        foregroundFailure: _foregroundFailure,
+        clearForegroundFailure: _foregroundFailure == null,
+      );
+    } else if (nextState is! AuthenticationLogInInProgress) {
+      _foregroundPrincipalJid = null;
+    }
     emit(nextState);
     if (nextState.allowsAuthenticatedOperations) {
       _syncXmppReconnectPauseTimer();
@@ -1183,9 +1206,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return;
     }
     if (state is AuthenticationLogInInProgress &&
-        nextState is AuthenticationFailure &&
-        nextState.message is! AuthBackoffMessage) {
-      _recordLoginFailure();
+        nextState is AuthenticationFailure) {
+      if (nextState.message case AuthKeyMessage(
+        key: AuthMessageKey.invalidCredentials ||
+            AuthMessageKey.emailAuthFailed,
+      )) {
+        _recordLoginFailure();
+      }
     }
   }
 
@@ -1652,12 +1679,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<bool> loadRememberMeChoice() async {
-    if (!_credentialStorageAvailable) {
-      return true;
-    }
-    final stored = await _credentialStore.read(key: rememberMeChoiceKey);
-    final parsed = _parseBool(stored);
-    return parsed ?? true;
+    if (!_credentialStorageAvailable) return false;
+    return switch (await _credentialStore.readResult(
+      key: rememberMeChoiceKey,
+    )) {
+      CredentialReadAbsent() => true,
+      CredentialReadValue(:final value) => _parseBool(value) == true,
+      CredentialReadFailure() => false,
+    };
   }
 
   Future<String?> _readPartialUnregisterJid() async {
@@ -1733,15 +1762,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<_StoredLoginCredentials> _readStoredLoginCredentials() async {
-    final storedJid = await _credentialStore.read(key: jidStorageKey);
-    final storedPassword = await _credentialStore.read(key: passwordStorageKey);
-    final storedPasswordPreHashed = _parseBool(
-      await _credentialStore.read(key: passwordPreHashedStorageKey),
-    );
+    Future<String?> read(RegisteredCredentialKey key) async =>
+        switch (await _credentialStore.readResult(key: key)) {
+          CredentialReadValue(:final value) => value,
+          CredentialReadAbsent() => null,
+          CredentialReadFailure(:final error) => throw error,
+        };
     return _StoredLoginCredentials(
-      jid: storedJid,
-      password: storedPassword,
-      passwordPreHashed: storedPasswordPreHashed,
+      jid: await read(jidStorageKey),
+      password: await read(passwordStorageKey),
+      passwordPreHashed: _parseBool(await read(passwordPreHashedStorageKey)),
     );
   }
 
@@ -1952,15 +1982,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }) async {
     _log.info(
       'Resuming sticky session: source=$source '
-      'canReconnect=${_canReconnectWithInMemoryCredentials()} '
       'xmppConnected=${_xmppService.connected} '
       'xmppHasSettings=${_xmppService.hasConnectionSettings}',
     );
-    if (!_canReconnectWithInMemoryCredentials()) {
-      await logout();
-      return;
-    }
-
     final readBackgroundPreference = _readStickyReconnectBackgroundPreference;
     if (readBackgroundPreference != null) {
       final backgroundMessagingEnabled = await readBackgroundPreference();
@@ -1989,25 +2013,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   bool _hasEmailReconnectContext(EndpointConfig config) =>
       !config.smtpEnabled ||
       (_emailService?.hasInMemoryReconnectContext ?? false);
-
-  bool _canReconnectWithInMemoryCredentials() {
-    final EndpointConfig config = endpointConfig;
-    if (config.xmppEnabled && !_xmppService.hasInMemoryReconnectContext) {
-      return false;
-    }
-    if (_hasEmailReconnectContext(config)) {
-      return true;
-    }
-    final sessionCredentials = _emailService?.sessionCredentials;
-    return _lastEmailProvisioningError
-            is EmailProvisioningInitializationException &&
-        sessionCredentials != null &&
-        sessionCredentials.password.isNotEmpty &&
-        sameNormalizedAddressValue(
-          sessionCredentials.address,
-          _xmppService.myJid,
-        );
-  }
 
   Future<void> _reconnectXmppForStickySession({required String source}) async {
     if (!state.allowsAuthenticatedOperations || !endpointConfig.xmppEnabled) {
@@ -2101,13 +2106,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return;
       }
       if (!hasCredentials) {
-        if (allowAutoLogout) {
-          await logout(severity: LogoutSeverity.auto);
-        } else {
-          _log.fine(
-            'Skipping email reconnect auto-logout without credentials.',
-          );
-        }
+        _log.fine('Email recovery awaits credentials for its owning account.');
         return;
       }
     }
@@ -2177,27 +2176,56 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool reuseExistingSession,
     required bool forceFreshAuthentication,
   }) async {
-    await _beforeXmppConnect?.call(jid);
-    return _xmppService
-        .connect(
-          jid: jid,
-          password: password,
-          databasePrefix: databasePrefix,
-          databasePassphrase: databasePassphrase,
-          preHashed: passwordPreHashed,
-          reuseExistingSession:
-              !forceFreshAuthentication && reuseExistingSession,
-          forceFreshAuthentication: forceFreshAuthentication,
-        )
-        .timeout(
-          _authRequestTimeout,
-          onTimeout: () => throw XmppNetworkException(
-            TimeoutException(
-              'XMPP login timed out after '
-              '${_authRequestTimeout.inSeconds} seconds.',
-            ),
-          ),
-        );
+    final operation = () async {
+      await _beforeXmppConnect?.call(jid);
+      return _xmppService.connect(
+        jid: jid,
+        password: password,
+        databasePrefix: databasePrefix,
+        databasePassphrase: databasePassphrase,
+        preHashed: passwordPreHashed,
+        reuseExistingSession: !forceFreshAuthentication && reuseExistingSession,
+        forceFreshAuthentication: forceFreshAuthentication,
+      );
+    }();
+    try {
+      return await _awaitOwnedAuthentication(
+        operation,
+        cancel: _xmppService.disconnect,
+      );
+    } on TimeoutException catch (error) {
+      throw XmppNetworkException(error);
+    }
+  }
+
+  Future<T> _awaitOwnedAuthentication<T>(
+    Future<T> operation, {
+    required Future<void> Function() cancel,
+  }) async {
+    try {
+      return await operation.timeout(_authRequestTimeout);
+    } on TimeoutException {
+      _invalidateEmailReconnectGeneration();
+      try {
+        await () async {
+          await cancel();
+          try {
+            await operation;
+          } on Exception catch (error, stackTrace) {
+            _log.fine(
+              'Authentication work settled after cancellation.',
+              error,
+              stackTrace,
+            );
+          }
+          await cancel();
+        }().timeout(_logoutCleanupTimeout);
+      } on TimeoutException {
+        _terminateProcess();
+        throw const BackgroundRestoreCancelled();
+      }
+      rethrow;
+    }
   }
 
   Future<void> _attemptEmailProvisioningRecovery({
@@ -2309,8 +2337,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
-    if (fatalError != null &&
-        !fatalError.isRecoverable &&
+    if (fatalError is EmailProvisioningAuthenticationFailedException &&
         state.allowsAuthenticatedOperations) {
       if (!allowAutoLogout) {
         _log.fine(
@@ -2322,10 +2349,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       final failureMessage = AuthKeyMessage(
         _authMessageKeyForEmailProvisioningFailure(fatalError),
       );
-      final failedJid = _xmppService.myJid;
       await _endAuthenticationSession(
         reason: _AuthenticationSessionEndReason.emailAuthenticationFailure,
-        expectedJid: failedJid,
+        expectedJid: jid,
+        expectedGeneration: emailReconnectGeneration,
         failureMessage: failureMessage,
       );
       return;
@@ -2610,6 +2637,138 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return super.close();
   }
 
+  Future<void> restoreSavedLoginOnStartup({bool Function()? mayRestore}) async {
+    if (state is AuthenticationSessionEnding ||
+        state is AuthenticationExplicitLogoutInProgress) {
+      await stream.firstWhere(
+        (value) =>
+            value is! AuthenticationSessionEnding &&
+            value is! AuthenticationExplicitLogoutInProgress,
+      );
+    }
+    if (state is AuthenticationNone && mayRestore?.call() != false) {
+      await login();
+    }
+  }
+
+  Future<String?> rememberedPrincipal() async {
+    if (_hasPendingLogoutBarrier() || !await loadRememberMeChoice()) {
+      return null;
+    }
+    try {
+      final stored = await _readStoredLoginCredentials();
+      if (!stored.hasUsableCredentials ||
+          validatedAccountAddress(stored.jid) != stored.jid) {
+        return null;
+      }
+      return stored.jid;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<void> restoreForegroundAccess() async {
+    if (state.allowsAuthenticatedOperations && !state.allowsForegroundAccess) {
+      await login();
+    }
+  }
+
+  Future<void> _restoreForegroundAccessInSession() async {
+    _foregroundRestoring = true;
+    try {
+      await _restoreForegroundAccess();
+    } finally {
+      _foregroundRestoring = false;
+      if (state case final AuthenticationComplete complete) _emit(complete);
+    }
+  }
+
+  Future<void> _restoreForegroundAccess() async {
+    final current = state;
+    final principal = _xmppService.myJid;
+    if (!current.allowsAuthenticatedOperations ||
+        current.allowsForegroundAccess ||
+        principal == null) {
+      return;
+    }
+    _foregroundFailure = null;
+    _emit(current);
+    final generation = _emailReconnectGeneration;
+    bool isCurrent() =>
+        generation == _emailReconnectGeneration &&
+        state.allowsAuthenticatedOperations &&
+        _xmppService.myJid == principal;
+    final cancelled = Completer<void>();
+    final subscription = stream.listen((value) {
+      if (!isCurrent() && !cancelled.isCompleted) cancelled.complete();
+    });
+    try {
+      final remembered = await rememberedPrincipal();
+      if (!isCurrent()) return;
+      if (remembered != principal) {
+        _foregroundFailure = const AuthKeyMessage(AuthMessageKey.genericError);
+        return;
+      }
+      final access = await SavedLoginStore(
+        _credentialStore,
+      ).readAccess(principal);
+      if (!isCurrent()) return;
+      if (access == SavedLoginAccess.unavailable) {
+        _foregroundFailure = const AuthKeyMessage(AuthMessageKey.genericError);
+        return;
+      }
+      if (access == SavedLoginAccess.online) {
+        if (endpointConfig.xmppEnabled) {
+          await _xmppService.authenticateCurrentSession(
+            principal,
+            timeout: _authRequestTimeout,
+            cancelled: cancelled.future,
+          );
+        } else {
+          final email = _emailService;
+          if (email == null) return;
+          await email.authenticateCurrentSession(
+            principal,
+            timeout: _authRequestTimeout,
+            cancelled: cancelled.future,
+          );
+        }
+      }
+      if (!isCurrent() || _hasPendingLogoutBarrier()) return;
+      _foregroundPrincipalJid = principal;
+    } on XmppAbortedException {
+      return;
+    } on XmppAuthenticationException {
+      if (isCurrent()) await _handleXmppAuthenticationFailure(principal);
+    } on EmailProvisioningException {
+      if (isCurrent()) {
+        _foregroundFailure = const AuthKeyMessage(
+          AuthMessageKey.emailSetupFailed,
+        );
+      }
+    } on XmppNetworkException {
+      if (isCurrent()) {
+        _foregroundFailure = const AuthKeyMessage(
+          AuthMessageKey.connectionUnavailable,
+        );
+      }
+    } on TimeoutException {
+      if (isCurrent()) {
+        _foregroundFailure = const AuthKeyMessage(
+          AuthMessageKey.connectionUnavailable,
+        );
+      }
+    } on DeltaChatException {
+      if (isCurrent()) {
+        _foregroundFailure = const AuthKeyMessage(
+          AuthMessageKey.emailServerUnreachable,
+        );
+      }
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   Future<void> login({
     String? username,
     String? password,
@@ -2637,7 +2796,32 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       await activeLogin.future;
       return;
     }
+    final loginCompletion = Completer<void>();
+    _activeLoginCompletion = loginCompletion;
+    final backgroundOnly =
+        username == null &&
+        password == null &&
+        _isBackgroundRestore?.call() == true;
     try {
+      if (state.allowsAuthenticatedOperations &&
+          !state.allowsForegroundAccess &&
+          username == null &&
+          password == null &&
+          _isBackgroundRestore?.call() != true) {
+        await _restoreForegroundAccessInSession();
+        return;
+      }
+      if (state.allowsAuthenticatedOperations &&
+          (username != null || password != null)) {
+        await _endAuthenticationSession(
+          reason: _AuthenticationSessionEndReason.automaticLogout,
+          expectedJid: _xmppService.myJid,
+        );
+        if (state.allowsAuthenticatedOperations ||
+            state is AuthenticationSessionEnding) {
+          return;
+        }
+      }
       final terminalState = await _performLogin(
         username: username,
         password: password,
@@ -2650,9 +2834,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         signupWelcomeBody: signupWelcomeBody,
         endpointConfigOverride: endpointConfigOverride,
       );
+      if (!identical(_activeLoginCompletion, loginCompletion)) return;
       if (terminalState != null) {
         if (username == null && password == null) {
           _checkStoredLoginCurrent?.call();
+        }
+        if (terminalState is AuthenticationComplete && !backgroundOnly) {
+          _foregroundPrincipalJid = _xmppService.myJid;
+          _foregroundFailure = null;
         }
         _emit(terminalState, config: terminalState.config);
         if (terminalState is AuthenticationComplete) {
@@ -2664,16 +2853,40 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           await _activateLinkedXmppAccounts(terminalState);
         }
       }
-      await _deferredEmailProvisioningCompleter?.future;
+      if (backgroundOnly) {
+        final backgroundGeneration = _emailReconnectGeneration;
+        if (identical(_activeLoginCompletion, loginCompletion)) {
+          _completeActiveLogin();
+        }
+        if (_isBackgroundRestore?.call() != true) {
+          unawaited(restoreForegroundAccess());
+        }
+        await _deferredEmailProvisioningCompleter?.future;
+        if (backgroundGeneration != _emailReconnectGeneration) return;
+      }
       if (username == null && password == null) {
         _checkStoredLoginCurrent?.call();
       }
       await _onLoginFinished?.call(state is AuthenticationComplete);
+    } on PlatformException {
+      if (!identical(_activeLoginCompletion, loginCompletion) ||
+          state is! AuthenticationLogInInProgress) {
+        return;
+      }
+      _emit(
+        AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.genericError),
+          config: endpointConfig,
+        ),
+      );
     } on BackgroundRestoreCancelled {
+      if (!identical(_activeLoginCompletion, loginCompletion)) return;
       _emit(AuthenticationNone(config: endpointConfig));
       await _onLoginFinished?.call(false);
     } finally {
-      _completeActiveLogin();
+      if (identical(_activeLoginCompletion, loginCompletion)) {
+        _completeActiveLogin();
+      }
     }
   }
 
@@ -2699,6 +2912,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final usingStoredCredentials = username == null && password == null;
     final currentConfig = endpointConfigOverride ?? endpointConfig;
+    var restoreOffline = false;
     if (!usingStoredCredentials) {
       if (username == null || password == null) {
         return AuthenticationFailure(
@@ -2742,7 +2956,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final AuthenticationState previousState = state;
     final wasAuthenticated = previousState is AuthenticationComplete;
     final fromSignup = _activeSignupCredentialKey != null;
-    _activeLoginCompletion = Completer<void>();
     final loginState = AuthenticationLogInInProgress(
       fromSignup: fromSignup,
       usingStoredCredentials: usingStoredCredentials,
@@ -2771,11 +2984,30 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       final storedJid = storedLogin.jid;
       if (storedJid == null ||
-          (_beforeStoredLogin != null &&
-              !await _beforeStoredLogin(storedJid))) {
+          validatedAccountAddress(storedJid) != storedJid) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.invalidAccountAddress),
+          config: currentConfig,
+        );
+      }
+      if (_beforeStoredLogin != null && !await _beforeStoredLogin(storedJid)) {
         return AuthenticationNone(config: currentConfig);
       }
       _checkStoredLoginCurrent?.call();
+      if (_isBackgroundRestore?.call() == true) {
+        restoreOffline = true;
+      } else {
+        final access = await SavedLoginStore(
+          _credentialStore,
+        ).readAccess(storedJid);
+        if (access == SavedLoginAccess.unavailable) {
+          return AuthenticationFailure(
+            const AuthKeyMessage(AuthMessageKey.genericError),
+            config: currentConfig,
+          );
+        }
+        restoreOffline = access == SavedLoginAccess.offline;
+      }
       if (await _hasPartialUnregisterJid(storedJid)) {
         _log.info(
           'Login aborted because account deletion is pending for stored credentials.',
@@ -2791,6 +3023,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _recoverAuthTransaction();
     final EndpointConfig config = currentConfig;
     final bool shouldSkipLogin =
+        usingStoredCredentials &&
         previousState is AuthenticationComplete &&
         _xmppService.connected &&
         _hasEmailReconnectContext(config);
@@ -2908,6 +3141,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Completer<void>? deferredEmailProvisioningCompleter;
     try {
       final emailService = smtpEnabled ? _emailService : null;
+      if (!xmppEnabled && !restoreOffline && emailService == null) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
+          config: currentConfig,
+        );
+      }
       if (emailPassword == null && emailService != null) {
         final existing = await emailService.currentAccount(accountJid);
         emailPassword = existing?.password;
@@ -2916,7 +3155,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       final enforceEmailProvisioning =
           requireEmailProvisioned ||
           _activeSignupCredentialKey != null ||
-          (pendingLogout && !xmppEnabled);
+          (pendingLogout && !xmppEnabled) ||
+          (!xmppEnabled && (!usingStoredCredentials || !restoreOffline));
       final emailProvisioningMode = enforceEmailProvisioning
           ? _EmailProvisioningMode.blocking
           : _EmailProvisioningMode.deferred;
@@ -2940,7 +3180,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       if (xmppEnabled) {
         try {
-          if (usingStoredCredentials && !wasAuthenticated) {
+          if (usingStoredCredentials && !wasAuthenticated && restoreOffline) {
             await _beforeXmppConnect?.call(accountJid);
             _checkStoredLoginCurrent?.call();
             await _xmppService.resumeOfflineSession(
@@ -2959,7 +3199,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               databasePassphrase: ensuredDatabasePassphrase,
               passwordPreHashed: passwordPreHashed,
               reuseExistingSession: reuseExistingSession,
-              forceFreshAuthentication: !usingStoredCredentials,
+              forceFreshAuthentication: true,
             );
             passwordPreHashed = true;
           }
@@ -2976,9 +3216,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             }
           }
           await _xmppService.disconnect();
-          if (usingStoredCredentials && !wasAuthenticated) {
-            return AuthenticationNone(config: currentConfig);
-          }
           return AuthenticationFailure(
             const AuthKeyMessage(AuthMessageKey.invalidCredentials),
             config: currentConfig,
@@ -2987,7 +3224,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           final canResumeOffline =
               usingStoredCredentials &&
               hasStoredDatabaseSecrets &&
-              wasAuthenticated;
+              (wasAuthenticated || restoreOffline);
           if (canResumeOffline) {
             final resumeResult = await _resumeOfflineLogin(
               config: config,
@@ -3046,7 +3283,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           final canResumeOffline =
               usingStoredCredentials &&
               hasStoredDatabaseSecrets &&
-              wasAuthenticated &&
+              (wasAuthenticated || restoreOffline) &&
               _looksLikeConnectivityError(error);
           if (canResumeOffline) {
             final resumeResult = await _resumeOfflineLogin(
@@ -3100,7 +3337,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         effectivePassword = provisioningPasswordCandidate;
       }
 
-      final allowOfflineEmail = !requireEmailProvisioned;
+      final allowOfflineEmail = !enforceEmailProvisioning;
       if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
       await _onLocalSessionReady?.call(accountJid);
       if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
@@ -3110,6 +3347,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             deferredEmailProvisioningCompleter;
         final emailReconnectGeneration = _emailReconnectGeneration;
         final completedState = await _finalizeAuthentication(
+          usingStoredCredentials: usingStoredCredentials,
           config: config,
           jid: accountJid,
           rememberMe: rememberMe,
@@ -3178,19 +3416,58 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
 
       final emailReconnectGeneration = _emailReconnectGeneration;
-      final provisioningStatus = await _provisionEmailWithRetry(
-        databasePrefix: ensuredDatabasePrefix,
-        databasePassphrase: ensuredDatabasePassphrase,
-        jid: accountJid,
-        enforceProvisioning: enforceEmailProvisioning,
-        emailPassword: emailPassword,
-        emailCredentials: emailCredentials,
-        persistCredentials: rememberMe,
-        allowOfflineOnRecoverable: allowOfflineEmail,
-        allowRetries: !hasStoredDatabaseSecrets,
-        mode: emailProvisioningMode,
-        emailReconnectGeneration: emailReconnectGeneration,
-      );
+      final provisioningWork = () async {
+        final status = await _provisionEmailWithRetry(
+          databasePrefix: ensuredDatabasePrefix,
+          databasePassphrase: ensuredDatabasePassphrase,
+          jid: accountJid,
+          enforceProvisioning: enforceEmailProvisioning,
+          emailPassword: emailPassword,
+          emailCredentials: emailCredentials,
+          persistCredentials: rememberMe,
+          allowOfflineOnRecoverable: allowOfflineEmail,
+          allowRetries: !hasStoredDatabaseSecrets,
+          mode: emailProvisioningMode,
+          emailReconnectGeneration: emailReconnectGeneration,
+        );
+        if (!status.shouldAbort &&
+            !xmppEnabled &&
+            !restoreOffline &&
+            emailService != null) {
+          await emailService.authenticateCurrentSession(
+            accountJid,
+            timeout: _authRequestTimeout,
+          );
+        }
+        return status;
+      }();
+      final _ProvisioningStatus provisioningStatus;
+      try {
+        provisioningStatus = await _awaitOwnedAuthentication(
+          provisioningWork,
+          cancel: () => _cancelPendingEmailProvisioning(
+            null,
+            accountJid,
+            clearCredentials: false,
+          ),
+        );
+      } on TimeoutException {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.connectionUnavailable),
+          config: currentConfig,
+        );
+      } on DeltaAuthException {
+        await _suppressStoredAutologinAfterAuthenticationFailure();
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.emailAuthFailed),
+          config: currentConfig,
+        );
+      } on EmailProvisioningException {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
+          config: currentConfig,
+        );
+      }
       if (provisioningStatus.shouldAbort) {
         if (provisioningStatus.shouldWipeCredentials) {
           credentialDisposition = _CredentialDisposition.wipeLoginCredentials;
@@ -3215,6 +3492,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
 
       final completedState = await _finalizeAuthentication(
+        usingStoredCredentials: usingStoredCredentials,
         config: config,
         jid: accountJid,
         rememberMe: rememberMe,
@@ -3399,6 +3677,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     return (
       completedState: await _finalizeAuthentication(
+        usingStoredCredentials: true,
         config: config,
         jid: jid,
         rememberMe: rememberMe,
@@ -3539,6 +3818,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       return _ProvisioningStatus.ready;
     } on EmailProvisioningException catch (error) {
+      if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
+        return _ProvisioningStatus.blockedTransient;
+      }
       if (!enforceProvisioning && allowOfflineOnRecoverable) {
         _log.warning('Email provisioning deferred; continuing offline: $error');
         _lastEmailProvisioningError = error;
@@ -3576,6 +3858,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _lastEmailProvisioningError = error;
       return _ProvisioningStatus.pendingRecoverable;
     } on EmailServiceException catch (error, stackTrace) {
+      if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
+        return _ProvisioningStatus.blockedTransient;
+      }
       _log.warning('Email provisioning failed', error, stackTrace);
       if (enforceProvisioning) {
         if (allowOfflineOnRecoverable) {
@@ -3620,6 +3905,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   };
 
   Future<AuthenticationComplete> _finalizeAuthentication({
+    required bool usingStoredCredentials,
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
@@ -3637,22 +3923,24 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
   }) async {
-    final loginSecretsPersisted = await _persistLoginSecrets(
-      config: config,
-      jid: jid,
-      rememberMe: rememberMe,
-      verifyCorePersistence:
-          reportRememberMePersistenceFailure ||
-          clearPendingLogoutBarrierOnSuccess,
-      password: password,
-      passwordPreHashed: passwordPreHashed,
-      passwordWasSkipped: passwordWasSkipped,
-      skippedPasswordRaw: skippedPasswordRaw,
-      databasePrefixStorageKey: databasePrefixStorageKey,
-      databasePrefix: databasePrefix,
-      databasePassphraseStorageKey: databasePassphraseStorageKey,
-      databasePassphrase: databasePassphrase,
-    );
+    final loginSecretsPersisted =
+        usingStoredCredentials ||
+        await _persistLoginSecrets(
+          config: config,
+          jid: jid,
+          rememberMe: rememberMe,
+          verifyCorePersistence:
+              reportRememberMePersistenceFailure ||
+              clearPendingLogoutBarrierOnSuccess,
+          password: password,
+          passwordPreHashed: passwordPreHashed,
+          passwordWasSkipped: passwordWasSkipped,
+          skippedPasswordRaw: skippedPasswordRaw,
+          databasePrefixStorageKey: databasePrefixStorageKey,
+          databasePrefix: databasePrefix,
+          databasePassphraseStorageKey: databasePassphraseStorageKey,
+          databasePassphrase: databasePassphrase,
+        );
     final linkedXmppCredentialsAvailable =
         await _linkedXmppAccountService
             ?.configurePrincipalCredentialPersistence(
@@ -3856,14 +4144,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String? password,
     required bool passwordPreHashed,
   }) async {
-    if (password == null || !passwordPreHashed) {
+    if (password == null) {
       await _clearStoredPassword();
       return;
     }
     await _credentialStore.write(key: passwordStorageKey, value: password);
     await _credentialStore.write(
       key: passwordPreHashedStorageKey,
-      value: true.toString(),
+      value: passwordPreHashed.toString(),
     );
   }
 
@@ -3878,7 +4166,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required RegisteredCredentialKey databasePassphraseStorageKey,
     required String databasePassphrase,
   }) async {
-    if (!passwordPreHashed || password == null || password.isEmpty) {
+    if (password == null || password.isEmpty) {
       return false;
     }
     final normalizedPrefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
@@ -3897,7 +4185,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       true.toString(),
       jid,
       password,
-      true.toString(),
+      passwordPreHashed.toString(),
       databasePrefix,
       databasePrefix,
       databasePassphrase,
@@ -3935,19 +4223,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> _handleEmailAuthFailure(
-    DeltaChatException exception, {
-    required String? failedJid,
-  }) async {
-    final code = exception.code;
-    final bool isFatalAuthFailure =
-        code == DeltaChatErrorCode.auth ||
-        code == DeltaChatErrorCode.permission;
-    if (!isFatalAuthFailure) {
+    EmailAuthenticationFailure failure,
+  ) async {
+    if (_emailService?.isCurrentAuthenticationFailure(failure) != true ||
+        failure.evidence.outcome != DeltaAuthenticationOutcome.rejected) {
       return;
     }
     await _endAuthenticationSession(
       reason: _AuthenticationSessionEndReason.emailAuthenticationFailure,
-      expectedJid: failedJid,
+      expectedJid: failure.accountJid,
+      expectedGeneration: _emailReconnectGeneration,
       failureMessage: const AuthKeyMessage(AuthMessageKey.emailAuthFailed),
     );
   }
@@ -4370,6 +4655,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<void> _endAuthenticationSession({
     required _AuthenticationSessionEndReason reason,
     required String? expectedJid,
+    int? expectedGeneration,
     AuthMessage? failureMessage,
   }) async {
     assert(reason.isFailure == (failureMessage != null));
@@ -4381,6 +4667,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             state is! AuthenticationUnregisterInProgress,
       );
     }
+    if (expectedGeneration != null &&
+        expectedGeneration != _emailReconnectGeneration) {
+      return;
+    }
     final stateSnapshot = state;
     if (stateSnapshot is AuthenticationExplicitLogoutInProgress ||
         stateSnapshot is AuthenticationSessionEnding ||
@@ -4391,6 +4681,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         !sameNormalizedAddressValue(_xmppService.myJid, expectedJid)) {
       return;
     }
+    _foregroundPrincipalJid = null;
+    _foregroundFailure = null;
     _emit(
       reason == _AuthenticationSessionEndReason.explicitLogout
           ? AuthenticationExplicitLogoutInProgress(config: stateSnapshot.config)

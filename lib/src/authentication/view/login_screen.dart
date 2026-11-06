@@ -46,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool _didSeedAuthState = false;
   bool _didPrecacheAxichatAppIcon = false;
   bool _completionHandled = false;
+  bool _manualLoginStarted = false;
   late EndpointConfig? _loginTargetConfig;
 
   @override
@@ -54,12 +55,14 @@ class _LoginScreenState extends State<LoginScreen>
     _authProgressController = AuthProgressController(vsync: this);
     _loginTargetConfig = context.read<AuthenticationCubit>().state.config;
     _syncServiceAdvisoryPlacement();
-    if (context.read<AuthenticationCubit>().state is! AuthenticationNone) {
-      return;
-    }
-    if (context.read<AuthBootstrap>().takeStoredLoginAttempt()) {
-      context.read<AuthenticationCubit>().login();
-    }
+    Future<void> restore() =>
+        context.read<AuthenticationCubit>().restoreSavedLoginOnStartup(
+          mayRestore: () =>
+              mounted &&
+              !_manualLoginStarted &&
+              _selectedFlow == _AuthFlow.login,
+        );
+    unawaited(context.read<AuthBootstrap>().restoreOnStartup(restore));
   }
 
   @override
@@ -165,6 +168,19 @@ class _LoginScreenState extends State<LoginScreen>
         state is AuthenticationSignupFailure) {
       _completionHandled = false;
       await _authProgressController.fail(duration: baseAnimationDuration);
+      return;
+    }
+    if (state is AuthenticationComplete && !state.foregroundAccess) {
+      if (state.foregroundRestoring) {
+        _startAuthProgress(
+          label: context.l10n.authLoggingIn,
+          rampDuration: authProgressRampDuration,
+        );
+      } else if (state.foregroundFailure != null) {
+        await _authProgressController.fail(duration: baseAnimationDuration);
+      } else {
+        _authProgressController.reset();
+      }
       return;
     }
     if (state is AuthenticationComplete) {
@@ -402,6 +418,10 @@ class _LoginScreenState extends State<LoginScreen>
                                                                       spacing.m,
                                                                     ),
                                                               child: LoginForm(
+                                                                onEdited: () {
+                                                                  _manualLoginStarted =
+                                                                      true;
+                                                                },
                                                                 key:
                                                                     _loginFormKey,
                                                                 busy:

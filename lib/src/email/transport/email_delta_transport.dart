@@ -181,6 +181,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   void addEventListener(void Function(DeltaCoreEvent event) listener);
   void removeEventListener(void Function(DeltaCoreEvent event) listener);
 
+  Future<int?> authenticationSession({int? accountId});
   Future<bool> isConfigured({int? accountId});
   @override
   Future<void> configureAccount({
@@ -1322,6 +1323,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       }
       return removed;
     });
+  }
+
+  @override
+  Future<int?> authenticationSession({int? accountId}) async {
+    if (accountId == null) return null;
+    final session = _accountSessions[accountId];
+    return session?.context.authenticationSession;
   }
 
   @override

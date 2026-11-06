@@ -1559,6 +1559,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
+  Future<int?> authenticationSession({int? accountId}) =>
+      _invoke<int?>('authenticationSession', {'accountId': accountId});
+
+  @override
   Future<bool> isConfigured({int? accountId}) =>
       _invoke<bool>('isConfigured', {'accountId': accountId});
 
@@ -2606,6 +2610,10 @@ final class _EmailDeltaWorkerServer {
         );
         await _transport.accountIds();
         return null;
+      case 'authenticationSession':
+        return _transport.authenticationSession(
+          accountId: payload['accountId'] as int?,
+        );
       case 'isConfigured':
         return _transport.isConfigured(accountId: payload['accountId'] as int?);
       case 'configureAccount':
