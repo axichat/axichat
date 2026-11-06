@@ -84,6 +84,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   static const Duration _publicationTimeout = Duration(minutes: 2);
   static const int _publicationMaximumAttempts = 3;
   final Object _publicationClockKey = Object();
+  static const Duration _preparationTimeout = Duration(minutes: 1);
+  final Object _preparationClockKey = Object();
 
   bool get ownDeviceReady =>
       _activePepStreamRevision != null &&
@@ -96,7 +98,18 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     final streamRevision = _currentPepStreamRevision();
     final pending = _ownDevicePublication;
     if (pending?.streamRevision == streamRevision && pending!.failure != null) {
+      final reconciliation = _pendingOwnDeviceListReconciliation;
       _ownDevicePublication = null;
+      await _startOwnDevicePublication(
+        streamRevision: streamRevision,
+        skipWhenReady: false,
+        retainFailure: true,
+        operation: (revision) =>
+            _publishOwnDeviceWithRecovery(pepStreamRevision: revision),
+      );
+      if (_pendingOwnDeviceListReconciliation == reconciliation) {
+        _pendingOwnDeviceListReconciliation = null;
+      }
     }
     await _requireOwnDeviceReady();
   }
@@ -350,9 +363,17 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     final normalizedJid = _normalizedLegacyOmemoManagerJid(bareJid);
     if (_refreshedDeviceLists.contains(normalizedJid)) {
       final cached = await _engine.cachedDeviceList(normalizedJid);
-      if (cached != null) return cached;
+      if (cached != null) {
+        cached.requireSupportedSize();
+        return cached;
+      }
     }
-    return fetchDeviceList(normalizedJid, allowMissing: allowMissing);
+    final devices = await fetchDeviceList(
+      normalizedJid,
+      allowMissing: allowMissing,
+    );
+    devices.requireSupportedSize();
+    return devices;
   }
 
   Future<void> ensureOwnDevicePublished({
@@ -436,10 +457,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
           }
           await operation(streamRevision);
           _requirePepStream(streamRevision);
-          _ownDeviceReadyStreamRevision = streamRevision;
-          getAttributes().sendEvent(
-            LegacyOmemoPublicationChangedEvent(this, streamRevision),
-          );
+          if (identical(_ownDevicePublication?.operation, publication)) {
+            _ownDeviceReadyStreamRevision = streamRevision;
+            getAttributes().sendEvent(
+              LegacyOmemoPublicationChangedEvent(this, streamRevision),
+            );
+          }
         });
       } on LegacyOmemoException catch (error) {
         if (_isCurrentPepStream(streamRevision) &&
@@ -681,7 +704,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _recipientsFor(normalizedPeerJid);
   }
 
-  Future<void> refreshTrust(String peerJid, {bool refresh = false}) async {
+  Future<void> refreshTrust(
+    String peerJid, {
+    bool refresh = false,
+  }) => _withPreparationDeadline(() async {
     for (final jid in <String>{
       _normalizedLegacyOmemoManagerJid(peerJid),
       _engine.accountJid,
@@ -689,7 +715,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       final devices = refresh
           ? await fetchDeviceList(jid, allowMissing: true)
           : await _deviceListForRecipients(jid, allowMissing: true);
+      devices.requireSupportedSize();
       for (final deviceId in devices.deviceIds) {
+        _checkPreparationActive();
         if (jid == _engine.accountJid && deviceId == _engine.deviceId) continue;
         final address = LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId);
         try {
@@ -703,6 +731,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
                 address: address,
                 bundle: bundle,
                 rebuild: true,
+                checkActive: _checkPreparationActive,
               );
               continue;
             }
@@ -718,15 +747,18 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         }
       }
     }
-  }
+  });
 
   Future<LegacyOmemoSnapshot> encryptSnapshot(
     String context,
     String plaintext,
-  ) async => _engine.encryptSnapshot(
-    context: context,
-    plaintext: plaintext,
-    recipients: await _snapshotRecipients(),
+  ) => _withPreparationDeadline(
+    () async => _engine.encryptSnapshot(
+      context: context,
+      plaintext: plaintext,
+      recipients: await _snapshotRecipients(),
+      checkActive: _checkPreparationActive,
+    ),
   );
 
   Future<String> decryptSnapshot(
@@ -745,51 +777,57 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     return decryption.plaintext;
   }
 
-  Future<bool> hasCurrentSnapshot(String context) async {
-    final recipients = await _snapshotRecipients();
-    return _engine.hasSnapshotForDevices(context, <int>{
-      _engine.deviceId,
-      ...recipients.map((address) => address.deviceId),
-    });
-  }
+  Future<bool> hasCurrentSnapshot(String context) =>
+      _withPreparationDeadline(() async {
+        final recipients = await _snapshotRecipients();
+        return _engine.hasSnapshotForDevices(context, <int>{
+          _engine.deviceId,
+          ...recipients.map((address) => address.deviceId),
+        }, checkActive: _checkPreparationActive);
+      });
 
-  Future<void> refreshSnapshotKey(LegacyOmemoEnvelope envelope) async {
-    if (envelope.senderDeviceId != _engine.deviceId) return;
-    if (await _engine.refreshSnapshotKey(
-      envelope: envelope,
-      recipients: await _snapshotRecipients(),
-    )) {
-      getAttributes().sendEvent(
-        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
-      );
-    }
-  }
+  Future<void> refreshSnapshotKey(LegacyOmemoEnvelope envelope) =>
+      _withPreparationDeadline(() async {
+        if (envelope.senderDeviceId != _engine.deviceId) return;
+        if (await _engine.refreshSnapshotKey(
+          envelope: envelope,
+          recipients: await _snapshotRecipients(),
+          checkActive: _checkPreparationActive,
+        )) {
+          getAttributes().sendEvent(
+            LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
+          );
+        }
+      });
 
-  Future<Set<LegacyOmemoDeviceAddress>> _snapshotRecipients() async {
-    final recipients = <LegacyOmemoDeviceAddress>{};
-    final devices = await _deviceListForRecipients(
-      _engine.accountJid,
-      allowMissing: true,
-    );
-    for (final deviceId in devices.deviceIds) {
-      if (deviceId == _engine.deviceId) continue;
-      final address = LegacyOmemoDeviceAddress(
-        jid: _engine.accountJid,
-        deviceId: deviceId,
-      );
-      if (await _prepareRecipientSession(address) &&
-          (await _engine.trustFor(address))?.permitsEncryption == true) {
-        recipients.add(address);
-      }
-    }
-    if (!await _engine.hasSession(_engine.ownAddress)) {
-      await _engine.buildSession(
-        address: _engine.ownAddress,
-        bundle: await _engine.ownBundle(),
-      );
-    }
-    return recipients..add(_engine.ownAddress);
-  }
+  Future<Set<LegacyOmemoDeviceAddress>> _snapshotRecipients() =>
+      _withPreparationDeadline(() async {
+        final recipients = <LegacyOmemoDeviceAddress>{};
+        final devices = await _deviceListForRecipients(
+          _engine.accountJid,
+          allowMissing: true,
+        );
+        for (final deviceId in devices.deviceIds) {
+          _checkPreparationActive();
+          if (deviceId == _engine.deviceId) continue;
+          final address = LegacyOmemoDeviceAddress(
+            jid: _engine.accountJid,
+            deviceId: deviceId,
+          );
+          if (await _prepareRecipientSession(address) &&
+              (await _engine.trustFor(address))?.permitsEncryption == true) {
+            recipients.add(address);
+          }
+        }
+        if (!await _engine.hasSession(_engine.ownAddress)) {
+          await _engine.buildSession(
+            address: _engine.ownAddress,
+            bundle: await _engine.ownBundle(),
+            checkActive: _checkPreparationActive,
+          );
+        }
+        return recipients..add(_engine.ownAddress);
+      });
 
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
@@ -846,7 +884,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     final operation = _runWithActivity(
       mox.OmemoActivityOperation.resetSession,
-      () => _repairSessionOnce(address, expectedFingerprint),
+      () => _withPreparationDeadline(
+        () => _repairSessionOnce(address, expectedFingerprint),
+      ),
       jid: address.jid,
       deviceId: address.deviceId,
     );
@@ -1351,12 +1391,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (plaintext == null) {
         throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
       }
-      final recipients = await _recipientsFor(to.toString());
-      final envelope = await _encryptTextWithSessionRepair(
-        peerJid: to.toString(),
-        plaintext: plaintext,
-        recipients: recipients,
-      );
+      final envelope = await _withPreparationDeadline(() async {
+        final recipients = await _recipientsFor(to.toString());
+        return _encryptTextWithSessionRepair(
+          peerJid: to.toString(),
+          plaintext: plaintext,
+          recipients: recipients,
+        );
+      });
       final hasStorageHint = stanza.children.any(
         (child) =>
             child.xmlns == mox.messageProcessingHintsXmlns &&
@@ -1402,12 +1444,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
   }
 
-  Future<Set<LegacyOmemoDeviceAddress>> _recipientsFor(String peerJid) async {
+  Future<Set<LegacyOmemoDeviceAddress>> _recipientsFor(
+    String peerJid,
+  ) => _withPreparationDeadline(() async {
     final recipients = <LegacyOmemoDeviceAddress>{};
     var hasUntrustedPeerDevice = false;
     var hasCompromisedPeerDevice = false;
     final peerDevices = await _deviceListForRecipients(peerJid);
     for (final deviceId in peerDevices.deviceIds) {
+      _checkPreparationActive();
       if (sameBareAddress(peerJid, _engine.accountJid) &&
           deviceId == _engine.deviceId) {
         continue;
@@ -1441,6 +1486,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       allowMissing: true,
     );
     for (final deviceId in ownDevices.deviceIds) {
+      _checkPreparationActive();
       if (deviceId == _engine.deviceId) continue;
       final address = LegacyOmemoDeviceAddress(
         jid: _engine.accountJid,
@@ -1452,7 +1498,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       }
     }
     return recipients;
-  }
+  });
 
   Future<LegacyOmemoEnvelope> _encryptTextWithSessionRepair({
     required String peerJid,
@@ -1463,6 +1509,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       return await _engine.encryptText(
         plaintext: plaintext,
         recipients: recipients,
+        checkActive: _checkPreparationActive,
       );
     } on LegacyOmemoException catch (error) {
       final address = error.address;
@@ -1477,6 +1524,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       return _engine.encryptText(
         plaintext: plaintext,
         recipients: await _recipientsFor(peerJid),
+        checkActive: _checkPreparationActive,
       );
     }
   }
@@ -1484,12 +1532,19 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   Future<bool> _prepareRecipientSession(
     LegacyOmemoDeviceAddress address,
   ) async {
+    _checkPreparationActive();
     final pending = _sessionPreparations[address];
-    if (pending != null) return pending;
+    if (pending != null) {
+      final result = await pending;
+      _checkPreparationActive();
+      return result;
+    }
     final operation = _prepareRecipientSessionOnce(address);
     _sessionPreparations[address] = operation;
     try {
-      return await operation;
+      final result = await operation;
+      _checkPreparationActive();
+      return result;
     } finally {
       if (identical(_sessionPreparations[address], operation)) {
         _sessionPreparations.remove(address);
@@ -1506,7 +1561,11 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (bundle == null) return false;
       await _runWithActivity(
         mox.OmemoActivityOperation.persistRatchets,
-        () => _engine.buildSession(address: address, bundle: bundle),
+        () => _engine.buildSession(
+          address: address,
+          bundle: bundle,
+          checkActive: _checkPreparationActive,
+        ),
         jid: address.jid,
         deviceId: address.deviceId,
       );
@@ -1655,10 +1714,13 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     required int streamRevision,
   }) async {
     _requirePepStream(streamRevision);
-    final remaining = _publicationTimeRemaining;
-    final timeout = remaining != null && remaining < _pepRequestTimeout
-        ? remaining
-        : _pepRequestTimeout;
+    var timeout = _pepRequestTimeout;
+    for (final remaining in <Duration?>[
+      _publicationTimeRemaining,
+      _preparationTimeRemaining,
+    ]) {
+      if (remaining != null && remaining < timeout) timeout = remaining;
+    }
     final abort = Completer<void>();
     _pepRequestAbortWaiters.add(abort);
     try {
@@ -1670,9 +1732,11 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       ]);
       _requirePepStream(streamRevision);
       _publicationTimeRemaining;
+      _checkPreparationActive();
       return result;
     } on TimeoutException catch (error) {
       _requirePepStream(streamRevision);
+      _checkPreparationActive();
       throw LegacyOmemoException(
         LegacyOmemoFailure.pepUnavailable,
         cause: error,
@@ -1686,6 +1750,45 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     } finally {
       _pepRequestAbortWaiters.remove(abort);
     }
+  }
+
+  Future<T> _withPreparationDeadline<T>(Future<T> Function() operation) {
+    if (Zone.current[_preparationClockKey] != null) {
+      _checkPreparationActive();
+      return operation();
+    }
+    final streamRevision = _currentPepStreamRevision();
+    return runZoned(
+      () async {
+        _checkPreparationActive();
+        final result = await operation();
+        _checkPreparationActive();
+        return result;
+      },
+      zoneValues: {
+        _preparationClockKey: (
+          clock: Stopwatch()..start(),
+          streamRevision: streamRevision,
+        ),
+      },
+    );
+  }
+
+  Duration? get _preparationTimeRemaining {
+    final preparation =
+        Zone.current[_preparationClockKey]
+            as ({Stopwatch clock, int streamRevision})?;
+    if (preparation == null) return null;
+    _requirePepStream(preparation.streamRevision);
+    final remaining = _preparationTimeout - preparation.clock.elapsed;
+    if (remaining <= Duration.zero) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.preparationTimedOut);
+    }
+    return remaining;
+  }
+
+  void _checkPreparationActive() {
+    _preparationTimeRemaining;
   }
 
   Future<bool> _waitForPepRetry(

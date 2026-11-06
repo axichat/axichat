@@ -9988,4 +9988,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String toastStackPosition(int position, int count) {
     return '$position de $count';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return 'Se detuvo el cifrado porque una cuenta tiene más de $limit dispositivos registrados. El titular de la cuenta debe eliminar los dispositivos que ya no usa antes de que lo intentes de nuevo.';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut =>
+      'Se agotó el tiempo para configurar el cifrado. Inténtalo de nuevo.';
 }

@@ -4198,5 +4198,14 @@
   "draftAttachmentCount": "{count, plural, =1 {1 pièce jointe} other {{count} pièces jointes}}",
   "toastExpand": "Développer la notification",
   "toastCollapse": "Réduire la notification",
-  "toastStackPosition": "{position} sur {count}"
+  "toastStackPosition": "{position} sur {count}",
+  "messageErrorOmemoTooManyDevices": "Le chiffrement a été interrompu, car un compte répertorie plus de {limit} appareils. Le propriétaire du compte doit supprimer les appareils inutilisés avant une nouvelle tentative.",
+  "@messageErrorOmemoTooManyDevices": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "messageErrorOmemoPreparationTimedOut": "La configuration du chiffrement a pris trop de temps. Réessayez."
 }

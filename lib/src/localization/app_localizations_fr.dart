@@ -10033,4 +10033,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String toastStackPosition(int position, int count) {
     return '$position sur $count';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return 'Le chiffrement a été interrompu, car un compte répertorie plus de $limit appareils. Le propriétaire du compte doit supprimer les appareils inutilisés avant une nouvelle tentative.';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut =>
+      'La configuration du chiffrement a pris trop de temps. Réessayez.';
 }

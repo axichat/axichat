@@ -35,6 +35,8 @@ enum LegacyOmemoFailure {
   snapshotKeyUnavailable,
   sessionRepairRequired,
   duplicateMessage,
+  tooManyDevices,
+  preparationTimedOut,
 }
 
 final class LegacyOmemoException implements Exception {
@@ -327,6 +329,14 @@ final class LegacyOmemoDeviceList {
   }
 
   final Set<int> deviceIds;
+
+  static const int maxDevices = 100;
+
+  void requireSupportedSize() {
+    if (deviceIds.length > maxDevices) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.tooManyDevices);
+    }
+  }
 
   List<int> get sortedDeviceIds => deviceIds.toList()..sort();
 }

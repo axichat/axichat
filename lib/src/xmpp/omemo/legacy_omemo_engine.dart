@@ -45,12 +45,21 @@ final class LegacyOmemoEngine {
   late _LegacyOmemoSignalStore _signalStore;
   bool _initialized = false;
 
-  Future<T> _run<T>(Future<T> Function() operation) => _queue.run(() async {
+  Future<T> _run<T>(
+    Future<T> Function() operation, {
+    void Function()? checkActive,
+  }) => _queue.run(() async {
+    checkActive?.call();
     final previousLocalDevice = _initialized ? _localDevice : null;
     final previousSignalStore = _initialized ? _signalStore : null;
     var completed = false;
     try {
-      final result = await _store.transaction(operation);
+      final result = await _store.transaction(() async {
+        checkActive?.call();
+        final result = await operation();
+        checkActive?.call();
+        return result;
+      });
       completed = true;
       return result;
     } finally {
@@ -296,6 +305,7 @@ final class LegacyOmemoEngine {
     required LegacyOmemoBundle bundle,
     int? preKeyId,
     bool rebuild = false,
+    void Function()? checkActive,
   }) => _run(
     () => _buildSession(
       address: address,
@@ -303,6 +313,7 @@ final class LegacyOmemoEngine {
       preKeyId: preKeyId,
       rebuild: rebuild,
     ),
+    checkActive: checkActive,
   );
 
   Future<void> _buildSession({
@@ -503,11 +514,20 @@ final class LegacyOmemoEngine {
   Future<LegacyOmemoEnvelope> encryptText({
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
-  }) => _run(() => _encryptText(plaintext: plaintext, recipients: recipients));
+    void Function()? checkActive,
+  }) => _run(
+    () => _encryptText(
+      plaintext: plaintext,
+      recipients: recipients,
+      checkActive: checkActive,
+    ),
+    checkActive: checkActive,
+  );
 
   Future<LegacyOmemoEnvelope> _encryptText({
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    void Function()? checkActive,
   }) async {
     final contentKey = signal.generateRandomBytes(
       LegacyOmemoCodec.contentKeyLength,
@@ -531,32 +551,44 @@ final class LegacyOmemoEngine {
       keys: await _encryptKeyForRecipients(
         keyMaterial: keyAndTag,
         recipients: recipients,
+        checkActive: checkActive,
       ),
       iv: iv,
       payload: _copyLegacyOmemoBytes(secretBox.cipherText),
     );
   }
 
-  Future<bool> hasSnapshotForDevices(String context, Set<int> deviceIds) =>
-      _run(() async {
-        final cached = await _store.loadSnapshotKey('item:$context');
-        if (cached == null) return false;
-        if (cached.envelope.senderDeviceId == deviceId) {
-          final publisher = await _store.loadSnapshotKey('publisher');
-          if (publisher == null || publisher.digest != cached.digest) {
-            return false;
-          }
-        }
-        final fingerprints = await _snapshotFingerprints(deviceIds);
-        return cached.deviceFingerprints.length == fingerprints.length &&
-            fingerprints.entries.every(
-              (entry) => cached.deviceFingerprints[entry.key] == entry.value,
-            );
-      });
+  Future<bool> hasSnapshotForDevices(
+    String context,
+    Set<int> deviceIds, {
+    void Function()? checkActive,
+  }) => _run(() async {
+    final cached = await _store.loadSnapshotKey('item:$context');
+    if (cached == null) return false;
+    if (cached.envelope.senderDeviceId == deviceId) {
+      final publisher = await _store.loadSnapshotKey('publisher');
+      if (publisher == null || publisher.digest != cached.digest) {
+        return false;
+      }
+    }
+    final fingerprints = await _snapshotFingerprints(
+      deviceIds,
+      checkActive: checkActive,
+    );
+    return cached.deviceFingerprints.length == fingerprints.length &&
+        fingerprints.entries.every(
+          (entry) => cached.deviceFingerprints[entry.key] == entry.value,
+        );
+  }, checkActive: checkActive);
 
-  Future<Map<int, String>> _snapshotFingerprints(Set<int> deviceIds) async {
+  Future<Map<int, String>> _snapshotFingerprints(
+    Set<int> deviceIds, {
+    void Function()? checkActive,
+  }) async {
+    LegacyOmemoDeviceList(deviceIds).requireSupportedSize();
     final fingerprints = <int, String>{};
     for (final id in deviceIds) {
+      checkActive?.call();
       if (id == deviceId) {
         fingerprints[id] = ownFingerprint;
       } else {
@@ -578,8 +610,10 @@ final class LegacyOmemoEngine {
     required String context,
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    void Function()? checkActive,
   }) => _run(() async {
     final ownRecipients = recipients.toSet();
+    _requireSupportedRecipientCounts(ownRecipients);
     if (ownRecipients.isEmpty) {
       throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
     }
@@ -588,17 +622,22 @@ final class LegacyOmemoEngine {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
     for (final recipient in ownRecipients) {
+      checkActive?.call();
       await _validateRecipient(recipient);
     }
     final fingerprints = await _snapshotFingerprints(<int>{
       deviceId,
       ...ownRecipients.map((address) => address.deviceId),
-    });
+    }, checkActive: checkActive);
     var key = await _store.loadSnapshotKey('publisher');
     if (key == null ||
         key.fingerprint != ownFingerprint ||
         !_sameSnapshotAudience(key.deviceFingerprints, fingerprints)) {
-      key = await _createSnapshotKey(ownRecipients, fingerprints);
+      key = await _createSnapshotKey(
+        ownRecipients,
+        fingerprints,
+        checkActive: checkActive,
+      );
     }
     final iv = signal.generateRandomBytes(LegacyOmemoCodec.ivLength);
     final encrypted = await cryptography.AesGcm.with256bits().encrypt(
@@ -616,12 +655,13 @@ final class LegacyOmemoEngine {
         ...encrypted.mac.bytes,
       ]),
     );
-  });
+  }, checkActive: checkActive);
 
   Future<LegacyOmemoSnapshotKey> _createSnapshotKey(
     Set<LegacyOmemoDeviceAddress> recipients,
-    Map<int, String> fingerprints,
-  ) async {
+    Map<int, String> fingerprints, {
+    void Function()? checkActive,
+  }) async {
     final keyMaterial = signal.generateRandomBytes(_snapshotKeyLength);
     final envelope = await _encryptText(
       plaintext: jsonEncode(<String, Object>{
@@ -633,6 +673,7 @@ final class LegacyOmemoEngine {
         ),
       }),
       recipients: recipients,
+      checkActive: checkActive,
     );
     final key = LegacyOmemoSnapshotKey(
       digest: await _snapshotDigest(envelope),
@@ -649,6 +690,7 @@ final class LegacyOmemoEngine {
   Future<bool> refreshSnapshotKey({
     required LegacyOmemoEnvelope envelope,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    void Function()? checkActive,
   }) => _run(() async {
     if (envelope.senderDeviceId != deviceId) return false;
     final publisher = await _store.loadSnapshotKey('publisher');
@@ -657,6 +699,7 @@ final class LegacyOmemoEngine {
       return false;
     }
     final ownRecipients = recipients.toSet();
+    _requireSupportedRecipientCounts(ownRecipients);
     if (ownRecipients.isEmpty) {
       throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
     }
@@ -664,6 +707,7 @@ final class LegacyOmemoEngine {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
     for (final recipient in ownRecipients) {
+      checkActive?.call();
       await _validateRecipient(recipient);
     }
     await _createSnapshotKey(
@@ -671,10 +715,11 @@ final class LegacyOmemoEngine {
       await _snapshotFingerprints({
         deviceId,
         ...ownRecipients.map((address) => address.deviceId),
-      }),
+      }, checkActive: checkActive),
+      checkActive: checkActive,
     );
     return true;
-  });
+  }, checkActive: checkActive);
 
   Future<({String plaintext, int? consumedPreKeyId})> decryptSnapshot({
     required String context,
@@ -838,20 +883,38 @@ final class LegacyOmemoEngine {
   Future<List<LegacyOmemoEncryptedKey>> _encryptKeyForRecipients({
     required Uint8List keyMaterial,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    void Function()? checkActive,
   }) async {
     final uniqueRecipients = recipients.toSet();
+    _requireSupportedRecipientCounts(uniqueRecipients);
     if (uniqueRecipients.isEmpty) {
       throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
     }
 
     for (final recipient in uniqueRecipients) {
+      checkActive?.call();
       await _validateRecipient(recipient);
     }
 
-    return [
-      for (final recipient in uniqueRecipients)
-        await _encryptKey(recipient, keyMaterial),
-    ];
+    final keys = <LegacyOmemoEncryptedKey>[];
+    for (final recipient in uniqueRecipients) {
+      checkActive?.call();
+      keys.add(await _encryptKey(recipient, keyMaterial));
+    }
+    return keys;
+  }
+
+  void _requireSupportedRecipientCounts(
+    Iterable<LegacyOmemoDeviceAddress> recipients,
+  ) {
+    final devicesByJid = <String, Set<int>>{};
+    for (final recipient in recipients) {
+      final devices = devicesByJid.putIfAbsent(recipient.jid, () => <int>{});
+      devices.add(recipient.deviceId);
+      if (devices.length > LegacyOmemoDeviceList.maxDevices) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.tooManyDevices);
+      }
+    }
   }
 
   Future<LegacyOmemoEncryptedKey> _encryptKey(

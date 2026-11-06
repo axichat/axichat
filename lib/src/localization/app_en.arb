@@ -4438,5 +4438,14 @@
         "type": "int"
       }
     }
-  }
+  },
+  "messageErrorOmemoTooManyDevices": "Encryption stopped because an account lists more than {limit} devices. The account owner needs to remove unused devices before you retry.",
+  "@messageErrorOmemoTooManyDevices": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "messageErrorOmemoPreparationTimedOut": "Encryption setup timed out. Try again."
 }

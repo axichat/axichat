@@ -10002,4 +10002,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String toastStackPosition(int position, int count) {
     return '$position von $count';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return 'Die Verschlüsselung wurde angehalten, weil ein Konto mehr als $limit Geräte auflistet. Die Person, der das Konto gehört, muss ungenutzte Geräte entfernen. Versuche es danach erneut.';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut =>
+      'Die Einrichtung der Verschlüsselung hat zu lange gedauert. Versuche es erneut.';
 }

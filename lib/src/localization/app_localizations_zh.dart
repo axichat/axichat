@@ -9331,6 +9331,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String toastStackPosition(int position, int count) {
     return '第 $position 条，共 $count 条';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return '某个账号列出的加密设备超过了 $limit 台，因此已停止加密。账号所有者需要先移除不再使用的设备，然后再重试。';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut => '加密设置超时。请重试。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -18662,4 +18670,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String toastStackPosition(int position, int count) {
     return '第 $position 則，共 $count 則';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return '某個帳戶列出的加密裝置超過了 $limit 部，因此已停止加密。帳戶擁有者需要先移除不再使用的裝置，然後再重試。';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut => '加密設定逾時。請重試。';
 }

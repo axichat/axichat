@@ -4198,5 +4198,14 @@
   "draftAttachmentCount": "{count} 個附件",
   "toastExpand": "展開通知",
   "toastCollapse": "收起通知",
-  "toastStackPosition": "第 {position} 則，共 {count} 則"
+  "toastStackPosition": "第 {position} 則，共 {count} 則",
+  "messageErrorOmemoTooManyDevices": "某個帳戶列出的加密裝置超過了 {limit} 部，因此已停止加密。帳戶擁有者需要先移除不再使用的裝置，然後再重試。",
+  "@messageErrorOmemoTooManyDevices": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "messageErrorOmemoPreparationTimedOut": "加密設定逾時。請重試。"
 }

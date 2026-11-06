@@ -9823,4 +9823,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String toastStackPosition(int position, int count) {
     return '$position of $count';
   }
+
+  @override
+  String messageErrorOmemoTooManyDevices(int limit) {
+    return 'Encryption stopped because an account lists more than $limit devices. The account owner needs to remove unused devices before you retry.';
+  }
+
+  @override
+  String get messageErrorOmemoPreparationTimedOut =>
+      'Encryption setup timed out. Try again.';
 }

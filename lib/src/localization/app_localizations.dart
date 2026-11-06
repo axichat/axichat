@@ -16946,6 +16946,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{position} of {count}'**
   String toastStackPosition(int position, int count);
+
+  /// No description provided for @messageErrorOmemoTooManyDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption stopped because an account lists more than {limit} devices. The account owner needs to remove unused devices before you retry.'**
+  String messageErrorOmemoTooManyDevices(int limit);
+
+  /// No description provided for @messageErrorOmemoPreparationTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption setup timed out. Try again.'**
+  String get messageErrorOmemoPreparationTimedOut;
 }
 
 class _AppLocalizationsDelegate

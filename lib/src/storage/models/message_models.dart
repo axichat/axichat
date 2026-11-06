@@ -126,7 +126,9 @@ enum MessageError {
   omemoRecipientKeyUnavailable,
   omemoUntrustedDevice,
   omemoCompromisedDevice,
-  omemoSessionRepairRequired;
+  omemoSessionRepairRequired,
+  omemoTooManyDevices,
+  omemoPreparationTimedOut;
 
   bool get isNone => this == none;
 
@@ -140,6 +142,7 @@ enum MessageError {
     omemoRecipientUnavailable => l10n.chatEncryptionRecipientExplanation,
     omemoRecipientKeyUnavailable => l10n.chatEncryptionRecipientKeyExplanation,
     omemoOwnDeviceUnavailable => l10n.chatEncryptionOwnDeviceExplanation,
+    omemoTooManyDevices || omemoPreparationTimedOut => label(l10n),
     _ => null,
   };
 
@@ -179,6 +182,10 @@ enum MessageError {
       omemoRecipientUnavailable,
     LegacyOmemoException(failure: LegacyOmemoFailure.recipientKeyUnavailable) =>
       omemoRecipientKeyUnavailable,
+    LegacyOmemoException(failure: LegacyOmemoFailure.tooManyDevices) =>
+      omemoTooManyDevices,
+    LegacyOmemoException(failure: LegacyOmemoFailure.preparationTimedOut) =>
+      omemoPreparationTimedOut,
     LegacyOmemoException(
       failure: LegacyOmemoFailure.pepUnavailable ||
           LegacyOmemoFailure.cancelled,
@@ -277,6 +284,11 @@ extension MessageErrorLocalization on MessageError {
       l10n.messageErrorOmemoSessionRepairRequired,
     MessageError.omemoCompromisedDevice =>
       l10n.messageErrorOmemoCompromisedDevice,
+    MessageError.omemoTooManyDevices => l10n.messageErrorOmemoTooManyDevices(
+      LegacyOmemoDeviceList.maxDevices,
+    ),
+    MessageError.omemoPreparationTimedOut =>
+      l10n.messageErrorOmemoPreparationTimedOut,
     _ => l10n.messageErrorUnknown,
   };
 }

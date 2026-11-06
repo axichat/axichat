@@ -4198,5 +4198,14 @@
   "draftAttachmentCount": "{count, plural, =1 {1 archivo adjunto} other {{count} archivos adjuntos}}",
   "toastExpand": "Expandir notificación",
   "toastCollapse": "Contraer notificación",
-  "toastStackPosition": "{position} de {count}"
+  "toastStackPosition": "{position} de {count}",
+  "messageErrorOmemoTooManyDevices": "Se detuvo el cifrado porque una cuenta tiene más de {limit} dispositivos registrados. El titular de la cuenta debe eliminar los dispositivos que ya no usa antes de que lo intentes de nuevo.",
+  "@messageErrorOmemoTooManyDevices": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "messageErrorOmemoPreparationTimedOut": "Se agotó el tiempo para configurar el cifrado. Inténtalo de nuevo."
 }
