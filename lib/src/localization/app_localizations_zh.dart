@@ -9,6 +9,21 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String chatsRemoveConfirmMessage(Object chatTitle) {
+    return '从聊天列表中移除 $chatTitle？除非你同时选择删除消息，否则消息将保留。';
+  }
+
+  @override
+  String chatSelectionRemoveConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '从聊天列表中移除 # 个聊天？除非你同时选择删除消息，否则消息将保留。',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
     return '仅从此设备删除 $chatTitle 及其消息？';
   }
@@ -3777,7 +3792,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatsDeleteMessagesOption => '永久删除消息';
+  String get chatsDeleteMessagesOption => '同时删除消息';
 
   @override
   String get chatsDeleteSuccess => '聊天已删除。';
@@ -9346,6 +9361,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
 
   @override
+  String chatsRemoveConfirmMessage(Object chatTitle) {
+    return '從聊天清單中移除 $chatTitle？除非你同時選擇刪除訊息，否則訊息將保留。';
+  }
+
+  @override
+  String chatSelectionRemoveConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '從聊天清單中移除 # 個聊天？除非你同時選擇刪除訊息，否則訊息將保留。',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
     return '僅從此裝置刪除 $chatTitle 及其訊息？';
   }
@@ -13116,7 +13146,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get chatsDeleteMessagesOption => '永久刪除訊息';
+  String get chatsDeleteMessagesOption => '同時刪除訊息';
 
   @override
   String get chatsDeleteSuccess => '聊天已刪除。';

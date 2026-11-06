@@ -105,6 +105,18 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @chatsRemoveConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {chatTitle} from the chat list? Messages will be kept unless you also choose to delete them.'**
+  String chatsRemoveConfirmMessage(Object chatTitle);
+
+  /// No description provided for @chatSelectionRemoveConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}'**
+  String chatSelectionRemoveConfirmMessage(num count);
+
   /// No description provided for @chatsDeleteLocalConfirmMessage.
   ///
   /// In en, this message translates to:
@@ -7077,7 +7089,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsDeleteMessagesOption.
   ///
   /// In en, this message translates to:
-  /// **'Permanently delete messages'**
+  /// **'Also delete messages'**
   String get chatsDeleteMessagesOption;
 
   /// No description provided for @chatsDeleteSuccess.

@@ -1,4 +1,6 @@
 {
+  "chatsRemoveConfirmMessage": "¿Quitar {chatTitle} de la lista de chats? Los mensajes se conservarán salvo que elijas eliminarlos también.",
+  "chatSelectionRemoveConfirmMessage": "{count, plural, one {¿Quitar 1 chat de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.} other {¿Quitar # chats de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.}}",
   "meetingTimeZoneSearchHint": "Buscar ciudad o zona horaria",
   "meetingLocationMissing": "No se ha añadido una ubicación",
   "meetingOpenLink": "Abrir enlace de la reunión",
@@ -1400,7 +1402,7 @@
       "chatTitle": {}
     }
   },
-  "chatsDeleteMessagesOption": "Eliminar mensajes permanentemente",
+  "chatsDeleteMessagesOption": "Eliminar también los mensajes",
   "chatsDeleteSuccess": "Chat eliminado.",
   "chatsExportNoContent": "No hay texto para exportar",
   "chatsExportShareText": "Exportación de chat desde Axichat",

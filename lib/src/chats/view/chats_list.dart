@@ -1504,6 +1504,7 @@ class _ChatListTileState extends State<ChatListTile> {
   }
 
   Future<void> _confirmDelete(Chat chat) async {
+    var deleteMessages = false;
     try {
       final selection = await context.read<ChatsCubit>().captureChatDeletion(
         chat.chatId,
@@ -1511,18 +1512,30 @@ class _ChatListTileState extends State<ChatListTile> {
       if (!mounted) return;
       final confirmed = await confirm(
         context,
-        message: selection.deletesFromMailbox
+        message: context.l10n.chatsRemoveConfirmMessage(chat.displayName),
+        checkboxLabel: context.l10n.chatsDeleteMessagesOption,
+        checkedMessage: selection.deletesFromMailbox
             ? context.l10n.chatsDeleteConfirmMessage(chat.displayName)
             : context.l10n.chatsDeleteLocalConfirmMessage(chat.displayName),
+        onCheckboxChanged: (value) => deleteMessages = value,
         confirmLabel: context.l10n.commonDelete,
       );
       if (!mounted || confirmed != true) return;
       await context.read<ChatsCubit>().deleteChat(
         jid: chat.chatId,
         selection: selection,
+        deleteMessages: deleteMessages,
       );
-      if (mounted) _showMessage(context.l10n.chatsDeleteSuccess);
+      if (mounted) {
+        _showMessage(
+          deleteMessages
+              ? context.l10n.chatsDeleteSuccess
+              : context.l10n.chatsHiddenNotice,
+        );
+      }
     } on XmppMessageException {
+      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
+    } on XmppAbortedException {
       if (mounted) _showMessage(context.l10n.chatDeletionFailed);
     } on FormatException {
       if (mounted) _showMessage(context.l10n.chatDeletionFailed);

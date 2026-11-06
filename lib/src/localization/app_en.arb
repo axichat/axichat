@@ -1,4 +1,8 @@
 {
+  "chatsRemoveConfirmMessage": "Remove {chatTitle} from the chat list? Messages will be kept unless you also choose to delete them.",
+  "@chatsRemoveConfirmMessage": {"placeholders": {"chatTitle": {}}},
+  "chatSelectionRemoveConfirmMessage": "{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}",
+  "@chatSelectionRemoveConfirmMessage": {"placeholders": {"count": {"type": "num"}}},
   "chatsDeleteLocalConfirmMessage": "Delete {chatTitle} and its messages from this device only?",
   "chatSelectionDeleteLocalConfirmMessage": "{count, plural, one {Delete 1 chat and its messages from this device only?} other {Delete # chats and their messages from this device only?}}",
   "@chatsDeleteLocalConfirmMessage": {"placeholders": {"chatTitle": {}}},
@@ -1621,7 +1625,7 @@
       "chatTitle": {}
     }
   },
-  "chatsDeleteMessagesOption": "Permanently delete messages",
+  "chatsDeleteMessagesOption": "Also delete messages",
   "chatsDeleteSuccess": "Chat deleted.",
   "chatsExportNoContent": "No text content to export",
   "chatsExportShareText": "Chat export from Axichat",

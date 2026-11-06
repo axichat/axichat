@@ -602,7 +602,11 @@ class ChatsCubit extends Cubit<ChatsState> {
 
     final visibleItems =
         items
-            .where((chat) => !chat.archived && !chat.spam)
+            .where(
+              (chat) =>
+                  searchFilter == SearchFilterId.hidden ||
+                  (!chat.archived && !chat.spam),
+            )
             .where(matchesFilter)
             .where((chat) => !unreadOnly || chat.unreadCount > 0)
             .where(matchesQuery)
@@ -613,7 +617,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           );
 
     final archivedItems = items
-        .where((chat) => chat.archived)
+        .where((chat) => chat.archived && !chat.hidden)
         .where(
           (chat) =>
               accountFilterJid == null || chat.accountJid == accountFilterJid,
@@ -660,7 +664,7 @@ class ChatsCubit extends Cubit<ChatsState> {
 
     final visibleItems =
         items
-            .where((chat) => chat.spam)
+            .where((chat) => chat.spam && !chat.hidden)
             .where(matchesFilter)
             .where(matchesQuery)
             .toList(growable: false)
@@ -1246,10 +1250,15 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<void> deleteChat({
     required String jid,
     required ChatDeletionSelection selection,
+    bool deleteMessages = false,
   }) async {
     if (selection.chatId != jid) throw XmppMessageException();
     final chat = await _xmppService.loadChat(jid);
     if (chat == null) return;
+    if (!deleteMessages) {
+      await toggleHidden(jid: jid, hidden: true);
+      return;
+    }
     final emailMessages = <Message>[];
     if (!chat.isDetachedArchive) {
       for (final id in selection.messageIds) {
@@ -1373,9 +1382,14 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<void> bulkDeleteSelectedChats({
     required List<ChatDeletionSelection> selections,
+    bool deleteMessages = false,
   }) async {
     for (final selection in selections) {
-      await deleteChat(jid: selection.chatId, selection: selection);
+      await deleteChat(
+        jid: selection.chatId,
+        selection: selection,
+        deleteMessages: deleteMessages,
+      );
     }
     clearSelection();
   }

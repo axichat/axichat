@@ -9,6 +9,24 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String chatsRemoveConfirmMessage(Object chatTitle) {
+    return '$chatTitle aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.';
+  }
+
+  @override
+  String chatSelectionRemoveConfirmMessage(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '# Chats aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.',
+      one:
+          '1 Chat aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
     return '$chatTitle und die Nachrichten nur von diesem Gerät löschen?';
   }
@@ -4031,7 +4049,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get chatsDeleteMessagesOption => 'Nachrichten dauerhaft löschen';
+  String get chatsDeleteMessagesOption => 'Nachrichten ebenfalls löschen';
 
   @override
   String get chatsDeleteSuccess => 'Chat gelöscht.';

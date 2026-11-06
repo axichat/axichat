@@ -18,6 +18,9 @@ Future<bool?> confirm(
   bool destructiveConfirm = true,
   bool barrierDismissible = true,
   TextAlign messageAlign = TextAlign.start,
+  String? checkboxLabel,
+  String? checkedMessage,
+  ValueChanged<bool>? onCheckboxChanged,
 }) {
   final resolvedTitle = title.isEmpty ? context.l10n.commonConfirm : title;
   final resolvedMessage = message ?? text ?? context.l10n.commonAreYouSure;
@@ -27,7 +30,15 @@ Future<bool?> confirm(
   final resolvedCancelLabel = cancelLabel.isEmpty
       ? context.l10n.commonCancel
       : cancelLabel;
-  final Widget? dialogBody = resolvedMessage.isEmpty
+  final Widget? dialogBody = checkboxLabel != null
+      ? _ConfirmCheckboxContent(
+          message: resolvedMessage,
+          checkedMessage: checkedMessage,
+          messageAlign: messageAlign,
+          label: checkboxLabel,
+          onChanged: onCheckboxChanged,
+        )
+      : resolvedMessage.isEmpty
       ? null
       : Text(
           resolvedMessage,
@@ -71,6 +82,54 @@ Future<bool?> confirm(
         child: dialogBody,
       );
     },
+  );
+}
+
+class _ConfirmCheckboxContent extends StatefulWidget {
+  const _ConfirmCheckboxContent({
+    required this.message,
+    required this.checkedMessage,
+    required this.messageAlign,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final String message;
+  final String? checkedMessage;
+  final TextAlign messageAlign;
+  final String label;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  State<_ConfirmCheckboxContent> createState() =>
+      _ConfirmCheckboxContentState();
+}
+
+class _ConfirmCheckboxContentState extends State<_ConfirmCheckboxContent> {
+  bool _checked = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.spacing.s,
+    children: [
+      Text(
+        _checked && widget.checkedMessage != null
+            ? widget.checkedMessage!
+            : widget.message,
+        style: context.textTheme.small,
+        textAlign: widget.messageAlign,
+      ),
+      AxiCheckboxFormField(
+        initialValue: false,
+        inputLabel: Text(widget.label),
+        onChanged: (value) {
+          setState(() => _checked = value);
+          widget.onChanged?.call(value);
+        },
+      ),
+    ],
   );
 }
 

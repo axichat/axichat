@@ -2337,7 +2337,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _requireChatSettingsSession(operationEpoch);
       if (chat == null) throw XmppAbortedException();
       final patch = <String, dynamic>{field.syncKey: value};
-      if (chat.type != ChatType.chat) {
+      if (chat.type != ChatType.chat ||
+          chat.isDetachedArchive ||
+          chat.isAxichatWelcomeThread) {
         final updated = await _dbOpReturning<XmppDatabase, Chat>(
           (db) => _applyConversationSettingsToChat(
             db,
@@ -2346,7 +2348,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             operationEpoch: operationEpoch,
           ),
         );
-        if (chat.type == ChatType.groupChat) {
+        if (chat.type == ChatType.groupChat && !chat.isDetachedArchive) {
           final item = _conversationIndexItemForLocalChat(updated);
           if (item == null) throw XmppAbortedException();
           final pending = await _pendingConversationIndexPublishes();
@@ -2374,7 +2376,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       );
       return chat;
     });
-    if (chat.type == ChatType.note) return;
+    if (chat.type == ChatType.note ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread) {
+      return;
+    }
     if (chat.type == ChatType.groupChat) {
       final publication = _runConversationMetadataOperation(
         () => _syncConversationIndexMetaForChat(

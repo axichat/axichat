@@ -222,6 +222,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
 
   Future<void> _confirmDelete() async {
     if (_deleteOperation case final pending?) return pending;
+    var deleteMessages = false;
     final completion = Completer<void>();
     setState(() => _deleteOperation = completion.future);
     try {
@@ -237,16 +238,35 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
       final confirmed = await confirm(
         context,
         title: l10n.chatSelectionDeleteConfirmTitle,
-        message: selections.any((selection) => selection.deletesFromMailbox)
+        message: l10n.chatSelectionRemoveConfirmMessage(selections.length),
+        checkboxLabel: l10n.chatsDeleteMessagesOption,
+        checkedMessage:
+            selections.any((selection) => selection.deletesFromMailbox)
             ? l10n.chatSelectionDeleteConfirmMessage(selections.length)
             : l10n.chatSelectionDeleteLocalConfirmMessage(selections.length),
+        onCheckboxChanged: (value) => deleteMessages = value,
         confirmLabel: l10n.commonDelete,
         barrierDismissible: false,
       );
       if (!mounted || confirmed != true) return;
-      await deleteSelectedChats(selections: selections);
-      showToast?.call(FeedbackToast.success(message: l10n.chatsDeleteSuccess));
+      await deleteSelectedChats(
+        selections: selections,
+        deleteMessages: deleteMessages,
+      );
+      showToast?.call(
+        FeedbackToast.success(
+          message: deleteMessages
+              ? l10n.chatsDeleteSuccess
+              : l10n.chatsHiddenNotice,
+        ),
+      );
     } on XmppMessageException {
+      if (mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.chatDeletionFailed));
+      }
+    } on XmppAbortedException {
       if (mounted) {
         ShadToaster.maybeOf(
           context,

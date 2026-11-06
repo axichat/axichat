@@ -1,4 +1,6 @@
 {
+  "chatsRemoveConfirmMessage": "从聊天列表中移除 {chatTitle}？除非你同时选择删除消息，否则消息将保留。",
+  "chatSelectionRemoveConfirmMessage": "{count, plural, other {从聊天列表中移除 # 个聊天？除非你同时选择删除消息，否则消息将保留。}}",
   "meetingTimeZoneSearchHint": "搜索城市或时区",
   "meetingLocationMissing": "未添加地点",
   "meetingOpenLink": "打开会议链接",
@@ -1404,7 +1406,7 @@
       "chatTitle": {}
     }
   },
-  "chatsDeleteMessagesOption": "永久删除消息",
+  "chatsDeleteMessagesOption": "同时删除消息",
   "chatsDeleteSuccess": "聊天已删除。",
   "chatsExportNoContent": "没有可导出的文本内容",
   "chatsExportShareText": "来自 Axichat 的聊天导出",
