@@ -25,6 +25,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
+
 import 'chat_transport.dart';
 
 part 'email_delta_transport_migration.dart';
@@ -402,6 +403,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     Duration configurationTimeout = _defaultConfigurationTimeout,
     Duration configurationCancellationTimeout =
         _defaultConfigurationCancellationTimeout,
+    this.onShutdownProgress,
   }) : _databaseBuilder = databaseBuilder,
        _deltaDatabaseFileBuilder = deltaDatabaseFileBuilder,
        _databaseOperationTracker = databaseOperationTracker,
@@ -424,6 +426,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   _storageRelocationHandler;
   DeltaSafe? _deltaSafe;
   final Logger _log;
+  final void Function(String phase)? onShutdownProgress;
   final AppLocalizations Function()? _localizationsProvider;
   final String? Function()? _xmppSelfJidProvider;
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
@@ -446,7 +449,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   @override
   void Function()? onRuntimeRestarted;
 
-  DeltaSafe get _delta => _deltaSafe ??= DeltaSafe();
+  DeltaSafe get _delta =>
+      _deltaSafe ??= DeltaSafe(onShutdownProgress: onShutdownProgress);
 
   @override
   void updateDatabaseOperationTracker(
@@ -498,6 +502,16 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   final Set<Future<void>> _activeCoreOperations = <Future<void>>{};
   int _coreOperationEpoch = 0;
   _DeltaEventDeliveryBlockReason? _eventDeliveryBlockReason;
+  Future<void>? _logoutCancellation;
+  Future<void>? _disposal;
+
+  void _requireNotLoggingOut() {
+    if (_logoutCancellation != null) {
+      throw const DeltaOperationException(
+        'Email transport is stopping for logout.',
+      );
+    }
+  }
 
   bool get _eventDeliveryBlocked => _eventDeliveryBlockReason != null;
 
@@ -613,6 +627,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String databasePrefix,
     required String databasePassphrase,
   }) async {
+    final disposal = _disposal;
+    await disposal;
+    if (disposal != null) {
+      _disposal = null;
+      _logoutCancellation = null;
+      _eventDeliveryBlockReason = null;
+    }
+    _requireNotLoggingOut();
     final prefixChanged =
         _databasePrefix != null && _databasePrefix != databasePrefix;
     final passphraseChanged =
@@ -624,6 +646,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (needsReplacement) {
       await _teardownContext();
     }
+
+    _requireNotLoggingOut();
 
     _databasePrefix = databasePrefix;
     _databasePassphrase = databasePassphrase;
@@ -647,6 +671,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool waitForNativeCompletion = false,
   }) async {
+    _requireNotLoggingOut();
     _requireConfigurationComplete();
     if (_context == null) {
       if (_databasePrefix == null || _databasePassphrase == null) {
@@ -700,6 +725,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         }
       }
       secured['imap_certificate_checks'] = '1';
+      _requireNotLoggingOut();
       _log.fine('Email configuration: native call started.');
       await context.configureAccount(
         address: address,
@@ -778,20 +804,23 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<void> start() async {
+    _requireNotLoggingOut();
     _requireConfigurationComplete();
     await _ensureContextReady();
     final sessions = await _resolveSessions();
+    _requireNotLoggingOut();
     _requireConfigurationComplete();
     if (_accounts != null) {
       await _accounts!.startIo();
     } else {
       await _context!.startIo();
     }
+    _ioRunning = true;
+    _requireNotLoggingOut();
     _eventDeliveryBlockReason = null;
     for (final session in sessions) {
       _attachEventSubscription(session);
     }
-    _ioRunning = true;
   }
 
   String _normalizeSecurityMode(String? value) {
@@ -821,6 +850,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<void> stop() async {
+    onShutdownProgress?.call('native IO stop started');
     final wasIoRunning = _ioRunning;
     Object? stopError;
     StackTrace? stopStackTrace;
@@ -846,6 +876,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (stopError != null) {
       Error.throwWithStackTrace(stopError, stopStackTrace!);
     }
+    onShutdownProgress?.call('native IO stop finished');
   }
 
   Future<void> stopEventDeliveryAndAwaitActiveOperations() async {
@@ -864,8 +895,34 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<void> stopEventDeliveryForLogout() =>
-      _stopEventDelivery(_DeltaEventDeliveryBlockReason.logout);
+  Future<void> stopEventDeliveryForLogout() async {
+    await requestLogoutCancellation();
+    onShutdownProgress?.call('event delivery drain started');
+    await _stopEventDelivery(_DeltaEventDeliveryBlockReason.logout);
+    onShutdownProgress?.call('event delivery drain finished');
+  }
+
+  Future<void> requestLogoutCancellation() {
+    final pending = _logoutCancellation;
+    if (pending != null) return pending;
+    _eventDeliveryBlockReason = _DeltaEventDeliveryBlockReason.logout;
+    _invalidateCoreOperationEpoch();
+    return _logoutCancellation = _cancelLogoutOperations();
+  }
+
+  Future<void> _cancelLogoutOperations() async {
+    onShutdownProgress?.call('native cancellation started');
+    final contexts = <DeltaContextHandle>{
+      ?_context,
+      for (final session in _accountSessions.values) session.context,
+    };
+    await Future.wait<void>([
+      if (_accounts != null) _accounts!.cancelBackgroundFetch(),
+      for (final context in contexts) context.cancelBackgroundFetch(),
+      cancelConfiguration(),
+    ]);
+    onShutdownProgress?.call('native cancellation finished');
+  }
 
   Future<void> _stopEventDelivery(_DeltaEventDeliveryBlockReason reason) async {
     if (reason == _DeltaEventDeliveryBlockReason.logout ||
@@ -899,9 +956,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<void> dispose({bool requestWorkerDispose = true}) async {
+  Future<void> dispose({bool requestWorkerDispose = true}) =>
+      _disposal ??= _dispose();
+
+  Future<void> _dispose() async {
+    await _logoutCancellation;
     await stop();
+    onShutdownProgress?.call('native handle release started');
     await _teardownContext();
+    onShutdownProgress?.call('native handle release finished');
     _eventListeners.clear();
   }
 
@@ -1800,9 +1863,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   bool get _accountsReady => _useAccounts && _accounts != null;
 
   Future<void> _ensureContextReady() async {
+    _requireNotLoggingOut();
     final opening = _contextOpening;
     if (opening != null) {
       await opening;
+      _requireNotLoggingOut();
       return;
     }
     if (_singleContextReady || _accountsReady) {
@@ -1812,6 +1877,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     _contextOpening = task;
     try {
       await task;
+      _requireNotLoggingOut();
     } finally {
       if (identical(_contextOpening, task)) {
         _contextOpening = null;

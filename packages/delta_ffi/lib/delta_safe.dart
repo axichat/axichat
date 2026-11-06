@@ -31,6 +31,7 @@ class DeltaSafe {
     DeltaChatBindings? bindings,
     DeltaBackgroundFetchRunner? backgroundFetchRunner,
     DeltaContextBackgroundFetchRunner? contextBackgroundFetchRunner,
+    void Function(String phase)? onShutdownProgress,
   })  : _bindings = bindings ?? deltaBindings,
         _accountsFinalizer = bindings == null ? _nativeAccountsFinalizer : null,
         _contextFinalizer = bindings == null ? _nativeContextFinalizer : null,
@@ -38,19 +39,18 @@ class DeltaSafe {
             bindings == null ? _nativeContextReferenceFinalizer : null,
         _backgroundFetchRunner =
             backgroundFetchRunner ?? _runNativeAccountsBackgroundFetch,
+        _onShutdownProgress = onShutdownProgress,
         _contextBackgroundFetchRunner =
             contextBackgroundFetchRunner ?? _runNativeContextBackgroundFetch;
 
   final DeltaChatBindings _bindings;
   static final _nativeAccountsFinalizer = ffi.NativeFinalizer(
-    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>(
-      'axichat_dc_accounts_finalize',
-    ),
+    loadDeltaLibrary()
+        .lookup<ffi.NativeFinalizerFunction>('axichat_dc_accounts_finalize'),
   );
   static final _nativeContextFinalizer = ffi.NativeFinalizer(
-    loadDeltaLibrary().lookup<ffi.NativeFinalizerFunction>(
-      'axichat_dc_context_finalize',
-    ),
+    loadDeltaLibrary()
+        .lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_finalize'),
   );
   static final _nativeContextReferenceFinalizer = ffi.NativeFinalizer(
     loadDeltaLibrary()
@@ -61,6 +61,7 @@ class DeltaSafe {
   final ffi.NativeFinalizer? _contextReferenceFinalizer;
   final DeltaBackgroundFetchRunner _backgroundFetchRunner;
   final DeltaContextBackgroundFetchRunner _contextBackgroundFetchRunner;
+  final void Function(String phase)? _onShutdownProgress;
 
   Future<DeltaContextHandle> createContext({
     required String databasePath,
@@ -97,6 +98,7 @@ class DeltaSafe {
       ctx,
       finalizer: _contextFinalizer,
       contextBackgroundFetchRunner: _contextBackgroundFetchRunner,
+      onShutdownProgress: _onShutdownProgress,
     );
   }
 
@@ -117,7 +119,19 @@ class DeltaSafe {
       contextFinalizer: _contextReferenceFinalizer,
       backgroundFetchRunner: _backgroundFetchRunner,
       contextBackgroundFetchRunner: _contextBackgroundFetchRunner,
+      onShutdownProgress: _onShutdownProgress,
     );
+  }
+}
+
+Future<void> _nativeShutdownStep(String phase,
+    Future<void> Function() operation, void Function(String)? progress) async {
+  final elapsed = Stopwatch()..start();
+  progress?.call('$phase started');
+  try {
+    await operation();
+  } finally {
+    progress?.call('$phase finished elapsedMs=${elapsed.elapsedMilliseconds}');
   }
 }
 
@@ -1082,8 +1096,10 @@ class DeltaContextHandle implements ffi.Finalizable {
     this._context, {
     required ffi.NativeFinalizer? finalizer,
     required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
+    required void Function(String)? onShutdownProgress,
   })  : _finalizer = finalizer,
         _contextBackgroundFetchRunner = contextBackgroundFetchRunner,
+        _onShutdownProgress = onShutdownProgress,
         _accountsOwner = null,
         _accountId = null {
     _finalizer?.attach(this, _context.cast(), detach: this);
@@ -1095,6 +1111,7 @@ class DeltaContextHandle implements ffi.Finalizable {
     this._accountsOwner,
     this._accountId,
     this._contextBackgroundFetchRunner,
+    this._onShutdownProgress,
     this._finalizer,
   ) {
     _finalizer?.attach(this, _context.cast(), detach: this);
@@ -1106,6 +1123,7 @@ class DeltaContextHandle implements ffi.Finalizable {
   final DeltaAccountsHandle? _accountsOwner;
   final int? _accountId;
   final DeltaContextBackgroundFetchRunner? _contextBackgroundFetchRunner;
+  final void Function(String)? _onShutdownProgress;
   static const _lastSpecialContactId = DeltaContactId.lastSpecial;
 
   int? get accountId => _accountId;
@@ -1136,6 +1154,7 @@ class DeltaContextHandle implements ffi.Finalizable {
   Future<bool>? _activeBackgroundFetch;
   Future<void> _ioOperations = Future<void>.value();
   Future<void>? _activeConfiguration;
+  Future<void>? _closeFuture;
 
   bool _opened = false;
   bool _closed = false;
@@ -2638,14 +2657,14 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
-  Future<void> close() async {
-    if (_closed) {
-      return;
-    }
+  Future<void> close() => _closeFuture ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     final configuration = _activeConfiguration;
     if (configuration != null) {
-      await stopOngoingProcess();
+      await _nativeShutdownStep('configuration cancellation',
+          stopOngoingProcess, _onShutdownProgress);
       try {
         await configuration;
       } on DeltaSafeException {}
@@ -2654,23 +2673,35 @@ class DeltaContextHandle implements ffi.Finalizable {
     final eventLoop = _eventLoop;
     _eventLoop = null;
     eventLoop?.requestStop();
+    final activeFetch = _activeBackgroundFetch;
+    DeltaSafeException? operationError;
+    StackTrace? operationStackTrace;
     try {
-      if (_accountsOwner == null) {
-        await stopIo();
-      } else {
-        final activeFetch = _activeBackgroundFetch;
-        await _signalActiveBackgroundFetch(activeFetch);
-        await _awaitActiveBackgroundFetch(activeFetch);
-      }
-      try {
-        await idleEventLoopDisposal;
-      } finally {
-        await eventLoop?.dispose();
-      }
+      await _signalActiveBackgroundFetch(activeFetch);
     } finally {
-      _opened = false;
-      _finalizer?.detach(this);
-      _bindings.dc_context_unref(_context);
+      try {
+        if (_accountsOwner == null) {
+          await _nativeShutdownStep('context IO stop',
+              () => _setIoRunning(false), _onShutdownProgress);
+        }
+      } finally {
+        try {
+          await _awaitActiveBackgroundFetch(activeFetch);
+        } on DeltaSafeException catch (error, stackTrace) {
+          operationError = error;
+          operationStackTrace = stackTrace;
+        }
+      }
+    }
+    await _nativeShutdownStep('context event waiter drain', () async {
+      await idleEventLoopDisposal;
+      await eventLoop?.dispose();
+    }, _onShutdownProgress);
+    _opened = false;
+    _finalizer?.detach(this);
+    _bindings.dc_context_unref(_context);
+    if (operationError != null) {
+      Error.throwWithStackTrace(operationError, operationStackTrace!);
     }
   }
 
@@ -2861,9 +2892,11 @@ class DeltaAccountsHandle implements ffi.Finalizable {
     required ffi.NativeFinalizer? contextFinalizer,
     required DeltaBackgroundFetchRunner backgroundFetchRunner,
     required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
+    required void Function(String)? onShutdownProgress,
   })  : _finalizer = finalizer,
         _contextFinalizer = contextFinalizer,
         _backgroundFetchRunner = backgroundFetchRunner,
+        _onShutdownProgress = onShutdownProgress,
         _contextBackgroundFetchRunner = contextBackgroundFetchRunner {
     _finalizer?.attach(this, _accounts.cast(), detach: this);
   }
@@ -2874,12 +2907,14 @@ class DeltaAccountsHandle implements ffi.Finalizable {
   final ffi.NativeFinalizer? _contextFinalizer;
   final DeltaBackgroundFetchRunner _backgroundFetchRunner;
   final DeltaContextBackgroundFetchRunner _contextBackgroundFetchRunner;
+  final void Function(String)? _onShutdownProgress;
 
   _DeltaEventLoop? _eventLoop;
   Future<void>? _idleEventLoopDisposal;
   Future<bool>? _activeBackgroundFetch;
   Future<void> _ioOperations = Future<void>.value();
   Future<bool>? _activeRemoval;
+  Future<void>? _disposeFuture;
   bool _ioRunning = false;
   bool _disposed = false;
 
@@ -2945,6 +2980,7 @@ class DeltaAccountsHandle implements ffi.Finalizable {
       this,
       accountId,
       _contextBackgroundFetchRunner,
+      _onShutdownProgress,
       _contextFinalizer,
     );
   }
@@ -3041,33 +3077,38 @@ class DeltaAccountsHandle implements ffi.Finalizable {
     });
   }
 
-  Future<void> dispose() async {
-    if (_disposed) return;
+  Future<void> dispose() => _disposeFuture ??= _dispose();
+
+  Future<void> _dispose() async {
     _disposed = true;
     final idleEventLoopDisposal = _idleEventLoopDisposal;
     final eventLoop = _eventLoop;
     _eventLoop = null;
     eventLoop?.requestStop();
     final activeFetch = _activeBackgroundFetch;
+    final activeRemoval = _activeRemoval;
+    await _signalActiveBackgroundFetch(activeFetch);
+    DeltaSafeException? operationError;
+    StackTrace? operationStackTrace;
     try {
-      await _signalActiveBackgroundFetch(activeFetch);
-    } finally {
-      try {
-        try {
-          await _awaitActiveBackgroundFetch(activeFetch);
-        } finally {
-          await _activeRemoval;
-          await _setIoRunning(false);
-          try {
-            await idleEventLoopDisposal;
-          } finally {
-            await eventLoop?.dispose();
-          }
-        }
-      } finally {
-        _finalizer?.detach(this);
-        _bindings.dc_accounts_unref(_accounts);
-      }
+      await Future.wait<void>([
+        _awaitActiveBackgroundFetch(activeFetch),
+        if (activeRemoval != null) activeRemoval.then<void>((_) {}),
+      ]);
+    } on DeltaSafeException catch (error, stackTrace) {
+      operationError = error;
+      operationStackTrace = stackTrace;
+    }
+    await _nativeShutdownStep(
+        'accounts IO stop', () => _setIoRunning(false), _onShutdownProgress);
+    await _nativeShutdownStep('accounts event waiter drain', () async {
+      await idleEventLoopDisposal;
+      await eventLoop?.dispose();
+    }, _onShutdownProgress);
+    _finalizer?.detach(this);
+    _bindings.dc_accounts_unref(_accounts);
+    if (operationError != null) {
+      Error.throwWithStackTrace(operationError, operationStackTrace!);
     }
   }
 

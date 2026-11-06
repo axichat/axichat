@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
@@ -38,6 +39,8 @@ Future<File> _deltaDatabaseFileFor(String databasePrefix) {
 
 const String _emailDeltaRpcMethodPrefix = 'axichat.email.';
 const String _emailDeltaRpcEventMethod = 'axichat.email.event';
+const String _emailDeltaRpcShutdownProgressMethod =
+    'axichat.email.shutdownProgress';
 const String _emailDeltaRpcStorageRelocationMethod =
     'axichat.email.storageRelocation';
 const String _emailDeltaRpcTypeKey = r'$type';
@@ -45,8 +48,17 @@ const String _emailDeltaRuntimeOwnerPrefix = 'axichat.emailDeltaRuntimeOwner.';
 const String _emailDeltaWorkerOwnerPrefix = 'axichat.emailDeltaWorkerOwner.';
 const Duration _emailDeltaRuntimeOwnerTimeout = Duration(seconds: 10);
 const Duration _emailDeltaWorkerDisposeTimeout = Duration(seconds: 5);
-const Duration _emailDeltaOwnerReleaseDisposeTimeout = Duration(seconds: 1);
 String _emailDeltaRpcMethod(String op) => '$_emailDeltaRpcMethodPrefix$op';
+
+bool _allowsLogoutRequest(String op) => switch (op) {
+  'stopEventDeliveryForLogout' ||
+  'cancelConfiguration' ||
+  'waitForConfigurationCompletion' ||
+  'runtimeState' ||
+  'stop' ||
+  'dispose' => true,
+  _ => false,
+};
 
 String _emailDeltaRuntimeOwnerName(String databasePrefix) {
   return '$_emailDeltaRuntimeOwnerPrefix${normalizeAppOwnedPathSegment(databasePrefix)}';
@@ -686,6 +698,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   bool _ioDesired = false;
   bool _disposed = false;
   bool _logoutBlocked = false;
+  Future<void>? _logoutStop;
   Future<void> Function(String databasePrefix, Map<String, String> paths)?
   _storageRelocationHandler;
   int? _requestedPrimaryAccountId;
@@ -795,8 +808,16 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     required String databasePrefix,
     required String databasePassphrase,
   }) async {
-    await _disposal;
+    final disposal = _disposal;
+    await disposal;
+    if (_logoutBlocked && disposal == null) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker is logging out.',
+      );
+    }
     _disposal = null;
+    _logoutStop = null;
+    _logoutBlocked = false;
     _disposed = false;
     await _claimProcessRuntimeOwner(databasePrefix);
     await _ensureWorker(
@@ -906,19 +927,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   Future<void> _releaseForNextProcessRuntimeOwner(SendPort replyPort) async {
     try {
-      final disposal = _disposal;
-      if (disposal != null) {
-        await disposal;
-      } else {
-        _disposed = true;
-        _ioDesired = false;
-        await _stopWorker(
-          requestDispose: true,
-          disposeTimeout: _emailDeltaOwnerReleaseDisposeTimeout,
-          killPriority: Isolate.immediate,
-        );
-      }
-      _releaseProcessRuntimeOwner();
+      await dispose();
       replyPort.send({'released': true});
     } on Exception catch (error) {
       replyPort.send({'released': false, 'error': error.toString()});
@@ -939,6 +948,9 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     required String databasePrefix,
     required String databasePassphrase,
   }) async {
+    if (!_acceptsRecovery) {
+      throw const EmailDeltaWorkerRuntimeException('Delta worker is stopping.');
+    }
     if (_peer != null &&
         _databasePrefix == databasePrefix &&
         _databasePassphrase == databasePassphrase) {
@@ -952,6 +964,9 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
           _databasePassphrase == databasePassphrase) {
         return;
       }
+    }
+    if (!_acceptsRecovery) {
+      throw const EmailDeltaWorkerRuntimeException('Delta worker is stopping.');
     }
     _startFuture = _startWorker(
       databasePrefix: databasePrefix,
@@ -1033,6 +1048,14 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         },
       );
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
+      peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (params) {
+        final phase = _decodedRpcParams(params)['phase'];
+        if (phase is String) {
+          Logger(
+            SafeLogging.profileTraceLoggerName,
+          ).info('Email logout: $phase');
+        }
+      });
       peer.registerMethod(_emailDeltaRpcStorageRelocationMethod, (
         params,
       ) async {
@@ -1081,13 +1104,19 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     bool clearInitialization = true,
     bool requestDispose = true,
     bool drainNativeDisposal = false,
-    Duration disposeTimeout = _emailDeltaWorkerDisposeTimeout,
-    int? killPriority,
   }) async {
     _workerInitializationFuture = null;
     _workerInitialized = false;
     _isIoRunning = false;
     final peer = _peer;
+    if (peer == null &&
+        requestDispose &&
+        drainNativeDisposal &&
+        _workerExited != null) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Native disposal was not acknowledged.',
+      );
+    }
     _peer = null;
     if (peer != null && requestDispose) {
       try {
@@ -1107,7 +1136,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
               }),
           ]).timeout(_requestTimeout);
         } else {
-          await disposal.timeout(disposeTimeout);
+          await disposal.timeout(_emailDeltaWorkerDisposeTimeout);
         }
       } on Exception catch (error, stackTrace) {
         if (drainNativeDisposal) rethrow;
@@ -1123,7 +1152,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _databasePrefix = null;
       _databasePassphrase = null;
     }
-    _isolate?.kill(priority: killPriority ?? Isolate.beforeNextEvent);
+    _isolate?.kill(priority: Isolate.beforeNextEvent);
     _isolate = null;
     if (peer != null && !peer.isClosed) {
       unawaited(
@@ -1153,7 +1182,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   void _handleUnexpectedWorkerExit() {
-    if (_disposed || _peer == null) {
+    if (!_acceptsRecovery || _peer == null) {
       return;
     }
     final canRecover =
@@ -1208,11 +1237,21 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     Map<String, Object?> payload, {
     Duration? timeout,
   }) async {
+    if (!_acceptsRecovery && !_allowsLogoutRequest(op)) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker is logging out.',
+      );
+    }
     if (_peer == null) {
       final starting = _startFuture;
       if (starting != null) {
         await starting;
       } else {
+        if (!_acceptsRecovery) {
+          throw const EmailDeltaWorkerRuntimeException(
+            'Delta worker stopped during logout.',
+          );
+        }
         final prefix = _databasePrefix;
         final passphrase = _databasePassphrase;
         if (_disposed || prefix == null || passphrase == null) {
@@ -1227,6 +1266,11 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       }
     }
     await _ensureWorkerInitializedForRequest(op);
+    if (!_acceptsRecovery && !_allowsLogoutRequest(op)) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker is logging out.',
+      );
+    }
     final peer = _peer;
     if (peer == null) {
       throw const EmailDeltaWorkerRuntimeException(
@@ -1264,6 +1308,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     TimeoutException error,
     StackTrace stackTrace,
   ) async {
+    if (!_acceptsRecovery) return;
     _log.warning(
       'Delta worker request timed out during $op; recovering.',
       error,
@@ -1275,6 +1320,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     }
     final recovery = () async {
       try {
+        if (!_acceptsRecovery) return;
         await _stopWorker(clearInitialization: false, requestDispose: false);
         await _recoverAfterUnresponsiveWorker();
       } on Exception catch (recoveryError, recoveryStackTrace) {
@@ -1302,25 +1348,17 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       return;
     }
     await _ensureWorker(databasePrefix: prefix, databasePassphrase: passphrase);
-    if (await _abortRecoveryIfShutDown()) {
+    if (!_acceptsRecovery) {
       return;
     }
     await _ensureWorkerInitialized();
-    if (await _abortRecoveryIfShutDown()) {
+    if (!_acceptsRecovery) {
       return;
     }
     await _refreshStatePreservingSelfJids();
   }
 
   bool get _acceptsRecovery => !_disposed && !_logoutBlocked;
-
-  Future<bool> _abortRecoveryIfShutDown() async {
-    if (_acceptsRecovery) {
-      return false;
-    }
-    await _stopWorker(requestDispose: false);
-    return true;
-  }
 
   Future<void> _replayRuntimeStateToWorker() async {
     final requestedPrimaryAccountId = _requestedPrimaryAccountId;
@@ -1364,6 +1402,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   Future<void> _ensureWorkerInitializedForRequest(String op) async {
     if (_workerInitialized ||
+        (_logoutBlocked && _allowsLogoutRequest(op)) ||
         op == 'ensureInitialized' ||
         op == 'runtimeState') {
       return;
@@ -1403,9 +1442,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       'databasePrefix': prefix,
       'databasePassphrase': passphrase,
     }, timeout: _storageInitializationTimeout);
+    if (!_acceptsRecovery) return;
     _workerInitialized = true;
     await _replayRuntimeStateToWorker();
-    if (_ioDesired && !_isIoRunning) {
+    if (_acceptsRecovery && _ioDesired && !_isIoRunning) {
       await _invoke<void>('start', const {});
       _isIoRunning = true;
     }
@@ -1496,6 +1536,9 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   @override
   Future<void> start() async {
+    if (!_acceptsRecovery) {
+      throw const EmailDeltaWorkerRuntimeException('Delta worker is stopping.');
+    }
     _ioDesired = true;
     await _ensureWorkerInitialized();
     if (!_isIoRunning) {
@@ -1508,6 +1551,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   @override
   Future<void> stop() async {
     _ioDesired = false;
+    if (_logoutBlocked && _peer == null && _workerExited == null) {
+      await _startFuture;
+      if (_peer == null) return;
+    }
     await _invoke<void>('stop', const {});
     _isIoRunning = false;
     await _refreshState();
@@ -1515,9 +1562,49 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   @override
   Future<void> stopEventDeliveryForLogout() {
+    final pending = _logoutStop;
+    if (pending != null) return pending;
     _logoutBlocked = true;
     _ioDesired = false;
-    return _invoke<void>('stopEventDeliveryForLogout', const {});
+    return _logoutStop = _sendLogoutStop();
+  }
+
+  Future<void> _sendLogoutStop() async {
+    await _startFuture;
+    final peer = _peer;
+    if (peer == null) {
+      if (_workerExited != null) {
+        throw const EmailDeltaWorkerRuntimeException(
+          'Delta worker exited during logout.',
+        );
+      }
+      return;
+    }
+    final exited = _workerExited;
+    try {
+      await Future.any<Object?>([
+        peer.sendRequest(
+          _emailDeltaRpcMethod('stopEventDeliveryForLogout'),
+          const <String, Object?>{},
+        ),
+        if (exited != null)
+          exited.future.then<Object?>((_) {
+            throw const EmailDeltaWorkerRuntimeException(
+              'Delta worker exited before acknowledging logout stop.',
+            );
+          }),
+      ]).timeout(_requestTimeout);
+    } on TimeoutException {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker logout stop timed out.',
+      );
+    } on json_rpc.RpcException catch (error) {
+      throw _emailDeltaRpcExceptionFromRpcError(error);
+    } on StateError {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker stopped during logout.',
+      );
+    }
   }
 
   @override
@@ -1527,6 +1614,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<void> _dispose({required bool requestWorkerDispose}) async {
     _disposed = true;
     _ioDesired = false;
+    await _startFuture;
     await _stopWorker(
       requestDispose: requestWorkerDispose,
       drainNativeDisposal: true,
@@ -2137,25 +2225,61 @@ void _emailDeltaWorkerMain(Map<String, Object?> config) {
   _EmailDeltaWorkerServer(config).start();
 }
 
+@visibleForTesting
+({SendPort port, Future<void> Function() close})
+debugStartEmailDeltaWorkerForTest({
+  required SendPort mainPort,
+  required String databasePrefix,
+  required String databasePassphrase,
+  required String deltaDatabasePath,
+  required EmailDeltaTransport transport,
+}) {
+  final receive = ReceivePort('email-delta-test-server');
+  final server = _EmailDeltaWorkerServer(
+    _emailDeltaWorkerConfigMessage(
+      mainPort: mainPort,
+      databasePrefix: databasePrefix,
+      databasePassphrase: databasePassphrase,
+      deltaDatabasePath: deltaDatabasePath,
+      emailEncryptionBetaEnabledByAddress: const {},
+      xmppSelfJid: null,
+    ),
+    transport: transport,
+  );
+  server.start(channel: IsolateChannel<Object?>(receive, mainPort));
+  return (
+    port: receive.sendPort,
+    close: () async {
+      await server._peer?.close();
+      receive.close();
+    },
+  );
+}
+
 final class _EmailDeltaWorkerServer {
-  _EmailDeltaWorkerServer(Map<String, Object?> config)
-    : _mainPort = config['mainPort'] as SendPort,
-      _deltaDatabasePath = config['deltaDatabasePath'] as String,
-      _databasePrefix = config['databasePrefix'] as String,
-      _workerOwnerName = config['workerOwnerName'] as String,
-      _emailEncryptionBetaEnabledByAddress = _boolMapValue(
-        config['emailEncryptionBetaEnabledByAddress'],
-      ),
-      _xmppSelfJid = config['xmppSelfJid'] as String?,
-      _l10n = lookupAppLocalizations(const ui.Locale('en')) {
-    _transport = EmailDeltaTransport(
-      databaseBuilder: _databaseBuilder,
-      deltaDatabaseFileBuilder: _deltaDatabaseFileForPrefix,
-      localizationsProvider: () => _l10n,
-      xmppSelfJidProvider: () => _xmppSelfJid,
-      persistEvents: false,
-      useAccounts: true,
-    );
+  _EmailDeltaWorkerServer(
+    Map<String, Object?> config, {
+    EmailDeltaTransport? transport,
+  }) : _mainPort = config['mainPort'] as SendPort,
+       _deltaDatabasePath = config['deltaDatabasePath'] as String,
+       _databasePrefix = config['databasePrefix'] as String,
+       _workerOwnerName = config['workerOwnerName'] as String,
+       _emailEncryptionBetaEnabledByAddress = _boolMapValue(
+         config['emailEncryptionBetaEnabledByAddress'],
+       ),
+       _xmppSelfJid = config['xmppSelfJid'] as String?,
+       _l10n = lookupAppLocalizations(const ui.Locale('en')) {
+    _transport =
+        transport ??
+        EmailDeltaTransport(
+          databaseBuilder: _databaseBuilder,
+          deltaDatabaseFileBuilder: _deltaDatabaseFileForPrefix,
+          localizationsProvider: () => _l10n,
+          xmppSelfJidProvider: () => _xmppSelfJid,
+          persistEvents: false,
+          useAccounts: true,
+          onShutdownProgress: _reportShutdownProgress,
+        );
     _transport.updateEmailEncryptionBetaSettings(
       _emailEncryptionBetaEnabledByAddress,
     );
@@ -2198,6 +2322,18 @@ final class _EmailDeltaWorkerServer {
   Completer<void>? _gateOpened;
   bool _exclusiveGateClosed = false;
   Future<void> _exclusiveTail = Future<void>.value();
+  Future<void>? _logoutCancellation;
+  Future<void>? _disposal;
+  final Stopwatch _shutdownElapsed = Stopwatch();
+
+  void _reportShutdownProgress(String phase) {
+    final peer = _peer;
+    if (peer == null || peer.isClosed) return;
+    peer.sendNotification(_emailDeltaRpcShutdownProgressMethod, {
+      'phase':
+          '$phase elapsedMs=${_shutdownElapsed.elapsedMilliseconds} activeRequests=$_activeRequests',
+    });
+  }
 
   static const Set<String> _exclusiveOps = {
     'dispose',
@@ -2207,10 +2343,11 @@ final class _EmailDeltaWorkerServer {
     'stopEventDeliveryForLogout',
   };
 
-  void start() {
+  void start({IsolateChannel<Object?>? channel}) {
     _registerWorkerOwner();
-    final channel = IsolateChannel<Object?>.connectSend(_mainPort);
-    final peer = json_rpc.Peer.withoutJson(channel);
+    final peer = json_rpc.Peer.withoutJson(
+      channel ?? IsolateChannel<Object?>.connectSend(_mainPort),
+    );
     peer.registerFallback(_handleRpc);
     _peer = peer;
     unawaited(peer.listen());
@@ -2250,22 +2387,8 @@ final class _EmailDeltaWorkerServer {
     }
   }
 
-  Future<void> _disposeForNextRuntimeOwner() {
-    final previous = _exclusiveTail;
-    final run = () async {
-      await previous;
-      _exclusiveGateClosed = true;
-      try {
-        await _whenRequestsIdle();
-        await dispose();
-      } finally {
-        _exclusiveGateClosed = false;
-        _gateOpened?.complete();
-        _gateOpened = null;
-      }
-    }();
-    _exclusiveTail = run.then((_) {}, onError: (_) {});
-    return run;
+  Future<void> _disposeForNextRuntimeOwner() async {
+    await _dispatchOperation('dispose', const {});
   }
 
   void _releaseWorkerOwner() {
@@ -2288,12 +2411,13 @@ final class _EmailDeltaWorkerServer {
     );
   }
 
-  Future<void> dispose() async {
-    try {
-      await _transport.dispose();
-    } finally {
-      _releaseWorkerOwner();
-    }
+  Future<void> dispose() => _disposal ??= _dispose();
+
+  Future<void> _dispose() async {
+    _reportShutdownProgress('worker disposal started');
+    await _transport.dispose();
+    _releaseWorkerOwner();
+    _reportShutdownProgress('worker disposal acknowledged');
   }
 
   Future<Object?> _handleRpc(json_rpc.Parameters params) async {
@@ -2315,16 +2439,43 @@ final class _EmailDeltaWorkerServer {
   }
 
   Future<Object?> _dispatchTracked(String op, json_rpc.Parameters params) {
-    final payload = _decodedRpcParams(params);
+    return _dispatchOperation(op, _decodedRpcParams(params));
+  }
+
+  Future<Object?> _dispatchOperation(String op, Map<String, Object?> payload) {
+    if (op == 'stopEventDeliveryForLogout' || op == 'dispose') {
+      _shutdownElapsed.start();
+      _logoutCancellation ??= _transport.requestLogoutCancellation();
+    }
+    if (_logoutCancellation != null && !_allowsLogoutRequest(op)) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker is logging out.',
+      );
+    }
+    if (op == 'cancelConfiguration') return _transport.cancelConfiguration();
     if (!_exclusiveOps.contains(op)) {
       return _runShared(op, payload);
     }
     final previous = _exclusiveTail;
     final run = () async {
-      await previous;
-      _exclusiveGateClosed = true;
       try {
-        await _whenRequestsIdle();
+        final drained = () async {
+          await previous;
+          _exclusiveGateClosed = true;
+          if (_logoutCancellation != null) {
+            _reportShutdownProgress('request drain started');
+          }
+          await _whenRequestsIdle();
+        }();
+        await Future.wait<void>([drained, ?_logoutCancellation]);
+        if (_logoutCancellation != null) {
+          _reportShutdownProgress('request drain finished');
+          if (!_allowsLogoutRequest(op)) {
+            throw const EmailDeltaWorkerRuntimeException(
+              'Delta worker is logging out.',
+            );
+          }
+        }
         return await _dispatch(op, payload);
       } finally {
         _exclusiveGateClosed = false;
@@ -2340,6 +2491,11 @@ final class _EmailDeltaWorkerServer {
     while (_exclusiveGateClosed) {
       final gate = _gateOpened ??= Completer<void>();
       await gate.future;
+    }
+    if (_logoutCancellation != null && !_allowsLogoutRequest(op)) {
+      throw const EmailDeltaWorkerRuntimeException(
+        'Delta worker is logging out.',
+      );
     }
     _activeRequests += 1;
     try {
