@@ -2254,6 +2254,29 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
+  Future<Map<String, Object?>> getProviderSpamState(
+    int messageId, {
+    required int accountId,
+  }) async {
+    final result = await _invoke<Map<String, Object?>>('getProviderSpamState', {
+      'messageId': messageId,
+      'accountId': accountId,
+    });
+    return result;
+  }
+
+  @override
+  Future<void> queueProviderSpamMove(
+    int messageId, {
+    required int accountId,
+    required bool spam,
+  }) => _invoke<void>('queueProviderSpamMove', {
+    'messageId': messageId,
+    'accountId': accountId,
+    'spam': spam,
+  });
+
+  @override
   Future<String?> getMessageInfo(int messageId, {int? accountId}) =>
       _invoke<String?>('getMessageInfo', {
         'messageId': messageId,
@@ -2994,6 +3017,18 @@ final class _EmailDeltaWorkerServer {
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );
+      case 'getProviderSpamState':
+        return _transport.getProviderSpamState(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int,
+        );
+      case 'queueProviderSpamMove':
+        await _transport.queueProviderSpamMove(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int,
+          spam: payload['spam'] as bool,
+        );
+        return null;
       case 'getMessageInfo':
         return _transport.getMessageInfo(
           payload['messageId'] as int,

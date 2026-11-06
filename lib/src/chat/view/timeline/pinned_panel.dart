@@ -882,7 +882,10 @@ class PinnedMessageTile extends StatelessWidget {
           !isInviteRevocationMessage &&
           shouldRenderInlineEmailHtmlBody) {
         final shouldLoadImages =
-            chat.emailRemoteImagesEnabled ?? settings.autoLoadEmailImages;
+            !effectiveMessage.providerSpam &&
+            chat.allowsEmailRemoteImages(
+              globalEnabled: settings.autoLoadEmailImages,
+            );
         final preparedHtmlBody = shouldLoadImages
             ? HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
                 normalizedHtmlBody,
@@ -1000,7 +1003,10 @@ class PinnedMessageTile extends StatelessWidget {
           ? false
           : isOneTimeAttachmentAllowed(effectiveMessage.stanzaID);
       final emailRemoteContentAllowed =
-          chat.emailRemoteImagesEnabled ?? settings.autoLoadEmailImages;
+          !effectiveMessage.providerSpam &&
+          chat.allowsEmailRemoteImages(
+            globalEnabled: settings.autoLoadEmailImages,
+          );
       for (var index = 0; index < attachmentIds.length; index += 1) {
         final attachmentId = attachmentIds[index];
         final downloadResolution = resolveAttachmentDownloadResolution(

@@ -17,6 +17,7 @@ _resolveTimelineMessageChromeActions({
   required RoomState? roomState,
   required RequestStatus shareRequestStatus,
   required bool resendLoading,
+  required bool providerSpamUpdating,
   required bool sendingAvailable,
   required bool readOnly,
   required bool self,
@@ -163,6 +164,35 @@ _resolveTimelineMessageChromeActions({
   final contextMenuActions = multiSelectActive
       ? const <AxiMenuAction>[]
       : <AxiMenuAction>[
+          if (!readOnly && !self && messageModel.isEmailBacked)
+            AxiMenuAction(
+              key: (detailId, 'provider-spam'),
+              label:
+                  messageModel.providerSpamMoveTarget != null &&
+                      !messageModel.providerSpamMoveFailed
+                  ? l10n.providerSpamMoveQueued
+                  : messageModel.providerSpam
+                  ? l10n.providerSpamNotSpam
+                  : l10n.providerSpamMoveToSpam,
+              icon: LucideIcons.shieldAlert,
+              loading: providerSpamUpdating,
+              enabled:
+                  !providerSpamUpdating &&
+                  (messageModel.providerSpamMoveTarget == null ||
+                      messageModel.providerSpamMoveFailed),
+              onPressed:
+                  providerSpamUpdating ||
+                      (messageModel.providerSpamMoveTarget != null &&
+                          !messageModel.providerSpamMoveFailed)
+                  ? null
+                  : () => context.read<ChatBloc>().add(
+                      ChatProviderSpamRequested(
+                        chatId: messageModel.chatId,
+                        stanzaId: messageModel.stanzaID,
+                        spam: !messageModel.providerSpam,
+                      ),
+                    ),
+            ),
           if (canDelete)
             AxiMenuAction(
               key: (detailId, 'delete-for-me'),

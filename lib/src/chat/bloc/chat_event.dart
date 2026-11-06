@@ -7,6 +7,26 @@ sealed class ChatEvent extends Equatable {
   const ChatEvent();
 }
 
+final class ChatProviderSpamRequested extends ChatEvent {
+  const ChatProviderSpamRequested({
+    required this.chatId,
+    required this.stanzaId,
+    required this.spam,
+  });
+  final String chatId;
+  final String stanzaId;
+  final bool spam;
+  @override
+  List<Object?> get props => [chatId, stanzaId, spam];
+}
+
+final class ChatRequestAccepted extends ChatEvent {
+  const ChatRequestAccepted({required this.chatId});
+  final String chatId;
+  @override
+  List<Object?> get props => [chatId];
+}
+
 final class _ChatEmailTimelineBodiesRequested extends ChatEvent {
   const _ChatEmailTimelineBodiesRequested({
     required this.messages,

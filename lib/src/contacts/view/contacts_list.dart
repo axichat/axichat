@@ -7,6 +7,8 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
+import 'package:axichat/src/chats/view/chats_list.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -26,6 +28,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/roster/view/roster_invites_list.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -126,6 +129,11 @@ class _ContactsListState extends State<ContactsList> {
       query: query,
       sort: tabState.sort,
       filterId: tabState.filterId,
+    );
+    context.read<ChatsCubit>().updateRequestSearchSnapshot(
+      query: query,
+      filterId: tabState.filterId,
+      sortOrder: tabState.sort,
     );
   }
 
@@ -451,6 +459,118 @@ class ContactsAddButton extends StatelessWidget {
   }
 }
 
+class _MessageRequestsSection extends StatelessWidget {
+  const _MessageRequestsSection();
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
+    buildWhen: (previous, current) =>
+        previous.messageRequests != current.messageRequests ||
+        previous.requestsUnreadCount != current.requestsUnreadCount,
+    builder: (context, state) => BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, profile) {
+        if (state.messageRequests.isEmpty) return const SizedBox.shrink();
+        final selfIdentity = SelfAvatar(
+          jid: profile.jid.isEmpty ? null : profile.jid,
+          avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
+          hydrating: profile.avatarHydrating,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.all(context.spacing.m),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.messageRequestsWithCount(
+                    state.requestsUnreadCount,
+                  ),
+                  style: context.textTheme.h4,
+                ),
+              ),
+            ),
+            for (final chat in state.messageRequests)
+              _MessageRequestRow(
+                key: ValueKey(chat.chatId),
+                chat: chat,
+                selfIdentity: selfIdentity,
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _MessageRequestRow extends StatefulWidget {
+  const _MessageRequestRow({
+    super.key,
+    required this.chat,
+    required this.selfIdentity,
+  });
+
+  final Chat chat;
+  final SelfAvatar selfIdentity;
+
+  @override
+  State<_MessageRequestRow> createState() => _MessageRequestRowState();
+}
+
+class _MessageRequestRowState extends State<_MessageRequestRow> {
+  Future<void>? _operation;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ChatListTile(
+          item: widget.chat,
+          selectionActive: false,
+          isSelected: false,
+          isOpen: false,
+          selfIdentity: widget.selfIdentity,
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: AxiButton.secondary(
+            onPressed: _operation == null
+                ? () async {
+                    final operation = context
+                        .read<ChatsCubit>()
+                        .setRequestPlacement(
+                          chatId: widget.chat.chatId,
+                          placement: ChatRequestPlacement.chats,
+                        );
+                    setState(() => _operation = operation);
+                    try {
+                      await operation;
+                    } on XmppException {
+                      if (context.mounted) {
+                        ShadToaster.maybeOf(context)?.show(
+                          FeedbackToast.error(
+                            message: context.l10n.messageRequestUpdateFailed,
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (mounted && identical(_operation, operation)) {
+                        setState(() => _operation = null);
+                      }
+                    }
+                  }
+                : null,
+            child: Text(context.l10n.messageRequestMoveToChats),
+          ),
+        ),
+        SizedBox(height: context.spacing.m),
+      ],
+    ),
+  );
+}
+
 class _ContactsListBody extends StatelessWidget {
   const _ContactsListBody({required this.items});
 
@@ -462,16 +582,21 @@ class _ContactsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
-        header: context.designMode.isRefined
-            ? Padding(
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _MessageRequestsSection(),
+            if (context.designMode.isRefined)
+              Padding(
                 padding: EdgeInsets.only(
                   left: spacing.m,
                   right: spacing.m,
                   top: spacing.m,
                 ),
                 child: const ContactsRequestsButton(),
-              )
-            : null,
+              ),
+          ],
+        ),
         emptyLabel: context.l10n.rosterEmpty,
         empty: ExcludeSemantics(
           child: Center(

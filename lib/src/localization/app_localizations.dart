@@ -1056,19 +1056,19 @@ abstract class AppLocalizations {
   /// No description provided for @spamMoveToInbox.
   ///
   /// In en, this message translates to:
-  /// **'Move to inbox'**
+  /// **'Not spam'**
   String get spamMoveToInbox;
 
   /// No description provided for @spamMoveToastTitle.
   ///
   /// In en, this message translates to:
-  /// **'Moved'**
+  /// **'Updated'**
   String get spamMoveToastTitle;
 
   /// No description provided for @spamMoveToastMessage.
   ///
   /// In en, this message translates to:
-  /// **'Returned {chatTitle} to inbox.'**
+  /// **'Axichat no longer marks {chatTitle} as spam.'**
   String spamMoveToastMessage(Object chatTitle);
 
   /// No description provided for @chatSpamUpdateFailed.
@@ -17240,6 +17240,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invitation time: {time} ({zone})'**
   String meetingInvitationTimeLabel(String time, String zone);
+
+  /// No description provided for @messageRequestsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Message requests'**
+  String get messageRequestsTitle;
+
+  /// No description provided for @messageRequestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No message requests'**
+  String get messageRequestsEmpty;
+
+  /// No description provided for @messageRequestMoveToChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Chats'**
+  String get messageRequestMoveToChats;
+
+  /// No description provided for @messageRequestMoveToRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Requests'**
+  String get messageRequestMoveToRequests;
+
+  /// No description provided for @messageRequestUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to update this message request.'**
+  String get messageRequestUpdateFailed;
+
+  /// No description provided for @settingsUnknownSendersRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep unknown senders in Requests'**
+  String get settingsUnknownSendersRequests;
+
+  /// No description provided for @settingsUnknownSendersRequestsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.'**
+  String get settingsUnknownSendersRequestsDescription;
+
+  /// No description provided for @settingsNotifyMessageRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify about message requests'**
+  String get settingsNotifyMessageRequests;
+
+  /// No description provided for @settingsNotifyMessageRequestsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive notifications for first messages, subject to your normal mute and preview settings.'**
+  String get settingsNotifyMessageRequestsDescription;
+
+  /// No description provided for @messageRequestsWithCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Message requests ({count})'**
+  String messageRequestsWithCount(int count);
+
+  /// No description provided for @providerSpamNotSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Not spam'**
+  String get providerSpamNotSpam;
+
+  /// No description provided for @providerSpamPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview message'**
+  String get providerSpamPreview;
+
+  /// No description provided for @providerSpamHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide message'**
+  String get providerSpamHide;
+
+  /// No description provided for @providerSpamMoveQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Move queued. Waiting for mailbox sync.'**
+  String get providerSpamMoveQueued;
+
+  /// No description provided for @providerSpamMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The move could not finish during mailbox sync. It is still queued.'**
+  String get providerSpamMoveFailed;
+
+  /// No description provided for @providerSpamMoveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This message or the provider’s Spam/Junk folder is currently unavailable.'**
+  String get providerSpamMoveUnavailable;
+
+  /// No description provided for @providerSpamMoveToSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to provider Spam'**
+  String get providerSpamMoveToSpam;
+
+  /// No description provided for @spamSourceAxichat.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as spam in Axichat'**
+  String get spamSourceAxichat;
+
+  /// No description provided for @spamSourceProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'In your provider’s Spam/Junk folder'**
+  String get spamSourceProvider;
 }
 
 class _AppLocalizationsDelegate

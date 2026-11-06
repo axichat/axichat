@@ -250,6 +250,10 @@ abstract class ChatState with _$ChatState {
     ChatHistoryPaginationSourceState xmppHistoryPaginationState,
     @Default(MessageTimelineFilter.allWithContact)
     MessageTimelineFilter viewFilter,
+    @Default(RequestStatus.none) RequestStatus requestAcceptanceStatus,
+    @Default(<({String chatId, String stanzaId})>{})
+    Set<({String chatId, String stanzaId})> providerSpamUpdating,
+    ({String chatId, String stanzaId})? providerSpamFailure,
     @Default(<String, FanOutSendReport>{})
     Map<String, FanOutSendReport> fanOutReports,
     @Default(<String, ShareContext>{}) Map<String, ShareContext> shareContexts,

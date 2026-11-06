@@ -193,9 +193,9 @@
   "commonFilter": "Filtre",
   "commonLabeledValue": "{label} : {value}",
   "spamEmpty": "Pas encore de spam",
-  "spamMoveToInbox": "Déplacer vers la boîte de réception",
-  "spamMoveToastTitle": "Déplacé",
-  "spamMoveToastMessage": "{chatTitle} renvoyé dans la boîte de réception.",
+  "spamMoveToInbox": "Non indésirable",
+  "spamMoveToastTitle": "Mis à jour",
+  "spamMoveToastMessage": "Axichat ne marque plus {chatTitle} comme indésirable.",
   "chatSpamUpdateFailed": "Échec de la mise à jour du statut spam.",
   "chatSpamSent": "{chatTitle} envoyé en indésirable.",
   "chatSpamRestored": "{chatTitle} renvoyé dans la boîte de réception.",
@@ -4254,5 +4254,31 @@
   "settingsOfflineAccessUnavailable": "La connexion enregistrée est indisponible sur cet appareil.",
   "chatsFavoriteAdded": "Ajouté aux favoris",
   "chatsFavoriteRemoved": "Retiré des favoris",
-  "meetingInvitationTimeLabel": "Heure de l’invitation : {time} ({zone})"
+  "meetingInvitationTimeLabel": "Heure de l’invitation : {time} ({zone})",
+  "messageRequestsTitle": "Demandes de messages",
+  "messageRequestsEmpty": "Aucune demande de message",
+  "messageRequestMoveToChats": "Déplacer vers Discussions",
+  "messageRequestMoveToRequests": "Déplacer vers Demandes",
+  "messageRequestUpdateFailed": "Impossible de mettre à jour cette demande de message.",
+  "settingsUnknownSendersRequests": "Garder les expéditeurs inconnus dans Demandes",
+  "settingsUnknownSendersRequestsDescription": "Les nouvelles conversations avec des personnes que vous n’avez pas enregistrées ni contactées apparaissent dans Contacts. Les notifications sont réglées séparément.",
+  "settingsNotifyMessageRequests": "Notifier les demandes de messages",
+  "settingsNotifyMessageRequestsDescription": "Recevoir les notifications des premiers messages selon vos réglages habituels de sourdine et d’aperçu.",
+  "messageRequestsWithCount": "Demandes de messages ({count})",
+  "providerSpamNotSpam": "Non indésirable",
+  "providerSpamPreview": "Afficher le message",
+  "providerSpamHide": "Masquer le message",
+  "providerSpamMoveQueued": "Déplacement en attente de la synchronisation de la boîte mail.",
+  "providerSpamMoveFailed": "Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente.",
+  "providerSpamMoveUnavailable": "Ce message ou le dossier indésirable du fournisseur est actuellement indisponible.",
+  "providerSpamMoveToSpam": "Déplacer vers les indésirables du fournisseur",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "Marqué comme indésirable dans Axichat",
+  "spamSourceProvider": "Dans le dossier indésirable de votre fournisseur"
 }

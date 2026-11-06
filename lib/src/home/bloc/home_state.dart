@@ -3,7 +3,7 @@
 
 part of 'home_bloc.dart';
 
-enum HomeTab { chats, contacts, invites, blocked, drafts, folders }
+enum HomeTab { chats, contacts, invites, blocked, drafts, folders, spam }
 
 enum HomeSearchSlot {
   chats,
@@ -13,7 +13,7 @@ enum HomeSearchSlot {
   drafts,
   foldersImportant,
   foldersCollection,
-  foldersSpam;
+  spam;
 
   static HomeSearchSlot? forTab(HomeTab? tab) => switch (tab) {
     HomeTab.chats => HomeSearchSlot.chats,
@@ -21,6 +21,7 @@ enum HomeSearchSlot {
     HomeTab.invites => HomeSearchSlot.invites,
     HomeTab.blocked => HomeSearchSlot.blocked,
     HomeTab.drafts => HomeSearchSlot.drafts,
+    HomeTab.spam => HomeSearchSlot.spam,
     HomeTab.folders || null => null,
   };
 }
@@ -144,9 +145,6 @@ class HomeState extends Equatable {
       if (tab == HomeTab.folders) {
         searchStates[HomeSearchSlot.foldersImportant] = const TabSearchState();
         searchStates[HomeSearchSlot.foldersCollection] = const TabSearchState();
-        searchStates[HomeSearchSlot.foldersSpam] = const TabSearchState(
-          filterId: SearchFilterId.all,
-        );
       }
     }
     return HomeState(

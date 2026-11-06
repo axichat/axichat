@@ -82,6 +82,71 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectAll() =>
       _orderedQuery(predicate: table.provisional.equals(false)).get();
 
+  Stream<List<SpamListEntry>> watchSpamEntries() {
+    final message = alias(attachedDatabase.messages, 'spam_message');
+    final latest = const CustomExpression<int>(
+      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid ORDER BY timestamp DESC, rowid DESC LIMIT 1)',
+    );
+    final query =
+        select(table).join([
+            leftOuterJoin(
+              message,
+              message.chatId.equalsExp(table.chatId) &
+                  ((table.spam.equals(true) & message.rowId.equalsExp(latest)) |
+                      (table.spam.equals(false) &
+                          message.providerSpam.equals(true))),
+            ),
+          ])
+          ..where(table.spam.equals(true) | message.providerSpam.equals(true))
+          ..orderBy([
+            OrderingTerm(
+              expression: coalesce<DateTime>([
+                message.timestamp,
+                table.lastChangeTimestamp,
+              ]),
+              mode: OrderingMode.desc,
+            ),
+          ]);
+    return query
+        .map((row) {
+          final storedMessage = row.readTableOrNull(message);
+          return SpamListEntry(
+            chat: row.readTable(table),
+            messages: storedMessage == null
+                ? const <Message>[]
+                : [storedMessage],
+          );
+        })
+        .watch()
+        .map((entries) {
+          final grouped = <Object, SpamListEntry>{};
+          for (final entry in entries) {
+            final message = entry.message;
+            if (!entry.isProviderSpam || message == null) {
+              grouped[(chatId: entry.chat.chatId)] = entry;
+              continue;
+            }
+            final rfcGroupKey = message.emailRfcGroupKey;
+            final Object key;
+            if (rfcGroupKey == null) {
+              key = (chatId: message.chatId, stanzaId: message.stanzaID);
+            } else {
+              key = rfcGroupKey;
+            }
+            final previous = grouped[key];
+            if (previous == null) {
+              grouped[key] = entry;
+            } else {
+              grouped[key] = SpamListEntry(
+                chat: entry.chat,
+                messages: [...previous.messages, message],
+              );
+            }
+          }
+          return List<SpamListEntry>.unmodifiable(grouped.values);
+        });
+  }
+
   Stream<List<Chat>> watchRange({required int start, required int end}) =>
       _orderedRangeQuery(start: start, end: end).watch();
 
@@ -148,7 +213,53 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     int? limit,
     int? offset,
   }) {
-    final query = select(table).join(const []);
+    final roster = attachedDatabase.roster;
+    final contacts = attachedDatabase.privateContactRecords;
+    final messages = attachedDatabase.messages;
+    final knownSender =
+        existsQuery(
+          selectOnly(roster)
+            ..addColumns([const Constant(1)])
+            ..where(roster.jid.equalsExp(table.peerJid)),
+        ) |
+        existsQuery(
+          selectOnly(contacts)
+            ..addColumns([const Constant(1)])
+            ..where(
+              contacts.addressKey.equalsExp(table.peerJid) &
+                  contacts.active.equals(true) &
+                  contacts.manual.equals(true),
+            ),
+        ) |
+        existsQuery(
+          selectOnly(messages)
+            ..addColumns([const Constant(1)])
+            ..where(
+              messages.chatId.equalsExp(table.chatId) &
+                  messages.senderJid.equalsExp(table.accountJid) &
+                  messages.pseudoMessageType.isNull(),
+            ),
+        );
+    final hasNonSpamMessages =
+        existsQuery(
+          selectOnly(messages)
+            ..addColumns([const Constant(1)])
+            ..where(
+              messages.chatId.equalsExp(table.chatId) &
+                  messages.providerSpam.equals(false) &
+                  (messages.pseudoMessageType.isNull() |
+                      messages.pseudoMessageType
+                          .equalsValue(PseudoMessageType.emailEncryptionStatus)
+                          .not()),
+            ),
+        ) |
+        existsQuery(
+          selectOnly(messages)
+            ..addColumns([const Constant(1)])
+            ..where(messages.chatId.equalsExp(table.chatId)),
+        ).not();
+    final query = select(table).join(const [])
+      ..addColumns([knownSender, hasNonSpamMessages]);
     if (predicate != null) {
       query.where(predicate);
     }
@@ -162,7 +273,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     if (limit != null) {
       query.limit(limit, offset: offset);
     }
-    return query.map((row) => row.readTable(table));
+    return query.map(
+      (row) => row
+          .readTable(table)
+          .copyWith(
+            knownSender: row.read(knownSender) == true,
+            hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
+          ),
+    );
   }
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {

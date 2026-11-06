@@ -77,6 +77,8 @@ enum GlobalSettingId {
   chatNotificationsMuted,
   emailNotificationsMuted,
   notificationPreviews,
+  unknownSenderPolicy,
+  messageRequestNotifications,
   chatReadReceipts,
   emailReadReceipts,
   emailSenderDisplayName,
@@ -109,6 +111,7 @@ enum GlobalSettingId {
 
   static const Set<GlobalSettingId> syncedSettings = {
     language,
+    unknownSenderPolicy,
     chatReadReceipts,
     emailReadReceipts,
     emailSenderDisplayName,
@@ -143,6 +146,7 @@ enum GlobalSettingId {
     chatNotificationsMuted,
     emailNotificationsMuted,
     notificationPreviews,
+    messageRequestNotifications,
     emailForwardingGuideSeen,
     emailEncryptionBeta,
     donationPromptTracking,
@@ -164,6 +168,7 @@ enum GlobalSettingId {
 
   String? get jsonKey => switch (this) {
     GlobalSettingId.language => 'language',
+    GlobalSettingId.unknownSenderPolicy => 'unknown_sender_policy',
     GlobalSettingId.themeMode => 'theme_mode',
     GlobalSettingId.colorScheme => 'shad_color',
     GlobalSettingId.chatReadReceipts => 'chat_read_receipts',
@@ -219,6 +224,9 @@ abstract class SettingsState with _$SettingsState {
     @Default(false) bool chatNotificationsMuted,
     @Default(false) bool emailNotificationsMuted,
     @Default(false) bool notificationPreviewsEnabled,
+    @Default(UnknownSenderPolicy.requests)
+    UnknownSenderPolicy unknownSenderPolicy,
+    @Default(true) bool messageRequestNotificationsEnabled,
     @Default(true) bool chatReadReceipts,
     @Default(false) bool emailReadReceipts,
     String? emailSenderDisplayName,

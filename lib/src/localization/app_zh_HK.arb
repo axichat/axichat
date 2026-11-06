@@ -193,9 +193,9 @@
   "commonFilter": "篩選",
   "commonLabeledValue": "{label}：{value}",
   "spamEmpty": "暫時沒有垃圾郵件",
-  "spamMoveToInbox": "移至收件箱",
-  "spamMoveToastTitle": "已移動",
-  "spamMoveToastMessage": "已將 {chatTitle} 移回收件箱。",
+  "spamMoveToInbox": "不是垃圾郵件",
+  "spamMoveToastTitle": "已更新",
+  "spamMoveToastMessage": "Axichat 不再將 {chatTitle} 標記為垃圾郵件。",
   "chatSpamUpdateFailed": "更新垃圾郵件狀態失敗。",
   "chatSpamSent": "已將 {chatTitle} 標記為垃圾郵件。",
   "chatSpamRestored": "已將 {chatTitle} 移回收件箱。",
@@ -4254,5 +4254,31 @@
   "settingsOfflineAccessUnavailable": "此裝置無法使用已儲存的登入資料。",
   "chatsFavoriteAdded": "已加入收藏",
   "chatsFavoriteRemoved": "已從收藏中移除",
-  "meetingInvitationTimeLabel": "邀請時間：{time}（{zone}）"
+  "meetingInvitationTimeLabel": "邀請時間：{time}（{zone}）",
+  "messageRequestsTitle": "訊息請求",
+  "messageRequestsEmpty": "沒有訊息請求",
+  "messageRequestMoveToChats": "移至聊天",
+  "messageRequestMoveToRequests": "移至請求",
+  "messageRequestUpdateFailed": "無法更新此訊息請求。",
+  "settingsUnknownSendersRequests": "將陌生寄件者保留在請求中",
+  "settingsUnknownSendersRequestsDescription": "未儲存或未聯絡過的人的新對話會顯示在聯絡人中。通知另行設定。",
+  "settingsNotifyMessageRequests": "接收訊息請求通知",
+  "settingsNotifyMessageRequestsDescription": "接收首次訊息的通知，並遵從現有靜音及預覽設定。",
+  "messageRequestsWithCount": "訊息請求（{count}）",
+  "providerSpamNotSpam": "不是垃圾郵件",
+  "providerSpamPreview": "預覽訊息",
+  "providerSpamHide": "隱藏訊息",
+  "providerSpamMoveQueued": "移動已排隊，等待郵箱同步。",
+  "providerSpamMoveFailed": "郵箱同步期間未能完成移動，仍在排隊。",
+  "providerSpamMoveUnavailable": "此訊息或郵件服務商的垃圾郵件資料夾暫時無法使用。",
+  "providerSpamMoveToSpam": "移至郵件服務商的垃圾郵件",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "在 Axichat 中標記為垃圾郵件",
+  "spamSourceProvider": "位於郵件服務商的垃圾郵件資料夾"
 }

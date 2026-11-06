@@ -725,6 +725,10 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getMessageIdsByRfc724Mid(messageId, accountId: _accountId);
 
   @override
+  Future<Map<String, Object?>> getProviderSpamState(int messageId) =>
+      _transport.getProviderSpamState(messageId, accountId: _accountId);
+
+  @override
   Future<String?> getMessageInfo(int messageId) =>
       _transport.getMessageInfo(messageId, accountId: _accountId);
 
@@ -847,6 +851,10 @@ sealed class EmailServiceException implements Exception {
 
 final class EmailServiceMissingAddressException extends EmailServiceException {
   const EmailServiceMissingAddressException();
+}
+
+final class EmailServiceContactSaveException extends EmailServiceException {
+  const EmailServiceContactSaveException();
 }
 
 final class EmailServiceSubjectTooLongException extends EmailServiceException {
@@ -1159,6 +1167,11 @@ class EmailService {
         const <String, bool>{},
     String? Function()? xmppSelfJidProvider,
     Future<Chat?> Function(Chat?)? applyStoredChatSettings,
+    Future<void> Function(String chatId, int operationEpoch)?
+    acceptMessageRequestAfterSend,
+    int Function()? xmppSessionEpochProvider,
+    Future<void> Function({required String address, String? displayName})?
+    saveManualContact,
     Stream<Object?>? mailPushHints,
     Duration accountConfigurationTimeout = const Duration(seconds: 60),
   }) : _credentialStore = credentialStore,
@@ -1171,6 +1184,9 @@ class EmailService {
        ),
        _xmppSelfJidProvider = xmppSelfJidProvider,
        _applyStoredChatSettings = applyStoredChatSettings,
+       _acceptMessageRequestAfterSend = acceptMessageRequestAfterSend,
+       _xmppSessionEpochProvider = xmppSessionEpochProvider,
+       _saveManualContact = saveManualContact,
        _connectionConfigBuilder =
            connectionConfigBuilder ??
            const EmailConnectionConfigBuilder(_defaultConnectionConfig),
@@ -1230,6 +1246,11 @@ class EmailService {
   Map<String, bool> _emailEncryptionBetaEnabledByAddress;
   final String? Function()? _xmppSelfJidProvider;
   final Future<Chat?> Function(Chat?)? _applyStoredChatSettings;
+  final Future<void> Function(String chatId, int operationEpoch)?
+  _acceptMessageRequestAfterSend;
+  final int Function()? _xmppSessionEpochProvider;
+  final Future<void> Function({required String address, String? displayName})?
+  _saveManualContact;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
   final AsyncQueue _foregroundEmailStorageClaimQueue = AsyncQueue();
@@ -1312,6 +1333,12 @@ class EmailService {
 
   late final EmailBlockingService blocking;
   late final EmailSpamService spam;
+  bool _messageRequestNotificationsEnabled = true;
+
+  void updateMessageRequestNotifications(bool enabled) {
+    _messageRequestNotificationsEnabled = enabled;
+  }
+
   EmailDeltaRuntime? _listenerTransport;
   void Function(DeltaCoreEvent)? _listenerCallback;
   final Map<int, DeltaEventConsumer> _deltaEventConsumers = {};
@@ -2655,6 +2682,7 @@ class EmailService {
   }) {
     final overrides = Map<String, String>.of(_buildConnectionConfig(address));
     overrides[_sendPasswordConfigKey] = password;
+    overrides['fetch_spam'] = '1';
     overrides[_downloadLimitConfigKey] = _downloadLimitBytes.toString();
     overrides[_mdnsEnabledConfigKey] = _mdnsConfigValue(
       _emailReadReceiptsEnabled,
@@ -3659,6 +3687,7 @@ class EmailService {
     String password,
   ) => <String, String>{
     _sendPasswordConfigKey: password,
+    'fetch_spam': '1',
     _downloadLimitConfigKey: _downloadLimitBytes.toString(),
     _mdnsEnabledConfigKey: _mdnsConfigValue(_emailReadReceiptsEnabled),
     _syncMsgsConfigKey: '0',
@@ -5559,6 +5588,7 @@ class EmailService {
     required String address,
     String? displayName,
   }) async {
+    final operationEpoch = _xmppSessionEpochProvider?.call();
     await _ensureReady();
     final String scope = _requireActiveScope();
     final _EmailAccountBinding account = await _accountBindingForScope(
@@ -5573,6 +5603,17 @@ class EmailService {
         accountId: account.deltaAccountId,
       ),
     );
+    final saveManualContact = _saveManualContact;
+    if (saveManualContact != null) {
+      if (operationEpoch == null ||
+          operationEpoch != _xmppSessionEpochProvider?.call() ||
+          !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      await _trackAppDatabaseOperation(
+        () => saveManualContact(address: address, displayName: displayName),
+      );
+    }
   }
 
   Future<void> addContactAddress({
@@ -5641,6 +5682,7 @@ class EmailService {
       return const EmailSubmissionNotSubmitted(EmailServiceStoppingException());
     }
     final generation = _credentialSession.generation;
+    final operationEpoch = _xmppSessionEpochProvider?.call();
     final transport = _transport;
     final principalAddress = _requiredPrincipalAddress();
     final result = await send();
@@ -5674,6 +5716,10 @@ class EmailService {
       if (recorded.localPersistenceFailed) {
         _pendingSubmissionRecords[record.key] = record;
       }
+      if (operationEpoch != null) {
+        await _acceptMessageRequestAfterSend?.call(chat.chatId, operationEpoch);
+      }
+      if (generation != _credentialSession.generation) return recorded;
       _reportSuccessfulEmailSend(
         chat: chat,
         accountId: accountId,
@@ -10748,7 +10794,8 @@ class EmailService {
     if (message == null) {
       return null;
     }
-    if (message.warning == MessageWarning.emailSpamQuarantined) {
+    if (message.providerSpam ||
+        message.warning == MessageWarning.emailSpamQuarantined) {
       return null;
     }
     final selfJid = _selfSenderJidForAccount(id.accountId);
@@ -10773,6 +10820,10 @@ class EmailService {
       if (chat == null) {
         return null;
       }
+    }
+    if (chat.spam ||
+        (chat.isMessageRequest && !_messageRequestNotificationsEnabled)) {
+      return null;
     }
     final notificationBehavior = chat.effectiveNotificationBehavior;
     if (notificationBehavior?.isMuted ?? false) {
@@ -12974,6 +13025,7 @@ class EmailService {
   ) {
     final configValues = <String, String>{
       _showEmailsConfigKey: _showEmailsAllValue,
+      'fetch_spam': '1',
     };
     final normalizedAddress = address.trim();
     final localPart =
@@ -13121,6 +13173,11 @@ class EmailService {
       if (!appliedAccountIds.add(accountId)) {
         continue;
       }
+      await _setRequiredDeltaCoreConfig(
+        key: 'fetch_spam',
+        value: '1',
+        accountId: accountId,
+      );
       await _setRequiredDeltaCoreConfig(
         key: _downloadLimitConfigKey,
         value: _downloadLimitBytes.toString(),
@@ -14544,27 +14601,61 @@ class EmailService {
           }
           var transportAcceptedCount = 0;
           try {
-            final configuredAccountIds = await _applyEmailReadReceiptPreference(
-              accountIds: idsByAccount.keys.toList(growable: false),
-              enabled: sendReadReceipts,
-            );
             for (final entry in idsByAccount.entries) {
-              if (!configuredAccountIds.contains(entry.key)) continue;
-              final result = await _transport.markSeenMessages(
-                entry.value,
-                accountId: entry.key,
-              );
-              if (!result) {
-                continue;
-              }
-              transportAcceptedCount += entry.value.length;
-              await _trackAppDatabaseOperation(() async {
+              final receiptGroups = await _trackAppDatabaseOperation(() async {
                 final db = await _databaseBuilder();
-                await db.markDeltaMessagesSeenSynced(
+                final storedMessages = await db.getMessagesByDeltaIds(
+                  entry.value,
                   deltaAccountId: entry.key,
-                  deltaMsgIds: entry.value,
                 );
+                final groups = <bool, List<int>>{};
+                for (final message in storedMessages) {
+                  if (message.deltaAccountId != entry.key ||
+                      message.deltaMsgId == null) {
+                    continue;
+                  }
+                  var chat = await db.getChat(message.chatId);
+                  final applySettings = _applyStoredChatSettings;
+                  if (applySettings != null) chat = await applySettings(chat);
+                  if (chat == null ||
+                      !sameBareAddress(
+                        chat.accountJid,
+                        _selfSenderJidForAccount(entry.key),
+                      )) {
+                    continue;
+                  }
+                  final enabled =
+                      sendReadReceipts &&
+                      !chat.isMessageRequest &&
+                      !chat.spam &&
+                      !message.providerSpam;
+                  groups
+                      .putIfAbsent(enabled, () => <int>[])
+                      .add(message.deltaMsgId!);
+                }
+                return groups;
               });
+              for (final group in receiptGroups.entries) {
+                final configuredAccountIds =
+                    await _applyEmailReadReceiptPreference(
+                      accountIds: [entry.key],
+                      enabled: group.key,
+                    );
+                if (!configuredAccountIds.contains(entry.key)) continue;
+                final result = await _transport.markSeenMessages(
+                  group.value,
+                  accountId: entry.key,
+                );
+                if (!result) continue;
+                transportAcceptedCount += group.value.length;
+                await _trackAppDatabaseOperation(() async {
+                  final db = await _databaseBuilder();
+                  await db.markDeltaMessagesSeenSynced(
+                    deltaAccountId: entry.key,
+                    deltaMsgIds: group.value,
+                  );
+                });
+              }
             }
           } finally {
             await _applyEmailReadReceiptPreference(
@@ -16775,6 +16866,7 @@ class EmailService {
     required String chatId,
     required List<Message> messages,
   }) async {
+    final operationEpoch = _xmppSessionEpochProvider?.call();
     await _ensureReady();
     final generation = _credentialSession.generation;
     final principalAddress = _requiredPrincipalAddress();
@@ -16840,6 +16932,10 @@ class EmailService {
       accountId: account.deltaAccountId,
     );
     if (sent && generation == _credentialSession.generation) {
+      if (operationEpoch != null) {
+        await _acceptMessageRequestAfterSend?.call(chat.chatId, operationEpoch);
+      }
+      if (generation != _credentialSession.generation) return sent;
       _reportSuccessfulEmailSend(
         chat: chat,
         accountId: account.deltaAccountId,
@@ -17254,6 +17350,123 @@ class EmailService {
       );
       return null;
     }
+  }
+
+  Future<bool> prepareProviderSpamMessage({
+    required String chatId,
+    required String stanzaId,
+  }) async {
+    if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
+    final epoch = _deltaOperationQueueEpoch;
+    final message = await _trackAppDatabaseOperation(() async {
+      final db = await _databaseBuilder();
+      return db.getMessageByStanzaID(stanzaId, chatId: chatId);
+    });
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+      throw const EmailServiceStoppingException();
+    }
+    if (message == null || !message.providerSpam) return false;
+    return requestEmailContentPreparation(
+      message,
+      priority: EmailContentPreparationPriority.manual,
+    );
+  }
+
+  Future<void> markProviderSpamRead({
+    required String chatId,
+    required String stanzaId,
+  }) {
+    if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
+    final epoch = _deltaOperationQueueEpoch;
+    return _trackAppDatabaseOperation(() async {
+      final db = await _databaseBuilder();
+      final message = await db.getMessageByStanzaID(stanzaId, chatId: chatId);
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      if (message == null || !message.providerSpam) return;
+      final originId = genuineEmailMessageId(message.originID);
+      final messages = originId == null
+          ? [message]
+          : (await db.getEmailMessagesByRfcGroup(
+              chatId: chatId,
+              originID: originId,
+            )).where(message.hasSameEmailRfcGroup).toList(growable: false);
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      for (final part in messages) {
+        await db.markMessageDisplayed(part.stanzaID, chatId: chatId);
+      }
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      await syncSeenMessages(
+        messages
+            .map((part) => part.copyWith(displayed: true))
+            .toList(growable: false),
+        sendReadReceipts: false,
+        chatJidScope: chatId,
+      );
+    });
+  }
+
+  Future<void> setProviderMessageSpam({
+    required String chatId,
+    required String stanzaId,
+    required bool spam,
+  }) {
+    if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
+    final epoch = _deltaOperationQueueEpoch;
+    return _trackAppDatabaseOperation(() async {
+      final db = await _databaseBuilder();
+      final message = await db.getMessageByStanzaID(stanzaId, chatId: chatId);
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      if (message == null ||
+          message.chatId != chatId ||
+          message.deltaAccountId == null ||
+          message.deltaMsgId == null) {
+        throw DeltaOperationException('Email message is unavailable');
+      }
+      final activeAccountIds = _usableDeltaAccountIds(
+        await _transport.accountIds(),
+      );
+      final stored = await _resolveExactActiveStoredEmailMessage(
+        message,
+        activeAccountIds: activeAccountIds,
+      );
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      if (stored == null) {
+        throw DeltaOperationException('Email message is unavailable');
+      }
+      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
+        stored,
+        activeAccountIds: activeAccountIds,
+      );
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      final messageId = stored.deltaMsgId;
+      if (accountId == null || messageId == null) {
+        throw DeltaOperationException('Email message is unavailable');
+      }
+      await _guardDeltaOperation(
+        operation: 'queue provider spam move',
+        body: () => _transport.queueProviderSpamMove(
+          messageId,
+          accountId: accountId,
+          spam: spam,
+        ),
+      );
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      await _deltaConsumerForAccount(accountId).hydrateMessage(messageId);
+    });
   }
 
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(Message message) async {

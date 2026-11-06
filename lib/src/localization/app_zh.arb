@@ -193,9 +193,9 @@
   "commonFilter": "筛选",
   "commonLabeledValue": "{label}：{value}",
   "spamEmpty": "还没有垃圾邮件",
-  "spamMoveToInbox": "移到收件箱",
-  "spamMoveToastTitle": "已移动",
-  "spamMoveToastMessage": "已将 {chatTitle} 移回收件箱。",
+  "spamMoveToInbox": "不是垃圾邮件",
+  "spamMoveToastTitle": "已更新",
+  "spamMoveToastMessage": "Axichat 不再将 {chatTitle} 标记为垃圾邮件。",
   "chatSpamUpdateFailed": "更新垃圾邮件状态失败。",
   "chatSpamSent": "已将 {chatTitle} 标记为垃圾邮件。",
   "chatSpamRestored": "已将 {chatTitle} 移回收件箱。",
@@ -4254,5 +4254,31 @@
   "settingsOfflineAccessUnavailable": "此设备无法使用已保存的登录信息。",
   "chatsFavoriteAdded": "已添加到收藏",
   "chatsFavoriteRemoved": "已从收藏中移除",
-  "meetingInvitationTimeLabel": "邀请时间：{time}（{zone}）"
+  "meetingInvitationTimeLabel": "邀请时间：{time}（{zone}）",
+  "messageRequestsTitle": "消息请求",
+  "messageRequestsEmpty": "没有消息请求",
+  "messageRequestMoveToChats": "移至聊天",
+  "messageRequestMoveToRequests": "移至请求",
+  "messageRequestUpdateFailed": "无法更新此消息请求。",
+  "settingsUnknownSendersRequests": "将陌生发件人保留在请求中",
+  "settingsUnknownSendersRequestsDescription": "未保存或未联系过的人的新会话显示在联系人中。通知单独设置。",
+  "settingsNotifyMessageRequests": "接收消息请求通知",
+  "settingsNotifyMessageRequestsDescription": "接收首次消息的通知，并遵循现有静音和预览设置。",
+  "messageRequestsWithCount": "消息请求（{count}）",
+  "providerSpamNotSpam": "不是垃圾邮件",
+  "providerSpamPreview": "预览消息",
+  "providerSpamHide": "隐藏消息",
+  "providerSpamMoveQueued": "移动已排队，等待邮箱同步。",
+  "providerSpamMoveFailed": "邮箱同步期间未能完成移动，仍在排队。",
+  "providerSpamMoveUnavailable": "此消息或邮件服务商的垃圾邮件文件夹暂时不可用。",
+  "providerSpamMoveToSpam": "移至邮件服务商的垃圾邮件",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "在 Axichat 中标记为垃圾邮件",
+  "spamSourceProvider": "位于邮件服务商的垃圾邮件文件夹"
 }

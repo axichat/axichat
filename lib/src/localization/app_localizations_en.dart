@@ -552,14 +552,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spamEmpty => 'No spam yet';
 
   @override
-  String get spamMoveToInbox => 'Move to inbox';
+  String get spamMoveToInbox => 'Not spam';
 
   @override
-  String get spamMoveToastTitle => 'Moved';
+  String get spamMoveToastTitle => 'Updated';
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return 'Returned $chatTitle to inbox.';
+    return 'Axichat no longer marks $chatTitle as spam.';
   }
 
   @override
@@ -9999,4 +9999,69 @@ class AppLocalizationsEn extends AppLocalizations {
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Invitation time: $time ($zone)';
   }
+
+  @override
+  String get messageRequestsTitle => 'Message requests';
+
+  @override
+  String get messageRequestsEmpty => 'No message requests';
+
+  @override
+  String get messageRequestMoveToChats => 'Move to Chats';
+
+  @override
+  String get messageRequestMoveToRequests => 'Move to Requests';
+
+  @override
+  String get messageRequestUpdateFailed =>
+      'Failed to update this message request.';
+
+  @override
+  String get settingsUnknownSendersRequests =>
+      'Keep unknown senders in Requests';
+
+  @override
+  String get settingsUnknownSendersRequestsDescription =>
+      'New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.';
+
+  @override
+  String get settingsNotifyMessageRequests => 'Notify about message requests';
+
+  @override
+  String get settingsNotifyMessageRequestsDescription =>
+      'Receive notifications for first messages, subject to your normal mute and preview settings.';
+
+  @override
+  String messageRequestsWithCount(int count) {
+    return 'Message requests ($count)';
+  }
+
+  @override
+  String get providerSpamNotSpam => 'Not spam';
+
+  @override
+  String get providerSpamPreview => 'Preview message';
+
+  @override
+  String get providerSpamHide => 'Hide message';
+
+  @override
+  String get providerSpamMoveQueued => 'Move queued. Waiting for mailbox sync.';
+
+  @override
+  String get providerSpamMoveFailed =>
+      'The move could not finish during mailbox sync. It is still queued.';
+
+  @override
+  String get providerSpamMoveUnavailable =>
+      'This message or the provider’s Spam/Junk folder is currently unavailable.';
+
+  @override
+  String get providerSpamMoveToSpam => 'Move to provider Spam';
+
+  @override
+  String get spamSourceAxichat => 'Marked as spam in Axichat';
+
+  @override
+  String get spamSourceProvider => 'In your provider’s Spam/Junk folder';
 }

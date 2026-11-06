@@ -756,7 +756,10 @@ class ForegroundSocket extends TaskHandler {
           attemptId != _attemptId) {
         return;
       }
-      final requests = _notificationResolver.resolve(data);
+      final requests = _notificationResolver.resolve(
+        data,
+        onMailPushHint: _schedulePeriodicEmailBackgroundFetch,
+      );
       if (requests.isNotEmpty) {
         _scheduleFallbackNotifications(requests);
       }
@@ -1124,6 +1127,7 @@ class ForegroundSocket extends TaskHandler {
 
     _activeEmailAccounts = accounts;
     final contexts = <DeltaContextHandle>[];
+    final contextsByAccount = <int, DeltaContextHandle>{};
     StreamSubscription<DeltaCoreEvent>? eventSubscription;
     try {
       if (_emailFetchState != _ForegroundEmailFetchState.available) {
@@ -1139,6 +1143,8 @@ class ForegroundSocket extends TaskHandler {
           final context = accounts.contextFor(accountId);
           contexts.add(context);
           await context.open(passphrase: credentials.databasePassphrase);
+          await context.setConfig(key: 'fetch_spam', value: '1');
+          contextsByAccount[accountId] = context;
           final address = normalizedAddressValue(
             await context.getConfig('addr'),
           );
@@ -1159,12 +1165,14 @@ class ForegroundSocket extends TaskHandler {
         return;
       }
 
-      var receivedIncomingEmail = false;
+      final incomingMessages = <({int accountId, int messageId})>{};
       final eventsDrained = Completer<void>();
       eventSubscription = accounts.events().listen((event) {
-        if (event.type == DeltaEventCode.incomingMsg ||
-            event.type == DeltaEventCode.incomingMsgBunch) {
-          receivedIncomingEmail = true;
+        final accountId = event.accountId;
+        if (event.type == DeltaEventCode.incomingMsg &&
+            accountId != null &&
+            event.data2 > 0) {
+          incomingMessages.add((accountId: accountId, messageId: event.data2));
         }
         if (event.type == DeltaEventCode.accountsBackgroundFetchDone &&
             !eventsDrained.isCompleted) {
@@ -1185,10 +1193,36 @@ class ForegroundSocket extends TaskHandler {
           );
         }
       }
-      if (fetched &&
-          receivedIncomingEmail &&
-          _emailFetchState == _ForegroundEmailFetchState.available) {
-        await _showHeadlessEmailNotification();
+      if (fetched && _emailFetchState == _ForegroundEmailFetchState.available) {
+        for (final incoming in incomingMessages) {
+          if (_emailFetchState != _ForegroundEmailFetchState.available) return;
+          final context = contextsByAccount[incoming.accountId];
+          if (context == null) continue;
+          final spamState = await context.getProviderSpamState(
+            incoming.messageId,
+          );
+          if (spamState['spam'] == true) continue;
+          final message = await context.getMessage(incoming.messageId);
+          final accountAddress = normalizedAddressValue(
+            await context.getConfig('addr'),
+          );
+          final senderAddress = normalizedAddressValue(message?.senderAddress);
+          if (message == null ||
+              message.isOutgoing ||
+              accountAddress == null ||
+              senderAddress == null) {
+            continue;
+          }
+          if (_notificationResolver._snapshot?.allowsEmailNotification(
+                accountAddress: accountAddress,
+                senderAddress: senderAddress,
+              ) !=
+              true) {
+            continue;
+          }
+          await _showHeadlessEmailNotification();
+          break;
+        }
       }
     } finally {
       _activeEmailAccounts = null;
@@ -1361,7 +1395,10 @@ final class ForegroundSocketNotificationResolver {
     return true;
   }
 
-  List<ForegroundSocketNotificationRequest> resolve(String socketData) {
+  List<ForegroundSocketNotificationRequest> resolve(
+    String socketData, {
+    void Function()? onMailPushHint,
+  }) {
     final snapshot = _snapshot;
     if (snapshot == null ||
         (!snapshot.strings.hasMessageLabels &&
@@ -1372,6 +1409,10 @@ final class ForegroundSocketNotificationResolver {
     for (final stanza in _buffer.add(socketData)) {
       final candidate = _extractor.extract(stanza, snapshot: snapshot);
       if (candidate == null) {
+        continue;
+      }
+      if (candidate.isMailPushHint) {
+        onMailPushHint?.call();
         continue;
       }
       final request = _requestFor(candidate, snapshot);
@@ -1386,7 +1427,6 @@ final class ForegroundSocketNotificationResolver {
     final snapshot = _snapshot;
     if (snapshot == null ||
         !snapshot.backgroundMessageNotificationsEnabled ||
-        snapshot.emailNotificationsMuted ||
         !snapshot.strings.hasEmailLabels) {
       return null;
     }
@@ -1413,9 +1453,6 @@ final class ForegroundSocketNotificationResolver {
     if (!snapshot.backgroundMessageNotificationsEnabled) {
       return null;
     }
-    if (candidate.isMailPushHint) {
-      return _mailPushRequestFor(candidate, snapshot);
-    }
     if (!snapshot.strings.hasMessageLabels) {
       return null;
     }
@@ -1426,7 +1463,13 @@ final class ForegroundSocketNotificationResolver {
         false) {
       return null;
     }
-    if (policy == null && snapshot.chatNotificationsMuted) {
+    if (policy == null &&
+        (snapshot.chatNotificationsMuted ||
+            (snapshot.unknownSendersInRequests &&
+                !snapshot.messageRequestNotificationsEnabled &&
+                !snapshot.knownSenderAddresses.contains(
+                  normalizedAddressKey(candidate.peerJid),
+                )))) {
       return null;
     }
     final threadKey = _notificationThreadKey(policy, candidate.peerJid);
@@ -1466,29 +1509,6 @@ final class ForegroundSocketNotificationResolver {
       payload: threadKey,
       channelName: snapshot.strings.channelMessages,
       showPreview: sanitizedBody != null,
-      dedupeKeys: dedupeKeys,
-    );
-  }
-
-  ForegroundSocketNotificationRequest? _mailPushRequestFor(
-    ForegroundSocketMessageCandidate candidate,
-    ForegroundNotificationSnapshot snapshot,
-  ) {
-    if (snapshot.emailNotificationsMuted || !snapshot.strings.hasEmailLabels) {
-      return null;
-    }
-    final dedupeKeys = candidate.dedupeKeys;
-    if (!_reserveDedupeKeys(dedupeKeys)) {
-      return null;
-    }
-    final payload = const NotificationPayloadCodec().emailInboxPayload;
-    return ForegroundSocketNotificationRequest(
-      notificationId: foregroundNotificationStableId(payload),
-      title: snapshot.strings.newEmailTitle.trim(),
-      body: null,
-      payload: payload,
-      channelName: snapshot.strings.channelMessages,
-      showPreview: false,
       dedupeKeys: dedupeKeys,
     );
   }

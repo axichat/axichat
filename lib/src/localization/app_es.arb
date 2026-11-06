@@ -193,9 +193,9 @@
   "commonFilter": "Filtro",
   "commonLabeledValue": "{label}: {value}",
   "spamEmpty": "Aún no hay spam",
-  "spamMoveToInbox": "Mover a bandeja de entrada",
-  "spamMoveToastTitle": "Movido",
-  "spamMoveToastMessage": "Se devolvió {chatTitle} a la bandeja de entrada.",
+  "spamMoveToInbox": "No es spam",
+  "spamMoveToastTitle": "Actualizado",
+  "spamMoveToastMessage": "Axichat ya no marca {chatTitle} como spam.",
   "chatSpamUpdateFailed": "Error al actualizar el estado de spam.",
   "chatSpamSent": "Se envió {chatTitle} a spam.",
   "chatSpamRestored": "Se devolvió {chatTitle} a la bandeja de entrada.",
@@ -4254,5 +4254,31 @@
   "settingsOfflineAccessUnavailable": "El inicio de sesión guardado no está disponible en este dispositivo.",
   "chatsFavoriteAdded": "Añadido a favoritos",
   "chatsFavoriteRemoved": "Eliminado de favoritos",
-  "meetingInvitationTimeLabel": "Hora de la invitación: {time} ({zone})"
+  "meetingInvitationTimeLabel": "Hora de la invitación: {time} ({zone})",
+  "messageRequestsTitle": "Solicitudes de mensajes",
+  "messageRequestsEmpty": "No hay solicitudes de mensajes",
+  "messageRequestMoveToChats": "Mover a Chats",
+  "messageRequestMoveToRequests": "Mover a Solicitudes",
+  "messageRequestUpdateFailed": "No se pudo actualizar esta solicitud de mensaje.",
+  "settingsUnknownSendersRequests": "Mantener remitentes desconocidos en Solicitudes",
+  "settingsUnknownSendersRequestsDescription": "Las conversaciones nuevas de personas que no has guardado ni contactado aparecen en Contactos. Las notificaciones se controlan por separado.",
+  "settingsNotifyMessageRequests": "Notificar solicitudes de mensajes",
+  "settingsNotifyMessageRequestsDescription": "Recibe notificaciones de los primeros mensajes respetando tus ajustes habituales de silencio y vista previa.",
+  "messageRequestsWithCount": "Solicitudes de mensajes ({count})",
+  "providerSpamNotSpam": "No es spam",
+  "providerSpamPreview": "Ver mensaje",
+  "providerSpamHide": "Ocultar mensaje",
+  "providerSpamMoveQueued": "Movimiento en cola. Esperando la sincronización del buzón.",
+  "providerSpamMoveFailed": "El movimiento no pudo completarse durante la sincronización y sigue en cola.",
+  "providerSpamMoveUnavailable": "Este mensaje o la carpeta de spam del proveedor no está disponible ahora.",
+  "providerSpamMoveToSpam": "Mover al spam del proveedor",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "Marcado como spam en Axichat",
+  "spamSourceProvider": "En la carpeta de spam de tu proveedor"
 }

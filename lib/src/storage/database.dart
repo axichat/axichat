@@ -1242,6 +1242,7 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<String>> watchDirectChatIds();
 
   Future<List<Chat>> getAllChats();
+  Stream<List<SpamListEntry>> watchSpamEntries();
 
   Stream<List<Chat>> watchUnreadChatsForFolderBadges();
 
@@ -3239,6 +3240,7 @@ ORDER BY
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
       WHERE m.chat_jid = ?
         AND ${_visibleMessageSqlPredicate('m')}
+        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
           CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
@@ -3340,7 +3342,16 @@ ORDER BY
   Expression<bool> _timelineDisplayableMessageExpression(
     $MessagesTable messageTable,
   ) {
-    return _timelineVisibleSyncMessageExpression(messageTable);
+    return _timelineVisibleSyncMessageExpression(messageTable) &
+        (messageTable.providerSpam.equals(false) |
+            existsQuery(
+              selectOnly(chats)
+                ..addColumns([const Constant(1)])
+                ..where(
+                  chats.chatId.equalsExp(messageTable.chatId) &
+                      chats.spam.equals(true),
+                ),
+            ));
   }
 
   Expression<bool> _timelineVisibleSyncMessageExpression(
@@ -6174,9 +6185,11 @@ ORDER BY timestamp ASC, rowid ASC
       body: message.body,
       fileMetadataId: normalizedMetadataId,
     );
-    final bool shouldUpdateChatSummary =
-        !isInternalSync && !_messageExcludedFromChatSummary(message);
     final currentChat = await getChat(message.chatId);
+    final bool shouldUpdateChatSummary =
+        !isInternalSync &&
+        !_messageExcludedFromChatSummary(message) &&
+        (!message.providerSpam || currentChat?.spam == true);
     if (currentChat != null && correctionTargetId != null) {
       if (message.isEmailBacked) {
         throw const FormatException(
@@ -7607,6 +7620,7 @@ WHERE delta_account_id = ?
         AND m.encryption_protocol = ?
         AND (m.delta_chat_id IS NOT NULL OR m.delta_msg_id IS NOT NULL)
         AND ${_visibleMessageSqlPredicate('m')}
+        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
       ORDER BY m.timestamp ASC, m.rowid ASC
       LIMIT 1
       ''',
@@ -7633,7 +7647,10 @@ WHERE delta_account_id = ?
         await (select(messages)..where(
               (tbl) =>
                   tbl.chatId.equals(normalizedJid) &
-                  tbl.displayed.equals(false),
+                  tbl.displayed.equals(false) &
+                  (chat?.spam == true
+                      ? const Constant(true)
+                      : tbl.providerSpam.equals(false)),
             ))
             .get();
     var unreadCount = 0;
@@ -10958,6 +10975,10 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         .watch()
         .distinct(listEquals);
   }
+
+  @override
+  Stream<List<SpamListEntry>> watchSpamEntries() =>
+      chatsAccessor.watchSpamEntries();
 
   @override
   Future<List<Chat>> getAllChats() {

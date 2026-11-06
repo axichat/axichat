@@ -255,7 +255,10 @@ bool allowsAttachmentAutoDownload({
   required bool requireKnownSize,
   required int maxBytes,
 }) {
-  if (chat.spam || chatBlocked || metadata.isHighRiskForAutoDownload) {
+  if (chat.spam ||
+      chat.isMessageRequest ||
+      chatBlocked ||
+      metadata.isHighRiskForAutoDownload) {
     return false;
   }
   final sizeBytes = metadata.sizeBytes;

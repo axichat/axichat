@@ -2907,7 +2907,10 @@ class _ChatState extends State<Chat> {
   }
 
   bool _emailRemoteContentAllowed(ChatState state, SettingsState settings) =>
-      state.chat?.emailRemoteImagesEnabled ?? settings.autoLoadEmailImages;
+      state.chat?.allowsEmailRemoteImages(
+        globalEnabled: settings.autoLoadEmailImages,
+      ) ==
+      true;
 
   void _appendMessageSubjectBanner({
     required BuildContext context,
@@ -3768,8 +3771,14 @@ class _ChatState extends State<Chat> {
               shouldRenderSelectedOriginalEmailHtmlBody,
         );
     final autoLoadEmailImages =
-        state.chat?.emailRemoteImagesEnabled ??
-        context.watch<SettingsCubit>().state.autoLoadEmailImages;
+        !messageModel.providerSpam &&
+        state.chat?.allowsEmailRemoteImages(
+              globalEnabled: context
+                  .watch<SettingsCubit>()
+                  .state
+                  .autoLoadEmailImages,
+            ) ==
+            true;
     final showQuoteToggle =
         !isSingleSelection &&
         !_multiSelectedMessageIds.contains(messageModel.stanzaID) &&
@@ -8002,8 +8011,10 @@ class _ChatState extends State<Chat> {
     }
     final settings = locate<SettingsCubit>().state;
     final autoLoadEmailImages =
-        chatState.chat?.emailRemoteImagesEnabled ??
-        settings.autoLoadEmailImages;
+        chatState.chat?.allowsEmailRemoteImages(
+          globalEnabled: settings.autoLoadEmailImages,
+        ) ==
+        true;
     final webViewBaseFontSize =
         settings.messageTextSize.fontSize +
         context.sizing.progressIndicatorStrokeWidth;
@@ -9294,7 +9305,9 @@ class _ChatState extends State<Chat> {
                   chat: chatEntity,
                 );
                 final bool attachmentsBlockedForChat =
-                    isChatBlocked || chatEntity.spam;
+                    isChatBlocked ||
+                    chatEntity.spam ||
+                    chatEntity.isMessageRequest;
                 final jid = chatEntity.chatId;
                 final isDefaultEmail = chatEntity.defaultTransport.isEmail;
                 final isGroupChat = chatEntity.type == ChatType.groupChat;

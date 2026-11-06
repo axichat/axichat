@@ -122,7 +122,10 @@ class ChatsCubit extends Cubit<ChatsState> {
       _xmppService = xmppService,
       _emailService = emailService,
       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
-    _chatsSubscription = _listenToChats(limit: _chatListLimit);
+    _chatsSubscription = _chatsService.allChatsStream().listen(_updateAllChats);
+    _spamEntriesSubscription = _chatsService.spamEntriesStream().listen(
+      _updateSpamEntries,
+    );
     _accountJidsSubscription = _chatsService.chatAccountJidsStream().listen(
       (accounts) => emit(state.copyWith(accountJids: accounts)),
     );
@@ -153,13 +156,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       searchSortOrder: SearchSortOrder.newestFirst,
       selectedJids: const <String>{},
     );
-    final spamVisibleItems = _deriveSpamItems(
-      items: items,
-      searchQuery: '',
-      searchActive: false,
-      searchFilter: SearchFilterId.all,
-      searchSortOrder: SearchSortOrder.newestFirst,
-    );
     return ChatsState(
       navigation: const ChatNavigationSession(),
       openCalendar: false,
@@ -171,7 +167,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       visibleItems: derived.visibleItems,
       archivedItems: derived.archivedItems,
       selectedChats: derived.selectedChats,
-      spamVisibleItems: spamVisibleItems,
       manageableSpamChatIds: _deriveManageableSpamChatIds(
         items: items,
         xmppService: xmppService,
@@ -185,9 +180,11 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   static const int _chatListPageSize = 50;
   int _chatListLimit = _chatListPageSize;
-  late StreamSubscription<List<Chat>> _chatsSubscription;
+  late final StreamSubscription<List<Chat>> _chatsSubscription;
+  List<Chat> _allChats = const <Chat>[];
+  late final StreamSubscription<List<SpamListEntry>> _spamEntriesSubscription;
+  List<SpamListEntry> _spamEntries = const <SpamListEntry>[];
   late final StreamSubscription<List<String>> _accountJidsSubscription;
-  Future<void>? _chatListResubscribeTask;
   late final StreamSubscription<List<String>>
   _recipientAddressSuggestionsSubscription;
   late final StreamSubscription<void> _demoResetSubscription;
@@ -205,8 +202,8 @@ class ChatsCubit extends Cubit<ChatsState> {
       timer.cancel();
     }
     _exportCleanupTimers.clear();
-    await _chatListResubscribeTask;
     await _chatsSubscription.cancel();
+    await _spamEntriesSubscription.cancel();
     await _accountJidsSubscription.cancel();
     await _recipientAddressSuggestionsSubscription.cancel();
     await _demoResetSubscription.cancel();
@@ -216,32 +213,40 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   bool _searchingAllChats = false;
 
-  StreamSubscription<List<Chat>> _listenToChats({required int limit}) {
-    final stream = _searchingAllChats
-        ? _chatsService.allChatsStream()
-        : _chatsService.homeChatsStream(recentLimit: limit);
-    return stream.listen((items) => _updateChats(items));
+  List<Chat> _chatItemsForScope() {
+    if (_searchingAllChats) return _allChats;
+    final recentChatIds = _allChats
+        .where(
+          (chat) =>
+              !chat.archived &&
+              !chat.spam &&
+              !chat.hidden &&
+              !chat.isMessageRequest &&
+              chat.hasNonSpamMessages,
+        )
+        .take(_chatListLimit)
+        .map((chat) => chat.chatId)
+        .toSet();
+    final recentArchivedIds = _allChats
+        .where((chat) => chat.archived)
+        .take(_chatListLimit)
+        .map((chat) => chat.chatId)
+        .toSet();
+    return _allChats
+        .where(
+          (chat) =>
+              chat.unreadCount > 0 ||
+              recentChatIds.contains(chat.chatId) ||
+              recentArchivedIds.contains(chat.chatId),
+        )
+        .toList(growable: false);
   }
 
   Future<void> _setSearchScope({required bool useAllChats}) async {
     useAllChats = useAllChats || state.accountFilterJid != null;
-    if (_searchingAllChats == useAllChats) {
-      return;
-    }
+    if (_searchingAllChats == useAllChats) return;
     _searchingAllChats = useAllChats;
-    final pending = _chatListResubscribeTask;
-    if (pending != null) {
-      await pending;
-    }
-    final task = _replaceChatsSubscription(limit: _chatListLimit);
-    _chatListResubscribeTask = task;
-    try {
-      await task;
-    } finally {
-      if (identical(_chatListResubscribeTask, task)) {
-        _chatListResubscribeTask = null;
-      }
-    }
+    _updateChats(_chatItemsForScope());
   }
 
   static bool _chatFilterRequiresAllChats(SearchFilterId? filterId) {
@@ -254,33 +259,11 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<List<Chat>> allChats() => _chatsService.allChats();
 
   Future<void> loadMoreChats() async {
-    if (state.unreadOnly) return;
+    if (state.unreadOnly || _searchingAllChats) return;
     final items = state.items;
-    if (items == null || items.length < _chatListLimit) {
-      return;
-    }
-    final pending = _chatListResubscribeTask;
-    if (pending != null) {
-      await pending;
-      return;
-    }
-    final nextLimit = _chatListLimit + _chatListPageSize;
-    final task = _replaceChatsSubscription(limit: nextLimit);
-    _chatListResubscribeTask = task;
-    try {
-      await task;
-      _chatListLimit = nextLimit;
-    } finally {
-      if (identical(_chatListResubscribeTask, task)) {
-        _chatListResubscribeTask = null;
-      }
-    }
-  }
-
-  Future<void> _replaceChatsSubscription({required int limit}) async {
-    final previous = _chatsSubscription;
-    await previous.cancel();
-    _chatsSubscription = _listenToChats(limit: limit);
+    if (items == null || items.length < _chatListLimit) return;
+    _chatListLimit += _chatListPageSize;
+    _updateChats(_chatItemsForScope());
   }
 
   void startDemoInteractivePhase() {
@@ -447,20 +430,18 @@ class ChatsCubit extends Cubit<ChatsState> {
         state.spamSearchSortOrder == sortOrder) {
       return;
     }
-    final spamVisibleItems = _deriveSpamItems(
-      items: state.items ?? const <Chat>[],
-      searchQuery: normalizedQuery,
-      searchActive: active,
-      searchFilter: filterId,
-      searchSortOrder: sortOrder,
-    );
     emit(
       state.copyWith(
+        spamEntries: _deriveSpamEntries(
+          _spamEntries,
+          query: normalizedQuery,
+          filterId: filterId,
+          sortOrder: sortOrder,
+        ),
         spamSearchActive: active,
         spamSearchQuery: normalizedQuery,
         spamSearchFilter: filterId,
         spamSearchSortOrder: sortOrder,
-        spamVisibleItems: spamVisibleItems,
       ),
     );
     unawaited(
@@ -472,6 +453,195 @@ class ChatsCubit extends Cubit<ChatsState> {
       ),
     );
   }
+
+  void _updateSpamEntries(List<SpamListEntry> entries) {
+    _spamEntries = entries;
+    emit(
+      state.copyWith(
+        spamEntries: _deriveSpamEntries(
+          entries,
+          query: state.spamSearchQuery,
+          filterId: state.spamSearchFilter,
+          sortOrder: state.spamSearchSortOrder,
+        ),
+        spamUnreadCount: entries.where((entry) => !entry.chat.hidden).fold<int>(
+          0,
+          (sum, entry) => sum + entry.unreadCount,
+        ),
+      ),
+    );
+  }
+
+  List<SpamListEntry> _deriveSpamEntries(
+    List<SpamListEntry> entries, {
+    required String query,
+    required SearchFilterId? filterId,
+    required SearchSortOrder sortOrder,
+  }) {
+    final normalized = query.trim().toLowerCase();
+    return entries
+        .where(
+          (entry) =>
+              !entry.chat.hidden &&
+              (filterId != SearchFilterId.email ||
+                  entry.chat.transport.isEmail) &&
+              (filterId != SearchFilterId.xmpp ||
+                  entry.chat.transport.isXmpp) &&
+              (normalized.isEmpty ||
+                  entry.chat.title.toLowerCase().contains(normalized) ||
+                  entry.chat.peerJid?.toLowerCase().contains(normalized) ==
+                      true ||
+                  entry.message?.subject?.toLowerCase().contains(normalized) ==
+                      true ||
+                  entry.message?.body?.toLowerCase().contains(normalized) ==
+                      true),
+        )
+        .toList(growable: false)
+      ..sort(
+        (a, b) => sortOrder.isNewestFirst
+            ? b.timestamp.compareTo(a.timestamp)
+            : a.timestamp.compareTo(b.timestamp),
+      );
+  }
+
+  Future<void> setProviderMessageSpam({
+    required String chatId,
+    required String stanzaId,
+    required bool spam,
+  }) async {
+    final service = _emailService;
+    if (service == null) throw const EmailServiceStoppingException();
+    await service.setProviderMessageSpam(
+      chatId: chatId,
+      stanzaId: stanzaId,
+      spam: spam,
+    );
+  }
+
+  Future<bool> prepareProviderSpamMessage({
+    required String chatId,
+    required String stanzaId,
+  }) async {
+    final service = _emailService;
+    if (service == null) throw const EmailServiceStoppingException();
+    return service.prepareProviderSpamMessage(
+      chatId: chatId,
+      stanzaId: stanzaId,
+    );
+  }
+
+  Future<void> markProviderSpamRead({
+    required String chatId,
+    required String stanzaId,
+  }) async {
+    final service = _emailService;
+    if (service == null) throw const EmailServiceStoppingException();
+    await service.markProviderSpamRead(chatId: chatId, stanzaId: stanzaId);
+  }
+
+  void _updateAllChats(List<Chat> chats) {
+    _allChats = chats;
+    emit(
+      state.copyWith(
+        manageableSpamChatIds: _deriveManageableSpamChatIds(
+          items: chats,
+          xmppService: _xmppService,
+        ),
+        messageRequests: _deriveRequestItems(
+          chats,
+          query: state.requestSearchQuery,
+          filterId: state.requestSearchFilter,
+          sortOrder: state.requestSearchSortOrder,
+        ),
+        chatsUnreadCount: chats
+            .where(
+              (chat) =>
+                  !chat.archived &&
+                  !chat.hidden &&
+                  !chat.spam &&
+                  !chat.isMessageRequest &&
+                  chat.hasNonSpamMessages,
+            )
+            .fold<int>(0, (sum, chat) => sum + chat.unreadCount),
+        requestsUnreadCount: chats
+            .where(
+              (chat) =>
+                  !chat.archived &&
+                  !chat.hidden &&
+                  !chat.spam &&
+                  chat.isMessageRequest &&
+                  chat.hasNonSpamMessages,
+            )
+            .fold<int>(0, (sum, chat) => sum + chat.unreadCount),
+      ),
+    );
+    _updateChats(_chatItemsForScope());
+  }
+
+  List<Chat> _deriveRequestItems(
+    List<Chat> chats, {
+    required String query,
+    required SearchFilterId? filterId,
+    required SearchSortOrder sortOrder,
+  }) {
+    final normalizedQuery = query.trim().toLowerCase();
+    return chats
+        .where(
+          (chat) =>
+              chat.isMessageRequest &&
+              !chat.spam &&
+              !chat.hidden &&
+              !chat.archived &&
+              chat.hasNonSpamMessages &&
+              (filterId != SearchFilterId.email || chat.transport.isEmail) &&
+              (filterId != SearchFilterId.xmpp || chat.transport.isXmpp) &&
+              (normalizedQuery.isEmpty ||
+                  chat.title.toLowerCase().contains(normalizedQuery) ||
+                  chat.peerJid?.toLowerCase().contains(normalizedQuery) ==
+                      true),
+        )
+        .toList(growable: false)
+      ..sort((a, b) {
+        final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        final comparison = byTitle == 0
+            ? a.chatId.compareTo(b.chatId)
+            : byTitle;
+        return sortOrder.isNewestFirst ? comparison : -comparison;
+      });
+  }
+
+  void updateRequestSearchSnapshot({
+    required String query,
+    SearchFilterId? filterId,
+    required SearchSortOrder sortOrder,
+  }) {
+    if (state.requestSearchQuery == query &&
+        state.requestSearchFilter == filterId &&
+        state.requestSearchSortOrder == sortOrder) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        requestSearchQuery: query,
+        requestSearchSortOrder: sortOrder,
+        requestSearchFilter: filterId,
+        messageRequests: _deriveRequestItems(
+          _allChats,
+          query: query,
+          filterId: filterId,
+          sortOrder: sortOrder,
+        ),
+      ),
+    );
+  }
+
+  Future<void> setRequestPlacement({
+    required String chatId,
+    required ChatRequestPlacement placement,
+  }) => _chatsService.setChatRequestPlacement(
+    chatId: chatId,
+    placement: placement,
+  );
 
   void updateRosterContacts(Set<String> contacts) {
     if (setEquals(state.rosterContacts, contacts)) {
@@ -606,7 +776,10 @@ class ChatsCubit extends Cubit<ChatsState> {
             .where(
               (chat) =>
                   searchFilter == SearchFilterId.hidden ||
-                  (!chat.archived && !chat.spam),
+                  (!chat.archived &&
+                      !chat.spam &&
+                      !chat.isMessageRequest &&
+                      chat.hasNonSpamMessages),
             )
             .where(matchesFilter)
             .where((chat) => !unreadOnly || chat.unreadCount > 0)
@@ -634,49 +807,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       archivedItems: archivedItems,
       selectedChats: selectedChats,
     );
-  }
-
-  static List<Chat> _deriveSpamItems({
-    required List<Chat> items,
-    required String searchQuery,
-    required bool searchActive,
-    required SearchFilterId? searchFilter,
-    required SearchSortOrder searchSortOrder,
-  }) {
-    final normalizedQuery = searchActive
-        ? searchQuery.trim().toLowerCase()
-        : '';
-    final effectiveFilter = searchActive
-        ? (searchFilter ?? SearchFilterId.all)
-        : SearchFilterId.all;
-    bool matchesFilter(Chat chat) {
-      return switch (effectiveFilter) {
-        SearchFilterId.email => chat.transport.isEmail,
-        SearchFilterId.xmpp => chat.transport.isXmpp,
-        _ => true,
-      };
-    }
-
-    bool matchesQuery(Chat chat) {
-      if (normalizedQuery.isEmpty) return true;
-      return chat.title.toLowerCase().contains(normalizedQuery) ||
-          chat.chatId.toLowerCase().contains(normalizedQuery);
-    }
-
-    final visibleItems =
-        items
-            .where((chat) => chat.spam && !chat.hidden)
-            .where(matchesFilter)
-            .where(matchesQuery)
-            .toList(growable: false)
-          ..sort((a, b) {
-            final aTimestamp = a.spamUpdatedAt ?? a.lastChangeTimestamp;
-            final bTimestamp = b.spamUpdatedAt ?? b.lastChangeTimestamp;
-            return searchSortOrder.isNewestFirst
-                ? bTimestamp.compareTo(aTimestamp)
-                : aTimestamp.compareTo(bTimestamp);
-          });
-    return visibleItems;
   }
 
   static Set<String> _deriveManageableSpamChatIds({
@@ -731,13 +861,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       searchSortOrder: state.searchSortOrder,
       selectedJids: retainedSelection,
     );
-    final spamVisibleItems = _deriveSpamItems(
-      items: items,
-      searchQuery: state.spamSearchQuery,
-      searchActive: state.spamSearchActive,
-      searchFilter: state.spamSearchFilter,
-      searchSortOrder: state.spamSearchSortOrder,
-    );
     emit(
       state.copyWith(
         navigation: nextNavigation,
@@ -746,11 +869,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         visibleItems: derived.visibleItems,
         archivedItems: derived.archivedItems,
         selectedChats: derived.selectedChats,
-        spamVisibleItems: spamVisibleItems,
-        manageableSpamChatIds: _deriveManageableSpamChatIds(
-          items: items,
-          xmppService: _xmppService,
-        ),
       ),
     );
   }

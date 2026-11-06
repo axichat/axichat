@@ -284,6 +284,10 @@ enum ChatNotificationBehavior {
   bool get isAlwaysNotify => this == alwaysNotify;
 }
 
+enum UnknownSenderPolicy { requests, chats }
+
+enum ChatRequestPlacement { requests, chats }
+
 enum ChatConversationSetting {
   favorited,
   archived,
@@ -308,7 +312,8 @@ enum ChatSettingId {
   shareSignature,
   attachmentAutoDownload,
   notificationPreview,
-  notificationBehavior;
+  notificationBehavior,
+  requestPlacement;
 
   static const Set<ChatSettingId> syncedSettings = {
     readReceipts,
@@ -321,6 +326,7 @@ enum ChatSettingId {
     attachmentAutoDownload,
     notificationPreview,
     notificationBehavior,
+    requestPlacement,
   };
 
   String get syncKey => switch (this) {
@@ -334,6 +340,7 @@ enum ChatSettingId {
     ChatSettingId.attachmentAutoDownload => 'attachment_auto_download',
     ChatSettingId.notificationPreview => 'notification_preview',
     ChatSettingId.notificationBehavior => 'notification_behavior',
+    ChatSettingId.requestPlacement => 'request_placement',
   };
 
   Object? syncValueFrom(Chat chat) => switch (this) {
@@ -348,11 +355,19 @@ enum ChatSettingId {
     ChatSettingId.notificationPreview => chat.notificationPreviewSetting?.name,
     ChatSettingId.notificationBehavior =>
       chat.notificationBehaviorSyncValue?.name,
+    ChatSettingId.requestPlacement => chat.requestPlacement?.name,
   };
 
   Chat applyOverrideValue(Chat chat, Object? value) {
     final normalizedValue = value?.toString().trim();
     return switch (this) {
+      ChatSettingId.requestPlacement => chat.copyWith(
+        requestPlacement: switch (normalizedValue) {
+          'requests' => ChatRequestPlacement.requests,
+          'chats' => ChatRequestPlacement.chats,
+          _ => null,
+        },
+      ),
       ChatSettingId.readReceipts => chat.copyWith(
         markerResponsive: value is bool ? value : null,
       ),
@@ -421,6 +436,10 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(false) bool invitePromptDismissed,
     NotificationPreviewSetting? notificationPreviewSetting,
     ChatNotificationBehavior? notificationBehavior,
+    ChatRequestPlacement? requestPlacement,
+    @Default(false) bool knownSender,
+    @Default(true) bool hasNonSpamMessages,
+    @Default(false) bool isMessageRequest,
     @Default(false) bool favorited,
     @Default(false) bool archived,
     String? archiveSourceChatId,
@@ -468,6 +487,10 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required bool invitePromptDismissed,
     @Default(null) NotificationPreviewSetting? notificationPreviewSetting,
     @Default(null) ChatNotificationBehavior? notificationBehavior,
+    @Default(null) ChatRequestPlacement? requestPlacement,
+    @Default(false) bool knownSender,
+    @Default(true) bool hasNonSpamMessages,
+    @Default(false) bool isMessageRequest,
     required bool favorited,
     required bool archived,
     required String? archiveSourceChatId,
@@ -530,6 +553,9 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
   );
 
   const Chat._();
+
+  bool allowsEmailRemoteImages({required bool globalEnabled}) =>
+      !spam && !isMessageRequest && (emailRemoteImagesEnabled ?? globalEnabled);
 
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {

@@ -988,6 +988,7 @@ enum _ChatTileOperation {
   favorite,
   archive,
   moveToInbox,
+  requestPlacement,
   visibility,
   delete,
 }
@@ -1807,6 +1808,38 @@ class _ChatListTileState extends State<ChatListTile> {
               }
             : null,
       ),
+      if (chat.type == ChatType.chat && !chat.spam)
+        AxiMenuAction(
+          key: (chat.chatId, 'request-placement'),
+          icon: chat.isMessageRequest
+              ? LucideIcons.inbox
+              : LucideIcons.userRoundPlus,
+          label: chat.isMessageRequest
+              ? l10n.messageRequestMoveToChats
+              : l10n.messageRequestMoveToRequests,
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () async {
+                  await _runOperation(
+                    _ChatTileOperation.requestPlacement,
+                    () async {
+                      try {
+                        await context.read<ChatsCubit>().setRequestPlacement(
+                          chatId: chat.chatId,
+                          placement: chat.isMessageRequest
+                              ? ChatRequestPlacement.chats
+                              : ChatRequestPlacement.requests,
+                        );
+                      } on XmppException {
+                        if (mounted) {
+                          _showMessage(context.l10n.messageRequestUpdateFailed);
+                        }
+                      }
+                    },
+                  );
+                }
+              : null,
+        ),
       if (widget.spamContext)
         AxiMenuAction(
           key: (chat.chatId, 'move-to-inbox'),

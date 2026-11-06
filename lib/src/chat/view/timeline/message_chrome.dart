@@ -1075,6 +1075,10 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       roomState: roomState,
       shareRequestStatus: shareRequestStatus,
       resendLoading: resendLoading,
+      providerSpamUpdating: state.providerSpamUpdating.contains((
+        chatId: messageModel.chatId,
+        stanzaId: messageModel.stanzaID,
+      )),
       sendingAvailable: state.canResendMessage(messageModel),
       readOnly: readOnly,
       self: self,

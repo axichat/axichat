@@ -41,6 +41,8 @@ import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
+import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
+import 'package:delta_ffi/delta_safe.dart' show DeltaSafeException;
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
@@ -577,6 +579,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatDemoPendingAttachmentsRequested,
     );
     on<ChatViewFilterChanged>(_onChatViewFilterChanged);
+    on<ChatRequestAccepted>(
+      _onChatRequestAccepted,
+      transformer: dedupeConcurrentBy((event) => event.chatId),
+    );
+    on<ChatProviderSpamRequested>(
+      _onChatProviderSpamRequested,
+      transformer: dedupeConcurrentBy(
+        (event) => (event.chatId, event.stanzaId),
+      ),
+    );
     on<ChatInviteRevocationRequested>(_onInviteRevocationRequested);
     on<ChatInviteJoinRequested>(_onInviteJoinRequested);
     on<ChatLeaveRoomRequested>(_onLeaveRoomRequested);
@@ -1004,7 +1016,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 ),
               ));
       final shouldSendChatReadReceipts =
-          chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts;
+          !chat.isMessageRequest &&
+          (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
       if (_xmppAllowedForChat(chat) && xmppVisibleCandidates.isNotEmpty) {
         xmppVisibleCount = xmppVisibleCandidates.length;
         final xmppResult = await _messageService
@@ -1084,8 +1097,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final seenResult = await emailService.syncSeenMessages(
         seenCandidates,
         sendReadReceipts:
-            chat.emailReadReceiptsEnabled ??
-            _settingsSnapshot.emailReadReceipts,
+            !chat.isMessageRequest &&
+            (chat.emailReadReceiptsEnabled ??
+                _settingsSnapshot.emailReadReceipts),
         chatJidScope: chat.chatId,
       );
       seenSyncStatus = seenResult.status.name;
@@ -7059,7 +7073,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     final chat = state.chat;
     if (chat == null) return;
-    if (!_xmppAllowedForChat(chat)) {
+    if (!_xmppAllowedForChat(chat) || chat.isMessageRequest) {
       return;
     }
     if (_typingTimer case final timer?) {
@@ -9901,6 +9915,63 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  Future<void> _onChatProviderSpamRequested(
+    ChatProviderSpamRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (_isClosing || state.chat?.chatId != event.chatId) return;
+    final key = (chatId: event.chatId, stanzaId: event.stanzaId);
+    emit(
+      state.copyWith(
+        providerSpamUpdating: {...state.providerSpamUpdating, key},
+        providerSpamFailure: null,
+      ),
+    );
+    try {
+      final service = _emailService;
+      if (service == null) throw const EmailServiceStoppingException();
+      await service.setProviderMessageSpam(
+        chatId: event.chatId,
+        stanzaId: event.stanzaId,
+        spam: event.spam,
+      );
+    } on EmailServiceException {
+      emit(state.copyWith(providerSpamFailure: key));
+    } on DeltaChatException {
+      emit(state.copyWith(providerSpamFailure: key));
+    } on DeltaSafeException {
+      emit(state.copyWith(providerSpamFailure: key));
+    } on EmailDeltaWorkerRuntimeException {
+      emit(state.copyWith(providerSpamFailure: key));
+    } finally {
+      emit(
+        state.copyWith(
+          providerSpamUpdating: {...state.providerSpamUpdating}..remove(key),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onChatRequestAccepted(
+    ChatRequestAccepted event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (state.chat?.chatId != event.chatId ||
+        state.chat?.isMessageRequest != true) {
+      return;
+    }
+    emit(state.copyWith(requestAcceptanceStatus: RequestStatus.loading));
+    try {
+      await _chatsService.setChatRequestPlacement(
+        chatId: event.chatId,
+        placement: ChatRequestPlacement.chats,
+      );
+      emit(state.copyWith(requestAcceptanceStatus: RequestStatus.success));
+    } on XmppException {
+      emit(state.copyWith(requestAcceptanceStatus: RequestStatus.failure));
+    }
+  }
+
   Future<void> _onChatViewFilterChanged(
     ChatViewFilterChanged event,
     Emitter<ChatState> emit,
@@ -10804,6 +10875,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (messages.isEmpty || attachmentsByMessageId.isEmpty) return;
     final chat = state.chat;
     if (chat == null) return;
+    if (!force && (chat.isMessageRequest || chat.spam)) return;
     final isChatBlocked = await _isChatBlockedForAutoDownload(chat);
     if (!force && isChatBlocked) return;
 
@@ -10909,8 +10981,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (message.isEmailBacked && (message.acked || !message.received)) {
       return true;
     }
-    return chat.emailRemoteImagesEnabled ??
-        _settingsSnapshot.autoLoadEmailImages;
+    return !message.providerSpam &&
+        chat.allowsEmailRemoteImages(
+          globalEnabled: _settingsSnapshot.autoLoadEmailImages,
+        );
   }
 
   Future<bool> downloadFullEmailMessage(Message message) async {

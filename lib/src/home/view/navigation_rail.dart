@@ -520,6 +520,8 @@ IconData _tabIcon(HomeTab tab) {
       return LucideIcons.userX;
     case HomeTab.drafts:
       return LucideIcons.fileText;
+    case HomeTab.spam:
+      return LucideIcons.shieldAlert;
     case HomeTab.folders:
       return LucideIcons.folder;
   }

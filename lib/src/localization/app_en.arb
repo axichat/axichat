@@ -216,9 +216,9 @@
     }
   },
   "spamEmpty": "No spam yet",
-  "spamMoveToInbox": "Move to inbox",
-  "spamMoveToastTitle": "Moved",
-  "spamMoveToastMessage": "Returned {chatTitle} to inbox.",
+  "spamMoveToInbox": "Not spam",
+  "spamMoveToastTitle": "Updated",
+  "spamMoveToastMessage": "Axichat no longer marks {chatTitle} as spam.",
   "@spamMoveToastMessage": {
     "placeholders": {
       "chatTitle": {}
@@ -4497,5 +4497,31 @@
   "chatsFavoriteAdded": "Added to favorites",
   "chatsFavoriteRemoved": "Removed from favorites",
   "meetingInvitationTimeLabel": "Invitation time: {time} ({zone})",
-  "@meetingInvitationTimeLabel": {"placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}}
+  "@meetingInvitationTimeLabel": {"placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
+  "messageRequestsTitle": "Message requests",
+  "messageRequestsEmpty": "No message requests",
+  "messageRequestMoveToChats": "Move to Chats",
+  "messageRequestMoveToRequests": "Move to Requests",
+  "messageRequestUpdateFailed": "Failed to update this message request.",
+  "settingsUnknownSendersRequests": "Keep unknown senders in Requests",
+  "settingsUnknownSendersRequestsDescription": "New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.",
+  "settingsNotifyMessageRequests": "Notify about message requests",
+  "settingsNotifyMessageRequestsDescription": "Receive notifications for first messages, subject to your normal mute and preview settings.",
+  "messageRequestsWithCount": "Message requests ({count})",
+  "providerSpamNotSpam": "Not spam",
+  "providerSpamPreview": "Preview message",
+  "providerSpamHide": "Hide message",
+  "providerSpamMoveQueued": "Move queued. Waiting for mailbox sync.",
+  "providerSpamMoveFailed": "The move could not finish during mailbox sync. It is still queued.",
+  "providerSpamMoveUnavailable": "This message or the provider’s Spam/Junk folder is currently unavailable.",
+  "providerSpamMoveToSpam": "Move to provider Spam",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "Marked as spam in Axichat",
+  "spamSourceProvider": "In your provider’s Spam/Junk folder"
 }

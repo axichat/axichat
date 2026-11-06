@@ -523,14 +523,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get spamEmpty => '还没有垃圾邮件';
 
   @override
-  String get spamMoveToInbox => '移到收件箱';
+  String get spamMoveToInbox => '不是垃圾邮件';
 
   @override
-  String get spamMoveToastTitle => '已移动';
+  String get spamMoveToastTitle => '已更新';
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return '已将 $chatTitle 移回收件箱。';
+    return 'Axichat 不再将 $chatTitle 标记为垃圾邮件。';
   }
 
   @override
@@ -9492,6 +9492,67 @@ class AppLocalizationsZh extends AppLocalizations {
   String meetingInvitationTimeLabel(String time, String zone) {
     return '邀请时间：$time（$zone）';
   }
+
+  @override
+  String get messageRequestsTitle => '消息请求';
+
+  @override
+  String get messageRequestsEmpty => '没有消息请求';
+
+  @override
+  String get messageRequestMoveToChats => '移至聊天';
+
+  @override
+  String get messageRequestMoveToRequests => '移至请求';
+
+  @override
+  String get messageRequestUpdateFailed => '无法更新此消息请求。';
+
+  @override
+  String get settingsUnknownSendersRequests => '将陌生发件人保留在请求中';
+
+  @override
+  String get settingsUnknownSendersRequestsDescription =>
+      '未保存或未联系过的人的新会话显示在联系人中。通知单独设置。';
+
+  @override
+  String get settingsNotifyMessageRequests => '接收消息请求通知';
+
+  @override
+  String get settingsNotifyMessageRequestsDescription =>
+      '接收首次消息的通知，并遵循现有静音和预览设置。';
+
+  @override
+  String messageRequestsWithCount(int count) {
+    return '消息请求（$count）';
+  }
+
+  @override
+  String get providerSpamNotSpam => '不是垃圾邮件';
+
+  @override
+  String get providerSpamPreview => '预览消息';
+
+  @override
+  String get providerSpamHide => '隐藏消息';
+
+  @override
+  String get providerSpamMoveQueued => '移动已排队，等待邮箱同步。';
+
+  @override
+  String get providerSpamMoveFailed => '邮箱同步期间未能完成移动，仍在排队。';
+
+  @override
+  String get providerSpamMoveUnavailable => '此消息或邮件服务商的垃圾邮件文件夹暂时不可用。';
+
+  @override
+  String get providerSpamMoveToSpam => '移至邮件服务商的垃圾邮件';
+
+  @override
+  String get spamSourceAxichat => '在 Axichat 中标记为垃圾邮件';
+
+  @override
+  String get spamSourceProvider => '位于邮件服务商的垃圾邮件文件夹';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -10013,14 +10074,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get spamEmpty => '暫時沒有垃圾郵件';
 
   @override
-  String get spamMoveToInbox => '移至收件箱';
+  String get spamMoveToInbox => '不是垃圾郵件';
 
   @override
-  String get spamMoveToastTitle => '已移動';
+  String get spamMoveToastTitle => '已更新';
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return '已將 $chatTitle 移回收件箱。';
+    return 'Axichat 不再將 $chatTitle 標記為垃圾郵件。';
   }
 
   @override
@@ -18984,4 +19045,65 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String meetingInvitationTimeLabel(String time, String zone) {
     return '邀請時間：$time（$zone）';
   }
+
+  @override
+  String get messageRequestsTitle => '訊息請求';
+
+  @override
+  String get messageRequestsEmpty => '沒有訊息請求';
+
+  @override
+  String get messageRequestMoveToChats => '移至聊天';
+
+  @override
+  String get messageRequestMoveToRequests => '移至請求';
+
+  @override
+  String get messageRequestUpdateFailed => '無法更新此訊息請求。';
+
+  @override
+  String get settingsUnknownSendersRequests => '將陌生寄件者保留在請求中';
+
+  @override
+  String get settingsUnknownSendersRequestsDescription =>
+      '未儲存或未聯絡過的人的新對話會顯示在聯絡人中。通知另行設定。';
+
+  @override
+  String get settingsNotifyMessageRequests => '接收訊息請求通知';
+
+  @override
+  String get settingsNotifyMessageRequestsDescription =>
+      '接收首次訊息的通知，並遵從現有靜音及預覽設定。';
+
+  @override
+  String messageRequestsWithCount(int count) {
+    return '訊息請求（$count）';
+  }
+
+  @override
+  String get providerSpamNotSpam => '不是垃圾郵件';
+
+  @override
+  String get providerSpamPreview => '預覽訊息';
+
+  @override
+  String get providerSpamHide => '隱藏訊息';
+
+  @override
+  String get providerSpamMoveQueued => '移動已排隊，等待郵箱同步。';
+
+  @override
+  String get providerSpamMoveFailed => '郵箱同步期間未能完成移動，仍在排隊。';
+
+  @override
+  String get providerSpamMoveUnavailable => '此訊息或郵件服務商的垃圾郵件資料夾暫時無法使用。';
+
+  @override
+  String get providerSpamMoveToSpam => '移至郵件服務商的垃圾郵件';
+
+  @override
+  String get spamSourceAxichat => '在 Axichat 中標記為垃圾郵件';
+
+  @override
+  String get spamSourceProvider => '位於郵件服務商的垃圾郵件資料夾';
 }

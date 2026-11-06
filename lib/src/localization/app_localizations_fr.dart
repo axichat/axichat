@@ -569,14 +569,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get spamEmpty => 'Pas encore de spam';
 
   @override
-  String get spamMoveToInbox => 'Déplacer vers la boîte de réception';
+  String get spamMoveToInbox => 'Non indésirable';
 
   @override
-  String get spamMoveToastTitle => 'Déplacé';
+  String get spamMoveToastTitle => 'Mis à jour';
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return '$chatTitle renvoyé dans la boîte de réception.';
+    return 'Axichat ne marque plus $chatTitle comme indésirable.';
   }
 
   @override
@@ -10212,4 +10212,73 @@ class AppLocalizationsFr extends AppLocalizations {
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Heure de l’invitation : $time ($zone)';
   }
+
+  @override
+  String get messageRequestsTitle => 'Demandes de messages';
+
+  @override
+  String get messageRequestsEmpty => 'Aucune demande de message';
+
+  @override
+  String get messageRequestMoveToChats => 'Déplacer vers Discussions';
+
+  @override
+  String get messageRequestMoveToRequests => 'Déplacer vers Demandes';
+
+  @override
+  String get messageRequestUpdateFailed =>
+      'Impossible de mettre à jour cette demande de message.';
+
+  @override
+  String get settingsUnknownSendersRequests =>
+      'Garder les expéditeurs inconnus dans Demandes';
+
+  @override
+  String get settingsUnknownSendersRequestsDescription =>
+      'Les nouvelles conversations avec des personnes que vous n’avez pas enregistrées ni contactées apparaissent dans Contacts. Les notifications sont réglées séparément.';
+
+  @override
+  String get settingsNotifyMessageRequests =>
+      'Notifier les demandes de messages';
+
+  @override
+  String get settingsNotifyMessageRequestsDescription =>
+      'Recevoir les notifications des premiers messages selon vos réglages habituels de sourdine et d’aperçu.';
+
+  @override
+  String messageRequestsWithCount(int count) {
+    return 'Demandes de messages ($count)';
+  }
+
+  @override
+  String get providerSpamNotSpam => 'Non indésirable';
+
+  @override
+  String get providerSpamPreview => 'Afficher le message';
+
+  @override
+  String get providerSpamHide => 'Masquer le message';
+
+  @override
+  String get providerSpamMoveQueued =>
+      'Déplacement en attente de la synchronisation de la boîte mail.';
+
+  @override
+  String get providerSpamMoveFailed =>
+      'Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente.';
+
+  @override
+  String get providerSpamMoveUnavailable =>
+      'Ce message ou le dossier indésirable du fournisseur est actuellement indisponible.';
+
+  @override
+  String get providerSpamMoveToSpam =>
+      'Déplacer vers les indésirables du fournisseur';
+
+  @override
+  String get spamSourceAxichat => 'Marqué comme indésirable dans Axichat';
+
+  @override
+  String get spamSourceProvider =>
+      'Dans le dossier indésirable de votre fournisseur';
 }

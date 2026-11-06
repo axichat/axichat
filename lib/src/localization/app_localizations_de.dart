@@ -563,14 +563,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get spamEmpty => 'Noch kein Spam';
 
   @override
-  String get spamMoveToInbox => 'In den Posteingang verschieben';
+  String get spamMoveToInbox => 'Kein Spam';
 
   @override
-  String get spamMoveToastTitle => 'Verschoben';
+  String get spamMoveToastTitle => 'Aktualisiert';
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return '$chatTitle zurück in den Posteingang verschoben.';
+    return 'Axichat markiert $chatTitle nicht mehr als Spam.';
   }
 
   @override
@@ -10181,4 +10181,72 @@ class AppLocalizationsDe extends AppLocalizations {
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Zeit der Einladung: $time ($zone)';
   }
+
+  @override
+  String get messageRequestsTitle => 'Nachrichtenanfragen';
+
+  @override
+  String get messageRequestsEmpty => 'Keine Nachrichtenanfragen';
+
+  @override
+  String get messageRequestMoveToChats => 'Zu Chats verschieben';
+
+  @override
+  String get messageRequestMoveToRequests => 'Zu Anfragen verschieben';
+
+  @override
+  String get messageRequestUpdateFailed =>
+      'Diese Nachrichtenanfrage konnte nicht aktualisiert werden.';
+
+  @override
+  String get settingsUnknownSendersRequests =>
+      'Unbekannte Absender in Anfragen behalten';
+
+  @override
+  String get settingsUnknownSendersRequestsDescription =>
+      'Neue Unterhaltungen mit Personen, die du nicht gespeichert oder angeschrieben hast, erscheinen unter Kontakte. Benachrichtigungen werden separat gesteuert.';
+
+  @override
+  String get settingsNotifyMessageRequests =>
+      'Über Nachrichtenanfragen benachrichtigen';
+
+  @override
+  String get settingsNotifyMessageRequestsDescription =>
+      'Benachrichtigungen für erste Nachrichten erhalten. Deine Einstellungen für Stummschaltung und Vorschau gelten weiterhin.';
+
+  @override
+  String messageRequestsWithCount(int count) {
+    return 'Nachrichtenanfragen ($count)';
+  }
+
+  @override
+  String get providerSpamNotSpam => 'Kein Spam';
+
+  @override
+  String get providerSpamPreview => 'Nachricht anzeigen';
+
+  @override
+  String get providerSpamHide => 'Nachricht ausblenden';
+
+  @override
+  String get providerSpamMoveQueued =>
+      'Verschieben vorgemerkt. Warten auf die Postfachsynchronisierung.';
+
+  @override
+  String get providerSpamMoveFailed =>
+      'Das Verschieben konnte bei der Synchronisierung nicht abgeschlossen werden und ist weiter vorgemerkt.';
+
+  @override
+  String get providerSpamMoveUnavailable =>
+      'Diese Nachricht oder der Spam-Ordner des Anbieters ist derzeit nicht verfügbar.';
+
+  @override
+  String get providerSpamMoveToSpam =>
+      'In den Spam-Ordner des Anbieters verschieben';
+
+  @override
+  String get spamSourceAxichat => 'In Axichat als Spam markiert';
+
+  @override
+  String get spamSourceProvider => 'Im Spam-Ordner deines Anbieters';
 }

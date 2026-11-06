@@ -128,6 +128,8 @@ final class ForegroundChatNotificationPolicy {
     required this.myNickname,
     required this.previewSetting,
     required this.notificationBehavior,
+    this.accountJid,
+    this.suppressed = false,
   }) : addressKeys = List<String>.unmodifiable(
          addressKeys
              .map(normalizedAddressKey)
@@ -137,6 +139,8 @@ final class ForegroundChatNotificationPolicy {
        );
 
   final List<String> addressKeys;
+  final String? accountJid;
+  final bool suppressed;
   final String title;
   final String threadKey;
   final bool isGroupConversation;
@@ -150,6 +154,7 @@ final class ForegroundChatNotificationPolicy {
   }
 
   bool allowsNotification({required bool globalChatNotificationsMuted}) {
+    if (suppressed) return false;
     final behavior = notificationBehavior;
     if (behavior?.isMuted ?? false) {
       return false;
@@ -173,6 +178,8 @@ final class ForegroundChatNotificationPolicy {
     'myNickname': myNickname,
     'previewSetting': previewSetting?.name,
     'notificationBehavior': notificationBehavior?.name,
+    'accountJid': accountJid,
+    'suppressed': suppressed,
   };
 
   static ForegroundChatNotificationPolicy? fromJson(Object? raw) {
@@ -184,6 +191,8 @@ final class ForegroundChatNotificationPolicy {
         ? rawKeys.whereType<String>()
         : const Iterable<String>.empty();
     return ForegroundChatNotificationPolicy(
+      accountJid: _nullableStringValue(raw['accountJid']),
+      suppressed: raw['suppressed'] == true,
       addressKeys: keys,
       title: _stringValue(raw['title']),
       threadKey: _stringValue(raw['threadKey']),
@@ -209,7 +218,13 @@ final class ForegroundNotificationSnapshot {
     required this.strings,
     required Iterable<ForegroundChatNotificationPolicy> chatPolicies,
     Iterable<String> blockedJids = const <String>[],
-  }) : chatPolicies = List<ForegroundChatNotificationPolicy>.unmodifiable(
+    this.unknownSendersInRequests = true,
+    this.messageRequestNotificationsEnabled = true,
+    Iterable<String> knownSenderAddresses = const <String>[],
+  }) : knownSenderAddresses = Set<String>.unmodifiable(
+         knownSenderAddresses.map(normalizedAddressKey).whereType<String>(),
+       ),
+       chatPolicies = List<ForegroundChatNotificationPolicy>.unmodifiable(
          chatPolicies,
        ),
        blockedJids = Set<String>.unmodifiable(
@@ -224,14 +239,42 @@ final class ForegroundNotificationSnapshot {
   final ForegroundNotificationStrings strings;
   final List<ForegroundChatNotificationPolicy> chatPolicies;
   final Set<String> blockedJids;
+  final bool unknownSendersInRequests;
+  final bool messageRequestNotificationsEnabled;
+  final Set<String> knownSenderAddresses;
 
   ForegroundChatNotificationPolicy? policyFor(String rawJid) {
     for (final policy in chatPolicies) {
-      if (policy.matches(rawJid)) {
+      if (policy.accountJid != null &&
+          sameBareAddress(policy.accountJid, accountJid) &&
+          policy.matches(rawJid)) {
         return policy;
       }
     }
     return null;
+  }
+
+  bool allowsEmailNotification({
+    required String accountAddress,
+    required String senderAddress,
+  }) {
+    if (!backgroundMessageNotificationsEnabled ||
+        blocksInboundSender(senderAddress)) {
+      return false;
+    }
+    for (final policy in chatPolicies) {
+      if (policy.accountJid != null &&
+          sameBareAddress(policy.accountJid, accountAddress) &&
+          policy.matches(senderAddress)) {
+        return policy.allowsNotification(
+          globalChatNotificationsMuted: emailNotificationsMuted,
+        );
+      }
+    }
+    if (emailNotificationsMuted) return false;
+    return messageRequestNotificationsEnabled ||
+        !unknownSendersInRequests ||
+        knownSenderAddresses.contains(normalizedAddressKey(senderAddress));
   }
 
   bool blocksInboundSender(String rawJid) {
@@ -242,7 +285,10 @@ final class ForegroundNotificationSnapshot {
   String encode() => jsonEncode(toJson());
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'version': 1,
+    'version': 2,
+    'unknownSendersInRequests': unknownSendersInRequests,
+    'messageRequestNotificationsEnabled': messageRequestNotificationsEnabled,
+    'knownSenderAddresses': knownSenderAddresses.toList(growable: false),
     'accountJid': accountJid,
     'backgroundMessageNotificationsEnabled':
         backgroundMessageNotificationsEnabled,
@@ -272,6 +318,12 @@ final class ForegroundNotificationSnapshot {
     final rawBlockedJids = json['blockedJids'];
     return ForegroundNotificationSnapshot(
       accountJid: _nullableStringValue(json['accountJid']),
+      unknownSendersInRequests: json['unknownSendersInRequests'] != false,
+      messageRequestNotificationsEnabled:
+          json['messageRequestNotificationsEnabled'] != false,
+      knownSenderAddresses:
+          (json['knownSenderAddresses'] as List?)?.whereType<String>() ??
+          const <String>[],
       backgroundMessageNotificationsEnabled:
           json['backgroundMessageNotificationsEnabled'] == true,
       chatNotificationsMuted: json['chatNotificationsMuted'] == true,

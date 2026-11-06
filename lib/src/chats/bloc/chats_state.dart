@@ -28,7 +28,16 @@ abstract class ChatsState with _$ChatsState {
     @Default(<Chat>[]) List<Chat> visibleItems,
     @Default(<Chat>[]) List<Chat> archivedItems,
     @Default(<Chat>[]) List<Chat> selectedChats,
-    @Default(<Chat>[]) List<Chat> spamVisibleItems,
+    @Default(<SpamListEntry>[]) List<SpamListEntry> spamEntries,
+
+    @Default(<Chat>[]) List<Chat> messageRequests,
+    @Default(0) int chatsUnreadCount,
+    @Default(0) int requestsUnreadCount,
+    @Default(0) int spamUnreadCount,
+    @Default('') String requestSearchQuery,
+    @Default(SearchSortOrder.newestFirst)
+    SearchSortOrder requestSearchSortOrder,
+    SearchFilterId? requestSearchFilter,
     @Default(<String>{}) Set<String> manageableSpamChatIds,
     @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,

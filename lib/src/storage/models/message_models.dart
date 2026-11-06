@@ -453,6 +453,10 @@ abstract class Message with _$Message implements Insertable<Message> {
     @Default(false) bool received,
     @Default(false) bool displayed,
     @Default(false) bool deltaSeenSynced,
+    @Default(false) bool providerSpam,
+    bool? providerSpamMoveTarget,
+    @Default(false) bool providerSpamMoveFailed,
+    @Default(false) bool providerSpamCanMove,
     @Default(false) bool edited,
     @Default(<String>[]) List<String> correctionStanzaIds,
     @Default(false) bool retracted,
@@ -502,6 +506,10 @@ abstract class Message with _$Message implements Insertable<Message> {
     required bool received,
     required bool displayed,
     required bool deltaSeenSynced,
+    required bool providerSpam,
+    required bool? providerSpamMoveTarget,
+    required bool providerSpamMoveFailed,
+    required bool providerSpamCanMove,
     required bool edited,
     required List<String> correctionStanzaIds,
     required bool retracted,
@@ -894,6 +902,10 @@ abstract class Message with _$Message implements Insertable<Message> {
       'received': Variable<bool>(received),
       'displayed': Variable<bool>(displayed),
       'delta_seen_synced': Variable<bool>(deltaSeenSynced),
+      'provider_spam': Variable<bool>(providerSpam),
+      'provider_spam_move_target': Variable<bool>(providerSpamMoveTarget),
+      'provider_spam_move_failed': Variable<bool>(providerSpamMoveFailed),
+      'provider_spam_can_move': Variable<bool>(providerSpamCanMove),
       'edited': Variable<bool>(edited),
       'correction_stanza_ids': Variable<String>(
         ListConverter<String>().toSql(correctionStanzaIds),
@@ -2031,6 +2043,13 @@ class Messages extends Table {
   BoolColumn get deltaSeenSynced =>
       boolean().withDefault(const Constant(false))();
 
+  BoolColumn get providerSpam => boolean().withDefault(const Constant(false))();
+  BoolColumn get providerSpamMoveTarget => boolean().nullable()();
+  BoolColumn get providerSpamMoveFailed =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get providerSpamCanMove =>
+      boolean().withDefault(const Constant(false))();
+
   BoolColumn get edited => boolean().withDefault(const Constant(false))();
 
   TextColumn get correctionStanzaIds =>
@@ -2271,4 +2290,25 @@ class Notifications extends Table {
   TextColumn get mediaMimeType => text().nullable()();
 
   TextColumn get mediaPath => text().nullable()();
+}
+
+final class SpamListEntry {
+  const SpamListEntry({required this.chat, this.messages = const <Message>[]});
+  final Chat chat;
+  final List<Message> messages;
+
+  Message? get message => messages.firstOrNull;
+  bool get isProviderSpam => !chat.spam;
+  int get unreadCount => chat.spam
+      ? chat.unreadCount
+      : messages.any((message) => !message.displayed && message.received)
+      ? 1
+      : 0;
+  DateTime get timestamp => message?.timestamp ?? chat.lastChangeTimestamp;
+  String get previewText => messages
+      .map((message) => message.body?.trim())
+      .whereType<String>()
+      .where((body) => body.isNotEmpty)
+      .toSet()
+      .join('\n\n');
 }

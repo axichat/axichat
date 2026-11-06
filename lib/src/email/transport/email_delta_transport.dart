@@ -363,6 +363,16 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<String?> getMessageMimeHeaders(int messageId, {int? accountId});
   Future<String?> getMessageRfc724Mid(int messageId, {int? accountId});
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId, {int? accountId});
+  Future<Map<String, Object?>> getProviderSpamState(
+    int messageId, {
+    required int accountId,
+  });
+  Future<void> queueProviderSpamMove(
+    int messageId, {
+    required int accountId,
+    required bool spam,
+  });
+
   Future<String?> getMessageInfo(int messageId, {int? accountId});
   Future<String?> getMessageDebugInfo(int messageId, {int? accountId});
   Future<String?> getMessageFullHtml(int messageId, {int? accountId});
@@ -3447,6 +3457,35 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session?.context;
     if (context == null) return const <int>[];
     return context.getMessageIdsByRfc724Mid(messageId);
+  }
+
+  @override
+  Future<Map<String, Object?>> getProviderSpamState(
+    int messageId, {
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    if (context == null) {
+      throw DeltaOperationException('Email account is unavailable');
+    }
+    return context.getProviderSpamState(messageId);
+  }
+
+  @override
+  Future<void> queueProviderSpamMove(
+    int messageId, {
+    required int accountId,
+    required bool spam,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    if (context == null) {
+      throw DeltaOperationException('Email account is unavailable');
+    }
+    await context.queueProviderSpamMove(messageId, spam: spam);
   }
 
   @override

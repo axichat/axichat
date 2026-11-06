@@ -10210,6 +10210,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    final operationEpoch = lifecycleEpoch;
     if (!isXmppMessageContentWithinLimits(
       text: text,
       htmlBody: htmlBody,
@@ -10297,6 +10298,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (shouldStore) {
       await _storeMessage(message);
+      await acceptMessageRequest(
+        message.chatId,
+        operationEpoch: operationEpoch,
+      );
       onLocalMessageStored?.call(message.stanzaID);
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
@@ -10536,6 +10541,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    final operationEpoch = lifecycleEpoch;
     if (!localOnly &&
         !isXmppMessageContentWithinLimits(
           text: attachment.caption?.trim() ?? '',
@@ -10672,6 +10678,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachment: attachmentWithMetadataId,
       uploadedMetadata: compatibleUpload?.metadata,
     ))!;
+    await acceptMessageRequest(message.chatId, operationEpoch: operationEpoch);
     final attachmentForSend = _attachmentForMetadata(
       attachmentWithMetadataId,
       metadata,
@@ -12449,6 +12456,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final normalizedChatId = chatId.trim();
     if (normalizedChatId.isEmpty) return XmppReadMarkerSyncStatus.skipped;
     final chat = await _requireWritableXmppChat(normalizedChatId);
+    final requestChat = await applyStoredChatSettings(chat);
+    if (requestChat == null ||
+        requestChat.isMessageRequest ||
+        requestChat.spam) {
+      return XmppReadMarkerSyncStatus.skipped;
+    }
     final accountJid = normalizedBareAddressValue(chat.accountJid);
     final peerJid = normalizedBareAddressValue(chat.peerJid);
     if (accountJid == null || peerJid == null) {
@@ -12486,6 +12499,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> _sendReadMarkerNow(_PendingReadMarker pending) async {
     try {
+      final chat = await loadChat(pending.chatId);
+      if (chat == null || chat.isMessageRequest || chat.spam) return true;
       final context = await _resolveXmppChatSendContext(pending.chatId);
       return await context.connection.sendChatMarker(
         to: context.peerJid,
@@ -17968,7 +17983,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chat?.archived == true || chat?.isDetachedArchive == true) {
       return false;
     }
-    if (chat == null || chat.spam) {
+    if (chat == null ||
+        chat.spam ||
+        chat.isMessageRequest ||
+        message.providerSpam) {
       return false;
     }
     final accountJid = chat.accountJid;

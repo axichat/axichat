@@ -260,6 +260,20 @@ class _AxichatState extends State<Axichat> {
                       settingsState.emailEncryptionBetaEnabledByAddress,
                   xmppSelfJidProvider: () => _xmppService.myJid,
                   applyStoredChatSettings: _xmppService.applyStoredChatSettings,
+                  xmppSessionEpochProvider: () => _xmppService.lifecycleEpoch,
+                  saveManualContact:
+                      ({required String address, String? displayName}) async {
+                        try {
+                          await _xmppService.addManualContact(
+                            address: address,
+                            displayName: displayName,
+                          );
+                        } on XmppException {
+                          throw const EmailServiceContactSaveException();
+                        }
+                      },
+                  acceptMessageRequestAfterSend:
+                      _xmppService.acceptMessageRequestAfterEmailSend,
                   mailPushHints: _xmppService.mailPushHintStream,
                 );
                 context.read<SettingsCubit>().attachEmailService(emailService);

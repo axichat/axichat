@@ -2160,6 +2160,48 @@ class DeltaContextHandle implements ffi.Finalizable {
     return _deltaOptionalMsgRfc822Body.read(_context, messageId, _bindings);
   }
 
+  Future<Map<String, Object?>> getProviderSpamState(int messageId) async {
+    _ensureState(_opened, 'get provider spam state');
+    if (messageId <= _zeroValue) {
+      throw DeltaOperationException('Invalid message ID');
+    }
+    final read = loadDeltaLibrary().lookupFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32),
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>,
+            int)>('axichat_dc_get_provider_spam_state');
+    final raw = _takeString(read(_context, messageId), bindings: _bindings);
+    if (raw == null) {
+      throw DeltaOperationException('Provider spam state is unavailable');
+    }
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map ||
+        decoded['ok'] != true ||
+        decoded['spam'] is! bool ||
+        decoded['move_failed'] is! bool ||
+        decoded['can_move'] is! bool ||
+        (decoded['pending_spam'] != null && decoded['pending_spam'] is! bool)) {
+      throw DeltaOperationException('Provider spam state is unavailable');
+    }
+    return Map<String, Object?>.from(decoded);
+  }
+
+  Future<void> queueProviderSpamMove(
+    int messageId, {
+    required bool spam,
+  }) async {
+    _ensureState(_opened, 'queue provider spam move');
+    if (messageId <= _zeroValue) {
+      throw DeltaOperationException('Invalid message ID');
+    }
+    final move = loadDeltaLibrary().lookupFunction<
+        ffi.Int32 Function(ffi.Pointer<dc_context_t>, ffi.Uint32, ffi.Int32),
+        int Function(ffi.Pointer<dc_context_t>, int,
+            int)>('axichat_dc_queue_provider_spam_move');
+    if (move(_context, messageId, spam ? 1 : 0) != 1) {
+      throw DeltaOperationException('Provider spam move could not be queued');
+    }
+  }
+
   Future<String?> getMessageFullHtml(int messageId) async {
     _ensureState(_opened, 'get message full html');
     if (messageId <= _zeroValue) return null;

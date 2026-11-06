@@ -193,9 +193,9 @@
   "commonFilter": "Filter",
   "commonLabeledValue": "{label}: {value}",
   "spamEmpty": "Noch kein Spam",
-  "spamMoveToInbox": "In den Posteingang verschieben",
-  "spamMoveToastTitle": "Verschoben",
-  "spamMoveToastMessage": "{chatTitle} zurück in den Posteingang verschoben.",
+  "spamMoveToInbox": "Kein Spam",
+  "spamMoveToastTitle": "Aktualisiert",
+  "spamMoveToastMessage": "Axichat markiert {chatTitle} nicht mehr als Spam.",
   "chatSpamUpdateFailed": "Spam-Status konnte nicht aktualisiert werden.",
   "chatSpamSent": "{chatTitle} wurde als Spam markiert.",
   "chatSpamRestored": "{chatTitle} wurde in den Posteingang zurückgelegt.",
@@ -4254,5 +4254,31 @@
   "settingsOfflineAccessUnavailable": "Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar.",
   "chatsFavoriteAdded": "Zu Favoriten hinzugefügt",
   "chatsFavoriteRemoved": "Aus Favoriten entfernt",
-  "meetingInvitationTimeLabel": "Zeit der Einladung: {time} ({zone})"
+  "meetingInvitationTimeLabel": "Zeit der Einladung: {time} ({zone})",
+  "messageRequestsTitle": "Nachrichtenanfragen",
+  "messageRequestsEmpty": "Keine Nachrichtenanfragen",
+  "messageRequestMoveToChats": "Zu Chats verschieben",
+  "messageRequestMoveToRequests": "Zu Anfragen verschieben",
+  "messageRequestUpdateFailed": "Diese Nachrichtenanfrage konnte nicht aktualisiert werden.",
+  "settingsUnknownSendersRequests": "Unbekannte Absender in Anfragen behalten",
+  "settingsUnknownSendersRequestsDescription": "Neue Unterhaltungen mit Personen, die du nicht gespeichert oder angeschrieben hast, erscheinen unter Kontakte. Benachrichtigungen werden separat gesteuert.",
+  "settingsNotifyMessageRequests": "Über Nachrichtenanfragen benachrichtigen",
+  "settingsNotifyMessageRequestsDescription": "Benachrichtigungen für erste Nachrichten erhalten. Deine Einstellungen für Stummschaltung und Vorschau gelten weiterhin.",
+  "messageRequestsWithCount": "Nachrichtenanfragen ({count})",
+  "providerSpamNotSpam": "Kein Spam",
+  "providerSpamPreview": "Nachricht anzeigen",
+  "providerSpamHide": "Nachricht ausblenden",
+  "providerSpamMoveQueued": "Verschieben vorgemerkt. Warten auf die Postfachsynchronisierung.",
+  "providerSpamMoveFailed": "Das Verschieben konnte bei der Synchronisierung nicht abgeschlossen werden und ist weiter vorgemerkt.",
+  "providerSpamMoveUnavailable": "Diese Nachricht oder der Spam-Ordner des Anbieters ist derzeit nicht verfügbar.",
+  "providerSpamMoveToSpam": "In den Spam-Ordner des Anbieters verschieben",
+  "@messageRequestsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spamSourceAxichat": "In Axichat als Spam markiert",
+  "spamSourceProvider": "Im Spam-Ordner deines Anbieters"
 }

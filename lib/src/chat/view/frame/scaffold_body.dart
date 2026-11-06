@@ -113,14 +113,27 @@ class _UnknownSenderBanner extends StatelessWidget {
     }
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
-        if (!state.canAddContact) {
+        if (!state.canAddContact && state.chat?.isMessageRequest != true) {
           return const SizedBox.shrink();
         }
         final l10n = context.l10n;
         final spacing = context.spacing;
         final iconSize = spacing.m;
         final actions = <Widget>[
-          if (onAddContact != null)
+          if (state.chat?.isMessageRequest == true)
+            ContextActionButton(
+              icon: Icon(
+                LucideIcons.inbox,
+                size: context.sizing.iconButtonIconSize,
+              ),
+              label: l10n.messageRequestMoveToChats,
+              onPressed: state.requestAcceptanceStatus.isLoading
+                  ? null
+                  : () => context.read<ChatBloc>().add(
+                      ChatRequestAccepted(chatId: state.chat!.chatId),
+                    ),
+            ),
+          if (state.canAddContact && onAddContact != null)
             ContextActionButton(
               icon: Icon(LucideIcons.userPlus, size: iconSize),
               label: l10n.rosterAddTitle,
@@ -153,7 +166,9 @@ class _UnknownSenderBanner extends StatelessWidget {
                     SizedBox(width: spacing.s),
                     Expanded(
                       child: Text(
-                        l10n.accessibilityUnknownContact,
+                        state.chat?.isMessageRequest == true
+                            ? l10n.messageRequestsTitle
+                            : l10n.accessibilityUnknownContact,
                         style: context.textTheme.small.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -166,6 +181,11 @@ class _UnknownSenderBanner extends StatelessWidget {
                   l10n.chatAttachmentBlockedDescription,
                   style: context.textTheme.muted,
                 ),
+                if (state.requestAcceptanceStatus == RequestStatus.failure)
+                  Text(
+                    l10n.messageRequestUpdateFailed,
+                    style: context.textTheme.muted,
+                  ),
                 if (actions.isNotEmpty) ...[
                   SizedBox(height: spacing.s),
                   Wrap(
@@ -699,8 +719,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                           )
                         : null;
                     final composerErrorMessage =
-                        composerErrorKey?.label(context.l10n) ??
-                        providerConnectionMessage;
+                        state.providerSpamFailure?.chatId ==
+                                chatEntity?.chatId &&
+                            state.providerSpamFailure != null
+                        ? context.l10n.chatSpamUpdateFailed
+                        : composerErrorKey?.label(context.l10n) ??
+                              providerConnectionMessage;
                     final encryptionErrorMessage =
                         !readOnly &&
                             chatEntity?.encryptionProtocol.isOmemo == true

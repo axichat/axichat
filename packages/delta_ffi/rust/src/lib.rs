@@ -1493,6 +1493,38 @@ pub unsafe extern "C" fn axichat_dc_get_msg_rfc822_body(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_provider_spam_state(
+    context: *mut dc_context_t,
+    msg_id: u32,
+) -> *mut c_char {
+    if context.is_null() || msg_id == 0 {
+        return _string_to_c(_json_error("invalid_message"));
+    }
+    let ctx = &*(context as *mut Context);
+    let result = _block_on(ctx.provider_spam_state(MsgId::new(msg_id)));
+    let payload = match result {
+        Ok(state) => {
+            json!({"ok": true, "spam": state.spam, "pending_spam": state.pending_spam, "move_failed": state.move_failed, "can_move": state.can_move})
+        }
+        Err(_) => json!({"ok": false, "reason": "provider_spam_unavailable"}),
+    };
+    _string_to_c(payload.to_string())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_queue_provider_spam_move(
+    context: *mut dc_context_t,
+    msg_id: u32,
+    spam: i32,
+) -> i32 {
+    if context.is_null() || msg_id == 0 || !matches!(spam, 0 | 1) {
+        return 0;
+    }
+    let ctx = &*(context as *mut Context);
+    i32::from(_block_on(ctx.queue_provider_spam_move(MsgId::new(msg_id), spam == 1)).is_ok())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_inspect_openpgp_key(
     armored: *const c_char,
     expected_addr: *const c_char,

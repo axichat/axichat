@@ -689,6 +689,18 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .read<SettingsCubit>()
                   .setEmailNotificationsMuted(muted),
             ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsNotifyMessageRequests,
+              subtitle: context.l10n.settingsNotifyMessageRequestsDescription,
+              state: state,
+              settingId: GlobalSettingId.messageRequestNotifications,
+              value: state.messageRequestNotificationsEnabled,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) => context
+                  .read<SettingsCubit>()
+                  .setMessageRequestNotifications(enabled),
+            ),
             if (defaultTargetPlatform.supportsNotificationPreviewControls)
               _SettingsSwitchRow(
                 title: context.l10n.settingsNotificationPreviews,
@@ -716,6 +728,21 @@ class _SettingsControlsState extends State<SettingsControls> {
                   () => context.push(const BlocklistRoute().location),
             ),
             OfflineAccessSetting(contentPadding: switchPadding),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsUnknownSendersRequests,
+              subtitle: context.l10n.settingsUnknownSendersRequestsDescription,
+              state: state,
+              settingId: GlobalSettingId.unknownSenderPolicy,
+              value: state.unknownSenderPolicy == UnknownSenderPolicy.requests,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setUnknownSenderPolicy(
+                    enabled
+                        ? UnknownSenderPolicy.requests
+                        : UnknownSenderPolicy.chats,
+                  ),
+            ),
             const ProfileFingerprint(),
             _EmailEncryptionBetaRow(
               settingsState: state,

@@ -165,9 +165,10 @@ final class ChatSettingsSyncPayload {
       return null;
     }
     if (accountJid == null &&
-        ChatConversationSetting.values.any(
-          (field) => settings[field.syncKey] is bool,
-        )) {
+        (settings[ChatSettingId.requestPlacement.syncKey] != null ||
+            ChatConversationSetting.values.any(
+              (field) => settings[field.syncKey] is bool,
+            ))) {
       return null;
     }
     final payload = ChatSettingsSyncPayload(
@@ -215,9 +216,11 @@ final class ChatSettingsSyncPayload {
   ) {
     return Map<String, dynamic>.unmodifiable({
       for (final settingId in ChatSettingId.syncedSettings)
-        settingId.syncKey: settings.containsKey(settingId.syncKey)
-            ? settings[settingId.syncKey]
-            : null,
+        if (settingId != ChatSettingId.requestPlacement ||
+            settings.containsKey(settingId.syncKey))
+          settingId.syncKey: settings.containsKey(settingId.syncKey)
+              ? settings[settingId.syncKey]
+              : null,
       for (final field in ChatConversationSetting.values)
         if (settings[field.syncKey] is bool)
           field.syncKey: settings[field.syncKey],
@@ -238,6 +241,11 @@ final class ChatSettingsSyncPayload {
     Object? value,
   ) {
     return switch (settingId) {
+      ChatSettingId.requestPlacement => switch (value) {
+        'requests' => ChatRequestPlacement.requests.name,
+        'chats' => ChatRequestPlacement.chats.name,
+        _ => null,
+      },
       ChatSettingId.attachmentAutoDownload => switch (value?.toString()) {
         'allowed' => AttachmentAutoDownload.allowed.name,
         'blocked' => AttachmentAutoDownload.blocked.name,

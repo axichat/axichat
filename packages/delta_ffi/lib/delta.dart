@@ -62,6 +62,8 @@ ffi.DynamicLibrary _openDeltaLibrary() {
         'axichat_dc_accounts_prepare_operation',
         'axichat_dc_run_operation',
         'axichat_dc_discard_operation',
+        'axichat_dc_get_provider_spam_state',
+        'axichat_dc_queue_provider_spam_move',
       ]) {
         library.lookup<ffi.Void>(symbol);
       }

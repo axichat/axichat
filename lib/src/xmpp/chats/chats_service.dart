@@ -21,6 +21,9 @@ final _chatSettingsSyncSourceKey = XmppStateStore.registerKey(
 final _chatSettingsSyncStatesKey = XmppStateStore.registerKey(
   'chat_settings_sync_states_v1',
 );
+final _messageRequestsInitializedKey = XmppStateStore.registerKey(
+  'message_requests_initialized',
+);
 
 final class _TypingParticipantsSession {
   _TypingParticipantsSession({
@@ -99,6 +102,149 @@ final class _TypingParticipantsSession {
 
 mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   final _chatsLog = Logger('ChatsService');
+  UnknownSenderPolicy _unknownSenderPolicy = UnknownSenderPolicy.requests;
+  bool _messageRequestNotificationsEnabled = true;
+  StreamController<UnknownSenderPolicy> _messageRequestPolicyChanges =
+      StreamController<UnknownSenderPolicy>.broadcast();
+
+  void updateMessageRequestSettings({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required bool notificationsEnabled,
+  }) {
+    if (_unknownSenderPolicy != unknownSenderPolicy) {
+      _unknownSenderPolicy = unknownSenderPolicy;
+      if (!_messageRequestPolicyChanges.isClosed) {
+        _messageRequestPolicyChanges.add(unknownSenderPolicy);
+      }
+    }
+    _messageRequestNotificationsEnabled = notificationsEnabled;
+    scheduleForegroundNotificationSnapshotPublish();
+  }
+
+  Future<void> initializeMessageRequests() =>
+      _chatSettingsLocalOperations.run(() async {
+        final operationEpoch = lifecycleEpoch;
+        _requireChatSettingsSession(operationEpoch);
+        final initialized = await _dbOpReturning<XmppStateStore, bool>(
+          (store) => store.read(key: _messageRequestsInitializedKey) == true,
+        );
+        if (initialized) return;
+        final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+          (db) => db.getAllChats(),
+        );
+        _requireChatSettingsSession(operationEpoch);
+        await _dbOpReturning<XmppStateStore, void>((store) async {
+          _requireChatSettingsSession(operationEpoch);
+          final states = _chatSettingsStatesFromStored(
+            store.read(key: _chatSettingsSyncStatesKey),
+          );
+          for (final chat in chats) {
+            if (chat.type != ChatType.chat) continue;
+            final identity = chat.chatSettingsSyncIdentity;
+            if (identity == null || identity.accountJid == null) continue;
+            final previous = states[identity.itemId];
+            if (previous?.settings.current[ChatSettingId
+                    .requestPlacement
+                    .syncKey] !=
+                null) {
+              continue;
+            }
+            states[identity.itemId] = ChatSettingsSyncState(
+              itemId: identity.itemId,
+              accountJid: identity.accountJid,
+              addressKey: identity.addressKey,
+              settings:
+                  (previous?.settings ??
+                          SettingsSyncState(
+                            current: chat.completeChatSettingsSyncJson,
+                            pendingPatch: const <String, dynamic>{},
+                          ))
+                      .applyLocalPatch({
+                        ChatSettingId.requestPlacement.syncKey:
+                            ChatRequestPlacement.chats.name,
+                      }),
+            );
+          }
+          if (!await store.write(
+            key: _chatSettingsSyncStatesKey,
+            value: _storedChatSettingsStates(states),
+          )) {
+            throw XmppAbortedException();
+          }
+          if (!await store.write(
+            key: _messageRequestsInitializedKey,
+            value: true,
+          )) {
+            throw XmppAbortedException();
+          }
+        });
+      });
+
+  Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
+    if (chat.type != ChatType.chat ||
+        chat.spam ||
+        chat.isAxiImServerAnnouncementThread ||
+        (chat.accountJid != null && chat.accountJid == chat.peerJid)) {
+      return chat.copyWith(isMessageRequest: false);
+    }
+    return chat.copyWith(
+      isMessageRequest: switch (chat.requestPlacement) {
+        ChatRequestPlacement.requests => true,
+        ChatRequestPlacement.chats => false,
+        null => !chat.knownSender && policy == UnknownSenderPolicy.requests,
+      },
+    );
+  }
+
+  @override
+  Future<void> acceptMessageRequest(
+    String chatId, {
+    required int operationEpoch,
+  }) async {
+    _requireChatSettingsSession(operationEpoch);
+    final chat = await applyStoredChatSettings(
+      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        chat.requestPlacement == ChatRequestPlacement.chats) {
+      return;
+    }
+    await setChatRequestPlacement(
+      chatId: chatId,
+      placement: ChatRequestPlacement.chats,
+    );
+  }
+
+  Future<void> acceptMessageRequestAfterEmailSend(
+    String chatId,
+    int operationEpoch,
+  ) async {
+    try {
+      await acceptMessageRequest(chatId, operationEpoch: operationEpoch);
+    } on XmppException catch (error, stackTrace) {
+      _chatsLog.warning(
+        'Could not save conversation placement after sending email.',
+        error,
+        stackTrace,
+      );
+    }
+  }
+
+  Future<void> setChatRequestPlacement({
+    required String chatId,
+    required ChatRequestPlacement placement,
+  }) async {
+    if (!await _updateLocalChatSetting(
+      settingId: ChatSettingId.requestPlacement,
+      jid: chatId,
+      value: placement.name,
+    )) {
+      throw XmppAbortedException();
+    }
+  }
+
   static final _viewFilterKeys = <String, RegisteredStateKey>{};
   static const _typingParticipantLinger = Duration(seconds: 6);
   static const _typingParticipantMaxCount = 7;
@@ -457,9 +603,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     Map<String, ChatSettingsSyncState> states,
   ) {
     final chatIdentity = chat.chatSettingsSyncIdentity;
-    if (chatIdentity == null) return chat;
+    if (chatIdentity == null) {
+      return _resolveMessageRequest(chat, _unknownSenderPolicy);
+    }
     final resolution = _storedChatSettingsResolution(chatIdentity, states);
-    if (resolution == null) return chat;
+    if (resolution == null) {
+      return _resolveMessageRequest(chat, _unknownSenderPolicy);
+    }
     final identity = resolution.identity;
     final stored = resolution.state;
     if (stored.accountJid != identity.accountJid ||
@@ -475,8 +625,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         );
       }
     }
-    return projected.copyWith(
-      chatSettingsPendingPatch: stored.settings.pendingPatch,
+    return _resolveMessageRequest(
+      projected.copyWith(
+        chatSettingsPendingPatch: stored.settings.pendingPatch,
+      ),
+      _unknownSenderPolicy,
     );
   }
 
@@ -539,17 +692,28 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     chats.map((chat) => _applyStoredChatSettingsFrom(chat, states)),
   );
 
-  Stream<List<Chat>> _withStoredChatSettings(Stream<List<Chat>> chats) =>
-      chats.combineLatest(
+  Stream<List<Chat>> _withStoredChatSettings(Stream<List<Chat>> chats) => chats
+      .combineLatest(
         _chatSettingsStatesStream(),
         _applyStoredChatSettingsToList,
+      )
+      .combineLatest(
+        _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
+        (items, policy) => List<Chat>.unmodifiable(
+          items.map((chat) => _resolveMessageRequest(chat, policy)),
+        ),
       );
 
-  Stream<Chat?> _withStoredChatSetting(Stream<Chat?> chats) =>
-      chats.combineLatest(
+  Stream<Chat?> _withStoredChatSetting(Stream<Chat?> chats) => chats
+      .combineLatest(
         _chatSettingsStatesStream(),
         (chat, states) =>
             chat == null ? null : _applyStoredChatSettingsFrom(chat, states),
+      )
+      .combineLatest(
+        _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
+        (chat, policy) =>
+            chat == null ? null : _resolveMessageRequest(chat, policy),
       );
 
   Stream<List<AttachmentGalleryItem>> attachmentGalleryStream({
@@ -1072,6 +1236,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     final previous = existing?.settings;
     final retained = <String, dynamic>{
+      if (!server.containsKey(ChatSettingId.requestPlacement.syncKey) &&
+          previous?.current.containsKey(
+                ChatSettingId.requestPlacement.syncKey,
+              ) ==
+              true)
+        ChatSettingId.requestPlacement.syncKey:
+            previous!.current[ChatSettingId.requestPlacement.syncKey],
       for (final field in ChatConversationSetting.values)
         if (previous?.current[field.syncKey] is bool &&
             server[field.syncKey] is! bool)
@@ -1288,7 +1459,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       }
       if (isComplete) {
         final emptyServer = ChatSettingsSyncPayload.completeSettingsData(
-          const <String, dynamic>{},
+          <String, dynamic>{ChatSettingId.requestPlacement.syncKey: null},
         );
         for (final existing in states.values.toList(growable: false)) {
           if (remoteItemIds.contains(existing.itemId)) continue;
@@ -1379,6 +1550,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       getFunction: (db) => db.getAllChats(),
     ),
   );
+
+  Stream<List<SpamListEntry>> spamEntriesStream() =>
+      createSingleItemStream<List<SpamListEntry>, XmppDatabase>(
+        watchFunction: (db) async => db.watchSpamEntries(),
+      );
 
   Stream<List<String>> chatAccountJidsStream() =>
       createSingleItemStream<List<String>, XmppDatabase>(
@@ -1553,6 +1729,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (_isLocalOnlyChatJid(chatId)) {
       return;
     }
+    final chat = await applyStoredChatSettings(
+      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
+    );
+    if (chat == null || chat.isMessageRequest || chat.spam) return;
     try {
       await _sendChatState(chatId: chatId, state: state);
     } on XmppMessageException {
@@ -1854,6 +2034,19 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       });
       _requireChatSettingsSession(operationEpoch);
       if (update == null) return false;
+      if (settingId == ChatSettingId.requestPlacement) {
+        scheduleForegroundNotificationSnapshotPublish();
+        unawaited(
+          fireAndForget(
+            () => _publishPendingChatSettings(
+              operationEpoch,
+              chatIds: {update.chatId},
+            ),
+            operationName: 'ChatsService.publishRequestPlacement',
+          ),
+        );
+        return true;
+      }
       if (_isForegroundNotificationChatSetting(settingId)) {
         scheduleForegroundNotificationSnapshotPublish();
       }

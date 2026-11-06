@@ -587,6 +587,11 @@ abstract interface class XmppBase {
 
   Future<Chat?> applyStoredChatSettings(Chat? chat);
 
+  Future<void> acceptMessageRequest(
+    String chatId, {
+    required int operationEpoch,
+  });
+
   Future<List<Chat>> applyStoredChatSettingsToList(List<Chat> chats);
 
   Stream<PersonalCalendarSnapshotSyncSignal> get personalCalendarSnapshotStream;
@@ -1178,26 +1183,36 @@ class XmppService extends XmppBase
       final snapshotData =
           await _dbOpReturning<
             XmppDatabase,
-            ({List<Chat> chats, List<BlocklistData> blocklist})
+            ({
+              List<Chat> chats,
+              List<BlocklistData> blocklist,
+              List<ContactDirectoryEntry> contacts,
+            })
           >(
             (db) async => (
               chats: await db.getChats(start: 0, end: 0),
               blocklist: await db.getBlocklist(start: 0, end: 0),
+              contacts: await db.getContactDirectoryEntries(),
             ),
           );
       final chats = await applyStoredChatSettingsToList(snapshotData.chats);
       final snapshot = ForegroundNotificationSnapshot(
         accountJid: accountJid,
+        unknownSendersInRequests:
+            _unknownSenderPolicy == UnknownSenderPolicy.requests,
+        messageRequestNotificationsEnabled: _messageRequestNotificationsEnabled,
+        knownSenderAddresses: snapshotData.contacts
+            .where(
+              (contact) => contact.hasXmppRoster || contact.isManualContact,
+            )
+            .map((contact) => contact.address),
         backgroundMessageNotificationsEnabled:
             _foregroundBackgroundMessageNotificationsEnabled,
         chatNotificationsMuted: _foregroundChatNotificationsMuted,
         emailNotificationsMuted: _foregroundEmailNotificationsMuted,
         notificationPreviewsEnabled: _foregroundNotificationPreviewsEnabled,
         strings: _foregroundNotificationStrings,
-        chatPolicies: _foregroundNotificationPoliciesFor(
-          chats,
-          accountJid: accountJid,
-        ),
+        chatPolicies: _foregroundNotificationPoliciesFor(chats),
         blockedJids: snapshotData.blocklist.map((entry) => entry.jid),
       );
       final token = (++_foregroundNotificationSnapshotSequence).toString();
@@ -1257,13 +1272,10 @@ class XmppService extends XmppBase
   }
 
   Iterable<ForegroundChatNotificationPolicy> _foregroundNotificationPoliciesFor(
-    Iterable<Chat> chats, {
-    required String accountJid,
-  }) sync* {
+    Iterable<Chat> chats,
+  ) sync* {
     for (final chat in chats) {
-      if (chat.archived ||
-          chat.isDetachedArchive ||
-          !sameBareAddress(chat.accountJid, accountJid)) {
+      if (chat.archived || chat.isDetachedArchive || chat.accountJid == null) {
         continue;
       }
       final addressKeys = <String>{?normalizedAddressKey(chat.peerJid)};
@@ -1271,6 +1283,10 @@ class XmppService extends XmppBase
         continue;
       }
       yield ForegroundChatNotificationPolicy(
+        accountJid: chat.accountJid,
+        suppressed:
+            chat.spam ||
+            (chat.isMessageRequest && !_messageRequestNotificationsEnabled),
         addressKeys: addressKeys,
         title: chat.displayName,
         threadKey: _notificationPayloadCodec.encodeChatId(chat.chatId) ?? '',
@@ -2552,6 +2568,7 @@ class XmppService extends XmppBase
         await _buildDatabase(databasePrefix, databasePassphrase),
       );
     }
+    await initializeMessageRequests();
     _notifyDatabaseReloaded();
     checkCurrent?.call();
     await _initializeAvatarEncryption(databasePassphrase);
@@ -2758,6 +2775,11 @@ class XmppService extends XmppBase
     if (chat != null &&
         chat.accountJid == myJid &&
         _consumeForegroundNotificationForMessage(message)) {
+      return;
+    }
+    if (chat?.spam == true ||
+        (chat?.isMessageRequest == true &&
+            !_messageRequestNotificationsEnabled)) {
       return;
     }
     final notificationBehavior = chat?.effectiveNotificationBehavior;
@@ -3119,6 +3141,7 @@ class XmppService extends XmppBase
             }
             _database.complete(database);
           }
+          await initializeMessageRequests();
           _notifyDatabaseReloaded();
           await _initializeAvatarEncryption(passphrase);
           _ensureConnectionEpoch(epoch);
@@ -5027,6 +5050,10 @@ class XmppService extends XmppBase
   }
 
   Future<void> _resetStreamControllers() async {
+    if (_messageRequestPolicyChanges.isClosed) {
+      _messageRequestPolicyChanges =
+          StreamController<UnknownSenderPolicy>.broadcast();
+    }
     if (_databaseReloadController.isClosed) {
       _databaseReloadController = StreamController<void>.broadcast(sync: true);
     }
@@ -5064,6 +5091,9 @@ class XmppService extends XmppBase
   }
 
   Future<void> _closeStreamControllers() async {
+    if (!_messageRequestPolicyChanges.isClosed) {
+      await _messageRequestPolicyChanges.close();
+    }
     if (!_databaseReloadController.isClosed) {
       await _databaseReloadController.close();
     }

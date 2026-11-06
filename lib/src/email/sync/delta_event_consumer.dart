@@ -203,6 +203,10 @@ enum MessageDiffField {
   received,
   displayed,
   deltaSeenSynced,
+  providerSpam,
+  providerSpamMoveTarget,
+  providerSpamMoveFailed,
+  providerSpamCanMove,
   edited,
   retracted,
   isFileUploadNotification,
@@ -324,6 +328,7 @@ abstract interface class DeltaEventCore {
   Future<bool> downloadFullMessage(int messageId);
   Future<String?> getMessageRfc724Mid(int messageId);
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId);
+  Future<Map<String, Object?>> getProviderSpamState(int messageId);
   Future<String?> getMessageInfo(int messageId);
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
@@ -433,6 +438,10 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId) =>
       _context.getMessageIdsByRfc724Mid(messageId);
+
+  @override
+  Future<Map<String, Object?>> getProviderSpamState(int messageId) =>
+      _context.getProviderSpamState(messageId);
 
   @override
   Future<String?> getMessageInfo(int messageId) =>
@@ -631,6 +640,19 @@ extension MessageDiffX on Message {
     addIf(
       deltaSeenSynced != other.deltaSeenSynced,
       MessageDiffField.deltaSeenSynced,
+    );
+    addIf(providerSpam != other.providerSpam, MessageDiffField.providerSpam);
+    addIf(
+      providerSpamMoveTarget != other.providerSpamMoveTarget,
+      MessageDiffField.providerSpamMoveTarget,
+    );
+    addIf(
+      providerSpamMoveFailed != other.providerSpamMoveFailed,
+      MessageDiffField.providerSpamMoveFailed,
+    );
+    addIf(
+      providerSpamCanMove != other.providerSpamCanMove,
+      MessageDiffField.providerSpamCanMove,
     );
     addIf(edited != other.edited, MessageDiffField.edited);
     addIf(retracted != other.retracted, MessageDiffField.retracted);
@@ -964,7 +986,8 @@ class DeltaEventConsumer {
       final stored = await _lookupStoredDeltaMessage(db, messageId);
       final existing = stored?.chatId == updated.chatId ? stored : null;
       if (existing != null) {
-        if (!_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
+        if ((!existing.providerSpam || updated.spam) &&
+            !_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
           lastTimestamp = existing.timestamp;
           lastPreview = await _previewTextForStoredMessage(
             db: db,
@@ -1175,7 +1198,8 @@ class DeltaEventConsumer {
           final stored = await _lookupStoredDeltaMessage(db, messageId);
           final existing = stored?.chatId == updated.chatId ? stored : null;
           if (existing != null) {
-            if (!_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
+            if ((!existing.providerSpam || updated.spam) &&
+                !_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
               lastTimestamp = existing.timestamp;
               lastPreview = await _previewTextForStoredMessage(
                 db: db,
@@ -1186,6 +1210,9 @@ class DeltaEventConsumer {
             final last = await _core.getMessage(entry.msgId);
             if (cancelled()) return;
             if (last != null &&
+                (updated.spam ||
+                    (await _core.getProviderSpamState(last.id))['spam'] !=
+                        true) &&
                 !_isHiddenMultiDeviceSyncMessage(last, chat: updated)) {
               final outcome = await _ingestDeltaMessage(
                 eventChatId: chatId,
@@ -1203,6 +1230,7 @@ class DeltaEventConsumer {
                   ? storedAfterIngest
                   : null;
               if (persisted != null &&
+                  (!persisted.providerSpam || updated.spam) &&
                   !_isHiddenStoredMultiDeviceSyncMessage(persisted, updated)) {
                 lastTimestamp = persisted.timestamp;
                 lastPreview = await _previewTextForStoredMessage(
@@ -1501,7 +1529,9 @@ class DeltaEventConsumer {
       }
       existing = repaired;
     }
-    final next = _mergeDeltaMessageStatus(existing: existing, status: status);
+    final next = await _withProviderSpamState(
+      _mergeDeltaMessageStatus(existing: existing, status: status),
+    );
     final update = await _persistStatusOnlyStatusUpdate(
       db: db,
       existing: existing,
@@ -2495,6 +2525,7 @@ class DeltaEventConsumer {
         deltaChatId: chatId,
         deltaMsgId: msg.id,
       );
+      message = await _withProviderSpamState(message);
       message = await _timedDeltaTraceStep(
         () => _buildDeltaMessageContent(
           db: db,
@@ -3232,6 +3263,9 @@ class DeltaEventConsumer {
       return (repairedUnread: false, updatedFields: const <MessageDiffField>[]);
     }
     await db.updateMessage(next);
+    if (updatedFields.contains(MessageDiffField.providerSpam)) {
+      await _refreshStoredChatSummary(chatId: next.chatId, db: db);
+    }
     var repairedUnread = false;
     if (updatedFields.contains(MessageDiffField.displayed) &&
         !status.isOutgoing) {
@@ -3256,6 +3290,9 @@ class DeltaEventConsumer {
       return (repairedUnread: false, updatedFields: const <MessageDiffField>[]);
     }
     await db.updateMessage(next);
+    if (updatedFields.contains(MessageDiffField.providerSpam)) {
+      await _refreshStoredChatSummary(chatId: next.chatId, db: db);
+    }
     var repairedUnread = false;
     if (updatedFields.contains(MessageDiffField.displayed) && !msg.isOutgoing) {
       await db.repairUnreadCountForChat(next.chatId);
@@ -3267,6 +3304,23 @@ class DeltaEventConsumer {
     return (repairedUnread: repairedUnread, updatedFields: updatedFields);
   }
 
+  Future<Message> _withProviderSpamState(Message message) async {
+    final messageId = message.deltaMsgId;
+    final accountId = message.deltaAccountId;
+    if (messageId == null ||
+        accountId == null ||
+        accountId != _deltaAccountId) {
+      throw StateError('Email message identity is unavailable');
+    }
+    final state = await _core.getProviderSpamState(messageId);
+    return message.copyWith(
+      providerSpam: state['spam'] == true,
+      providerSpamMoveTarget: state['pending_spam'] as bool?,
+      providerSpamMoveFailed: state['move_failed'] == true,
+      providerSpamCanMove: state['can_move'] == true,
+    );
+  }
+
   Future<({bool repairedUnread, bool changedLocalProjection})>
   _updateExistingMessage({
     required Message existing,
@@ -3276,7 +3330,9 @@ class DeltaEventConsumer {
   }) async {
     final stopwatch = Stopwatch()..start();
     final db = await _db();
-    var next = _mergeDeltaMessageState(existing: existing, msg: msg);
+    var next = await _withProviderSpamState(
+      _mergeDeltaMessageState(existing: existing, msg: msg),
+    );
     if (statusOnly) {
       final statusUpdate = await _persistStatusOnlyUpdate(
         db: db,
@@ -3518,6 +3574,7 @@ class DeltaEventConsumer {
         MessageDiffField.subject ||
         MessageDiffField.error ||
         MessageDiffField.warning ||
+        MessageDiffField.providerSpam ||
         MessageDiffField.retracted ||
         MessageDiffField.isFileUploadNotification ||
         MessageDiffField.fileMetadataId ||

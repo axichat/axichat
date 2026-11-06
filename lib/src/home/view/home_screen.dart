@@ -107,9 +107,6 @@ HomeSearchSlot? _resolveHomeSearchSlot({
   if (foldersSection == null) {
     return null;
   }
-  if (foldersSection.isSpam) {
-    return HomeSearchSlot.foldersSpam;
-  }
   if (foldersSection.isImportant) {
     return HomeSearchSlot.foldersImportant;
   }
@@ -132,13 +129,14 @@ class HomeResolvedBadgeCounts {
   final int important;
   final int spam;
 
-  int get folders => important + spam;
+  int get folders => important;
 
-  int get home => chats + contacts + drafts + important + spam;
+  int get home => chats + contacts + drafts + important;
 
   Map<HomeTab, int> get tabs => Map<HomeTab, int>.unmodifiable(<HomeTab, int>{
     HomeTab.chats: chats,
     HomeTab.contacts: contacts,
+    HomeTab.spam: spam,
     HomeTab.drafts: drafts,
     HomeTab.folders: folders,
   });
@@ -358,16 +356,6 @@ _HomeSearchPresentation _resolveHomeSearchPresentationForState({
       sortLabels: _HomeSearchSortLabels.chronological,
     );
   }
-  if (foldersSection.isSpam) {
-    return (
-      available: true,
-      filters: spamSearchFilters(l10n),
-      label: l10n.homeTabSpam,
-      placeholder: l10n.homeSearchOnDeviceMessagesPlaceholder,
-      showEmailHistorySearchHint: true,
-      sortLabels: _HomeSearchSortLabels.chronological,
-    );
-  }
   return (
     available: true,
     filters: const <HomeSearchFilter>[],
@@ -490,7 +478,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
   }
 }
 
-enum FolderHomeSectionKind { system, spam, custom }
+enum FolderHomeSectionKind { system, custom }
 
 @immutable
 class FolderHomeSection {
@@ -507,12 +495,6 @@ class FolderHomeSection {
       title: null,
     );
   }
-
-  static const spam = FolderHomeSection._(
-    kind: FolderHomeSectionKind.spam,
-    collectionId: null,
-    title: null,
-  );
 
   factory FolderHomeSection.custom(db.MessageCollectionEntry collection) {
     return FolderHomeSection._(
@@ -532,20 +514,16 @@ class FolderHomeSection {
 
   bool get isImportant =>
       systemCollection == m.SystemMessageCollection.important;
-  bool get isSpam => kind == FolderHomeSectionKind.spam;
   bool get isCustom => kind == FolderHomeSectionKind.custom;
-  bool get isMessageCollection => !isSpam;
 
   String get key => switch (kind) {
     FolderHomeSectionKind.system => collectionId ?? 'system',
-    FolderHomeSectionKind.spam => 'spam',
     FolderHomeSectionKind.custom => collectionId ?? 'custom',
   };
 
   String label(AppLocalizations l10n) => switch (kind) {
     FolderHomeSectionKind.system =>
       systemCollection?.label(l10n) ?? collectionId ?? l10n.homeTabFolders,
-    FolderHomeSectionKind.spam => l10n.homeTabSpam,
     FolderHomeSectionKind.custom =>
       title ?? collectionId ?? l10n.homeTabFolders,
   };
@@ -558,7 +536,6 @@ class FolderHomeSection {
       m.SystemMessageCollection.newsletters => LucideIcons.newspaper,
       null => LucideIcons.folder,
     },
-    FolderHomeSectionKind.spam => LucideIcons.shieldAlert,
     FolderHomeSectionKind.custom => LucideIcons.folder,
   };
 
@@ -578,14 +555,6 @@ void _setFoldersSection(BuildContext context, FolderHomeSection? section) {
   final currentSection = scope?.foldersSection.value;
   if (scope == null || currentSection == section) {
     return;
-  }
-  if (currentSection?.isSpam == true && section?.isSpam != true) {
-    context.read<HomeBloc>().add(
-      const HomeSearchFilterChanged(
-        SearchFilterId.all,
-        slot: HomeSearchSlot.foldersSpam,
-      ),
-    );
   }
   scope.setFoldersSection(section);
 }
@@ -717,10 +686,6 @@ class _FoldersOverviewPage extends StatelessWidget {
             row,
             SizedBox(height: spacing.xs),
           ],
-          _FoldersListItem(
-            folder: FolderHomeSection.spam,
-            badgeCount: folderUnreadCounts.spam,
-          ),
           SizedBox(height: spacing.s),
           const _FoldersCreateListItem(),
         ],
@@ -784,7 +749,7 @@ class _FoldersListItem extends StatelessWidget {
           providers: [
             BlocProvider.value(value: locate<HomeBloc>()),
             BlocProvider.value(value: locate<ChatsCubit>()),
-            if (folder.isImportant || folder.isSpam)
+            if (folder.isImportant)
               BlocProvider.value(value: locate<FoldersCubit>())
             else
               BlocProvider(
@@ -836,32 +801,26 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
       return const SizedBox.shrink();
     }
     final folder = widget.folder;
-    final content = folder.isSpam
-        ? const SpamList(searchSlot: HomeSearchSlot.foldersSpam)
-        : _HomeFolderMessagesTab(
-            folder: folder,
-            searchSlot: folder.isImportant
-                ? HomeSearchSlot.foldersImportant
-                : HomeSearchSlot.foldersCollection,
-            collapseLongEmails: _collapseLongEmails,
-          );
-    final folderState = folder.isMessageCollection
-        ? context.watch<FoldersCubit>().state
-        : null;
+    final content = _HomeFolderMessagesTab(
+      folder: folder,
+      searchSlot: folder.isImportant
+          ? HomeSearchSlot.foldersImportant
+          : HomeSearchSlot.foldersCollection,
+      collapseLongEmails: _collapseLongEmails,
+    );
+    final folderState = context.watch<FoldersCubit>().state;
     final folderUnreadCounts = _resolveFolderUnreadBadgeCounts(
-      chats: folderState?.unreadChats ?? const <m.Chat>[],
+      chats: folderState.unreadChats ?? const <m.Chat>[],
       collections:
-          folderState?.collections ?? const <db.MessageCollectionEntry>[],
+          folderState.collections ?? const <db.MessageCollectionEntry>[],
       memberships:
-          folderState?.memberships ??
+          folderState.memberships ??
           const <db.MessageCollectionMembershipEntry>[],
-      contactFolderRules:
-          folderState?.contactFolderRules ?? const <String, String>{},
+      contactFolderRules: folderState.contactFolderRules,
     );
     final collectionId = folder.collectionId;
-    final badgeCount = folder.isSpam
-        ? folderUnreadCounts.spam
-        : folderState?.collections == null || folderState?.memberships == null
+    final badgeCount =
+        folderState.collections == null || folderState.memberships == null
         ? widget.initialBadgeCount
         : collectionId == null
         ? 0
@@ -882,12 +841,10 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               folder: folder,
               badgeCount: badgeCount,
               expanded: true,
-              trailingAction: folder.isMessageCollection
-                  ? _FolderLongEmailCollapseButton(
-                      collapsed: _collapseLongEmails,
-                      onPressed: _toggleCollapseLongEmails,
-                    )
-                  : null,
+              trailingAction: _FolderLongEmailCollapseButton(
+                collapsed: _collapseLongEmails,
+                onPressed: _toggleCollapseLongEmails,
+              ),
               onPressed: () {
                 _setFoldersSection(context, null);
                 widget.onClose();
@@ -1424,7 +1381,6 @@ class _HomeShellState extends State<HomeShell> {
     final storageManager = context.watch<CalendarStorageManager>();
     final calendarAvailable = storageManager.isAuthStorageReady;
     final chatsState = context.watch<ChatsCubit>().state;
-    final chatItems = chatsState.items ?? const <m.Chat>[];
     final isChatOpen = chatsState.openJid != null;
     final isChatCalendarRoute = chatsState.openChatRoute.isCalendar;
     final showDesktopPrimaryActions = navPlacement == NavPlacement.rail;
@@ -1442,6 +1398,12 @@ class _HomeShellState extends State<HomeShell> {
         body: const ContactsList(key: PageStorageKey('Contacts')),
         fab: const ContactsActionGroup(),
         searchFilters: contactsSearchFilters(l10n),
+      ),
+      HomeTabEntry(
+        id: HomeTab.spam,
+        label: l10n.homeTabSpam,
+        body: const SpamList(searchSlot: HomeSearchSlot.spam),
+        searchFilters: spamSearchFilters(l10n),
       ),
       HomeTabEntry(
         id: HomeTab.drafts,
@@ -1484,7 +1446,6 @@ class _HomeShellState extends State<HomeShell> {
                 );
               },
               child: HomeBadgeCoordinator(
-                chatItems: chatItems,
                 builder: (context, badgeCounts) => _HomeShellScope(
                   badgeCounts: badgeCounts,
                   calendarBottomDragSession: _calendarBottomDragSession,
@@ -2291,27 +2252,31 @@ class _HomeTabIndexSyncState extends State<_HomeTabIndexSync> {
 }
 
 class HomeBadgeCoordinator extends StatelessWidget {
-  const HomeBadgeCoordinator({
-    super.key,
-    required this.chatItems,
-    required this.builder,
-  });
+  const HomeBadgeCoordinator({super.key, required this.builder});
 
-  final List<m.Chat> chatItems;
   final Widget Function(BuildContext, HomeResolvedBadgeCounts) builder;
 
-  int _chatsUnreadCount() {
-    return chatItems
-        .where((chat) => !chat.archived && !chat.spam && !chat.hidden)
-        .fold<int>(0, (sum, chat) => sum + math.max(0, chat.unreadCount));
-  }
-
-  HomeResolvedBadgeCounts _resolveBadgeCounts() {
-    return _homeResolvedBadgeCounts(chatsUnreadCount: _chatsUnreadCount());
-  }
-
   @override
-  Widget build(BuildContext context) => builder(context, _resolveBadgeCounts());
+  Widget build(BuildContext context) =>
+      BlocSelector<
+        ChatsCubit,
+        ChatsState,
+        ({int chats, int requests, int spam})
+      >(
+        selector: (state) => (
+          chats: state.chatsUnreadCount,
+          requests: state.requestsUnreadCount,
+          spam: state.spamUnreadCount,
+        ),
+        builder: (context, counts) => builder(
+          context,
+          HomeResolvedBadgeCounts(
+            chats: counts.chats,
+            contacts: counts.requests,
+            spam: counts.spam,
+          ),
+        ),
+      );
 }
 
 class _HomeContent extends StatefulWidget {
