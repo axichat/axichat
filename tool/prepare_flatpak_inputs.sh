@@ -166,6 +166,11 @@ dependency_overrides:
     path: flatpak-third_party/omemo_dart
 EOF
 
+native_dart_vm="$(python3 -c 'import os, pathlib, shutil; configured=os.environ.get("AXICHAT_DART_SDK"); executable=pathlib.Path(shutil.which("dart")).resolve(); candidates=[pathlib.Path(configured)/"bin/dartvm"] if configured else [executable.parent/"dartvm", executable.parent/"cache/dart-sdk/bin/dartvm"]; print(next(path for path in candidates if path.is_file()))')"
+"${native_dart_vm}" --packages="${repo_root}/.dart_tool/package_config.json" "${repo_root}/packages/delta_ffi/tool/prepare_native.dart"
+mkdir -p "${output_dir}/native-source"
+cp -R "${repo_root}/packages/delta_ffi/rust/.prepared/deltachat" "${output_dir}/native-source/"
+
 mkdir -p "$(dirname "${cargo_vendor_dir}")"
 tmp_cargo_config="$(mktemp)"
 rm -rf "${cargo_vendor_dir}"

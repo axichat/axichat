@@ -72,3 +72,5 @@ app.*.map.json
 /test-old2/
 
 /assets/icons/README.md
+
+/packages/delta_ffi/rust/.prepared/

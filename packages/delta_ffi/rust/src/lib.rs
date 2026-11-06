@@ -239,6 +239,14 @@ fn _prepare_native_operation(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_authentication_session(context: *mut dc_context_t) -> u64 {
+    context
+        .as_ref()
+        .map(deltachat_core::authentication::session_id)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_context_prepare_operation(
     context: *mut dc_context_t,
     kind: i32,
@@ -386,7 +394,7 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                 };
                 match result {
                     Ok(()) => String::new(),
-                    Err(error) => format!("{error:#}"),
+                    Err(error) => deltachat_core::authentication::encode_error(&error),
                 }
             }
             (_NativeOperationResource::Context(context), kind @ (3 | 4)) => {
@@ -480,7 +488,7 @@ pub unsafe extern "C" fn axichat_dc_configure_wait(context: *mut dc_context_t) -
     let result = _block_on(context.configure());
     _string_to_c(match result {
         Ok(()) => String::new(),
-        Err(error) => format!("{error:#}"),
+        Err(error) => deltachat_core::authentication::encode_error(&error),
     })
 }
 

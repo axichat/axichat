@@ -28,3 +28,10 @@ hickory-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", re
 hickory-resolver = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "64b7f40351567f238e2e03e01c4b32e89deb6b65" }
 iroh-quinn-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "64b7f40351567f238e2e03e01c4b32e89deb6b65" }
 rustls-webpki = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "64b7f40351567f238e2e03e01c4b32e89deb6b65" }
+
+[patch."https://gitlab.com/axichat/deltachat-core-rust.git"]
+deltachat = { path = ".prepared/deltachat" }
+deltachat_ffi = { path = ".prepared/deltachat/deltachat-ffi" }
+
+[build-dependencies]
+sha2 = "0.10"

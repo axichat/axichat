@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart' as hooks;
+import '../tool/prepare_native.dart' as native_source;
 
 Future<void> main(List<String> args) async {
   await hooks.build(args, (
@@ -14,8 +15,7 @@ Future<void> main(List<String> args) async {
       return;
     }
     stdout.writeln('[delta_ffi] Preparing native build.');
-    await _ensureDeltachatCrateTypePatched();
-    stdout.writeln('[delta_ffi] Crate type patch check complete.');
+    await native_source.prepareNative(Directory.fromUri(input.packageRoot));
 
     final codeConfig = config.code;
     final packageRoot = input.packageRoot;
@@ -153,7 +153,11 @@ Future<void> main(List<String> args) async {
 }
 
 Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
-  final dependencies = <Uri>[];
+  final dependencies = <Uri>[
+    for (final file in await native_source
+        .nativePreparationInputs(Directory.fromUri(crateDir.resolve("../"))))
+      file.uri,
+  ];
   for (final uri in [
     crateDir.resolve('Cargo.toml'),
     crateDir.resolve('Cargo.lock'),
@@ -174,7 +178,21 @@ Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
       }
     }
   }
-  return dependencies;
+  dependencies.add(crateDir.resolve('patches/'));
+  final prepared = Directory.fromUri(crateDir.resolve('.prepared/deltachat/'));
+  if (prepared.existsSync()) {
+    await for (final entry
+        in prepared.list(recursive: true, followLinks: false)) {
+      if (entry is File &&
+          (entry.path.endsWith('.rs') ||
+              entry.path.endsWith('.toml') ||
+              entry.path.endsWith('Cargo.lock') ||
+              entry.path.endsWith('.axichat-prepared'))) {
+        dependencies.add(entry.uri);
+      }
+    }
+  }
+  return dependencies.toSet().toList();
 }
 
 Future<void> _stripBundledLinuxReleaseArtifactIfNeeded({
@@ -671,61 +689,6 @@ String _appendCompilerFlag(String? existing, String flag) {
     return existing;
   }
   return '$existing $flag';
-}
-
-Future<void> _ensureDeltachatCrateTypePatched() async {
-  final cargoHome = _cargoHomeDirectory();
-  if (cargoHome == null) {
-    return;
-  }
-
-  final checkoutsPath = _joinPaths(cargoHome, 'git', 'checkouts');
-  if (checkoutsPath == null) {
-    return;
-  }
-  final checkouts = Directory(checkoutsPath);
-  if (!checkouts.existsSync()) {
-    return;
-  }
-
-  for (final repoDir in checkouts.listSync().whereType<Directory>()) {
-    for (final checkoutDir in repoDir.listSync().whereType<Directory>()) {
-      final cargoTomlPath = _joinPaths(
-        checkoutDir.path,
-        'deltachat-ffi',
-        'Cargo.toml',
-      );
-      if (cargoTomlPath == null) {
-        continue;
-      }
-      final cargoToml = File(cargoTomlPath);
-      if (!cargoToml.existsSync()) {
-        continue;
-      }
-
-      final contents = await cargoToml.readAsString();
-      if (contents.contains('"rlib"')) {
-        continue;
-      }
-
-      final updated = contents.replaceFirstMapped(
-        RegExp(r'crate-type\s*=\s*\[(.*?)\]', dotAll: true),
-        (match) {
-          final body = match.group(1) ?? '';
-          if (body.contains('rlib')) {
-            return match.group(0)!;
-          }
-          final trimmed = body.trim();
-          final suffix = trimmed.isEmpty ? '"rlib"' : '$trimmed, "rlib"';
-          return 'crate-type = [$suffix]';
-        },
-      );
-
-      if (contents != updated) {
-        await cargoToml.writeAsString(updated);
-      }
-    }
-  }
 }
 
 String? _cargoHomeDirectory() {
