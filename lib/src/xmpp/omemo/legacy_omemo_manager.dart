@@ -359,7 +359,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     LegacyOmemoDeviceList? publishedDeviceList,
   }) => _requireOwnDeviceReady(publishedDeviceList: publishedDeviceList);
 
-  Future<void> requireOwnDeviceReady() => _requireOwnDeviceReady();
+  Future<void> requireOwnDeviceReady() async {
+    final streamRevision = _currentPepStreamRevision();
+    final retirementPending = await _engine.ownDeviceRetirementPending();
+    _requirePepStream(streamRevision);
+    if (!retirementPending && _ownDeviceReadyStreamRevision == streamRevision) {
+      return;
+    }
+    await _requireOwnDeviceReady();
+  }
 
   Future<void> _requireOwnDeviceReady({
     LegacyOmemoDeviceList? publishedDeviceList,
@@ -436,7 +444,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       } on LegacyOmemoException catch (error) {
         if (_isCurrentPepStream(streamRevision) &&
             identical(_ownDevicePublication?.operation, publication)) {
-          _ownDeviceReadyStreamRevision = null;
           if (error.failure != LegacyOmemoFailure.cancelled) {
             if (retainFailure) {
               _ownDevicePublication = (
