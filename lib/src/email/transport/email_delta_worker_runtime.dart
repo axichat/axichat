@@ -1559,8 +1559,37 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int?> authenticationSession({int? accountId}) =>
-      _invoke<int?>('authenticationSession', {'accountId': accountId});
+  Future<int?> authenticationSession({int? accountId}) async {
+    final peer = _peer;
+    if (accountId == null ||
+        !_acceptsRecovery ||
+        peer == null ||
+        peer.isClosed) {
+      return null;
+    }
+    try {
+      final result = await peer
+          .sendRequest(
+            _emailDeltaRpcMethod('authenticationSession'),
+            _encodeEmailDeltaRpcValue({'accountId': accountId}),
+          )
+          .timeout(_requestTimeout);
+      if (!_acceptsRecovery || !identical(peer, _peer)) return null;
+      return _decodeEmailDeltaRpcValue(result) as int?;
+    } on TimeoutException {
+      return null;
+    } on json_rpc.RpcException catch (error, stackTrace) {
+      final exception = _emailDeltaRpcExceptionFromRpcError(error);
+      if (exception is EmailDeltaWorkerRuntimeException ||
+          exception is DeltaStateException ||
+          exception is DeltaAccountUnavailableException) {
+        return null;
+      }
+      Error.throwWithStackTrace(exception, stackTrace);
+    } on StateError {
+      return null;
+    }
+  }
 
   @override
   Future<bool> isConfigured({int? accountId}) =>

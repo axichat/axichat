@@ -11094,23 +11094,34 @@ class EmailService {
   ) async {
     final evidence = DeltaAuthenticationEvidence.parse(event.data2Text);
     final accountId = event.accountId;
-    if (evidence == null ||
-        accountId == null ||
-        generation != _credentialSession.generation ||
-        !identical(source, _transport)) {
+    bool isCurrent() =>
+        generation == _credentialSession.generation &&
+        identical(source, _transport);
+    if (evidence == null || accountId == null || !isCurrent()) {
       return;
     }
     final nativeSession = await source.authenticationSession(
       accountId: accountId,
     );
-    if (generation != _credentialSession.generation ||
-        !identical(source, _transport) ||
-        nativeSession != evidence.session) {
+    if (!isCurrent() || nativeSession != evidence.session) {
       return;
     }
-    final address = await _validatedDeltaAccountAddress(accountId);
-    if (generation != _credentialSession.generation ||
-        !sameBareAddress(address, evidence.account)) {
+    final String address;
+    try {
+      address = await _validatedDeltaAccountAddress(accountId);
+    } on EmailServiceStoppingException {
+      return;
+    } on EmailDeltaWorkerRuntimeException {
+      if (isCurrent()) rethrow;
+      return;
+    } on DeltaSafeException {
+      if (isCurrent()) rethrow;
+      return;
+    } on DeltaChatException {
+      if (isCurrent()) rethrow;
+      return;
+    }
+    if (!isCurrent() || !sameBareAddress(address, evidence.account)) {
       return;
     }
     final key = (evidence.session, evidence.protocol);

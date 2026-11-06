@@ -1327,9 +1327,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<int?> authenticationSession({int? accountId}) async {
-    if (accountId == null) return null;
+    if (accountId == null || _logoutCancellation != null || _disposal != null) {
+      return null;
+    }
     final session = _accountSessions[accountId];
-    return session?.context.authenticationSession;
+    try {
+      return session?.context.authenticationSession;
+    } on DeltaStateException {
+      return null;
+    }
   }
 
   @override
