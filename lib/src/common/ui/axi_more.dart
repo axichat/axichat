@@ -64,17 +64,22 @@ class _AxiMoreState extends State<AxiMore> {
             loading: action.loading,
             selected: action.selected,
             label: action.label,
+            sectionLabel: action.sectionLabel,
             description: action.description,
+            descriptionChild: action.descriptionChild,
             child: action.child,
             icon: action.icon,
             leading: action.leading,
             trailing: action.trailing,
             destructive: action.destructive,
+            dismissOnPressed: action.dismissOnPressed,
             enabled: _enabled && action.enabled,
             onPressed: !_enabled || action.onPressed == null
                 ? null
                 : () {
-                    popoverController.hide();
+                    if (action.dismissOnPressed) {
+                      popoverController.hide();
+                    }
                     action.onPressed?.call();
                   },
           ),

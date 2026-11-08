@@ -1,0 +1,14 @@
+GeoNames geographical database
+
+Source: https://download.geonames.org/export/dump/cities15000.zip
+Retrieved: 2026-11-05
+Copyright GeoNames contributors: https://www.geonames.org/
+Licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+The city index retains city names, country codes, IANA time zone IDs,
+alternate names and population from cities15000.txt, removes entries
+without time zone IDs, and orders the entries by population.
+
+The data is provided as is, without warranty or representation of accuracy,
+timeliness or completeness. No endorsement by GeoNames is implied.

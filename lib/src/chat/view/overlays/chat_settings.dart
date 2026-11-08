@@ -7,6 +7,7 @@ class _ChatSettingsButtons extends StatelessWidget {
   const _ChatSettingsButtons({
     required this.state,
     required this.onViewFilterChanged,
+    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -17,6 +18,7 @@ class _ChatSettingsButtons extends StatelessWidget {
 
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
+  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
@@ -91,13 +93,15 @@ class _ChatSettingsButtons extends StatelessWidget {
             children: [
               if (chat.peerJid case final peerJid?)
                 _ChatSettingsAddress(
-                  label: l10n.contactsAddressLabel,
+                  label: l10n.chatSettingsChattingWith,
                   address: peerJid,
                 ),
               if (chat.accountJid case final accountJid?)
                 _ChatSettingsAddress(
-                  label: l10n.settingsSectionAccount,
+                  label: l10n.chatSettingsSendingFrom,
                   address: accountJid,
+                  onPressed: onSelectAccount,
+                  showAccountPicker: chat.canChooseConversationAccount,
                 ),
             ],
           ),
@@ -111,7 +115,9 @@ class _ChatSettingsButtons extends StatelessWidget {
               !chat.isAxichatWelcomeThread &&
               validatedBareAddress(chat.peerJid) != null)
             Padding(
-              padding: itemPadding,
+              padding: context.designMode.isRefined
+                  ? EdgeInsets.zero
+                  : itemPadding,
               child: AxiListButton(
                 leading: const Icon(LucideIcons.folder),
                 onPressed: () => showFolderRuleSheet(
@@ -125,7 +131,9 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           if (canRenameContact && onRenameContact != null)
             Padding(
-              padding: itemPadding,
+              padding: context.designMode.isRefined
+                  ? EdgeInsets.zero
+                  : itemPadding,
               child: AxiListButton(
                 leading: Icon(
                   LucideIcons.pencilLine,
@@ -421,10 +429,17 @@ class _ChatSettingsButtons extends StatelessWidget {
 }
 
 class _ChatSettingsAddress extends StatelessWidget {
-  const _ChatSettingsAddress({required this.label, required this.address});
+  const _ChatSettingsAddress({
+    required this.label,
+    required this.address,
+    this.onPressed,
+    this.showAccountPicker = false,
+  });
 
   final String label;
   final String address;
+  final VoidCallback? onPressed;
+  final bool showAccountPicker;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -432,7 +447,10 @@ class _ChatSettingsAddress extends StatelessWidget {
     spacing: context.spacing.xs,
     children: [
       Text(label, style: context.textTheme.metadata),
-      SelectableText(address, style: context.textTheme.body),
+      if (showAccountPicker)
+        ConversationAccountButton(address: address, onPressed: onPressed)
+      else
+        SelectableText(address, style: context.textTheme.body),
     ],
   );
 }
@@ -460,7 +478,7 @@ class _ChatSettingsSection extends StatelessWidget {
           ShadSeparator.horizontal(
             color: context.borderSide.color,
             thickness: context.borderSide.width,
-            margin: EdgeInsets.symmetric(horizontal: spacing.m * 2),
+            margin: EdgeInsets.symmetric(horizontal: spacing.l),
           ),
         ],
         Padding(
@@ -760,21 +778,24 @@ class _ChatSettingsRow extends StatelessWidget {
           child: _ChatSettingStatusText(kind: statusKind!),
         ),
     ];
-    return MergeSemantics(
-      child: OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        spacing: spacing.m,
-        overflowSpacing: spacing.s,
-        overflowAlignment: context.designMode.isRefined
-            ? OverflowBarAlignment.start
-            : OverflowBarAlignment.end,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: textChildren,
-          ),
-          _ChatSettingTrailingControl(loading: loading, child: trailing),
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: context.sizing.listButtonHeight),
+      child: MergeSemantics(
+        child: OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: spacing.m,
+          overflowSpacing: spacing.s,
+          overflowAlignment: context.designMode.isRefined
+              ? OverflowBarAlignment.start
+              : OverflowBarAlignment.end,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: textChildren,
+            ),
+            _ChatSettingTrailingControl(loading: loading, child: trailing),
+          ],
+        ),
       ),
     );
   }

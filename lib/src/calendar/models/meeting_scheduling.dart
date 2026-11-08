@@ -754,6 +754,14 @@ class MeetingDetails {
     return _presentedTask?.icsMeta?.url ?? _presentedDayEvent?.icsMeta?.url;
   }
 
+  List<CalendarConference> get conferences {
+    final task = _presentedTask;
+    if (task != null) {
+      return task.icsMeta?.attendeeConferences ?? const [];
+    }
+    return _presentedDayEvent?.icsMeta?.attendeeConferences ?? const [];
+  }
+
   String? get description {
     return _presentedTask?.description ?? _presentedDayEvent?.description;
   }

@@ -18,7 +18,9 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.checkboxCheckSize = 16,
     this.inlineButtonHeight = 20,
     this.contentTabHeight = 48,
-    this.toastTintHeight = 32,
+    this.countBadgeMinHeight = 20,
+    this.composerMinHeight = 56,
+    this.attachmentVignetteMaxHeightFraction = 0.3,
 
     required this.iconButtonSize,
     required this.iconButtonTapTarget,
@@ -80,6 +82,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.calendarDayViewHourHeight,
     required this.calendarWeekHeaderHeight,
     required this.calendarMonthCellMinHeight,
+    required this.calendarMonthOverviewBreakpoint,
+    required this.calendarMonthActivitySize,
     required this.calendarSidebarMinWidth,
     required this.compactPaneEdgeSwipeWidth,
     required this.profileCompactMaxWidth,
@@ -102,6 +106,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double checkboxCheckSize;
   final double inlineButtonHeight;
   final double contentTabHeight;
+  final double attachmentVignetteMaxHeightFraction;
 
   final double iconButtonSize;
   final double iconButtonTapTarget;
@@ -127,7 +132,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double appBarScrolledUnderElevation;
   final double dialogMaxWidth;
   final double toastMaxWidth;
-  final double toastTintHeight;
+  final double countBadgeMinHeight;
+  final double composerMinHeight;
   final double dialogMaxHeightFraction;
   final double composeWindowWidth;
   final double composeWindowExpandedWidth;
@@ -164,6 +170,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double calendarDayViewHourHeight;
   final double calendarWeekHeaderHeight;
   final double calendarMonthCellMinHeight;
+  final double calendarMonthOverviewBreakpoint;
+  final double calendarMonthActivitySize;
   final double calendarSidebarMinWidth;
   final double compactPaneEdgeSwipeWidth;
   final double profileCompactMaxWidth;
@@ -212,7 +220,9 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? appBarScrolledUnderElevation,
     double? dialogMaxWidth,
     double? toastMaxWidth,
-    double? toastTintHeight,
+    double? countBadgeMinHeight,
+    double? composerMinHeight,
+    double? attachmentVignetteMaxHeightFraction,
     double? dialogMaxHeightFraction,
     double? composeWindowWidth,
     double? composeWindowExpandedWidth,
@@ -249,6 +259,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? calendarDayViewHourHeight,
     double? calendarWeekHeaderHeight,
     double? calendarMonthCellMinHeight,
+    double? calendarMonthOverviewBreakpoint,
+    double? calendarMonthActivitySize,
     double? calendarSidebarMinWidth,
     double? compactPaneEdgeSwipeWidth,
     double? profileCompactMaxWidth,
@@ -305,7 +317,11 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           appBarScrolledUnderElevation ?? this.appBarScrolledUnderElevation,
       dialogMaxWidth: dialogMaxWidth ?? this.dialogMaxWidth,
       toastMaxWidth: toastMaxWidth ?? this.toastMaxWidth,
-      toastTintHeight: toastTintHeight ?? this.toastTintHeight,
+      countBadgeMinHeight: countBadgeMinHeight ?? this.countBadgeMinHeight,
+      composerMinHeight: composerMinHeight ?? this.composerMinHeight,
+      attachmentVignetteMaxHeightFraction:
+          attachmentVignetteMaxHeightFraction ??
+          this.attachmentVignetteMaxHeightFraction,
       dialogMaxHeightFraction:
           dialogMaxHeightFraction ?? this.dialogMaxHeightFraction,
       composeWindowWidth: composeWindowWidth ?? this.composeWindowWidth,
@@ -367,6 +383,11 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           calendarWeekHeaderHeight ?? this.calendarWeekHeaderHeight,
       calendarMonthCellMinHeight:
           calendarMonthCellMinHeight ?? this.calendarMonthCellMinHeight,
+      calendarMonthOverviewBreakpoint:
+          calendarMonthOverviewBreakpoint ??
+          this.calendarMonthOverviewBreakpoint,
+      calendarMonthActivitySize:
+          calendarMonthActivitySize ?? this.calendarMonthActivitySize,
       calendarSidebarMinWidth:
           calendarSidebarMinWidth ?? this.calendarSidebarMinWidth,
       compactPaneEdgeSwipeWidth:
@@ -454,6 +475,8 @@ const AxiSizing axiSizing = AxiSizing(
   calendarDayViewHourHeight: 192,
   calendarWeekHeaderHeight: 40,
   calendarMonthCellMinHeight: 120,
+  calendarMonthOverviewBreakpoint: 640,
+  calendarMonthActivitySize: 4,
   calendarSidebarMinWidth: 220,
   compactPaneEdgeSwipeWidth: 20,
   profileCompactMaxWidth: 500,
@@ -526,6 +549,8 @@ const AxiSizing axiCompactSizing = AxiSizing(
   calendarDayViewHourHeight: 156,
   calendarWeekHeaderHeight: 32,
   calendarMonthCellMinHeight: 96,
+  calendarMonthOverviewBreakpoint: 640,
+  calendarMonthActivitySize: 4,
   calendarSidebarMinWidth: 192,
   compactPaneEdgeSwipeWidth: 20,
   profileCompactMaxWidth: 500,

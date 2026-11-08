@@ -222,7 +222,7 @@ abstract class BaseTaskTileState<
                 dialogContext,
                 () => Navigator.of(dialogContext).maybePop(),
               ),
-              child: Text(dialogContext.l10n.commonCancel),
+              child: Text(dialogContext.l10n.commonGoBack),
             ),
           ),
         ],

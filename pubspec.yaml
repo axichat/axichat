@@ -166,6 +166,8 @@ flutter:
   generate: true
 
   assets:
+    - assets/time_zone_cities.json
+    - assets/licenses/geonames_cc_by.txt
     - assets/images/
     - assets/images/avatars/
     - assets/images/avatars/abstract/

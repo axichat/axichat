@@ -49,7 +49,6 @@ class _LoginFormState extends State<LoginForm> {
   void initState() {
     super.initState();
     _jidTextController = TextEditingController();
-    _jidTextController.addListener(_notifyTargetChanged);
     _passwordTextController = TextEditingController();
     _restoreRememberMePreference();
   }
@@ -66,22 +65,15 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _notifyTargetChanged() {
-    final endpointConfig = context.read<AuthenticationCubit>().state.config;
-    final normalized = normalizeAddress(_jidTextController.text);
-    final effectiveConfig = normalized == null || !normalized.contains('@')
-        ? endpointConfig
-        : _loginTargetForInput(
-            _jidTextController.text,
-            endpointConfig,
-          )?.endpointConfig;
-    widget.onTargetChanged?.call(effectiveConfig);
+    widget.onTargetChanged?.call(
+      context.read<AuthenticationCubit>().state.config,
+    );
   }
 
   @override
   void dispose() {
     _usernameFocusNode.dispose();
     _passwordFocusNode.dispose();
-    _jidTextController.removeListener(_notifyTargetChanged);
     _jidTextController.dispose();
     _passwordTextController.dispose();
     super.dispose();
@@ -92,87 +84,33 @@ class _LoginFormState extends State<LoginForm> {
     if (formState == null || !formState.validateAndFocus()) {
       return;
     }
-    widget.onSubmitStart?.call();
-    final loginTarget = _loginTargetForInput(
+    final endpointConfig = context.read<AuthenticationCubit>().state.config;
+    final username = _usernameForInput(
       _jidTextController.value.text,
-      context.read<AuthenticationCubit>().state.config,
+      endpointConfig,
     );
-    if (loginTarget == null) {
+    if (username == null) {
       return;
     }
-    if (loginTarget.fullAddress) {
-      _jidTextController.removeListener(_notifyTargetChanged);
-      _jidTextController.value = TextEditingValue(
-        text: loginTarget.username,
-        selection: TextSelection.collapsed(offset: loginTarget.username.length),
-      );
-      _jidTextController.addListener(_notifyTargetChanged);
-    }
-    widget.onTargetChanged?.call(loginTarget.endpointConfig);
+    widget.onSubmitStart?.call();
+    widget.onTargetChanged?.call(endpointConfig);
     context.read<AuthenticationCubit>().login(
-      username: loginTarget.username,
+      username: username,
       password: _passwordTextController.value.text,
       rememberMe: rememberMe,
-      endpointConfigOverride: loginTarget.endpointConfig,
+      endpointConfigOverride: endpointConfig,
     );
   }
 
-  ({String username, EndpointConfig endpointConfig, bool fullAddress})?
-  _loginTargetForInput(String value, EndpointConfig endpointConfig) {
+  String? _usernameForInput(String value, EndpointConfig endpointConfig) {
     final normalized = normalizeAddress(value);
-    if (normalized == null) {
+    if (normalized == null ||
+        !_loginLocalPartPattern.hasMatch(normalized) ||
+        validatedAccountAddress('$normalized@${endpointConfig.domain}') ==
+            null) {
       return null;
     }
-    if (!normalized.contains('@')) {
-      if (!_loginLocalPartPattern.hasMatch(normalized) ||
-          validatedAccountAddress('$normalized@${endpointConfig.domain}') ==
-              null) {
-        return null;
-      }
-      return (
-        username: normalized,
-        endpointConfig: endpointConfig,
-        fullAddress: false,
-      );
-    }
-    final bare = validatedBareAddress(normalized);
-    if (validatedAccountAddress(bare) == null) {
-      return null;
-    }
-    final localPart = addressLocalPart(bare);
-    final domainPart = addressDomainPart(bare);
-    if (localPart == null ||
-        domainPart == null ||
-        !_loginLocalPartPattern.hasMatch(localPart)) {
-      return null;
-    }
-    return (
-      username: localPart,
-      endpointConfig: _endpointConfigForAutofilledDomain(
-        endpointConfig,
-        domainPart,
-      ),
-      fullAddress: true,
-    );
-  }
-
-  EndpointConfig _endpointConfigForAutofilledDomain(
-    EndpointConfig endpointConfig,
-    String domain,
-  ) {
-    final normalizedDomain = domain.trim();
-    if (normalizedDomain.toLowerCase() ==
-        endpointConfig.domain.trim().toLowerCase()) {
-      return endpointConfig;
-    }
-    return endpointConfig.copyWith(
-      domain: normalizedDomain,
-      imapHost: null,
-      smtpHost: null,
-      imapPort: EndpointConfig.defaultImapPort,
-      smtpPort: EndpointConfig.defaultSmtpPort,
-      apiPort: EndpointConfig.defaultApiPort,
-    );
+    return normalized;
   }
 
   @override
@@ -265,67 +203,56 @@ class _LoginFormState extends State<LoginForm> {
                     Padding(
                       padding: horizontalPadding,
                       child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _jidTextController,
-                              builder: (context, value, _) => Semantics(
-                                label: context.l10n.authUsername,
-                                textField: true,
-                                child: AxiTextFormField(
-                                  key: loginUsernameKey,
-                                  variant: context.designMode.isRefined
-                                      ? AxiInputVariant.outlined
-                                      : AxiInputVariant.ghost,
-                                  focusNode: _usernameFocusNode,
-                                  autofocus: false,
-                                  autocorrect: false,
-                                  maxLines: 1,
-                                  textInputAction: TextInputAction.next,
-                                  keyboardType: TextInputType.emailAddress,
-                                  autofillHints: const [AutofillHints.username],
-                                  label: context.l10n.authUsername,
-                                  placeholder: context.designMode.isRefined
-                                      ? null
-                                      : Text(context.l10n.authUsername),
-                                  enabled: widget.enabled,
-                                  readOnly: isBusy,
-                                  controller: _jidTextController,
-                                  onEditingComplete: isBusy ? () {} : null,
-                                  onSubmitted: isBusy
-                                      ? null
-                                      : (_) =>
-                                            _passwordFocusNode.requestFocus(),
-                                  trailing:
-                                      context.designMode.isRefined &&
-                                          value.text.contains('@')
-                                      ? null
-                                      : ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            maxWidth: constraints.maxWidth / 2,
-                                          ),
-                                          child: EndpointSuffix(
-                                            server: state.server,
-                                          ),
-                                        ),
-                                  validator: (text) {
-                                    if (text.isEmpty) {
-                                      return context.l10n.authUsernameRequired;
-                                    }
-                                    if (_loginTargetForInput(
-                                          text,
-                                          context
-                                              .read<AuthenticationCubit>()
-                                              .state
-                                              .config,
-                                        ) ==
-                                        null) {
-                                      return context.l10n.jidInputInvalid;
-                                    }
-                                    return null;
-                                  },
-                                ),
+                        builder: (context, constraints) => Semantics(
+                          label: context.l10n.authUsername,
+                          textField: true,
+                          child: AxiTextFormField(
+                            key: loginUsernameKey,
+                            variant: context.designMode.isRefined
+                                ? AxiInputVariant.outlined
+                                : AxiInputVariant.ghost,
+                            focusNode: _usernameFocusNode,
+                            autofocus: false,
+                            autocorrect: false,
+                            maxLines: 1,
+                            textInputAction: TextInputAction.next,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.username],
+                            label: context.l10n.authUsername,
+                            placeholder: context.designMode.isRefined
+                                ? null
+                                : Text(context.l10n.authUsername),
+                            enabled: widget.enabled,
+                            readOnly: isBusy,
+                            controller: _jidTextController,
+                            onEditingComplete: isBusy ? () {} : null,
+                            onSubmitted: isBusy
+                                ? null
+                                : (_) => _passwordFocusNode.requestFocus(),
+                            trailing: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth / 2,
                               ),
+                              child: EndpointSuffix(server: state.server),
                             ),
+                            validator: (text) {
+                              if (text.isEmpty) {
+                                return context.l10n.authUsernameRequired;
+                              }
+                              if (_usernameForInput(
+                                    text,
+                                    context
+                                        .read<AuthenticationCubit>()
+                                        .state
+                                        .config,
+                                  ) ==
+                                  null) {
+                                return context.l10n.jidInputInvalid;
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(

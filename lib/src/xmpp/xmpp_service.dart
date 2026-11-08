@@ -39,6 +39,7 @@ import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/defer.dart';
 import 'package:axichat/src/common/event_manager.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';

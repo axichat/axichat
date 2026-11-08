@@ -10,6 +10,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -271,41 +272,61 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                   ),
                 ),
               Expanded(
-                child: CalendarDateGridViewport(
-                  dateStyle: context.textTheme.small.strong,
-                  horizontalDatePadding:
-                      context.spacing.s * 4 + context.borderSide.width,
-                  verticalDatePadding: context.spacing.xs * 2,
-                  columnGap: 0,
-                  child: Column(
-                    children: [
-                      _WeekdayHeaderRow(colors: colors),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            children: grid.weeks
-                                .map(
-                                  (List<DateTime> week) => _MonthWeekRow(
-                                    week: week,
-                                    month: monthAnchor.month,
-                                    selectedDate: widget.state.selectedDate,
-                                    focusedDate: _focusedDate,
-                                    focusNodes: _dateFocusNodes,
-                                    onKeyEvent: _handleDateKey,
-                                    onDateFocused: _focusDate,
-                                    today: DateTime.now(),
-                                    eventsByDate: eventsByDate,
-                                    meetingsByDate: meetingsByDate,
-                                    onDateSelected: widget.onDateActivated,
-                                    onEditEvent: widget.onEditEvent,
-                                  ),
-                                )
-                                .toList(growable: false),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (context.designMode.isRefined &&
+                        constraints.maxWidth <
+                            context.sizing.calendarMonthOverviewBreakpoint) {
+                      return _CompactMonthOverview(
+                        grid: grid,
+                        state: widget.state,
+                        eventsByDate: eventsByDate,
+                        meetingsByDate: meetingsByDate,
+                        focusNodes: _dateFocusNodes,
+                        focusedDate: _focusedDate,
+                        onDateFocused: _focusDate,
+                        onKeyEvent: _handleDateKey,
+                        onDateActivated: widget.onDateActivated,
+                        onEditEvent: widget.onEditEvent,
+                      );
+                    }
+                    return CalendarDateGridViewport(
+                      dateStyle: context.textTheme.small.strong,
+                      horizontalDatePadding:
+                          context.spacing.s * 4 + context.borderSide.width,
+                      verticalDatePadding: context.spacing.xs * 2,
+                      columnGap: 0,
+                      child: Column(
+                        children: [
+                          _WeekdayHeaderRow(colors: colors),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: grid.weeks
+                                    .map(
+                                      (List<DateTime> week) => _MonthWeekRow(
+                                        week: week,
+                                        month: monthAnchor.month,
+                                        selectedDate: widget.state.selectedDate,
+                                        focusedDate: _focusedDate,
+                                        focusNodes: _dateFocusNodes,
+                                        onKeyEvent: _handleDateKey,
+                                        onDateFocused: _focusDate,
+                                        today: DateTime.now(),
+                                        eventsByDate: eventsByDate,
+                                        meetingsByDate: meetingsByDate,
+                                        onDateSelected: widget.onDateActivated,
+                                        onEditEvent: widget.onEditEvent,
+                                      ),
+                                    )
+                                    .toList(growable: false),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -417,10 +438,196 @@ class _MonthGrid {
   }
 }
 
+class _CompactMonthOverview extends StatelessWidget {
+  const _CompactMonthOverview({
+    required this.grid,
+    required this.state,
+    required this.eventsByDate,
+    required this.meetingsByDate,
+    required this.focusNodes,
+    required this.focusedDate,
+    required this.onDateFocused,
+    required this.onKeyEvent,
+    required this.onDateActivated,
+    required this.onEditEvent,
+  });
+
+  final _MonthGrid grid;
+  final CalendarState state;
+  final Map<DateTime, List<DayEvent>> eventsByDate;
+  final Map<DateTime, List<MeetingOccurrence>> meetingsByDate;
+  final Map<DateTime, FocusNode> focusNodes;
+  final DateTime focusedDate;
+  final ValueChanged<DateTime> onDateFocused;
+  final KeyEventResult Function(DateTime, KeyEvent) onKeyEvent;
+  final ValueChanged<DateTime> onDateActivated;
+  final ValueChanged<DayEvent> onEditEvent;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = state.monthEventDays;
+    return ListView(
+      children: [
+        _WeekdayHeaderRow(colors: context.colorScheme, showDividers: false),
+        for (final week in grid.weeks)
+          Row(
+            children: [
+              for (final date in week)
+                Expanded(
+                  child: Focus(
+                    onKeyEvent: (node, event) => onKeyEvent(date, event),
+                    onFocusChange: (focused) {
+                      if (focused) onDateFocused(date);
+                    },
+                    child: AxiButton.ghost(
+                      focusNode: focusNodes[date],
+                      skipTraversal: !DateUtils.isSameDay(date, focusedDate),
+                      widthBehavior: AxiButtonWidth.expand,
+                      padding: EdgeInsets.symmetric(
+                        vertical: context.spacing.xs,
+                      ),
+                      selected: DateUtils.isSameDay(date, state.selectedDate),
+                      semanticLabel: context.l10n.calendarMonthDateSummary(
+                        MaterialLocalizations.of(context).formatFullDate(date),
+                        eventsByDate[date]?.length ?? 0,
+                        meetingsByDate[date]?.length ?? 0,
+                      ),
+                      onPressed: () => onDateActivated(date),
+                      foregroundColor: date.month == state.selectedDate.month
+                          ? context.colorScheme.foreground
+                          : context.colorScheme.mutedForeground,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: context.spacing.xxs,
+                        children: [
+                          Text(
+                            date.day.toString(),
+                            style: DateUtils.isSameDay(date, DateTime.now())
+                                ? context.textTheme.label.strong.copyWith(
+                                    color: context.colorScheme.foreground,
+                                  )
+                                : context.textTheme.label.copyWith(
+                                    color:
+                                        date.month == state.selectedDate.month
+                                        ? context.colorScheme.foreground
+                                        : context.colorScheme.mutedForeground,
+                                  ),
+                          ),
+                          SizedBox(
+                            width: context.sizing.calendarMonthActivitySize,
+                            height: context.sizing.calendarMonthActivitySize,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color:
+                                    eventsByDate[date]?.isNotEmpty == true ||
+                                        meetingsByDate[date]?.isNotEmpty == true
+                                    ? context.colorScheme.primary
+                                    : Colors.transparent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        Divider(
+          height: context.spacing.l,
+          color: context.borderSide.color,
+          thickness: context.borderSide.width,
+        ),
+        if (days.isEmpty)
+          Padding(
+            padding: EdgeInsets.all(context.spacing.m),
+            child: Text(
+              context.l10n.calendarMonthEmpty,
+              style: context.textTheme.muted,
+            ),
+          ),
+        for (final day in days) ...[
+          AxiListButton(
+            onPressed: () => onDateActivated(day.date),
+            trailing: Icon(
+              Icons.chevron_right,
+              size: context.sizing.menuItemIconSize,
+            ),
+            child: Text(
+              MaterialLocalizations.of(context).formatFullDate(day.date),
+              style: context.textTheme.sectionTitle,
+            ),
+          ),
+          for (final event in day.events)
+            AxiListButton(
+              onPressed: () => onEditEvent(event),
+              leading: Icon(
+                Icons.event_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.spacing.xs,
+                children: [
+                  Text(
+                    event.title,
+                    style: context.textTheme.label.strong.copyWith(
+                      color: context.colorScheme.foreground,
+                    ),
+                  ),
+                  Text(
+                    context.l10n.meetingAllDayLabel,
+                    style: context.textTheme.metadata,
+                  ),
+                ],
+              ),
+            ),
+          for (final meeting in day.meetings)
+            AxiListButton(
+              onPressed: () =>
+                  showMeetingDetailsPage(context, meeting: meeting.details),
+              leading: Icon(
+                Icons.groups_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.spacing.xs,
+                children: [
+                  Text(
+                    meeting.title,
+                    style: context.textTheme.label.strong.copyWith(
+                      color: context.colorScheme.foreground,
+                    ),
+                  ),
+                  Text(
+                    meeting.isAllDay
+                        ? context.l10n.meetingAllDayLabel
+                        : context.l10n.commonRangeLabel(
+                            TimeFormatter.formatTime(meeting.start),
+                            TimeFormatter.formatTime(meeting.end),
+                          ),
+                    style: context.textTheme.metadata,
+                  ),
+                  AccountAddressLabel(
+                    address: meeting.details.localAccountAddress,
+                  ),
+                ],
+              ),
+            ),
+          SizedBox(height: context.spacing.m),
+        ],
+      ],
+    );
+  }
+}
+
 class _WeekdayHeaderRow extends StatelessWidget {
-  const _WeekdayHeaderRow({required this.colors});
+  const _WeekdayHeaderRow({required this.colors, this.showDividers = true});
 
   final ShadColorScheme colors;
+  final bool showDividers;
 
   @override
   Widget build(BuildContext context) {
@@ -457,16 +664,20 @@ class _WeekdayHeaderRow extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.card,
-                    border: Border(
-                      right: BorderSide(
-                        color: showRightBorder ? divider : Colors.transparent,
-                        width: context.borderSide.width,
-                      ),
-                      bottom: BorderSide(
-                        color: divider,
-                        width: context.borderSide.width,
-                      ),
-                    ),
+                    border: showDividers
+                        ? Border(
+                            right: BorderSide(
+                              color: showRightBorder
+                                  ? divider
+                                  : Colors.transparent,
+                              width: context.borderSide.width,
+                            ),
+                            bottom: BorderSide(
+                              color: divider,
+                              width: context.borderSide.width,
+                            ),
+                          )
+                        : null,
                   ),
                   child: Center(child: Text(entry.value, style: labelStyle)),
                 ),
@@ -845,17 +1056,31 @@ class _MeetingBullet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: context.spacing.xxs),
-      child: AxiListButton(
-        onPressed: onTap,
-        leading: Icon(
-          Icons.groups_outlined,
-          size: context.sizing.menuItemIconSize,
-        ),
-        child: Text(
-          meeting.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.labelSm.strong,
+      child: LayoutBuilder(
+        builder: (context, constraints) => AxiButton.ghost(
+          onPressed: onTap,
+          widthBehavior: AxiButtonWidth.expand,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.xs,
+            vertical: context.spacing.xxs,
+          ),
+          semanticLabel: meeting.title,
+          tooltip: meeting.title,
+          leading: constraints.maxWidth < context.sizing.iconButtonTapTarget
+              ? null
+              : Icon(
+                  Icons.groups_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              meeting.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelSm.strong,
+            ),
+          ),
         ),
       ),
     );

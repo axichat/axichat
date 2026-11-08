@@ -224,7 +224,9 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
     if (_deleteOperation case final pending?) return pending;
     var deleteMessages = false;
     final completion = Completer<void>();
-    setState(() => _deleteOperation = completion.future);
+    setState(() {
+      _deleteOperation = completion.future;
+    });
     try {
       final l10n = context.l10n;
       final showToast = ShadToaster.maybeOf(context)?.show;

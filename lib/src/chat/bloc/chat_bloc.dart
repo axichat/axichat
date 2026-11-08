@@ -5114,6 +5114,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           .importFromFile(file);
       final model = result.model;
       if (model == null ||
+          model.collection?.method?.isMeetingSchedulingMethod == true ||
           model.journals.isNotEmpty ||
           model.availability.isNotEmpty ||
           model.deletedTaskIds.isNotEmpty ||
@@ -7366,6 +7367,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final forceEmail = state.forceEmailForSend(
       chat,
       quotedMessage: quotedDraft,
+      recipients: event.recipients,
     );
     final split = await _prepareChatRecipientsForSend(
       chat: chat,
@@ -9655,7 +9657,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(null);
       return;
     }
-    final forceEmail = state.forceEmailForSend(chat);
+    final forceEmail = state.forceEmailForSend(
+      chat,
+      recipients: event.recipients,
+    );
     final shouldUseEmail =
         forceEmail ||
         _shouldSendAttachmentsViaEmail(

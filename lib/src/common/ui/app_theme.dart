@@ -69,12 +69,16 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
     required this.timestamp,
     required this.scrollbar,
     required this.scrollbarHover,
+    required this.mediaOverlay,
+    required this.mediaForeground,
   });
 
   final Color recvEdge;
   final Color timestamp;
   final Color scrollbar;
   final Color scrollbarHover;
+  final Color mediaOverlay;
+  final Color mediaForeground;
 
   factory ChatThemeTokens.fromNeutrals(
     ChatNeutrals neutrals,
@@ -86,6 +90,8 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
         timestamp: neutrals.timestampLight,
         scrollbar: neutrals.scrollbarLight,
         scrollbarHover: neutrals.scrollbarHoverLight,
+        mediaOverlay: neutrals.cardDark,
+        mediaForeground: neutrals.foregroundDark,
       );
     }
     return ChatThemeTokens(
@@ -93,6 +99,8 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
       timestamp: neutrals.timestampDark,
       scrollbar: neutrals.scrollbarDark,
       scrollbarHover: neutrals.scrollbarHoverDark,
+      mediaOverlay: neutrals.cardDark,
+      mediaForeground: neutrals.foregroundDark,
     );
   }
 
@@ -102,12 +110,16 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
     Color? timestamp,
     Color? scrollbar,
     Color? scrollbarHover,
+    Color? mediaOverlay,
+    Color? mediaForeground,
   }) {
     return ChatThemeTokens(
       recvEdge: recvEdge ?? this.recvEdge,
       timestamp: timestamp ?? this.timestamp,
       scrollbar: scrollbar ?? this.scrollbar,
       scrollbarHover: scrollbarHover ?? this.scrollbarHover,
+      mediaOverlay: mediaOverlay ?? this.mediaOverlay,
+      mediaForeground: mediaForeground ?? this.mediaForeground,
     );
   }
 
@@ -120,6 +132,11 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
       scrollbar: Color.lerp(scrollbar, other.scrollbar, t) ?? scrollbar,
       scrollbarHover:
           Color.lerp(scrollbarHover, other.scrollbarHover, t) ?? scrollbarHover,
+      mediaOverlay:
+          Color.lerp(mediaOverlay, other.mediaOverlay, t) ?? mediaOverlay,
+      mediaForeground:
+          Color.lerp(mediaForeground, other.mediaForeground, t) ??
+          mediaForeground,
     );
   }
 }
@@ -206,6 +223,7 @@ class AppTheme {
       fontWeight: weight,
       letterSpacing: 0,
     );
+    final mediaShadows = [Shadow(color: neutrals.cardDark, blurRadius: 2)];
     final textTheme = baseTextTheme.copyWith(
       h1Large: heading(baseTextTheme.h1Large, foreground),
       h1: heading(baseTextTheme.h1, foreground),
@@ -267,7 +285,30 @@ class AppTheme {
         ),
         'axi.buttonLabel': semantic(14, 20, FontWeight.w600, foreground),
         'axi.metadata': semantic(12, 16, FontWeight.w400, mutedForeground),
+        'axi.attachmentTitle': semantic(
+          14,
+          20,
+          FontWeight.w500,
+          neutrals.foregroundDark,
+        ).copyWith(shadows: mediaShadows),
+        'axi.attachmentMetadata': semantic(
+          12,
+          16,
+          FontWeight.w400,
+          neutrals.foregroundDark,
+        ).copyWith(shadows: mediaShadows),
+        'axi.countBadge': semantic(12, 16, FontWeight.w600, foreground),
         'axi.accountLabel': semantic(14, 20, FontWeight.w400, foreground),
+        'axi.menuLabel': semantic(
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS
+              ? 16
+              : 14,
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS
+              ? 24
+              : 20,
+          FontWeight.w400,
+          foreground,
+        ),
         'axi.menuSectionLabel': semantic(
           12,
           16,

@@ -506,7 +506,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             const Spacer(),
             AxiButton.outline(
               onPressed: () => pop(_EditTaskCloseAction.cancel),
-              child: Text(context.l10n.commonCancel),
+              child: Text(context.l10n.commonGoBack),
             ),
             AxiButton.primary(
               onPressed: () => pop(_EditTaskCloseAction.save),

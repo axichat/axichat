@@ -2825,13 +2825,21 @@ class _HomeSecondaryChatPane extends StatelessWidget {
     if (chatId == null || chatId.isEmpty) {
       return const SizedBox.shrink();
     }
-    return Chat(
-      active: active,
-      syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
-      calendarSurfaceActive: chatCalendarActive,
-      compactExitController: compactExitController,
-      operationOverlay: OperationOverlay(
-        padding: EdgeInsets.all(context.spacing.m),
+    return BlocBuilder<ChatsCubit, ChatsState>(
+      buildWhen: (previous, current) =>
+          previous.navigation.composerTransport !=
+          current.navigation.composerTransport,
+      builder: (context, state) => Chat(
+        active: active,
+        composerTransport: state.openJid == chatId
+            ? state.navigation.composerTransport
+            : null,
+        syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
+        calendarSurfaceActive: chatCalendarActive,
+        compactExitController: compactExitController,
+        operationOverlay: OperationOverlay(
+          padding: EdgeInsets.all(context.spacing.m),
+        ),
       ),
     );
   }

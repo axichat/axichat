@@ -159,6 +159,7 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
         ],
       ),
       callbackText: l10n.chatInviteConfirmLabel,
+      cancelLabel: widget.revoking ? l10n.commonGoBack : l10n.commonCancel,
       loading: _submission != null,
       callback: _submit,
       showPrimaryButton: !widget.revoking,

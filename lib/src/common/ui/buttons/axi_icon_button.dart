@@ -302,7 +302,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             !widget.preserveDesktopSurface &&
             widget.variant != AxiIconButtonVariant.primary;
         final Color fallbackForeground = widget.selected == true
-            ? context.colorScheme.foreground
+            ? context.designMode.isRefined
+                  ? context.colorScheme.primary
+                  : context.colorScheme.foreground
             : switch (widget.variant) {
                 AxiIconButtonVariant.destructive =>
                   context.colorScheme.destructive,
@@ -330,13 +332,18 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final Color selectedTint = context.colorScheme.primary.withValues(
           alpha: context.motion.tapHoverAlpha,
         );
-        final Color resolvedBorder = (isSelected && widget.borderColor == null)
+        final Color resolvedBorder =
+            (isSelected &&
+                !context.designMode.isRefined &&
+                widget.borderColor == null)
             ? (widget.variant == AxiIconButtonVariant.ghost
                   ? Colors.transparent
                   : context.colorScheme.primary)
             : baseBorder;
         final Color resolvedBackground =
-            (isSelected && widget.backgroundColor == null)
+            (isSelected &&
+                !context.designMode.isRefined &&
+                widget.backgroundColor == null)
             ? Color.alphaBlend(selectedTint, baseBackground)
             : baseBackground;
         final bool enabled =
@@ -423,7 +430,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           borderRadius: widget.resolvedCornerRadius == null
               ? BorderRadius.circular(context.radii.squircle)
               : BorderRadius.circular(widget.resolvedCornerRadius!),
-          side: focused || isSelected
+          side: focused || (isSelected && !context.designMode.isRefined)
               ? context.borderSide.copyWith(
                   color: focused
                       ? AppTheme.focusIndicatorColor(

@@ -1288,7 +1288,7 @@ class EmailService {
   final Map<String, ExternalEmailAccountFailure> _externalAccountFailures = {};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
   _ExternalEmailAccountOperation? _externalAccountOperation;
-  bool _externalEmailSendingEntitled = false;
+  bool? _externalEmailSendingEntitled;
   bool _foregroundKeepaliveEnabled = false;
   bool _foregroundKeepaliveLeaseAcquired = false;
   int _foregroundKeepaliveOperationId = 0;
@@ -2826,7 +2826,7 @@ class EmailService {
   bool get externalEmailSendingAvailable {
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     final principalDomain = addressDomainPart(principalAddress);
-    return _externalEmailSendingEntitled &&
+    return _externalEmailSendingEntitled == true &&
         principalDomain != null &&
         EndpointConfig(domain: principalDomain).isAxiImDomain;
   }
@@ -2850,6 +2850,12 @@ class EmailService {
     }
     final account = _externalAccounts.accountFor(accountAddress);
     if (account == null) return EmailSendingAvailability.unavailable;
+    if (account.status == ExternalEmailAccountStatus.authenticationRequired) {
+      return EmailSendingAvailability.authenticationRequired;
+    }
+    if (_externalEmailSendingEntitled == null) {
+      return EmailSendingAvailability.eligibilityUnknown;
+    }
     if (!externalEmailSendingAvailable) {
       return EmailSendingAvailability.subscriptionRequired;
     }
@@ -5087,7 +5093,7 @@ class EmailService {
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
     _externalAccountsRequiringAuthentication.clear();
     _externalAccountFailures.clear();
-    _externalEmailSendingEntitled = false;
+    _externalEmailSendingEntitled = null;
     _publishExternalAccounts();
   }
 
@@ -5365,27 +5371,84 @@ class EmailService {
   }
 
   Future<List<String>> availableEmailConversationAccounts() async {
-    final accounts = <String>[];
+    return List<String>.unmodifiable([
+      for (final account in await emailConversationAccountChoices())
+        if (account.isAvailable) account.address,
+    ]);
+  }
+
+  Future<List<ConversationAccountChoice>>
+  emailConversationAccountChoices() async {
+    final addresses = <String>{};
     for (final accountId in await configuredDeltaAccountIds()) {
       final address = normalizedAddressValue(addressForDeltaAccount(accountId));
-      if (address != null && canSendFromAddress(address)) {
-        accounts.add(address);
-      }
+      if (address != null) addresses.add(address);
     }
-    return List<String>.unmodifiable(accounts);
+    final configuredAddresses = Set<String>.of(addresses);
+    for (final account in externalAccounts.accounts) {
+      final address = normalizedAddressValue(account.address);
+      if (address != null) addresses.add(address);
+    }
+    return List<ConversationAccountChoice>.unmodifiable([
+      for (final address in addresses)
+        ConversationAccountChoice(
+          address: address,
+          unavailableReason: !configuredAddresses.contains(address)
+              ? ConversationAccountUnavailableReason.unavailable
+              : switch (sendingAvailabilityForAddress(address)) {
+                  EmailSendingAvailability.available => null,
+                  EmailSendingAvailability.eligibilityUnknown =>
+                    ConversationAccountUnavailableReason.sendingAccessUnknown,
+                  EmailSendingAvailability.subscriptionRequired =>
+                    ConversationAccountUnavailableReason.subscriptionRequired,
+                  EmailSendingAvailability.authenticationRequired =>
+                    ConversationAccountUnavailableReason.authenticationRequired,
+                  EmailSendingAvailability.unavailable =>
+                    ConversationAccountUnavailableReason.unavailable,
+                },
+        ),
+    ]);
   }
 
   Future<Chat> ensureChatForAccountAddress({
     required String accountAddress,
     required String address,
     String? displayName,
+    bool provisional = false,
   }) async {
+    final generation = _credentialSession.generation;
     await _ensureReady();
     final scope = _requireActiveScope();
     if (!canSendFromAddress(accountAddress)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final account = await _accountBindingForAddress(accountAddress);
+    if (provisional) {
+      final accountJid = validatedBareAddress(accountAddress);
+      final peerJid = validatedBareAddress(address);
+      if (accountJid == null || peerJid == null) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      final chat = await _trackAppDatabaseOperation(() async {
+        final db = await _databaseBuilder();
+        if (scope != _requireActiveScope() ||
+            generation != _credentialSession.generation ||
+            !canSendFromAddress(accountAddress)) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
+        return db.ensureDirectChat(
+          accountJid: accountJid,
+          peerJid: peerJid,
+          transport: MessageTransport.email,
+          provisional: true,
+        );
+      });
+      if (scope != _requireActiveScope() ||
+          generation != _credentialSession.generation) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      return chat;
+    }
     return _ensureChatForAccount(
       scope: scope,
       account: account,

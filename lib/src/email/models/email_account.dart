@@ -17,6 +17,7 @@ enum EmailSendingAvailability {
   available,
   subscriptionRequired,
   authenticationRequired,
+  eligibilityUnknown,
   unavailable,
 }
 

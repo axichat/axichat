@@ -22,6 +22,7 @@ class AxiMenuAction {
     required this.label,
     this.sectionLabel,
     this.description,
+    this.descriptionChild,
     this.child,
     this.icon,
     this.leading,
@@ -38,6 +39,7 @@ class AxiMenuAction {
   final String label;
   final String? sectionLabel;
   final String? description;
+  final Widget? descriptionChild;
   final Widget? child;
   final IconData? icon;
   final Widget? leading;
@@ -103,6 +105,7 @@ class AxiMenu extends StatefulWidget {
     this.maxWidth,
     this.maxHeight,
     this.footer,
+    this.initialItemKey,
   }) : isInline = false;
 
   const AxiMenu.inline({super.key, required this.actions})
@@ -110,7 +113,8 @@ class AxiMenu extends StatefulWidget {
       minWidth = null,
       maxWidth = null,
       maxHeight = null,
-      footer = null;
+      footer = null,
+      initialItemKey = null;
 
   final bool isInline;
   final List<AxiMenuAction> actions;
@@ -118,6 +122,7 @@ class AxiMenu extends StatefulWidget {
   final double? maxWidth;
   final double? maxHeight;
   final Widget? footer;
+  final Object? initialItemKey;
 
   @override
   State<AxiMenu> createState() => _AxiMenuState();
@@ -211,6 +216,7 @@ class _AxiMenuState extends State<AxiMenu> {
     final menu = AxiCollectionFocus(
       controller: _focusController,
       autofocus: autofocus,
+      initialItemKey: widget.initialItemKey,
       itemKeys: <Object>[
         for (final action in widget.actions)
           if (action.canRequestFocus) action.key,
@@ -262,6 +268,19 @@ class _AxiMenuState extends State<AxiMenu> {
             focusNode: _menuFocusNode,
             autofocus: !autofocus,
             onKeyEvent: _enterMenu,
+            onFocusChange: (focused) {
+              if (!focused ||
+                  !_menuFocusNode.hasPrimaryFocus ||
+                  widget.initialItemKey == null) {
+                return;
+              }
+              final itemContext = _focusController.itemContext(
+                widget.initialItemKey!,
+              );
+              if (itemContext != null) {
+                unawaited(Scrollable.ensureVisible(itemContext));
+              }
+            },
             child: menu,
           ),
         ),
@@ -391,7 +410,11 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final Color background = selected
             ? context.colorScheme.accent
             : context.colorScheme.background.withValues(alpha: 0);
-        final textStyle = context.textTheme.small.copyWith(color: foreground);
+        final textStyle =
+            (context.designMode.isRefined
+                    ? context.textTheme.menuLabel
+                    : context.textTheme.small)
+                .copyWith(color: foreground);
         final Widget leadingIcon = widget.action.loading
             ? Padding(
                 padding: EdgeInsets.only(right: context.spacing.s),
@@ -440,7 +463,11 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         Widget content = ConstrainedBox(
           constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.designMode.isRefined
+                  ? context.spacing.m
+                  : context.spacing.s,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -479,12 +506,15 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                           ),
                         ),
                       ),
-                      if (widget.action.description != null)
+                      if (widget.action.description != null ||
+                          widget.action.descriptionChild != null)
                         Padding(
                           padding: EdgeInsets.only(bottom: context.spacing.s),
-                          child: Text(
-                            widget.action.description!,
+                          child: DefaultTextStyle(
                             style: context.textTheme.metadata,
+                            child:
+                                widget.action.descriptionChild ??
+                                Text(widget.action.description!),
                           ),
                         ),
                     ],

@@ -420,3 +420,98 @@ abstract class CalendarIcsMeta with _$CalendarIcsMeta {
   factory CalendarIcsMeta.fromJson(Map<String, dynamic> json) =>
       _$CalendarIcsMetaFromJson(json);
 }
+
+class CalendarConference {
+  const CalendarConference._(this.property, this.uri);
+
+  final CalendarRawProperty property;
+  final Uri uri;
+
+  static Uri? parseUri(String value) {
+    final trimmed = value.trim();
+    if (trimmed.contains(RegExp(r'[\x00-\x20\x7f]'))) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.userInfo.isNotEmpty) return null;
+    return switch (uri.scheme.toLowerCase()) {
+      'http' || 'https' when uri.host.isNotEmpty => uri,
+      'tel' || 'sip' || 'sips' || 'xmpp' when uri.path.isNotEmpty => uri,
+      _ => null,
+    };
+  }
+
+  static CalendarConference? fromProperty(CalendarRawProperty property) {
+    if (property.name.toUpperCase() != 'CONFERENCE') return null;
+    final valueTypes = property.parameters
+        .where((parameter) => parameter.name.toUpperCase() == 'VALUE')
+        .expand((parameter) => parameter.values);
+    if (valueTypes.any((value) => value.toUpperCase() != 'URI')) return null;
+    final uri = parseUri(property.value);
+    return uri == null ? null : CalendarConference._(property, uri);
+  }
+
+  Set<String> get features => {
+    for (final parameter in property.parameters)
+      if (parameter.name.toUpperCase() == 'FEATURE')
+        for (final value in parameter.values)
+          ...value.split(',').map((feature) => feature.trim().toUpperCase()),
+  };
+
+  bool get isModerator => features.contains('MODERATOR');
+  bool get isVideo => features.contains('VIDEO');
+  bool get isPhone => features.contains('PHONE') || uri.scheme == 'tel';
+
+  String? get label {
+    for (final parameter in property.parameters) {
+      if (parameter.name.toUpperCase() != 'LABEL') continue;
+      for (final value in parameter.values) {
+        if (value.trim().isNotEmpty) return value.trim();
+      }
+    }
+    return null;
+  }
+}
+
+extension CalendarIcsConferencing on CalendarIcsMeta {
+  List<CalendarConference> get attendeeConferences => List.unmodifiable([
+    for (final property in rawProperties)
+      if (CalendarConference.fromProperty(property) case final conference?)
+        if (!conference.isModerator) conference,
+  ]);
+
+  CalendarIcsMeta withConferenceUri(String value) {
+    final trimmed = value.trim();
+    final conferences = attendeeConferences;
+    final existing = conferences.firstOrNull;
+    if (existing == null && trimmed.isEmpty) return this;
+    if (existing?.uri.toString() == trimmed) return this;
+    final uri = trimmed.isEmpty ? null : CalendarConference.parseUri(trimmed);
+    if (trimmed.isNotEmpty && uri == null) {
+      throw const FormatException('Invalid conference URI.');
+    }
+    final properties = rawProperties.toList();
+    final index = existing == null
+        ? properties.length
+        : properties.indexOf(existing.property);
+    if (uri == null) {
+      properties.removeAt(index);
+    } else {
+      final property = CalendarRawProperty(
+        name: 'CONFERENCE',
+        value: uri.toString(),
+        encodedValue: uri.toString(),
+        parameters: [
+          const CalendarPropertyParameter(name: 'VALUE', values: ['URI']),
+          if (existing != null)
+            for (final parameter in existing.property.parameters)
+              if (parameter.name.toUpperCase() != 'VALUE') parameter,
+        ],
+      );
+      if (existing == null) {
+        properties.add(property);
+      } else {
+        properties[index] = property;
+      }
+    }
+    return copyWith(rawProperties: properties);
+  }
+}

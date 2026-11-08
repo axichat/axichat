@@ -9,6 +9,32 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get chatAxichatInviteAddCompact => 'Axichat-Einladung hinzufügen';
+
+  @override
+  String get conversationAccountXmppOnly => 'Nur XMPP';
+
+  @override
+  String get conversationAccountEmailOnly => 'Nur E-Mail';
+
+  @override
+  String get conversationAccountMixedTransports =>
+      'Gemischte Empfänger nicht unterstützt';
+
+  @override
+  String get conversationAccountDisabled => 'In Einstellungen deaktiviert';
+
+  @override
+  String get conversationAccountSignInRequired => 'Erneut anmelden';
+
+  @override
+  String get conversationAccountAccessUnknown => 'Sendeberechtigung ungeprüft';
+
+  @override
+  String get conversationAccountPlanRestricted =>
+      'Versand im Tarif nicht enthalten';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return '$chatTitle aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.';
   }
@@ -25,6 +51,45 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsCurrentPlan => 'Aktueller Tarif';
+
+  @override
+  String get settingsPlanUnavailable => 'Nicht verfügbar';
+
+  @override
+  String get settingsSubscriptionManagement =>
+      'Verwalte dein Abonnement auf axi.chat.';
+
+  @override
+  String get chatSettingsChattingWith => 'Im Chat mit';
+
+  @override
+  String get chatSettingsSendingFrom => 'Senden über';
+
+  @override
+  String get linkedAccountsPushNotice =>
+      'Push-Mitteilungen sind nur für dein Hauptkonto verfügbar.';
+
+  @override
+  String get meetingConferenceLabel => 'Online-Zugang';
+
+  @override
+  String get meetingConferenceLinkLabel => 'Video- oder Anruflink';
+
+  @override
+  String get meetingJoinConference => 'Am Meeting teilnehmen';
+
+  @override
+  String get meetingDialInLabel => 'Einwahl';
+
+  @override
+  String get meetingEventPageLabel => 'Veranstaltungsseite';
+
+  @override
+  String get meetingConferenceInvalid =>
+      'Gib einen gültigen, vollständigen Anruflink ein.';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -1193,8 +1258,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get conversationChooseAccount => 'Sendekonto auswählen';
 
   @override
-  String get conversationAccountUnavailable =>
-      'Das ausgewählte Konto ist für diese Unterhaltung nicht verfügbar.';
+  String get conversationOpenWith => 'Öffnen mit';
+
+  @override
+  String get conversationAccountUnavailable => 'Konto nicht verfügbar';
 
   @override
   String conversationPrincipalOnly(String account) {
@@ -1763,6 +1830,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commonBack => 'Zurück';
 
   @override
+  String get commonGoBack => 'Zurück';
+
+  @override
+  String get authVerifyPasswordAction => 'Passwort bestätigen';
+
+  @override
+  String get emailEncryptionEnableAction => 'Verschlüsselung aktivieren';
+
+  @override
+  String get emailEncryptionChooseKeyAction => 'Schlüsseleinrichtung wählen';
+
+  @override
   String get composeTitle => 'Verfassen';
 
   @override
@@ -2216,7 +2295,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get notificationsDialogIgnore => 'Ignorieren';
 
   @override
-  String get notificationsDialogContinue => 'Fortfahren';
+  String get notificationsDialogContinue => 'Benachrichtigungen aktivieren';
 
   @override
   String get notificationsDialogDescription =>
@@ -2327,6 +2406,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarDayEventsEmpty => 'Keine Tagesereignisse fur dieses Datum';
+
+  @override
+  String get calendarMonthEmpty =>
+      'Keine Ereignisse oder Besprechungen in diesem Monat';
 
   @override
   String get calendarDayEventsAdd => 'Tagestermin hinzufügen';
@@ -8171,7 +8254,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get recoveryNeutralEmailSent =>
-      'Wenn Konto und Wiederherstellungs-E-Mail übereinstimmen, wurde ein Code gesendet.';
+      'Wenn Konto und Wiederherstellungs-E-Mail übereinstimmen, wurde ein Code gesendet. Prüfe deinen Posteingang und Spamordner.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>
@@ -8222,7 +8305,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get recoveryEmailSetupCodeHint =>
-      'Gib den Code ein, der an deine Wiederherstellungs-E-Mail gesendet wurde.';
+      'Gib den Code ein, der an deine Wiederherstellungs-E-Mail gesendet wurde. Prüfe auch den Spamordner.';
 
   @override
   String get recoveryTotpSetupHint =>

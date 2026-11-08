@@ -203,6 +203,7 @@ class DraftComposerView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
+                  presentation: RecipientChipsBarPresentation.form,
                   inputController: recipientInputController,
                   inputFocusNode: recipientInputFocusNode,
                   inputError: recipientInputError,

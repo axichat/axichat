@@ -5,13 +5,14 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 Future<bool?> confirm(
   BuildContext context, {
   String title = '',
   String? message,
   String? text,
-  String confirmLabel = '',
+  required String confirmLabel,
   String cancelLabel = '',
   String? titleChipLabel,
   AxiStatusChipTone titleChipTone = AxiStatusChipTone.neutral,
@@ -24,11 +25,10 @@ Future<bool?> confirm(
 }) {
   final resolvedTitle = title.isEmpty ? context.l10n.commonConfirm : title;
   final resolvedMessage = message ?? text ?? context.l10n.commonAreYouSure;
-  final resolvedConfirmLabel = confirmLabel.isEmpty
-      ? context.l10n.commonContinue
-      : confirmLabel;
   final resolvedCancelLabel = cancelLabel.isEmpty
-      ? context.l10n.commonCancel
+      ? destructiveConfirm
+            ? context.l10n.commonGoBack
+            : context.l10n.commonCancel
       : cancelLabel;
   final Widget? dialogBody = checkboxLabel != null
       ? _ConfirmCheckboxContent(
@@ -53,11 +53,11 @@ Future<bool?> confirm(
       final Widget confirmButton = destructiveConfirm
           ? AxiButton.destructive(
               onPressed: () => pop(true),
-              child: Text(resolvedConfirmLabel),
+              child: Text(confirmLabel),
             )
           : AxiButton.primary(
               onPressed: () => pop(true),
-              child: Text(resolvedConfirmLabel),
+              child: Text(confirmLabel),
             );
       return AxiDialog(
         constraints: BoxConstraints(
@@ -245,9 +245,13 @@ class _EmailSendConfirmationDialogState
               dontShowAgain: false,
             ),
           ),
-          child: Text(l10n.commonCancel),
+          child: Text(l10n.commonGoBack),
         ),
         AxiButton.primary(
+          leading: Icon(
+            LucideIcons.send,
+            size: context.sizing.menuItemIconSize,
+          ),
           onPressed: () => pop(
             EmailSendConfirmationDecision(
               confirmed: true,

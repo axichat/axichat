@@ -364,6 +364,7 @@ class SystemShareTargetService {
     if (validatedBareAddress(chat.accountJid) == null ||
         validatedBareAddress(chat.peerJid) == null ||
         chat.isDetachedArchive ||
+        chat.provisional ||
         chat.hidden ||
         chat.archived ||
         chat.spam ||

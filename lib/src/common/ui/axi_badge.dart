@@ -6,10 +6,11 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/status_colors.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
-enum AxiStatusChipTone { info, success, warning, neutral }
+enum AxiStatusChipTone { info, success, warning, error, neutral }
 
 class AxiStatusChip extends StatelessWidget {
   const AxiStatusChip({
@@ -31,6 +32,7 @@ class AxiStatusChip extends StatelessWidget {
         context.designMode.isRefined ? colors.info : colors.primary,
       AxiStatusChipTone.success => colors.green,
       AxiStatusChipTone.warning => colors.warning,
+      AxiStatusChipTone.error => colors.destructive,
       AxiStatusChipTone.neutral => colors.mutedForeground,
     };
     return Text(
@@ -66,7 +68,9 @@ class AxiCountBadgeMetrics {
     final textPainter = TextPainter(
       text: TextSpan(
         text: displayText,
-        style: context.textTheme.small.copyWith(fontWeight: FontWeight.w700),
+        style: context.designMode.isRefined
+            ? context.textTheme.countBadge
+            : context.textTheme.small.copyWith(fontWeight: FontWeight.w700),
       ),
       maxLines: 1,
       textDirection: Directionality.of(context),
@@ -75,13 +79,21 @@ class AxiCountBadgeMetrics {
     final textSize = textPainter.size;
     textPainter.dispose();
     final resolvedMinimumDiameter =
-        minimumDiameter ?? context.sizing.iconButtonIconSize;
+        minimumDiameter ??
+        (context.designMode.isRefined
+            ? context.sizing.countBadgeMinHeight
+            : context.sizing.iconButtonIconSize);
     return AxiCountBadgeMetrics(
       count: count,
       displayText: displayText,
       size: Size(
         math.max(resolvedMinimumDiameter, textSize.width + (spacing.xs * 2)),
-        math.max(resolvedMinimumDiameter, textSize.height + (spacing.xxs * 2)),
+        math.max(
+          resolvedMinimumDiameter,
+          context.designMode.isRefined
+              ? textSize.height
+              : textSize.height + (spacing.xxs * 2),
+        ),
       ),
     );
   }
@@ -140,17 +152,21 @@ class AxiCountBadge extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: spacing.xs,
-              vertical: spacing.xxs,
+              vertical: context.designMode.isRefined ? 0 : spacing.xxs,
             ),
             child: Center(
               child: Text(
                 resolvedMetrics.displayText,
                 maxLines: 1,
                 textAlign: TextAlign.center,
-                style: context.textTheme.small.copyWith(
-                  color: textColor ?? colors.destructiveForeground,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: context.designMode.isRefined
+                    ? context.textTheme.countBadge.copyWith(
+                        color: textColor ?? colors.destructiveForeground,
+                      )
+                    : context.textTheme.small.copyWith(
+                        color: textColor ?? colors.destructiveForeground,
+                        fontWeight: FontWeight.w700,
+                      ),
               ),
             ),
           ),

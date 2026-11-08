@@ -135,6 +135,7 @@ class _RosterListBody extends StatelessWidget {
                             await confirm(
                                   context,
                                   text: l10n.rosterRemoveConfirm(item.jid),
+                                  confirmLabel: l10n.contactsRemoveContactLabel,
                                 ) ==
                                 true &&
                             context.mounted) {

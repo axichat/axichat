@@ -450,9 +450,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               final timeSelectors = _DeadlineTimeSelectors(
                 showTimeSelectors: widget.showTimeSelectors,
                 selectedHour: selectedTime.hour,
-                selectedMinute: _roundToFive(selectedTime.minute),
+                selectedMinute: selectedTime.minute,
                 hourValues: _hourValues,
-                minuteValues: _minuteValues,
+                minuteValues: _minuteChoices(selectedTime.minute),
                 onHourSelected: handleHourSelected,
                 onMinuteSelected: handleMinuteSelected,
                 framed: false,
@@ -837,9 +837,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         final timeSelectors = _DeadlineTimeSelectors(
           showTimeSelectors: widget.showTimeSelectors,
           selectedHour: selectedTime.hour,
-          selectedMinute: _roundToFive(selectedTime.minute),
+          selectedMinute: selectedTime.minute,
           hourValues: _hourValues,
-          minuteValues: _minuteValues,
+          minuteValues: _minuteChoices(selectedTime.minute),
           onHourSelected: _onHourSelected,
           onMinuteSelected: _onMinuteSelected,
         );
@@ -948,10 +948,10 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     return DateFormat.yMMMM().format(date);
   }
 
-  int _roundToFive(int minute) {
-    final rounded = (minute / 5).round() * 5;
-    return rounded == 60 ? 0 : rounded;
-  }
+  List<int> _minuteChoices(int selectedMinute) =>
+      _minuteValues.contains(selectedMinute)
+      ? _minuteValues
+      : ([..._minuteValues, selectedMinute]..sort());
 }
 
 List<String> _weekdayLabels(BuildContext context) {
@@ -1450,6 +1450,9 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
     final daysInMonth = DateTime(year, month + 1, 0).day;
     final spacing = context.spacing;
+    final EdgeInsets datePadding = context.designMode.isRefined
+        ? EdgeInsets.zero
+        : AxiButtonSize.sm.padding(spacing);
 
     final days = <DateTime?>[];
     for (var i = 0; i < firstWeekday; i++) {
@@ -1474,9 +1477,11 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     return Padding(
       padding: EdgeInsets.all(spacing.s),
       child: CalendarDateGridViewport(
-        dateStyle: context.textTheme.label,
-        horizontalDatePadding: AxiButtonSize.sm.padding(spacing).horizontal,
-        verticalDatePadding: AxiButtonSize.sm.padding(spacing).vertical,
+        dateStyle: context.designMode.isRefined
+            ? context.textTheme.body
+            : context.textTheme.label,
+        horizontalDatePadding: datePadding.horizontal,
+        verticalDatePadding: datePadding.vertical,
         columnGap: spacing.xs,
         preferredColumnWidth: context.sizing.buttonHeightRegular,
         child: LayoutBuilder(
@@ -1571,6 +1576,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                                   ? AxiButtonVariant.ghost
                                   : AxiButtonVariant.outline,
                               size: AxiButtonSize.sm,
+                              padding: datePadding,
                               widthBehavior: AxiButtonWidth.expand,
                               selected: isSelected,
                               onPressed: isDisabled

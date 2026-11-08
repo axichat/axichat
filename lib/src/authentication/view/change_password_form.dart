@@ -362,7 +362,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                           : AxiButtonWidth.fit,
                       loading: submitting,
                       onPressed: submitting ? null : () => _onPressed(context),
-                      child: Text(context.l10n.commonContinue),
+                      child: Text(context.l10n.profileChangePassword),
                     ),
                   ),
                 ],

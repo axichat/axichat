@@ -105,6 +105,54 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @chatAxichatInviteAddCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Axichat invitation'**
+  String get chatAxichatInviteAddCompact;
+
+  /// No description provided for @conversationAccountXmppOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'XMPP only'**
+  String get conversationAccountXmppOnly;
+
+  /// No description provided for @conversationAccountEmailOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Email only'**
+  String get conversationAccountEmailOnly;
+
+  /// No description provided for @conversationAccountMixedTransports.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed recipients not supported'**
+  String get conversationAccountMixedTransports;
+
+  /// No description provided for @conversationAccountDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled in Settings'**
+  String get conversationAccountDisabled;
+
+  /// No description provided for @conversationAccountSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get conversationAccountSignInRequired;
+
+  /// No description provided for @conversationAccountAccessUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending access unverified'**
+  String get conversationAccountAccessUnknown;
+
+  /// No description provided for @conversationAccountPlanRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending unavailable on this plan'**
+  String get conversationAccountPlanRestricted;
+
   /// No description provided for @chatsRemoveConfirmMessage.
   ///
   /// In en, this message translates to:
@@ -116,6 +164,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}'**
   String chatSelectionRemoveConfirmMessage(num count);
+
+  /// No description provided for @settingsCurrentPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Current plan'**
+  String get settingsCurrentPlan;
+
+  /// No description provided for @settingsPlanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get settingsPlanUnavailable;
+
+  /// No description provided for @settingsSubscriptionManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your subscription at axi.chat.'**
+  String get settingsSubscriptionManagement;
+
+  /// No description provided for @chatSettingsChattingWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Chatting with'**
+  String get chatSettingsChattingWith;
+
+  /// No description provided for @chatSettingsSendingFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from'**
+  String get chatSettingsSendingFrom;
+
+  /// No description provided for @linkedAccountsPushNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications are available only for your main account.'**
+  String get linkedAccountsPushNotice;
+
+  /// No description provided for @meetingConferenceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Online access'**
+  String get meetingConferenceLabel;
+
+  /// No description provided for @meetingConferenceLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Video or call link'**
+  String get meetingConferenceLinkLabel;
+
+  /// No description provided for @meetingJoinConference.
+  ///
+  /// In en, this message translates to:
+  /// **'Join meeting'**
+  String get meetingJoinConference;
+
+  /// No description provided for @meetingDialInLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dial-in'**
+  String get meetingDialInLabel;
+
+  /// No description provided for @meetingEventPageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Event page'**
+  String get meetingEventPageLabel;
+
+  /// No description provided for @meetingConferenceInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid, complete call link.'**
+  String get meetingConferenceInvalid;
 
   /// No description provided for @chatsDeleteLocalConfirmMessage.
   ///
@@ -2169,10 +2289,16 @@ abstract class AppLocalizations {
   /// **'Choose sending account'**
   String get conversationChooseAccount;
 
+  /// No description provided for @conversationOpenWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with'**
+  String get conversationOpenWith;
+
   /// No description provided for @conversationAccountUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'The selected account is unavailable for this conversation.'**
+  /// **'Account unavailable'**
   String get conversationAccountUnavailable;
 
   /// No description provided for @conversationPrincipalOnly.
@@ -3127,6 +3253,30 @@ abstract class AppLocalizations {
   /// **'Back'**
   String get commonBack;
 
+  /// No description provided for @commonGoBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Go back'**
+  String get commonGoBack;
+
+  /// No description provided for @authVerifyPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify password'**
+  String get authVerifyPasswordAction;
+
+  /// No description provided for @emailEncryptionEnableAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable encryption'**
+  String get emailEncryptionEnableAction;
+
+  /// No description provided for @emailEncryptionChooseKeyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose key setup'**
+  String get emailEncryptionChooseKeyAction;
+
   /// No description provided for @composeTitle.
   ///
   /// In en, this message translates to:
@@ -3921,7 +4071,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsDialogContinue.
   ///
   /// In en, this message translates to:
-  /// **'Continue'**
+  /// **'Enable notifications'**
   String get notificationsDialogContinue;
 
   /// No description provided for @notificationsDialogDescription.
@@ -4121,6 +4271,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No day-level events for this date'**
   String get calendarDayEventsEmpty;
+
+  /// No description provided for @calendarMonthEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events or meetings this month'**
+  String get calendarMonthEmpty;
 
   /// No description provided for @calendarDayEventsAdd.
   ///
@@ -13835,7 +13991,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryNeutralEmailSent.
   ///
   /// In en, this message translates to:
-  /// **'If the account and recovery email match, a code was sent.'**
+  /// **'If the account and recovery email match, a code was sent. Check your inbox and spam folder.'**
   String get recoveryNeutralEmailSent;
 
   /// No description provided for @recoveryAuthenticatorCodeHint.
@@ -13919,7 +14075,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryEmailSetupCodeHint.
   ///
   /// In en, this message translates to:
-  /// **'Enter the code sent to your recovery email.'**
+  /// **'Enter the code sent to your recovery email. If you don’t see the email, check your spam folder.'**
   String get recoveryEmailSetupCodeHint;
 
   /// No description provided for @recoveryTotpSetupHint.

@@ -1872,6 +1872,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<ResolvedDraftRecipient> resolveDraftRecipientForChat({
+    required String chatId,
+    required MessageTransport transport,
+  }) async {
+    final db = await database;
+    final portable = await _portableDraftRecipientsInDb(db, [
+      DraftRecipientSelection.chat(
+        chatId: chatId,
+        role: 'to',
+        transport: transport,
+      ),
+    ]);
+    final resolved = await _resolveDraftRecipientsInDb(db, portable);
+    if (resolved.length != 1 || !resolved.single.isAvailable) {
+      throw XmppMessageException();
+    }
+    return resolved.single;
+  }
+
   Future<List<DraftRecipientData>> _portableDraftRecipientsInDb(
     XmppDatabase db,
     Iterable<DraftRecipientSelection> selections,
@@ -2076,20 +2095,40 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<List<String>> availableXmppConversationAccounts() async {
+    return List<String>.unmodifiable([
+      for (final account in await xmppConversationAccountChoices())
+        if (account.isAvailable) account.address,
+    ]);
+  }
+
+  Future<List<ConversationAccountChoice>>
+  xmppConversationAccountChoices() async {
     final principalJid = _validatedNormalizedBareJid(myJid);
     if (principalJid == null) return const [];
-    return _dbOpReturning<XmppDatabase, List<String>>((db) async {
+    return _dbOpReturning<XmppDatabase, List<ConversationAccountChoice>>((
+      db,
+    ) async {
       final linkedAccounts = await db.getLinkedXmppAccounts(
         principalJid: principalJid,
       );
-      return List<String>.unmodifiable([
-        if (_connectionForAccount(principalJid) != null) principalJid,
+      return List<ConversationAccountChoice>.unmodifiable([
+        ConversationAccountChoice(
+          address: principalJid,
+          unavailableReason: _connectionForAccount(principalJid) == null
+              ? ConversationAccountUnavailableReason.unavailable
+              : null,
+        ),
         for (final account in linkedAccounts)
-          if (account.enabled &&
-              _validatedNormalizedBareJid(account.accountJid) ==
-                  account.accountJid &&
-              _connectionForAccount(account.accountJid) != null)
-            account.accountJid,
+          ConversationAccountChoice(
+            address: account.accountJid,
+            unavailableReason: !account.enabled
+                ? ConversationAccountUnavailableReason.disabled
+                : _validatedNormalizedBareJid(account.accountJid) !=
+                          account.accountJid ||
+                      _connectionForAccount(account.accountJid) == null
+                ? ConversationAccountUnavailableReason.unavailable
+                : null,
+          ),
       ]);
     });
   }
@@ -2097,6 +2136,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<Chat> ensureXmppChatForPeer({
     required String accountJid,
     required String peerJid,
+    bool provisional = false,
   }) async {
     final principalJid = _validatedNormalizedBareJid(myJid);
     final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
@@ -2121,6 +2161,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
         lastChangeTimestamp: DateTime.timestamp(),
+        provisional: provisional,
       );
     });
   }

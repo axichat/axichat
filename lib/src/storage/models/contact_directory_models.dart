@@ -66,6 +66,16 @@ class ContactDirectoryEntry extends Equatable {
 
   bool get isXmppOnly => hasXmppRoster && !hasEmailContact;
 
+  Contact get conversationTarget => Contact.address(
+    address: address,
+    displayName: displayName,
+    transport: isXmppOnly
+        ? MessageTransport.xmpp
+        : isEmailOnly
+        ? MessageTransport.email
+        : null,
+  );
+
   bool get hasManualState => hasPrivateContact && isManualContact;
 
   String get displayName {

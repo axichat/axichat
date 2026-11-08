@@ -4,7 +4,13 @@
 part of 'calendar_time_zone_cubit.dart';
 
 class CalendarTimeZoneState {
-  const CalendarTimeZoneState({this.choices = const []});
+  const CalendarTimeZoneState({
+    this.choices = const [],
+    this.query = '',
+    this.loadingCities = false,
+  });
 
   final List<CalendarTimeZoneChoice> choices;
+  final String query;
+  final bool loadingCities;
 }

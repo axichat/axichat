@@ -535,7 +535,7 @@ class _SignupFormState extends State<SignupForm>
       title: context.l10n.signupSkipPasswordConfirmTitle,
       message: context.l10n.signupSkipPasswordConfirmMessage,
       confirmLabel: context.l10n.signupSkipPasswordConfirmAction,
-      cancelLabel: context.l10n.commonCancel,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: true,
     );
     if (!context.mounted || approved != true) {

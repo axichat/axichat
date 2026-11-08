@@ -95,6 +95,7 @@ final class ChatNavigationSession {
     this.chatCalendarOpen = false,
     this.pendingOpenMessage,
     this.pendingOpenMessageRequestId = 0,
+    this.composerTransport,
   }) : _stack = stack,
        _forwardStack = forwardStack;
 
@@ -104,6 +105,7 @@ final class ChatNavigationSession {
   final bool chatCalendarOpen;
   final PendingOpenMessageSelection? pendingOpenMessage;
   final int pendingOpenMessageRequestId;
+  final MessageTransport? composerTransport;
 
   List<String> get stack => List<String>.unmodifiable(_stack);
 
@@ -122,6 +124,7 @@ final class ChatNavigationSession {
     bool? chatCalendarOpen,
     Object? pendingOpenMessage = _chatNavigationSessionUnset,
     int? pendingOpenMessageRequestId,
+    Object? composerTransport = _chatNavigationSessionUnset,
   }) {
     return ChatNavigationSession(
       stack: stack ?? _stack,
@@ -133,6 +136,9 @@ final class ChatNavigationSession {
           : pendingOpenMessage as PendingOpenMessageSelection?,
       pendingOpenMessageRequestId:
           pendingOpenMessageRequestId ?? this.pendingOpenMessageRequestId,
+      composerTransport: composerTransport == _chatNavigationSessionUnset
+          ? this.composerTransport
+          : composerTransport as MessageTransport?,
     );
   }
 
@@ -153,6 +159,7 @@ final class ChatNavigationSession {
   ChatNavigationSession open({
     required String jid,
     required ChatRouteIndex route,
+    MessageTransport? composerTransport,
   }) {
     return copyWith(
       stack: <String>[jid],
@@ -160,6 +167,7 @@ final class ChatNavigationSession {
       route: route,
       chatCalendarOpen: route.isCalendar,
       pendingOpenMessage: null,
+      composerTransport: composerTransport,
     );
   }
 
@@ -194,20 +202,26 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: route,
       chatCalendarOpen: route.isCalendar,
+      composerTransport: null,
     );
   }
 
-  ChatNavigationSession pop({required ChatRouteIndex route}) {
+  ChatNavigationSession pop({
+    required ChatRouteIndex route,
+    bool retainInHistory = true,
+  }) {
     if (_stack.isEmpty) {
       return this;
     }
     final nextStack = List<String>.of(_stack)..removeLast();
-    final nextForward = List<String>.of(_forwardStack)..add(_stack.last);
+    final nextForward = List<String>.of(_forwardStack);
+    if (retainInHistory) nextForward.add(_stack.last);
     return copyWith(
       stack: nextStack,
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
+      composerTransport: null,
     );
   }
 
@@ -223,6 +237,7 @@ final class ChatNavigationSession {
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
+      composerTransport: null,
     );
   }
 
@@ -232,6 +247,7 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: ChatRouteIndex.main,
       chatCalendarOpen: false,
+      composerTransport: null,
     );
   }
 
@@ -262,6 +278,7 @@ final class ChatNavigationSession {
             listEquals(other._forwardStack, _forwardStack) &&
             other.route == route &&
             other.chatCalendarOpen == chatCalendarOpen &&
+            other.composerTransport == composerTransport &&
             other.pendingOpenMessage == pendingOpenMessage &&
             other.pendingOpenMessageRequestId == pendingOpenMessageRequestId;
   }
@@ -272,6 +289,7 @@ final class ChatNavigationSession {
     Object.hashAll(_forwardStack),
     route,
     chatCalendarOpen,
+    composerTransport,
     pendingOpenMessage,
     pendingOpenMessageRequestId,
   );

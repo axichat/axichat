@@ -458,7 +458,7 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
                   : AxiButtonWidth.fit,
               loading: loading,
               onPressed: loading ? null : () async => await onSubmit(),
-              child: Text(context.l10n.commonContinue),
+              child: Text(context.l10n.authVerifyPasswordAction),
             ),
           ),
         ],
@@ -554,7 +554,7 @@ class _RecoveryPasswordPromptDialogState
     return AxiInputDialog(
       title: Text(context.l10n.authPassword),
       callback: _submit,
-      callbackText: context.l10n.commonContinue,
+      callbackText: context.l10n.authVerifyPasswordAction,
       content: Form(
         key: _formKey,
         child: PasswordInput(
@@ -787,9 +787,9 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
       title: Text(context.l10n.recoveryEmailTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
-      callbackText: widget.recoveryEmailConfigured
-          ? context.l10n.commonSave
-          : context.l10n.commonContinue,
+      callbackText: _challenge == null
+          ? context.l10n.recoverySendCodeAction
+          : context.l10n.recoveryVerifyCodeAction,
       canPop: operation == null,
       actions: [
         if (_challenge != null)
@@ -1142,9 +1142,11 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
       title: Text(context.l10n.recoveryTotpTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
-      callbackText: widget.totpConfigured && _setup == null
+      callbackText: _setup != null
+          ? context.l10n.recoveryVerifyCodeAction
+          : widget.totpConfigured
           ? context.l10n.recoveryCreateNewTotpAction
-          : context.l10n.commonContinue,
+          : context.l10n.recoveryAddTotpAction,
       canPop: operation == null,
       actions: [
         if (_setup != null)

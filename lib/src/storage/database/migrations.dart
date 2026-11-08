@@ -1363,6 +1363,7 @@ WHERE type IN ('trigger', 'view') AND tbl_name != 'day_events'
       final expected = await reference._unreleasedSchemaLayout();
       final actual = await _unreleasedSchemaLayout();
       const archiveColumn = ('column', 'messages', 'archive_timestamp');
+      const provisionalColumn = ('column', 'chats', 'provisional');
       const deletionTable = ('table', 'message_deletions', '');
       const deletionIndex = (
         'index',
@@ -1376,6 +1377,7 @@ WHERE type IN ('trigger', 'view') AND tbl_name != 'day_events'
           missing.any(
             (key) =>
                 key != archiveColumn &&
+                key != provisionalColumn &&
                 !(key.$2 == deletionTable.$2 &&
                     (!actual.containsKey(deletionTable) ||
                         (!actual.containsKey(deletionIndex) &&
@@ -1385,7 +1387,10 @@ WHERE type IN ('trigger', 'view') AND tbl_name != 'day_events'
       }
       if (missing.isEmpty) return;
       await transaction(() async {
-        final migrator = createMigrator();
+        final migrator = Migrator(this);
+        if (missing.contains(provisionalColumn)) {
+          await migrator.addColumn(chats, chats.provisional);
+        }
         if (missing.contains(archiveColumn)) {
           await migrator.addColumn(messages, messages.archiveTimestamp);
         }

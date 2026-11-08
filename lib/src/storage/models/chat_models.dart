@@ -425,6 +425,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(false) bool archived,
     String? archiveSourceChatId,
     @Default(false) bool hidden,
+    @Default(false) bool provisional,
     @Default(false) bool spam,
     DateTime? spamUpdatedAt,
     bool? markerResponsive,
@@ -471,6 +472,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required bool archived,
     required String? archiveSourceChatId,
     required bool hidden,
+    @Default(false) bool provisional,
     required bool spam,
     required DateTime? spamUpdatedAt,
     @Default(null) bool? markerResponsive,
@@ -545,6 +547,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'favorited': Variable<bool>(favorited),
       'archived': Variable<bool>(archived),
       'hidden': Variable<bool>(hidden),
+      'provisional': Variable<bool>(provisional),
       'spam': Variable<bool>(spam),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
@@ -649,6 +652,8 @@ class Chats extends Table {
       text().named('archive_source_jid').nullable()();
 
   BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  BoolColumn get provisional => boolean().withDefault(const Constant(false))();
 
   BoolColumn get spam => boolean().withDefault(const Constant(false))();
 
@@ -1217,6 +1222,14 @@ int compareChatsByLastChangeTimestamp(
 }
 
 extension ChatTransportExtension on Chat {
+  bool get canChooseConversationAccount =>
+      type == ChatType.chat &&
+      !isDetachedArchive &&
+      !isAxichatWelcomeThread &&
+      !isAxiImServerAnnouncementThread &&
+      validatedBareAddress(accountJid) != null &&
+      validatedBareAddress(peerJid) != null;
+
   bool get supportsEmail => defaultTransport.isEmail || isEmailBacked;
 
   bool get isAxiContact {

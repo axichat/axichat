@@ -9,6 +9,8 @@ const authProgressRampDuration = Duration(seconds: 3);
 
 class AxiMotion extends ThemeExtension<AxiMotion> {
   const AxiMotion({
+    this.hiddenOpacity = 0,
+    this.attachmentVignetteOpacity = 0.88,
     required this.buttonBounceScale,
     required this.buttonCompactBounceScale,
     required this.buttonPressDurationFactor,
@@ -28,6 +30,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.composerBannerMinVisibilityDuration,
     required this.statusBannerSlideOffset,
     required this.statusBannerSuccessDuration,
+    this.shortSnackBarDuration = const Duration(seconds: 4),
     required this.longSnackBarDuration,
     required this.endpointBorderShineDuration,
     required this.endpointBorderShinePauseDuration,
@@ -60,6 +63,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Duration composerBannerMinVisibilityDuration;
   final Offset statusBannerSlideOffset;
   final Duration statusBannerSuccessDuration;
+  final Duration shortSnackBarDuration;
   final Duration longSnackBarDuration;
   final Duration endpointBorderShineDuration;
   final Duration endpointBorderShinePauseDuration;
@@ -68,6 +72,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Duration statusPulseDuration;
   final Duration statusPulsePauseDuration;
   final double statusPulseHaloOpacity;
+  final double attachmentVignetteOpacity;
+  final double hiddenOpacity;
   final double statusPulseMaxScale;
   final Offset pageHorizontalSlideOffset;
   final Offset pageVerticalSlideOffset;
@@ -93,6 +99,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Duration? composerBannerMinVisibilityDuration,
     Offset? statusBannerSlideOffset,
     Duration? statusBannerSuccessDuration,
+    Duration? shortSnackBarDuration,
     Duration? longSnackBarDuration,
     Duration? endpointBorderShineDuration,
     Duration? endpointBorderShinePauseDuration,
@@ -101,6 +108,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Duration? statusPulseDuration,
     Duration? statusPulsePauseDuration,
     double? statusPulseHaloOpacity,
+    double? attachmentVignetteOpacity,
+    double? hiddenOpacity,
     double? statusPulseMaxScale,
     Offset? pageHorizontalSlideOffset,
     Offset? pageVerticalSlideOffset,
@@ -140,6 +149,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
           statusBannerSlideOffset ?? this.statusBannerSlideOffset,
       statusBannerSuccessDuration:
           statusBannerSuccessDuration ?? this.statusBannerSuccessDuration,
+      shortSnackBarDuration:
+          shortSnackBarDuration ?? this.shortSnackBarDuration,
       longSnackBarDuration: longSnackBarDuration ?? this.longSnackBarDuration,
       endpointBorderShineDuration:
           endpointBorderShineDuration ?? this.endpointBorderShineDuration,
@@ -155,6 +166,9 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
           statusPulsePauseDuration ?? this.statusPulsePauseDuration,
       statusPulseHaloOpacity:
           statusPulseHaloOpacity ?? this.statusPulseHaloOpacity,
+      attachmentVignetteOpacity:
+          attachmentVignetteOpacity ?? this.attachmentVignetteOpacity,
+      hiddenOpacity: hiddenOpacity ?? this.hiddenOpacity,
       statusPulseMaxScale: statusPulseMaxScale ?? this.statusPulseMaxScale,
       pageHorizontalSlideOffset:
           pageHorizontalSlideOffset ?? this.pageHorizontalSlideOffset,

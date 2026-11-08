@@ -75,10 +75,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   $ChatsTable get table => chats;
 
   @override
-  Stream<List<Chat>> watchAll() => _orderedQuery().watch();
+  Stream<List<Chat>> watchAll() =>
+      _orderedQuery(predicate: table.provisional.equals(false)).watch();
 
   @override
-  Future<List<Chat>> selectAll() => _orderedQuery().get();
+  Future<List<Chat>> selectAll() =>
+      _orderedQuery(predicate: table.provisional.equals(false)).get();
 
   Stream<List<Chat>> watchRange({required int start, required int end}) =>
       _orderedRangeQuery(start: start, end: end).watch();
@@ -110,10 +112,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     return _orderedQuery(
       predicate:
-          table.unreadCount.isBiggerThanValue(0) |
-          table.chatId.isInQuery(recentJids) |
-          table.chatId.isInQuery(recentArchivedJids) |
-          table.chatId.isInQuery(recentSpamJids),
+          table.provisional.equals(false) &
+          (table.unreadCount.isBiggerThanValue(0) |
+              table.chatId.isInQuery(recentJids) |
+              table.chatId.isInQuery(recentArchivedJids) |
+              table.chatId.isInQuery(recentSpamJids)),
     );
   }
 
@@ -123,7 +126,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }) {
     return selectOnly(table)
       ..addColumns([table.chatId])
-      ..where(predicate)
+      ..where(predicate & table.provisional.equals(false))
       ..orderBy([
         OrderingTerm(
           expression: table.lastChangeTimestamp,
@@ -164,13 +167,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {
     if (end > start) {
-      return _orderedQuery(limit: end - start, offset: start);
+      return _orderedQuery(
+        predicate: table.provisional.equals(false),
+        limit: end - start,
+        offset: start,
+      );
     }
-    return _orderedQuery();
+    return _orderedQuery(predicate: table.provisional.equals(false));
   }
 
-  Selectable<Chat> _unreadFolderBadgeQuery() =>
-      _orderedQuery(predicate: table.unreadCount.isBiggerThanValue(0));
+  Selectable<Chat> _unreadFolderBadgeQuery() => _orderedQuery(
+    predicate:
+        table.provisional.equals(false) &
+        table.unreadCount.isBiggerThanValue(0),
+  );
 
   Stream<Chat?> watchOne(String jid) =>
       _orderedQuery(predicate: table.chatId.equals(jid)).watchSingleOrNull();
@@ -184,8 +194,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return _orderedQuery(predicate: table.chatId.isIn(jids)).get();
   }
 
-  Future<Chat?> selectOpen() =>
-      _orderedQuery(predicate: table.open.equals(true)).getSingleOrNull();
+  Future<Chat?> selectOpen() => _orderedQuery(
+    predicate: table.open.equals(true) & table.provisional.equals(false),
+  ).getSingleOrNull();
 
   Future<Chat?> selectDirectChat({
     required String accountJid,

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:axichat/src/chats/utils/chat_history_exporter.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/request_status.dart';
@@ -769,12 +770,20 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  Future<void> openChat({required String jid, ChatRouteIndex? route}) async {
+  Future<void> openChat({
+    required String jid,
+    ChatRouteIndex? route,
+    MessageTransport? composerTransport,
+  }) async {
     _stageOpenChatUnreadBoundarySeed(jid);
     final openRoute = route ?? ChatRouteIndex.main;
     emit(
       state.copyWith(
-        navigation: state.navigation.open(jid: jid, route: openRoute),
+        navigation: state.navigation.open(
+          jid: jid,
+          route: openRoute,
+          composerTransport: composerTransport,
+        ),
       ),
     );
     await _chatsService.openChat(jid);
@@ -799,6 +808,49 @@ class ChatsCubit extends Cubit<ChatsState> {
     return List<String>.unmodifiable(accounts);
   }
 
+  Future<List<ConversationAccountChoice>> conversationAccountChoices({
+    required Set<MessageTransport> transports,
+  }) async {
+    final xmppAccounts = {
+      for (final account
+          in await _chatsService.xmppConversationAccountChoices())
+        account.address: account,
+    };
+    final emailService = _emailService;
+    final emailAccounts = <String, ConversationAccountChoice>{
+      if (emailService != null)
+        for (final account
+            in await emailService.emailConversationAccountChoices())
+          account.address: account,
+    };
+    final choices = <ConversationAccountChoice>[];
+    for (final address in {...xmppAccounts.keys, ...emailAccounts.keys}) {
+      final xmpp = xmppAccounts[address];
+      final email = emailAccounts[address];
+      final ConversationAccountUnavailableReason? reason;
+      if (transports.isEmpty) {
+        reason = ConversationAccountUnavailableReason.unavailable;
+      } else if (transports.length > 1 && (xmpp == null || email == null)) {
+        reason = ConversationAccountUnavailableReason.mixedTransports;
+      } else if (transports.contains(MessageTransport.xmpp) && xmpp == null) {
+        reason = ConversationAccountUnavailableReason.emailOnly;
+      } else if (transports.contains(MessageTransport.email) && email == null) {
+        reason = ConversationAccountUnavailableReason.xmppOnly;
+      } else if (transports.contains(MessageTransport.xmpp) &&
+          xmpp!.unavailableReason != null) {
+        reason = xmpp.unavailableReason;
+      } else if (transports.contains(MessageTransport.email)) {
+        reason = email!.unavailableReason;
+      } else {
+        reason = null;
+      }
+      choices.add(
+        ConversationAccountChoice(address: address, unavailableReason: reason),
+      );
+    }
+    return List<ConversationAccountChoice>.unmodifiable(choices);
+  }
+
   Future<MessageTransport?> knownRecipientTransport(String address) async {
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) return null;
@@ -814,6 +866,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<Contact> resolveConversationRecipient({
     required Contact target,
     required String accountAddress,
+    bool provisional = false,
   }) async {
     final account = validatedBareAddress(accountAddress)?.toLowerCase();
     final transport = target.configuredTransport;
@@ -826,8 +879,9 @@ class ChatsCubit extends Cubit<ChatsState> {
           stored.accountJid != sourceChat.accountJid ||
           stored.peerJid != sourceChat.peerJid ||
           (transport.isEmail
-              ? !stored.supportsEmail
-              : !stored.defaultTransport.isXmpp) ||
+              ? !stored.supportsEmail &&
+                    !stored.supportsAxiEmailOutboundOverride
+              : !stored.defaultTransport.isXmpp && !stored.isAxiContact) ||
           stored.isDetachedArchive) {
         throw XmppMessageException();
       }
@@ -842,12 +896,16 @@ class ChatsCubit extends Cubit<ChatsState> {
                 owner != normalizedBareAddressValue(selfJid))) {
           throw XmppMessageException();
         }
-        return Contact.chat(
-          chat: stored,
-          shareSignatureEnabled:
-              stored.shareSignatureEnabled ?? target.shareSignatureEnabled,
-          transport: transport,
-        );
+        if (transport.isEmail
+            ? stored.supportsEmail
+            : stored.defaultTransport.isXmpp) {
+          return Contact.chat(
+            chat: stored,
+            shareSignatureEnabled:
+                stored.shareSignatureEnabled ?? target.shareSignatureEnabled,
+            transport: transport,
+          );
+        }
       }
       if (stored.type != ChatType.chat) throw XmppMessageException();
     } else {
@@ -860,6 +918,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         conversation = await _chatsService.ensureXmppChatForPeer(
           accountJid: account,
           peerJid: peer,
+          provisional: provisional,
         );
       case MessageTransport.email:
         final emailService = _emailService;
@@ -868,6 +927,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           accountAddress: account,
           address: peer,
           displayName: target.displayName,
+          provisional: provisional,
         );
     }
     if (validatedBareAddress(conversation.accountJid)?.toLowerCase() !=
@@ -908,6 +968,14 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
     return List<String>.unmodifiable(accounts ?? const <String>{});
   }
+
+  Future<ResolvedDraftRecipient> resolveDraftRecipientForChat({
+    required String chatId,
+    required MessageTransport transport,
+  }) => _xmppService.resolveDraftRecipientForChat(
+    chatId: chatId,
+    transport: transport,
+  );
 
   Future<Chat?> resolveSystemShareTarget({
     required String conversationId,
@@ -991,6 +1059,15 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   Future<void> pushChat({required String jid}) async {
+    final previousOpen = state.openJid;
+    if (previousOpen != null) {
+      final previousChat = await _xmppService.loadChat(previousOpen);
+      if (state.openJid != previousOpen) return;
+      if (previousChat?.provisional == true) {
+        await openChat(jid: jid);
+        return;
+      }
+    }
     final chat = _chatFor(jid);
     if (chat == null || !chat.defaultTransport.isEmail) {
       await openChat(jid: jid);
@@ -1008,10 +1085,19 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<void> popChat() async {
     final navigation = state.navigation;
     if (navigation.stack.isEmpty) return;
+    final departing = await _xmppService.loadChat(navigation.stack.last);
+    if (state.navigation != navigation) return;
     final nextStack = List<String>.of(navigation.stack)..removeLast();
     final nextOpen = nextStack.isEmpty ? null : nextStack.last;
     const openRoute = ChatRouteIndex.main;
-    emit(state.copyWith(navigation: navigation.pop(route: openRoute)));
+    emit(
+      state.copyWith(
+        navigation: navigation.pop(
+          route: openRoute,
+          retainInHistory: departing != null && !departing.provisional,
+        ),
+      ),
+    );
     if (nextOpen == null) {
       await _chatsService.closeChat();
     } else {

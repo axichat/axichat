@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
@@ -20,13 +21,16 @@ import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class MeetingStatusChip extends StatelessWidget {
   const MeetingStatusChip({super.key, required this.lifecycle});
@@ -222,6 +226,7 @@ class _MeetingDetailsContent extends StatelessWidget {
             iconData: Icons.shield_outlined,
             message: context.l10n.meetingRelayWarning,
           ),
+        if (!canRespond && responseNotice != null) responseNotice!,
         if (canRespond)
           _MeetingSection(
             title: details.responseRequested
@@ -329,15 +334,15 @@ class _MeetingDetailsContent extends StatelessWidget {
             ),
           ),
         if (context.designMode.isRefined ||
+            details.conferences.isNotEmpty ||
             location?.isNotEmpty == true ||
             meetingUrl?.isNotEmpty == true)
           _MeetingSection(
-            title: context.designMode.isRefined
-                ? context.l10n.meetingLocationFieldLabel
-                : context.l10n.meetingWhereLabel,
+            title: context.l10n.meetingWhereLabel,
             child: _MeetingPlaceDetails(
               location: location,
               meetingUrl: meetingUrl,
+              conferences: details.conferences,
             ),
           ),
         if (context.designMode.isRefined) actions,
@@ -395,13 +400,22 @@ class MeetingLocalReminders extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (!meeting.canEdit && !meeting.canSendResponse) ...[
+              Text(
+                _meetingStatusLabel(context, meeting.lifecycle),
+                style: context.textTheme.supporting,
+              ),
+              SizedBox(height: context.spacing.s),
+            ],
             ReminderPreferencesField(
               value: preferences,
               showHeader: false,
               referenceStart: meeting.start,
               startAvailable: meeting.start != null,
               deadlineAvailable: false,
-              enabled: presentation.action?.status.isSending != true,
+              enabled:
+                  (meeting.canEdit || meeting.canSendResponse) &&
+                  presentation.action?.status.isSending != true,
               onPermissionRequested: () => context
                   .read<NotificationRequestCubit>()
                   .requestReminderPermissions(),
@@ -474,10 +488,12 @@ class _MeetingPlaceDetails extends StatelessWidget {
   const _MeetingPlaceDetails({
     required this.location,
     required this.meetingUrl,
+    required this.conferences,
   });
 
   final String? location;
   final String? meetingUrl;
+  final List<CalendarConference> conferences;
 
   @override
   Widget build(BuildContext context) {
@@ -485,6 +501,18 @@ class _MeetingPlaceDetails extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (conferences.isNotEmpty) ...[
+            Text(
+              context.l10n.meetingConferenceLabel,
+              style: context.textTheme.metadata,
+            ),
+            SizedBox(height: context.spacing.s),
+            for (final conference in conferences)
+              Padding(
+                padding: EdgeInsets.only(bottom: context.spacing.m),
+                child: MeetingConferenceLink(conference: conference),
+              ),
+          ],
           _MeetingSummaryLine(
             iconData: Icons.location_on_outlined,
             child: SelectableText(
@@ -500,14 +528,14 @@ class _MeetingPlaceDetails extends StatelessWidget {
             SizedBox(height: context.spacing.m),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: AxiButton.secondary(
+              child: AxiButton.ghost(
                 semanticLink: Uri.tryParse(meetingUrl!),
                 leading: Icon(
                   Icons.open_in_new,
                   size: context.sizing.menuItemIconSize,
                 ),
                 onPressed: () => openAxiLink(context, link: meetingUrl!),
-                child: Text(context.l10n.meetingOpenLink),
+                child: Text(context.l10n.meetingEventPageLabel),
               ),
             ),
             SizedBox(height: context.spacing.xs),
@@ -553,6 +581,93 @@ class _MeetingPlaceDetails extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+class MeetingConferenceLink extends StatefulWidget {
+  const MeetingConferenceLink({super.key, required this.conference});
+
+  final CalendarConference conference;
+
+  @override
+  State<MeetingConferenceLink> createState() => _MeetingConferenceLinkState();
+}
+
+class _MeetingConferenceLinkState extends State<MeetingConferenceLink> {
+  Future<void>? _opening;
+
+  Future<void> _open() async {
+    final pending = _opening;
+    if (pending != null) return await pending;
+    final uri = widget.conference.uri.toString();
+    final report = assessLinkSafety(raw: uri, kind: LinkSafetyKind.message);
+    final operation = report?.isSafe == true
+        ? openAxiLink(context, link: uri)
+        : Clipboard.setData(ClipboardData(text: uri));
+    setState(() {
+      _opening = operation;
+    });
+    try {
+      await operation;
+      if (mounted && report?.isSafe != true) {
+        FeedbackSystem.showSuccess(
+          context,
+          context.l10n.chatCopySuccessMessage,
+        );
+      }
+    } finally {
+      if (mounted && identical(_opening, operation)) {
+        setState(() => _opening = null);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conference = widget.conference;
+    final report = assessLinkSafety(
+      raw: conference.uri.toString(),
+      kind: LinkSafetyKind.message,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (conference.label case final label?) ...[
+          Text(label, style: context.textTheme.fieldLabel),
+          SizedBox(height: context.spacing.xs),
+        ],
+        AxiButton.secondary(
+          constrainChild: true,
+          semanticLink: report?.isSafe == true ? conference.uri : null,
+          leading: Icon(
+            report?.isSafe != true
+                ? Icons.copy_outlined
+                : conference.isVideo
+                ? Icons.videocam_outlined
+                : Icons.open_in_new,
+            size: context.sizing.menuItemIconSize,
+          ),
+          onPressed: _opening == null ? _open : null,
+          child: Text(
+            report?.isSafe == true
+                ? context.l10n.meetingJoinConference
+                : context.l10n.chatActionCopy,
+          ),
+        ),
+        SizedBox(height: context.spacing.xs),
+        if (conference.isPhone) ...[
+          Text(
+            context.l10n.meetingDialInLabel,
+            style: context.textTheme.metadata,
+          ),
+          SizedBox(height: context.spacing.xs),
+        ],
+        SelectableText(
+          conference.uri.toString(),
+          style: context.textTheme.supporting,
+        ),
       ],
     );
   }
@@ -1101,7 +1216,16 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
         return MeetingCard(
           responseNotice:
               widget.meetingDetails.canSendResponse &&
-                  !widget.meetingDetails.responseRequested
+                  widget.meetingDetails.responseRequested &&
+                  !presentation.canSend
+              ? _MeetingNotice(
+                  iconData: Icons.info_outline,
+                  message: context.l10n.meetingExternalMailboxUnavailable(
+                    widget.meetingDetails.localAccountAddress,
+                  ),
+                )
+              : widget.meetingDetails.canSendResponse &&
+                    !widget.meetingDetails.responseRequested
               ? Text(
                   widget.meetingDetails.privateAttendance == null
                       ? context.l10n.meetingPrivateAttendanceHint
@@ -1605,7 +1729,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                                     context,
                                     () => Navigator.of(context).maybePop(),
                                   ),
-                            child: Text(context.l10n.commonCancel),
+                            child: Text(context.l10n.commonGoBack),
                           ),
                         ),
                       ],
@@ -1883,6 +2007,7 @@ class MeetingRecipientSelectionList extends StatelessWidget {
               itemKey: recipient.recipientKey.value,
               builder: (context, focusNode) => AxiListButton(
                 focusNode: focusNode,
+                dimWhenDisabled: !context.designMode.isRefined,
                 selected: selectedRecipientKeys.contains(
                   recipient.recipientKey,
                 ),
@@ -2099,9 +2224,13 @@ class _MeetingSendConfirmationDialogState
         actions: [
           AxiButton.outline(
             onPressed: navigator.pop,
-            child: Text(context.l10n.commonCancel),
+            child: Text(context.l10n.commonGoBack),
           ),
           AxiButton.primary(
+            leading: Icon(
+              LucideIcons.send,
+              size: context.sizing.menuItemIconSize,
+            ),
             onPressed: _selectedRecipientKeys.isEmpty
                 ? null
                 : () => navigator.pop((
@@ -2405,6 +2534,44 @@ String _meetingParticipantStatusLabel(
     CalendarParticipantStatus.needsAction ||
     null => context.l10n.calendarParticipantStatusNeedsAction,
   };
+}
+
+String meetingInvitationEmailBody(
+  BuildContext context, {
+  required MeetingDraft draft,
+  required List<EmailRecipientIntent> recipients,
+}) {
+  final location = draft.location?.trim();
+  final url = draft.url?.trim();
+  final description = draft.description?.trim();
+  return [
+    draft.title.trim(),
+    '',
+    '${context.l10n.meetingWhenLabel}: ${_meetingRangeLabel(context, start: draft.start.value, end: draft.end.value, allDay: draft.allDay)}',
+    if (draft.allDay) context.l10n.meetingAllDayLabel,
+    if (!draft.allDay && draft.timeZone.isNotEmpty)
+      '${context.l10n.meetingTimeZoneLabel}: ${draft.timeZone}',
+    if (location != null && location.isNotEmpty)
+      context.l10n.meetingLocationLabel(location),
+    for (final conference
+        in draft.icsMeta?.attendeeConferences ?? const <CalendarConference>[])
+      '${context.l10n.meetingConferenceLinkLabel}: ${conference.uri}',
+    if (url != null && url.isNotEmpty)
+      '${context.l10n.meetingEventPageLabel}: $url',
+    context.l10n.meetingAttendeesLabel(
+      recipients
+          .map((recipient) => recipient.address)
+          .join(context.l10n.commonListSeparator),
+    ),
+    if (draft.recurrence case final recurrence?)
+      if (!recurrence.isNone)
+        TaskShareFormatter.describeRecurrence(
+          context.l10n,
+          recurrence,
+          draft.start.value,
+        )!,
+    if (description != null && description.isNotEmpty) ...['', description],
+  ].join('\n');
 }
 
 String _meetingRangeLabel(

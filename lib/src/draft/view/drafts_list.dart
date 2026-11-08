@@ -99,7 +99,11 @@ class _DraftsListState extends State<DraftsList> {
         _deletingDraftIds.contains(draftId)) {
       return;
     }
-    if (await confirm(context, text: context.l10n.draftsDeleteConfirm) !=
+    if (await confirm(
+              context,
+              text: context.l10n.draftsDeleteConfirm,
+              confirmLabel: context.l10n.commonDelete,
+            ) !=
             true ||
         !mounted) {
       return;

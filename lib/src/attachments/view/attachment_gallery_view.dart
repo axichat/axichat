@@ -234,6 +234,10 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     ),
                     child: AttachmentGalleryControls(
                       searchController: _searchController,
+                      showEmailHistoryHint:
+                          widget.chatOverride == null ||
+                          widget.chatOverride!.transport ==
+                              MessageTransport.email,
                       sortOption: state.sortOption,
                       onSortChanged: (value) {
                         context.read<AttachmentGalleryBloc>().add(
@@ -358,6 +362,7 @@ class AttachmentGalleryControls extends StatelessWidget {
   const AttachmentGalleryControls({
     super.key,
     required this.searchController,
+    required this.showEmailHistoryHint,
     required this.sortOption,
     required this.onSortChanged,
     required this.typeFilter,
@@ -368,6 +373,7 @@ class AttachmentGalleryControls extends StatelessWidget {
   });
 
   final TextEditingController searchController;
+  final bool showEmailHistoryHint;
   final AttachmentGallerySortOption sortOption;
   final ValueChanged<AttachmentGallerySortOption> onSortChanged;
   final AttachmentGalleryTypeFilter typeFilter;
@@ -397,12 +403,13 @@ class AttachmentGalleryControls extends StatelessWidget {
           sourceFilter: sourceFilter,
           onSourceFilterChanged: onSourceFilterChanged,
         ),
-        AxiHighlightedSubstringText(
-          text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
-          substring: historyLocation,
-          style: context.textTheme.muted,
-          highlightStyle: context.textTheme.muted.strong,
-        ),
+        if (showEmailHistoryHint)
+          AxiHighlightedSubstringText(
+            text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
+            substring: historyLocation,
+            style: context.textTheme.muted,
+            highlightStyle: context.textTheme.muted.strong,
+          ),
       ],
     );
   }

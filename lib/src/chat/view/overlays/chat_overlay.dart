@@ -229,6 +229,7 @@ class _ChatSettingsOverlay extends StatelessWidget {
     required this.onCloseRoute,
     required this.state,
     required this.onViewFilterChanged,
+    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -240,6 +241,7 @@ class _ChatSettingsOverlay extends StatelessWidget {
   final VoidCallback onCloseRoute;
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
+  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
@@ -258,6 +260,7 @@ class _ChatSettingsOverlay extends StatelessWidget {
           onCloseRoute: onCloseRoute,
           child: _ChatSettingsButtons(
             state: state,
+            onSelectAccount: onSelectAccount,
             onViewFilterChanged: onViewFilterChanged,
             onNotificationBehaviorChanged: onNotificationBehaviorChanged,
             onSpamToggle: onSpamToggle,
@@ -508,6 +511,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
+    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -535,6 +539,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
+  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -569,6 +574,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
           },
           child: _ChatRouteOverlaySwitcher(
             currentRoute: currentRoute,
+            onSelectAccount: onSelectAccount,
             onCloseRoute: onCloseRoute,
             chatEntity: chatEntity,
             state: state,
@@ -634,6 +640,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
+    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -656,6 +663,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
+  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -677,6 +685,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
       ),
       ChatRouteIndex.settings => _ChatSettingsOverlay(
         onCloseRoute: onCloseRoute,
+        onSelectAccount: onSelectAccount,
         state: state,
         onViewFilterChanged: onViewFilterChanged,
         onNotificationBehaviorChanged: onNotificationBehaviorChanged,
@@ -716,6 +725,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
+    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -745,6 +755,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
+  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -783,6 +794,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
         key: chatRouteKey,
         child: _ChatRouteOverlayChild(
           currentRoute: currentRoute,
+          onSelectAccount: onSelectAccount,
           onCloseRoute: onCloseRoute,
           chatEntity: chatEntity,
           state: state,

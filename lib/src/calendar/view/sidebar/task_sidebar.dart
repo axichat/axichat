@@ -1536,7 +1536,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             const Spacer(),
             AxiButton.outline(
               onPressed: () => pop(_SelectionCloseAction.cancel),
-              child: Text(context.l10n.commonCancel),
+              child: Text(context.l10n.commonGoBack),
             ),
             AxiButton.primary(
               onPressed: () => pop(_SelectionCloseAction.apply),
@@ -2646,7 +2646,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       title: context.l10n.calendarCriticalPathDeleteTitle,
       message: context.l10n.calendarRemovePathConfirm(path.name),
       confirmLabel: context.l10n.commonDelete,
-      cancelLabel: context.l10n.commonCancel,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: true,
     );
     return result ?? false;
@@ -2697,7 +2697,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       ),
       AxiMenuAction(
         key: (task.id, 'share'),
-        icon: Icons.send,
+        icon: LucideIcons.send,
         label: context.l10n.commonShare,
         onPressed: () => _shareTaskIcs(task),
       ),

@@ -251,19 +251,26 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                   ],
                 ),
         ),
-        child: AxiIconButton.outline(
-          iconData: LucideIcons.atSign,
-          icon: context.designMode.isRefined && state.accountFilterJid != null
-              ? AccountAxiAvatar(
+        child: context.designMode.isRefined && state.accountFilterJid != null
+            ? AxiButton.outline(
+                tooltip: tooltip,
+                leading: Icon(
+                  LucideIcons.atSign,
+                  size: context.sizing.iconButtonIconSize,
+                ),
+                onPressed: _controller.toggle,
+                child: AccountAxiAvatar(
                   accountJid: state.accountFilterJid!,
-                  size: context.sizing.menuItemHeight,
-                )
-              : null,
-          semanticLabel: tooltip,
-          tooltip: tooltip,
-          selected: state.accountFilterJid != null,
-          onPressed: _controller.toggle,
-        ),
+                  size: context.sizing.iconButtonIconSize,
+                ),
+              )
+            : AxiIconButton.outline(
+                iconData: LucideIcons.atSign,
+                semanticLabel: tooltip,
+                tooltip: tooltip,
+                selected: state.accountFilterJid != null,
+                onPressed: _controller.toggle,
+              ),
       );
     },
   );
@@ -381,7 +388,7 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                       ),
                       child: Text(
                         l10n.chatsAllAccounts,
-                        style: context.textTheme.accountLabel,
+                        style: context.textTheme.menuLabel,
                       ),
                       selected: state.accountFilterJid == null,
                       trailing: state.accountFilterJid == null
@@ -393,20 +400,17 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                       AxiMenuAction(
                         key: accountJid,
                         label: accountJid,
-                        description: _connectionDescription(
-                          context,
-                          accountJid,
-                          connectivity,
-                          emailAccounts,
+                        descriptionChild: _AccountConnectionStatus(
+                          accountJid: accountJid,
+                          connectivity: connectivity,
+                          linkedAccounts: linkedAccounts,
+                          emailAccount: emailAccounts.accountFor(accountJid),
                         ),
                         leading: AccountAxiAvatar(
                           accountJid: accountJid,
                           size: context.sizing.iconButtonSize,
                         ),
-                        child: Text(
-                          accountJid,
-                          style: context.textTheme.accountLabel,
-                        ),
+                        child: _AccountMenuAddress(address: accountJid),
                         selected: state.accountFilterJid == accountJid,
                         trailing: state.accountFilterJid == accountJid
                             ? const Icon(LucideIcons.check)
@@ -418,39 +422,105 @@ class _ChatsAccountFilterActions extends StatelessWidget {
               },
             ),
       );
+}
 
-  String? _connectionDescription(
-    BuildContext context,
-    String accountJid,
-    ConnectivityState connectivity,
-    ExternalEmailAccountsSnapshot emailAccounts,
-  ) {
-    final descriptions = <String>[];
+class _AccountMenuAddress extends StatelessWidget {
+  const _AccountMenuAddress({required this.address});
+
+  final String address;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = addressLocalPart(address);
+    final domain = addressDomainPart(address);
+    if (local == null || domain == null) {
+      return Text(address, style: context.textTheme.menuLabel);
+    }
+    return Semantics(
+      label: address,
+      excludeSemantics: true,
+      child: Wrap(
+        textDirection: TextDirection.ltr,
+        children: [
+          Text('$local@', style: context.textTheme.menuLabel),
+          Text(domain, style: context.textTheme.menuLabel),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountConnectionStatus extends StatelessWidget {
+  const _AccountConnectionStatus({
+    required this.accountJid,
+    required this.connectivity,
+    required this.linkedAccounts,
+    required this.emailAccount,
+  });
+
+  final String accountJid;
+  final ConnectivityState connectivity;
+  final LinkedXmppAccountsState? linkedAccounts;
+  final ExternalEmailAccountSummary? emailAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final linkedStatus = linkedAccounts?.statuses[accountJid];
-    if (linkedAccounts?.principalJid == accountJid) {
-      final status = connectivity.demoOffline
-          ? context.l10n.sessionCapabilityStatusConnected
-          : switch (connectivity) {
-              ConnectivityConnected() =>
-                context.l10n.sessionCapabilityStatusConnected,
-              ConnectivityConnecting() =>
-                context.l10n.sessionCapabilityStatusConnecting,
-              ConnectivityNotConnected() =>
-                context.l10n.sessionCapabilityStatusOffline,
-              ConnectivityError() => context.l10n.sessionCapabilityStatusError,
-            };
-      descriptions.add('${context.l10n.authEndpointXmppLabel}: $status');
-    } else if (linkedStatus != null) {
-      descriptions.add(
-        '${context.l10n.authEndpointXmppLabel}: ${linkedStatus.label(context.l10n)}',
-      );
-    }
-    final emailAccount = emailAccounts.accountFor(accountJid);
-    if (emailAccount != null) {
-      descriptions.add(
-        '${context.l10n.sessionCapabilityEmail}: ${emailAccount.status.label(context.l10n)}',
-      );
-    }
-    return descriptions.isEmpty ? null : descriptions.join(' · ');
+    final principalStatus = connectivity.demoOffline
+        ? (l10n.sessionCapabilityStatusConnected, AxiStatusChipTone.success)
+        : switch (connectivity) {
+            ConnectivityConnected() => (
+              l10n.sessionCapabilityStatusConnected,
+              AxiStatusChipTone.success,
+            ),
+            ConnectivityConnecting() => (
+              l10n.sessionCapabilityStatusConnecting,
+              AxiStatusChipTone.info,
+            ),
+            ConnectivityNotConnected() => (
+              l10n.sessionCapabilityStatusOffline,
+              AxiStatusChipTone.neutral,
+            ),
+            ConnectivityError() => (
+              l10n.sessionCapabilityStatusError,
+              AxiStatusChipTone.error,
+            ),
+          };
+    return Wrap(
+      spacing: context.spacing.s,
+      runSpacing: context.spacing.xs,
+      children: [
+        if (linkedAccounts?.principalJid == accountJid)
+          AxiStatusChip(
+            label: '${l10n.authEndpointXmppLabel}: ${principalStatus.$1}',
+            tone: principalStatus.$2,
+            maxLines: null,
+          )
+        else if (linkedStatus != null)
+          AxiStatusChip(
+            label: '${l10n.authEndpointXmppLabel}: ${linkedStatus.label(l10n)}',
+            tone: linkedStatus == LinkedXmppAccountStatus.error
+                ? AxiStatusChipTone.error
+                : linkedStatus.tone,
+            maxLines: null,
+          ),
+        if (emailAccount case final account?)
+          AxiStatusChip(
+            label:
+                '${l10n.sessionCapabilityEmail}: ${account.status.label(l10n)}',
+            tone: switch (account.status) {
+              ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
+              ExternalEmailAccountStatus.connecting => AxiStatusChipTone.info,
+              ExternalEmailAccountStatus.authenticationRequired =>
+                AxiStatusChipTone.warning,
+              ExternalEmailAccountStatus.error => AxiStatusChipTone.error,
+              ExternalEmailAccountStatus.configured ||
+              ExternalEmailAccountStatus.offline => AxiStatusChipTone.neutral,
+            },
+            maxLines: null,
+          ),
+      ],
+    );
   }
 }

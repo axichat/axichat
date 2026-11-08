@@ -3244,6 +3244,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     Chat chat, {
     bool excludeSelf = false,
   }) {
+    if (chat.provisional) return null;
     final identity = _conversationIndexIdentityForLocalChat(
       chat,
       excludeSelf: excludeSelf,

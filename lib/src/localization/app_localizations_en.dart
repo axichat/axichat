@@ -9,6 +9,32 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatAxichatInviteAddCompact => 'Add Axichat invitation';
+
+  @override
+  String get conversationAccountXmppOnly => 'XMPP only';
+
+  @override
+  String get conversationAccountEmailOnly => 'Email only';
+
+  @override
+  String get conversationAccountMixedTransports =>
+      'Mixed recipients not supported';
+
+  @override
+  String get conversationAccountDisabled => 'Disabled in Settings';
+
+  @override
+  String get conversationAccountSignInRequired => 'Sign in again';
+
+  @override
+  String get conversationAccountAccessUnknown => 'Sending access unverified';
+
+  @override
+  String get conversationAccountPlanRestricted =>
+      'Sending unavailable on this plan';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return 'Remove $chatTitle from the chat list? Messages will be kept unless you also choose to delete them.';
   }
@@ -25,6 +51,44 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsCurrentPlan => 'Current plan';
+
+  @override
+  String get settingsPlanUnavailable => 'Unavailable';
+
+  @override
+  String get settingsSubscriptionManagement =>
+      'Manage your subscription at axi.chat.';
+
+  @override
+  String get chatSettingsChattingWith => 'Chatting with';
+
+  @override
+  String get chatSettingsSendingFrom => 'Sending from';
+
+  @override
+  String get linkedAccountsPushNotice =>
+      'Push notifications are available only for your main account.';
+
+  @override
+  String get meetingConferenceLabel => 'Online access';
+
+  @override
+  String get meetingConferenceLinkLabel => 'Video or call link';
+
+  @override
+  String get meetingJoinConference => 'Join meeting';
+
+  @override
+  String get meetingDialInLabel => 'Dial-in';
+
+  @override
+  String get meetingEventPageLabel => 'Event page';
+
+  @override
+  String get meetingConferenceInvalid => 'Enter a valid, complete call link.';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -1164,8 +1228,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conversationChooseAccount => 'Choose sending account';
 
   @override
-  String get conversationAccountUnavailable =>
-      'The selected account is unavailable for this conversation.';
+  String get conversationOpenWith => 'Open with';
+
+  @override
+  String get conversationAccountUnavailable => 'Account unavailable';
 
   @override
   String conversationPrincipalOnly(String account) {
@@ -1721,6 +1787,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonBack => 'Back';
 
   @override
+  String get commonGoBack => 'Go back';
+
+  @override
+  String get authVerifyPasswordAction => 'Verify password';
+
+  @override
+  String get emailEncryptionEnableAction => 'Enable encryption';
+
+  @override
+  String get emailEncryptionChooseKeyAction => 'Choose key setup';
+
+  @override
   String get composeTitle => 'Compose';
 
   @override
@@ -2162,7 +2240,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsDialogIgnore => 'Ignore';
 
   @override
-  String get notificationsDialogContinue => 'Continue';
+  String get notificationsDialogContinue => 'Enable notifications';
 
   @override
   String get notificationsDialogDescription =>
@@ -2270,6 +2348,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarDayEventsEmpty => 'No day-level events for this date';
+
+  @override
+  String get calendarMonthEmpty => 'No events or meetings this month';
 
   @override
   String get calendarDayEventsAdd => 'Add day event';
@@ -8010,7 +8091,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recoveryNeutralEmailSent =>
-      'If the account and recovery email match, a code was sent.';
+      'If the account and recovery email match, a code was sent. Check your inbox and spam folder.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>
@@ -8060,7 +8141,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recoveryEmailSetupCodeHint =>
-      'Enter the code sent to your recovery email.';
+      'Enter the code sent to your recovery email. If you don’t see the email, check your spam folder.';
 
   @override
   String get recoveryTotpSetupHint =>

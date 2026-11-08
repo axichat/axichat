@@ -50,34 +50,30 @@ Future<void> showContactDetailsSheet({
           locate<SettingsCubit>().state.endpointConfig.smtpEnabled
       ? _maybeLocateEmailService(locate)
       : null;
+  final details = MultiBlocProvider(
+    providers: [
+      BlocProvider.value(value: locate<SettingsCubit>()),
+      BlocProvider.value(value: locate<ContactsCubit>()),
+      BlocProvider.value(value: locate<ProfileCubit>()),
+      BlocProvider.value(value: locate<BlocklistCubit>()),
+      BlocProvider.value(value: locate<FoldersCubit>()),
+      if (emailService != null)
+        BlocProvider(
+          create: (_) => EmailContactKeyCubit(emailService: emailService)
+            ..load(address: contact.address, displayName: contact.displayName),
+        ),
+    ],
+    child: _ContactDetailsSheet(
+      contact: contact,
+      emailContactKeysAvailable: emailService != null,
+    ),
+  );
   final action = await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
     context: context,
     isScrollControlled: true,
     surfacePadding: EdgeInsets.zero,
     showDragHandle: true,
-    builder: (_) {
-      return MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: locate<SettingsCubit>()),
-          BlocProvider.value(value: locate<ContactsCubit>()),
-          BlocProvider.value(value: locate<ProfileCubit>()),
-          BlocProvider.value(value: locate<BlocklistCubit>()),
-          BlocProvider.value(value: locate<FoldersCubit>()),
-          if (emailService != null)
-            BlocProvider(
-              create: (_) => EmailContactKeyCubit(emailService: emailService)
-                ..load(
-                  address: contact.address,
-                  displayName: contact.displayName,
-                ),
-            ),
-        ],
-        child: _ContactDetailsSheet(
-          contact: contact,
-          emailContactKeysAvailable: emailService != null,
-        ),
-      );
-    },
+    builder: (_) => details,
   );
   if (!context.mounted) {
     return;
@@ -86,24 +82,27 @@ Future<void> showContactDetailsSheet({
     case _ContactDetailsSheetAction.openChat:
       await openContactConversation(
         context,
-        target: Contact.address(
-          address: contact.address,
-          displayName: contact.displayName,
-          transport: MessageTransport.xmpp,
-        ),
+        target: contact.conversationTarget,
       );
     case _ContactDetailsSheetAction.compose:
-      openComposeDraft(
-        context,
-        jids: [contact.address],
-        attachmentMetadataIds: const <String>[],
-      );
+      await _composeForContact(context, contact);
     case null:
       return;
   }
 }
 
 enum _ContactDetailsSheetAction { openChat, compose }
+
+Future<void> _composeForContact(
+  BuildContext context,
+  ContactDirectoryEntry contact,
+) async {
+  openComposeDraft(
+    context,
+    jids: [contact.address],
+    attachmentMetadataIds: const <String>[],
+  );
+}
 
 EmailService? _maybeLocateEmailService(T Function<T>() locate) {
   try {
@@ -491,11 +490,38 @@ class _ContactsListBody extends StatelessWidget {
   }
 }
 
-class _ContactListTile extends StatelessWidget {
+class _ContactListTile extends StatefulWidget {
   const _ContactListTile({required this.contact, required this.focusNode});
 
   final ContactDirectoryEntry contact;
   final FocusNode focusNode;
+
+  @override
+  State<_ContactListTile> createState() => _ContactListTileState();
+}
+
+class _ContactListTileState extends State<_ContactListTile> {
+  ContactDirectoryEntry get contact => widget.contact;
+  FocusNode get focusNode => widget.focusNode;
+  Future<void>? _conversationAction;
+
+  Future<void> _runConversationAction(Future<void> Function() action) async {
+    final pending = _conversationAction;
+    if (pending != null) return pending;
+    final operation = action();
+    setState(() {
+      _conversationAction = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) {
+        setState(() => _conversationAction = null);
+      } else {
+        _conversationAction = null;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -533,23 +559,28 @@ class _ContactListTile extends StatelessWidget {
         key: ValueKey(address),
         focusNode: focusNode,
         skipTraversal: true,
-        onTap: () =>
-            showContactDetailsSheet(context: context, contact: contact),
+        onTap: _conversationAction != null
+            ? null
+            : () => _runConversationAction(
+                () =>
+                    showContactDetailsSheet(context: context, contact: contact),
+              ),
         menuItems: [
-          if (contact.hasXmppRoster)
+          if (normalizedAddressValue(contact.address) != null)
             AxiMenuItem(
               action: AxiMenuAction(
                 key: (address, 'open-chat'),
                 label: context.l10n.commonOpen,
                 leading: const Icon(LucideIcons.messagesSquare),
-                onPressed: () => openContactConversation(
-                  context,
-                  target: Contact.address(
-                    address: address,
-                    displayName: contact.displayName,
-                    transport: MessageTransport.xmpp,
-                  ),
-                ),
+                enabled: _conversationAction == null,
+                onPressed: _conversationAction != null
+                    ? null
+                    : () => _runConversationAction(
+                        () => openContactConversation(
+                          context,
+                          target: contact.conversationTarget,
+                        ),
+                      ),
               ),
             ),
           if (normalizedAddressValue(contact.address) != null)
@@ -558,11 +589,12 @@ class _ContactListTile extends StatelessWidget {
                 key: (address, 'compose'),
                 label: context.l10n.draftCompose,
                 leading: const Icon(LucideIcons.pencil),
-                onPressed: () => openComposeDraft(
-                  context,
-                  jids: [address],
-                  attachmentMetadataIds: const <String>[],
-                ),
+                enabled: _conversationAction == null,
+                onPressed: _conversationAction != null
+                    ? null
+                    : () => _runConversationAction(
+                        () => _composeForContact(context, contact),
+                      ),
               ),
             ),
           if (contact.hasPrivateContact ||
@@ -577,6 +609,7 @@ class _ContactListTile extends StatelessWidget {
                         text: context.l10n.contactsRemoveContactConfirm(
                           address,
                         ),
+                        confirmLabel: context.l10n.contactsRemoveContactLabel,
                       );
                       if (confirmed != true || !context.mounted) {
                         return;
@@ -814,6 +847,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
           final normalizedAddress = _normalizedContactAddress();
           return AxiInputDialog(
             title: Text(l10n.rosterAddTitle),
+            callbackText: l10n.rosterAddLabel,
             loading: loading,
             callback:
                 normalizedAddress == null ||
@@ -1008,6 +1042,14 @@ class _ContactDetailsSheet extends StatelessWidget {
                         contact: currentContact,
                         blocked: contactBlocked,
                       ),
+                      if (context.designMode.isRefined) ...[
+                        SizedBox(height: spacing.m),
+                        _ContactDetailsActions(
+                          contact: currentContact,
+                          emailEnabled: emailEnabled,
+                          group: _ContactDetailsActionGroup.messaging,
+                        ),
+                      ],
                       if (detailRows.isNotEmpty) ...[
                         SizedBox(height: spacing.m),
                         _ContactDetailsInfoCard(
@@ -1311,8 +1353,8 @@ class _ContactEmailEncryptionSectionState
         state.metadata.fingerprint,
         identities,
       ),
-      confirmLabel: context.l10n.commonContinue,
-      cancelLabel: context.l10n.commonCancel,
+      confirmLabel: context.l10n.emailEncryptionBetaImportAction,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: false,
     );
     if (!context.mounted) {
@@ -1428,6 +1470,7 @@ class _ContactEmailEncryptionContentState
       text: context.l10n.contactEmailEncryptionRemoveConfirm(
         widget.contact.address,
       ),
+      confirmLabel: context.l10n.commonRemove,
     );
     if (!context.mounted || confirmed != true) {
       return;
@@ -1781,7 +1824,9 @@ class _ContactRuleButtonLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       _contactFolderRuleActionLabel(context.l10n, contact),
-      textAlign: TextAlign.center,
+      textAlign: context.designMode.isRefined
+          ? TextAlign.start
+          : TextAlign.center,
     );
   }
 }
@@ -1802,6 +1847,7 @@ class _ContactDetailsActions extends StatelessWidget {
     final confirmed = await confirm(
       context,
       text: l10n.contactsRemoveContactConfirm(contact.address),
+      confirmLabel: l10n.contactsRemoveContactLabel,
     );
     if (confirmed != true || !context.mounted) {
       return;
@@ -1894,6 +1940,76 @@ class _ContactDetailsActions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: switch (group) {
+        _ContactDetailsActionGroup.messaging => [
+          Wrap(
+            spacing: spacing.s,
+            runSpacing: spacing.s,
+            children: [
+              AxiButton.primary(
+                onPressed:
+                    disabled || normalizedAddressValue(contact.address) == null
+                    ? null
+                    : () => _openChat(context),
+                leading: const Icon(LucideIcons.messageCircle),
+                child: Text(l10n.contactsOpenChat),
+              ),
+              AxiButton.outline(
+                onPressed:
+                    disabled || normalizedAddressValue(contact.address) == null
+                    ? null
+                    : () => _compose(context),
+                leading: const Icon(LucideIcons.squarePen),
+                child: Text(l10n.draftCompose),
+              ),
+            ],
+          ),
+          if (normalizedAddressValue(contact.address) == null) ...[
+            SizedBox(height: spacing.s),
+            Text(
+              l10n.conversationAccountUnavailable,
+              style: context.textTheme.supporting,
+            ),
+          ],
+        ],
+        _ContactDetailsActionGroup.primary when context.designMode.isRefined =>
+          [
+            AxiListButton(
+              loading:
+                  contactsState.isContactActionLoading(
+                    action: ContactActionType.favorite,
+                    address: addressKey,
+                  ) ||
+                  contactsState.isContactActionLoading(
+                    action: ContactActionType.unfavorite,
+                    address: addressKey,
+                  ),
+              onPressed: disabled
+                  ? null
+                  : () => context.read<ContactsCubit>().setFavorited(
+                      contact: contact,
+                      favorited: !contact.favorited,
+                    ),
+              leading: Icon(
+                contact.favorited ? LucideIcons.starOff : LucideIcons.star,
+              ),
+              child: Text(
+                contact.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
+              ),
+            ),
+            AxiListButton(
+              loading: isRenaming,
+              onPressed: disabled ? null : () => _renameContact(context),
+              leading: const Icon(LucideIcons.pencil),
+              trailing: const Icon(LucideIcons.chevronRight),
+              child: Text(l10n.commonRename),
+            ),
+            AxiListButton(
+              onPressed: disabled ? null : () => _showFolderRule(context),
+              leading: const Icon(LucideIcons.folder),
+              trailing: const Icon(LucideIcons.chevronRight),
+              child: _ContactRuleButtonLabel(contact: contact),
+            ),
+          ],
         _ContactDetailsActionGroup.primary => [
           AxiButton.outline(
             widthBehavior: AxiButtonWidth.expand,
@@ -1925,7 +2041,7 @@ class _ContactDetailsActions extends StatelessWidget {
             leading: const Icon(LucideIcons.folder),
             child: _ContactRuleButtonLabel(contact: contact),
           ),
-          if (contact.hasXmppRoster) ...[
+          if (normalizedAddressValue(contact.address) != null) ...[
             SizedBox(height: spacing.s),
             AxiButton.outline(
               widthBehavior: AxiButtonWidth.expand,
@@ -1942,6 +2058,37 @@ class _ContactDetailsActions extends StatelessWidget {
             ),
           ],
         ],
+        _ContactDetailsActionGroup.destructive
+            when context.designMode.isRefined =>
+          [
+            if (contact.hasXmppRoster || contact.hasEmailContact)
+              AxiListButton(
+                variant: contactBlocked
+                    ? AxiButtonVariant.ghost
+                    : AxiButtonVariant.destructiveGhost,
+                loading: blockOperationInFlight,
+                onPressed: disabled
+                    ? null
+                    : contactBlocked
+                    ? () => _unblockContact(context, contactBlockEntries)
+                    : () => _blockContact(context),
+                leading: Icon(
+                  contactBlocked ? LucideIcons.userCheck : LucideIcons.userX,
+                ),
+                child: Text(
+                  contactBlocked ? l10n.blocklistUnblock : l10n.blocklistBlock,
+                ),
+              ),
+            if (contact.hasPrivateContact ||
+                contact.hasXmppRoster ||
+                contact.hasEmailContact)
+              AxiListButton.destructiveGhost(
+                loading: isRemoving,
+                onPressed: disabled ? null : () => _removeContact(context),
+                leading: const Icon(LucideIcons.userMinus),
+                child: Text(l10n.contactsRemoveContactLabel),
+              ),
+          ],
         _ContactDetailsActionGroup.destructive => [
           if (contact.hasXmppRoster || contact.hasEmailContact)
             AxiButton.destructive(
@@ -1979,7 +2126,7 @@ class _ContactDetailsActions extends StatelessWidget {
   }
 }
 
-enum _ContactDetailsActionGroup { primary, destructive }
+enum _ContactDetailsActionGroup { messaging, primary, destructive }
 
 bool _contactDestructiveActionsEnabled(ContactDirectoryEntry contact) {
   return contact.hasPrivateContact ||

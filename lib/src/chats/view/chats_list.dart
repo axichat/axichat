@@ -941,6 +941,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
 }
 
 enum _ChatTileOperation {
+  openWith,
   editContact,
   rename,
   favorite,
@@ -968,6 +969,7 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
     if (widget.focusNode == null) {
       _internalFocusNode = FocusNode(
         debugLabel: 'chat-tile-${widget.item.chatId}',
@@ -977,10 +979,17 @@ class _ChatListTileState extends State<ChatListTile> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeHighlightModeListener(
+      _handleHighlightModeChange,
+    );
     _tileFocusNode.dispose();
     _actionsToggleFocusNode.dispose();
     _internalFocusNode?.dispose();
     super.dispose();
+  }
+
+  void _handleHighlightModeChange(FocusHighlightMode mode) {
+    if (_focused) setState(() {});
   }
 
   @override
@@ -1092,6 +1101,17 @@ class _ChatListTileState extends State<ChatListTile> {
     final selectedBackground = isSelected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
+    final surfaceBorderColor =
+        isOpen ||
+            (_focused &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional)
+        ? AppTheme.focusIndicatorColor(
+            preferred: colors.mutedForeground,
+            fill: selectedBackground,
+            surfaces: colors,
+          )
+        : colors.border;
     final actions = _chatContextMenuActions(item, editContact);
     late final VoidCallback tileOnTap;
     if (selectionActive) {
@@ -1115,6 +1135,7 @@ class _ChatListTileState extends State<ChatListTile> {
     final tileAction = selectionActive
         ? _ChatSelectionCutoutButton(
             backgroundColor: selectedBackground,
+            borderColor: surfaceBorderColor,
             selected: isSelected,
             onPressed: () =>
                 context.read<ChatsCubit>().toggleChatSelection(item.chatId),
@@ -1124,6 +1145,7 @@ class _ChatListTileState extends State<ChatListTile> {
             child: _ChatActionsToggle(
               focusNode: _actionsToggleFocusNode,
               backgroundColor: selectedBackground,
+              borderColor: surfaceBorderColor,
               expanded: _showActions,
               loading: operationPending,
               onPressed: _toggleActions,
@@ -1135,10 +1157,10 @@ class _ChatListTileState extends State<ChatListTile> {
     final tile = AxiListTile(
       key: Key(item.chatId),
       focusNode: _focusNode,
-      skipTraversal: widget.focusNode?.skipTraversal ?? false,
       onFocusChange: (value) {
         if (_focused != value) setState(() => _focused = value);
       },
+      skipTraversal: widget.focusNode?.skipTraversal ?? false,
       onTap: tileOnTap,
       onLongPress: () {
         if (selectionActive) {
@@ -1268,7 +1290,6 @@ class _ChatListTileState extends State<ChatListTile> {
         ),
     ];
 
-    final surfaceBorderColor = _focused ? colors.primary : colors.border;
     final tileSurface = CutoutSurface(
       backgroundColor: selectedBackground,
       borderColor: surfaceBorderColor,
@@ -1608,11 +1629,26 @@ class _ChatListTileState extends State<ChatListTile> {
       AxiMenuAction(
         key: (chat.chatId, 'open'),
         icon: LucideIcons.messagesSquare,
-        label: l10n.commonOpen,
+        label: chat.canChooseConversationAccount
+            ? l10n.conversationOpenWith
+            : l10n.commonOpen,
         enabled: actionsEnabled,
         onPressed: actionsEnabled
             ? () async {
-                await _handleTap(chat);
+                if (chat.canChooseConversationAccount) {
+                  await _runOperation(
+                    _ChatTileOperation.openWith,
+                    () => openContactConversation(
+                      context,
+                      target: Contact.chat(
+                        chat: chat,
+                        shareSignatureEnabled: false,
+                      ),
+                    ),
+                  );
+                } else {
+                  await _handleTap(chat);
+                }
               }
             : null,
       ),
@@ -1879,6 +1915,7 @@ class _ChatActionsToggle extends StatelessWidget {
   const _ChatActionsToggle({
     required this.focusNode,
     required this.backgroundColor,
+    required this.borderColor,
     required this.expanded,
     required this.loading,
     required this.onPressed,
@@ -1886,6 +1923,7 @@ class _ChatActionsToggle extends StatelessWidget {
 
   final FocusNode focusNode;
   final Color backgroundColor;
+  final Color borderColor;
   final bool expanded;
   final bool loading;
   final VoidCallback onPressed;
@@ -1912,7 +1950,7 @@ class _ChatActionsToggle extends StatelessWidget {
         color: colors.mutedForeground,
         backgroundColor: backgroundColor,
         pressedBackgroundColor: backgroundColor,
-        borderColor: colors.border,
+        borderColor: borderColor,
         borderWidth: context.borderSide.width,
         preserveDesktopSurface: true,
         cornerRadius: context.radii.squircle,
@@ -1999,26 +2037,24 @@ class _ChatActionPanel extends StatelessWidget {
 class _ChatSelectionCutoutButton extends StatelessWidget {
   const _ChatSelectionCutoutButton({
     required this.backgroundColor,
+    required this.borderColor,
     required this.selected,
     required this.onPressed,
   });
 
   final Color backgroundColor;
+  final Color borderColor;
   final bool selected;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: backgroundColor,
         shape: SquircleBorder(
           cornerRadius: context.radii.squircle,
-          side: BorderSide(
-            color: colors.border,
-            width: context.borderSide.width,
-          ),
+          side: BorderSide(color: borderColor, width: context.borderSide.width),
         ),
       ),
       child: SelectionIndicator(

@@ -66,6 +66,7 @@ class _LogoutDialog extends StatelessWidget {
             style: context.textTheme.small,
           ),
           callbackText: context.l10n.authLogoutTitle,
+          cancelLabel: context.l10n.commonGoBack,
           callback:
               !state.allowsAuthenticatedOperations ||
                   state is AuthenticationPasswordChangeInProgress ||

@@ -423,9 +423,20 @@ extension ChatStateSettingsSync on ChatState {
         );
   }
 
-  bool forceEmailForSend(Chat chat, {Message? quotedMessage}) {
-    return canReplyByEmail &&
-        activeTransportForSend(chat, quotedMessage: quotedMessage).isEmail;
+  bool forceEmailForSend(
+    Chat chat, {
+    Message? quotedMessage,
+    List<ComposerRecipient> recipients = const [],
+  }) {
+    if (!canReplyByEmail) return false;
+    final replyTransport = quotedMessage?.replyTransportOverride;
+    if (replyTransport != null) return replyTransport.isEmail;
+    for (final recipient in recipients.includedRecipients) {
+      if (recipient.target.matchesChatId(chat.chatId)) {
+        return recipient.target.configuredTransport?.isEmail == true;
+      }
+    }
+    return chat.defaultTransport.isEmail;
   }
 
   ({
@@ -439,10 +450,10 @@ extension ChatStateSettingsSync on ChatState {
   }) {
     final includedRecipients = recipients.includedRecipients.map((recipient) {
       if (!recipient.target.matchesChatId(chat.chatId)) return recipient;
-      final transport = activeTransportForSend(
-        chat,
-        quotedMessage: quotedMessage,
-      );
+      final transport =
+          quotedMessage?.replyTransportOverride ??
+          recipient.target.configuredTransport;
+      if (transport == null) throw XmppMessageException();
       return recipient.withTarget(
         Contact.chat(
           chat: chat,

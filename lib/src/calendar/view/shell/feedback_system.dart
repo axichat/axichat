@@ -98,6 +98,18 @@ class FeedbackSystem {
     );
   }
 
+  static void showExplanation(BuildContext context, String message) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    _showSnackBar(
+      context,
+      FeedbackMessage(
+        message: message,
+        tone: FeedbackTone.info,
+        duration: context.motion.shortSnackBarDuration,
+      ),
+    );
+  }
+
   static void showPersistentInfo(
     BuildContext context,
     String message, {
@@ -287,7 +299,9 @@ class FeedbackSystem {
         backgroundColor: colorsForTone.background,
         duration: feedback.duration ?? feedback.tone.readingDuration(context),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: context.radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(context.radii.container),
+        ),
         margin: EdgeInsets.only(
           left: spacing.m,
           right: spacing.m,

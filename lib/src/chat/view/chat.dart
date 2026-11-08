@@ -18,6 +18,8 @@ import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/avatar/view/avatar_badge_overlay.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/routes.dart';
+import 'package:go_router/go_router.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
 import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
@@ -681,7 +683,8 @@ class Chat extends StatefulWidget {
     this.calendarSurfaceActive = true,
     this.compactExitController,
     this.operationOverlay,
-    this.onExternalEmailUpgradeRequested,
+    this.onExternalEmailSettingsRequested,
+    this.composerTransport,
   });
 
   final bool readOnly;
@@ -690,7 +693,8 @@ class Chat extends StatefulWidget {
   final bool calendarSurfaceActive;
   final ChatCompactExitController? compactExitController;
   final Widget? operationOverlay;
-  final VoidCallback? onExternalEmailUpgradeRequested;
+  final VoidCallback? onExternalEmailSettingsRequested;
+  final MessageTransport? composerTransport;
 
   static const Duration _loadingSpinnerTimeout = Duration(seconds: 10);
 
@@ -809,7 +813,9 @@ class _ChatState extends State<Chat> {
     final pending = _messageDeletionAction;
     if (pending != null) return pending;
     final completion = Completer<void>();
-    setState(() => _messageDeletionAction = completion.future);
+    setState(() {
+      _messageDeletionAction = completion.future;
+    });
     final delete = context.read<ChatBloc>().deleteMessageForMe;
     try {
       final confirmed = await confirm(
@@ -954,12 +960,14 @@ class _ChatState extends State<Chat> {
   var _sendingAttachment = false;
   Future<void>? _inlineSendOperation;
   Future<Contact?>? _recipientAdmission;
+  Future<void>? _conversationAccountSelection;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
   Draft? _acceptedInlineSendDraft;
   bool get _inlineComposerEditingLocked =>
       (_inlineSendDispatching && _acceptedInlineSendDraft == null) ||
       _recipientAdmission != null ||
+      _conversationAccountSelection != null ||
       _savingInlineDraft ||
       _discardingInlineDraft;
   var _inlineComposerRevision = 0;
@@ -1170,6 +1178,7 @@ class _ChatState extends State<Chat> {
         ? null
         : Contact.chat(
             chat: chat,
+            transport: widget.composerTransport,
             shareSignatureEnabled:
                 chat.shareSignatureEnabled ??
                 context.read<SettingsCubit>().state.shareTokenSignatureEnabled,
@@ -1442,6 +1451,7 @@ class _ChatState extends State<Chat> {
       !_inlineSendDispatching &&
       !_savingInlineDraft &&
       !_discardingInlineDraft &&
+      _conversationAccountSelection == null &&
       !_multiSelectActive;
 
   void _prepareAxichatInvitation() {
@@ -6033,6 +6043,51 @@ class _ChatState extends State<Chat> {
     return false;
   }
 
+  Future<void> _selectConversationAccount() async {
+    final pending = _conversationAccountSelection;
+    if (pending != null) return pending;
+    if (_inlineComposerEditingLocked || _inlineSendDispatching) return;
+    final operation = _performConversationAccountSelection();
+    setState(() {
+      _conversationAccountSelection = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) {
+        setState(() => _conversationAccountSelection = null);
+      } else {
+        _conversationAccountSelection = null;
+      }
+    }
+  }
+
+  Future<void> _performConversationAccountSelection() async {
+    final chat = context.read<ChatBloc>().state.chat;
+    if (chat == null || !chat.canChooseConversationAccount) return;
+    final selected = await selectConversationRecipient(
+      context,
+      target: Contact.chat(chat: chat, shareSignatureEnabled: false),
+      chooseAccount: true,
+    );
+    if (!mounted || selected == null) return;
+    final destination = selected.chat;
+    if (destination == null) return;
+    if (destination.chatId == chat.chatId &&
+        selected.configuredTransport ==
+            (widget.composerTransport ?? chat.defaultTransport)) {
+      return;
+    }
+    final state = context.read<ChatBloc>().state;
+    if (state.chat?.chatId != chat.chatId) return;
+    if (!await _handleInlineComposerCloseRequest(state)) return;
+    if (!mounted) return;
+    await context.read<ChatsCubit>().openChat(
+      jid: destination.chatId,
+      composerTransport: selected.configuredTransport,
+    );
+  }
+
   Future<bool> _saveComposerAsDraft() async {
     if (!_recipients.canSaveDraft) return false;
     if (!_requireResolvedRecipientInput()) {
@@ -6451,7 +6506,7 @@ class _ChatState extends State<Chat> {
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.cancel),
-                  child: Text(l10n.commonCancel),
+                  child: Text(l10n.commonGoBack),
                 ),
                 if (_recipients.canSaveDraft)
                   AxiButton.primary(
@@ -8680,6 +8735,7 @@ class _ChatState extends State<Chat> {
         ComposerRecipient(
           target: Contact.chat(
             chat: chat,
+            transport: widget.composerTransport,
             shareSignatureEnabled:
                 chat.shareSignatureEnabled ??
                 settings.shareTokenSignatureEnabled,
@@ -8709,6 +8765,9 @@ class _ChatState extends State<Chat> {
   @override
   void didUpdateWidget(covariant Chat oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.composerTransport != widget.composerTransport) {
+      _resetRecipientsForChat(context.read<ChatBloc>().state.chat);
+    }
     if (oldWidget.active && !widget.active) {
       _historyScrollTargetRequest = null;
       _historyFocusController.cancelPendingReveal();

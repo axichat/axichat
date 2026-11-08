@@ -27,6 +27,7 @@ import 'package:axichat/src/xmpp/xmpp_service.dart'
     show XmppFileTooBigException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
@@ -270,7 +271,7 @@ Future<bool> _confirmHighRiskAction(
     title: l10n.chatAttachmentHighRiskTitle,
     message: l10n.chatAttachmentHighRiskMessage,
     confirmLabel: confirmLabel,
-    cancelLabel: l10n.commonCancel,
+    cancelLabel: l10n.commonGoBack,
     destructiveConfirm: true,
   );
   if (approved == true) {
@@ -939,6 +940,8 @@ class _ImageAttachmentState extends State<_ImageAttachment>
         final frame = _ImageAttachmentFrame(
           metadata: metadata,
           galleryTapMode: widget.galleryTapMode,
+          useIntrinsicImageSize:
+              !widget.galleryTapMode || context.designMode.isRefined,
           builder: (context, {required aspectRatio, required targetWidth}) {
             final cacheDimensions = _attachmentImageCacheDimensions(
               targetWidth: targetWidth,
@@ -950,37 +953,73 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                   snapshot.data?.size?.height.toInt() ?? metadata.height,
               cover: widget.galleryTapMode,
             );
+            final image = Image(
+              width: targetWidth,
+              image: cacheDimensions == null
+                  ? FileImage(previewFile)
+                  : ResizeImage(
+                      FileImage(previewFile),
+                      width: cacheDimensions.width,
+                      height: cacheDimensions.height,
+                      policy: ResizeImagePolicy.fit,
+                    ),
+              fit: widget.galleryTapMode ? BoxFit.cover : BoxFit.contain,
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+                  frame != null || wasSynchronouslyLoaded
+                  ? child
+                  : AspectRatio(
+                      aspectRatio: aspectRatio,
+                      child: const Center(child: AxiProgressIndicator()),
+                    ),
+              errorBuilder: (_, _, _) => AspectRatio(
+                aspectRatio: aspectRatio,
+                child: const Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+            );
+            final vignette = _AttachmentMetadataVignette(
+              metadata: metadata,
+              hasLocalFile: hasLocalFile,
+              details: widget.messageDetails,
+              detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+              positioned: !context.designMode.isRefined,
+              trailing: widget.galleryTapMode
+                  ? null
+                  : AxiIconButton.ghost(
+                      iconData: LucideIcons.eye,
+                      icon: context.designMode.isRefined
+                          ? Icon(
+                              LucideIcons.eye,
+                              color: context.chatTheme.mediaForeground,
+                              size: context.sizing.iconButtonIconSize,
+                              shadows:
+                                  context.textTheme.attachmentMetadata.shadows,
+                            )
+                          : null,
+                      color: context.designMode.isRefined
+                          ? context.chatTheme.mediaForeground
+                          : null,
+                      hoverColor: context.designMode.isRefined
+                          ? context.chatTheme.mediaForeground
+                          : null,
+                      pressedColor: context.designMode.isRefined
+                          ? context.chatTheme.mediaForeground
+                          : null,
+                      semanticLabel: context.l10n.chatAttachmentPreview,
+                      tooltip: context.l10n.chatAttachmentPreview,
+                      onPressed: openPreview,
+                    ),
+            );
+            if (context.designMode.isRefined) {
+              return _AttachmentImageLayers(
+                image: widget.galleryTapMode
+                    ? AspectRatio(aspectRatio: aspectRatio, child: image)
+                    : image,
+                vignette: vignette,
+              );
+            }
             return Stack(
-              fit: StackFit.expand,
-              children: [
-                Image(
-                  image: cacheDimensions == null
-                      ? FileImage(previewFile)
-                      : ResizeImage(
-                          FileImage(previewFile),
-                          width: cacheDimensions.width,
-                          height: cacheDimensions.height,
-                          policy: ResizeImagePolicy.fit,
-                        ),
-                  fit: widget.galleryTapMode ? BoxFit.cover : BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
-                      const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-                _AttachmentMetadataVignette(
-                  metadata: metadata,
-                  hasLocalFile: hasLocalFile,
-                  details: widget.messageDetails,
-                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-                  trailing: widget.galleryTapMode
-                      ? null
-                      : AxiIconButton.ghost(
-                          iconData: LucideIcons.eye,
-                          semanticLabel: context.l10n.chatAttachmentPreview,
-                          tooltip: context.l10n.chatAttachmentPreview,
-                          onPressed: openPreview,
-                        ),
-                ),
-              ],
+              fit: widget.galleryTapMode ? StackFit.expand : StackFit.loose,
+              children: [image, vignette],
             );
           },
         );
@@ -1261,11 +1300,13 @@ class _ImageAttachmentFrame extends StatelessWidget {
   const _ImageAttachmentFrame({
     required this.metadata,
     this.galleryTapMode = false,
+    this.useIntrinsicImageSize = false,
     required this.builder,
   });
 
   final FileMetadataData metadata;
   final bool galleryTapMode;
+  final bool useIntrinsicImageSize;
   final _ImageAttachmentFrameBuilder builder;
 
   @override
@@ -1283,7 +1324,7 @@ class _ImageAttachmentFrame extends StatelessWidget {
             : _attachmentImageAspectRatio(metadata);
         return _AttachmentMediaFrame(
           targetWidth: targetWidth,
-          aspectRatio: aspectRatio,
+          aspectRatio: useIntrinsicImageSize ? null : aspectRatio,
           child: builder(
             context,
             aspectRatio: aspectRatio,
@@ -1303,7 +1344,7 @@ class _AttachmentMediaFrame extends StatelessWidget {
   });
 
   final double targetWidth;
-  final double aspectRatio;
+  final double? aspectRatio;
   final Widget child;
 
   @override
@@ -1318,11 +1359,192 @@ class _AttachmentMediaFrame extends StatelessWidget {
           padding: EdgeInsets.zero,
           backgroundColor: Colors.transparent,
           borderSide: BorderSide.none,
-          child: AspectRatio(aspectRatio: aspectRatio, child: child),
+          child: aspectRatio == null
+              ? child
+              : AspectRatio(aspectRatio: aspectRatio!, child: child),
         ),
       ),
     );
   }
+}
+
+class _AttachmentImageLayers extends MultiChildRenderObjectWidget {
+  _AttachmentImageLayers({required Widget image, required Widget vignette})
+    : super(children: [image, vignette]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _AttachmentImageLayersRenderObject(
+        painter: _AttachmentVignettePainter.themed(context),
+        vignetteTopInset:
+            context.spacing.l + context.spacing.m - context.spacing.s,
+        captionColor: context.chatTheme.mediaOverlay,
+        maxVignetteHeightFraction:
+            context.sizing.attachmentVignetteMaxHeightFraction,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _AttachmentImageLayersRenderObject renderObject,
+  ) {
+    renderObject
+      ..painter = _AttachmentVignettePainter.themed(context)
+      ..vignetteTopInset =
+          context.spacing.l + context.spacing.m - context.spacing.s
+      ..captionColor = context.chatTheme.mediaOverlay
+      ..maxVignetteHeightFraction =
+          context.sizing.attachmentVignetteMaxHeightFraction;
+  }
+}
+
+class _AttachmentImageParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _AttachmentImageLayersRenderObject extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _AttachmentImageParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _AttachmentImageParentData> {
+  _AttachmentImageLayersRenderObject({
+    required _AttachmentVignettePainter painter,
+    required double vignetteTopInset,
+    required Color captionColor,
+    required double maxVignetteHeightFraction,
+  }) : _painter = painter,
+       _vignetteTopInset = vignetteTopInset,
+       _captionColor = captionColor,
+       _maxVignetteHeightFraction = maxVignetteHeightFraction;
+
+  _AttachmentVignettePainter _painter;
+  double _vignetteTopInset;
+  Color _captionColor;
+  double _maxVignetteHeightFraction;
+
+  set painter(_AttachmentVignettePainter value) {
+    if (!value.shouldRepaint(_painter)) return;
+    final previous = _painter;
+    _painter = value;
+    if (previous.curveDepth != value.curveDepth) markNeedsLayout();
+    markNeedsPaint();
+  }
+
+  set vignetteTopInset(double value) {
+    if (_vignetteTopInset == value) return;
+    _vignetteTopInset = value;
+    markNeedsLayout();
+  }
+
+  set captionColor(Color value) {
+    if (_captionColor == value) return;
+    _captionColor = value;
+    markNeedsPaint();
+  }
+
+  set maxVignetteHeightFraction(double value) {
+    if (_maxVignetteHeightFraction == value) return;
+    _maxVignetteHeightFraction = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _AttachmentImageParentData) {
+      child.parentData = _AttachmentImageParentData();
+    }
+  }
+
+  double _vignetteTop(double imageHeight, double vignetteHeight) =>
+      vignetteHeight + _vignetteTopInset >
+          imageHeight * _maxVignetteHeightFraction
+      ? imageHeight
+      : imageHeight - vignetteHeight;
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    firstChild!.getMinIntrinsicWidth(height),
+    lastChild!.getMinIntrinsicWidth(height),
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => math.max(
+    firstChild!.getMaxIntrinsicWidth(height),
+    lastChild!.getMaxIntrinsicWidth(height),
+  );
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    final imageHeight = firstChild!.getMaxIntrinsicHeight(width);
+    final vignetteHeight = lastChild!.getMaxIntrinsicHeight(width);
+    return _vignetteTop(imageHeight, vignetteHeight) + vignetteHeight;
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : computeMaxIntrinsicWidth(constraints.maxHeight);
+    return constraints.constrain(Size(width, computeMaxIntrinsicHeight(width)));
+  }
+
+  @override
+  void performLayout() {
+    final image = firstChild!;
+    final vignette = lastChild!;
+    image.layout(constraints.loosen(), parentUsesSize: true);
+    vignette.layout(
+      BoxConstraints.tightFor(width: image.size.width),
+      parentUsesSize: true,
+    );
+    final vignetteTop = _vignetteTop(image.size.height, vignette.size.height);
+    size = constraints.constrain(
+      Size(image.size.width, vignetteTop + vignette.size.height),
+    );
+    (image.parentData! as _AttachmentImageParentData).offset = Offset.zero;
+    (vignette.parentData! as _AttachmentImageParentData).offset = Offset(
+      0,
+      vignetteTop,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final image = firstChild!;
+    final vignette = lastChild!;
+    final vignetteOffset =
+        (vignette.parentData! as _AttachmentImageParentData).offset;
+    context.paintChild(image, offset);
+    if (vignetteOffset.dy < image.size.height) {
+      context.canvas
+        ..save()
+        ..translate(
+          offset.dx,
+          offset.dy + vignetteOffset.dy - _vignetteTopInset,
+        );
+      _painter.paint(
+        context.canvas,
+        Size(vignette.size.width, vignette.size.height + _vignetteTopInset),
+      );
+      context.canvas.restore();
+    } else {
+      context.canvas.drawRect(
+        Rect.fromLTWH(
+          offset.dx,
+          offset.dy + image.size.height,
+          vignette.size.width,
+          vignette.size.height,
+        ),
+        Paint()..color = _captionColor,
+      );
+    }
+    context.paintChild(vignette, offset + vignetteOffset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _AttachmentGalleryAspectFrame extends StatelessWidget {
@@ -2129,16 +2351,24 @@ Future<void> _openImagePreview(
 
 List<InlineSpan> _attachmentPreviewDetailsWithColor(
   List<InlineSpan> details,
-  Color color,
-) {
+  Color color, {
+  Color? sourceColor,
+  TextStyle? fallbackStyle,
+}) {
   if (details.isEmpty) return details;
   return [
     for (final detail in details)
-      if (detail is TextSpan)
+      if (detail is TextSpan &&
+          (sourceColor == null ||
+              detail.style?.color == null ||
+              detail.style?.color == sourceColor))
         TextSpan(
           text: detail.text,
           children: detail.children,
-          style: detail.style?.copyWith(color: color),
+          style: (detail.style ?? fallbackStyle)?.copyWith(
+            color: color,
+            shadows: fallbackStyle?.shadows,
+          ),
           recognizer: detail.recognizer,
           mouseCursor: detail.mouseCursor,
           onEnter: detail.onEnter,
@@ -2176,7 +2406,6 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
     final sizing = context.sizing;
     final intrinsic = _intrinsicSizeFrom(metadata);
     final l10n = context.l10n;
-    final ghostColors = AttachmentPreviewGhostColors.resolve(context);
     final actions = localAttachmentPreviewDialogActions(
       ownerContext: composeContext,
       file: file,
@@ -2295,26 +2524,11 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                   SizedBox(height: spacing.s),
                   SizedBox(
                     width: contentWidth,
-                    child: _AttachmentMetadataSummary(
+                    child: _ImageAttachmentPreviewFooter(
                       metadata: metadata,
-                      hasLocalFile: true,
-                      details: _attachmentPreviewDetailsWithColor(
-                        messageDetails,
-                        ghostColors.foreground,
-                      ),
+                      details: messageDetails,
                       detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      foregroundColor: ghostColors.foreground,
-                      supportingColor: ghostColors.foreground,
-                    ),
-                  ),
-                  SizedBox(height: spacing.s),
-                  SizedBox(
-                    width: contentWidth,
-                    child: Center(
-                      child: AttachmentPreviewActionRow(
-                        closeTooltip: l10n.commonClose,
-                        actions: actions,
-                      ),
+                      actions: actions,
                     ),
                   ),
                 ],
@@ -2323,6 +2537,56 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ImageAttachmentPreviewFooter extends StatelessWidget {
+  const _ImageAttachmentPreviewFooter({
+    required this.metadata,
+    required this.details,
+    required this.detailOpticalOffsetFactors,
+    required this.actions,
+  });
+
+  final FileMetadataData metadata;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
+  final List<AttachmentPreviewDialogAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final ghostColors = AttachmentPreviewGhostColors.resolve(context);
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _AttachmentMetadataSummary(
+          metadata: metadata,
+          hasLocalFile: true,
+          details: _attachmentPreviewDetailsWithColor(
+            details,
+            ghostColors.foreground,
+          ),
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          foregroundColor: ghostColors.foreground,
+          supportingColor: ghostColors.foreground,
+        ),
+        SizedBox(height: context.spacing.s),
+        Center(
+          child: AttachmentPreviewActionRow(
+            closeTooltip: context.l10n.commonClose,
+            actions: actions,
+          ),
+        ),
+      ],
+    );
+    if (!context.designMode.isRefined) return content;
+    return AxiModalSurface(
+      backgroundColor: ghostColors.background,
+      borderColor: Colors.transparent,
+      padding: EdgeInsets.all(context.spacing.s),
+      child: content,
     );
   }
 }
@@ -3665,6 +3929,7 @@ class _AttachmentMetadataVignette extends StatelessWidget {
     required this.hasLocalFile,
     required this.details,
     required this.detailOpticalOffsetFactors,
+    this.positioned = true,
     this.trailing,
   });
 
@@ -3672,6 +3937,7 @@ class _AttachmentMetadataVignette extends StatelessWidget {
   final bool hasLocalFile;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
+  final bool positioned;
   final Widget? trailing;
 
   @override
@@ -3682,41 +3948,55 @@ class _AttachmentMetadataVignette extends StatelessWidget {
     final metadataSummary = _AttachmentMetadataSummary(
       metadata: metadata,
       hasLocalFile: hasLocalFile,
-      details: details,
+      details: context.designMode.isRefined
+          ? _attachmentPreviewDetailsWithColor(
+              details,
+              context.chatTheme.mediaForeground,
+              sourceColor: colors.foreground,
+              fallbackStyle: context.textTheme.attachmentMetadata,
+            )
+          : details,
       detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-      foregroundColor: colors.foreground,
-      supportingColor: colors.foreground,
+      foregroundColor: context.designMode.isRefined
+          ? context.chatTheme.mediaForeground
+          : colors.foreground,
+      supportingColor: context.designMode.isRefined
+          ? context.chatTheme.mediaForeground
+          : colors.foreground,
+      titleStyle: context.designMode.isRefined
+          ? context.textTheme.attachmentTitle
+          : null,
+      metadataStyle: context.designMode.isRefined
+          ? context.textTheme.attachmentMetadata
+          : null,
     );
-    final content = CustomPaint(
-      painter: _AttachmentVignettePainter(
-        topColor: colors.card.withValues(alpha: 0),
-        bottomColor: colors.card.withValues(alpha: 0.88),
-        curveDepth: curveDepth,
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(
+        spacing.s,
+        positioned ? spacing.l + curveDepth : spacing.s,
+        spacing.s,
+        spacing.s,
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          spacing.s,
-          spacing.l + curveDepth,
-          spacing.s,
-          spacing.s,
-        ),
-        child: trailing == null
-            ? metadataSummary
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(child: IgnorePointer(child: metadataSummary)),
-                  SizedBox(width: spacing.s),
-                  trailing!,
-                ],
-              ),
-      ),
+      child: trailing == null
+          ? metadataSummary
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: IgnorePointer(child: metadataSummary)),
+                SizedBox(width: spacing.s),
+                trailing!,
+              ],
+            ),
     );
+    if (!positioned) return content;
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
-      child: trailing == null ? IgnorePointer(child: content) : content,
+      child: CustomPaint(
+        painter: _AttachmentVignettePainter.themed(context),
+        child: trailing == null ? IgnorePointer(child: content) : content,
+      ),
     );
   }
 }
@@ -3727,6 +4007,21 @@ class _AttachmentVignettePainter extends CustomPainter {
     required this.bottomColor,
     required this.curveDepth,
   });
+
+  factory _AttachmentVignettePainter.themed(BuildContext context) =>
+      _AttachmentVignettePainter(
+        topColor:
+            (context.designMode.isRefined
+                    ? context.chatTheme.mediaOverlay
+                    : context.colorScheme.card)
+                .withValues(alpha: context.motion.hiddenOpacity),
+        bottomColor:
+            (context.designMode.isRefined
+                    ? context.chatTheme.mediaOverlay
+                    : context.colorScheme.card)
+                .withValues(alpha: context.motion.attachmentVignetteOpacity),
+        curveDepth: context.spacing.m,
+      );
 
   final Color topColor;
   final Color bottomColor;
@@ -3772,6 +4067,8 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     required this.detailOpticalOffsetFactors,
     this.foregroundColor,
     this.supportingColor,
+    this.titleStyle,
+    this.metadataStyle,
   });
 
   final FileMetadataData metadata;
@@ -3780,6 +4077,8 @@ class _AttachmentMetadataSummary extends StatelessWidget {
   final Map<int, double> detailOpticalOffsetFactors;
   final Color? foregroundColor;
   final Color? supportingColor;
+  final TextStyle? titleStyle;
+  final TextStyle? metadataStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -3792,6 +4091,32 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     );
     final resolvedForeground = foregroundColor ?? colors.foreground;
     final resolvedSupporting = supportingColor ?? colors.mutedForeground;
+    if (context.designMode.isRefined) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing.xs,
+        children: [
+          _AttachmentFileNameText(
+            filename: metadata.filename,
+            maxLines: 2,
+            style: (titleStyle ?? context.textTheme.fieldLabel).copyWith(
+              color: resolvedForeground,
+            ),
+          ),
+          DynamicInlineText(
+            text: TextSpan(
+              text: sizeLabel,
+              style: (metadataStyle ?? context.textTheme.metadata).copyWith(
+                color: resolvedSupporting,
+              ),
+            ),
+            details: details,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          ),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,

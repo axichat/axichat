@@ -614,6 +614,47 @@ extension CalendarStateExtensions on CalendarState {
 
   int dayEventCountForDate(DateTime date) => dayEventsForDate(date).length;
 
+  List<
+    ({DateTime date, List<DayEvent> events, List<MeetingOccurrence> meetings})
+  >
+  get monthEventDays {
+    final first = DateTime(selectedDate.year, selectedDate.month);
+    final last = DateTime(selectedDate.year, selectedDate.month + 1, 0);
+    final events = dayEventsInRange(first, last);
+    final days =
+        <
+          ({
+            DateTime date,
+            List<DayEvent> events,
+            List<MeetingOccurrence> meetings,
+          })
+        >[];
+    for (
+      DateTime date = first;
+      !date.isAfter(last);
+      date = DateTime(date.year, date.month, date.day + 1)
+    ) {
+      final dayEvents = events
+          .where(
+            (event) =>
+                !date.isBefore(event.normalizedStart) &&
+                !date.isAfter(event.normalizedEnd),
+          )
+          .toList(growable: false);
+      final meetings =
+          meetingOccurrences.where((meeting) => meeting.occursOn(date)).toList()
+            ..sort((a, b) {
+              if (a.isAllDay != b.isAllDay) return a.isAllDay ? -1 : 1;
+              final start = a.start.compareTo(b.start);
+              return start == 0 ? a.id.compareTo(b.id) : start;
+            });
+      if (dayEvents.isNotEmpty || meetings.isNotEmpty) {
+        days.add((date: date, events: dayEvents, meetings: meetings));
+      }
+    }
+    return List.unmodifiable(days);
+  }
+
   CalendarTask? currentTaskAt(DateTime moment) {
     CalendarTask? active;
     for (final task in model.tasks.values) {

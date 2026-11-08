@@ -58,7 +58,8 @@ class CalendarTimeZoneField extends StatelessWidget {
                             data: ShadTheme.of(context),
                             child: BlocProvider(
                               create: (_) =>
-                                  CalendarTimeZoneCubit(wallTime: wallTime),
+                                  CalendarTimeZoneCubit(wallTime: wallTime)
+                                    ..loadCities(),
                               child: _CalendarTimeZonePicker(
                                 selected: controller.text,
                               ),
@@ -117,6 +118,7 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SizedBox(height: context.spacing.m),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _query,
           builder: (context, _, _) => SearchInputField(
@@ -131,7 +133,7 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
             },
           ),
         ),
-        SizedBox(height: context.spacing.s),
+        SizedBox(height: context.spacing.m),
         AxiListButton(
           selected: widget.selected.isEmpty,
           onPressed: () => Navigator.of(context).pop(''),
@@ -141,7 +143,10 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
         SizedBox(height: context.spacing.s),
         Flexible(
           child: BlocBuilder<CalendarTimeZoneCubit, CalendarTimeZoneState>(
-            builder: (context, state) => state.choices.isEmpty
+            builder: (context, state) =>
+                state.loadingCities && state.choices.isEmpty
+                ? const AxiProgressIndicator()
+                : state.choices.isEmpty
                 ? Padding(
                     padding: EdgeInsets.all(context.spacing.l),
                     child: Text(
@@ -163,7 +168,9 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              choice.city,
+                              choice.country == null
+                                  ? choice.city
+                                  : '${choice.city}, ${choice.country}',
                               style: context.textTheme.fieldInput,
                             ),
                             SizedBox(height: context.spacing.xs),

@@ -85,7 +85,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
         showPrimary: showPrimary,
         showSecondary: showSecondary,
         invertPriority: invertPriority,
-        duration: baseAnimationDuration,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
         onCompactSecondaryDismiss: onCompactSecondaryDismiss,
       );
     }
@@ -560,17 +562,48 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
             _dismissInProgress ||
             _controller.isAnimating ||
             (_controller.value > 0 && _controller.value < 1);
-        final content = moving
-            ? AxiSwipeBackTransition(
-                value: _controller.value,
-                background: widget.primaryChild,
-                foreground: widget.secondaryChild,
-                cupertinoStyle: axiShouldEnableIosEdgeSwipe(
-                  defaultTargetPlatform,
+        final foreground = DecoratedBox(
+          decoration: BoxDecoration(
+            border:
+                _controller.value > 0 &&
+                    _controller.value < 1 &&
+                    !context.reduceOrnamentalMotion
+                ? Border(left: context.borderSide)
+                : null,
+          ),
+          child: Center(child: widget.secondaryChild),
+        );
+        final Widget content;
+        if (!moving || context.reduceOrnamentalMotion) {
+          content = Center(child: _activeChild);
+        } else if (defaultTargetPlatform == TargetPlatform.android) {
+          content = ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ExcludeFocus(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(child: widget.primaryChild),
+                  ),
                 ),
-                centerChildren: true,
-              )
-            : Center(child: _activeChild);
+                AxiPageTransition.horizontal(
+                  platform: defaultTargetPlatform,
+                  animation: _controller,
+                  secondaryAnimation: const AlwaysStoppedAnimation<double>(0),
+                  child: foreground,
+                ),
+              ],
+            ),
+          );
+        } else {
+          content = AxiSwipeBackTransition(
+            value: _controller.value,
+            background: widget.primaryChild,
+            foreground: foreground,
+            cupertinoStyle: axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
+            centerChildren: true,
+          );
+        }
         if (!_gestureEnabled) {
           return content;
         }
@@ -700,7 +733,9 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
     if (_controller.value == value) {
       return;
     }
-    final duration = useMinimumBaseDuration
+    final duration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : useMinimumBaseDuration
         ? axiAtLeastBaseAnimationDuration(widget.duration)
         : widget.duration;
     if (duration == Duration.zero) {

@@ -49,8 +49,13 @@ extension AxiSemanticTextTheme on ShadTextTheme {
   TextStyle get fieldInput => custom['axi.fieldInput'] ?? p;
   TextStyle get buttonLabel => custom['axi.buttonLabel'] ?? small;
   TextStyle get metadata => custom['axi.metadata'] ?? muted;
+  TextStyle get attachmentTitle => custom['axi.attachmentTitle'] ?? fieldLabel;
+  TextStyle get attachmentMetadata =>
+      custom['axi.attachmentMetadata'] ?? metadata;
+  TextStyle get countBadge => custom['axi.countBadge'] ?? small;
   TextStyle get accountLabel => custom['axi.accountLabel'] ?? p;
   TextStyle get menuSectionLabel => custom['axi.menuSectionLabel'] ?? small;
+  TextStyle get menuLabel => custom['axi.menuLabel'] ?? small;
   TextStyle get toastBody => custom['axi.toastBody'] ?? small;
   TextStyle get toastTitle => custom['axi.toastTitle'] ?? small;
   TextStyle get messageAnnotation => custom['axi.messageAnnotation'] ?? muted;

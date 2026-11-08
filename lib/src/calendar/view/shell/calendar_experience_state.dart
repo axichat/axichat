@@ -94,7 +94,7 @@ abstract class CalendarExperienceState<
     );
     if (context.designMode.isRefined &&
         context.read<SettingsCubit>().state.hideCompletedScheduled == hide) {
-      FeedbackSystem.showInfo(
+      FeedbackSystem.showExplanation(
         context,
         hide
             ? context.l10n.calendarCompletedTasksHidden

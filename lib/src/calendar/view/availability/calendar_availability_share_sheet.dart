@@ -1165,6 +1165,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
             selector: (state) => state.recipientAddressSuggestions,
             builder: (context, recipientAddressSuggestions) =>
                 RecipientChipsBar(
+                  presentation: RecipientChipsBarPresentation.form,
                   autofocus: false,
                   inputController: inputController,
                   inputFocusNode: inputFocusNode,

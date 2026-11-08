@@ -9,6 +9,30 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get chatAxichatInviteAddCompact => '添加 Axichat 邀请';
+
+  @override
+  String get conversationAccountXmppOnly => '仅限 XMPP';
+
+  @override
+  String get conversationAccountEmailOnly => '仅限邮件';
+
+  @override
+  String get conversationAccountMixedTransports => '不支持混合收件人';
+
+  @override
+  String get conversationAccountDisabled => '已在设置中停用';
+
+  @override
+  String get conversationAccountSignInRequired => '请重新登录';
+
+  @override
+  String get conversationAccountAccessUnknown => '发送权限未验证';
+
+  @override
+  String get conversationAccountPlanRestricted => '当前方案不支持发送';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return '从聊天列表中移除 $chatTitle？除非你同时选择删除消息，否则消息将保留。';
   }
@@ -22,6 +46,42 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsCurrentPlan => '当前套餐';
+
+  @override
+  String get settingsPlanUnavailable => '暂不可用';
+
+  @override
+  String get settingsSubscriptionManagement => '请前往 axi.chat 管理订阅。';
+
+  @override
+  String get chatSettingsChattingWith => '聊天对象';
+
+  @override
+  String get chatSettingsSendingFrom => '发送账户';
+
+  @override
+  String get linkedAccountsPushNotice => '推送通知仅适用于主账户。';
+
+  @override
+  String get meetingConferenceLabel => '在线参与';
+
+  @override
+  String get meetingConferenceLinkLabel => '视频或通话链接';
+
+  @override
+  String get meetingJoinConference => '加入会议';
+
+  @override
+  String get meetingDialInLabel => '电话接入';
+
+  @override
+  String get meetingEventPageLabel => '活动页面';
+
+  @override
+  String get meetingConferenceInvalid => '请输入完整且有效的通话链接。';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -1107,7 +1167,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationChooseAccount => '选择发送账户';
 
   @override
-  String get conversationAccountUnavailable => '所选账户无法用于此对话。';
+  String get conversationOpenWith => '使用账户打开';
+
+  @override
+  String get conversationAccountUnavailable => '帐户不可用';
 
   @override
   String conversationPrincipalOnly(String account) {
@@ -1634,6 +1697,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonBack => '返回';
 
   @override
+  String get commonGoBack => '返回';
+
+  @override
+  String get authVerifyPasswordAction => '验证密码';
+
+  @override
+  String get emailEncryptionEnableAction => '启用加密';
+
+  @override
+  String get emailEncryptionChooseKeyAction => '选择密钥设置';
+
+  @override
   String get composeTitle => '撰写';
 
   @override
@@ -2053,7 +2128,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsDialogIgnore => '忽略';
 
   @override
-  String get notificationsDialogContinue => '继续';
+  String get notificationsDialogContinue => '启用通知';
 
   @override
   String get notificationsDialogDescription => '聊天随时可以静音。';
@@ -2155,6 +2230,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarDayEventsEmpty => '此日期没有当天事件';
+
+  @override
+  String get calendarMonthEmpty => '本月没有事件或会议';
 
   @override
   String get calendarDayEventsAdd => '添加日程事件';
@@ -7621,7 +7699,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryCodeIncomplete => '请输入 6 位验证码。';
 
   @override
-  String get recoveryNeutralEmailSent => '如果账号和恢复邮箱匹配，验证码已发送。';
+  String get recoveryNeutralEmailSent => '如果帐户和恢复邮箱匹配，验证码已发送。请检查收件箱和垃圾邮件文件夹。';
 
   @override
   String get recoveryAuthenticatorCodeHint => '请输入身份验证器应用中的验证码。';
@@ -7663,7 +7741,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryNotSet => '未设置';
 
   @override
-  String get recoveryEmailSetupCodeHint => '请输入发送到你的恢复邮箱的验证码。';
+  String get recoveryEmailSetupCodeHint => '输入发送到恢复邮箱的验证码。如未收到，请检查垃圾邮件文件夹。';
 
   @override
   String get recoveryTotpSetupHint => '将此密钥添加到你的身份验证器应用，然后输入 6 位验证码。';
@@ -9361,6 +9439,30 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
 
   @override
+  String get chatAxichatInviteAddCompact => '加入 Axichat 邀請';
+
+  @override
+  String get conversationAccountXmppOnly => '僅限 XMPP';
+
+  @override
+  String get conversationAccountEmailOnly => '僅限電郵';
+
+  @override
+  String get conversationAccountMixedTransports => '不支援混合收件人';
+
+  @override
+  String get conversationAccountDisabled => '已在設定中停用';
+
+  @override
+  String get conversationAccountSignInRequired => '請重新登入';
+
+  @override
+  String get conversationAccountAccessUnknown => '傳送權限未驗證';
+
+  @override
+  String get conversationAccountPlanRestricted => '目前方案不支援傳送';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return '從聊天清單中移除 $chatTitle？除非你同時選擇刪除訊息，否則訊息將保留。';
   }
@@ -9374,6 +9476,42 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsCurrentPlan => '目前方案';
+
+  @override
+  String get settingsPlanUnavailable => '暫不可用';
+
+  @override
+  String get settingsSubscriptionManagement => '請前往 axi.chat 管理訂閱。';
+
+  @override
+  String get chatSettingsChattingWith => '聊天對象';
+
+  @override
+  String get chatSettingsSendingFrom => '傳送帳戶';
+
+  @override
+  String get linkedAccountsPushNotice => '推送通知僅適用於主要帳戶。';
+
+  @override
+  String get meetingConferenceLabel => '線上參與';
+
+  @override
+  String get meetingConferenceLinkLabel => '視訊或通話連結';
+
+  @override
+  String get meetingJoinConference => '加入會議';
+
+  @override
+  String get meetingDialInLabel => '電話接入';
+
+  @override
+  String get meetingEventPageLabel => '活動頁面';
+
+  @override
+  String get meetingConferenceInvalid => '請輸入完整且有效的通話連結。';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -10459,7 +10597,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationChooseAccount => '選擇傳送帳戶';
 
   @override
-  String get conversationAccountUnavailable => '所選帳戶無法用於此對話。';
+  String get conversationOpenWith => '使用帳戶開啟';
+
+  @override
+  String get conversationAccountUnavailable => '帳戶無法使用';
 
   @override
   String conversationPrincipalOnly(String account) {
@@ -10987,6 +11128,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get commonBack => '返回';
 
   @override
+  String get commonGoBack => '返回';
+
+  @override
+  String get authVerifyPasswordAction => '驗證密碼';
+
+  @override
+  String get emailEncryptionEnableAction => '啟用加密';
+
+  @override
+  String get emailEncryptionChooseKeyAction => '選擇金鑰設定';
+
+  @override
   String get composeTitle => '撰寫';
 
   @override
@@ -11406,7 +11559,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get notificationsDialogIgnore => '忽略';
 
   @override
-  String get notificationsDialogContinue => '繼續';
+  String get notificationsDialogContinue => '啟用通知';
 
   @override
   String get notificationsDialogDescription => '聊天隨時可以靜音。';
@@ -11508,6 +11661,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarDayEventsEmpty => '此日期沒有當天事件';
+
+  @override
+  String get calendarMonthEmpty => '本月沒有事件或會議';
 
   @override
   String get calendarDayEventsAdd => '新增日程事件';
@@ -16976,7 +17132,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoveryCodeIncomplete => '請輸入 6 位驗證碼。';
 
   @override
-  String get recoveryNeutralEmailSent => '如果帳號和復原電郵相符，驗證碼已傳送。';
+  String get recoveryNeutralEmailSent => '如果帳戶與復原電郵相符，驗證碼已傳送。請檢查收件匣及垃圾郵件資料夾。';
 
   @override
   String get recoveryAuthenticatorCodeHint => '請輸入驗證器應用程式中的驗證碼。';
@@ -17018,7 +17174,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoveryNotSet => '未設定';
 
   @override
-  String get recoveryEmailSetupCodeHint => '請輸入傳送到你的復原電郵的驗證碼。';
+  String get recoveryEmailSetupCodeHint => '輸入傳送至復原電郵的驗證碼。如未收到，請檢查垃圾郵件資料夾。';
 
   @override
   String get recoveryTotpSetupHint => '將此密鑰加入你的驗證器應用程式，然後輸入 6 位驗證碼。';

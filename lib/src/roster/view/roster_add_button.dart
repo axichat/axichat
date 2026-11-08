@@ -36,6 +36,7 @@ class RosterAddButton extends StatelessWidget {
             builder: (context, setState) {
               return AxiInputDialog(
                 title: Text(l10n.rosterAddTitle),
+                callbackText: l10n.rosterAddLabel,
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

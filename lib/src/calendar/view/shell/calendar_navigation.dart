@@ -178,7 +178,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         if (updated.hideCompletedUnscheduled == hide &&
             updated.hideCompletedReminders == hide &&
             updated.hideCompletedCriticalPaths == hide) {
-          FeedbackSystem.showInfo(
+          FeedbackSystem.showExplanation(
             context,
             hide
                 ? context.l10n.calendarCompletedTasksHidden
@@ -881,7 +881,10 @@ class _NavigationButton extends StatelessWidget {
               onPressed ??
               (unavailableReason == null
                   ? null
-                  : () => FeedbackSystem.showInfo(context, unavailableReason!)),
+                  : () => FeedbackSystem.showExplanation(
+                      context,
+                      unavailableReason!,
+                    )),
           foregroundColor: unavailableReason == null
               ? null
               : context.colorScheme.mutedForeground,
@@ -953,7 +956,7 @@ class _IconControlButton extends StatelessWidget {
       tapTargetSize: context.sizing.iconButtonTapTarget,
       onUnavailablePressed: unavailableReason == null
           ? null
-          : () => FeedbackSystem.showInfo(context, unavailableReason!),
+          : () => FeedbackSystem.showExplanation(context, unavailableReason!),
     );
   }
 }

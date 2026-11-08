@@ -127,7 +127,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
               : context.textTheme.large,
         ),
         Text(
-          context.l10n.linkedXmppAccountsDescription,
+          context.l10n.linkedAccountsPushNotice,
           style: context.designMode.isRefined
               ? context.textTheme.supporting
               : context.textTheme.small,
@@ -840,8 +840,8 @@ extension LinkedXmppAccountStatusPresentation on LinkedXmppAccountStatus {
     LinkedXmppAccountStatus.connecting ||
     LinkedXmppAccountStatus.syncing => AxiStatusChipTone.info,
     LinkedXmppAccountStatus.needsPassword ||
-    LinkedXmppAccountStatus.encryptionUnavailable ||
-    LinkedXmppAccountStatus.error => AxiStatusChipTone.warning,
+    LinkedXmppAccountStatus.encryptionUnavailable => AxiStatusChipTone.warning,
+    LinkedXmppAccountStatus.error => AxiStatusChipTone.error,
     LinkedXmppAccountStatus.disabled ||
     LinkedXmppAccountStatus.paused => AxiStatusChipTone.neutral,
   };

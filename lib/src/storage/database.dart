@@ -1334,12 +1334,14 @@ abstract interface class XmppDatabase implements Database {
     required String peerJid,
     required MessageTransport transport,
     DateTime? lastChangeTimestamp,
+    bool provisional = false,
   });
 
   Future<Chat> ensureXmppChat({
     required String accountJid,
     required String peerJid,
     DateTime? lastChangeTimestamp,
+    bool provisional = false,
   });
 
   Future<void> updateChat({
@@ -6339,6 +6341,9 @@ ORDER BY timestamp ASC, rowid ASC
         onConflict: DoUpdate.withExcluded(
           (old, excluded) => ChatsCompanion.custom(
             type: excluded.type,
+            provisional: shouldUpdateChatSummary
+                ? const Constant(false)
+                : old.provisional,
             unreadCount: (old.unreadCount + Constant(unreadIncrement)).iif(
               Constant(usesEmailUnreadCounter),
               const Constant(0).iif(
@@ -10912,7 +10917,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       (selectOnly(chats, distinct: true)
             ..addColumns([chats.accountJid])
             ..where(
-              chats.accountJid.isNotNull() & chats.accountJid.equals('').not(),
+              chats.accountJid.isNotNull() &
+                  chats.accountJid.equals('').not() &
+                  chats.provisional.equals(false),
             )
             ..orderBy([OrderingTerm.asc(chats.accountJid)]))
           .map((row) => row.read(chats.accountJid)!);
@@ -10930,6 +10937,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       ..addColumns([chats.chatId])
       ..where(
         chats.type.equals(ChatType.chat.index) &
+            chats.provisional.equals(false) &
             chats.accountJid.isNotNull() &
             chats.peerJid.isNotNull(),
       )
@@ -10963,6 +10971,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           ..where(
             (table) =>
                 table.type.equals(ChatType.note.index).not() &
+                table.provisional.equals(false) &
                 table.accountJid.equals(principalJid) &
                 (table.transport.equals(MessageTransport.email.index) |
                     table.transport.equals(MessageTransport.xmpp.index)),
@@ -11340,6 +11349,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String peerJid,
     required MessageTransport transport,
     DateTime? lastChangeTimestamp,
+    bool provisional = false,
   }) async {
     final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
     final normalizedPeerJid = _normalizeXmppAccountJid(peerJid);
@@ -11389,6 +11399,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             mox.JID.fromString(normalizedPeerJid).local,
         type: ChatType.chat,
         lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
+        provisional: provisional,
         transport: transport,
         contactJid: normalizedPeerJid,
         accountJid: normalizedAccountJid,
@@ -11447,11 +11458,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String accountJid,
     required String peerJid,
     DateTime? lastChangeTimestamp,
+    bool provisional = false,
   }) => ensureDirectChat(
     accountJid: accountJid,
     peerJid: peerJid,
     transport: MessageTransport.xmpp,
     lastChangeTimestamp: lastChangeTimestamp,
+    provisional: provisional,
   );
 
   Chat _canonicalChatIdentity(Chat chat) {

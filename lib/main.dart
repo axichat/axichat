@@ -284,6 +284,12 @@ void _installProfileErrorLogging() {
 }
 
 void _registerThirdPartyLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString(
+      'assets/licenses/geonames_cc_by.txt',
+    );
+    yield LicenseEntryWithLineBreaks(['GeoNames (CC BY 4.0)'], text);
+  });
   const deltaLicenseAsset = 'assets/licenses/delta_chat_core_mpl.txt';
   const notoColorEmojiLicenseAsset = 'assets/licenses/noto_color_emoji_ofl.txt';
   const interLicenseAsset = 'assets/licenses/inter_ofl.txt';

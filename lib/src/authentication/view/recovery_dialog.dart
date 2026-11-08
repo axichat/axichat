@@ -487,22 +487,10 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
   String get _primaryLabel {
     return switch (_step) {
       _RecoveryStep.method => context.l10n.commonContinue,
-      _RecoveryStep.emailAddress =>
-        context.designMode.isRefined
-            ? context.l10n.recoverySendCodeAction
-            : context.l10n.commonContinue,
-      _RecoveryStep.emailCode =>
-        context.designMode.isRefined
-            ? context.l10n.recoveryVerifyCodeAction
-            : context.l10n.commonContinue,
-      _RecoveryStep.totpCode =>
-        context.designMode.isRefined
-            ? context.l10n.recoveryVerifyCodeAction
-            : context.l10n.commonContinue,
-      _RecoveryStep.newPassword =>
-        context.designMode.isRefined
-            ? context.l10n.recoveryResetPasswordAction
-            : context.l10n.commonContinue,
+      _RecoveryStep.emailAddress => context.l10n.recoverySendCodeAction,
+      _RecoveryStep.emailCode ||
+      _RecoveryStep.totpCode => context.l10n.recoveryVerifyCodeAction,
+      _RecoveryStep.newPassword => context.l10n.recoveryResetPasswordAction,
       _RecoveryStep.complete => context.l10n.commonDone,
     };
   }

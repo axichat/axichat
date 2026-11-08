@@ -1218,11 +1218,23 @@ CalendarTask _schedulingTaskForOccurrence(
       occurrenceOverrides: const <String, TaskOccurrenceOverride>{},
     );
   }
-  final CalendarIcsMeta? meta = occurrenceOverride.isCancelled == true
+  CalendarIcsMeta? meta = occurrenceOverride.isCancelled == true
       ? (task.icsMeta ?? const CalendarIcsMeta()).copyWith(
           status: CalendarIcsStatus.cancelled,
         )
       : task.icsMeta;
+  final conferenceProperties = occurrenceOverride.rawProperties
+      .where((property) => property.name.toUpperCase() == 'CONFERENCE')
+      .toList();
+  if (conferenceProperties.isNotEmpty) {
+    meta = (meta ?? const CalendarIcsMeta()).copyWith(
+      rawProperties: [
+        for (final property in meta?.rawProperties ?? <CalendarRawProperty>[])
+          if (property.name.toUpperCase() != 'CONFERENCE') property,
+        ...conferenceProperties,
+      ],
+    );
+  }
   return task.copyWith(
     title: occurrenceOverride.title ?? task.title,
     description: occurrenceOverride.description ?? task.description,
@@ -1251,6 +1263,10 @@ void _writeSchedulingTaskFields(
     writer.writeProperty(_icsPropertyLocation, task.location!);
   }
   final CalendarIcsMeta? meta = task.icsMeta;
+  for (final conference
+      in meta?.attendeeConferences ?? <CalendarConference>[]) {
+    writer.writeRawProperty(conference.property);
+  }
   if (meta?.url?.isNotEmpty == true) {
     writer.writeProperty(_icsPropertyUrl, meta!.url!, escapeText: false);
   }
@@ -1348,6 +1364,10 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
     writer.writeProperty(_icsPropertyLocation, event.location!);
   }
   final CalendarIcsMeta? meta = event.icsMeta;
+  for (final conference
+      in meta?.attendeeConferences ?? <CalendarConference>[]) {
+    writer.writeRawProperty(conference.property);
+  }
   if (meta?.url?.isNotEmpty == true) {
     writer.writeProperty(_icsPropertyUrl, meta!.url!, escapeText: false);
   }
@@ -1439,6 +1459,11 @@ void _writeSchedulingOverrides(
     }
     if (occurrenceOverride.location != null) {
       writer.writeProperty(_icsPropertyLocation, occurrenceOverride.location!);
+    }
+    for (final conference in CalendarIcsMeta(
+      rawProperties: occurrenceOverride.rawProperties,
+    ).attendeeConferences) {
+      writer.writeRawProperty(conference.property);
     }
     if (occurrenceOverride.scheduledTime != null) {
       final DateTime schedulingStart = _wireSchedulingDateTime(

@@ -215,6 +215,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
+                  presentation: RecipientChipsBarPresentation.form,
                   headerLabel: widget.headerLabel,
                   autofocus: false,
                   inputController: _inputController,

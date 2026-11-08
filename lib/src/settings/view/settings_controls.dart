@@ -297,6 +297,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            const _CurrentPlanSettingsRow(),
             _SettingsActionButton(
               iconData: LucideIcons.link,
               label: context.l10n.profileConnectChatAccounts,
@@ -1694,8 +1695,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       message: account.hasSelfKey
           ? context.l10n.emailEncryptionBetaExistingKeyWarningBody
           : context.l10n.emailEncryptionBetaWarningBody,
-      confirmLabel: context.l10n.commonContinue,
-      cancelLabel: context.l10n.commonCancel,
+      confirmLabel: account.hasSelfKey
+          ? context.l10n.emailEncryptionEnableAction
+          : context.l10n.emailEncryptionChooseKeyAction,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: false,
     );
     if (!context.mounted || accepted != true) {
@@ -1847,8 +1850,8 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
         state.metadata.fingerprint,
         identities,
       ),
-      confirmLabel: context.l10n.commonContinue,
-      cancelLabel: context.l10n.commonCancel,
+      confirmLabel: context.l10n.emailEncryptionBetaImportAction,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: false,
     );
     if (!context.mounted) {
@@ -2994,6 +2997,50 @@ class _KeyboardShortcutRow extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CurrentPlanSettingsRow extends StatelessWidget {
+  const _CurrentPlanSettingsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiListButton(
+      leading: Icon(
+        LucideIcons.badgeCheck,
+        size: context.sizing.menuItemIconSize,
+      ),
+      trailing: Icon(
+        LucideIcons.chevronRight,
+        size: context.sizing.menuItemIconSize,
+      ),
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: context.spacing.m,
+        overflowSpacing: context.spacing.xs,
+        overflowAlignment: OverflowBarAlignment.start,
+        children: [
+          Text(context.l10n.settingsCurrentPlan),
+          Text(
+            context.l10n.settingsPlanUnavailable,
+            style: context.textTheme.supporting,
+          ),
+        ],
+      ),
+      onPressed: () => showFadeScaleDialog<void>(
+        context: context,
+        builder: (context) => AxiDialog(
+          title: Text(context.l10n.settingsCurrentPlan),
+          description: Text(context.l10n.settingsSubscriptionManagement),
+          actions: [
+            AxiButton.secondary(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.commonClose),
+            ),
+          ],
+        ),
       ),
     );
   }

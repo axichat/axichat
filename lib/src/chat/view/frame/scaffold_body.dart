@@ -890,7 +890,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 chatEntity!.chatId,
                               )
                             : null,
-                        onUpgrade: owner.widget.onExternalEmailUpgradeRequested,
+                        onSettings:
+                            owner.widget.onExternalEmailSettingsRequested ??
+                            () => context.go(const ProfileRoute().location),
                       );
                       bottomContent = const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {
@@ -921,6 +923,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                           visibilityLabel: visibilityLabel,
                           pendingAttachments: pendingAttachments,
                           selfJid: selfXmppJid,
+                          sendingFromAddress:
+                              chatEntity?.canChooseConversationAccount == true
+                              ? chatEntity!.accountJid
+                              : null,
+                          onSelectAccount: owner._selectConversationAccount,
                           selfIdentity: selfIdentity,
                           tapRegionGroup: owner._composerTapRegionGroup,
                           hasDraftContent: owner._hasInlineComposerDraftContent(
@@ -935,9 +942,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           sending:
                               owner._inlineSendDispatching ||
                               state.composerSendStatus.isLoading,
-                          actionsEnabled:
-                              !owner._savingInlineDraft &&
-                              !owner._discardingInlineDraft,
+                          actionsEnabled: !owner._inlineComposerEditingLocked,
                           addingAttachment: owner._sendingAttachment,
                           onTextChanged: owner._handleComposerTextChanged,
                           onSubjectChanged: owner._handleSubjectChanged,
@@ -1018,10 +1023,17 @@ class _ChatScaffoldBody extends StatelessWidget {
                               owner._inlineSendDispatching ||
                               state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
-                          sendingFromAddress: isLinkedChat
+                          sendingFromAddress:
+                              chatEntity?.canChooseConversationAccount == true
+                              ? chatEntity!.accountJid
+                              : isLinkedChat
                               ? chatEntity!.accountJid
                               : state.relatedChatHistory.isNotEmpty
                               ? selfXmppJid
+                              : null,
+                          onSelectAccount:
+                              chatEntity?.canChooseConversationAccount == true
+                              ? owner._selectConversationAccount
                               : null,
                           selfIdentity: selfIdentity,
                           composerError: null,
@@ -1370,6 +1382,12 @@ class _ChatScaffoldBody extends StatelessWidget {
         );
         return _ChatRouteOverlayStack(
           chatMainBody: chatMainBody,
+          onSelectAccount:
+              chatEntity?.canChooseConversationAccount == true &&
+                  !owner._inlineComposerEditingLocked &&
+                  !owner._inlineSendDispatching
+              ? owner._selectConversationAccount
+              : null,
           onCloseRoute: owner._returnToMainRoute,
           currentRoute: owner._chatRoute,
           previousRoute: owner._previousChatRoute,

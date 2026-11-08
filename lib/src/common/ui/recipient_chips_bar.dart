@@ -24,9 +24,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+enum RecipientChipsBarPresentation { inlineComposer, form }
+
 class RecipientChipsBar extends StatefulWidget {
   const RecipientChipsBar({
     super.key,
+    this.presentation = RecipientChipsBarPresentation.form,
     required this.recipients,
     required this.availableChats,
     this.rosterItems = const <RosterItem>[],
@@ -54,6 +57,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.inputError,
   });
 
+  final RecipientChipsBarPresentation presentation;
   final List<ComposerRecipient> recipients;
   final List<Chat> availableChats;
   final List<RosterItem> rosterItems;
@@ -290,7 +294,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             recipient: recipient,
             showAccount:
                 !widget.allowAddressTargets ||
-                recipient.pinned ||
+                recipient.target.chat != null ||
                 recipient.target.chatType != ChatType.chat,
             avatarPathsByJid: avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
@@ -315,7 +319,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         disclosure,
     ];
 
-    final barBackground = chipsBarBackground(context, colors);
+    final barBackground = switch (widget.presentation) {
+      RecipientChipsBarPresentation.inlineComposer => Colors.transparent,
+      RecipientChipsBarPresentation.form => chipsBarBackground(context, colors),
+    };
     final availableAutocompleteChats = _availableAutocompleteChats;
     final knownDomains = _knownDomains;
     final knownAddresses = _knownAddresses;
@@ -344,11 +351,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       duration: _animationDuration,
       backgroundColor: barBackground,
       padding: EdgeInsets.zero,
-      borderSide: context.borderSide,
+      borderSide: switch (widget.presentation) {
+        RecipientChipsBarPresentation.inlineComposer => BorderSide.none,
+        RecipientChipsBarPresentation.form => context.borderSide,
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FocusableActionDetector(
+            enabled: widget.editingEnabled,
             focusNode: _headerFocusNode,
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -369,6 +380,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             child: Semantics(
               container: true,
               button: true,
+              enabled: widget.editingEnabled,
               toggled: !_barCollapsed,
               label: l10n.recipientsSemantics(
                 recipients.length,
@@ -379,12 +391,12 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
               hint: _barCollapsed
                   ? l10n.recipientsHintExpand
                   : l10n.recipientsHintCollapse,
-              onTap: _toggleBarCollapsed,
+              onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _toggleBarCollapsed,
+                  onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
                   child: AnimatedContainer(
                     duration: _animationDuration,
                     curve: Curves.easeInOutCubic,
@@ -443,6 +455,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   ),
                                 ),
                               ],
+                              if (context.designMode.isRefined) ...[
+                                SizedBox(width: spacing.s),
+                                Text(
+                                  recipients.length.toString(),
+                                  style: context.textTheme.metadata,
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -472,13 +491,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                           ),
                           SizedBox(width: spacing.s),
                         ],
-                        SizedBox(width: spacing.s),
-                        ChipsBarCountBadge(
-                          duration: _animationDuration,
-                          count: recipients.length,
-                          expanded: !_barCollapsed,
-                          colors: colors,
-                        ),
+                        if (!context.designMode.isRefined) ...[
+                          SizedBox(width: spacing.s),
+                          ChipsBarCountBadge(
+                            duration: _animationDuration,
+                            count: recipients.length,
+                            expanded: !_barCollapsed,
+                            colors: colors,
+                          ),
+                        ],
                       ],
                     ),
                   ),

@@ -452,26 +452,19 @@ class FeedbackToastSurface extends StatelessWidget {
                 children: [
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: SizedBox(
-                          height: context.sizing.toastTintHeight,
-                          width: double.infinity,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.bottomCenter,
-                                end: Alignment.topCenter,
-                                colors: [
-                                  context.colorScheme.feedbackTint(
-                                    (toast as FeedbackToast).tone.color(
-                                      context.colorScheme,
-                                    ),
-                                  ),
-                                  Colors.transparent,
-                                ],
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              context.colorScheme.feedbackTint(
+                                (toast as FeedbackToast).tone.color(
+                                  context.colorScheme,
+                                ),
                               ),
-                            ),
+                              Colors.transparent,
+                            ],
                           ),
                         ),
                       ),

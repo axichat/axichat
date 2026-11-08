@@ -33,10 +33,7 @@ extension DraftRecipientResolution on MessageService {
     final boundChats = <ComposerRecipientKey, Chat>{};
     for (final recipient in included) {
       final source = recipient.target.chat;
-      if (source == null ||
-          (!recipient.pinned && source.type == ChatType.chat)) {
-        continue;
-      }
+      if (source == null) continue;
       final stored = await loadChat(source.chatId);
       if (stored == null ||
           stored.isDetachedArchive ||

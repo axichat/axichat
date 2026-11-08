@@ -17,6 +17,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -158,8 +159,8 @@ class EmailForwardingGuideDialog extends StatelessWidget {
   }
 }
 
-class AccountWelcomeDialog extends StatelessWidget {
-  const AccountWelcomeDialog({
+class AccountWelcomePage extends StatelessWidget {
+  const AccountWelcomePage({
     super.key,
     required this.accountJid,
     required this.showNotifications,
@@ -187,49 +188,52 @@ class AccountWelcomeDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    return Dialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: spacing.l,
-        vertical: spacing.l,
-      ),
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-        child: AxiModalSurface(
-          padding: EdgeInsets.zero,
-          child: AxiSheetScaffold.scroll(
-            header: AxiSheetHeader(
-              title: Text(l10n.emailForwardingWelcomeTitle),
-              onClose: () => _dismiss(context),
+    return Scaffold(
+      backgroundColor: context.colorScheme.background,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.dialogMaxWidth,
             ),
-            footer: Padding(
-              padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.m),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: AxiButton.outline(
-                      onPressed: () => _dismiss(context),
-                      child: Text(l10n.commonDone),
+            child: AxiSheetScaffold.scroll(
+              header: AxiSheetHeader(
+                title: Text(l10n.emailForwardingWelcomeTitle),
+                onClose: () => _dismiss(context),
+              ),
+              footer: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  spacing.m,
+                  0,
+                  spacing.m,
+                  spacing.m,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: AxiButton.outline(
+                        onPressed: () => _dismiss(context),
+                        child: Text(l10n.commonDone),
+                      ),
                     ),
+                  ],
+                ),
+              ),
+              children: [
+                if (showNotifications) ...[const NotificationRequest()],
+                if (showRecoveryPrompt) ...[
+                  if (showNotifications) SizedBox(height: spacing.xl),
+                  AccountRecoveryWelcomeContent(
+                    accountJid: accountJid,
+                    onRecoveryConfigured: onRecoveryConfigured,
                   ),
                 ],
-              ),
-            ),
-            children: [
-              if (showNotifications) ...[const NotificationRequest()],
-              if (showRecoveryPrompt) ...[
-                if (showNotifications) SizedBox(height: spacing.xl),
-                AccountRecoveryWelcomeContent(
-                  accountJid: accountJid,
-                  onRecoveryConfigured: onRecoveryConfigured,
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -592,25 +596,29 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
       return;
     }
     final locate = context.read;
-    await showFadeScaleDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => RepositoryProvider<Capability>.value(
-        value: locate<Capability>(),
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider.value(value: locate<NotificationRequestCubit>()),
-            BlocProvider.value(value: locate<SettingsCubit>()),
-            BlocProvider.value(value: locate<AuthenticationCubit>()),
-          ],
-          child: AccountWelcomeDialog(
-            accountJid: accountJid,
-            showNotifications: showNotifications,
-            showRecoveryPrompt: showRecoveryPrompt,
-            onRecoveryDismissed: () =>
-                settingsCubit.dismissRecoveryWelcomeFor(accountJid),
-            onRecoveryConfigured: () =>
-                settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+    await Navigator.of(context).push<void>(
+      axiHorizontalPageRoute<void>(
+        platform: defaultTargetPlatform,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
+        builder: (context) => RepositoryProvider<Capability>.value(
+          value: locate<Capability>(),
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: locate<NotificationRequestCubit>()),
+              BlocProvider.value(value: locate<SettingsCubit>()),
+              BlocProvider.value(value: locate<AuthenticationCubit>()),
+            ],
+            child: AccountWelcomePage(
+              accountJid: accountJid,
+              showNotifications: showNotifications,
+              showRecoveryPrompt: showRecoveryPrompt,
+              onRecoveryDismissed: () =>
+                  settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+              onRecoveryConfigured: () =>
+                  settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+            ),
           ),
         ),
       ),

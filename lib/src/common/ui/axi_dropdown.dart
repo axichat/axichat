@@ -200,6 +200,9 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           minWidth: widget.minWidth,
           maxWidth: widget.maxWidth,
           maxHeight: widget.maxHeight,
+          initialItemKey: selected != null && selected.enabled
+              ? ValueKey<T>(selected.value)
+              : null,
           actions: [
             for (final option in widget.options)
               AxiMenuAction(

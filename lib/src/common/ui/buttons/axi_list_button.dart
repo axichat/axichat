@@ -29,6 +29,7 @@ class AxiListButton extends StatefulWidget {
     this.onLongPress,
     this.loading = false,
     this.busy = false,
+    this.dimWhenDisabled = true,
     this.autofocus = false,
     this.skipTraversal = false,
     this.selected,
@@ -62,6 +63,7 @@ class AxiListButton extends StatefulWidget {
     this.onLongPress,
     this.loading = false,
     this.busy = false,
+    this.dimWhenDisabled = true,
     this.autofocus = false,
     this.skipTraversal = false,
     this.selected,
@@ -95,6 +97,7 @@ class AxiListButton extends StatefulWidget {
     this.onLongPress,
     this.loading = false,
     this.busy = false,
+    this.dimWhenDisabled = true,
     this.autofocus = false,
     this.skipTraversal = false,
     this.selected,
@@ -130,6 +133,7 @@ class AxiListButton extends StatefulWidget {
   final bool loading;
 
   final bool busy;
+  final bool dimWhenDisabled;
   final bool autofocus;
   final bool skipTraversal;
   final bool? selected;
@@ -432,7 +436,7 @@ class _AxiListButtonState extends State<AxiListButton> {
         }
 
         button = Opacity(
-          opacity: enabled || focused
+          opacity: enabled || focused || !widget.dimWhenDisabled
               ? 1
               : ShadTheme.of(context).disabledOpacity,
           child: button,

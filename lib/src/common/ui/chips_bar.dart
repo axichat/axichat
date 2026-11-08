@@ -76,9 +76,10 @@ class ChipsBarSurface extends StatelessWidget {
     final Color resolvedBackground =
         backgroundColor ?? chipsBarBackground(context, colors);
     final BorderSide resolvedBorder = borderSide ?? context.borderSide;
-    final Border? border = includeTopBorder
-        ? Border(top: resolvedBorder)
-        : null;
+    final border = Border(
+      top: includeTopBorder ? resolvedBorder : BorderSide.none,
+      bottom: resolvedBorder,
+    );
     return AnimatedContainer(
       duration: duration,
       curve: curve,

@@ -197,7 +197,14 @@ class BlocklistUnblockAllFab extends StatelessWidget {
           onPressed: loading
               ? null
               : () async {
-                  if (await confirm(context) != true) return;
+                  if (await confirm(
+                        context,
+                        title: context.l10n.blocklistUnblockAll,
+                        confirmLabel: context.l10n.blocklistUnblockAll,
+                      ) !=
+                      true) {
+                    return;
+                  }
                   if (context.mounted) {
                     context.read<BlocklistCubit>().unblockAll();
                   }

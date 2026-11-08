@@ -3029,7 +3029,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       ),
       TaskContextAction(
         key: (task.id, 'share'),
-        icon: Icons.send,
+        icon: LucideIcons.send,
         label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
@@ -5077,7 +5077,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
                         context,
                         () => Navigator.of(context).maybePop(),
                       ),
-                child: Text(l10n.commonCancel),
+                child: Text(l10n.commonGoBack),
               ),
             ),
             AxiButton.primary(

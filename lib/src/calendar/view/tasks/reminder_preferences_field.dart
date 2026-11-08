@@ -239,6 +239,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? resolvedValue.startOffsets.isNotEmpty
                 : resolvedValue.deadlineOffsets.isNotEmpty))
           _ReminderSection(
+            enabled: enabled,
             options: options,
             selected: selected,
             onPermissionRequested: widget.onPermissionRequested,
@@ -265,6 +266,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           )
         else ...[
           _ReminderSection(
+            enabled: enabled,
             label: l10n.commonStart,
             options: widget.startOptions,
             selected: resolvedValue.startOffsets,
@@ -289,6 +291,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           ),
           SizedBox(height: context.spacing.m),
           _ReminderSection(
+            enabled: enabled,
             label: l10n.calendarDeadlineLabel,
             options: widget.deadlineOptions,
             selected: resolvedValue.deadlineOffsets,
@@ -513,6 +516,7 @@ class _ReminderAdvancedActiveBadge extends StatelessWidget {
 
 class _ReminderSection extends StatelessWidget {
   const _ReminderSection({
+    required this.enabled,
     this.label,
     required this.options,
     required this.selected,
@@ -524,6 +528,7 @@ class _ReminderSection extends StatelessWidget {
     this.chipPadding,
   });
 
+  final bool enabled;
   final String? label;
   final List<Duration> options;
   final List<Duration> selected;
@@ -580,15 +585,20 @@ class _ReminderSection extends StatelessWidget {
           children: <Duration>{...options, ...selected}
               .map((Duration option) {
                 final bool optionSelected = selected.contains(option);
-                return _ReminderChip(
-                  label: _labelFor(l10n, option),
+                return AxiButton(
+                  variant: optionSelected
+                      ? AxiButtonVariant.primary
+                      : AxiButtonVariant.outline,
                   selected: optionSelected,
-                  onTap: () {
-                    if (!optionSelected) {
-                      onPermissionRequested?.call();
-                    }
-                    onOptionToggled(option);
-                  },
+                  onPressed: enabled
+                      ? () {
+                          if (!optionSelected) {
+                            onPermissionRequested?.call();
+                          }
+                          onOptionToggled(option);
+                        }
+                      : null,
+                  child: Text(_labelFor(l10n, option)),
                 );
               })
               .toList(growable: false),
@@ -611,27 +621,5 @@ class _ReminderSection extends StatelessWidget {
       return l10n.commonDurationMinutesShort(offset.inMinutes);
     }
     return offset.toString();
-  }
-}
-
-class _ReminderChip extends StatelessWidget {
-  const _ReminderChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiButton(
-      variant: selected ? AxiButtonVariant.primary : AxiButtonVariant.outline,
-      selected: selected,
-      onPressed: onTap,
-      child: Text(label),
-    );
   }
 }

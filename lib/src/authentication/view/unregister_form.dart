@@ -47,7 +47,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
       title: context.l10n.authUnregisterConfirmTitle,
       message: context.l10n.authUnregisterConfirmMessage,
       confirmLabel: context.l10n.authUnregisterConfirmAction,
-      cancelLabel: context.l10n.commonCancel,
+      cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: true,
     );
     if (!context.mounted || approved != true) return;
@@ -171,11 +171,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                           : AxiButtonWidth.fit,
                       loading: loading,
                       onPressed: loading ? null : () => _onPressed(context),
-                      child: Text(
-                        context.designMode.isRefined
-                            ? context.l10n.profileDeleteAccount
-                            : context.l10n.commonContinue,
-                      ),
+                      child: Text(context.l10n.profileDeleteAccount),
                     ),
                   ),
                 ],

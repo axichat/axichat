@@ -20,6 +20,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
   const CalendarTaskSheetActions({
@@ -102,7 +103,7 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
     ),
     TaskContextAction(
       key: (task.id, 'share'),
-      icon: Icons.send,
+      icon: LucideIcons.send,
       label: context.l10n.commonShare,
       onSelected: () => share(task),
     ),

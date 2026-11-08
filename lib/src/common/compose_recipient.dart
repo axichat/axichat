@@ -3,10 +3,45 @@
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
 
 const int composeRecipientLimit = 12;
+
+enum ConversationAccountUnavailableReason {
+  xmppOnly,
+  emailOnly,
+  mixedTransports,
+  disabled,
+  unavailable,
+  authenticationRequired,
+  sendingAccessUnknown,
+  subscriptionRequired;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    xmppOnly => l10n.conversationAccountXmppOnly,
+    emailOnly => l10n.conversationAccountEmailOnly,
+    mixedTransports => l10n.conversationAccountMixedTransports,
+    disabled => l10n.conversationAccountDisabled,
+    unavailable => l10n.conversationAccountUnavailable,
+    authenticationRequired => l10n.conversationAccountSignInRequired,
+    sendingAccessUnknown => l10n.conversationAccountAccessUnknown,
+    subscriptionRequired => l10n.conversationAccountPlanRestricted,
+  };
+}
+
+final class ConversationAccountChoice {
+  const ConversationAccountChoice({
+    required this.address,
+    this.unavailableReason,
+  });
+
+  final String address;
+  final ConversationAccountUnavailableReason? unavailableReason;
+
+  bool get isAvailable => unavailableReason == null;
+}
 
 extension type const ComposerRecipientKey(String value) {
   bool get isEmpty => value.isEmpty;
@@ -464,6 +499,8 @@ class ComposerRecipient extends Equatable {
 
 extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
   ComposerRecipientKey get composerRecipientKey {
+    final stored = chat;
+    if (stored != null) return ComposerRecipientKey(stored.chatId);
     final address = normalizedAddressValue(recipient.displayAddress);
     if (address == null) {
       throw const FormatException('Draft recipient has no address.');
@@ -473,11 +510,12 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
     final stored = chat;
-    if (stored != null && stored.type != ChatType.chat) {
+    if (stored != null) {
       return ComposerRecipient(
         target: Contact.chat(
           chat: stored,
           shareSignatureEnabled: shareSignatureEnabled,
+          transport: recipient.transport,
         ),
         recipientKey: composerRecipientKey,
         available: isAvailable,
@@ -491,6 +529,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
         transport: recipient.transport,
       ),
       recipientKey: composerRecipientKey,
+      available: isAvailable && recipient.kind == DraftRecipientKind.address,
     );
   }
 }
@@ -662,11 +701,20 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
       final stored = authoritativeRecipients[recipient.recipientKey];
       final role = stored == null ? 'to' : stored.role;
       final chat = recipient.target.chat;
-      if (chat != null && (recipient.pinned || chat.type != ChatType.chat)) {
+      if (chat != null) {
         selections[recipient.recipientKey] = DraftRecipientSelection.chat(
           chatId: chat.chatId,
           role: role,
           transport: recipient.target.configuredTransport,
+        );
+        continue;
+      }
+      if (!recipient.available &&
+          stored != null &&
+          (stored.kind == DraftRecipientKind.xmpp ||
+              stored.kind == DraftRecipientKind.email)) {
+        selections[recipient.recipientKey] = DraftRecipientSelection.portable(
+          recipient: stored,
         );
         continue;
       }

@@ -12,7 +12,8 @@ class AxiInputDialog extends StatelessWidget {
     required this.title,
     required this.content,
     this.callback,
-    this.callbackText,
+    required this.callbackText,
+    this.cancelLabel,
     this.loading = false,
     this.canPop = true,
     this.showCloseButton = true,
@@ -25,7 +26,8 @@ class AxiInputDialog extends StatelessWidget {
   final Widget title;
   final Widget content;
   final void Function()? callback;
-  final String? callbackText;
+  final String callbackText;
+  final String? cancelLabel;
   final bool loading;
   final bool canPop;
   final bool showCloseButton;
@@ -36,7 +38,6 @@ class AxiInputDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedCallbackText = callbackText ?? context.l10n.commonContinue;
     final EdgeInsets dialogInsets = EdgeInsets.symmetric(
       horizontal: context.spacing.l,
       vertical: context.spacing.l,
@@ -53,7 +54,7 @@ class AxiInputDialog extends StatelessWidget {
                   () => Navigator.of(context).maybePop(),
                 )
               : null,
-          child: Text(context.l10n.commonCancel),
+          child: Text(cancelLabel ?? context.l10n.commonCancel),
         ),
       ),
       ...actions,
@@ -62,7 +63,7 @@ class AxiInputDialog extends StatelessWidget {
           key: const ValueKey('input-dialog-primary'),
           onPressed: loading ? null : callback,
           loading: loading,
-          child: Text(resolvedCallbackText),
+          child: Text(callbackText),
         ),
     ];
     final resolvedMaxWidth = maxWidth ?? context.sizing.dialogMaxWidth;

@@ -124,7 +124,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
               : context.textTheme.large,
         ),
         Text(
-          context.l10n.externalEmailAccountsDescription,
+          context.l10n.linkedAccountsPushNotice,
           style: context.designMode.isRefined
               ? context.textTheme.supporting
               : context.textTheme.small,
@@ -212,11 +212,12 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
       label: status.label(context.l10n),
       tone: switch (status) {
         ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
-        ExternalEmailAccountStatus.authenticationRequired ||
-        ExternalEmailAccountStatus.offline ||
-        ExternalEmailAccountStatus.error => AxiStatusChipTone.warning,
+        ExternalEmailAccountStatus.authenticationRequired =>
+          AxiStatusChipTone.warning,
+        ExternalEmailAccountStatus.error => AxiStatusChipTone.error,
+        ExternalEmailAccountStatus.connecting => AxiStatusChipTone.info,
         ExternalEmailAccountStatus.configured ||
-        ExternalEmailAccountStatus.connecting => AxiStatusChipTone.neutral,
+        ExternalEmailAccountStatus.offline => AxiStatusChipTone.neutral,
       },
     );
   }
@@ -786,7 +787,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 child: Text(
                   widget.account == null
                       ? context.l10n.externalEmailAccountAdd
-                      : context.l10n.externalEmailAccountUpdatePassword,
+                      : context.l10n.commonSave,
                 ),
               ),
             ],

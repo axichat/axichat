@@ -182,6 +182,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
               selector: (state) => state.recipientAddressSuggestions,
               builder: (context, recipientAddressSuggestions) =>
                   RecipientChipsBar(
+                    presentation: RecipientChipsBarPresentation.form,
                     autofocus: false,
                     inputController: _recipientInput,
                     inputFocusNode: _recipientFocus,
