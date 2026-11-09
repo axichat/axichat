@@ -1698,7 +1698,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatComposerPartialSendWarning.
   ///
   /// In en, this message translates to:
-  /// **'Some recipients or parts were not sent. Resending may duplicate content that was already delivered.'**
+  /// **'Some content may already have been sent. Sending this draft again may create duplicates.'**
   String get chatComposerPartialSendWarning;
 
   /// No description provided for @chatComposerAttachmentBundleFailed.
@@ -2487,10 +2487,28 @@ abstract class AppLocalizations {
   /// **'Draft sync could not be retried.'**
   String get draftSyncRetryFailed;
 
+  /// No description provided for @emailSubmissionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The submission result is unknown. The message may still be sent.'**
+  String get emailSubmissionUnknown;
+
+  /// No description provided for @emailSubmissionLocalRecordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The message was submitted, but its local record could not be updated.'**
+  String get emailSubmissionLocalRecordFailed;
+
+  /// No description provided for @draftOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open draft'**
+  String get draftOpen;
+
   /// No description provided for @draftPartialSendNotice.
   ///
   /// In en, this message translates to:
-  /// **'Some recipients or parts were not sent. Resending may duplicate content that was already delivered.'**
+  /// **'Some content may already have been sent. Sending this draft again may create duplicates.'**
   String get draftPartialSendNotice;
 
   /// No description provided for @draftSent.

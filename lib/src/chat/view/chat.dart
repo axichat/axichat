@@ -100,7 +100,6 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
-import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_account.dart';
@@ -1143,6 +1142,7 @@ class _ChatState extends State<Chat> {
   void _clearInlineRetryTransportOverride() {}
 
   void _handleComposerTextChanged(String text) {
+    _composerEditRequest = null;
     final hasText = text.isNotEmpty;
     final chatState = context.read<ChatBloc>().state;
     final settings = context.read<SettingsCubit>().state;
@@ -1178,7 +1178,10 @@ class _ChatState extends State<Chat> {
         ? null
         : Contact.chat(
             chat: chat,
-            transport: widget.composerTransport,
+            transport: _quotedDraft?.chatId == chat.chatId
+                ? _quotedDraft?.replyTransportOverride ??
+                      widget.composerTransport
+                : widget.composerTransport,
             shareSignatureEnabled:
                 chat.shareSignatureEnabled ??
                 context.read<SettingsCubit>().state.shareTokenSignatureEnabled,
@@ -1618,6 +1621,7 @@ class _ChatState extends State<Chat> {
     }
     setState(() {
       _quotedDraft = quotedMessage;
+      _syncReplyRecipientTransport();
       _clearInlineRetryTransportOverride();
     });
     _inlineComposerController.requestTextFocus();
@@ -4613,6 +4617,7 @@ class _ChatState extends State<Chat> {
     }
     setState(() {
       _quotedDraft = quotedMessage;
+      _syncReplyRecipientTransport();
       _composerSource = sourceItemKey == null
           ? null
           : (chatId: chatId, itemKey: sourceItemKey);
@@ -4623,9 +4628,33 @@ class _ChatState extends State<Chat> {
     }
   }
 
+  void _syncReplyRecipientTransport() {
+    final chat = context.read<ChatBloc>().state.chat;
+    if (chat == null) return;
+    final transport =
+        _quotedDraft?.replyTransportOverride ??
+        widget.composerTransport ??
+        chat.defaultTransport;
+    _recipients = [
+      for (final recipient in _recipients)
+        if (recipient.target.chat case final targetChat?
+            when targetChat.chatId == chat.chatId)
+          recipient.withTarget(
+            Contact.chat(
+              chat: targetChat,
+              transport: transport,
+              shareSignatureEnabled: recipient.target.shareSignatureEnabled,
+            ),
+          )
+        else
+          recipient,
+    ];
+  }
+
   void _clearQuotedDraftAndInvalidateReplyResolution() {
     _replyResolveRequestId += 1;
     _quotedDraft = null;
+    _syncReplyRecipientTransport();
     _composerSource = null;
     _composerEditRequest = null;
     _clearInlineRetryTransportOverride();
@@ -5200,10 +5229,10 @@ class _ChatState extends State<Chat> {
       return;
     }
     _lastSubjectValue = text;
+    _composerEditRequest = null;
     if (mounted) {
       setState(_clearInlineRetryTransportOverride);
     }
-    context.read<ChatBloc>().add(ChatSubjectChanged(text));
   }
 
   void _hydrateAnimatedMessages(List<Message> messages) {
@@ -5253,14 +5282,7 @@ class _ChatState extends State<Chat> {
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
   }) {
-    return chatState
-        .recipientsForSend(
-          chat: chat,
-          recipients: recipients,
-          quotedMessage: _quotedDraft,
-        )
-        .emailRecipients
-        .isNotEmpty;
+    return recipients.includedRecipients.emailRecipients.isNotEmpty;
   }
 
   bool _hasEmailRecipient(List<ComposerRecipient> recipients) =>
@@ -5271,15 +5293,6 @@ class _ChatState extends State<Chat> {
     required Message? quotedMessage,
     List<ComposerRecipient>? recipients,
   }) {
-    final chat = chatState.chat;
-    if (chat != null) {
-      final activeTransport = chatState.canReplyByEmail
-          ? chatState.activeTransportForSend(chat, quotedMessage: quotedMessage)
-          : chat.defaultTransport;
-      if (activeTransport.isEmail) {
-        return true;
-      }
-    }
     return _hasEmailRecipient(recipients ?? _recipients);
   }
 
@@ -5289,14 +5302,7 @@ class _ChatState extends State<Chat> {
     required List<ComposerRecipient> recipients,
     required Message? quotedMessage,
   }) {
-    return chatState
-        .recipientsForSend(
-          chat: chat,
-          recipients: recipients,
-          quotedMessage: quotedMessage,
-        )
-        .emailRecipients
-        .length;
+    return recipients.includedRecipients.emailRecipients.length;
   }
 
   String _emailComposerWatermarkLabel() {
@@ -5456,20 +5462,8 @@ class _ChatState extends State<Chat> {
     required List<ComposerRecipient> recipients,
     required SettingsState settings,
   }) {
-    final chat = chatState.chat;
-    final partition = chat == null
-        ? null
-        : chatState.recipientsForSend(
-            chat: chat,
-            recipients: recipients,
-            quotedMessage: quotedMessage,
-          );
-    final hasEmail = partition == null
-        ? recipients.hasEmailRecipients
-        : partition.emailRecipients.isNotEmpty;
-    final hasXmpp = partition == null
-        ? recipients.hasXmppRecipients
-        : partition.xmppRecipients.isNotEmpty;
+    final hasEmail = recipients.includedRecipients.hasEmailRecipients;
+    final hasXmpp = recipients.includedRecipients.hasXmppRecipients;
     if (hasEmail && hasXmpp) {
       return settings.chatSendOnEnter && settings.emailSendOnEnter;
     }
@@ -5945,6 +5939,7 @@ class _ChatState extends State<Chat> {
       if (!outcome.completed || outcome.remainingDraft != null) {
         reportSendFailure?.call(
           acceptedDraft.id,
+          acceptedDraft.draftSyncId,
           outcome.completed
               ? l10n.draftSentClearFailed
               : outcome.resendMayDuplicate
@@ -5980,9 +5975,31 @@ class _ChatState extends State<Chat> {
         _inlineComposerDraftId = remainingDraft.id;
         _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
       }
-      if (remainingDraft != null) {
+      if (outcome.draftCheckpoint?.contentsSaved == true) {
         _lastSavedInlineDraftSignature = _currentInlineDraftSignature(
           chatState,
+        );
+      }
+      if (remainingDraft != null) {
+        final draftId = remainingDraft.id;
+        final draftSyncId = remainingDraft.draftSyncId;
+        reportSendFailure?.call(
+          draftId,
+          draftSyncId,
+          remainingDraft.mayHaveBeenSent
+              ? l10n.draftPartialSendNotice
+              : l10n.chatComposerSendFailed,
+          revealEditor: () {
+            if (!mounted ||
+                context.read<ChatBloc>().chatId != chatId ||
+                _inlineComposerDraftId != draftId ||
+                _inlineComposerDraftCausalToken?.draftId != draftSyncId) {
+              return false;
+            }
+            _expandEmailComposer();
+            _inlineComposerController.requestTextFocus();
+            return true;
+          },
         );
       }
     }
@@ -6133,11 +6150,7 @@ class _ChatState extends State<Chat> {
       return false;
     }
     final recipients = _recipients.includedRecipients.recipientKeys;
-    final draftRecipients = chatState.draftRecipientsForSend(
-      chat: chat,
-      recipients: _recipients,
-      quotedMessage: quotedDraft,
-    );
+    final draftRecipients = _recipients.draftRecipientSelections();
     final allowRecipientOnlyDraft = recipients.length - 1 > 0;
     if (body.trim().isEmpty &&
         trimmedSubject.isEmpty &&
@@ -6681,38 +6694,64 @@ class _ChatState extends State<Chat> {
     final origin = FocusScope.of(context).focusedControlInTree;
     final chatId = context.read<ChatBloc>().state.chat?.chatId;
     if (chatId == null) return;
+    final composerSignature = _currentInlineDraftSignature(
+      context.read<ChatBloc>().state,
+    );
     setState(
       () => _composerSource = sourceItemKey == null
           ? null
           : (chatId: chatId, itemKey: sourceItemKey),
     );
     final addChatEvent = context.read<ChatBloc>().add;
-    final completer = Completer<List<PendingAttachment>>();
-    addChatEvent(
-      ChatMessageEditRequested(message, attachmentsCompleter: completer),
+    final completer =
+        Completer<
+          ({String text, String? subject, List<PendingAttachment> attachments})?
+        >();
+    addChatEvent(ChatMessageEditRequested(message, completer: completer));
+    final draft = await completer.future;
+    if (draft == null) return;
+    if (!mounted ||
+        _composerEditRequest != request ||
+        _inlineComposerEditingLocked ||
+        context.read<ChatBloc>().state.chat?.chatId != chatId ||
+        !_sameInlineDraftSignature(
+          composerSignature,
+          _currentInlineDraftSignature(context.read<ChatBloc>().state),
+        )) {
+      await _deleteInlineStagedAttachments(draft.attachments);
+      return;
+    }
+    final previousAttachments = _pendingAttachments;
+    final chatState = context.read<ChatBloc>().state;
+    final subject = chatState.chat?.defaultTransport.isEmail == true
+        ? draft.subject ?? _emptyText
+        : _emptyText;
+    _composerEditRequest = null;
+    _subjectChangeSuppressed = true;
+    _inlineComposerController.setSubjectText(subject);
+    _lastSubjectValue = subject;
+    _subjectChangeSuppressed = false;
+    _inlineComposerController.setTextValue(
+      TextEditingValue(
+        text: draft.text,
+        selection: TextSelection.collapsed(offset: draft.text.length),
+        composing: TextRange.empty,
+      ),
     );
-    final attachments = await completer.future;
-    if (!mounted ||
-        _composerEditRequest != request ||
-        _inlineComposerEditingLocked ||
-        context.read<ChatBloc>().state.chat?.chatId != chatId) {
-      await _deleteInlineStagedAttachments(attachments);
-      return;
-    }
-    await _deleteInlineStagedAttachments(_pendingAttachments);
-    if (!mounted ||
-        _composerEditRequest != request ||
-        _inlineComposerEditingLocked ||
-        context.read<ChatBloc>().state.chat?.chatId != chatId) {
-      await _deleteInlineStagedAttachments(attachments);
-      return;
-    }
     setState(() {
-      _pendingAttachments = attachments;
+      _pendingAttachments = draft.attachments;
+      _composerHasText =
+          !_isEmailComposerWatermarkOnly(
+            text: draft.text,
+            chatState: chatState,
+          ) &&
+          draft.text.trim().isNotEmpty;
     });
+    _syncEmailComposerWatermark(chatState: chatState, forceInsert: true);
     if (origin != null && origin.focusedControlInTree == origin) {
       _inlineComposerController.requestTextFocus();
     }
+    await _deleteInlineStagedAttachments(previousAttachments);
   }
 
   Future<bool> _returnToHistoryItem(String itemKey) async {
@@ -9209,41 +9248,7 @@ class _ChatState extends State<Chat> {
                 listener: (_, _) => _scheduleReadThresholdSync(),
               ),
             ],
-            child: BlocConsumer<ChatBloc, ChatState>(
-              listenWhen: (previous, current) {
-                if (current.composerHydrationId == 0) return false;
-                return previous.composerHydrationId !=
-                    current.composerHydrationId;
-              },
-              listener: (context, state) {
-                if (_inlineComposerEditingLocked ||
-                    _composerEditRequest == null) {
-                  return;
-                }
-                final text = state.composerHydrationText ?? '';
-                final subject = state.chat?.defaultTransport.isEmail == true
-                    ? (state.emailSubject ?? '')
-                    : _emptyText;
-                _subjectChangeSuppressed = true;
-                _inlineComposerController.setSubjectText(subject);
-                _lastSubjectValue = subject;
-                _subjectChangeSuppressed = false;
-                _inlineComposerController.setTextValue(
-                  TextEditingValue(
-                    text: text,
-                    selection: TextSelection.collapsed(offset: text.length),
-                    composing: TextRange.empty,
-                  ),
-                );
-                _composerHasText =
-                    _isEmailComposerWatermarkOnly(text: text, chatState: state)
-                    ? false
-                    : text.trim().isNotEmpty;
-                _syncEmailComposerWatermark(
-                  chatState: state,
-                  forceInsert: true,
-                );
-              },
+            child: BlocBuilder<ChatBloc, ChatState>(
               builder: (context, state) {
                 ProfileState? profileState() =>
                     context.watch<ProfileCubit>().state;
@@ -9428,46 +9433,6 @@ class _ChatState extends State<Chat> {
                     storage != null &&
                     chatEntity.type != ChatType.note &&
                     chatEntity.type != ChatType.groupChat;
-                final retryEntry = _lastReportEntryWhere(
-                  fanOutReports.entries,
-                  (entry) => !entry.value.allSubmitted,
-                );
-                final retryReport = retryEntry?.value;
-                final retryShareId = retryEntry?.key;
-                VoidCallback? onFanOutRetry;
-                if (retryReport != null && retryShareId != null) {
-                  final draft = state.fanOutDrafts[retryShareId];
-                  if (draft != null) {
-                    final failedStatuses = retryReport.statuses
-                        .where(
-                          (status) =>
-                              status.state == FanOutRecipientState.notSubmitted,
-                        )
-                        .toList();
-                    final settingsSnapshot = _settingsSnapshotFromState(
-                      context.read<SettingsCubit>().state,
-                    );
-                    final recipients = failedStatuses
-                        .map(
-                          (status) => ComposerRecipient(
-                            target: status.requestedTarget.toContact(),
-                            recipientKey: status.recipientKey,
-                            included: true,
-                          ),
-                        )
-                        .toList();
-                    if (recipients.isNotEmpty) {
-                      onFanOutRetry = () => context.read<ChatBloc>().add(
-                        ChatFanOutRetryRequested(
-                          draft: draft,
-                          recipients: recipients,
-                          chat: chatEntity,
-                          settings: settingsSnapshot,
-                        ),
-                      );
-                    }
-                  }
-                }
                 final availableChats =
                     (chatsState()?.items ?? const <chat_models.Chat>[])
                         .where((chat) => chat.chatId != chatEntity.chatId)
@@ -9615,9 +9580,6 @@ class _ChatState extends State<Chat> {
                   shareContexts: shareContexts,
                   shareReplies: shareReplies,
                   showAttachmentWarning: showAttachmentWarning,
-                  retryReport: retryReport,
-                  retryShareId: retryShareId,
-                  onFanOutRetry: onFanOutRetry,
                   availableChats: availableChats,
                   recipients: recipients,
                   pendingAttachments: pendingAttachments,
@@ -10484,19 +10446,5 @@ class _ChatState extends State<Chat> {
       if (selfJid != null && jid == selfJid) return false;
       return true;
     }).toList();
-  }
-
-  MapEntry<String, FanOutSendReport>? _lastReportEntryWhere(
-    Iterable<MapEntry<String, FanOutSendReport>> entries,
-    bool Function(MapEntry<String, FanOutSendReport> entry) predicate,
-  ) {
-    final ordered = entries.toList();
-    for (var i = ordered.length - 1; i >= 0; i--) {
-      final entry = ordered[i];
-      if (predicate(entry)) {
-        return entry;
-      }
-    }
-    return null;
   }
 }

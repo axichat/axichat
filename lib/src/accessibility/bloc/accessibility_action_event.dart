@@ -18,88 +18,6 @@ class AccessibilityMenuClosed extends AccessibilityActionEvent {
   const AccessibilityMenuClosed();
 }
 
-class AccessibilityMenuBack extends AccessibilityActionEvent {
-  const AccessibilityMenuBack();
-}
-
-class AccessibilityMenuJumpedTo extends AccessibilityActionEvent {
-  const AccessibilityMenuJumpedTo(this.index);
-
-  final int index;
-
-  @override
-  List<Object?> get props => [index];
-}
-
-class AccessibilityDiscardWarningRequested extends AccessibilityActionEvent {
-  const AccessibilityDiscardWarningRequested();
-}
-
-class AccessibilityMenuActionTriggered extends AccessibilityActionEvent {
-  const AccessibilityMenuActionTriggered(this.action);
-
-  final AccessibilityMenuAction action;
-
-  @override
-  List<Object?> get props => [action];
-}
-
-class AccessibilityComposerChanged extends AccessibilityActionEvent {
-  const AccessibilityComposerChanged(this.value);
-
-  final String value;
-
-  @override
-  List<Object?> get props => [value];
-}
-
-class AccessibilityRecipientRemoved extends AccessibilityActionEvent {
-  const AccessibilityRecipientRemoved(this.recipientKey);
-
-  final String recipientKey;
-
-  @override
-  List<Object?> get props => [recipientKey];
-}
-
-class AccessibilityComposerFinished extends AccessibilityActionEvent {
-  const AccessibilityComposerFinished({this.status, this.error});
-
-  final AccessibilityActionStatus? status;
-  final AccessibilityActionError? error;
-
-  @override
-  List<Object?> get props => [status, error];
-}
-
-class AccessibilityComposerFeedbackChanged extends AccessibilityActionEvent {
-  const AccessibilityComposerFeedbackChanged({this.status, this.error});
-
-  final AccessibilityActionStatus? status;
-  final AccessibilityActionError? error;
-
-  @override
-  List<Object?> get props => [status, error];
-}
-
-class AccessibilityNewContactChanged extends AccessibilityActionEvent {
-  const AccessibilityNewContactChanged(this.value);
-
-  final String value;
-
-  @override
-  List<Object?> get props => [value];
-}
-
-class AccessibilityConfirmNewContact extends AccessibilityActionEvent {
-  const AccessibilityConfirmNewContact({required this.transport});
-
-  final MessageTransport transport;
-
-  @override
-  List<Object?> get props => [transport];
-}
-
 class AccessibilityDataUpdated extends AccessibilityActionEvent {
   const AccessibilityDataUpdated({
     this.chats,
@@ -117,41 +35,9 @@ class AccessibilityDataUpdated extends AccessibilityActionEvent {
   List<Object?> get props => [chats, roster, invites, drafts];
 }
 
-class AccessibilityComposerActivityChanged extends AccessibilityActionEvent {
-  const AccessibilityComposerActivityChanged(this.busy);
-
-  final bool busy;
-
+class AccessibilityHighlightDismissed extends AccessibilityActionEvent {
+  const AccessibilityHighlightDismissed(this.highlightId);
+  final String highlightId;
   @override
-  List<Object?> get props => [busy];
-}
-
-class AccessibilityDraftIdUpdated extends AccessibilityActionEvent {
-  const AccessibilityDraftIdUpdated({
-    required this.draftId,
-    this.causalToken,
-    this.status,
-    this.error,
-  });
-
-  final int? draftId;
-  final DraftCausalToken? causalToken;
-  final AccessibilityActionStatus? status;
-  final AccessibilityActionError? error;
-
-  @override
-  List<Object?> get props => [draftId, causalToken, status, error];
-}
-
-class AccessibilityResolvedDraftOpened extends AccessibilityActionEvent {
-  const AccessibilityResolvedDraftOpened({
-    required this.draft,
-    required this.shareSignatureEnabled,
-  });
-
-  final ResolvedDraft draft;
-  final bool shareSignatureEnabled;
-
-  @override
-  List<Object?> get props => [draft, shareSignatureEnabled];
+  List<Object?> get props => [highlightId];
 }

@@ -918,7 +918,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatComposerPartialSendWarning =>
-      'Some recipients or parts were not sent. Resending may duplicate content that was already delivered.';
+      'Some content may already have been sent. Sending this draft again may create duplicates.';
 
   @override
   String get chatComposerAttachmentBundleFailed =>
@@ -1341,8 +1341,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override
+  String get emailSubmissionUnknown =>
+      'The submission result is unknown. The message may still be sent.';
+
+  @override
+  String get emailSubmissionLocalRecordFailed =>
+      'The message was submitted, but its local record could not be updated.';
+
+  @override
+  String get draftOpen => 'Open draft';
+
+  @override
   String get draftPartialSendNotice =>
-      'Some recipients or parts were not sent. Resending may duplicate content that was already delivered.';
+      'Some content may already have been sent. Sending this draft again may create duplicates.';
 
   @override
   String get draftSent => 'Sent';

@@ -7,7 +7,6 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 enum AccessibilityStepKind {
@@ -77,6 +76,7 @@ enum AccessibilityActionError {
   draftSendFailed,
   draftDiscardFailed,
   draftSentClearFailed,
+  draftLocalRecordFailed,
   draftPartialSend;
 
   String label(AppLocalizations l10n) => switch (this) {
@@ -95,6 +95,7 @@ enum AccessibilityActionError {
     draftSendFailed => l10n.draftSendFailed,
     draftDiscardFailed => l10n.draftDiscardFailed,
     draftSentClearFailed => l10n.draftSentClearFailed,
+    draftLocalRecordFailed => l10n.emailSubmissionLocalRecordFailed,
     draftPartialSend => l10n.draftPartialSendNotice,
   };
 }
@@ -225,32 +226,18 @@ enum AccessibilityCommand {
 class AccessibilityCommandAction extends AccessibilityMenuAction {
   const AccessibilityCommandAction({
     required this.command,
-    this.body,
-    this.recipients,
     this.contact,
-    this.highlightId,
     this.draft,
     this.transport,
   });
 
   final AccessibilityCommand command;
-  final String? body;
-  final List<AccessibilityContact>? recipients;
   final AccessibilityContact? contact;
-  final String? highlightId;
   final Draft? draft;
   final MessageTransport? transport;
 
   @override
-  List<Object?> get props => [
-    command,
-    body,
-    recipients,
-    contact,
-    highlightId,
-    draft,
-    transport,
-  ];
+  List<Object?> get props => [command, contact, draft, transport];
 }
 
 class AccessibilitySelectContactAction extends AccessibilityMenuAction {
@@ -289,82 +276,6 @@ class AccessibilityNoopAction extends AccessibilityMenuAction {
 
   @override
   List<Object?> get props => const [];
-}
-
-class AccessibilityStepEntry extends Equatable {
-  static const Object _unset = Object();
-
-  const AccessibilityStepEntry({
-    required this.kind,
-    this.purpose,
-    this.recipients = const <AccessibilityContact>[],
-    this.addingRecipient = false,
-    this.draftId,
-    this.draftCausalToken,
-    this.authoritativeDraftRecipients =
-        const <ComposerRecipientKey, DraftRecipientData>{},
-    this.savedComposerText = '',
-    this.savedRecipientKeys = const <String>[],
-  });
-
-  final AccessibilityStepKind kind;
-  final AccessibilityFlowPurpose? purpose;
-  final List<AccessibilityContact> recipients;
-  final bool addingRecipient;
-  final int? draftId;
-  final DraftCausalToken? draftCausalToken;
-  final Map<ComposerRecipientKey, DraftRecipientData>
-  authoritativeDraftRecipients;
-  final String savedComposerText;
-  final List<String> savedRecipientKeys;
-
-  bool hasComposerChanges(String composerText) {
-    return composerText != savedComposerText ||
-        !listEquals(
-          recipients
-              .map((recipient) => recipient.recipientKey)
-              .toList(growable: false),
-          savedRecipientKeys,
-        );
-  }
-
-  AccessibilityStepEntry copyWith({
-    AccessibilityStepKind? kind,
-    AccessibilityFlowPurpose? purpose,
-    List<AccessibilityContact>? recipients,
-    bool? addingRecipient,
-    Object? draftId = _unset,
-    Object? draftCausalToken = _unset,
-    Map<ComposerRecipientKey, DraftRecipientData>? authoritativeDraftRecipients,
-    String? savedComposerText,
-    List<String>? savedRecipientKeys,
-  }) => AccessibilityStepEntry(
-    kind: kind ?? this.kind,
-    purpose: purpose ?? this.purpose,
-    recipients: recipients ?? this.recipients,
-    addingRecipient: addingRecipient ?? this.addingRecipient,
-    draftId: draftId == _unset ? this.draftId : draftId as int?,
-    draftCausalToken: draftCausalToken == _unset
-        ? this.draftCausalToken
-        : draftCausalToken as DraftCausalToken?,
-    authoritativeDraftRecipients:
-        authoritativeDraftRecipients ?? this.authoritativeDraftRecipients,
-    savedComposerText: savedComposerText ?? this.savedComposerText,
-    savedRecipientKeys: savedRecipientKeys ?? this.savedRecipientKeys,
-  );
-
-  @override
-  List<Object?> get props => [
-    kind,
-    purpose,
-    recipients,
-    addingRecipient,
-    draftId,
-    draftCausalToken,
-    authoritativeDraftRecipients,
-    savedComposerText,
-    savedRecipientKeys,
-  ];
 }
 
 enum AccessibilityContactSource { chat, roster, manual }

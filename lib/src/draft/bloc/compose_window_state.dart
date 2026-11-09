@@ -19,6 +19,7 @@ class ComposeDraftSeed extends Equatable {
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
     this.resolvedRecipients = const <ResolvedDraftRecipient>[],
     this.autosaveEnabled = false,
+    this.mayHaveBeenSent = false,
   });
 
   factory ComposeDraftSeed.fromResolvedDraft(
@@ -45,6 +46,7 @@ class ComposeDraftSeed extends Equatable {
       forwardedBlocks: draft.forwardedBlocks,
       resolvedRecipients: resolved.recipients,
       autosaveEnabled: draft.autosaveEnabled,
+      mayHaveBeenSent: draft.mayHaveBeenSent,
     );
   }
 
@@ -59,6 +61,7 @@ class ComposeDraftSeed extends Equatable {
   final List<String> forwardedSourceAttachmentMetadataIds;
   final List<ResolvedDraftRecipient> resolvedRecipients;
   final bool autosaveEnabled;
+  final bool mayHaveBeenSent;
 
   @override
   List<Object?> get props => [
@@ -73,6 +76,7 @@ class ComposeDraftSeed extends Equatable {
     forwardedSourceAttachmentMetadataIds,
     resolvedRecipients,
     autosaveEnabled,
+    mayHaveBeenSent,
   ];
 }
 

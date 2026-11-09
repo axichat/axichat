@@ -2348,11 +2348,15 @@ class FeedbackEmailCubit extends Cubit<FeedbackEmailState> {
     }
     emit(state.copyWith(sendStatus: RequestStatus.loading));
     try {
-      await _emailService.sendToAddress(
+      final result = await _emailService.sendToAddress(
         address: recipientAddresses.single,
         body: body,
         subject: subject,
       );
+      if (result is! EmailSubmissionAccepted) {
+        emit(state.copyWith(sendStatus: RequestStatus.failure));
+        return false;
+      }
       return true;
     } on DeltaChatException {
       emit(state.copyWith(sendStatus: RequestStatus.failure));

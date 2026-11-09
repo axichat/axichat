@@ -5,6 +5,15 @@ part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
 final class XmppReactionLimitException extends XmppMessageException {}
 
+final class DraftSendCheckpoint {
+  const DraftSendCheckpoint.savedContents(this.draft) : contentsSaved = true;
+
+  const DraftSendCheckpoint.warningOnly(this.draft) : contentsSaved = false;
+
+  final Draft draft;
+  final bool contentsSaved;
+}
+
 enum _DraftMutationPhase { queued, executing, settled }
 
 class DraftMutationOperation {
@@ -2547,7 +2556,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     autosaveEnabled: autosaveEnabled,
   );
 
-  Future<Draft?> prepareDraftForSend({
+  Future<DraftSendCheckpoint?> prepareDraftForSend({
     int? id,
     DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
@@ -2639,9 +2648,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (prepared != null) {
         _scheduleDraftSync(prepared.syncMetadata.normalizedId);
       }
-      return prepared;
+      return prepared == null
+          ? null
+          : DraftSendCheckpoint.warningOnly(prepared);
     }
-    return _saveDraft(
+    final saved = await _saveDraft(
       basePolicy: _DraftSaveBasePolicy.requireCurrent,
       emitOperationEvents: false,
       id: id,
@@ -2662,6 +2673,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sendOperation: sendOperation,
       mayHaveBeenSent: true,
     );
+    return DraftSendCheckpoint.savedContents(saved);
   }
 
   Future<Draft> _saveDraft({

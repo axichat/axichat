@@ -176,6 +176,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       forwardedSourceAttachmentMetadataIds:
           widget.seed.forwardedSourceAttachmentMetadataIds,
       autosaveEnabled: widget.seed.autosaveEnabled,
+      mayHaveBeenSent: widget.seed.mayHaveBeenSent,
       suggestionAddresses: suggestionAddresses,
       suggestionDomains: suggestionDomains,
       recipientCountAdjustment: widget.recipientCountAdjustment,

@@ -19,6 +19,7 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     _validateSchedulingPayload(ics);
     _validateSchedulingSubject(subject);
     final String temporaryDirectoryId = const Uuid().v4();
+    visibleRecipients = List.unmodifiable(visibleRecipients);
     var recipients = visibleRecipients;
     Directory? directory;
     File? file;
@@ -52,9 +53,13 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
       return Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
         for (final MapEntry<ComposerRecipientKey, FanOutRecipientState> entry
             in report.statusesByTargetKey(recipients).entries)
-          entry.key: entry.value.isSubmitted
-              ? SendRecipientOutcome.completed
-              : SendRecipientOutcome.failed,
+          entry.key: switch (entry.value) {
+            FanOutRecipientState.submitted => SendRecipientOutcome.completed,
+            FanOutRecipientState.unknown => SendRecipientOutcome.unknown,
+            FanOutRecipientState.notSubmitted => SendRecipientOutcome.failed,
+            FanOutRecipientState.queued ||
+            FanOutRecipientState.sending => SendRecipientOutcome.notAttempted,
+          },
       });
     } on EmailServiceException {
       return _recipientOutcomes(recipients, SendRecipientOutcome.failed);

@@ -15,6 +15,8 @@ enum EmailDemoStatus {
   sending,
   sent,
   sendFailed,
+  submissionUnknown,
+  localRecordFailed,
 }
 
 enum EmailDemoFailure {

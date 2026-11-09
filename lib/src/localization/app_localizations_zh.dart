@@ -870,7 +870,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatComposerSendFailed => '消息发送失败，请重试。';
 
   @override
-  String get chatComposerPartialSendWarning => '部分收件人或内容未发送。重新发送可能会重复已送达的内容。';
+  String get chatComposerPartialSendWarning => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容。';
 
   @override
   String get chatComposerAttachmentBundleFailed => '无法打包附件，请重试。';
@@ -1270,7 +1270,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
-  String get draftPartialSendNotice => '部分收件人或内容未发送。重新发送可能会重复已送达的内容。';
+  String get emailSubmissionUnknown => '提交结果未知。此消息仍有可能发送。';
+
+  @override
+  String get emailSubmissionLocalRecordFailed => '消息已提交，但无法更新其本地记录。';
+
+  @override
+  String get draftOpen => '打开草稿';
+
+  @override
+  String get draftPartialSendNotice => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容。';
 
   @override
   String get draftSent => '已发送';
@@ -10300,7 +10309,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatComposerSendFailed => '無法傳送訊息。請再試一次。';
 
   @override
-  String get chatComposerPartialSendWarning => '部分收件人或內容未傳送。重新傳送可能會重複已送達的內容。';
+  String get chatComposerPartialSendWarning => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容。';
 
   @override
   String get chatComposerAttachmentBundleFailed => '無法打包附件，請再試一次。';
@@ -10700,7 +10709,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSyncRetryFailed => '無法重試草稿同步。';
 
   @override
-  String get draftPartialSendNotice => '部分收件人或內容未傳送。重新傳送可能會重複已送達的內容。';
+  String get emailSubmissionUnknown => '提交結果不明。此訊息仍有可能傳送。';
+
+  @override
+  String get emailSubmissionLocalRecordFailed => '訊息已提交，但無法更新其本機記錄。';
+
+  @override
+  String get draftOpen => '開啟草稿';
+
+  @override
+  String get draftPartialSendNotice => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容。';
 
   @override
   String get draftSent => '已傳送';

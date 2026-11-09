@@ -886,7 +886,8 @@ final class MeetingSchedulingService {
             .where(
               (key) =>
                   changed ||
-                  previousOutcomes[key] != SendRecipientOutcome.completed,
+                  (previousOutcomes[key] != SendRecipientOutcome.completed &&
+                      previousOutcomes[key] != SendRecipientOutcome.unknown),
             ),
       ),
     );

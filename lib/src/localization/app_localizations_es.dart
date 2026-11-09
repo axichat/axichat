@@ -937,7 +937,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatComposerPartialSendWarning =>
-      'Algunos destinatarios o partes no se enviaron. Reenviar puede duplicar contenido que ya se entregó.';
+      'Es posible que parte del contenido ya se haya enviado. Volver a enviar este borrador puede crear duplicados.';
 
   @override
   String get chatComposerAttachmentBundleFailed =>
@@ -1370,8 +1370,19 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo reintentar la sincronización del borrador.';
 
   @override
+  String get emailSubmissionUnknown =>
+      'Se desconoce el resultado del envío. El mensaje aún podría enviarse.';
+
+  @override
+  String get emailSubmissionLocalRecordFailed =>
+      'El mensaje se ha enviado al motor de correo, pero no se ha podido actualizar su registro local.';
+
+  @override
+  String get draftOpen => 'Abrir borrador';
+
+  @override
   String get draftPartialSendNotice =>
-      'Algunos destinatarios o partes no se enviaron. Reenviar puede duplicar contenido que ya se entregó.';
+      'Es posible que parte del contenido ya se haya enviado. Volver a enviar este borrador puede crear duplicados.';
 
   @override
   String get draftSent => 'Enviado';

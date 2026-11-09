@@ -941,7 +941,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatComposerPartialSendWarning =>
-      'Einige Empfänger oder Teile wurden nicht gesendet. Erneutes Senden kann bereits zugestellte Inhalte duplizieren.';
+      'Ein Teil des Inhalts wurde möglicherweise bereits gesendet. Wenn du diesen Entwurf erneut sendest, können Duplikate entstehen.';
 
   @override
   String get chatComposerAttachmentBundleFailed =>
@@ -1375,8 +1375,19 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 
   @override
+  String get emailSubmissionUnknown =>
+      'Das Ergebnis der Übermittlung ist unbekannt. Die Nachricht kann noch gesendet werden.';
+
+  @override
+  String get emailSubmissionLocalRecordFailed =>
+      'Die Nachricht wurde übermittelt, aber ihr lokaler Datensatz konnte nicht aktualisiert werden.';
+
+  @override
+  String get draftOpen => 'Entwurf öffnen';
+
+  @override
   String get draftPartialSendNotice =>
-      'Einige Empfänger oder Teile wurden nicht gesendet. Erneutes Senden kann bereits zugestellte Inhalte duplizieren.';
+      'Ein Teil des Inhalts wurde möglicherweise bereits gesendet. Wenn du diesen Entwurf erneut sendest, können Duplikate entstehen.';
 
   @override
   String get draftSent => 'Gesendet';

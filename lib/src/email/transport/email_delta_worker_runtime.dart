@@ -10,6 +10,7 @@ import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
+import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -228,6 +229,27 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
   if (value == null || value is bool || value is num || value is String) {
     return value;
   }
+  if (value is EmailSubmissionResult) {
+    return switch (value) {
+      EmailSubmissionAccepted(
+        :final messageId,
+        :final localPersistenceFailed,
+      ) =>
+        {
+          _emailDeltaRpcTypeKey: 'EmailSubmissionAccepted',
+          'messageId': messageId,
+          'localPersistenceFailed': localPersistenceFailed,
+        },
+      EmailSubmissionNotSubmitted(:final error) => {
+        _emailDeltaRpcTypeKey: 'EmailSubmissionNotSubmitted',
+        'error': _emailDeltaRpcErrorMessage(error),
+      },
+      EmailSubmissionUnknown(:final error) => {
+        _emailDeltaRpcTypeKey: 'EmailSubmissionUnknown',
+        'error': _emailDeltaRpcErrorMessage(error),
+      },
+    };
+  }
   if (value is Duration) {
     return {
       _emailDeltaRpcTypeKey: 'Duration',
@@ -440,6 +462,16 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
     return map;
   }
   return switch (type) {
+    'EmailSubmissionAccepted' => EmailSubmissionAccepted(
+      messageId: _intValue(map['messageId']),
+      localPersistenceFailed: map['localPersistenceFailed'] == true,
+    ),
+    'EmailSubmissionNotSubmitted' => EmailSubmissionNotSubmitted(
+      EmailDeltaWorkerRuntimeException(_stringValue(map['error'])),
+    ),
+    'EmailSubmissionUnknown' => EmailSubmissionUnknown(
+      EmailDeltaWorkerRuntimeException(_stringValue(map['error'])),
+    ),
     'Duration' => Duration(microseconds: _intValue(map['microseconds'])),
     'DateTime' => DateTime.fromMicrosecondsSinceEpoch(
       _intValue(map['microsecondsSinceEpoch']),
@@ -1236,6 +1268,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     String op,
     Map<String, Object?> payload, {
     Duration? timeout,
+    void Function()? onDispatched,
   }) async {
     if (!_acceptsRecovery && !_allowsLogoutRequest(op)) {
       throw const EmailDeltaWorkerRuntimeException(
@@ -1279,9 +1312,11 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     }
     Object? result;
     try {
+      final encodedPayload = _encodeEmailDeltaRpcValue(payload);
+      onDispatched?.call();
       final request = peer.sendRequest(
         _emailDeltaRpcMethod(op),
-        _encodeEmailDeltaRpcValue(payload),
+        encodedPayload,
       );
       result =
           op == 'waitForConfigurationCompletion' ||
@@ -1301,6 +1336,36 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       throw const EmailDeltaWorkerRuntimeException('Delta worker stopped.');
     }
     return _decodeEmailDeltaRpcValue(result) as T;
+  }
+
+  Future<EmailSubmissionResult> _invokeSubmission(
+    String op,
+    Map<String, Object?> payload,
+  ) async {
+    var dispatched = false;
+    try {
+      return await _invoke<EmailSubmissionResult>(
+        op,
+        payload,
+        onDispatched: () => dispatched = true,
+      );
+    } on EmailDeltaWorkerRuntimeException catch (error) {
+      return dispatched
+          ? EmailSubmissionUnknown(error)
+          : EmailSubmissionNotSubmitted(error);
+    } on DeltaSafeException catch (error) {
+      return dispatched
+          ? EmailSubmissionUnknown(error)
+          : EmailSubmissionNotSubmitted(error);
+    } on FileSystemException catch (error) {
+      return dispatched
+          ? EmailSubmissionUnknown(error)
+          : EmailSubmissionNotSubmitted(error);
+    } on TimeoutException catch (error) {
+      return dispatched
+          ? EmailSubmissionUnknown(error)
+          : EmailSubmissionNotSubmitted(error);
+    }
   }
 
   Future<void> _recoverAfterTimedOutRequest(
@@ -1803,7 +1868,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _invoke<void>('cancelImex', {'accountId': accountId});
 
   @override
-  Future<int> sendText({
+  Future<EmailSubmissionResult> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -1815,7 +1880,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invoke<int>('sendText', {
+  }) => _invokeSubmission('sendText', {
     'chatId': chatId,
     'body': body,
     'subject': subject,
@@ -1830,7 +1895,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
-  Future<int> sendAttachment({
+  Future<EmailSubmissionResult> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -1842,7 +1907,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invoke<int>('sendAttachment', {
+  }) => _invokeSubmission('sendAttachment', {
     'chatId': chatId,
     'attachment': attachment,
     'subject': subject,
@@ -1857,7 +1922,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
-  Future<int> sendCalendarAttachment({
+  Future<EmailSubmissionResult> sendCalendarAttachment({
     required int chatId,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -1871,7 +1936,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invoke<int>('sendCalendarAttachment', {
+  }) => _invokeSubmission('sendCalendarAttachment', {
     'chatId': chatId,
     'attachment': attachment,
     'method': method.icsValue,
@@ -2033,7 +2098,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
-  Future<int> sendTextWithQuote({
+  Future<EmailSubmissionResult> sendTextWithQuote({
     required int chatId,
     required String body,
     required int quotedMessageId,
@@ -2043,7 +2108,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invoke<int>('sendTextWithQuote', {
+  }) => _invokeSubmission('sendTextWithQuote', {
     'chatId': chatId,
     'body': body,
     'quotedMessageId': quotedMessageId,

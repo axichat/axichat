@@ -613,9 +613,6 @@ class _ChatComposerSection extends StatefulWidget {
     this.composerError,
     this.onComposerErrorCleared,
     this.showAttachmentWarning = false,
-    this.retryReport,
-    this.retryShareId,
-    this.onFanOutRetry,
     this.onTaskDropped,
   });
 
@@ -664,9 +661,6 @@ class _ChatComposerSection extends StatefulWidget {
   final String? composerError;
   final VoidCallback? onComposerErrorCleared;
   final bool showAttachmentWarning;
-  final FanOutSendReport? retryReport;
-  final String? retryShareId;
-  final VoidCallback? onFanOutRetry;
   final ValueChanged<CalendarDragPayload>? onTaskDropped;
 
   @override
@@ -1932,9 +1926,6 @@ class _ComposerNotices extends StatelessWidget {
     required this.onPinnedMessageBannerViewed,
     required this.onPinnedMessageBannerHidden,
     required this.showAttachmentWarning,
-    required this.retryReport,
-    required this.retryShareId,
-    required this.onFanOutRetry,
   });
 
   final String? composerError;
@@ -1945,9 +1936,6 @@ class _ComposerNotices extends StatelessWidget {
   final VoidCallback onPinnedMessageBannerViewed;
   final VoidCallback onPinnedMessageBannerHidden;
   final bool showAttachmentWarning;
-  final FanOutSendReport? retryReport;
-  final String? retryShareId;
-  final VoidCallback? onFanOutRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -1994,32 +1982,6 @@ class _ComposerNotices extends StatelessWidget {
           message: l10n.chatComposerAttachmentWarning,
         ),
       );
-    }
-    final report = retryReport;
-    final shareId = retryShareId;
-    if (report != null && shareId != null) {
-      final failedCount = report.statuses
-          .where((status) => status.state == FanOutRecipientState.notSubmitted)
-          .length;
-      if (failedCount > 0) {
-        final label = l10n.chatFanOutRecipientLabel(failedCount);
-        final subjectLabel = report.subject?.trim();
-        final failureMessage = subjectLabel?.isNotEmpty == true
-            ? l10n.chatFanOutFailureWithSubject(
-                subjectLabel!,
-                failedCount,
-                label,
-              )
-            : l10n.chatFanOutFailure(failedCount, label);
-        notices.add(
-          _ComposerNotice(
-            type: _ComposerNoticeType.info,
-            message: failureMessage,
-            actionLabel: onFanOutRetry == null ? null : l10n.chatFanOutRetry,
-            onAction: onFanOutRetry,
-          ),
-        );
-      }
     }
     if (notices.isEmpty) {
       return const SizedBox.shrink();

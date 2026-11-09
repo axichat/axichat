@@ -64,6 +64,10 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
         return context.l10n.emailDemoStatusSending;
       case EmailDemoStatus.sent:
         return context.l10n.emailDemoStatusSent(state.detail ?? empty);
+      case EmailDemoStatus.submissionUnknown:
+        return context.l10n.emailSubmissionUnknown;
+      case EmailDemoStatus.localRecordFailed:
+        return context.l10n.emailSubmissionLocalRecordFailed;
       case EmailDemoStatus.sendFailed:
         return context.l10n.emailDemoStatusSendFailed(state.detail ?? empty);
     }

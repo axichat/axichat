@@ -5033,7 +5033,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
               .map((recipient) => recipient.recipientKey)
               .toSet();
           setState(
-            () => _selectedRecipientKeys = action!.incompleteRecipientKeys
+            () => _selectedRecipientKeys = action!.defaultRetryRecipientKeys
                 .where(visibleKeys.contains)
                 .toSet(),
           );

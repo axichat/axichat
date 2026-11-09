@@ -252,7 +252,6 @@ abstract class ChatState with _$ChatState {
     MessageTimelineFilter viewFilter,
     @Default(<String, FanOutSendReport>{})
     Map<String, FanOutSendReport> fanOutReports,
-    @Default(<String, FanOutDraft>{}) Map<String, FanOutDraft> fanOutDrafts,
     @Default(<String, ShareContext>{}) Map<String, ShareContext> shareContexts,
     @Default(_emptyShareReplies) Map<String, List<Chat>> shareReplies,
     @Default(<String>{}) Set<String> resendLoadingMessageIds,
@@ -273,11 +272,6 @@ abstract class ChatState with _$ChatState {
     Map<String, FileMetadataData?> fileMetadataById,
     ChatMessageKey? composerError,
     @Default(RequestStatus.none) RequestStatus composerSendStatus,
-    @Default(0) int composerHydrationId,
-    String? composerHydrationText,
-    String? emailSubject,
-    @Default(true) bool emailSubjectAutofillEligible,
-    @Default(false) bool emailSubjectAutofilled,
     @Default(EmailSyncState.ready()) EmailSyncState emailSyncState,
     ExternalEmailAccountSummary? externalEmailAccount,
     @Default(mox.XmppConnectionState.notConnected)
@@ -406,14 +400,6 @@ extension ChatStatePinnedMessageNoticeVisibility on ChatState {
 }
 
 extension ChatStateSettingsSync on ChatState {
-  MessageTransport activeTransportForSend(Chat chat, {Message? quotedMessage}) {
-    final replyTransport = quotedMessage?.replyTransportOverride;
-    if (replyTransport != null) {
-      return replyTransport;
-    }
-    return chat.defaultTransport;
-  }
-
   bool get canReplyByEmail {
     final currentChat = chat;
     return emailServiceAvailable &&
@@ -425,73 +411,15 @@ extension ChatStateSettingsSync on ChatState {
 
   bool forceEmailForSend(
     Chat chat, {
-    Message? quotedMessage,
-    List<ComposerRecipient> recipients = const [],
+    required List<ComposerRecipient> recipients,
   }) {
     if (!canReplyByEmail) return false;
-    final replyTransport = quotedMessage?.replyTransportOverride;
-    if (replyTransport != null) return replyTransport.isEmail;
     for (final recipient in recipients.includedRecipients) {
       if (recipient.target.matchesChatId(chat.chatId)) {
         return recipient.target.configuredTransport?.isEmail == true;
       }
     }
-    return chat.defaultTransport.isEmail;
-  }
-
-  ({
-    List<ComposerRecipient> emailRecipients,
-    List<ComposerRecipient> xmppRecipients,
-  })
-  recipientsForSend({
-    required Chat chat,
-    required List<ComposerRecipient> recipients,
-    Message? quotedMessage,
-  }) {
-    final includedRecipients = recipients.includedRecipients.map((recipient) {
-      if (!recipient.target.matchesChatId(chat.chatId)) return recipient;
-      final transport =
-          quotedMessage?.replyTransportOverride ??
-          recipient.target.configuredTransport;
-      if (transport == null) throw XmppMessageException();
-      return recipient.withTarget(
-        Contact.chat(
-          chat: chat,
-          shareSignatureEnabled: recipient.target.shareSignatureEnabled,
-          transport: transport,
-        ),
-      );
-    });
-    return (
-      emailRecipients: includedRecipients.emailRecipients,
-      xmppRecipients: includedRecipients.xmppRecipients,
-    );
-  }
-
-  List<DraftRecipientSelection> draftRecipientsForSend({
-    required Chat chat,
-    required List<ComposerRecipient> recipients,
-    Message? quotedMessage,
-  }) {
-    final emailKeys = recipientsForSend(
-      chat: chat,
-      recipients: recipients,
-      quotedMessage: quotedMessage,
-    ).emailRecipients.map((recipient) => recipient.recipientKey).toSet();
-    return recipients.map((recipient) {
-      if (!emailKeys.contains(recipient.recipientKey)) return recipient;
-      final target = recipient.target;
-      final targetChat = target.chat;
-      return recipient.withTarget(
-        targetChat == null
-            ? target.withTransport(MessageTransport.email)
-            : Contact.chat(
-                chat: targetChat,
-                shareSignatureEnabled: target.shareSignatureEnabled,
-                transport: MessageTransport.email,
-              ),
-      );
-    }).draftRecipientSelections();
+    return false;
   }
 
   bool isChatSettingLoading(ChatSettingId settingId) {

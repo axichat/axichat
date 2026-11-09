@@ -110,6 +110,17 @@ final class MeetingActionState extends Equatable {
             .map((entry) => entry.key),
       );
 
+  Set<ComposerRecipientKey> get defaultRetryRecipientKeys =>
+      Set<ComposerRecipientKey>.unmodifiable(
+        recipientOutcomes.entries
+            .where(
+              (entry) =>
+                  entry.value != SendRecipientOutcome.completed &&
+                  entry.value != SendRecipientOutcome.unknown,
+            )
+            .map((entry) => entry.key),
+      );
+
   bool matches({
     required MeetingActionKind actionKind,
     required String meetingKey,

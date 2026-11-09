@@ -947,7 +947,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatComposerPartialSendWarning =>
-      'Certains destinataires ou éléments n’ont pas été envoyés. Un renvoi peut dupliquer du contenu déjà remis.';
+      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons.';
 
   @override
   String get chatComposerAttachmentBundleFailed =>
@@ -1379,8 +1379,19 @@ class AppLocalizationsFr extends AppLocalizations {
       'La synchronisation du brouillon n’a pas pu être relancée.';
 
   @override
+  String get emailSubmissionUnknown =>
+      'Le résultat de la soumission est inconnu. Le message peut encore être envoyé.';
+
+  @override
+  String get emailSubmissionLocalRecordFailed =>
+      'Le message a été soumis, mais son enregistrement local n’a pas pu être mis à jour.';
+
+  @override
+  String get draftOpen => 'Ouvrir le brouillon';
+
+  @override
   String get draftPartialSendNotice =>
-      'Certains destinataires ou éléments n’ont pas été envoyés. Un renvoi peut dupliquer du contenu déjà remis.';
+      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons.';
 
   @override
   String get draftSent => 'Envoyé';

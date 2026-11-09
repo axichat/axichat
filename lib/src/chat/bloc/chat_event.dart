@@ -466,18 +466,18 @@ final class ChatSendOutcome {
     this.resendMayDuplicate = false,
     this.message,
     this.retryContext,
-    this.remainingDraft,
+    this.draftCheckpoint,
   }) : pendingAttachments = List.unmodifiable(pendingAttachments),
        incompleteRecipients = List.unmodifiable(incompleteRecipients),
        recipientOutcomes = Map.unmodifiable(recipientOutcomes);
 
   factory ChatSendOutcome.completed({
     List<PendingAttachment> pendingAttachments = const <PendingAttachment>[],
-    Draft? remainingDraft,
+    DraftSendCheckpoint? draftCheckpoint,
   }) => ChatSendOutcome._(
     status: ComposerSendOutcomeStatus.completed,
     pendingAttachments: pendingAttachments,
-    remainingDraft: remainingDraft,
+    draftCheckpoint: draftCheckpoint,
   );
 
   factory ChatSendOutcome.blocked({
@@ -497,7 +497,7 @@ final class ChatSendOutcome {
     bool resendMayDuplicate = false,
     ChatMessageKey? message,
     Object? retryContext,
-    Draft? remainingDraft,
+    DraftSendCheckpoint? draftCheckpoint,
   }) => ChatSendOutcome._(
     status: ComposerSendOutcomeStatus.incomplete,
     pendingAttachments: pendingAttachments,
@@ -506,7 +506,7 @@ final class ChatSendOutcome {
     resendMayDuplicate: resendMayDuplicate,
     message: message,
     retryContext: retryContext,
-    remainingDraft: remainingDraft,
+    draftCheckpoint: draftCheckpoint,
   );
 
   final ComposerSendOutcomeStatus status;
@@ -516,31 +516,35 @@ final class ChatSendOutcome {
   final bool resendMayDuplicate;
   final ChatMessageKey? message;
   final Object? retryContext;
-  final Draft? remainingDraft;
+  final DraftSendCheckpoint? draftCheckpoint;
+
+  Draft? get remainingDraft => draftCheckpoint?.draft;
 
   bool get completed => status == ComposerSendOutcomeStatus.completed;
   bool get blocked => status == ComposerSendOutcomeStatus.blocked;
   bool get incomplete => status == ComposerSendOutcomeStatus.incomplete;
 
-  ChatSendOutcome withRemainingDraft(Draft? draft, {ChatMessageKey? message}) =>
-      ChatSendOutcome._(
-        status: status,
-        pendingAttachments: pendingAttachments,
-        incompleteRecipients: incompleteRecipients,
-        recipientOutcomes: recipientOutcomes,
-        resendMayDuplicate: resendMayDuplicate,
-        message: message ?? this.message,
-        retryContext: retryContext,
-        remainingDraft: draft,
-      );
+  ChatSendOutcome withDraftCheckpoint(
+    DraftSendCheckpoint? checkpoint, {
+    ChatMessageKey? message,
+  }) => ChatSendOutcome._(
+    status: status,
+    pendingAttachments: pendingAttachments,
+    incompleteRecipients: incompleteRecipients,
+    recipientOutcomes: recipientOutcomes,
+    resendMayDuplicate: resendMayDuplicate,
+    message: message ?? this.message,
+    retryContext: retryContext,
+    draftCheckpoint: checkpoint,
+  );
 }
 
 final class ChatMessageSent extends ChatEvent {
-  const ChatMessageSent({
+  ChatMessageSent({
     required this.chatId,
     required this.text,
-    required this.recipients,
-    required this.pendingAttachments,
+    required List<ComposerRecipient> recipients,
+    required List<PendingAttachment> pendingAttachments,
     required this.settings,
     required this.attachmentFallbackLabel,
     this.subject,
@@ -550,7 +554,8 @@ final class ChatMessageSent extends ChatEvent {
     this.draftCausalToken,
     this.completer,
     this.accepted,
-  });
+  }) : recipients = List.unmodifiable(recipients),
+       pendingAttachments = List.unmodifiable(pendingAttachments);
 
   final String chatId;
   final String text;
@@ -881,13 +886,16 @@ final class ChatMessageResendRequested extends ChatEvent {
 }
 
 final class ChatMessageEditRequested extends ChatEvent {
-  const ChatMessageEditRequested(this.message, {this.attachmentsCompleter});
+  const ChatMessageEditRequested(this.message, {required this.completer});
 
   final Message message;
-  final Completer<List<PendingAttachment>>? attachmentsCompleter;
+  final Completer<
+    ({String text, String? subject, List<PendingAttachment> attachments})?
+  >
+  completer;
 
   @override
-  List<Object?> get props => [message, attachmentsCompleter];
+  List<Object?> get props => [message, completer];
 }
 
 final class ChatComposerErrorCleared extends ChatEvent {
@@ -898,15 +906,15 @@ final class ChatComposerErrorCleared extends ChatEvent {
 }
 
 final class ChatAttachmentPicked extends ChatEvent {
-  const ChatAttachmentPicked({
+  ChatAttachmentPicked({
     required this.pendingId,
     required this.source,
     required this.composerSessionId,
-    required this.recipients,
+    required List<ComposerRecipient> recipients,
     required this.chat,
     required this.quotedDraft,
     required this.completer,
-  });
+  }) : recipients = List.unmodifiable(recipients);
 
   final String pendingId;
   final AttachmentImportSource source;
@@ -938,15 +946,15 @@ final class ChatPendingAttachmentMetadataDiscarded extends ChatEvent {
 }
 
 final class ChatAttachmentRetryRequested extends ChatEvent {
-  const ChatAttachmentRetryRequested({
+  ChatAttachmentRetryRequested({
     required this.attachment,
-    required this.recipients,
+    required List<ComposerRecipient> recipients,
     required this.chat,
     required this.quotedDraft,
     required this.subject,
     required this.settings,
     required this.completer,
-  });
+  }) : recipients = List.unmodifiable(recipients);
 
   final PendingAttachment attachment;
   final List<ComposerRecipient> recipients;
@@ -1046,32 +1054,6 @@ final class ChatViewFilterChanged extends ChatEvent {
 
   @override
   List<Object?> get props => [filter, chatId, persist];
-}
-
-final class ChatFanOutRetryRequested extends ChatEvent {
-  const ChatFanOutRetryRequested({
-    required this.draft,
-    required this.recipients,
-    required this.chat,
-    required this.settings,
-  });
-
-  final FanOutDraft draft;
-  final List<ComposerRecipient> recipients;
-  final Chat chat;
-  final ChatSettingsSnapshot settings;
-
-  @override
-  List<Object?> get props => [draft, recipients, chat, settings];
-}
-
-final class ChatSubjectChanged extends ChatEvent {
-  const ChatSubjectChanged(this.subject);
-
-  final String subject;
-
-  @override
-  List<Object?> get props => [subject];
 }
 
 final class ChatInviteRevocationRequested extends ChatEvent {

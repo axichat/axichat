@@ -12,7 +12,7 @@ import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
-import 'package:axichat/src/email/service/outgoing_email_store.dart';
+import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -22,11 +22,12 @@ import 'package:delta_ffi/delta_safe.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:logging/logging.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 import 'package:path/path.dart' as p;
 
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 
-import 'chat_transport.dart';
+import 'package:axichat/src/email/transport/chat_transport.dart';
 
 part 'email_delta_transport_migration.dart';
 
@@ -255,7 +256,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   });
   Future<void> cancelImex({int? accountId});
   @override
-  Future<int?> sendText({
+  Future<EmailSubmissionResult> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -269,7 +270,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool skipAutocrypt = false,
   });
   @override
-  Future<int?> sendAttachment({
+  Future<EmailSubmissionResult> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -282,7 +283,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
-  Future<int?> sendCalendarAttachment({
+  Future<EmailSubmissionResult> sendCalendarAttachment({
     required int chatId,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -328,7 +329,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   });
   Future<bool> downloadFullMessage(int messageId, {int? accountId});
   Future<bool> resendMessages(List<int> messageIds, {int? accountId});
-  Future<int?> sendTextWithQuote({
+  Future<EmailSubmissionResult> sendTextWithQuote({
     required int chatId,
     required String body,
     required int quotedMessageId,
@@ -2274,7 +2275,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int?> sendText({
+  Future<EmailSubmissionResult> sendText({
     required int chatId,
     required String body,
     String? subject,
@@ -2286,7 +2287,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
@@ -2294,19 +2295,20 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final context = session.context;
     final resolvedAccountId = session.accountId;
-    final sanitizedSubject = sanitizeEmailSubjectValue(subject);
     if (!_persistEvents) {
-      return context.sendText(
-        chatId: chatId,
-        message: body,
-        subject: subjectForDeltaCore(subject),
-        html: htmlBody,
-        replyToRfc724Mid: replyToRfc724Mid,
-        forcePlaintext: forcePlaintext,
-        skipAutocrypt: skipAutocrypt,
+      return _submitToCore(
+        () => context.sendText(
+          chatId: chatId,
+          message: body,
+          subject: subjectForDeltaCore(subject),
+          html: htmlBody,
+          replyToRfc724Mid: replyToRfc724Mid,
+          forcePlaintext: forcePlaintext,
+          skipAutocrypt: skipAutocrypt,
+        ),
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
@@ -2316,7 +2318,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendText(
         chatId: chatId,
         message: body,
@@ -2326,18 +2327,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: body,
-      subject: sanitizedSubject,
       quotingStanzaId: quotingStanzaId,
-      reply: (messageId: replyToRfc724Mid),
       shareId: shareId,
-      localBodyOverride: localBodyOverride,
-      htmlBody: htmlBody,
     );
-  }
+  });
 
   @override
-  Future<int?> sendAttachment({
+  Future<EmailSubmissionResult> sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -2364,7 +2360,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   );
 
   @override
-  Future<int?> sendCalendarAttachment({
+  Future<EmailSubmissionResult> sendCalendarAttachment({
     required int chatId,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -2400,7 +2396,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     );
   }
 
-  Future<int?> _sendAttachment({
+  Future<EmailSubmissionResult> _sendAttachment({
     required int chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -2414,7 +2410,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
     String? trustedMimeType,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
@@ -2422,7 +2418,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final context = session.context;
     final resolvedAccountId = session.accountId;
-    final sanitizedSubject = sanitizeEmailSubjectValue(subject);
     final coreSubject = subjectForDeltaCore(subject);
     final sanitizedFileName = sanitizeEmailAttachmentFilename(
       attachment.fileName,
@@ -2431,31 +2426,32 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final String? sanitizedMimeType =
         trustedMimeType ?? sanitizeEmailMimeType(attachment.mimeType);
     if (!_persistEvents) {
-      return context.sendFileMessage(
-        chatId: chatId,
-        viewType: _viewTypeFor(attachment),
-        filePath: attachment.path,
-        fileName: sanitizedFileName,
-        mimeType: sanitizedMimeType,
-        text: attachment.caption,
-        subject: coreSubject,
-        html: htmlCaption,
-        quotedMessageId: quotedMessageId,
-        replyToRfc724Mid: replyToRfc724Mid,
-        forcePlaintext: forcePlaintext,
-        skipAutocrypt: skipAutocrypt,
+      return _submitToCore(
+        () => context.sendFileMessage(
+          chatId: chatId,
+          viewType: _viewTypeFor(attachment),
+          filePath: attachment.path,
+          fileName: sanitizedFileName,
+          mimeType: sanitizedMimeType,
+          text: attachment.caption,
+          subject: coreSubject,
+          html: htmlCaption,
+          quotedMessageId: quotedMessageId,
+          replyToRfc724Mid: replyToRfc724Mid,
+          forcePlaintext: forcePlaintext,
+          skipAutocrypt: skipAutocrypt,
+        ),
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
     );
-    final int? msgId = await _sendAndRecordOutgoing(
+    final result = await _sendAndRecordOutgoing(
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendFileMessage(
         chatId: chatId,
         viewType: _viewTypeFor(attachment),
@@ -2470,18 +2466,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: attachment.caption,
-      subject: sanitizedSubject,
       quotingStanzaId: quotingStanzaId,
-      reply: (messageId: replyToRfc724Mid),
       shareId: shareId,
-      localBodyOverride: captionOverride,
-      htmlBody: htmlCaption,
-      attachment: attachment,
-      attachmentMimeType: sanitizedMimeType,
     );
-    return msgId;
-  }
+    return result;
+  });
 
   @override
   Future<int> createContact({
@@ -2554,64 +2543,98 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return chat;
   }
 
-  Future<int?> _sendAndRecordOutgoing({
+  Future<EmailSubmissionResult> _sendAndRecordOutgoing({
     required _DeltaAccountSession session,
     required int chatId,
     required int accountId,
-    required Chat chat,
     required Future<int> Function() send,
-    String? body,
-    String? subject,
     String? quotingStanzaId,
-    ({String? messageId})? reply,
     String? shareId,
-    String? localBodyOverride,
-    String? htmlBody,
-    EmailAttachment? attachment,
-    String? attachmentMimeType,
   }) async {
-    final int msgId;
+    final result = await _submitToCore(send);
+    if (result is! EmailSubmissionAccepted) return result;
+    return _recordAcceptedSubmission(result, () async {
+      await session.consumer?.hydrateMessage(result.messageId);
+      final db = await _databaseBuilder();
+      if (shareId != null) {
+        await db.insertMessageCopy(
+          shareId: shareId,
+          dcMsgId: result.messageId,
+          dcChatId: chatId,
+          dcAccountId: accountId,
+        );
+      }
+      if (quotingStanzaId != null) {
+        await _patchOutgoingQuote(
+          db: db,
+          msgId: result.messageId,
+          accountId: accountId,
+          chatId: chatId,
+          quotingStanzaId: quotingStanzaId,
+        );
+      }
+    });
+  }
+
+  Future<EmailSubmissionResult> _prepareSubmission(
+    Future<EmailSubmissionResult> Function() prepare,
+  ) async {
     try {
-      msgId = await send();
-    } on DeltaSafeException {
-      await storeFailedOutgoingEmail(
-        database: await _databaseBuilder(),
-        databasePrefix: _databasePrefix,
-        senderJid: _resolveOutgoingSenderJid(chat: chat, accountId: accountId),
-        chatId: chatId,
-        accountId: accountId,
-        chat: chat,
-        body: body,
-        subject: subject,
-        quotingStanzaId: quotingStanzaId,
-        reply: reply,
-        localBodyOverride: localBodyOverride,
-        htmlBody: htmlBody,
-        attachment: attachment,
-        attachmentMimeType: attachmentMimeType,
-      );
-      return null;
+      return await prepare();
+    } on DeltaSafeException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on FileSystemException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on SqliteException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on FormatException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on TimeoutException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
     }
-    await session.consumer?.hydrateMessage(msgId);
-    final db = await _databaseBuilder();
-    if (shareId != null) {
-      await db.insertMessageCopy(
-        shareId: shareId,
-        dcMsgId: msgId,
-        dcChatId: chatId,
-        dcAccountId: accountId,
-      );
+  }
+
+  Future<EmailSubmissionResult> _submitToCore(
+    Future<int> Function() send,
+  ) async {
+    try {
+      return EmailSubmissionAccepted(messageId: await send());
+    } on DeltaAllocationException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on DeltaStateException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on DeltaSafeException catch (error) {
+      return EmailSubmissionUnknown(error);
+    } on FileSystemException catch (error) {
+      return EmailSubmissionUnknown(error);
+    } on SqliteException catch (error) {
+      return EmailSubmissionUnknown(error);
+    } on FormatException catch (error) {
+      return EmailSubmissionUnknown(error);
+    } on TimeoutException catch (error) {
+      return EmailSubmissionUnknown(error);
     }
-    if (quotingStanzaId != null) {
-      await _patchOutgoingQuote(
-        db: db,
-        msgId: msgId,
-        accountId: accountId,
-        chatId: chatId,
-        quotingStanzaId: quotingStanzaId,
-      );
+  }
+
+  Future<EmailSubmissionAccepted> _recordAcceptedSubmission(
+    EmailSubmissionAccepted result,
+    Future<void> Function() record,
+  ) async {
+    try {
+      await record();
+      return result;
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on FileSystemException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on SqliteException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on FormatException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
     }
-    return msgId;
+    return result.withLocalPersistenceFailure();
   }
 
   Future<void> _patchOutgoingQuote({
@@ -3178,7 +3201,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int?> sendTextWithQuote({
+  Future<EmailSubmissionResult> sendTextWithQuote({
     required int chatId,
     required String body,
     required int quotedMessageId,
@@ -3188,7 +3211,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
@@ -3197,17 +3220,19 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session.context;
     final resolvedAccountId = session.accountId;
     if (!_persistEvents) {
-      return context.sendTextWithQuote(
-        chatId: chatId,
-        message: body,
-        quotedMessageId: quotedMessageId,
-        subject: subjectForDeltaCore(subject),
-        html: htmlBody,
-        forcePlaintext: forcePlaintext,
-        skipAutocrypt: skipAutocrypt,
+      return _submitToCore(
+        () => context.sendTextWithQuote(
+          chatId: chatId,
+          message: body,
+          quotedMessageId: quotedMessageId,
+          subject: subjectForDeltaCore(subject),
+          html: htmlBody,
+          forcePlaintext: forcePlaintext,
+          skipAutocrypt: skipAutocrypt,
+        ),
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
@@ -3217,7 +3242,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendTextWithQuote(
         chatId: chatId,
         message: body,
@@ -3227,12 +3251,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: body,
-      subject: sanitizeEmailSubjectValue(subject),
       quotingStanzaId: quotedStanzaId,
-      htmlBody: htmlBody,
     );
-  }
+  });
 
   void _validateOutgoingSubject(String? subject) {
     if (!isEmailSubjectWithinLimit(subject)) {

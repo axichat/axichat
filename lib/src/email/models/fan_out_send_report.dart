@@ -7,19 +7,22 @@ import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:equatable/equatable.dart';
 
 class FanOutSendReport extends Equatable {
-  const FanOutSendReport({
+  FanOutSendReport({
     required this.shareId,
-    required this.statuses,
+    required List<FanOutRecipientStatus> statuses,
     this.subjectToken,
     this.subject,
     this.attachmentWarning = false,
-  });
+  }) : statuses = List.unmodifiable(statuses);
 
   final String shareId;
   final String? subjectToken;
   final String? subject;
   final bool attachmentWarning;
   final List<FanOutRecipientStatus> statuses;
+
+  bool get hasLocalPersistenceFailures =>
+      statuses.any((status) => status.localPersistenceFailed);
 
   bool get hasFailures => statuses.any((status) => status.isFailure);
 
@@ -33,7 +36,9 @@ class FanOutSendReport extends Equatable {
     final statusesByKey = <ComposerRecipientKey, FanOutRecipientState>{};
     for (final status in statuses) {
       final existing = statusesByKey[status.recipientKey];
-      if (existing == FanOutRecipientState.notSubmitted) {
+      if (existing == FanOutRecipientState.unknown ||
+          (existing == FanOutRecipientState.notSubmitted &&
+              status.state != FanOutRecipientState.unknown)) {
         continue;
       }
       statusesByKey[status.recipientKey] = status.state;

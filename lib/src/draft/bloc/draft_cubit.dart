@@ -81,7 +81,8 @@ final class DraftSendOutcome {
   DraftSendOutcome._({
     required this.status,
     required this.failureType,
-    this.remainingDraft,
+    this.draftCheckpoint,
+    this.localPersistenceFailed = false,
     Set<ComposerRecipientKey> incompleteRecipients = const {},
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
@@ -95,21 +96,24 @@ final class DraftSendOutcome {
        );
 
   factory DraftSendOutcome.completed({
-    Draft? remainingDraft,
+    bool localPersistenceFailed = false,
+    DraftSendCheckpoint? draftCheckpoint,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
     Map<ComposerRecipientKey, FanOutRecipientState>
         latestEmailRecipientStatuses =
         const {},
   }) => DraftSendOutcome._(
+    localPersistenceFailed: localPersistenceFailed,
     status: ComposerSendOutcomeStatus.completed,
     failureType: null,
-    remainingDraft: remainingDraft,
+    draftCheckpoint: draftCheckpoint,
     recipientOutcomes: recipientOutcomes,
     latestEmailRecipientStatuses: latestEmailRecipientStatuses,
   );
 
   factory DraftSendOutcome.blocked({
+    bool localPersistenceFailed = false,
     required DraftSendFailureType failureType,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
@@ -117,6 +121,7 @@ final class DraftSendOutcome {
         latestEmailRecipientStatuses =
         const {},
   }) => DraftSendOutcome._(
+    localPersistenceFailed: localPersistenceFailed,
     status: ComposerSendOutcomeStatus.blocked,
     failureType: failureType,
     recipientOutcomes: recipientOutcomes,
@@ -124,18 +129,20 @@ final class DraftSendOutcome {
   );
 
   factory DraftSendOutcome.incomplete({
+    bool localPersistenceFailed = false,
     required DraftSendFailureType failureType,
     required Set<ComposerRecipientKey> incompleteRecipients,
-    Draft? remainingDraft,
+    DraftSendCheckpoint? draftCheckpoint,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
     Map<ComposerRecipientKey, FanOutRecipientState>
         latestEmailRecipientStatuses =
         const {},
   }) => DraftSendOutcome._(
+    localPersistenceFailed: localPersistenceFailed,
     status: ComposerSendOutcomeStatus.incomplete,
     failureType: failureType,
-    remainingDraft: remainingDraft,
+    draftCheckpoint: draftCheckpoint,
     incompleteRecipients: incompleteRecipients,
     recipientOutcomes: recipientOutcomes,
     latestEmailRecipientStatuses: latestEmailRecipientStatuses,
@@ -143,23 +150,27 @@ final class DraftSendOutcome {
 
   final ComposerSendOutcomeStatus status;
   final DraftSendFailureType? failureType;
-  final Draft? remainingDraft;
+  final DraftSendCheckpoint? draftCheckpoint;
+  final bool localPersistenceFailed;
   final Set<ComposerRecipientKey> incompleteRecipients;
   final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
   final Map<ComposerRecipientKey, FanOutRecipientState>
   latestEmailRecipientStatuses;
 
+  Draft? get remainingDraft => draftCheckpoint?.draft;
+
   bool get succeeded => status == ComposerSendOutcomeStatus.completed;
   bool get blocked => status == ComposerSendOutcomeStatus.blocked;
   bool get incomplete => status == ComposerSendOutcomeStatus.incomplete;
 
-  DraftSendOutcome withRemainingDraft(
-    Draft? draft, {
+  DraftSendOutcome withDraftCheckpoint(
+    DraftSendCheckpoint? checkpoint, {
     DraftSendFailureType? failureType,
   }) => DraftSendOutcome._(
     status: status,
     failureType: failureType ?? this.failureType,
-    remainingDraft: draft,
+    draftCheckpoint: checkpoint,
+    localPersistenceFailed: localPersistenceFailed,
     incompleteRecipients: incompleteRecipients,
     recipientOutcomes: recipientOutcomes,
     latestEmailRecipientStatuses: latestEmailRecipientStatuses,
@@ -170,10 +181,13 @@ final class _DraftEmailSendResult {
   const _DraftEmailSendResult({
     required this.completedRecipientKeys,
     required this.latestRecipientStatuses,
+    required this.localPersistenceFailed,
   });
 
   final Set<ComposerRecipientKey> completedRecipientKeys;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestRecipientStatuses;
+
+  final bool localPersistenceFailed;
 
   bool get hasFailures =>
       latestRecipientStatuses.values.any((status) => !status.isSubmitted);
@@ -286,6 +300,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       Set<String>.unmodifiable(_sendingOwnerIds);
 
   bool isSendOwnerActive(String ownerId) => _sendingOwnerIds.contains(ownerId);
+
+  ({String principalJid, int generation})? get sessionIdentity {
+    final principalJid = validatedBareAddress(_messageService.myJid);
+    if (principalJid == null) return null;
+    return (
+      principalJid: principalJid,
+      generation: _messageService.lifecycleEpoch,
+    );
+  }
 
   void updateEmailService(EmailService? emailService) {
     _emailService = emailService;
@@ -671,6 +694,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     bool autosaveEnabled = false,
     Completer<Draft?>? accepted,
   }) async {
+    recipients = List.unmodifiable(recipients);
+    recipientSelections = Map.unmodifiable(recipientSelections);
+    attachments = List.unmodifiable(attachments);
+    preservedAttachmentMetadata = List.unmodifiable(
+      preservedAttachmentMetadata,
+    );
+    forwardedBlocks = List.unmodifiable(forwardedBlocks);
     try {
       return await _messageService.runDraftSend(
         draftId: id,
@@ -725,6 +755,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             emit(
               failureType == null
                   ? DraftSendComplete(
+                      localPersistenceFailed: outcome.localPersistenceFailed,
                       items: _items,
                       visibleItems: _visibleItems,
                       syncIssues: _visibleSyncIssues,
@@ -753,9 +784,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           }
 
           try {
-            final Draft? preparedDraft;
+            final DraftSendCheckpoint? preparedCheckpoint;
             try {
-              preparedDraft = await _messageService.prepareDraftForSend(
+              preparedCheckpoint = await _messageService.prepareDraftForSend(
                 sendOperation: sendOperation,
                 id: id,
                 baseCausalToken: causalToken,
@@ -798,14 +829,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                 ),
               );
             }
-            if (recipients.canSaveDraft &&
+            final preparedDraft = preparedCheckpoint?.draft;
+            if (preparedCheckpoint?.contentsSaved == true &&
                 preparedDraft != null &&
                 attachments.length !=
                     preparedDraft.attachmentMetadata.values.length) {
               return finishManagedSend(
                 DraftSendOutcome.blocked(
                   failureType: DraftSendFailureType.sendFailed,
-                ).withRemainingDraft(preparedDraft),
+                ).withDraftCheckpoint(preparedCheckpoint),
               );
             }
             final outcome = await _sendDraftTransport(
@@ -822,9 +854,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             );
             if (!outcome.succeeded) {
               return finishManagedSend(
-                outcome.withRemainingDraft(
-                  recipients.canSaveDraft ? preparedDraft : null,
-                ),
+                outcome.withDraftCheckpoint(preparedCheckpoint),
               );
             }
             accepted?.complete(preparedDraft);
@@ -838,7 +868,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               return finishManagedSend(outcome);
             } on XmppException {
               return finishManagedSend(
-                outcome.withRemainingDraft(preparedDraft),
+                outcome.withDraftCheckpoint(preparedCheckpoint),
               );
             }
           } finally {
@@ -874,6 +904,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     _DraftSendStateOwner stateOwner = _DraftSendStateOwner.transport,
   }) async {
+    recipients = List.unmodifiable(recipients);
+    attachments = List.unmodifiable(attachments);
+    forwardedBlocks = List.unmodifiable(forwardedBlocks);
     final submittedRecipientKeys = <ComposerRecipientKey>{
       ...recipients.includedRecipients.map((target) => target.recipientKey),
     };
@@ -884,6 +917,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         <ComposerRecipientKey, FanOutRecipientState>{};
     var xmppAttempted = false;
     var emailAttempted = false;
+    var localPersistenceFailed = false;
     var sendAttemptHandled = false;
     final transportOwnsState = stateOwner == _DraftSendStateOwner.transport;
 
@@ -915,6 +949,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           incompleteRecipients: incompleteRecipients,
           recipientOutcomes: recipientOutcomes,
           latestEmailRecipientStatuses: latestEmailRecipientStatuses,
+          localPersistenceFailed: localPersistenceFailed,
         );
       }
       return DraftSendOutcome.blocked(
@@ -1019,6 +1054,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           attachments: attachments,
           shareTokenSignatureEnabled: shareTokenSignatureEnabled,
         );
+        localPersistenceFailed = emailResult.localPersistenceFailed;
         latestEmailRecipientStatuses.addAll(
           emailResult.latestRecipientStatuses,
         );
@@ -1027,6 +1063,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             target.recipientKey,
           )) {
             sendProgress.markCompleted(target.recipientKey);
+          } else if (latestEmailRecipientStatuses[target.recipientKey] ==
+              FanOutRecipientState.unknown) {
+            sendProgress.markUnknown(target.recipientKey);
           } else if (latestEmailRecipientStatuses[target.recipientKey] ==
               FanOutRecipientState.notSubmitted) {
             sendProgress.markFailed(target.recipientKey);
@@ -1071,12 +1110,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           retryingSyncItems: _retryingSyncItems,
           sendingOwnerIds: _sendingOwnerSnapshot,
           ownerId: ownerId,
+          localPersistenceFailed: localPersistenceFailed,
         ),
       );
     }
     return DraftSendOutcome.completed(
       recipientOutcomes: sendProgress.outcomes,
       latestEmailRecipientStatuses: latestEmailRecipientStatuses,
+      localPersistenceFailed: localPersistenceFailed,
     );
   }
 
@@ -1422,6 +1463,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final includeSignatureToken =
         shareTokenSignatureEnabled &&
         targets.every((target) => target.shareSignatureEnabled);
+    var localPersistenceFailed = false;
     final shareId = ShareTokenCodec.generateShareId();
     var activeTargets = targets.toList(growable: false);
     final completedRecipientKeys = <ComposerRecipientKey>{};
@@ -1449,6 +1491,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         useSubjectToken: includeSignatureToken,
         tokenAsSignature: includeSignatureToken,
       );
+      localPersistenceFailed =
+          localPersistenceFailed || report.hasLocalPersistenceFailures;
       final statuses = report.statusesByTargetKey(activeTargets);
       for (final target in activeTargets) {
         final status =
@@ -1502,6 +1546,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _DraftEmailSendResult(
       completedRecipientKeys: completedRecipientKeys,
       latestRecipientStatuses: latestRecipientStatuses,
+      localPersistenceFailed: localPersistenceFailed,
     );
   }
 

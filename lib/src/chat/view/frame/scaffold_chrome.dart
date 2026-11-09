@@ -228,9 +228,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.shareContexts,
     required this.shareReplies,
     required this.showAttachmentWarning,
-    required this.retryReport,
-    required this.retryShareId,
-    required this.onFanOutRetry,
     required this.availableChats,
     required this.recipients,
     required this.pendingAttachments,
@@ -295,9 +292,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final Map<String, ShareContext> shareContexts;
   final Map<String, List<chat_models.Chat>> shareReplies;
   final bool showAttachmentWarning;
-  final FanOutSendReport? retryReport;
-  final String? retryShareId;
-  final VoidCallback? onFanOutRetry;
   final List<chat_models.Chat> availableChats;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
@@ -541,9 +535,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
             shareContexts: shareContexts,
             shareReplies: shareReplies,
             showAttachmentWarning: showAttachmentWarning,
-            retryReport: retryReport,
-            retryShareId: retryShareId,
-            onFanOutRetry: onFanOutRetry,
             availableChats: availableChats,
             recipients: recipients,
             pendingAttachments: pendingAttachments,

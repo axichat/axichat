@@ -32,26 +32,37 @@ enum DraftNotOpened implements DraftOpenResult {
 
 Future<DraftOpenResult> prepareResolvedDraftForEditing(
   BuildContext context,
-  int draftId,
-) async {
+  int draftId, {
+  String? expectedDraftSyncId,
+  bool Function()? isCurrent,
+}) async {
   final locate = context.read;
-  while (context.mounted) {
+  bool current() => context.mounted && (isCurrent == null || isCurrent());
+  while (current()) {
     final Draft? draft;
     try {
       draft = await locate<DraftCubit>().loadDraft(draftId);
     } on DraftMutationException catch (error) {
       if (error != DraftMutationException.sendInProgress) rethrow;
-      if (context.mounted) {
+      if (context.mounted && current()) {
         ShadToaster.maybeOf(
           context,
         )?.show(FeedbackToast.error(message: context.l10n.draftSendInProgress));
       }
       return DraftNotOpened.cancelled;
     }
-    if (!context.mounted) return DraftNotOpened.cancelled;
+    if (!context.mounted || !current()) return DraftNotOpened.cancelled;
     if (draft == null) return DraftNotOpened.deleted;
-    final conflict = await resolveDraftConflictForEditing(context, draft);
-    if (!context.mounted || !conflict.resolved) {
+    if (expectedDraftSyncId != null &&
+        draft.draftSyncId != expectedDraftSyncId) {
+      return DraftNotOpened.unavailable;
+    }
+    final conflict = await resolveDraftConflictForEditing(
+      context,
+      draft,
+      isCurrent: current,
+    );
+    if (!context.mounted || !current() || !conflict.resolved) {
       return DraftNotOpened.cancelled;
     }
     if (conflict.draft == null) return DraftNotOpened.deleted;
@@ -60,7 +71,7 @@ Future<DraftOpenResult> prepareResolvedDraftForEditing(
       prepared = await locate<DraftCubit>().prepareDraftForEditing(draftId);
     } on DraftMutationException catch (error) {
       if (error == DraftMutationException.sendInProgress) {
-        if (context.mounted) {
+        if (context.mounted && current()) {
           ShadToaster.maybeOf(context)?.show(
             FeedbackToast.error(message: context.l10n.draftSendInProgress),
           );
@@ -75,15 +86,19 @@ Future<DraftOpenResult> prepareResolvedDraftForEditing(
     } on FormatException {
       return DraftNotOpened.unavailable;
     }
-    if (!context.mounted) return DraftNotOpened.cancelled;
+    if (!context.mounted || !current()) return DraftNotOpened.cancelled;
     if (prepared == null) {
       final latest = await locate<DraftCubit>().loadDraft(draftId);
-      if (!context.mounted) return DraftNotOpened.cancelled;
+      if (!context.mounted || !current()) return DraftNotOpened.cancelled;
       if (latest == null) return DraftNotOpened.deleted;
       if (latest.hasConflict) continue;
       return DraftNotOpened.unavailable;
     }
     if (prepared.draft.calendarTaskIcsMessage != null) {
+      return DraftNotOpened.unavailable;
+    }
+    if (expectedDraftSyncId != null &&
+        prepared.draft.draftSyncId != expectedDraftSyncId) {
       return DraftNotOpened.unavailable;
     }
     if (!prepared.draft.hasConflict) {
@@ -95,18 +110,20 @@ Future<DraftOpenResult> prepareResolvedDraftForEditing(
 
 Future<({bool resolved, Draft? draft})> resolveDraftConflictForEditing(
   BuildContext context,
-  Draft draft,
-) async {
+  Draft draft, {
+  bool Function()? isCurrent,
+}) async {
   var current = draft;
   final locate = context.read;
-  while (current.hasConflict) {
+  bool active() => context.mounted && (isCurrent == null || isCurrent());
+  while (active() && current.hasConflict) {
     final heads = await locate<DraftCubit>().loadDraftConflictHeads(current.id);
-    if (!context.mounted) {
+    if (!context.mounted || !active()) {
       return (resolved: false, draft: null);
     }
     if (heads.length <= 1) {
       final latest = await locate<DraftCubit>().loadDraft(current.id);
-      if (!context.mounted) {
+      if (!context.mounted || !active()) {
         return (resolved: false, draft: null);
       }
       if (latest == null) {
@@ -120,22 +137,26 @@ Future<({bool resolved, Draft? draft})> resolveDraftConflictForEditing(
       barrierDismissible: true,
       builder: (dialogContext) => _DraftConflictDialog(
         heads: heads,
-        onResolve: ({required selectedItemId, required expectedHeads}) =>
-            locate<DraftCubit>().resolveDraftConflict(
-              id: current.id,
-              selectedItemId: selectedItemId,
-              expectedHeads: expectedHeads,
-            ),
+        onResolve: ({required selectedItemId, required expectedHeads}) async {
+          if (!context.mounted || !active()) {
+            return (resolved: false, draft: null);
+          }
+          return locate<DraftCubit>().resolveDraftConflict(
+            id: current.id,
+            selectedItemId: selectedItemId,
+            expectedHeads: expectedHeads,
+          );
+        },
       ),
     );
-    if (result == null) {
+    if (!context.mounted || !active() || result == null) {
       return (resolved: false, draft: null);
     }
     if (result.resolved) {
       return result;
     }
     final latest = await locate<DraftCubit>().loadDraft(current.id);
-    if (!context.mounted) {
+    if (!context.mounted || !active()) {
       return (resolved: false, draft: null);
     }
     if (latest == null) {
@@ -143,7 +164,7 @@ Future<({bool resolved, Draft? draft})> resolveDraftConflictForEditing(
     }
     current = latest;
   }
-  return (resolved: true, draft: current);
+  return (resolved: active(), draft: active() ? current : null);
 }
 
 enum _DraftConflictDialogError { unavailable }

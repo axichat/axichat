@@ -215,9 +215,6 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.shareContexts,
     required this.shareReplies,
     required this.showAttachmentWarning,
-    required this.retryReport,
-    required this.retryShareId,
-    required this.onFanOutRetry,
     required this.availableChats,
     required this.recipients,
     required this.pendingAttachments,
@@ -272,9 +269,6 @@ class _ChatScaffoldBody extends StatelessWidget {
   final Map<String, ShareContext> shareContexts;
   final Map<String, List<chat_models.Chat>> shareReplies;
   final bool showAttachmentWarning;
-  final FanOutSendReport? retryReport;
-  final String? retryShareId;
-  final VoidCallback? onFanOutRetry;
   final List<chat_models.Chat> availableChats;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
@@ -748,23 +742,13 @@ class _ChatScaffoldBody extends StatelessWidget {
                         const ChatPinnedMessageNoticeHidden(),
                       ),
                       showAttachmentWarning: showAttachmentWarning,
-                      retryReport: retryReport,
-                      retryShareId: retryShareId,
-                      onFanOutRetry: onFanOutRetry,
                     );
                     final showComposerNotices =
                         composerErrorMessage?.isNotEmpty == true ||
                         encryptionErrorMessage != null ||
                         onEncryptionReview != null ||
                         state.showPinnedMessageBanner ||
-                        showAttachmentWarning ||
-                        (retryReport != null &&
-                            retryShareId != null &&
-                            retryReport!.statuses.any(
-                              (status) =>
-                                  status.state ==
-                                  FanOutRecipientState.notSubmitted,
-                            ));
+                        showAttachmentWarning;
                     Widget? overlayNotices = showComposerNotices
                         ? composerNotices
                         : (_ChatState._debugShowAllComposerBanners
@@ -1039,9 +1023,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerError: null,
                           onComposerErrorCleared: null,
                           showAttachmentWarning: false,
-                          retryReport: null,
-                          retryShareId: null,
-                          onFanOutRetry: null,
                           tapRegionGroup: owner._composerTapRegionGroup,
                           onTextChanged: owner._handleComposerTextChanged,
                           onSubjectChanged: owner._handleSubjectChanged,

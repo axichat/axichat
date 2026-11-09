@@ -6284,14 +6284,20 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     String? reason,
     String? password,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    final context = await _resolvePrincipalInviteSendContext(
+      inviteeJid,
+      operationEpoch: operationEpoch,
+    );
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getChat(roomJid),
     );
     final resolvedPassword =
         _normalizePassword(password) ?? _passwordForRoom(roomJid);
     await _sendInvitePseudoMessage(
+      context: context,
+      operationEpoch: operationEpoch,
       roomJid: roomJid,
-      inviteeJid: inviteeJid,
       token: generateRandomString(length: 10),
       revoked: false,
       reason: reason,
@@ -6300,29 +6306,58 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
   }
 
-  Future<void> resendInvitePseudoMessage(
-    Message message, {
+  Future<void> resendInvitePseudoMessage({
+    required String chatId,
+    required String messageId,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    final context = await _resolveXmppChatSendContext(chatId);
+    _requireInviteSendContext(context, operationEpoch);
+    final message = await _dbOpReturning<XmppDatabase, Message?>(
+      (db) => db.getMessageByStanzaID(messageId, chatId: context.chatId),
+    );
+    _requireInviteSendContext(context, operationEpoch);
+    if (message == null ||
+        message.stanzaID != messageId ||
+        message.chatId != context.chatId ||
+        !sameBareAddress(message.senderJid, context.accountJid)) {
+      throw XmppMessageException();
+    }
     final pseudoMessageType = message.pseudoMessageType;
     if (pseudoMessageType?.isInvite != true) {
       throw XmppMessageException();
     }
     final payload = message.pseudoMessageData ?? const <String, dynamic>{};
-    final roomJid = (payload['roomJid'] as String?)?.trim();
-    final inviteeJid = (payload['invitee'] as String?)?.trim();
-    final token = (payload['token'] as String?)?.trim();
+    final roomJid = switch (payload['roomJid']) {
+      final String value => validatedBareAddress(value),
+      _ => null,
+    };
+    final inviteeJid = switch (payload['invitee']) {
+      final String value => validatedBareAddress(value),
+      _ => null,
+    };
+    final inviterJid = switch (payload['inviter']) {
+      final String value => validatedBareAddress(value),
+      _ => null,
+    };
+    final token = switch (payload['token']) {
+      final String value => value.trim(),
+      _ => null,
+    };
     if (roomJid == null ||
-        roomJid.isEmpty ||
         inviteeJid == null ||
-        inviteeJid.isEmpty ||
+        inviterJid == null ||
+        !sameBareAddress(inviteeJid, context.peerJid) ||
+        !sameBareAddress(inviterJid, context.accountJid) ||
         token == null ||
         token.isEmpty) {
       throw XmppMessageException();
     }
     await _sendInvitePseudoMessage(
+      context: context,
+      operationEpoch: operationEpoch,
       roomJid: roomJid,
-      inviteeJid: inviteeJid,
       token: token,
       revoked:
           payload['revoked'] == true ||
@@ -6335,9 +6370,39 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
   }
 
+  Future<_XmppChatSendContext> _resolvePrincipalInviteSendContext(
+    String inviteeJid, {
+    required int operationEpoch,
+  }) async {
+    final accountJid = validatedBareAddress(myJid);
+    if (accountJid == null) throw XmppMessageException();
+    final chat = await ensureXmppChatForPeer(
+      accountJid: accountJid,
+      peerJid: inviteeJid,
+    );
+    if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
+    final context = await _resolveXmppChatSendContext(chat.chatId);
+    _requireInviteSendContext(context, operationEpoch);
+    return context;
+  }
+
+  void _requireInviteSendContext(
+    _XmppChatSendContext context,
+    int operationEpoch,
+  ) {
+    if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
+    if (context.chat.type != ChatType.chat ||
+        !sameBareAddress(context.accountJid, myJid) ||
+        !identical(context.connection, _connection) ||
+        !_connectionBelongsToAccount(context.connection, context.accountJid)) {
+      throw XmppMessageException();
+    }
+  }
+
   Future<void> _sendInvitePseudoMessage({
+    required _XmppChatSendContext context,
+    required int operationEpoch,
     required String roomJid,
-    required String inviteeJid,
     required String token,
     required bool revoked,
     String? reason,
@@ -6346,14 +6411,16 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     String? displayBody,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
-    final myBare = _myJid?.toBare().toString();
-    if (myBare == null) throw XmppMessageException();
+    _requireInviteSendContext(context, operationEpoch);
+    final myBare = context.accountJid;
+    final inviteeJid = context.peerJid;
     final resolvedRoomName = switch (roomName?.trim()) {
       final String value when value.isNotEmpty => value,
       _ => (await _dbOpReturning<XmppDatabase, Chat?>(
         (db) => db.getChat(roomJid),
       ))?.title,
     };
+    _requireInviteSendContext(context, operationEpoch);
     final resolvedPassword = revoked
         ? null
         : (_normalizePassword(password) ?? _passwordForRoom(roomJid));
@@ -6379,11 +6446,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             ? 'You have been invited to a group chat\n$reason'
             : 'You have been invited to a group chat',
     };
-    final stanzaId = _connection.generateId();
+    final stanzaId = context.connection.generateId();
     final storedMessage = Message(
       stanzaID: stanzaId,
       senderJid: myBare,
-      chatId: inviteeJid,
+      chatId: context.chatId,
       body: resolvedDisplayBody,
       timestamp: DateTime.timestamp(),
       pseudoMessageType: revoked
@@ -6398,6 +6465,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         selfJid: myBare,
       ),
     );
+    _requireInviteSendContext(context, operationEpoch);
     onLocalMessageStored?.call(storedMessage.stanzaID);
     final extensions = <mox.StanzaHandlerExtension>[
       if (!revoked)
@@ -6433,7 +6501,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
     var failureRecorded = false;
     try {
-      final sent = await _connection.sendMessage(stanza);
+      _requireInviteSendContext(context, operationEpoch);
+      final sent = await context.connection.sendMessage(stanza);
+      _requireInviteSendContext(context, operationEpoch);
       if (!sent) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
@@ -6448,6 +6518,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     } on XmppMessageException {
       rethrow;
     } on Exception {
+      _requireInviteSendContext(context, operationEpoch);
       if (!failureRecorded) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
@@ -6469,12 +6540,18 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required String inviteeJid,
     required String token,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    final context = await _resolvePrincipalInviteSendContext(
+      inviteeJid,
+      operationEpoch: operationEpoch,
+    );
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getChat(roomJid),
     );
     await _sendInvitePseudoMessage(
+      context: context,
+      operationEpoch: operationEpoch,
       roomJid: roomJid,
-      inviteeJid: inviteeJid,
       token: token,
       revoked: true,
       roomName: chat?.title,

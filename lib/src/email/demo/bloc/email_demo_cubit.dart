@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/models/email_account.dart';
+import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/storage/credential_store.dart';
@@ -205,37 +206,69 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         if (report.hasFailures) {
           emit(
             state.copyWith(
-              status: EmailDemoStatus.sendFailed,
+              status:
+                  report.statuses.any(
+                    (status) => status.state == FanOutRecipientState.unknown,
+                  )
+                  ? EmailDemoStatus.submissionUnknown
+                  : EmailDemoStatus.sendFailed,
               failure: EmailDemoFailure.unexpected,
               detail: null,
             ),
           );
           return;
         }
-        final detail = report.statuses.isNotEmpty
-            ? report.statuses.first.deltaMsgId?.toString() ?? report.shareId
-            : report.shareId;
+        final messageId = report.statuses.single.deltaMsgId;
+        if (messageId == null) {
+          throw StateError('Accepted demo email has no message identifier.');
+        }
         emit(
           state.copyWith(
-            status: EmailDemoStatus.sent,
-            detail: detail,
+            status: report.hasLocalPersistenceFailures
+                ? EmailDemoStatus.localRecordFailed
+                : EmailDemoStatus.sent,
+            detail: messageId.toString(),
             failure: null,
           ),
         );
         return;
       }
-      final msgId = await _emailService.sendToAddress(
+      final result = await _emailService.sendToAddress(
         address: account!.address,
         displayName: displayName,
         body: body,
       );
-      emit(
-        state.copyWith(
-          status: EmailDemoStatus.sent,
-          detail: '$msgId',
-          failure: null,
-        ),
-      );
+      switch (result) {
+        case EmailSubmissionAccepted(
+          :final messageId,
+          :final localPersistenceFailed,
+        ):
+          emit(
+            state.copyWith(
+              status: localPersistenceFailed
+                  ? EmailDemoStatus.localRecordFailed
+                  : EmailDemoStatus.sent,
+              detail: messageId.toString(),
+              failure: null,
+            ),
+          );
+        case EmailSubmissionNotSubmitted():
+          emit(
+            state.copyWith(
+              status: EmailDemoStatus.sendFailed,
+              detail: null,
+              failure: EmailDemoFailure.unexpected,
+            ),
+          );
+        case EmailSubmissionUnknown():
+          emit(
+            state.copyWith(
+              status: EmailDemoStatus.submissionUnknown,
+              detail: null,
+              failure: EmailDemoFailure.unexpected,
+            ),
+          );
+      }
     } on FanOutValidationException catch (error, stackTrace) {
       const String logMessage = 'Failed to send demo message';
       _log.warning(logMessage, error, stackTrace);

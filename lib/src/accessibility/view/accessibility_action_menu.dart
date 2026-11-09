@@ -26,11 +26,15 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:equatable/equatable.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+part 'accessibility_menu_state.dart';
 
 extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
   String label(AppLocalizations l10n) => switch (this) {
@@ -54,7 +58,7 @@ String _formatAccessibilityTimestamp(
   return DateFormat.yMMMd(l10n.localeName).add_jm().format(safe);
 }
 
-String _stepLabelFor(BuildContext context, AccessibilityStepEntry entry) {
+String _stepLabelFor(BuildContext context, _AccessibilityStepEntry entry) {
   final l10n = context.l10n;
   switch (entry.kind) {
     case AccessibilityStepKind.root:
@@ -86,13 +90,13 @@ String _stepLabelFor(BuildContext context, AccessibilityStepEntry entry) {
   }
 }
 
-bool _isChatStep(AccessibilityStepEntry entry) {
+bool _isChatStep(_AccessibilityStepEntry entry) {
   return entry.kind == AccessibilityStepKind.chatMessages ||
       entry.kind == AccessibilityStepKind.conversation ||
       entry.kind == AccessibilityStepKind.composer;
 }
 
-String? _activeConversationIdFor(AccessibilityStepEntry entry) {
+String? _activeConversationIdFor(_AccessibilityStepEntry entry) {
   if (entry.kind != AccessibilityStepKind.chatMessages &&
       entry.kind != AccessibilityStepKind.conversation) {
     return null;
@@ -148,7 +152,7 @@ String? _chatStatusLabel(
 
 List<AccessibilityMenuSection> _sectionsFor(
   BuildContext context,
-  AccessibilityActionState state, {
+  _AccessibilityMenuState state, {
   AccessibilityChatState? chatState,
 }) {
   final entry = state.stack.last;
@@ -190,7 +194,7 @@ List<AccessibilityMenuSection> _sectionsFor(
 
 List<AccessibilityMenuSection> _rootSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
 ) {
   final l10n = context.l10n;
   final sections = <AccessibilityMenuSection>[];
@@ -296,7 +300,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
 
 List<AccessibilityMenuItem> _draftMenuItemsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   List<Draft> drafts,
 ) {
   final l10n = context.l10n;
@@ -322,7 +326,7 @@ List<AccessibilityMenuItem> _draftMenuItemsFor(
 
 String _draftDescriptionFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   Draft draft,
 ) {
   final l10n = context.l10n;
@@ -336,7 +340,7 @@ String _draftDescriptionFor(
 }
 
 String _draftRecipientsLabelFor(
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   List<String> jids,
 ) {
   if (jids.isEmpty) return '';
@@ -348,7 +352,7 @@ String _draftRecipientsLabelFor(
 
 List<AccessibilityMenuSection> _contactSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   AccessibilityFlowPurpose purpose,
 ) {
   final l10n = context.l10n;
@@ -399,7 +403,7 @@ List<AccessibilityMenuSection> _contactSectionsFor(
 
 List<AccessibilityMenuSection> _unreadSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
 ) {
   final l10n = context.l10n;
   final items = state.contacts.where((contact) => contact.unreadCount > 0).map((
@@ -447,7 +451,7 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
 
 List<AccessibilityMenuSection> _inviteSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
 ) {
   final l10n = context.l10n;
   final items = <AccessibilityMenuItem>[];
@@ -506,8 +510,8 @@ List<AccessibilityMenuSection> _inviteSectionsFor(
 
 List<AccessibilityMenuSection> _conversationSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
-  AccessibilityStepEntry entry, {
+  _AccessibilityMenuState state,
+  _AccessibilityStepEntry entry, {
   AccessibilityChatState? chatState,
 }) {
   final sections = <AccessibilityMenuSection>[
@@ -544,8 +548,8 @@ List<AccessibilityMenuSection> _conversationSectionsFor(
 
 AccessibilityMenuSection _messageSectionFor(
   BuildContext context,
-  AccessibilityActionState state,
-  AccessibilityStepEntry entry, {
+  _AccessibilityMenuState state,
+  _AccessibilityStepEntry entry, {
   AccessibilityChatState? chatState,
 }) {
   final l10n = context.l10n;
@@ -632,7 +636,7 @@ AccessibilityMenuSection _messageSectionFor(
 
 List<AccessibilityMenuSection> _newContactSectionsFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
 ) {
   final l10n = context.l10n;
   return [
@@ -664,7 +668,7 @@ String _unreadDescriptionFor(
 ) => context.l10n.chatsUnreadLabel(contact.unreadCount);
 
 AccessibilityContact _contactFor(
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   BuildContext context,
   String? recipientId,
 ) {
@@ -683,7 +687,7 @@ AccessibilityContact _contactFor(
 }
 
 AccessibilityContact _contactForRecipientId(
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   String recipientId,
 ) {
   for (final contact in state.contacts) {
@@ -710,7 +714,7 @@ AccessibilityContact _contactForRecipientId(
 
 String _senderLabelFor(
   BuildContext context,
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   Message message,
 ) {
   final l10n = context.l10n;
@@ -832,7 +836,7 @@ class _AccessibilityActionMenuState extends State<AccessibilityActionMenu> {
             child: state.visible
                 ? BlockSemantics(
                     blocking: true,
-                    child: _AccessibilityMenuScaffold(state: state),
+                    child: _AccessibilityMenuScaffold(data: state),
                   )
                 : const SizedBox.shrink(),
           ),
@@ -842,10 +846,29 @@ class _AccessibilityActionMenuState extends State<AccessibilityActionMenu> {
   }
 }
 
-class _AccessibilityMenuScaffold extends StatefulWidget {
-  const _AccessibilityMenuScaffold({required this.state});
+class _AccessibilityMenuScope extends InheritedWidget {
+  const _AccessibilityMenuScope({
+    required this.owner,
+    required this.state,
+    required super.child,
+  });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuScaffoldState owner;
+  final _AccessibilityMenuState state;
+
+  static _AccessibilityMenuScaffoldState of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AccessibilityMenuScope>()!
+      .owner;
+
+  @override
+  bool updateShouldNotify(_AccessibilityMenuScope oldWidget) =>
+      state != oldWidget.state;
+}
+
+class _AccessibilityMenuScaffold extends StatefulWidget {
+  const _AccessibilityMenuScaffold({required this.data});
+
+  final AccessibilityActionState data;
 
   @override
   State<_AccessibilityMenuScaffold> createState() =>
@@ -883,6 +906,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     debugLabel: 'accessibility_actions_group',
   );
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _composerController = TextEditingController();
   FocusNode? _restoreFocusNode;
   Object? _lastFocusedGroup;
   bool _wasVisible = false;
@@ -893,11 +917,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   @override
   void initState() {
     super.initState();
+    _menuState = _AccessibilityMenuState.initial(widget.data);
     _isEditingText = _isTextInputFocused();
     FocusManager.instance.addListener(_handleFocusChange);
     _menuShortcutHandler = _handleMenuShortcut;
     HardwareKeyboard.instance.addHandler(_menuShortcutHandler!);
-    _wasVisible = widget.state.visible;
+    _wasVisible = state.visible;
     if (_wasVisible) {
       _restoreFocusNode = FocusManager.instance.primaryFocus;
       _scheduleInitialFocus();
@@ -905,15 +930,59 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  late _AccessibilityMenuState _menuState;
+  _AccessibilityMenuState get state => _menuState;
+
   @override
   void didUpdateWidget(covariant _AccessibilityMenuScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.state.visible && !_wasVisible) {
+    final previous = state;
+    _menuState = previous.myJid == widget.data.myJid
+        ? state.copyWith(data: widget.data)
+        : _AccessibilityMenuState.initial(
+            widget.data,
+          ).copyWith(composerRevision: previous.composerRevision + 1);
+    if (previous.myJid != widget.data.myJid) _composerController.clear();
+    _handleStateChange(previous);
+  }
+
+  void _emit(_AccessibilityMenuState next) {
+    if (!mounted || next == state) return;
+    final previous = state;
+    if (_composerController.text != next.composerText) {
+      _composerController.value = TextEditingValue(
+        text: next.composerText,
+        selection: TextSelection.collapsed(offset: next.composerText.length),
+      );
+    }
+    setState(() => _menuState = next);
+    _handleStateChange(previous);
+  }
+
+  void _setComposerActivity(bool busy) {
+    _emit(
+      state.copyWith(
+        busy: busy,
+        statusMessage: busy ? null : state.statusMessage,
+        errorMessage: busy ? null : state.errorMessage,
+      ),
+    );
+  }
+
+  void _setComposerFeedback({
+    AccessibilityActionStatus? status,
+    AccessibilityActionError? error,
+  }) {
+    _emit(state.copyWith(statusMessage: status, errorMessage: error));
+  }
+
+  void _handleStateChange(_AccessibilityMenuState previous) {
+    if (state.visible && !_wasVisible) {
       _restoreFocusNode = FocusManager.instance.primaryFocus;
       _lastFocusedGroup = null;
       _scheduleInitialFocus();
       _announceStepChange();
-    } else if (!widget.state.visible && _wasVisible) {
+    } else if (!state.visible && _wasVisible) {
       _focusScopeNode.unfocus();
       final previous = _restoreFocusNode;
       _restoreFocusNode = null;
@@ -925,18 +994,632 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       }
       _lastAnnouncedStep = null;
     }
-    if (widget.state.currentEntry != oldWidget.state.currentEntry &&
-        widget.state.visible) {
+    if (state.currentEntry != previous.currentEntry && state.visible) {
       _scheduleInitialFocus();
     }
     final addedMessageSection =
-        !_hasMessageSection(oldWidget.state) &&
-        _hasMessageSection(widget.state);
-    if (widget.state.visible && addedMessageSection) {
+        !_hasMessageSection(previous) && _hasMessageSection(state);
+    if (state.visible && addedMessageSection) {
       _scheduleInitialFocus();
     }
     _announceStepChange();
-    _wasVisible = widget.state.visible;
+    _wasVisible = state.visible;
+  }
+
+  void _closeMenu() {
+    if (_blockUnsafeExit(targetIndex: -1)) {
+      return;
+    }
+    final nextState = state.copyWith(
+      stack: const [_AccessibilityStepEntry(kind: AccessibilityStepKind.root)],
+      composerText: '',
+      newContactInput: '',
+      statusMessage: null,
+      errorMessage: null,
+      discardWarningActive: false,
+    );
+    _emit(nextState);
+    context.read<AccessibilityActionBloc>().add(
+      const AccessibilityMenuClosed(),
+    );
+  }
+
+  void _back() {
+    if (_blockUnsafeExit(targetIndex: state.stack.length - 2)) {
+      return;
+    }
+    if (state.stack.length <= 1) {
+      _closeMenu();
+      return;
+    }
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack)
+      ..removeLast();
+    final nextState = state.copyWith(
+      stack: nextStack,
+      statusMessage: null,
+      errorMessage: null,
+      composerText: _composerEntryIndex(nextStack) == -1
+          ? ''
+          : state.composerText,
+      newContactInput: '',
+      discardWarningActive: false,
+    );
+    _emit(nextState);
+  }
+
+  void _jumpTo(int index) {
+    if (index < 0 || index >= state.stack.length - 1) return;
+    if (_blockUnsafeExit(targetIndex: index)) {
+      return;
+    }
+    final nextStack = state.stack.take(index + 1).toList();
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        composerText: _composerEntryIndex(nextStack) == -1
+            ? ''
+            : state.composerText,
+        newContactInput: nextStack.last.kind == AccessibilityStepKind.newContact
+            ? state.newContactInput
+            : '',
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  Future<void> _handleAction(AccessibilityMenuAction action) async {
+    if (state.busy) return;
+    if (action is AccessibilityNoopAction) {
+      return;
+    }
+    if (action is AccessibilityNavigateAction) {
+      _handleNavigateAction(action);
+      return;
+    }
+    if (action is AccessibilityCommandAction) {
+      await _handleCommandAction(action);
+      return;
+    }
+    if (action is AccessibilitySelectContactAction) {
+      await _handleContactSelection(action.contact);
+      return;
+    }
+    if (action is AccessibilityInviteDecisionAction) {
+      await _handleInviteDecision(action);
+      return;
+    }
+    if (action is AccessibilityDismissHighlightAction) {
+      context.read<AccessibilityActionBloc>().dismissHighlight(
+        action.highlightId,
+      );
+    }
+  }
+
+  void _changeComposer(String value) {
+    if (value == state.composerText) return;
+    _emit(
+      state.copyWith(
+        composerText: value,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  void _removeRecipient(String recipientKey) {
+    if (state.stack.length <= 1) return;
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
+    final index = nextStack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+    if (index == -1) return;
+    final entry = nextStack[index];
+    final filtered = entry.recipients
+        .where((recipient) => recipient.recipientKey != recipientKey)
+        .toList();
+    nextStack[index] = entry.copyWith(recipients: filtered);
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  void _finishComposer({
+    AccessibilityActionStatus? status,
+    AccessibilityActionError? error,
+  }) {
+    if (state.stack.length <= 1) return;
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
+    final index = nextStack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+    if (index == -1) return;
+    final entry = nextStack[index];
+    final recipients = entry.kind == AccessibilityStepKind.composer
+        ? const <AccessibilityContact>[]
+        : entry.recipients;
+    nextStack[index] = entry.copyWith(
+      recipients: recipients,
+      draftId: null,
+      draftCausalToken: null,
+      authoritativeDraftRecipients:
+          const <ComposerRecipientKey, DraftRecipientData>{},
+      mayHaveBeenSent: false,
+      savedComposerText: '',
+      savedRecipientKeys: recipients
+          .map((recipient) => recipient.recipientKey)
+          .toList(growable: false),
+    );
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        composerText: '',
+        busy: false,
+        statusMessage: status,
+        errorMessage: error,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  void _changeNewContact(String value) {
+    _emit(
+      state.copyWith(
+        newContactInput: value,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  Future<void> _confirmNewContact(MessageTransport transport) async {
+    final trimmed = state.newContactInput.trim();
+    if (!trimmed.isValidJid) {
+      _emit(
+        state.copyWith(errorMessage: AccessibilityActionError.jidInputInvalid),
+      );
+      return;
+    }
+    final contact = AccessibilityContact(
+      recipient: ComposerRecipient(
+        target: Contact.address(address: trimmed, transport: transport),
+      ),
+      subtitle: null,
+      source: AccessibilityContactSource.manual,
+      unreadCount: 0,
+    );
+    await _handleContactSelection(contact);
+  }
+
+  void _adoptDraft(
+    DraftSendCheckpoint checkpoint, {
+    AccessibilityActionStatus? status,
+    AccessibilityActionError? error,
+  }) {
+    final draft = checkpoint.draft;
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
+    final index = nextStack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+    if (index == -1) return;
+    final entry = nextStack[index];
+    final recipientKeys = entry.recipients
+        .map((recipient) => recipient.recipientKey)
+        .toList(growable: false);
+    nextStack[index] = entry.copyWith(
+      draftId: draft.id,
+      draftCausalToken: draft.causalToken,
+      mayHaveBeenSent: draft.mayHaveBeenSent,
+      savedComposerText: checkpoint.contentsSaved
+          ? state.composerText
+          : entry.savedComposerText,
+      savedRecipientKeys: checkpoint.contentsSaved
+          ? recipientKeys
+          : entry.savedRecipientKeys,
+    );
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        busy: false,
+        statusMessage: status,
+        errorMessage: error,
+      ),
+    );
+  }
+
+  int _composerEntryIndex(List<_AccessibilityStepEntry> stack) {
+    return stack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+  }
+
+  bool _hasUnsavedInput(
+    _AccessibilityMenuState state, {
+    required int targetIndex,
+  }) {
+    final composerIndex = _composerEntryIndex(state.stack);
+    if (composerIndex != -1 && targetIndex < composerIndex) {
+      return state.stack[composerIndex].hasComposerChanges(state.composerText);
+    }
+    if (state.currentEntry.kind == AccessibilityStepKind.newContact &&
+        targetIndex < state.stack.length - 1) {
+      return state.newContactInput.trim().isNotEmpty;
+    }
+    return false;
+  }
+
+  bool _blockUnsafeExit({required int targetIndex}) {
+    if (state.busy) return true;
+    if (!_hasUnsavedInput(state, targetIndex: targetIndex) ||
+        state.discardWarningActive) {
+      return false;
+    }
+    _emit(
+      state.copyWith(
+        discardWarningActive: true,
+        statusMessage: AccessibilityActionStatus.discardWarning,
+        errorMessage: null,
+      ),
+    );
+    return true;
+  }
+
+  void _handleNavigateAction(AccessibilityNavigateAction action) {
+    final nextEntry = _AccessibilityStepEntry(
+      kind: action.step,
+      purpose: action.purpose,
+    );
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack)
+      ..add(nextEntry);
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  Future<void> _handleCommandAction(AccessibilityCommandAction action) async {
+    if (state.discardWarningActive) {
+      _emit(state.copyWith(discardWarningActive: false));
+    }
+    switch (action.command) {
+      case AccessibilityCommand.openChat:
+        final contact = action.contact;
+        if (contact == null) return;
+        await _openChatMessages(contact);
+        break;
+      case AccessibilityCommand.continueLinkedChat:
+        final contact = action.contact;
+        final principalJid = normalizedBareAddressValue(state.myJid);
+        if (contact == null ||
+            principalJid == null ||
+            !contact.isLinkedChat(principalJid)) {
+          return;
+        }
+        await _continueLinkedChatAsPrincipal(contact);
+        break;
+      case AccessibilityCommand.addRecipient:
+        _enterRecipientPicker();
+        break;
+      case AccessibilityCommand.backToContacts:
+        _back();
+        break;
+      case AccessibilityCommand.closeMenu:
+        _closeMenu();
+        break;
+      case AccessibilityCommand.confirmNewContact:
+        final transport = action.transport;
+        if (transport == null) return;
+        await _confirmNewContact(transport);
+        break;
+      case AccessibilityCommand.resumeDraft:
+        break;
+    }
+  }
+
+  void _openDraft(
+    ResolvedDraft resolvedDraft, {
+    required bool shareSignatureEnabled,
+  }) {
+    final draft = resolvedDraft.draft;
+    final snapshot = resolvedDraft.recipients.toComposerRecipientSnapshot(
+      shareSignatureEnabled: shareSignatureEnabled,
+    );
+    final recipients = <AccessibilityContact>[];
+    final remaining = {
+      for (final recipient in snapshot.recipients)
+        recipient.recipientKey: recipient,
+    };
+    for (final resolved in resolvedDraft.recipients) {
+      final composerRecipient = remaining.remove(resolved.composerRecipientKey);
+      if (composerRecipient == null) continue;
+      recipients.add(
+        AccessibilityContact(
+          recipient: composerRecipient,
+          subtitle: resolved.recipient.displayAddress,
+          source: resolved.chat == null
+              ? AccessibilityContactSource.manual
+              : AccessibilityContactSource.chat,
+          unreadCount: resolved.chat?.unreadCount ?? 0,
+        ),
+      );
+    }
+    final nextStack = List<_AccessibilityStepEntry>.of(state.stack)
+      ..add(
+        _AccessibilityStepEntry(
+          kind: AccessibilityStepKind.composer,
+          purpose: AccessibilityFlowPurpose.sendMessage,
+          recipients: recipients,
+          draftId: draft.id,
+          draftCausalToken: draft.causalToken,
+          authoritativeDraftRecipients: snapshot.draftRecipients,
+          mayHaveBeenSent: draft.mayHaveBeenSent,
+          savedComposerText: draft.body ?? '',
+          savedRecipientKeys: recipients
+              .map((recipient) => recipient.recipientKey)
+              .toList(growable: false),
+        ),
+      );
+    final nextState = state.copyWith(
+      stack: nextStack,
+      composerText: draft.body ?? '',
+      newContactInput: '',
+      statusMessage: AccessibilityActionStatus.draftLoaded,
+      errorMessage: null,
+      discardWarningActive: false,
+    );
+    _emit(nextState);
+  }
+
+  void _enterRecipientPicker() {
+    if (_composerEntryIndex(state.stack) == -1) return;
+    _emit(
+      state.copyWith(
+        stack: [
+          ...state.stack,
+          const _AccessibilityStepEntry(
+            kind: AccessibilityStepKind.contactPicker,
+            purpose: AccessibilityFlowPurpose.sendMessage,
+          ),
+        ],
+        statusMessage: null,
+        errorMessage: null,
+      ),
+    );
+  }
+
+  Future<void> _handleContactSelection(AccessibilityContact contact) async {
+    final current = state.currentEntry;
+    if (current.kind == AccessibilityStepKind.contactPicker &&
+        current.purpose == AccessibilityFlowPurpose.openChat) {
+      await _openChatMessages(contact);
+      return;
+    }
+    if (current.kind != AccessibilityStepKind.contactPicker &&
+        current.kind != AccessibilityStepKind.newContact) {
+      return;
+    }
+    if (current.purpose != AccessibilityFlowPurpose.sendMessage) return;
+    final composerIndex = _composerEntryIndex(state.stack);
+    final List<_AccessibilityStepEntry> nextStack;
+    if (composerIndex >= 0) {
+      nextStack = state.stack.take(composerIndex + 1).toList();
+      nextStack[composerIndex] = nextStack[composerIndex].copyWith(
+        recipients: _mergeRecipients(
+          nextStack[composerIndex].recipients,
+          contact,
+        ),
+      );
+    } else {
+      nextStack = List<_AccessibilityStepEntry>.of(state.stack);
+      if (current.kind == AccessibilityStepKind.newContact) {
+        nextStack.removeLast();
+      }
+      nextStack.add(
+        _AccessibilityStepEntry(
+          kind: AccessibilityStepKind.composer,
+          purpose: AccessibilityFlowPurpose.sendMessage,
+          recipients: _mergeRecipients(const [], contact),
+          savedComposerText: state.composerText,
+        ),
+      );
+    }
+    _emit(
+      state.copyWith(
+        stack: nextStack,
+        newContactInput: '',
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  List<AccessibilityContact> _mergeRecipients(
+    List<AccessibilityContact> recipients,
+    AccessibilityContact next,
+  ) {
+    final address = next.target.asComposeAddress;
+    final index = recipients.indexWhere(
+      (entry) => entry.recipient.matchesComposeAddress(address),
+    );
+    if (index >= 0) {
+      final existing = recipients[index];
+      return List<AccessibilityContact>.from(recipients)
+        ..[index] = existing.copyWith(
+          recipient: existing.recipient.withIncluded(true),
+        );
+    }
+    return [
+      ...recipients,
+      next.copyWith(recipient: ComposerRecipient(target: address)),
+    ];
+  }
+
+  Future<void> _continueLinkedChatAsPrincipal(
+    AccessibilityContact contact,
+  ) async {
+    final revision = state.composerRevision;
+    _emit(state.copyWith(busy: true));
+    try {
+      final principalContact = await context
+          .read<AccessibilityActionBloc>()
+          .continueAsPrincipal(contact);
+      if (!mounted || state.composerRevision != revision) return;
+      await _openChatMessages(principalContact);
+    } on XmppException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } on FormatException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } finally {
+      if (mounted && state.composerRevision == revision) {
+        _emit(state.copyWith(busy: false));
+      }
+    }
+  }
+
+  Future<void> _handleInviteDecision(
+    AccessibilityInviteDecisionAction action,
+  ) async {
+    if (state.busy) return;
+    final revision = state.composerRevision;
+    _emit(state.copyWith(busy: true, statusMessage: null, errorMessage: null));
+    try {
+      await context.read<AccessibilityActionBloc>().decideInvite(
+        action.invite,
+        accept: action.accept,
+      );
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          busy: false,
+          statusMessage: action.accept
+              ? AccessibilityActionStatus.inviteAccepted
+              : AccessibilityActionStatus.inviteDismissed,
+        ),
+      );
+    } on XmppException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          busy: false,
+          errorMessage: AccessibilityActionError.inviteUpdateFailed,
+        ),
+      );
+    } on FormatException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.inviteUpdateFailed,
+        ),
+      );
+    } finally {
+      if (mounted && state.composerRevision == revision) {
+        _emit(state.copyWith(busy: false));
+      }
+    }
+  }
+
+  Future<void> _openChatMessages(AccessibilityContact contact) async {
+    final revision = state.composerRevision;
+    final chatId = contact.chatId;
+    if (chatId == null) {
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+      return;
+    }
+    _emit(state.copyWith(busy: true));
+    try {
+      await context.read<AccessibilityActionBloc>().openConversation(chatId);
+      if (!mounted || state.composerRevision != revision) return;
+      final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
+      final newEntry = _AccessibilityStepEntry(
+        kind: AccessibilityStepKind.conversation,
+        purpose: AccessibilityFlowPurpose.openChat,
+        recipients: [
+          contact.copyWith(recipient: contact.recipient.copyWith(pinned: true)),
+        ],
+        savedComposerText: state.composerText,
+        savedRecipientKeys: <String>[contact.recipientKey],
+      );
+      if (nextStack.isNotEmpty &&
+          (nextStack.last.kind == AccessibilityStepKind.chatMessages ||
+              nextStack.last.kind == AccessibilityStepKind.conversation ||
+              nextStack.last.kind == AccessibilityStepKind.composer)) {
+        nextStack[nextStack.length - 1] = nextStack.last.copyWith(
+          recipients: [
+            contact.copyWith(
+              recipient: contact.recipient.copyWith(pinned: true),
+            ),
+          ],
+          savedComposerText: state.composerText,
+          savedRecipientKeys: <String>[contact.recipientKey],
+        );
+      } else {
+        nextStack.add(newEntry);
+      }
+      final nextState = state.copyWith(
+        stack: nextStack,
+        busy: false,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      );
+      _emit(nextState);
+    } on XmppException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } on FormatException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } finally {
+      if (mounted && state.composerRevision == revision) {
+        _emit(state.copyWith(busy: false));
+      }
+    }
   }
 
   @override
@@ -954,13 +1637,14 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _actionsFocusNode.dispose();
     _focusScopeNode.dispose();
     _scrollController.dispose();
+    _composerController.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
-    if (state == AppLifecycleState.resumed && widget.state.visible) {
+    if (state == AppLifecycleState.resumed && this.state.visible) {
       _scheduleInitialFocus();
     }
   }
@@ -1005,188 +1689,191 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     final scrimColor = context.colorScheme.foreground.withValues(
       alpha: context.motion.tapFocusAlpha + context.motion.tapHoverAlpha,
     );
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: () => context.read<AccessibilityActionBloc>().add(
-              const AccessibilityMenuClosed(),
+    return _AccessibilityMenuScope(
+      owner: this,
+      state: state,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => _closeMenu(),
+              child: ColoredBox(color: scrimColor),
             ),
-            child: ColoredBox(color: scrimColor),
           ),
-        ),
-        SafeArea(
-          child: Center(
-            child: Shortcuts(
-              shortcuts: shortcuts,
-              child: Actions(
-                actions: {
-                  _AccessibilityDismissIntent:
-                      CallbackAction<_AccessibilityDismissIntent>(
-                        onInvoke: (_) {
-                          if (widget.state.stack.length > 1) {
-                            context.read<AccessibilityActionBloc>().add(
-                              const AccessibilityMenuBack(),
-                            );
-                          } else {
-                            context.read<AccessibilityActionBloc>().add(
-                              const AccessibilityMenuClosed(),
-                            );
-                          }
-                          return null;
-                        },
-                      ),
-                  _NextItemIntent: CallbackAction<_NextItemIntent>(
-                    onInvoke: (_) => _handleDirectionalMove(forward: true),
-                  ),
-                  _PreviousItemIntent: CallbackAction<_PreviousItemIntent>(
-                    onInvoke: (_) => _handleDirectionalMove(forward: false),
-                  ),
-                  _NextGroupIntent: CallbackAction<_NextGroupIntent>(
-                    onInvoke: (_) => _focusNextGroup(),
-                  ),
-                  _PreviousGroupIntent: CallbackAction<_PreviousGroupIntent>(
-                    onInvoke: (_) => _focusPreviousGroup(),
-                  ),
-                  _FirstItemIntent: CallbackAction<_FirstItemIntent>(
-                    onInvoke: (_) {
-                      if (_currentGroup() == _messageCarouselKey) {
-                        _messageCarousel?.firstMessage();
-                        return null;
-                      }
-                      _withList((list) => list.focusFirstItem());
-                      return null;
-                    },
-                  ),
-                  _LastItemIntent: CallbackAction<_LastItemIntent>(
-                    onInvoke: (_) {
-                      if (_currentGroup() == _messageCarouselKey) {
-                        _messageCarousel?.lastMessage();
-                        return null;
-                      }
-                      _withList((list) => list.focusLastItem());
-                      return null;
-                    },
-                  ),
-                  _ActivateItemIntent: CallbackAction<_ActivateItemIntent>(
-                    onInvoke: (_) {
-                      if (_currentGroup() == _messageCarouselKey) {
-                        return null;
-                      }
-                      _withList((list) => list.activateFocused());
-                      return null;
-                    },
-                  ),
-                },
-                child: FocusScope(
-                  node: _focusScopeNode,
-                  autofocus: true,
-                  child: LayoutBuilder(
-                    builder: (context, safeConstraints) {
-                      final spacing = context.spacing;
-                      final modalMinHeightValue =
-                          context.sizing.menuItemHeight * 7;
-                      final modalMaxWidthValue = context.sizing.dialogMaxWidth;
-                      final modalVerticalMargin =
-                          context.sizing.menuItemHeight * 2;
-                      final availableHeight = safeConstraints.maxHeight;
-                      final modalMinHeight =
-                          availableHeight < modalMinHeightValue
-                          ? availableHeight
-                          : modalMinHeightValue;
-                      final rawTargetHeight =
-                          availableHeight - modalVerticalMargin;
-                      final modalHeight = rawTargetHeight
-                          .clamp(modalMinHeight, availableHeight)
-                          .toDouble();
-                      return ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: modalMaxWidthValue,
+          SafeArea(
+            child: Center(
+              child: Shortcuts(
+                shortcuts: shortcuts,
+                child: Actions(
+                  actions: {
+                    _AccessibilityDismissIntent:
+                        CallbackAction<_AccessibilityDismissIntent>(
+                          onInvoke: (_) {
+                            if (state.stack.length > 1) {
+                              _back();
+                            } else {
+                              _closeMenu();
+                            }
+                            return null;
+                          },
                         ),
-                        child: SizedBox(
-                          height: modalHeight,
-                          child: AxiModalSurface(
-                            padding: EdgeInsets.zero,
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: Builder(
-                                builder: (context) {
-                                  return Semantics(
-                                    scopesRoute: true,
-                                    namesRoute: true,
-                                    label:
-                                        context.l10n.accessibilityDialogLabel,
-                                    hint: context.l10n.accessibilityDialogHint,
-                                    explicitChildNodes: true,
-                                    child: Column(
-                                      children: [
-                                        if (context.designMode.isRefined)
-                                          Padding(
-                                            padding: EdgeInsets.all(spacing.m),
-                                            child: _AccessibilityMenuNavigation(
-                                              state: widget.state,
-                                            ),
-                                          ),
-                                        Expanded(
-                                          child: LayoutBuilder(
-                                            builder: (context, bodyConstraints) => Scrollbar(
-                                              controller: _scrollController,
-                                              child: SingleChildScrollView(
-                                                controller: _scrollController,
-                                                physics:
-                                                    const ClampingScrollPhysics(),
-                                                padding: EdgeInsets.all(
-                                                  spacing.m,
-                                                ),
-                                                clipBehavior: Clip.hardEdge,
-                                                child: ConstrainedBox(
-                                                  constraints: BoxConstraints(
-                                                    minHeight: bodyConstraints
-                                                        .maxHeight,
+                    _NextItemIntent: CallbackAction<_NextItemIntent>(
+                      onInvoke: (_) => _handleDirectionalMove(forward: true),
+                    ),
+                    _PreviousItemIntent: CallbackAction<_PreviousItemIntent>(
+                      onInvoke: (_) => _handleDirectionalMove(forward: false),
+                    ),
+                    _NextGroupIntent: CallbackAction<_NextGroupIntent>(
+                      onInvoke: (_) => _focusNextGroup(),
+                    ),
+                    _PreviousGroupIntent: CallbackAction<_PreviousGroupIntent>(
+                      onInvoke: (_) => _focusPreviousGroup(),
+                    ),
+                    _FirstItemIntent: CallbackAction<_FirstItemIntent>(
+                      onInvoke: (_) {
+                        if (_currentGroup() == _messageCarouselKey) {
+                          _messageCarousel?.firstMessage();
+                          return null;
+                        }
+                        _withList((list) => list.focusFirstItem());
+                        return null;
+                      },
+                    ),
+                    _LastItemIntent: CallbackAction<_LastItemIntent>(
+                      onInvoke: (_) {
+                        if (_currentGroup() == _messageCarouselKey) {
+                          _messageCarousel?.lastMessage();
+                          return null;
+                        }
+                        _withList((list) => list.focusLastItem());
+                        return null;
+                      },
+                    ),
+                    _ActivateItemIntent: CallbackAction<_ActivateItemIntent>(
+                      onInvoke: (_) {
+                        if (_currentGroup() == _messageCarouselKey) {
+                          return null;
+                        }
+                        _withList((list) => list.activateFocused());
+                        return null;
+                      },
+                    ),
+                  },
+                  child: FocusScope(
+                    node: _focusScopeNode,
+                    autofocus: true,
+                    child: LayoutBuilder(
+                      builder: (context, safeConstraints) {
+                        final spacing = context.spacing;
+                        final modalMinHeightValue =
+                            context.sizing.menuItemHeight * 7;
+                        final modalMaxWidthValue =
+                            context.sizing.dialogMaxWidth;
+                        final modalVerticalMargin =
+                            context.sizing.menuItemHeight * 2;
+                        final availableHeight = safeConstraints.maxHeight;
+                        final modalMinHeight =
+                            availableHeight < modalMinHeightValue
+                            ? availableHeight
+                            : modalMinHeightValue;
+                        final rawTargetHeight =
+                            availableHeight - modalVerticalMargin;
+                        final modalHeight = rawTargetHeight
+                            .clamp(modalMinHeight, availableHeight)
+                            .toDouble();
+                        return ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: modalMaxWidthValue,
+                          ),
+                          child: SizedBox(
+                            height: modalHeight,
+                            child: AxiModalSurface(
+                              padding: EdgeInsets.zero,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Builder(
+                                  builder: (context) {
+                                    return Semantics(
+                                      scopesRoute: true,
+                                      namesRoute: true,
+                                      label:
+                                          context.l10n.accessibilityDialogLabel,
+                                      hint:
+                                          context.l10n.accessibilityDialogHint,
+                                      explicitChildNodes: true,
+                                      child: Column(
+                                        children: [
+                                          if (context.designMode.isRefined)
+                                            Padding(
+                                              padding: EdgeInsets.all(
+                                                spacing.m,
+                                              ),
+                                              child:
+                                                  _AccessibilityMenuNavigation(
+                                                    state: state,
                                                   ),
-                                                  child: FocusTraversalGroup(
-                                                    policy:
-                                                        OrderedTraversalPolicy(),
-                                                    child: _AccessibilityChatScope(
-                                                      state: widget.state,
-                                                      builder: (context, chatState) => _AccessibilityActionContent(
-                                                        state: widget.state,
-                                                        chatState: chatState,
-                                                        sectionsListKey:
-                                                            _sectionsListKey,
-                                                        actionsListKey:
-                                                            _actionsListKey,
-                                                        enableActivationShortcut:
-                                                            !_isEditingText,
-                                                        legendFocusNode:
-                                                            _shortcutLegendFocusNode,
-                                                        messageFocusNode:
-                                                            _messageFocusNode,
-                                                        composerFocusNode:
-                                                            _composerFocusNode,
-                                                        newContactFocusNode:
-                                                            _newContactFocusNode,
-                                                        legendGroupKey:
-                                                            _legendGroupKey,
-                                                        messageCarouselKey:
-                                                            _messageCarouselKey,
-                                                        composerGroupKey:
-                                                            _composerGroupKey,
-                                                        actionsGroupKey:
-                                                            _actionsGroupKey,
-                                                        actionsFocusNode:
-                                                            _actionsFocusNode,
-                                                        newContactGroupKey:
-                                                            _newContactGroupKey,
-                                                        viewportHeight:
-                                                            bodyConstraints
-                                                                .maxHeight,
-                                                        activateItemActivator:
-                                                            activateItemActivator,
-                                                        nextGroupActivator:
-                                                            nextGroupActivator,
-                                                        previousGroupActivator:
-                                                            previousGroupActivator,
+                                            ),
+                                          Expanded(
+                                            child: LayoutBuilder(
+                                              builder: (context, bodyConstraints) => Scrollbar(
+                                                controller: _scrollController,
+                                                child: SingleChildScrollView(
+                                                  controller: _scrollController,
+                                                  physics:
+                                                      const ClampingScrollPhysics(),
+                                                  padding: EdgeInsets.all(
+                                                    spacing.m,
+                                                  ),
+                                                  clipBehavior: Clip.hardEdge,
+                                                  child: ConstrainedBox(
+                                                    constraints: BoxConstraints(
+                                                      minHeight: bodyConstraints
+                                                          .maxHeight,
+                                                    ),
+                                                    child: FocusTraversalGroup(
+                                                      policy:
+                                                          OrderedTraversalPolicy(),
+                                                      child: _AccessibilityChatScope(
+                                                        state: state,
+                                                        builder: (context, chatState) => _AccessibilityActionContent(
+                                                          state: state,
+                                                          chatState: chatState,
+                                                          sectionsListKey:
+                                                              _sectionsListKey,
+                                                          actionsListKey:
+                                                              _actionsListKey,
+                                                          enableActivationShortcut:
+                                                              !_isEditingText,
+                                                          legendFocusNode:
+                                                              _shortcutLegendFocusNode,
+                                                          messageFocusNode:
+                                                              _messageFocusNode,
+                                                          composerFocusNode:
+                                                              _composerFocusNode,
+                                                          newContactFocusNode:
+                                                              _newContactFocusNode,
+                                                          legendGroupKey:
+                                                              _legendGroupKey,
+                                                          messageCarouselKey:
+                                                              _messageCarouselKey,
+                                                          composerGroupKey:
+                                                              _composerGroupKey,
+                                                          actionsGroupKey:
+                                                              _actionsGroupKey,
+                                                          actionsFocusNode:
+                                                              _actionsFocusNode,
+                                                          newContactGroupKey:
+                                                              _newContactGroupKey,
+                                                          viewportHeight:
+                                                              bodyConstraints
+                                                                  .maxHeight,
+                                                          activateItemActivator:
+                                                              activateItemActivator,
+                                                          nextGroupActivator:
+                                                              nextGroupActivator,
+                                                          previousGroupActivator:
+                                                              previousGroupActivator,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -1194,24 +1881,24 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1276,9 +1963,9 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     }
   }
 
-  List<Object> _groupOrder() => _groupOrderForState(widget.state);
+  List<Object> _groupOrder() => _groupOrderForState(state);
 
-  List<Object> _groupOrderForState(AccessibilityActionState state) {
+  List<Object> _groupOrderForState(_AccessibilityMenuState state) {
     final sections = _sectionsFor(context, state);
     final messageSections = sections
         .where((section) => section.id == 'chat-messages')
@@ -1383,7 +2070,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     return _AccessibilityGroupMarker.maybeOf(focusContext);
   }
 
-  bool _hasMessageSection(AccessibilityActionState state) => _sectionsFor(
+  bool _hasMessageSection(_AccessibilityMenuState state) => _sectionsFor(
     context,
     state,
   ).any((section) => section.id == 'chat-messages');
@@ -1418,10 +2105,10 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     }
     final primary = FocusManager.instance.primaryFocus;
     final primaryContext = primary?.context;
-    if (widget.state.visible && primaryContext != null) {
+    if (state.visible && primaryContext != null) {
       _ensureVisible(primaryContext);
     }
-    if (widget.state.visible &&
+    if (state.visible &&
         (primary == null || primary.context == null) &&
         _groupOrder().isNotEmpty) {
       _scheduleInitialFocus();
@@ -1429,7 +2116,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }
 
   bool _handleMenuShortcut(KeyEvent event) {
-    if (!widget.state.visible || event is! KeyDownEvent) {
+    if (!state.visible || event is! KeyDownEvent) {
       return false;
     }
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;
@@ -1449,12 +2136,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }
 
   void _announceStepChange() {
-    if (!mounted || !widget.state.visible) return;
-    final label = _stepLabel(widget.state.currentEntry);
+    if (!mounted || !state.visible) return;
+    final label = _stepLabel(state.currentEntry);
     if (label == null || label == _lastAnnouncedStep) return;
     _lastAnnouncedStep = label;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !widget.state.visible) return;
+      if (!mounted || !state.visible) return;
       final view = View.of(context);
       SemanticsService.sendAnnouncement(
         view,
@@ -1468,7 +2155,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     final scrollable = Scrollable.maybeOf(context);
     if (scrollable == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !widget.state.visible) return;
+      if (!mounted || !state.visible) return;
       Scrollable.ensureVisible(
         context,
         duration: baseAnimationDuration,
@@ -1479,7 +2166,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     });
   }
 
-  String? _stepLabel(AccessibilityStepEntry entry) =>
+  String? _stepLabel(_AccessibilityStepEntry entry) =>
       _stepLabelFor(context, entry);
 }
 
@@ -1510,7 +2197,7 @@ class _AccessibilityGroupMarker extends InheritedWidget {
 class _AccessibilityChatScope extends StatelessWidget {
   const _AccessibilityChatScope({required this.state, required this.builder});
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final Widget Function(BuildContext, AccessibilityChatState? chatState)
   builder;
 
@@ -1548,7 +2235,7 @@ class _AccessibilityChatSync extends StatefulWidget {
     required this.builder,
   });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final int unreadCount;
   final Widget Function(BuildContext, AccessibilityChatState? chatState)
   builder;
@@ -1623,7 +2310,7 @@ class _AccessibilityActionContent extends StatelessWidget {
     required this.previousGroupActivator,
   });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final AccessibilityChatState? chatState;
   final GlobalKey<_AccessibilitySectionListState> sectionsListKey;
   final GlobalKey<_AccessibilitySectionListState> actionsListKey;
@@ -1729,7 +2416,11 @@ class _AccessibilityActionContent extends StatelessWidget {
         : actionStatus?.isSuccess == true
         ? context.colorScheme.green
         : context.colorScheme.foreground;
-    final bannerError = _actionErrorLabel(context, actionError);
+    final bannerError =
+        _actionErrorLabel(context, actionError) ??
+        (state.currentEntry.mayHaveBeenSent
+            ? context.l10n.draftPartialSendNotice
+            : null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1899,14 +2590,14 @@ class _AccessibilityActionContent extends StatelessWidget {
 }
 
 List<String> _breadcrumbLabels(
-  AccessibilityActionState state,
+  _AccessibilityMenuState state,
   BuildContext context,
 ) => state.stack.map((entry) => _stepLabelFor(context, entry)).toList();
 
 class _AccessibilityMenuNavigation extends StatelessWidget {
   const _AccessibilityMenuNavigation({required this.state});
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
 
   @override
   Widget build(BuildContext context) {
@@ -1918,17 +2609,12 @@ class _AccessibilityMenuNavigation extends StatelessWidget {
             ? breadcrumbs.last
             : _stepLabelFor(context, state.currentEntry),
         breadcrumbs: breadcrumbs,
-        onCrumbSelected: (index) => context.read<AccessibilityActionBloc>().add(
-          AccessibilityMenuJumpedTo(index),
-        ),
+        onCrumbSelected: (index) =>
+            _AccessibilityMenuScope.of(context)._jumpTo(index),
         onBack: state.stack.length > 1
-            ? () => context.read<AccessibilityActionBloc>().add(
-                const AccessibilityMenuBack(),
-              )
+            ? () => _AccessibilityMenuScope.of(context)._back()
             : null,
-        onClose: () => context.read<AccessibilityActionBloc>().add(
-          const AccessibilityMenuClosed(),
-        ),
+        onClose: () => _AccessibilityMenuScope.of(context)._closeMenu(),
       ),
     );
   }
@@ -2396,7 +3082,7 @@ class _AccessibilityComposerSurface extends StatefulWidget {
     required this.previousGroupActivator,
   });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final bool enabled;
   final FocusOrder composerOrder;
   final FocusOrder actionsOrder;
@@ -2417,7 +3103,7 @@ class _AccessibilityComposerSurfaceState
   late final String _sendOwnerId =
       'accessibility-composer-${identityHashCode(this)}';
   bool _saving = false;
-  bool _preparingSend = false;
+  Future<void>? _sendPreparation;
 
   @override
   Widget build(BuildContext context) {
@@ -2430,7 +3116,7 @@ class _AccessibilityComposerSurfaceState
             .toList(growable: false);
         final partition = recipients.sendPartition;
         final sending =
-            _preparingSend || draftState.isSendingOwner(_sendOwnerId);
+            _sendPreparation != null || draftState.isSendingOwner(_sendOwnerId);
         final operationActive = _saving || sending;
         final draftCanSend = draftState.canSendValue(
           draftId: widget.state.currentEntry.draftId,
@@ -2443,11 +3129,9 @@ class _AccessibilityComposerSurfaceState
                 AccessibilityStepKind.composer) ...[
               AxiButton.outline(
                 onPressed: widget.enabled && !operationActive
-                    ? () => context.read<AccessibilityActionBloc>().add(
-                        const AccessibilityMenuActionTriggered(
-                          AccessibilityCommandAction(
-                            command: AccessibilityCommand.addRecipient,
-                          ),
+                    ? () => _AccessibilityMenuScope.of(context)._handleAction(
+                        AccessibilityCommandAction(
+                          command: AccessibilityCommand.addRecipient,
                         ),
                       )
                     : null,
@@ -2547,8 +3231,9 @@ class _AccessibilityComposerSurfaceState
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    final dispatch = context.read<AccessibilityActionBloc>().add;
-    dispatch(const AccessibilityComposerActivityChanged(true));
+    final owner = _AccessibilityMenuScope.of(context);
+    final revision = owner.state.composerRevision;
+    owner._setComposerActivity(true);
     final entry = widget.state.currentEntry;
     final causalToken = entry.draftCausalToken;
     final recipients = entry.recipients
@@ -2562,95 +3247,98 @@ class _AccessibilityComposerSurfaceState
         draftId: entry.draftId,
         causalToken: causalToken,
       );
-      if (!mounted) return;
-      dispatch(
-        AccessibilityDraftIdUpdated(
-          draftId: draft.id,
-          causalToken: draft.causalToken!,
-          status: AccessibilityActionStatus.draftSaved,
-        ),
+      if (!mounted || owner.state.composerRevision != revision) return;
+      owner._adoptDraft(
+        DraftSendCheckpoint.savedContents(draft),
+        status: AccessibilityActionStatus.draftSaved,
       );
     } on FormatException {
-      if (mounted) {
-        dispatch(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftRecipientsUnavailable,
-          ),
+      if (mounted && owner.state.composerRevision == revision) {
+        owner._setComposerFeedback(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
         );
       }
     } on DraftMutationException {
-      if (mounted) {
-        dispatch(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftConflict,
-          ),
+      if (mounted && owner.state.composerRevision == revision) {
+        owner._setComposerFeedback(
+          error: AccessibilityActionError.draftConflict,
         );
       }
     } on XmppException {
-      if (mounted) {
-        dispatch(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftSaveFailed,
-          ),
+      if (mounted && owner.state.composerRevision == revision) {
+        owner._setComposerFeedback(
+          error: AccessibilityActionError.draftSaveFailed,
         );
       }
     } finally {
-      dispatch(const AccessibilityComposerActivityChanged(false));
+      if (owner.mounted && owner.state.composerRevision == revision) {
+        owner._setComposerActivity(false);
+      }
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  Future<void> _send() async {
-    final dispatchActivity = context.read<AccessibilityActionBloc>().add;
-    dispatchActivity(const AccessibilityComposerActivityChanged(true));
-    setState(() => _preparingSend = true);
+  Future<void> _send() {
+    final pending = _sendPreparation;
+    if (pending != null) return pending;
+    final operation = _prepareAndSend();
+    setState(() {
+      _sendPreparation = operation;
+    });
+    return operation;
+  }
+
+  Future<void> _prepareAndSend() async {
+    final activityOwner = _AccessibilityMenuScope.of(context);
+    final revision = activityOwner.state.composerRevision;
+    activityOwner._setComposerActivity(true);
     try {
       await _performSend();
     } on XmppException {
-      if (mounted) {
-        dispatchActivity(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftRecipientsUnavailable,
-          ),
+      if (mounted && activityOwner.state.composerRevision == revision) {
+        activityOwner._setComposerFeedback(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
         );
       }
     } on EmailProvisioningException {
-      if (mounted) {
-        dispatchActivity(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftRecipientsUnavailable,
-          ),
+      if (mounted && activityOwner.state.composerRevision == revision) {
+        activityOwner._setComposerFeedback(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
         );
       }
     } on EmailServiceException {
-      if (mounted) {
-        dispatchActivity(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftRecipientsUnavailable,
-          ),
+      if (mounted && activityOwner.state.composerRevision == revision) {
+        activityOwner._setComposerFeedback(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
         );
       }
     } finally {
-      dispatchActivity(const AccessibilityComposerActivityChanged(false));
-      if (mounted) setState(() => _preparingSend = false);
+      if (activityOwner.mounted &&
+          activityOwner.state.composerRevision == revision) {
+        activityOwner._setComposerActivity(false);
+      }
+      if (mounted) setState(() => _sendPreparation = null);
     }
   }
 
   Future<void> _performSend() async {
-    final dispatch = context.read<AccessibilityActionBloc>().add;
+    final owner = _AccessibilityMenuScope.of(context);
     final composerRevision = widget.state.composerRevision;
     final entry = widget.state.currentEntry;
     final causalToken = entry.draftCausalToken;
     final settings = context.read<SettingsCubit>().state;
     final body = widget.state.composerText;
-    final authoritativeRecipients = entry.authoritativeDraftRecipients;
-    var recipients = entry.recipients
-        .map(
-          (contact) => contact.recipient.withShareSignatureDefault(
-            settings.shareTokenSignatureEnabled,
-          ),
-        )
-        .toList(growable: false);
+    final authoritativeRecipients =
+        Map<ComposerRecipientKey, DraftRecipientData>.unmodifiable(
+          entry.authoritativeDraftRecipients,
+        );
+    var recipients = List<ComposerRecipient>.unmodifiable(
+      entry.recipients.map(
+        (contact) => contact.recipient.withShareSignatureDefault(
+          settings.shareTokenSignatureEnabled,
+        ),
+      ),
+    );
     final String? accountJid;
     if (entry.kind == AccessibilityStepKind.composer) {
       final prepared = await prepareMessageSend(
@@ -2658,25 +3346,21 @@ class _AccessibilityComposerSurfaceState
         recipients: recipients,
       );
       if (!mounted || prepared == null) return;
-      recipients = prepared.recipients;
+      recipients = List<ComposerRecipient>.unmodifiable(prepared.recipients);
       accountJid = prepared.accountJid;
     } else {
       accountJid = null;
     }
     final partition = recipients.includedRecipients.sendPartition;
     if (!recipients.includedRecipients.canSend) {
-      dispatch(
-        const AccessibilityComposerFeedbackChanged(
-          error: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+      owner._setComposerFeedback(
+        error: AccessibilityActionError.draftRecipientsUnavailable,
       );
       return;
     }
     if (!settings.endpointConfig.smtpEnabled && partition.email.isNotEmpty) {
-      dispatch(
-        const AccessibilityComposerFeedbackChanged(
-          error: AccessibilityActionError.draftEmailUnavailable,
-        ),
+      owner._setComposerFeedback(
+        error: AccessibilityActionError.draftEmailUnavailable,
       );
       return;
     }
@@ -2693,13 +3377,7 @@ class _AccessibilityComposerSurfaceState
         if (!mounted) return;
       }
     }
-    if (context.read<AccessibilityActionBloc>().state.composerRevision !=
-        composerRevision) {
-      dispatch(
-        const AccessibilityComposerFeedbackChanged(
-          error: AccessibilityActionError.draftSendFailed,
-        ),
-      );
+    if (owner.state.composerRevision != composerRevision) {
       return;
     }
     final outcome = await context.read<DraftCubit>().sendComposerDraft(
@@ -2714,32 +3392,26 @@ class _AccessibilityComposerSurfaceState
       shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
       ownerId: _sendOwnerId,
     );
-    if (!mounted) return;
+    if (!mounted || owner.state.composerRevision != composerRevision) return;
     if (outcome.succeeded) {
-      dispatch(
-        AccessibilityComposerFinished(
-          status: AccessibilityActionStatus.draftSent,
-          error: outcome.remainingDraft == null
-              ? null
-              : AccessibilityActionError.draftSentClearFailed,
-        ),
+      owner._finishComposer(
+        status: AccessibilityActionStatus.draftSent,
+        error: outcome.remainingDraft != null
+            ? AccessibilityActionError.draftSentClearFailed
+            : outcome.localPersistenceFailed
+            ? AccessibilityActionError.draftLocalRecordFailed
+            : null,
       );
       return;
     }
     final error = outcome.incomplete
         ? AccessibilityActionError.draftPartialSend
         : _failureFor(outcome.failureType);
-    final remainingDraft = outcome.remainingDraft;
-    if (remainingDraft != null) {
-      dispatch(
-        AccessibilityDraftIdUpdated(
-          draftId: remainingDraft.id,
-          causalToken: remainingDraft.causalToken!,
-          error: error,
-        ),
-      );
+    final checkpoint = outcome.draftCheckpoint;
+    if (checkpoint != null) {
+      owner._adoptDraft(checkpoint, error: error);
     } else {
-      dispatch(AccessibilityComposerFeedbackChanged(error: error));
+      owner._setComposerFeedback(error: error);
     }
   }
 
@@ -2747,8 +3419,9 @@ class _AccessibilityComposerSurfaceState
     if (_saving || context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    final dispatch = context.read<AccessibilityActionBloc>().add;
-    dispatch(const AccessibilityComposerActivityChanged(true));
+    final owner = _AccessibilityMenuScope.of(context);
+    final revision = owner.state.composerRevision;
+    owner._setComposerActivity(true);
     final entry = widget.state.currentEntry;
     setState(() => _saving = true);
     try {
@@ -2756,20 +3429,19 @@ class _AccessibilityComposerSurfaceState
       if (draftId != null) {
         await context.read<DraftCubit>().deleteDraft(id: draftId);
       }
-      if (!mounted) return;
-      dispatch(const AccessibilityComposerFinished());
-      dispatch(const AccessibilityComposerActivityChanged(false));
-      dispatch(const AccessibilityMenuBack());
+      if (!mounted || owner.state.composerRevision != revision) return;
+      owner._finishComposer();
+      owner._back();
     } on XmppException {
-      if (mounted) {
-        dispatch(
-          const AccessibilityComposerFeedbackChanged(
-            error: AccessibilityActionError.draftDiscardFailed,
-          ),
+      if (mounted && owner.state.composerRevision == revision) {
+        owner._setComposerFeedback(
+          error: AccessibilityActionError.draftDiscardFailed,
         );
       }
     } finally {
-      dispatch(const AccessibilityComposerActivityChanged(false));
+      if (owner.mounted && owner.state.composerRevision == revision) {
+        owner._setComposerActivity(false);
+      }
       if (mounted) setState(() => _saving = false);
     }
   }
@@ -2803,7 +3475,7 @@ class _ComposerSection extends StatelessWidget {
     required this.previousGroupActivator,
   });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final bool enabled;
   final FocusNode focusNode;
   final GlobalKey groupKey;
@@ -2827,9 +3499,11 @@ class _ComposerSection extends StatelessWidget {
               child: _AccessibilityTextField(
                 label: context.l10n.chatComposerMessageHint,
                 text: state.composerText,
-                onChanged: (value) => context
-                    .read<AccessibilityActionBloc>()
-                    .add(AccessibilityComposerChanged(value)),
+                controller: _AccessibilityMenuScope.of(
+                  context,
+                )._composerController,
+                onChanged: (value) =>
+                    _AccessibilityMenuScope.of(context)._changeComposer(value),
                 hintText: context.l10n.accessibilityComposerPlaceholder,
                 minLines: 3,
                 maxLines: 5,
@@ -2857,12 +3531,9 @@ class _ComposerSection extends StatelessWidget {
                               ),
                           trailing: const Icon(Icons.close),
                           onPressed: enabled
-                              ? () =>
-                                    context.read<AccessibilityActionBloc>().add(
-                                      AccessibilityRecipientRemoved(
-                                        recipient.recipientKey,
-                                      ),
-                                    )
+                              ? () => _AccessibilityMenuScope.of(
+                                  context,
+                                )._removeRecipient(recipient.recipientKey)
                               : null,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3011,7 +3682,7 @@ class _NewContactSection extends StatelessWidget {
     required this.previousGroupActivator,
   });
 
-  final AccessibilityActionState state;
+  final _AccessibilityMenuState state;
   final FocusNode focusNode;
   final GlobalKey groupKey;
   final ShortcutActivator nextGroupActivator;
@@ -3023,7 +3694,6 @@ class _NewContactSection extends StatelessWidget {
     final canSubmit = AddressStringExtensions(
       state.newContactInput.trim(),
     ).isValidJid;
-    final locate = context.read;
     return FocusTraversalGroup(
       key: groupKey,
       policy: WidgetOrderTraversalPolicy(),
@@ -3035,9 +3705,8 @@ class _NewContactSection extends StatelessWidget {
             child: _AccessibilityTextField(
               label: context.l10n.accessibilityNewContactLabel,
               text: state.newContactInput,
-              onChanged: (value) => locate<AccessibilityActionBloc>().add(
-                AccessibilityNewContactChanged(value),
-              ),
+              onChanged: (value) =>
+                  _AccessibilityMenuScope.of(context)._changeNewContact(value),
               hintText: context.l10n.accessibilityNewContactHint,
               enabled: !state.busy,
               focusNode: focusNode,
@@ -3094,24 +3763,25 @@ class _NewContactSection extends StatelessWidget {
 }
 
 Future<void> _confirmNewContact(BuildContext context) async {
-  final address = context
-      .read<AccessibilityActionBloc>()
-      .state
-      .newContactInput
-      .trim();
-  if (address.isEmpty) return;
+  final owner = _AccessibilityMenuScope.of(context);
+  final address = owner.state.newContactInput.trim();
+  final revision = owner.state.composerRevision;
+  if (address.isEmpty || owner.state.busy) return;
   final resolved = await resolveAddressTransportChoice(
     context,
     address: address,
     endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
   );
-  if (!context.mounted || resolved == null) return;
-  context.read<AccessibilityActionBloc>().add(
-    AccessibilityMenuActionTriggered(
-      AccessibilityCommandAction(
-        command: AccessibilityCommand.confirmNewContact,
-        transport: resolved,
-      ),
+  if (!context.mounted ||
+      resolved == null ||
+      owner.state.composerRevision != revision ||
+      owner.state.newContactInput.trim() != address) {
+    return;
+  }
+  await owner._handleAction(
+    AccessibilityCommandAction(
+      command: AccessibilityCommand.confirmNewContact,
+      transport: resolved,
     ),
   );
 }
@@ -3124,18 +3794,23 @@ Future<void> _handleMenuAction(
     command: AccessibilityCommand.openChat,
     contact: final contact?,
   ) when contact.target.chat == null) {
+    final owner = _AccessibilityMenuScope.of(context);
+    final revision = owner.state.composerRevision;
+    if (owner.state.busy) return;
     final resolved = await selectConversationRecipient(
       context,
       target: contact.target,
     );
-    if (!context.mounted || resolved == null) return;
-    context.read<AccessibilityActionBloc>().add(
-      AccessibilityMenuActionTriggered(
-        AccessibilityCommandAction(
-          command: AccessibilityCommand.openChat,
-          contact: contact.copyWith(
-            recipient: contact.recipient.withTarget(resolved),
-          ),
+    if (!context.mounted ||
+        resolved == null ||
+        owner.state.composerRevision != revision) {
+      return;
+    }
+    await owner._handleAction(
+      AccessibilityCommandAction(
+        command: AccessibilityCommand.openChat,
+        contact: contact.copyWith(
+          recipient: contact.recipient.withTarget(resolved),
         ),
       ),
     );
@@ -3153,21 +3828,29 @@ Future<void> _handleMenuAction(
     await _resumeDraft(context, draft);
     return;
   }
-  context.read<AccessibilityActionBloc>().add(
-    AccessibilityMenuActionTriggered(action),
-  );
+  await _AccessibilityMenuScope.of(context)._handleAction(action);
 }
 
 Future<void> _resumeDraft(BuildContext context, Draft draft) async {
+  final owner = _AccessibilityMenuScope.of(context);
+  final revision = owner.state.composerRevision;
+  final principal = owner.state.myJid;
+  bool isCurrent() =>
+      owner.mounted &&
+      owner.state.composerRevision == revision &&
+      owner.state.myJid == principal;
   if (context.read<ComposeWindowCubit>().requestReopenDraft(draft.id)) {
-    context.read<AccessibilityActionBloc>().add(
-      const AccessibilityMenuClosed(),
-    );
+    _AccessibilityMenuScope.of(context)._closeMenu();
     return;
   }
   try {
-    final result = await prepareResolvedDraftForEditing(context, draft.id);
-    if (!context.mounted) {
+    final result = await prepareResolvedDraftForEditing(
+      context,
+      draft.id,
+      expectedDraftSyncId: draft.draftSyncId,
+      isCurrent: isCurrent,
+    );
+    if (!context.mounted || !isCurrent()) {
       return;
     }
     if (result == DraftNotOpened.cancelled) return;
@@ -3192,20 +3875,16 @@ Future<void> _resumeDraft(BuildContext context, Draft draft) async {
           (resolvedRecipient) =>
               resolvedRecipient.recipient.role.trim().toLowerCase() != 'to',
         )) {
-      context.read<AccessibilityActionBloc>().add(
-        AccessibilityResolvedDraftOpened(
-          draft: composeDraft,
-          shareSignatureEnabled: context
-              .read<SettingsCubit>()
-              .state
-              .shareTokenSignatureEnabled,
-        ),
+      _AccessibilityMenuScope.of(context)._openDraft(
+        composeDraft,
+        shareSignatureEnabled: context
+            .read<SettingsCubit>()
+            .state
+            .shareTokenSignatureEnabled,
       );
       return;
     }
-    context.read<AccessibilityActionBloc>().add(
-      const AccessibilityMenuClosed(),
-    );
+    _AccessibilityMenuScope.of(context)._closeMenu();
     openComposeDraft(
       context,
       seed: ComposeDraftSeed.fromResolvedDraft(
@@ -3230,6 +3909,7 @@ class _AccessibilityTextField extends StatefulWidget {
     required this.hintText,
     required this.nextGroupActivator,
     required this.previousGroupActivator,
+    this.controller,
     this.minLines = 1,
     this.maxLines = 1,
     this.enabled = true,
@@ -3239,6 +3919,7 @@ class _AccessibilityTextField extends StatefulWidget {
 
   final String label;
   final String text;
+  final TextEditingController? controller;
   final ValueChanged<String> onChanged;
   final String hintText;
   final ShortcutActivator nextGroupActivator;
@@ -3255,9 +3936,8 @@ class _AccessibilityTextField extends StatefulWidget {
 }
 
 class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.text,
-  );
+  late final TextEditingController _controller =
+      widget.controller ?? TextEditingController(text: widget.text);
   late FocusNode _focusNode =
       widget.focusNode ??
       FocusNode(debugLabel: 'accessibility-text-${widget.label}');
@@ -3297,7 +3977,7 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     _focusNode.removeListener(_onFocusChanged);
     if (_ownsFocusNode) {
       _focusNode.dispose();
@@ -3813,11 +4493,9 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
               onTap: () => _handleMenuAction(context, item.action),
               onDismiss: item.dismissId == null
                   ? null
-                  : () => context.read<AccessibilityActionBloc>().add(
-                      AccessibilityMenuActionTriggered(
-                        AccessibilityDismissHighlightAction(
-                          highlightId: item.dismissId!,
-                        ),
+                  : () => _AccessibilityMenuScope.of(context)._handleAction(
+                      AccessibilityDismissHighlightAction(
+                        highlightId: item.dismissId!,
                       ),
                     ),
             ),

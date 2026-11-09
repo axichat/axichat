@@ -6,6 +6,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
+import 'package:axichat/src/email/models/email_submission_result.dart';
 
 final class FanOutRecipientTargetSnapshot extends Equatable {
   const FanOutRecipientTargetSnapshot({
@@ -75,7 +76,51 @@ class FanOutRecipientStatus extends Equatable {
     this.resolvedChat,
     this.deltaMsgId,
     this.error,
+    this.localPersistenceFailed = false,
   });
+
+  factory FanOutRecipientStatus.fromSubmission({
+    required ComposerRecipientKey recipientKey,
+    required FanOutRecipientTargetSnapshot requestedTarget,
+    required Chat resolvedChat,
+    required EmailSubmissionResult submission,
+  }) => switch (submission) {
+    EmailSubmissionAccepted(:final messageId, :final localPersistenceFailed) =>
+      FanOutRecipientStatus(
+        recipientKey: recipientKey,
+        requestedTarget: requestedTarget,
+        resolvedChat: resolvedChat,
+        state: FanOutRecipientState.submitted,
+        deltaMsgId: messageId,
+        localPersistenceFailed: localPersistenceFailed,
+      ),
+    EmailSubmissionNotSubmitted(:final error) => FanOutRecipientStatus(
+      recipientKey: recipientKey,
+      requestedTarget: requestedTarget,
+      resolvedChat: resolvedChat,
+      state: FanOutRecipientState.notSubmitted,
+      error: error,
+    ),
+    EmailSubmissionUnknown(:final error) => FanOutRecipientStatus(
+      recipientKey: recipientKey,
+      requestedTarget: requestedTarget,
+      resolvedChat: resolvedChat,
+      state: FanOutRecipientState.unknown,
+      error: error,
+    ),
+  };
+
+  FanOutRecipientStatus withLocalPersistenceFailure() => state.isSubmitted
+      ? FanOutRecipientStatus(
+          recipientKey: recipientKey,
+          requestedTarget: requestedTarget,
+          resolvedChat: resolvedChat,
+          state: state,
+          deltaMsgId: deltaMsgId,
+          error: error,
+          localPersistenceFailed: true,
+        )
+      : this;
 
   final ComposerRecipientKey recipientKey;
   final FanOutRecipientTargetSnapshot requestedTarget;
@@ -83,9 +128,10 @@ class FanOutRecipientStatus extends Equatable {
   final FanOutRecipientState state;
   final int? deltaMsgId;
   final Object? error;
+  final bool localPersistenceFailed;
 
   bool get isFailure =>
-      state == FanOutRecipientState.failed ||
+      state == FanOutRecipientState.unknown ||
       state == FanOutRecipientState.notSubmitted;
 
   @override
@@ -96,5 +142,6 @@ class FanOutRecipientStatus extends Equatable {
     state,
     deltaMsgId,
     error,
+    localPersistenceFailed,
   ];
 }

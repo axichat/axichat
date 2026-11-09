@@ -59,6 +59,7 @@ class DraftForm extends StatefulWidget {
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
     this.autosaveEnabled = false,
+    this.mayHaveBeenSent = false,
     required this.initialRecipients,
     this.initialDraftRecipients =
         const <ComposerRecipientKey, DraftRecipientData>{},
@@ -84,6 +85,7 @@ class DraftForm extends StatefulWidget {
   final List<DraftForwardedBlock> forwardedBlocks;
   final List<String> forwardedSourceAttachmentMetadataIds;
   final bool autosaveEnabled;
+  final bool mayHaveBeenSent;
   final List<ComposerRecipient> initialRecipients;
   final Map<ComposerRecipientKey, DraftRecipientData> initialDraftRecipients;
   final Set<String> suggestionAddresses;
@@ -169,7 +171,7 @@ class DraftFormState extends State<DraftForm> {
   late String _lastSubjectText;
   Map<ComposerRecipientKey, FanOutRecipientState>
   _latestEmailRecipientStatuses = const {};
-  bool _partialSendNoticeVisible = false;
+  late bool _partialSendNoticeVisible = widget.mayHaveBeenSent;
   final Map<String, _ConvertedForwardRange> _convertedForwardRanges =
       <String, _ConvertedForwardRange>{};
   final Map<String, bool> _forwardPreviewShowImages = <String, bool>{};
@@ -454,7 +456,6 @@ class DraftFormState extends State<DraftForm> {
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
     });
     _scheduleAutosave();
   }
@@ -540,7 +541,6 @@ class DraftFormState extends State<DraftForm> {
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
     });
     _scheduleAutosave();
   }
@@ -772,7 +772,6 @@ class DraftFormState extends State<DraftForm> {
                           if (state.ownerId == _sendOwnerId && mounted) {
                             setState(() {
                               _sendErrorMessage = null;
-                              _partialSendNoticeVisible = false;
                               if (!state.preparing) {
                                 _pendingAttachments = _pendingAttachments
                                     .map(
@@ -1255,7 +1254,6 @@ class DraftFormState extends State<DraftForm> {
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
       if (existingIndex >= 0) {
         _recipients[existingIndex] = _recipients[existingIndex].withIncluded(
           true,
@@ -1276,7 +1274,6 @@ class DraftFormState extends State<DraftForm> {
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
       _recipients.removeWhere((recipient) => recipient.key == key);
       _draftRecipientsByKey.remove(ComposerRecipientKey(key));
     });
@@ -1517,7 +1514,6 @@ class DraftFormState extends State<DraftForm> {
     }
     setState(() {
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
       _pendingAttachments = [..._pendingAttachments, ...placeholders];
     });
     await _mapDraftAttachmentEntries(entries, (entry) {
@@ -1690,7 +1686,6 @@ class DraftFormState extends State<DraftForm> {
     ).toSet();
     setState(() {
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
       _pendingAttachments = _pendingAttachments
           .where((pending) => pending.id != id)
           .toList();
@@ -1945,6 +1940,8 @@ class DraftFormState extends State<DraftForm> {
     );
     id = draft.id;
     _baseCausalToken = draft.causalToken!;
+    _partialSendNoticeVisible =
+        draft.mayHaveBeenSent || _partialSendNoticeVisible;
     onDraftPersisted(draft);
     if (!mounted || saveEpoch != _saveEpoch) return draft;
     await _applySavedDraftAttachmentMetadata(
@@ -3005,7 +3002,6 @@ class DraftFormState extends State<DraftForm> {
       _showValidationMessages = true;
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
       _sendCompletionHandled = false;
     });
     try {
@@ -3189,15 +3185,15 @@ class DraftFormState extends State<DraftForm> {
       }
       setState(() {
         _latestEmailRecipientStatuses = outcome.latestEmailRecipientStatuses;
-        _partialSendNoticeVisible = partialSend;
+        _partialSendNoticeVisible = _partialSendNoticeVisible || partialSend;
         _sendErrorMessage = failureMessage;
         _pendingAttachments = pendingAttachments;
         _sendCompletionHandled = true;
       });
-      final remainingDraft = outcome.remainingDraft;
-      if (remainingDraft != null) {
+      final checkpoint = outcome.draftCheckpoint;
+      if (checkpoint != null) {
         await _adoptManagedSendDraft(
-          draft: remainingDraft,
+          checkpoint: checkpoint,
           saveEpoch: sendEpoch,
         );
       }
@@ -3210,12 +3206,20 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _adoptManagedSendDraft({
-    required Draft draft,
+    required DraftSendCheckpoint checkpoint,
     required int saveEpoch,
   }) async {
-    id = draft.id;
-    _baseCausalToken = draft.causalToken!;
     if (!mounted || saveEpoch != _saveEpoch) {
+      return;
+    }
+    final draft = checkpoint.draft;
+    setState(() {
+      id = draft.id;
+      _baseCausalToken = draft.causalToken!;
+      _partialSendNoticeVisible =
+          draft.mayHaveBeenSent || _partialSendNoticeVisible;
+    });
+    if (!checkpoint.contentsSaved) {
       return;
     }
     await _applySavedDraftAttachmentMetadata(
@@ -3262,7 +3266,6 @@ class DraftFormState extends State<DraftForm> {
             .toList(growable: false);
     setState(() {
       _pendingAttachments = const [];
-      _partialSendNoticeVisible = false;
       _lastAutosaveAt = null;
       _lastSavedSignature = null;
       _seedAttachmentCleanupHandled = true;

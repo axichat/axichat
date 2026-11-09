@@ -35,12 +35,16 @@ class ComposeSourceScope extends StatefulWidget {
 
   final Widget child;
 
-  static void Function(int draftId, String message)? sendFailureReporterOf(
-    BuildContext context,
-  ) => context
+  static void Function(
+    int draftId,
+    String draftSyncId,
+    String message, {
+    bool Function()? revealEditor,
+  })?
+  sendFailureReporterOf(BuildContext context) => context
       .getInheritedWidgetOfExactType<_ComposeSources>()
       ?.owner
-      .reportSendFailure;
+      .sendFailureReporter();
 
   static Future<bool> Function()? forWindow(
     BuildContext context,
@@ -67,24 +71,63 @@ class ComposeSourceScope extends StatefulWidget {
 class _ComposeSourceScopeState extends State<ComposeSourceScope> {
   final _sources = <int, Future<bool> Function()>{};
 
-  void reportSendFailure(int draftId, String message) {
-    if (!mounted) return;
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast(
-        tone: FeedbackTone.error,
-        message: message,
-        action: _SubmittedDraftReopenButton(
-          onOpen: () => _reopenSubmittedDraft(draftId),
+  void Function(
+    int draftId,
+    String draftSyncId,
+    String message, {
+    bool Function()? revealEditor,
+  })?
+  sendFailureReporter() {
+    final session = context.read<DraftCubit>().sessionIdentity;
+    if (session == null) return null;
+    bool isCurrent() =>
+        mounted && context.read<DraftCubit>().sessionIdentity == session;
+    return (draftId, draftSyncId, message, {revealEditor}) {
+      if (!isCurrent() || draftSyncId.isEmpty) return;
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast(
+          tone: FeedbackTone.error,
+          message: message,
+          action: _SubmittedDraftReopenButton(
+            onOpen: () => _reopenSubmittedDraft(
+              draftId,
+              draftSyncId: draftSyncId,
+              isCurrent: isCurrent,
+              revealEditor: revealEditor,
+            ),
+          ),
         ),
-      ),
-    );
+      );
+    };
   }
 
-  Future<void> _reopenSubmittedDraft(int draftId) async {
-    if (!mounted) return;
+  Future<void> _reopenSubmittedDraft(
+    int draftId, {
+    required String draftSyncId,
+    required bool Function() isCurrent,
+    bool Function()? revealEditor,
+  }) async {
+    if (!mounted || !isCurrent()) return;
     try {
-      final result = await prepareResolvedDraftForEditing(context, draftId);
-      if (!mounted) return;
+      final draft = await context.read<DraftCubit>().loadDraft(draftId);
+      if (!mounted || !isCurrent()) return;
+      if (draft == null || draft.draftSyncId != draftSyncId) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.chatDraftUnavailable),
+        );
+        return;
+      }
+      if (revealEditor != null && revealEditor()) return;
+      if (context.read<ComposeWindowCubit>().requestReopenDraft(draftId)) {
+        return;
+      }
+      final result = await prepareResolvedDraftForEditing(
+        context,
+        draftId,
+        expectedDraftSyncId: draftSyncId,
+        isCurrent: isCurrent,
+      );
+      if (!mounted || !isCurrent()) return;
       if (result is DraftReadyForEditing) {
         openComposeDraft(
           context,
@@ -99,7 +142,7 @@ class _ComposeSourceScopeState extends State<ComposeSourceScope> {
         );
       }
     } on XmppException {
-      if (mounted) {
+      if (mounted && isCurrent()) {
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.error(message: context.l10n.chatDraftUnavailable),
         );
@@ -122,18 +165,30 @@ class _ComposeSourceScopeState extends State<ComposeSourceScope> {
     },
     child: BlocListener<DraftCubit, DraftState>(
       listener: (context, state) {
+        if (state case DraftSendComplete(localPersistenceFailed: true)) {
+          ShadToaster.maybeOf(context)?.show(
+            FeedbackToast.warning(
+              message: context.l10n.emailSubmissionLocalRecordFailed,
+            ),
+          );
+        }
         if (state case DraftFailure(
           remainingDraft: final draft?,
           :final partialSend,
         )) {
-          reportSendFailure(
+          sendFailureReporter()?.call(
             draft.id,
+            draft.draftSyncId,
             partialSend
                 ? context.l10n.draftPartialSendNotice
                 : context.l10n.draftSendFailed,
           );
         } else if (state case DraftSendComplete(remainingDraft: final draft?)) {
-          reportSendFailure(draft.id, context.l10n.draftSentClearFailed);
+          sendFailureReporter()?.call(
+            draft.id,
+            draft.draftSyncId,
+            context.l10n.draftSentClearFailed,
+          );
         }
       },
       child: _ComposeSources(
@@ -176,7 +231,7 @@ class _SubmittedDraftReopenButtonState
   Widget build(BuildContext context) => AxiButton.outline(
     busy: _opening != null,
     onPressed: _opening == null ? _open : null,
-    child: Text(context.l10n.commonOpen),
+    child: Text(context.l10n.draftOpen),
   );
 }
 

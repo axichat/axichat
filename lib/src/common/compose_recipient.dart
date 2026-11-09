@@ -47,7 +47,7 @@ extension type const ComposerRecipientKey(String value) {
   bool get isEmpty => value.isEmpty;
 }
 
-enum SendRecipientOutcome { completed, failed, notAttempted }
+enum SendRecipientOutcome { completed, failed, notAttempted, unknown }
 
 enum ComposerSendOutcomeStatus { completed, blocked, incomplete }
 
@@ -101,6 +101,10 @@ final class ComposerSendProgress {
 
   void markFailed(ComposerRecipientKey key) {
     _mark(key, SendRecipientOutcome.failed);
+  }
+
+  void markUnknown(ComposerRecipientKey key) {
+    _mark(key, SendRecipientOutcome.unknown);
   }
 
   void markNotAttempted(ComposerRecipientKey key) {

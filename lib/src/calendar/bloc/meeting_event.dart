@@ -86,10 +86,10 @@ sealed class MeetingSendRequested extends MeetingEvent {
 }
 
 final class MeetingInvitationSendRequested extends MeetingSendRequested {
-  const MeetingInvitationSendRequested({
+  MeetingInvitationSendRequested({
     required this.draft,
-    required this.visibleGuests,
-    required this.sendRecipients,
+    required List<MeetingGuestIntent> visibleGuests,
+    required List<EmailRecipientIntent> sendRecipients,
     required this.subject,
     required this.body,
     required this.removedGuestSubject,
@@ -97,7 +97,8 @@ final class MeetingInvitationSendRequested extends MeetingSendRequested {
     this.existingMeetingKey,
     this.htmlBody,
     this.reviewedRequest,
-  });
+  }) : visibleGuests = List.unmodifiable(visibleGuests),
+       sendRecipients = List.unmodifiable(sendRecipients);
 
   final MeetingDraft draft;
   final List<MeetingGuestIntent> visibleGuests;
@@ -113,18 +114,19 @@ final class MeetingInvitationSendRequested extends MeetingSendRequested {
 }
 
 final class MeetingUpdateSendRequested extends MeetingSendRequested {
-  const MeetingUpdateSendRequested({
+  MeetingUpdateSendRequested({
     required this.meetingKey,
     required this.draft,
-    required this.visibleGuests,
-    required this.sendRecipients,
+    required List<MeetingGuestIntent> visibleGuests,
+    required List<EmailRecipientIntent> sendRecipients,
     required this.subject,
     required this.body,
     required this.removedGuestSubject,
     required this.removedGuestBody,
     this.htmlBody,
     this.reviewedRequest,
-  });
+  }) : visibleGuests = List.unmodifiable(visibleGuests),
+       sendRecipients = List.unmodifiable(sendRecipients);
 
   final String meetingKey;
   final MeetingDraft draft;
@@ -140,18 +142,19 @@ final class MeetingUpdateSendRequested extends MeetingSendRequested {
 }
 
 final class MeetingRescheduleSendRequested extends MeetingSendRequested {
-  const MeetingRescheduleSendRequested({
+  MeetingRescheduleSendRequested({
     required this.meetingKey,
     required this.currentStart,
     required this.currentEnd,
     required this.currentSequence,
     required this.newStart,
     required this.newEnd,
-    required this.visibleRecipients,
-    required this.sendRecipients,
+    required List<EmailRecipientIntent> visibleRecipients,
+    required List<EmailRecipientIntent> sendRecipients,
     required this.subject,
     required this.body,
-  });
+  }) : visibleRecipients = List.unmodifiable(visibleRecipients),
+       sendRecipients = List.unmodifiable(sendRecipients);
 
   final String meetingKey;
   final DateTime currentStart;
@@ -166,15 +169,15 @@ final class MeetingRescheduleSendRequested extends MeetingSendRequested {
 }
 
 final class MeetingResponseSendRequested extends MeetingSendRequested {
-  const MeetingResponseSendRequested({
+  MeetingResponseSendRequested({
     required this.meetingKey,
     required this.reviewedRequest,
     required this.status,
-    required this.visibleRecipients,
+    required List<EmailRecipientIntent> visibleRecipients,
     required this.subject,
     required this.body,
     this.htmlBody,
-  });
+  }) : visibleRecipients = List.unmodifiable(visibleRecipients);
 
   final String meetingKey;
   @override
@@ -187,14 +190,15 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
 }
 
 final class MeetingCancellationSendRequested extends MeetingSendRequested {
-  const MeetingCancellationSendRequested({
+  MeetingCancellationSendRequested({
     required this.meetingKey,
-    required this.visibleRecipients,
-    required this.sendRecipients,
+    required List<EmailRecipientIntent> visibleRecipients,
+    required List<EmailRecipientIntent> sendRecipients,
     required this.subject,
     required this.body,
     this.htmlBody,
-  });
+  }) : visibleRecipients = List.unmodifiable(visibleRecipients),
+       sendRecipients = List.unmodifiable(sendRecipients);
 
   final String meetingKey;
   final List<EmailRecipientIntent> visibleRecipients;

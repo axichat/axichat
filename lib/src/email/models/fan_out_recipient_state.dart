@@ -4,11 +4,9 @@
 enum FanOutRecipientState {
   queued,
   sending,
-  sent,
+  submitted,
+  notSubmitted,
+  unknown;
 
-  failed,
-
-  notSubmitted;
-
-  bool get isSubmitted => this == sent || this == failed;
+  bool get isSubmitted => this == submitted;
 }

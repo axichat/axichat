@@ -1533,7 +1533,8 @@ class _RecipientChipStatusBadge extends StatelessWidget {
 
   final FanOutRecipientState? status;
 
-  bool get isEmpty => status == null || status == FanOutRecipientState.sent;
+  bool get isEmpty =>
+      status == null || status == FanOutRecipientState.submitted;
 
   @override
   Widget build(BuildContext context) {
@@ -1542,56 +1543,46 @@ class _RecipientChipStatusBadge extends StatelessWidget {
     final spacing = context.spacing;
     final badgeSize = sizing.menuItemIconSize;
     final indicatorSize = badgeSize - spacing.xxs;
-    final badgeIcon = _statusIcon(
-      status,
-      colors,
-      indicatorSize: indicatorSize,
-      strokeWidth: sizing.progressIndicatorStrokeWidth,
-    );
-    if (badgeIcon == null) {
-      return const SizedBox.shrink();
-    }
-    const double badgeBorderWidth = 1.5;
-    final isFailed =
-        status == FanOutRecipientState.failed ||
-        status == FanOutRecipientState.notSubmitted;
-    final badgeBackground = isFailed ? colors.destructive : colors.card;
-    final badgeBorder = isFailed ? colors.destructive : colors.card;
-    return Container(
-      width: badgeSize,
-      height: badgeSize,
-      decoration: BoxDecoration(
-        color: badgeBackground,
-        shape: BoxShape.circle,
-        border: Border.all(color: badgeBorder, width: badgeBorderWidth),
+    final badgeIcon = switch (status) {
+      FanOutRecipientState.unknown => Icon(
+        Icons.help_outline_rounded,
+        size: indicatorSize,
+        color: colors.destructiveForeground,
       ),
-      child: Center(child: badgeIcon),
-    );
-  }
-
-  Widget? _statusIcon(
-    FanOutRecipientState? state,
-    ShadColorScheme colors, {
-    required double indicatorSize,
-    required double strokeWidth,
-  }) {
-    return switch (state) {
-      FanOutRecipientState.failed || FanOutRecipientState.notSubmitted => Icon(
+      FanOutRecipientState.notSubmitted => Icon(
         Icons.priority_high_rounded,
         size: indicatorSize,
         color: colors.destructiveForeground,
       ),
-      FanOutRecipientState.sent => null,
-      FanOutRecipientState.queued || FanOutRecipientState.sending => SizedBox(
-        width: indicatorSize,
-        height: indicatorSize,
-        child: CircularProgressIndicator(
-          strokeWidth: strokeWidth,
-          color: colors.mutedForeground,
-        ),
+      FanOutRecipientState.queued ||
+      FanOutRecipientState.sending => SizedBox.square(
+        dimension: badgeSize,
+        child: AxiProgressIndicator(color: colors.mutedForeground),
       ),
-      null => null,
+      FanOutRecipientState.submitted || null => null,
     };
+    if (badgeIcon == null) return const SizedBox.shrink();
+    final needsAttention =
+        status == FanOutRecipientState.unknown ||
+        status == FanOutRecipientState.notSubmitted;
+    final badgeColor = needsAttention ? colors.destructive : colors.card;
+    return Tooltip(
+      message: status == FanOutRecipientState.unknown
+          ? context.l10n.emailSubmissionUnknown
+          : '',
+      child: Container(
+        width: badgeSize,
+        height: badgeSize,
+        decoration: BoxDecoration(
+          color: badgeColor,
+          shape: BoxShape.circle,
+          border: Border.fromBorderSide(
+            context.borderSide.copyWith(color: badgeColor),
+          ),
+        ),
+        child: Center(child: badgeIcon),
+      ),
+    );
   }
 }
 

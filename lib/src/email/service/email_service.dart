@@ -35,10 +35,12 @@ import 'package:path/path.dart' as p;
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:uuid/uuid.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 import 'package:axichat/src/email/models/email_provider.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
+import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/models/email_imap_capabilities.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_status.dart';
@@ -47,7 +49,6 @@ import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_blocking_service.dart';
 import 'package:axichat/src/email/service/email_spam_service.dart';
-import 'package:axichat/src/email/service/outgoing_email_store.dart';
 import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
@@ -66,6 +67,8 @@ import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
+
+export 'package:axichat/src/email/models/email_submission_result.dart';
 
 enum _EmailSyncSource {
   unknown,
@@ -603,6 +606,36 @@ final class _EmailChatBinding {
   String get accountAddress => account.address;
 
   String get senderJid => account.senderJid;
+}
+
+final class _EmailSubmissionRecord {
+  const _EmailSubmissionRecord({
+    required this.generation,
+    required this.accountId,
+    required this.messageId,
+    required this.chatId,
+    required this.localChatId,
+    this.shareId,
+    this.quotingStanzaId,
+    this.assignOriginator = false,
+    this.forwarded = false,
+    this.forwardedFromJid,
+    this.forwardedOriginalSenderLabel,
+  });
+
+  final int generation;
+  final int accountId;
+  final int messageId;
+  final int chatId;
+  final String localChatId;
+  final String? shareId;
+  final String? quotingStanzaId;
+  final bool assignOriginator;
+  final bool forwarded;
+  final String? forwardedFromJid;
+  final String? forwardedOriginalSenderLabel;
+
+  (int, int) get key => (accountId, messageId);
 }
 
 final class _DeltaChatMessageId {
@@ -1269,6 +1302,7 @@ class EmailService {
   EmailDeltaRuntime? _listenerTransport;
   void Function(DeltaCoreEvent)? _listenerCallback;
   final Map<int, DeltaEventConsumer> _deltaEventConsumers = {};
+  final Map<(int, int), _EmailSubmissionRecord> _pendingSubmissionRecords = {};
 
   Future<void> _deltaOperationQueue = Future<void>.value();
   int _deltaOperationQueueEpoch = 0;
@@ -1772,6 +1806,8 @@ class EmailService {
       );
       if (fullSnapshotFallbackReason != null) {
         await refreshChatlistFromCore(source: reason.name);
+      } else if (_pendingSubmissionRecords.isNotEmpty) {
+        await _chatlistSyncQueue.run(() => _retrySubmissionRecords());
       }
     }
     if (_shouldFlushNotificationsForCatchUp(reason)) {
@@ -3217,6 +3253,9 @@ class EmailService {
           );
           _notificationQueue.dropForAccount(binding.deltaAccountId);
           _deltaEventConsumers.remove(binding.deltaAccountId);
+          _pendingSubmissionRecords.removeWhere(
+            (_, record) => record.accountId == binding.deltaAccountId,
+          );
           _pendingExistingHistoryImportAccountIds.remove(
             binding.deltaAccountId,
           );
@@ -5090,6 +5129,7 @@ class EmailService {
 
   void _clearExternalAccountSessionState() {
     _credentialSession.generation += 1;
+    _pendingSubmissionRecords.clear();
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
     _externalAccountsRequiringAuthentication.clear();
     _externalAccountFailures.clear();
@@ -5543,77 +5583,224 @@ class EmailService {
     return accountJid;
   }
 
-  Future<int?> _sendAndRecordEmail({
+  Future<EmailSubmissionResult> _sendAndRecordEmail({
     required int chatId,
     required Chat chat,
     required int accountId,
-    required String operation,
-    required Future<int?> Function() send,
-    String? body,
-    String? subject,
+    required Future<EmailSubmissionResult> Function() send,
     String? quotingStanzaId,
-    String? replyToRfc724Mid,
     String? shareId,
-    String? localBodyOverride,
-    String? htmlBody,
-    EmailAttachment? attachment,
-    CalendarMethod? calendarMethod,
+    bool assignOriginator = false,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
   }) async {
-    final recordLocally = !_transport.persistsAppStateInternally;
-    final int? msgId;
-    try {
-      msgId = await _guardDeltaOperation(operation: operation, body: send);
-    } on Exception catch (error) {
-      if (error is! DeltaChatException &&
-          error is! EmailDeltaWorkerRuntimeException) {
-        rethrow;
+    if (_nativeCleanupPending) {
+      return const EmailSubmissionNotSubmitted(EmailServiceStoppingException());
+    }
+    final generation = _credentialSession.generation;
+    final transport = _transport;
+    final result = await send();
+    if (result is! EmailSubmissionAccepted) return result;
+    final record = _EmailSubmissionRecord(
+      generation: generation,
+      accountId: accountId,
+      messageId: result.messageId,
+      chatId: chatId,
+      localChatId: chat.chatId,
+      shareId: shareId,
+      quotingStanzaId: quotingStanzaId,
+      assignOriginator: assignOriginator,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+    );
+    final EmailSubmissionAccepted recorded;
+    if (result.localPersistenceFailed) {
+      recorded = result;
+    } else {
+      recorded = await _recordAcceptedSubmission(
+        result,
+        () => _writeSubmissionRecord(
+          record,
+          hydrate: !transport.persistsAppStateInternally,
+        ),
+      );
+    }
+    if (generation == _credentialSession.generation) {
+      if (recorded.localPersistenceFailed) {
+        _pendingSubmissionRecords[record.key] = record;
       }
-      if (recordLocally) {
-        await _recordFailedOutgoingEmail(
-          chatId: chatId,
-          accountId: accountId,
-          chat: chat,
-          senderJid: _requiredOutgoingSenderJid(
-            chat: chat,
-            accountId: accountId,
+      _reportSuccessfulEmailSend(chat: chat, accountId: accountId);
+    }
+    return recorded;
+  }
+
+  void _checkSubmissionRecordSession(_EmailSubmissionRecord record) {
+    if (record.generation != _credentialSession.generation ||
+        _nativeCleanupPending) {
+      throw const EmailServiceStoppingException();
+    }
+  }
+
+  Future<void> _writeSubmissionRecord(
+    _EmailSubmissionRecord record, {
+    required bool hydrate,
+  }) async {
+    _checkSubmissionRecordSession(record);
+    final db = await _databaseBuilder();
+    _checkSubmissionRecordSession(record);
+    final chat = await db.getChatByDeltaChatId(
+      record.chatId,
+      accountId: record.accountId,
+    );
+    _checkSubmissionRecordSession(record);
+    if (chat == null || chat.chatId != record.localChatId) {
+      throw const EmailServiceMissingRecipientMetadataException();
+    }
+    if (hydrate) {
+      final stored = await db.getMessageByDeltaId(
+        record.messageId,
+        deltaAccountId: record.accountId,
+      );
+      _checkSubmissionRecordSession(record);
+      if (stored == null) {
+        final hydrated = await _deltaConsumerForAccount(
+          record.accountId,
+        ).hydrateMessage(record.messageId);
+        _checkSubmissionRecordSession(record);
+        if (hydrated == null) {
+          throw const DeltaOperationException(
+            'Accepted email is not projected.',
+          );
+        }
+      } else if (stored.chatId != record.localChatId) {
+        throw const EmailServiceMissingRecipientMetadataException();
+      }
+    }
+    final shareId = record.shareId;
+    if (shareId != null) {
+      await db.insertMessageCopy(
+        shareId: shareId,
+        dcMsgId: record.messageId,
+        dcChatId: record.chatId,
+        dcAccountId: record.accountId,
+      );
+      _checkSubmissionRecordSession(record);
+    }
+    final quote = record.quotingStanzaId;
+    if (quote != null) {
+      await _patchOutgoingEmailQuote(
+        db: db,
+        msgId: record.messageId,
+        accountId: record.accountId,
+        chatId: record.chatId,
+        quotingStanzaId: quote,
+      );
+      _checkSubmissionRecordSession(record);
+    }
+    if (record.assignOriginator && shareId != null) {
+      await db.assignShareOriginator(
+        shareId: shareId,
+        originatorDcAccountId: record.accountId,
+        originatorDcMsgId: record.messageId,
+      );
+      _checkSubmissionRecordSession(record);
+    }
+    if (record.forwarded) {
+      final message = await db.getMessageByDeltaId(
+        record.messageId,
+        deltaAccountId: record.accountId,
+      );
+      _checkSubmissionRecordSession(record);
+      if (message == null) {
+        throw const DeltaOperationException('Accepted email is not projected.');
+      }
+      if (!message.isForwarded) {
+        await db.updateMessage(
+          message.copyWith(
+            pseudoMessageData: message.pseudoMessageDataWithForwarded(
+              forwardedFromJid: record.forwardedFromJid,
+              forwardedOriginalSenderLabel: record.forwardedOriginalSenderLabel,
+            ),
           ),
-          body: body,
-          subject: subject,
-          quotingStanzaId: quotingStanzaId,
-          replyToRfc724Mid: replyToRfc724Mid,
-          localBodyOverride: localBodyOverride,
-          htmlBody: htmlBody,
-          attachment: attachment,
-          calendarMethod: calendarMethod,
         );
-        return null;
-      }
-      rethrow;
-    }
-    if (msgId == null) return null;
-    if (recordLocally) {
-      await _deltaConsumerForAccount(accountId).hydrateMessage(msgId);
-      final db = await _databaseBuilder();
-      if (shareId != null) {
-        await db.insertMessageCopy(
-          shareId: shareId,
-          dcMsgId: msgId,
-          dcChatId: chatId,
-          dcAccountId: accountId,
-        );
-      }
-      if (quotingStanzaId != null) {
-        await _patchOutgoingEmailQuote(
-          db: db,
-          msgId: msgId,
-          accountId: accountId,
-          chatId: chatId,
-          quotingStanzaId: quotingStanzaId,
-        );
+        _checkSubmissionRecordSession(record);
       }
     }
-    _reportSuccessfulEmailSend(chat: chat, accountId: accountId);
-    return msgId;
+  }
+
+  Future<void> _retrySubmissionRecords({int? accountId}) async {
+    final records = _pendingSubmissionRecords.values.toList(growable: false);
+    for (final record in records) {
+      if (accountId != null && record.accountId != accountId) continue;
+      if (!identical(_pendingSubmissionRecords[record.key], record)) continue;
+      final result = await _recordAcceptedSubmission(
+        EmailSubmissionAccepted(messageId: record.messageId),
+        () => _writeSubmissionRecord(record, hydrate: true),
+      );
+      if (!result.localPersistenceFailed &&
+          identical(_pendingSubmissionRecords[record.key], record)) {
+        _pendingSubmissionRecords.remove(record.key);
+      }
+    }
+  }
+
+  Future<EmailSubmissionResult> _prepareSubmission(
+    Future<EmailSubmissionResult> Function() prepare,
+  ) async {
+    try {
+      return await prepare();
+    } on FanOutValidationException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on EmailServiceException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on EmailProvisioningException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on DeltaChatException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on DeltaSafeException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on FileSystemException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on SqliteException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on FormatException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on TimeoutException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    } on EmailDeltaWorkerRuntimeException catch (error) {
+      return EmailSubmissionNotSubmitted(error);
+    }
+  }
+
+  Future<EmailSubmissionAccepted> _recordAcceptedSubmission(
+    EmailSubmissionAccepted result,
+    Future<void> Function() record,
+  ) async {
+    try {
+      await record();
+      return result;
+    } on EmailServiceException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on EmailProvisioningException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on DeltaChatException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on FileSystemException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on SqliteException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on FormatException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    }
+    return result.withLocalPersistenceFailure();
   }
 
   void _reportSuccessfulEmailSend({
@@ -5662,41 +5849,7 @@ class EmailService {
     await db.updateMessage(row.copyWith(replyStanzaId: quotingStanzaId));
   }
 
-  Future<void> _recordFailedOutgoingEmail({
-    required int chatId,
-    required int accountId,
-    required Chat chat,
-    required String senderJid,
-    String? body,
-    String? subject,
-    String? quotingStanzaId,
-    String? replyToRfc724Mid,
-    String? localBodyOverride,
-    String? htmlBody,
-    EmailAttachment? attachment,
-    CalendarMethod? calendarMethod,
-  }) async {
-    await storeFailedOutgoingEmail(
-      database: await _databaseBuilder(),
-      databasePrefix: _databasePrefix,
-      chat: chat,
-      accountId: accountId,
-      chatId: chatId,
-      senderJid: senderJid,
-      body: body,
-      subject: subject,
-      quotingStanzaId: quotingStanzaId,
-      reply: (messageId: replyToRfc724Mid),
-      localBodyOverride: localBodyOverride,
-      htmlBody: htmlBody,
-      attachment: attachment,
-      attachmentMimeType: calendarMethod == null
-          ? null
-          : 'text/calendar; method=${calendarMethod.icsValue}; charset=UTF-8; component=VEVENT',
-    );
-  }
-
-  Future<int?> sendMessage({
+  Future<EmailSubmissionResult> sendMessage({
     required String chatId,
     required String body,
     String? subject,
@@ -5706,7 +5859,7 @@ class EmailService {
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
     Message? quotedMessage,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     if (quotedStanzaId != null && quotedMessage != null) {
       throw ArgumentError('An email send cannot carry two quote identities.');
@@ -5719,15 +5872,17 @@ class EmailService {
     }
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
-      return _sendDemoEmailMessage(
-        chat: chat,
-        body: body,
-        subject: subject,
-        htmlBody: htmlBody,
-        forwarded: forwarded,
-        forwardedFromJid: forwardedFromJid,
-        forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-        quotedStanzaId: localQuoteReference,
+      return EmailSubmissionAccepted(
+        messageId: await _sendDemoEmailMessage(
+          chat: chat,
+          body: body,
+          subject: subject,
+          htmlBody: htmlBody,
+          forwarded: forwarded,
+          forwardedFromJid: forwardedFromJid,
+          forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+          quotedStanzaId: localQuoteReference,
+        ),
       );
     }
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
@@ -5766,9 +5921,9 @@ class EmailService {
       forwardedFromJid: forwardedFromJid,
       forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
     );
-  }
+  });
 
-  Future<int?> _sendEmailText({
+  Future<EmailSubmissionResult> _sendEmailText({
     required Chat targetChat,
     required String body,
     String? subject,
@@ -5811,11 +5966,10 @@ class EmailService {
         participants: participants,
       );
     }
-    final int? msgId = await _sendAndRecordEmail(
+    final result = await _sendAndRecordEmail(
       chatId: deltaChatId,
       chat: binding.chat,
       accountId: binding.deltaAccountId,
-      operation: 'send email message',
       send: () => _transport.sendText(
         chatId: deltaChatId,
         body: payload.transmitText,
@@ -5829,44 +5983,17 @@ class EmailService {
         forcePlaintext: mode.forcePlaintext,
         skipAutocrypt: mode.skipAutocrypt,
       ),
-      body: payload.transmitText,
-      subject: normalizedSubject,
       quotingStanzaId: localQuoteReference,
-      replyToRfc724Mid: replyToRfc724Mid,
       shareId: shareId,
-      localBodyOverride: payload.displayText,
-      htmlBody: payload.htmlBody,
+      assignOriginator: true,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
     );
-    if (msgId == null) return null;
-    if (shareId != null) {
-      final db = await _databaseBuilder();
-      await db.assignShareOriginator(
-        shareId: shareId,
-        originatorDcAccountId: binding.deltaAccountId,
-        originatorDcMsgId: msgId,
-      );
-    }
-    if (forwarded) {
-      final db = await _databaseBuilder();
-      final message = await db.getMessageByDeltaId(
-        msgId,
-        deltaAccountId: binding.deltaAccountId,
-      );
-      if (message != null && !message.isForwarded) {
-        await db.updateMessage(
-          message.copyWith(
-            pseudoMessageData: message.pseudoMessageDataWithForwarded(
-              forwardedFromJid: forwardedFromJid,
-              forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-            ),
-          ),
-        );
-      }
-    }
-    return msgId;
+    return result;
   }
 
-  Future<int?> sendAttachment({
+  Future<EmailSubmissionResult> sendAttachment({
     required String chatId,
     required EmailAttachment attachment,
     String? subject,
@@ -5876,7 +6003,7 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
-  }) async {
+  }) => _prepareSubmission(() async {
     if (quotedDraft != null && quotedStanzaId != null) {
       throw ArgumentError(
         'An email attachment cannot carry two quote identities.',
@@ -5900,15 +6027,17 @@ class EmailService {
         : syntheticReply.quotedStanzaId;
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
-      return _sendDemoEmailAttachment(
-        chat: chat,
-        attachment: effectiveAttachment,
-        subject: effectiveSubject,
-        htmlCaption: effectiveHtmlCaption,
-        forwarded: forwarded,
-        forwardedFromJid: forwardedFromJid,
-        forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-        quotedStanzaId: draftQuotedStanzaId,
+      return EmailSubmissionAccepted(
+        messageId: await _sendDemoEmailAttachment(
+          chat: chat,
+          attachment: effectiveAttachment,
+          subject: effectiveSubject,
+          htmlCaption: effectiveHtmlCaption,
+          forwarded: forwarded,
+          forwardedFromJid: forwardedFromJid,
+          forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+          quotedStanzaId: draftQuotedStanzaId,
+        ),
       );
     }
     final ({Chat chat, Message message})? source;
@@ -5949,9 +6078,9 @@ class EmailService {
       forwardedFromJid: forwardedFromJid,
       forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
     );
-  }
+  });
 
-  Future<int?> _sendEmailAttachment({
+  Future<EmailSubmissionResult> _sendEmailAttachment({
     required Chat targetChat,
     required EmailAttachment effectiveAttachment,
     String? effectiveSubject,
@@ -5998,11 +6127,10 @@ class EmailService {
     final pendingAttachment = effectiveAttachment.copyWith(
       caption: payload.transmitText,
     );
-    final int? msgId = await _sendAndRecordEmail(
+    final result = await _sendAndRecordEmail(
       chatId: deltaChatId,
       chat: binding.chat,
       accountId: binding.deltaAccountId,
-      operation: 'send email attachment',
       send: () => calendarMethod == null
           ? _transport.sendAttachment(
               chatId: deltaChatId,
@@ -6031,43 +6159,14 @@ class EmailService {
               forcePlaintext: mode.forcePlaintext,
               skipAutocrypt: mode.skipAutocrypt,
             ),
-      body: pendingAttachment.caption,
-      subject: normalizedSubject,
       quotingStanzaId: storedQuotedStanzaId,
-      replyToRfc724Mid: replyToRfc724Mid,
-      calendarMethod: calendarMethod,
       shareId: shareId,
-      localBodyOverride: payload.displayText,
-      htmlBody: payload.htmlBody,
-      attachment: pendingAttachment,
+      assignOriginator: true,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
     );
-    if (msgId == null) return null;
-    if (shareId != null) {
-      final db = await _databaseBuilder();
-      await db.assignShareOriginator(
-        shareId: shareId,
-        originatorDcAccountId: binding.deltaAccountId,
-        originatorDcMsgId: msgId,
-      );
-    }
-    if (forwarded) {
-      final db = await _databaseBuilder();
-      final message = await db.getMessageByDeltaId(
-        msgId,
-        deltaAccountId: binding.deltaAccountId,
-      );
-      if (message != null && !message.isForwarded) {
-        await db.updateMessage(
-          message.copyWith(
-            pseudoMessageData: message.pseudoMessageDataWithForwarded(
-              forwardedFromJid: forwardedFromJid,
-              forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-            ),
-          ),
-        );
-      }
-    }
-    return msgId;
+    return result;
   }
 
   Future<FanOutSendReport> fanOutSend({
@@ -6164,6 +6263,7 @@ class EmailService {
     } else {
       effectiveSubject = normalizedSubject;
     }
+    final submissionGeneration = _credentialSession.generation;
     final resolution = await _resolveFanOutTargets(targets);
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
@@ -6242,16 +6342,15 @@ class EmailService {
     final bool originatorAlreadyCaptured =
         existingShare?.originatorDcAccountId != null &&
         existingShare?.originatorDcMsgId != null;
-    ({int accountId, int messageId})? originatorLocator;
+    _EmailSubmissionRecord? originatorRecord;
 
     Future<
       ({
         String chatId,
         Chat chat,
-        FanOutRecipientState state,
         int? accountId,
-        int? msgId,
-        Object? error,
+        int? nativeChatId,
+        EmailSubmissionResult submission,
       })
     >
     sendTo(Chat entry) async {
@@ -6259,7 +6358,7 @@ class EmailService {
       final EmailAttachment? outgoingAttachment = attachment?.copyWith(
         caption: captionPayload.transmitText,
       );
-      try {
+      final submission = await _prepareSubmission(() async {
         if (quotedChat != null) {
           _validateEmailFanOutQuoteTarget(
             targetChat: entry,
@@ -6272,33 +6371,18 @@ class EmailService {
         for (final MessageCopyData copy in existingCopies) {
           if (copy.dcChatId == chatId &&
               copy.dcAccountId == resolvedBinding.deltaAccountId) {
-            return (
-              chatId: entry.chatId,
-              chat: resolvedBinding.chat,
-              state: FanOutRecipientState.sent,
-              accountId: resolvedBinding.deltaAccountId,
-              msgId: copy.dcMsgId,
-              error: null,
-            );
+            return EmailSubmissionAccepted(messageId: copy.dcMsgId);
           }
         }
         final mode = _outgoingEncryptionModeForAccount(resolvedBinding.account);
-        int? msgId;
+        final EmailSubmissionResult result;
         if (outgoingAttachment != null) {
-          msgId = await _sendAndRecordEmail(
+          result = await _sendAndRecordEmail(
             chatId: chatId,
             chat: resolvedBinding.chat,
             accountId: resolvedBinding.deltaAccountId,
-            operation: 'fan-out attachment',
-            body: captionPayload.transmitText,
-            localBodyOverride: captionPayload.displayText,
-            htmlBody: captionPayload.htmlBody,
-            attachment: outgoingAttachment,
-            calendarMethod: calendarMethod,
-            subject: effectiveSubject,
             shareId: effectiveShareId,
             quotingStanzaId: localQuoteReference,
-            replyToRfc724Mid: replyToRfc724Mid,
             send: () => calendarMethod == null
                 ? _transport.sendAttachment(
                     chatId: chatId,
@@ -6330,18 +6414,12 @@ class EmailService {
                   ),
           );
         } else {
-          msgId = await _sendAndRecordEmail(
+          result = await _sendAndRecordEmail(
             chatId: chatId,
             chat: resolvedBinding.chat,
             accountId: resolvedBinding.deltaAccountId,
-            operation: 'fan-out message',
-            body: effectiveBodyPayload.transmitText,
-            localBodyOverride: effectiveBodyPayload.displayText,
-            htmlBody: effectiveBodyPayload.htmlBody,
-            subject: effectiveSubject,
             shareId: effectiveShareId,
             quotingStanzaId: localQuoteReference,
-            replyToRfc724Mid: replyToRfc724Mid,
             send: () => _transport.sendText(
               chatId: chatId,
               body: effectiveBodyPayload.transmitText,
@@ -6357,40 +6435,15 @@ class EmailService {
             ),
           );
         }
-        return (
-          chatId: entry.chatId,
-          chat: resolvedBinding.chat,
-          state: msgId == null
-              ? FanOutRecipientState.failed
-              : FanOutRecipientState.sent,
-          accountId: resolvedBinding.deltaAccountId,
-          msgId: msgId,
-          error: null,
-        );
-      } on Exception catch (error, stackTrace) {
-        final targetId = entry.deltaChatId != null
-            ? 'dc-${entry.deltaChatId}'
-            : 'unresolved-recipient';
-        _log.warning(
-          'Failed to send fan-out message to $targetId',
-          error,
-          stackTrace,
-        );
-        final Chat failedChat;
-        if (binding == null) {
-          failedChat = entry;
-        } else {
-          failedChat = binding.chat;
-        }
-        return (
-          chatId: entry.chatId,
-          chat: failedChat,
-          state: FanOutRecipientState.notSubmitted,
-          accountId: binding?.deltaAccountId,
-          msgId: null,
-          error: error,
-        );
-      }
+        return result;
+      });
+      return (
+        chatId: entry.chatId,
+        chat: binding == null ? entry : binding!.chat,
+        accountId: binding?.deltaAccountId,
+        nativeChatId: binding?.deltaChatId,
+        submission: submission,
+      );
     }
 
     final results =
@@ -6398,10 +6451,9 @@ class EmailService {
           ({
             String chatId,
             Chat chat,
-            FanOutRecipientState state,
             int? accountId,
-            int? msgId,
-            Object? error,
+            int? nativeChatId,
+            EmailSubmissionResult submission,
           })
         >[];
     final targetsToSend = targetChatsByJid.values.toList(growable: false);
@@ -6420,38 +6472,65 @@ class EmailService {
     for (final result in results) {
       final resolvedTargets = resolution.targetsByChatJid[result.chatId];
       if (resolvedTargets == null) {
-        continue;
+        throw StateError('Submitted email has no requested recipients.');
       }
       for (final resolved in resolvedTargets) {
         statuses.add(
-          FanOutRecipientStatus(
+          FanOutRecipientStatus.fromSubmission(
             recipientKey: resolved.intent.recipientKey,
             requestedTarget: resolved.requestedTarget,
             resolvedChat: result.chat,
-            state: result.state,
-            deltaMsgId: result.msgId,
-            error: result.error,
+            submission: result.submission,
           ),
         );
       }
-      if (!originatorAlreadyCaptured &&
-          originatorLocator == null &&
-          result.accountId != null &&
-          result.msgId != null) {
-        originatorLocator = (
-          accountId: result.accountId!,
-          messageId: result.msgId!,
-        );
+      if (!originatorAlreadyCaptured && originatorRecord == null) {
+        if (result.submission case EmailSubmissionAccepted(:final messageId)) {
+          final accountId = result.accountId;
+          if (accountId == null) {
+            throw StateError('Accepted email has no originating account.');
+          }
+          final nativeChatId = result.nativeChatId;
+          if (nativeChatId == null) {
+            throw StateError('Accepted email has no native conversation.');
+          }
+          originatorRecord = _EmailSubmissionRecord(
+            generation: submissionGeneration,
+            accountId: accountId,
+            messageId: messageId,
+            chatId: nativeChatId,
+            localChatId: result.chat.chatId,
+            shareId: effectiveShareId,
+            quotingStanzaId: localQuoteReference,
+            assignOriginator: true,
+          );
+        }
       }
     }
 
-    final resolvedOriginatorLocator = originatorLocator;
-    if (!originatorAlreadyCaptured && resolvedOriginatorLocator != null) {
-      await db.assignShareOriginator(
-        shareId: effectiveShareId,
-        originatorDcAccountId: resolvedOriginatorLocator.accountId,
-        originatorDcMsgId: resolvedOriginatorLocator.messageId,
+    final resolvedOriginatorRecord = originatorRecord;
+    if (!originatorAlreadyCaptured && resolvedOriginatorRecord != null) {
+      final originatorResult = await _recordAcceptedSubmission(
+        EmailSubmissionAccepted(messageId: resolvedOriginatorRecord.messageId),
+        () async {
+          _checkSubmissionRecordSession(resolvedOriginatorRecord);
+          await db.assignShareOriginator(
+            shareId: effectiveShareId,
+            originatorDcAccountId: resolvedOriginatorRecord.accountId,
+            originatorDcMsgId: resolvedOriginatorRecord.messageId,
+          );
+          _checkSubmissionRecordSession(resolvedOriginatorRecord);
+        },
       );
+      if (originatorResult.localPersistenceFailed) {
+        if (submissionGeneration == _credentialSession.generation) {
+          _pendingSubmissionRecords[resolvedOriginatorRecord.key] =
+              resolvedOriginatorRecord;
+        }
+        for (var index = 0; index < statuses.length; index++) {
+          statuses[index] = statuses[index].withLocalPersistenceFailure();
+        }
+      }
     }
 
     final attachmentWarning =
@@ -6558,7 +6637,7 @@ class EmailService {
               recipientKey: target.recipientKey,
               requestedTarget: FanOutRecipientTargetSnapshot.fromIntent(target),
               resolvedChat: chat,
-              state: FanOutRecipientState.sent,
+              state: FanOutRecipientState.submitted,
               deltaMsgId: deltaMsgId,
             ),
           );
@@ -6914,19 +6993,19 @@ class EmailService {
     return attachments.isEmpty ? null : attachments.first;
   }
 
-  Future<int?> sendToAddress({
+  Future<EmailSubmissionResult> sendToAddress({
     required String address,
     String? displayName,
     required String body,
     String? subject,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     final chat = await ensureChatForAddress(
       address: address,
       displayName: displayName,
     );
     return sendMessage(chatId: chat.chatId, body: body, subject: subject);
-  }
+  });
 
   Future<void> handleNetworkAvailable() =>
       _enqueueNetworkTransition(_EmailNetworkTransition.available);
@@ -7344,6 +7423,7 @@ class EmailService {
     }
     final forceProjection = force || source == 'explicit';
     if (!forceProjection &&
+        _pendingSubmissionRecords.isEmpty &&
         _hasRecentChatlistRefreshCovering(accountId: accountId)) {
       _traceEmailOperation(
         'email.chatlistRefresh',
@@ -7393,6 +7473,7 @@ class EmailService {
           allowExistingHistoryImportProjection:
               allowExistingHistoryImportProjection,
         );
+        await _retrySubmissionRecords(accountId: accountId);
         _traceEmailOperation(
           'email.chatlistRefresh',
           'end',
@@ -16501,7 +16582,7 @@ class EmailService {
     }
     final metadataId = message.fileMetadataID;
     if (metadataId == null) {
-      final msgId = await _sendEmailText(
+      final result = await _sendEmailText(
         targetChat: chat,
         body: message.plainText,
         htmlBody: message.normalizedHtmlBody,
@@ -16512,7 +16593,7 @@ class EmailService {
         forwardedFromJid: message.forwardedFromJid,
         forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
       );
-      return msgId != null;
+      return result is EmailSubmissionAccepted;
     }
     final db = await _databaseBuilder();
     final metadata = await db.getFileMetadata(metadataId);
@@ -16541,7 +16622,7 @@ class EmailService {
         throw const FormatException('Stored calendar method is unsupported.');
       }
     }
-    final msgId = await _sendEmailAttachment(
+    final result = await _sendEmailAttachment(
       targetChat: chat,
       effectiveAttachment: attachment,
       effectiveSubject: message.subject,
@@ -16553,25 +16634,27 @@ class EmailService {
       forwardedFromJid: message.forwardedFromJid,
       forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
     );
-    return msgId != null;
+    return result is EmailSubmissionAccepted;
   }
 
-  Future<int?> sendReply({
+  Future<EmailSubmissionResult> sendReply({
     required String chatId,
     required String body,
     required Message quotedMessage,
     String? subject,
     String? htmlBody,
-  }) async {
+  }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
-      return _sendDemoEmailMessage(
-        chat: chat,
-        body: body,
-        subject: subject,
-        htmlBody: htmlBody,
-        quotedStanzaId: quotedMessage.stanzaID,
+      return EmailSubmissionAccepted(
+        messageId: await _sendDemoEmailMessage(
+          chat: chat,
+          body: body,
+          subject: subject,
+          htmlBody: htmlBody,
+          quotedStanzaId: quotedMessage.stanzaID,
+        ),
       );
     }
     final source = await _storedReplySource(quotedMessage);
@@ -16591,7 +16674,7 @@ class EmailService {
       htmlBody: syntheticReply.htmlBody,
       quotedMessage: storedQuotedMessage,
     );
-  }
+  });
 
   Future<DeltaQuotedMessage?> getQuotedMessage(Message message) async {
     final deltaId = message.deltaMsgId;

@@ -1839,7 +1839,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
           .where(
             (key) =>
                 body != _submittedBody ||
-                action!.incompleteRecipientKeys.contains(key),
+                action!.defaultRetryRecipientKeys.contains(key),
           )
           .toSet();
     });
@@ -1871,7 +1871,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
           .map((recipient) => recipient.recipientKey)
           .toSet();
       setState(
-        () => _selectedRecipientKeys = action!.incompleteRecipientKeys
+        () => _selectedRecipientKeys = action!.defaultRetryRecipientKeys
             .where(visibleKeys.contains)
             .toSet(),
       );
@@ -2064,6 +2064,8 @@ class MeetingRecipientSelectionList extends StatelessWidget {
                             context.l10n.meetingPreviousSendCompleted,
                           SendRecipientOutcome.failed =>
                             context.l10n.meetingPreviousSendFailed,
+                          SendRecipientOutcome.unknown =>
+                            context.l10n.emailSubmissionUnknown,
                           SendRecipientOutcome.notAttempted =>
                             context.l10n.meetingPreviousSendNotAttempted,
                         },

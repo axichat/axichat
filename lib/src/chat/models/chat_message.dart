@@ -61,6 +61,8 @@ enum ChatMessageKey {
   draftConflictSendBlocked,
   draftSendInProgress,
   chatComposerPartialSendWarning,
+  emailSubmissionUnknown,
+  emailSubmissionLocalRecordFailed,
   chatEmailResendFailedDetails,
   chatDraftSaved,
   chatDraftSaveFailed,
@@ -108,6 +110,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     String? moderationAction,
     String? moderationTarget,
   }) => switch (this) {
+    ChatMessageKey.emailSubmissionUnknown => l10n.emailSubmissionUnknown,
+    ChatMessageKey.emailSubmissionLocalRecordFailed => l10n.emailSubmissionLocalRecordFailed,
     ChatMessageKey.verificationRepairRequested =>
       l10n.verificationRepairRequested,
     ChatMessageKey.messageErrorServiceUnavailable =>

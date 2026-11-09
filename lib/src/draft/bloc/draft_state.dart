@@ -116,10 +116,12 @@ final class DraftSendComplete extends DraftState {
     super.retryingSyncItems,
     this.ownerId,
     this.remainingDraft,
+    this.localPersistenceFailed = false,
   });
 
   final String? ownerId;
   final Draft? remainingDraft;
+  final bool localPersistenceFailed;
 
   @override
   List<Object?> get props => [
@@ -130,6 +132,7 @@ final class DraftSendComplete extends DraftState {
     retryingSyncItems,
     ownerId,
     remainingDraft,
+    localPersistenceFailed,
   ];
 }
 
