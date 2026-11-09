@@ -513,11 +513,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       }
       _applySettingsSideEffects(nextState);
     }
+    final savedLoginStore = _savedLoginStore;
+    final savedLoginCleared =
+        savedLoginStore != null &&
+        await savedLoginStore.clearPrincipal(normalizedAccountJid);
     await _removeBackgroundMessagingPreference(normalizedAccountJid);
-    await _removeDismissedAccount(
-      key: CredentialStore.registerKey('account_welcome_shown_by_address_v1'),
-      accountJid: normalizedAccountJid,
-    );
     await _removeDismissedAccount(
       key: _emailWebViewTipShownKey,
       accountJid: normalizedAccountJid,
@@ -531,6 +531,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       accountJid: normalizedAccountJid,
     );
     await _persistHydratedEnvelope();
+    if (!savedLoginCleared) {
+      throw PlatformException(code: 'saved_login_preferences_cleanup_failed');
+    }
   }
 
   Future<bool> backgroundMessagingEnabledForAccount(String? accountJid) async {
@@ -856,10 +859,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  Future<bool> accountWelcomeShownFor(String? accountJid) async {
+  Future<bool?> accountWelcomeShownFor(String? accountJid) async {
     final principal = _normalizedAccountJid(accountJid);
     if (principal == null) return true;
-    return await _savedLoginStore?.welcomeShown(principal) == true;
+    return _savedLoginStore?.welcomeShown(principal);
   }
 
   Future<bool> markAccountWelcomeShownFor(String? accountJid) async {
@@ -869,17 +872,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         _normalizedAccountJid(_xmppService?.myJid) != principal) {
       return false;
     }
-    await Future.wait(_pendingSettingsWrites.values.toList(growable: false));
-    try {
-      await _persistHydratedEnvelope();
-    } on FileSystemException {
-      return false;
-    }
+    await _pendingSettingsWrites[GlobalSettingId.allowOfflineAccess];
     if (_normalizedAccountJid(_xmppService?.myJid) != principal ||
         state.globalSettingStatuses[GlobalSettingId.allowOfflineAccess] ==
             RequestStatus.failure) {
       return false;
     }
+    final credentials = _credentialStore;
+    if (credentials == null) return false;
+    final remembered = await credentials.readResult(
+      key: rememberMeChoiceCredentialKey(),
+    );
+    if (remembered is CredentialReadFailure) return false;
+    final rememberMe =
+        remembered is CredentialReadAbsent ||
+        remembered is CredentialReadValue && remembered.value == 'true';
     final choice = state.allowOfflineAccess;
     final store = _savedLoginStore;
     if (store == null ||
@@ -890,7 +897,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         _normalizedAccountJid(_xmppService?.myJid) != principal) {
       return false;
     }
-    if (!await store.writeAccess(principal, choice)) {
+    if (rememberMe && !await store.writeAccess(principal, choice)) {
       return false;
     }
     if (_normalizedAccountJid(_xmppService?.myJid) != principal) return false;

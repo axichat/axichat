@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/env.dart';
@@ -3315,18 +3316,34 @@ class OfflineAccessSetting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      BlocBuilder<SettingsCubit, SettingsState>(
-        builder: (context, state) => _SettingsSwitchRow(
-          title: context.l10n.settingsAllowOfflineAccess,
-          subtitle: context.l10n.settingsAllowOfflineAccessDescription,
-          state: state,
-          settingId: GlobalSettingId.allowOfflineAccess,
-          value: state.allowOfflineAccess,
-          enabled: enabled,
-          chats: const [],
-          contentPadding: contentPadding,
-          onChanged: (enabled) =>
-              context.read<SettingsCubit>().setAllowOfflineAccess(enabled),
-        ),
+      BlocSelector<
+        AuthenticationCubit,
+        AuthenticationState,
+        SavedLoginAvailability
+      >(
+        selector: (state) => state is AuthenticationComplete
+            ? state.savedLoginAvailability
+            : SavedLoginAvailability.incomplete,
+        builder: (context, availability) =>
+            BlocBuilder<SettingsCubit, SettingsState>(
+              builder: (context, state) => _SettingsSwitchRow(
+                title: context.l10n.settingsAllowOfflineAccess,
+                subtitle:
+                    availability.description(context.l10n) ??
+                    context.l10n.settingsAllowOfflineAccessDescription,
+                state: state,
+                settingId: GlobalSettingId.allowOfflineAccess,
+                value: state.allowOfflineAccess,
+                enabled:
+                    enabled &&
+                    (state.allowOfflineAccess ||
+                        availability.allowsOfflineAccess),
+                chats: const [],
+                contentPadding: contentPadding,
+                onChanged: (enabled) => context
+                    .read<SettingsCubit>()
+                    .setAllowOfflineAccess(enabled),
+              ),
+            ),
       );
 }
