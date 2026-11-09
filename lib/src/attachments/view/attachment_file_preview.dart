@@ -809,29 +809,31 @@ class AttachmentPreviewMetadataSummary extends StatelessWidget {
     final detailText = mimeType == null || mimeType.isEmpty
         ? sizeLabel
         : '$sizeLabel - $mimeType';
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          sanitizeUnicodeControls(attachment.fileName).value,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small.copyWith(
-            color: ghostColors.foreground,
-            fontWeight: FontWeight.w600,
+    return AxiSelectionArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            sanitizeUnicodeControls(attachment.fileName).value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.small.copyWith(
+              color: ghostColors.foreground,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        SizedBox(height: spacing.xxs),
-        Text(
-          detailText,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small.copyWith(
-            color: ghostColors.foreground,
+          SizedBox(height: spacing.xxs),
+          Text(
+            detailText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.small.copyWith(
+              color: ghostColors.foreground,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

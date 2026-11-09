@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/axi_avatar.dart';
+import 'package:axichat/src/common/ui/axi_selection_area.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -26,14 +27,16 @@ class AccountAddressLabel extends StatelessWidget {
   Widget build(BuildContext context) => AxiTooltip(
     triggerMode: triggerMode,
     builder: (context) => Text(context.l10n.chatsAccountLabel(address)),
-    child: Text(
-      context.designMode.isRefined
-          ? address
-          : context.l10n.chatsAccountLabel(address),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: textAlign,
-      style: context.textTheme.metadata,
+    child: AxiSelectionArea(
+      child: Text(
+        context.designMode.isRefined
+            ? address
+            : context.l10n.chatsAccountLabel(address),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlign,
+        style: context.textTheme.metadata,
+      ),
     ),
   );
 }

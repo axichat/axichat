@@ -665,24 +665,26 @@ class _MeetingSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: context.spacing.l),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (context.designMode.isRefined)
-            Text(title, style: context.textTheme.fieldLabelSecondary)
-          else
-            TaskSectionHeader(title: title, uppercase: false),
-          SizedBox(height: context.spacing.s),
-          child,
-          if (!context.designMode.isRefined) ...[
-            SizedBox(height: context.spacing.m),
-            Divider(
-              height: context.borderSide.width,
-              thickness: context.borderSide.width,
-              color: context.borderSide.color,
-            ),
+      child: AxiSelectionArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (context.designMode.isRefined)
+              Text(title, style: context.textTheme.fieldLabelSecondary)
+            else
+              TaskSectionHeader(title: title, uppercase: false),
+            SizedBox(height: context.spacing.s),
+            child,
+            if (!context.designMode.isRefined) ...[
+              SizedBox(height: context.spacing.m),
+              Divider(
+                height: context.borderSide.width,
+                thickness: context.borderSide.width,
+                color: context.borderSide.color,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1104,7 +1106,7 @@ class _MeetingSummaryLine extends StatelessWidget {
           color: foregroundColor ?? context.colorScheme.mutedForeground,
         ),
         SizedBox(width: context.spacing.s),
-        Expanded(child: child),
+        Expanded(child: AxiSelectionArea(child: child)),
       ],
     );
   }

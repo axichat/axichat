@@ -41,67 +41,69 @@ class ComposerQuoteBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: context.designMode.isRefined
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: context.l10n.chatReplyingToComposer,
-                              style: textTheme.supporting,
-                            ),
-                            if (hasSenderLabel)
+            child: AxiSelectionArea(
+              child: context.designMode.isRefined
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            children: [
                               TextSpan(
-                                text: ' $normalizedSenderLabel',
-                                style: textTheme.fieldLabel,
+                                text: context.l10n.chatReplyingToComposer,
+                                style: textTheme.supporting,
                               ),
-                          ],
+                              if (hasSenderLabel)
+                                TextSpan(
+                                  text: ' $normalizedSenderLabel',
+                                  style: textTheme.fieldLabel,
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: spacing.xs),
-                      Text(
-                        previewText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.supporting,
-                      ),
-                    ],
-                  )
-                : hasSenderLabel
-                ? ReplyingToPreviewText(
-                    senderLabel: normalizedSenderLabel,
-                    quoteText: previewText,
-                    alignRight: isSelf,
-                    textAlign: isSelf ? TextAlign.end : TextAlign.start,
-                    replyPrefix: context.l10n.chatReplyingToComposer,
-                    baseStyleOverride: baseStyle,
-                    prefixStyleOverride: textTheme.sectionLabelLg,
-                    senderStyleOverride: senderStyle,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        context.l10n.chatReplyingToComposer,
-                        style: textTheme.sectionLabelLg,
-                      ),
-                      SizedBox(height: spacing.xxs),
-                      Text(
-                        previewText,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: baseStyle.copyWith(
-                          color: colors.mutedForeground,
+                        SizedBox(height: spacing.xs),
+                        Text(
+                          previewText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.supporting,
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    )
+                  : hasSenderLabel
+                  ? ReplyingToPreviewText(
+                      senderLabel: normalizedSenderLabel,
+                      quoteText: previewText,
+                      alignRight: isSelf,
+                      textAlign: isSelf ? TextAlign.end : TextAlign.start,
+                      replyPrefix: context.l10n.chatReplyingToComposer,
+                      baseStyleOverride: baseStyle,
+                      prefixStyleOverride: textTheme.sectionLabelLg,
+                      senderStyleOverride: senderStyle,
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          context.l10n.chatReplyingToComposer,
+                          style: textTheme.sectionLabelLg,
+                        ),
+                        SizedBox(height: spacing.xxs),
+                        Text(
+                          previewText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: baseStyle.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
           SizedBox(width: spacing.s),
           AxiIconButton.ghost(

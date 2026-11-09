@@ -42,6 +42,7 @@ export 'axi_dialog_fab.dart';
 export 'axi_directional_indexed_stack.dart';
 export 'axi_dropdown.dart';
 export 'axi_error_text.dart';
+export 'package:axichat/src/common/ui/axi_selection_area.dart';
 export 'axi_fab.dart';
 export 'modal_close_button.dart';
 export 'axi_fade_indexed_stack.dart';

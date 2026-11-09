@@ -305,6 +305,9 @@ class _AxiListTileState extends State<AxiListTile> {
     if (widget.menuItems != null) {
       child = AxiContextMenuRegion(items: widget.menuItems!, child: child);
     }
+    if (!_interactive && widget.menuItems?.isNotEmpty != true) {
+      child = AxiSelectionArea(child: child);
+    }
     return child;
   }
 }

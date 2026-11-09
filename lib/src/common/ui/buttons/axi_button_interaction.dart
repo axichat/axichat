@@ -206,7 +206,7 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
             builder: (context, focused, child) => child!,
             child: ExcludeSemantics(
               excluding: widget.semanticLabel != null,
-              child: widget.child,
+              child: SelectionContainer.disabled(child: widget.child),
             ),
           ),
         ),

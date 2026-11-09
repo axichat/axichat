@@ -56,24 +56,26 @@ class AxiModalHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget titleBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        DefaultTextStyle.merge(
-          style: context.modalHeaderTextStyle,
-          child: title,
-        ),
-        if (subtitle != null) ...[
-          SizedBox(height: context.spacing.xs),
+    final Widget titleBlock = AxiSelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           DefaultTextStyle.merge(
-            style: context.textTheme.muted.copyWith(
-              color: context.colorScheme.mutedForeground,
-            ),
-            child: subtitle!,
+            style: context.modalHeaderTextStyle,
+            child: title,
           ),
+          if (subtitle != null) ...[
+            SizedBox(height: context.spacing.xs),
+            DefaultTextStyle.merge(
+              style: context.textTheme.muted.copyWith(
+                color: context.colorScheme.mutedForeground,
+              ),
+              child: subtitle!,
+            ),
+          ],
         ],
-      ],
+      ),
     );
 
     final Widget content = Padding(

@@ -289,39 +289,17 @@ class _MessageTextSelectionArea extends StatefulWidget {
 }
 
 class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
-  final FocusNode _focusNode = FocusNode();
   final AxiPopoverController _menuController = AxiPopoverController();
   SelectedContent? _selectedContent;
 
   @override
-  void initState() {
-    super.initState();
-    _focusNode.canRequestFocus = !FocusManager.instance.isTextInputFocused;
-    FocusManager.instance.addListener(_syncFocusAvailability);
-  }
-
-  @override
   void dispose() {
-    FocusManager.instance.removeListener(_syncFocusAvailability);
-    _focusNode.dispose();
     _menuController.dispose();
     super.dispose();
   }
 
-  void _syncFocusAvailability() {
-    if (_focusNode.canRequestFocus !=
-        !FocusManager.instance.isTextInputFocused) {
-      _focusNode.canRequestFocus = !FocusManager.instance.isTextInputFocused;
-    }
-  }
-
   void _handleSelectionChanged(SelectedContent? selectedContent) {
     setState(() => _selectedContent = selectedContent);
-    if (selectedContent == null || selectedContent.plainText.isEmpty) {
-      return;
-    }
-    _focusNode.canRequestFocus = true;
-    _focusNode.requestFocus();
   }
 
   @override
@@ -332,8 +310,7 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
       secondaryTapEnabled:
           _selectedContent == null || _selectedContent!.plainText.isEmpty,
       longPressEnabled: false,
-      child: SelectionArea(
-        focusNode: _focusNode,
+      child: AxiSelectionArea(
         onSelectionChanged: _handleSelectionChanged,
         contextMenuBuilder: (context, selectableRegionState) =>
             _menuController.isOpen

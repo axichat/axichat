@@ -28,11 +28,13 @@ class PrincipalAccountActionNotice extends StatelessWidget {
         selector: (state) => state.jid,
         builder: (context, jid) {
           final account = normalizedBareAddressValue(jid);
-          return Text(
-            account == null
-                ? context.l10n.conversationAccountUnavailable
-                : context.l10n.conversationPrincipalOnly(account),
-            style: context.textTheme.muted,
+          return AxiSelectionArea(
+            child: Text(
+              account == null
+                  ? context.l10n.conversationAccountUnavailable
+                  : context.l10n.conversationPrincipalOnly(account),
+              style: context.textTheme.muted,
+            ),
           );
         },
       );

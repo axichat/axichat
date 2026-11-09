@@ -2,6 +2,7 @@
 // Copyright (C) 2026-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_selection_area.dart';
 import 'package:flutter/widgets.dart';
 
 class AxiErrorText extends StatelessWidget {
@@ -11,10 +12,12 @@ class AxiErrorText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      data,
-      style: context.textTheme.small.copyWith(
-        color: context.colorScheme.destructive,
+    return AxiSelectionArea(
+      child: Text(
+        data,
+        style: context.textTheme.small.copyWith(
+          color: context.colorScheme.destructive,
+        ),
       ),
     );
   }
