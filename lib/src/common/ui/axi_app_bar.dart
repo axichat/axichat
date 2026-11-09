@@ -11,42 +11,41 @@ class AxiAppBar extends StatelessWidget {
     this.trailing,
     this.showTitle = true,
     this.leading,
+    this.startInset,
   });
 
   final Widget? trailing;
   final bool showTitle;
   final Widget? leading;
+  final double? startInset;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final Widget title = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (leading != null) ...[
+          Flexible(child: leading!),
+          SizedBox(width: spacing.s),
+        ],
+        Flexible(
+          child: AxiSelectionArea(
+            child: Text(appDisplayName, style: context.pageTitleTextStyle),
+          ),
+        ),
+      ],
+    );
     final Widget content = showTitle
-        ? OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.end,
-            spacing: spacing.s,
-            overflowSpacing: spacing.s,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (leading != null) ...[
-                    Flexible(child: leading!),
-                    SizedBox(width: spacing.s),
-                  ],
-                  Flexible(
-                    child: AxiSelectionArea(
-                      child: Text(
-                        appDisplayName,
-                        style: context.pageTitleTextStyle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              ?trailing,
-            ],
-          )
+        ? context.designMode.isRefined && trailing != null
+              ? AxiAdaptiveRow(leading: title, trailing: trailing!)
+              : OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  spacing: spacing.s,
+                  overflowSpacing: spacing.s,
+                  children: [title, ?trailing],
+                )
         : leading != null && trailing != null
         ? Row(
             children: [
@@ -74,7 +73,10 @@ class AxiAppBar extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.m),
+          padding: EdgeInsetsDirectional.only(
+            start: startInset ?? spacing.m,
+            end: spacing.m,
+          ),
           child: showTitle || (leading != null && trailing != null)
               ? Align(heightFactor: 1, child: content)
               : content,

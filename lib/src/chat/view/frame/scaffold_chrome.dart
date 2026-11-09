@@ -412,7 +412,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             ? 0
             : (context.sizing.iconButtonTapTarget * chatActionCount) +
                   (actionSpacing * math.max(0, chatActionCount - 1));
-        final showTitleAvatar = !isEmailBacked && chatEntity != null;
+        final canShowTitleAvatar = !isEmailBacked && chatEntity != null;
         final titleSize = measureText(
           state.chat?.displayName ?? _emptyText,
           titleStyle,
@@ -429,7 +429,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
           titleMinWidth,
           math.min(
             appBarWidth / 2,
-            (showTitleAvatar
+            (canShowTitleAvatar
                     ? context.sizing.iconButtonSize + avatarTitleSpacing
                     : 0.0) +
                 math.max(titleSize.width, subtitleSize.width),
@@ -464,104 +464,148 @@ class _ChatScaffoldLayout extends StatelessWidget {
                       visibleLeadingButtonCount) +
                   (leadingSpacing * math.max(0, visibleLeadingButtonCount - 1));
 
-        return Scaffold(
-          backgroundColor: context.colorScheme.background,
-          appBar: _ChatScaffoldAppBar(
-            toolbarHeight: toolbarHeight,
-            owner: owner,
-            state: state,
-            chatEntity: chatEntity,
-            jid: jid,
-            selfIdentity: selfIdentity,
-            isGroupChat: isGroupChat,
-            isEmailBacked: isEmailBacked,
-            isChatBlocked: isChatBlocked,
-            showingChatCalendar: showingChatCalendar,
-            canShowSettings: canShowSettings,
-            isSettingsRoute: isSettingsRoute,
-            showCloseButton: showCloseButton,
-            collapseAppBarActions: collapseAppBarActions,
-            showTitleAvatar: showTitleAvatar,
-            canRenameContact: canRenameContact,
-            pinnedCount: pinnedCount,
-            navigationActionCount: navigationActionCount,
-            visibleLeadingButtonCount: visibleLeadingButtonCount,
-            navigationActions: navigationActions,
-            secondaryLabel: secondaryLabel,
-            linkedAccountLabel: linkedAccountLabel,
-            canToggleEncryption: canToggleEncryption,
-            avatarTooltip: avatarTooltip,
-            titleStyle: titleStyle,
-            subtitleStyle: subtitleStyle,
-            appBarTitleSpacing: appBarTitleSpacing,
-            appBarActionsPadding: appBarActionsPadding,
-            leadingWidth: leadingWidth,
-            leadingInset: leadingInset,
-            leadingSpacing: leadingSpacing,
-            navigationActionsWidth: navigationActionsWidth,
-            actionSpacing: actionSpacing,
-            trailingActionsAvailableWidth: trailingActionsAvailableWidth,
-            avatarTitleSpacing: avatarTitleSpacing,
-            onToggleCollapseLongEmails: onToggleCollapseLongEmails,
-          ),
-          body: _ChatScaffoldBody(
-            owner: owner,
-            state: state,
-            chatEntity: chatEntity,
-            readOnly: readOnly,
-            isSelfChat: isSelfChat,
-            isWelcomeChat: isWelcomeChat,
-            isGroupChat: isGroupChat,
-            isEmailComposer: isEmailComposer,
-            chatCalendarAvailable: chatCalendarAvailable,
-            calendarSurfaceActive: calendarSurfaceActive,
-            personalCalendarAvailable: personalCalendarAvailable,
-            currentUserId: currentUserId,
-            selfXmppJid: selfXmppJid,
-            selfIdentity: selfIdentity,
-            selfAvatarPath: selfAvatarPath,
-            myOccupantJid: myOccupantJid,
-            selfNick: selfNick,
-            user: user,
-            normalizedXmppSelfJid: normalizedXmppSelfJid,
-            normalizedEmailSelfJid: normalizedEmailSelfJid,
-            resolvedEmailSelfJid: resolvedEmailSelfJid,
-            resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
-            availabilityActorId: availabilityActorId,
-            accountJidForPins: accountJidForPins,
-            attachmentsBlockedForChat: attachmentsBlockedForChat,
-            searchFiltering: searchFiltering,
-            searchResults: searchResults,
-            shareContexts: shareContexts,
-            shareReplies: shareReplies,
-            showAttachmentWarning: showAttachmentWarning,
-            availableChats: availableChats,
-            recipients: recipients,
-            pendingAttachments: pendingAttachments,
-            settingsState: settingsState,
-            settingsSnapshot: settingsSnapshot,
-            composerSendOnEnter: composerSendOnEnter,
-            draftRevisionCurrent: draftRevisionCurrent,
-            attachmentsEnabled: attachmentsEnabled,
-            canTogglePins: canTogglePins,
-            roomBootstrapInProgress: roomBootstrapInProgress,
-            roomJoinFailed: roomJoinFailed,
-            roomJoinFailureState: roomJoinFailureState,
-            latestStatuses: latestStatuses,
-            canRenameContact: canRenameContact,
-            isChatBlocked: isChatBlocked,
-            chatBlocklistEntry: chatBlocklistEntry,
-            blockAddress: blockAddress,
-            isEmailBacked: isEmailBacked,
-            profileJid: profileJid,
-            avatarPathForBareJid: avatarPathForBareJid,
-            avatarPathForTypingParticipant: avatarPathForTypingParticipant,
-            onClearQuote: onClearQuote,
+        final trailingControlsWidth =
+            actionsPaddingWidth +
+            (canToggleEncryption ? context.sizing.iconButtonTapTarget : 0) +
+            (jid == null
+                ? 0
+                : collapseAppBarActions
+                ? context.sizing.iconButtonTapTarget
+                : chatActionsWidth);
+        final availableTitleWidth = math.max(
+          0.0,
+          appBarWidth -
+              MediaQuery.paddingOf(context).horizontal -
+              leadingWidth -
+              toolbarMiddleSpacingWidth -
+              trailingControlsWidth,
+        );
+        final showTitleAvatar =
+            canShowTitleAvatar &&
+            (!context.designMode.isRefined ||
+                availableTitleWidth >=
+                    context.sizing.iconButtonSize +
+                        avatarTitleSpacing +
+                        titleMinWidth);
+        return _ChatHeaderLayout(
+          titleInset:
+              leadingWidth +
+              appBarTitleSpacing +
+              (showTitleAvatar
+                  ? context.sizing.iconButtonSize + avatarTitleSpacing
+                  : 0),
+          child: Scaffold(
+            backgroundColor: context.colorScheme.background,
+            appBar: _ChatScaffoldAppBar(
+              toolbarHeight: toolbarHeight,
+              owner: owner,
+              state: state,
+              chatEntity: chatEntity,
+              jid: jid,
+              selfIdentity: selfIdentity,
+              isGroupChat: isGroupChat,
+              isEmailBacked: isEmailBacked,
+              isChatBlocked: isChatBlocked,
+              showingChatCalendar: showingChatCalendar,
+              canShowSettings: canShowSettings,
+              isSettingsRoute: isSettingsRoute,
+              showCloseButton: showCloseButton,
+              collapseAppBarActions: collapseAppBarActions,
+              showTitleAvatar: showTitleAvatar,
+              canRenameContact: canRenameContact,
+              pinnedCount: pinnedCount,
+              navigationActionCount: navigationActionCount,
+              visibleLeadingButtonCount: visibleLeadingButtonCount,
+              navigationActions: navigationActions,
+              secondaryLabel: secondaryLabel,
+              linkedAccountLabel: linkedAccountLabel,
+              canToggleEncryption: canToggleEncryption,
+              avatarTooltip: avatarTooltip,
+              titleStyle: titleStyle,
+              subtitleStyle: subtitleStyle,
+              appBarTitleSpacing: appBarTitleSpacing,
+              appBarActionsPadding: appBarActionsPadding,
+              leadingWidth: leadingWidth,
+              leadingInset: leadingInset,
+              leadingSpacing: leadingSpacing,
+              navigationActionsWidth: navigationActionsWidth,
+              actionSpacing: actionSpacing,
+              trailingActionsAvailableWidth: trailingActionsAvailableWidth,
+              avatarTitleSpacing: avatarTitleSpacing,
+              onToggleCollapseLongEmails: onToggleCollapseLongEmails,
+            ),
+            body: _ChatScaffoldBody(
+              owner: owner,
+              state: state,
+              chatEntity: chatEntity,
+              readOnly: readOnly,
+              isSelfChat: isSelfChat,
+              isWelcomeChat: isWelcomeChat,
+              isGroupChat: isGroupChat,
+              isEmailComposer: isEmailComposer,
+              chatCalendarAvailable: chatCalendarAvailable,
+              calendarSurfaceActive: calendarSurfaceActive,
+              personalCalendarAvailable: personalCalendarAvailable,
+              currentUserId: currentUserId,
+              selfXmppJid: selfXmppJid,
+              selfIdentity: selfIdentity,
+              selfAvatarPath: selfAvatarPath,
+              myOccupantJid: myOccupantJid,
+              selfNick: selfNick,
+              user: user,
+              normalizedXmppSelfJid: normalizedXmppSelfJid,
+              normalizedEmailSelfJid: normalizedEmailSelfJid,
+              resolvedEmailSelfJid: resolvedEmailSelfJid,
+              resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
+              availabilityActorId: availabilityActorId,
+              accountJidForPins: accountJidForPins,
+              attachmentsBlockedForChat: attachmentsBlockedForChat,
+              searchFiltering: searchFiltering,
+              searchResults: searchResults,
+              shareContexts: shareContexts,
+              shareReplies: shareReplies,
+              showAttachmentWarning: showAttachmentWarning,
+              availableChats: availableChats,
+              recipients: recipients,
+              pendingAttachments: pendingAttachments,
+              settingsState: settingsState,
+              settingsSnapshot: settingsSnapshot,
+              composerSendOnEnter: composerSendOnEnter,
+              draftRevisionCurrent: draftRevisionCurrent,
+              attachmentsEnabled: attachmentsEnabled,
+              canTogglePins: canTogglePins,
+              roomBootstrapInProgress: roomBootstrapInProgress,
+              roomJoinFailed: roomJoinFailed,
+              roomJoinFailureState: roomJoinFailureState,
+              latestStatuses: latestStatuses,
+              canRenameContact: canRenameContact,
+              isChatBlocked: isChatBlocked,
+              chatBlocklistEntry: chatBlocklistEntry,
+              blockAddress: blockAddress,
+              isEmailBacked: isEmailBacked,
+              profileJid: profileJid,
+              avatarPathForBareJid: avatarPathForBareJid,
+              avatarPathForTypingParticipant: avatarPathForTypingParticipant,
+              onClearQuote: onClearQuote,
+            ),
           ),
         );
       },
     );
   }
+}
+
+class _ChatHeaderLayout extends InheritedWidget {
+  const _ChatHeaderLayout({required this.titleInset, required super.child});
+
+  final double titleInset;
+
+  static _ChatHeaderLayout of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ChatHeaderLayout>()!;
+
+  @override
+  bool updateShouldNotify(_ChatHeaderLayout oldWidget) =>
+      titleInset != oldWidget.titleInset;
 }
 
 class _ChatScaffoldAppBar extends StatelessWidget
@@ -727,19 +771,12 @@ class _ChatScaffoldAppBar extends StatelessWidget
           ? const SizedBox.shrink()
           : MediaQuery(
               data: MediaQuery.of(context),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final showAvatar =
-                      showTitleAvatar &&
-                      (!context.designMode.isRefined ||
-                          constraints.maxWidth >=
-                              context.sizing.iconButtonSize +
-                                  avatarTitleSpacing +
-                                  context.sizing.iconButtonTapTarget * 3);
+              child: Builder(
+                builder: (context) {
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (showAvatar)
+                      if (showTitleAvatar)
                         Builder(
                           builder: (context) {
                             final avatarData = chatEntity!.avatarPresentation(
@@ -775,7 +812,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                             return avatar;
                           },
                         ),
-                      if (showAvatar) SizedBox(width: avatarTitleSpacing),
+                      if (showTitleAvatar) SizedBox(width: avatarTitleSpacing),
                       Flexible(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

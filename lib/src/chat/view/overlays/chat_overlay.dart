@@ -193,6 +193,26 @@ class _ChatIndexedHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    if (context.designMode.isRefined) {
+      return AxiAppBar(
+        showTitle: false,
+        startInset: _ChatHeaderLayout.of(context).titleInset,
+        leading: AxiSelectionArea(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.pageTitleTextStyle,
+          ),
+        ),
+        trailing: AxiIconButton.ghost(
+          iconData: LucideIcons.x,
+          semanticLabel: context.l10n.commonClose,
+          tooltip: context.l10n.commonClose,
+          onPressed: onClose,
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: SizedBox(
@@ -209,11 +229,13 @@ class _ChatIndexedHeader extends StatelessWidget {
               ),
               SizedBox(width: spacing.s),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.pageTitleTextStyle,
+                child: AxiSelectionArea(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.pageTitleTextStyle,
+                  ),
                 ),
               ),
             ],

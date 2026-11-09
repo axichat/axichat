@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
@@ -232,30 +233,47 @@ class _LoginScreenState extends State<LoginScreen>
                   child: CustomScrollView(
                     slivers: [
                       SliverToBoxAdapter(
-                        child: AxiAppBar(
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Flexible(
-                                child: LanguageSelector(
-                                  compact: true,
-                                  labelStyle: LanguageLabelStyle.compact,
-                                ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final formPaneWidth = allowSplitView
+                                ? constraints.maxWidth * 3 / 10
+                                : constraints.maxWidth;
+                            final formMaxWidth = math.min(
+                              sizing.authFormMaxWidth,
+                              sizing.composeWindowWidth - spacing.m * 2,
+                            );
+                            return AxiAppBar(
+                              startInset: context.designMode.isRefined
+                                  ? math.max(
+                                      spacing.m,
+                                      (formPaneWidth - formMaxWidth) / 2,
+                                    )
+                                  : null,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Flexible(
+                                    child: LanguageSelector(
+                                      compact: true,
+                                      labelStyle: LanguageLabelStyle.compact,
+                                    ),
+                                  ),
+                                  SizedBox(width: spacing.s),
+                                  Flexible(
+                                    child: DesignPreviewButton(
+                                      compact: context.designMode.isRefined,
+                                    ),
+                                  ),
+                                  if (kDebugMode &&
+                                      authenticationState
+                                          is! AuthenticationCredentialStorageUnavailable) ...[
+                                    SizedBox(width: spacing.s),
+                                    DeleteCredentialsButton(),
+                                  ],
+                                ],
                               ),
-                              SizedBox(width: spacing.s),
-                              Flexible(
-                                child: DesignPreviewButton(
-                                  compact: context.designMode.isRefined,
-                                ),
-                              ),
-                              if (kDebugMode &&
-                                  authenticationState
-                                      is! AuthenticationCredentialStorageUnavailable) ...[
-                                SizedBox(width: spacing.s),
-                                DeleteCredentialsButton(),
-                              ],
-                            ],
-                          ),
+                            );
+                          },
                         ),
                       ),
                       SliverToBoxAdapter(
