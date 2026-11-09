@@ -15075,6 +15075,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             );
             return _InboundMutationDisposition.applied;
           }
+          if (event.type == _messageTypeGroupchat) {
+            final candidates = await db.getMessagesByProtocolReferenceIds([
+              correction.id,
+            ], chatId: chatId);
+            Message? authorizedTarget;
+            for (final candidate in candidates) {
+              if (!_messageAuthorizedForMutation(
+                message: candidate,
+                event: event,
+                targetId: correction.id,
+                actorRealJid: actorRealJid,
+              )) {
+                continue;
+              }
+              if (authorizedTarget != null) {
+                return _InboundMutationDisposition.unresolved;
+              }
+              authorizedTarget = candidate;
+            }
+            if (authorizedTarget?.retracted == true) {
+              return _InboundMutationDisposition.permanentlyRejected;
+            }
+          }
           return _InboundMutationDisposition.unresolved;
         });
     if (disposition != _InboundMutationDisposition.unresolved ||
