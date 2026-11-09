@@ -126,6 +126,14 @@ class XmppConnection extends mox.XmppConnection {
   Future<void> setShouldReconnect(bool value) =>
       reconnectionPolicy.setShouldReconnect(value);
 
+  Future<void> cancelPendingLogin() async {
+    if (await getConnectionState() == ConnectionState.connecting) {
+      await handleError(_CancelledLoginError());
+    } else {
+      await disconnect();
+    }
+  }
+
   @override
   Future<moxlib.Result<bool, mox.XmppError>> connect({
     bool? shouldReconnect,
@@ -424,6 +432,11 @@ class XmppConnection extends mox.XmppConnection {
       _reconnectionPolicy.requestReconnect(trigger);
 
   Future<void> completeReconnect() => _reconnectionPolicy.completeReconnect();
+}
+
+final class _CancelledLoginError extends mox.XmppError {
+  @override
+  bool isRecoverable() => false;
 }
 
 class XmppConnectionSettings extends mox.ConnectionSettings {

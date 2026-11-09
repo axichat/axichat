@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/storage/credential_store.dart';
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 
 final class LogoutBarrierStore {
@@ -108,7 +109,9 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   if (rememberMeResult is CredentialReadFailure) {
     return unavailable();
   }
-  final rememberMe = _parseBool(_credentialValue(rememberMeResult)) ?? true;
+  final rememberMe =
+      rememberMeResult is CredentialReadAbsent ||
+      _parseBool(_credentialValue(rememberMeResult)) == true;
   if (!rememberMe) {
     return available(shouldAttemptStoredLogin: false);
   }
@@ -126,11 +129,38 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   final storedPasswordPreHashed = _parseBool(
     _credentialValue(storedResults[2]),
   );
+  final storedJid = _credentialValue(storedResults[0]);
+  final storedPassword = _credentialValue(storedResults[1]);
+  if (storedJid != null &&
+      storedPassword != null &&
+      storedPasswordPreHashed == null) {
+    if (!await credentialStore.write(
+      key: rememberMeChoiceCredentialKey(),
+      value: 'false',
+    )) {
+      return unavailable();
+    }
+    for (final name in [
+      'jid',
+      'password',
+      'password_prehashed_v1',
+      'password_skipped_v1',
+      'skipped_password_raw_v1',
+    ]) {
+      final key = CredentialStore.registerKey(name);
+      if (!await credentialStore.delete(key: key) ||
+          await credentialStore.readResult(key: key) is! CredentialReadAbsent) {
+        return unavailable();
+      }
+    }
+    return available(shouldAttemptStoredLogin: false);
+  }
   return available(
-    shouldAttemptStoredLogin:
-        _credentialValue(storedResults[0]) != null &&
-        _credentialValue(storedResults[1]) != null &&
-        storedPasswordPreHashed != null,
+    shouldAttemptStoredLogin: storedLoginCredentialsAreUsable(
+      jid: storedJid,
+      password: storedPassword,
+      passwordPreHashed: storedPasswordPreHashed,
+    ),
   );
 }
 

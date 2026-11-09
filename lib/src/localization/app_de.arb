@@ -3403,6 +3403,7 @@
   "authAccountNotFound": "Konto nicht gefunden.",
   "authAccountAlreadyExists": "Konto existiert bereits.",
   "authAccountDeletionDisabled": "Kontolöschung ist für dieses Konto deaktiviert.",
+  "authSelfHostedAccountDeletionNotice": "Wende dich an deinen Serveradministrator, um dieses selbst gehostete Konto zu löschen.",
   "authAccountDeletionFailed": "Konto konnte nicht gelöscht werden. Bitte später erneut versuchen.",
   "authDemoModeFailed": "Demomodus konnte nicht gestartet werden. Bitte versuche es erneut.",
   "authLoginBackoff": "Zu viele Versuche. Warte {seconds} Sekunden, bevor du es erneut versuchst.",
@@ -4248,5 +4249,7 @@
   "accountWebsitePlansAction": "Tarife ansehen",
   "accountWebsiteBillingAction": "Abonnement auf der Website verwalten",
   "settingsAllowOfflineAccess": "Offlinezugriff erlauben",
-  "settingsAllowOfflineAccessDescription": "Erlaube Offlinezugriff nur auf Geräten, denen du vertraust."
+  "settingsAllowOfflineAccessDescription": "Erlaube Offlinezugriff nur auf Geräten, denen du vertraust.",
+  "settingsOfflineAccessRequiresRememberMe": "Erfordert „Angemeldet bleiben“.",
+  "settingsOfflineAccessUnavailable": "Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar."
 }

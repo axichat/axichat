@@ -13376,6 +13376,12 @@ abstract class AppLocalizations {
   /// **'Account deletion is disabled for this account.'**
   String get authAccountDeletionDisabled;
 
+  /// No description provided for @authSelfHostedAccountDeletionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'To delete this self-hosted account, contact your server administrator.'**
+  String get authSelfHostedAccountDeletionNotice;
+
   /// No description provided for @authAccountDeletionFailed.
   ///
   /// In en, this message translates to:
@@ -17204,6 +17210,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only allow offline access on devices you trust.'**
   String get settingsAllowOfflineAccessDescription;
+
+  /// No description provided for @settingsOfflineAccessRequiresRememberMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires Remember me.'**
+  String get settingsOfflineAccessRequiresRememberMe;
+
+  /// No description provided for @settingsOfflineAccessUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved login is unavailable on this device.'**
+  String get settingsOfflineAccessUnavailable;
 }
 
 class _AppLocalizationsDelegate

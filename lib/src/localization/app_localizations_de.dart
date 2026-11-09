@@ -7886,6 +7886,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Kontolöschung ist für dieses Konto deaktiviert.';
 
   @override
+  String get authSelfHostedAccountDeletionNotice =>
+      'Wende dich an deinen Serveradministrator, um dieses selbst gehostete Konto zu löschen.';
+
+  @override
   String get authAccountDeletionFailed =>
       'Konto konnte nicht gelöscht werden. Bitte später erneut versuchen.';
 
@@ -10158,4 +10162,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsAllowOfflineAccessDescription =>
       'Erlaube Offlinezugriff nur auf Geräten, denen du vertraust.';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe =>
+      'Erfordert „Angemeldet bleiben“.';
+
+  @override
+  String get settingsOfflineAccessUnavailable =>
+      'Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar.';
 }

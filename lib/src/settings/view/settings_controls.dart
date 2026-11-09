@@ -243,7 +243,7 @@ class _SettingsControlsState extends State<SettingsControls> {
         final profileJid = context.select<ProfileCubit, String>(
           (cubit) => cubit.state.jid,
         );
-        final recoveryAvailable =
+        final hostedPrincipal =
             state.endpointConfig.isAxiImDomain && isAxiJid(profileJid);
         final double dividerIndent = widget.fullWidthDividers
             ? 0.0
@@ -323,18 +323,27 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.profileChangePassword,
               onPressed: widget.onChangePassword,
             ),
-            if (recoveryAvailable)
+            if (hostedPrincipal)
               _SettingsActionButton(
                 iconData: LucideIcons.shieldCheck,
                 label: context.l10n.recoverySettingsTitle,
                 onPressed: widget.onAccountRecovery,
               ),
-            _SettingsActionButton(
-              iconData: LucideIcons.trash2,
-              label: context.l10n.profileDeleteAccount,
-              destructive: true,
-              onPressed: widget.onDeleteAccount,
-            ),
+            if (hostedPrincipal)
+              _SettingsActionButton(
+                iconData: LucideIcons.trash2,
+                label: context.l10n.profileDeleteAccount,
+                destructive: true,
+                onPressed: widget.onDeleteAccount,
+              )
+            else
+              Padding(
+                padding: compactTilePadding,
+                child: Text(
+                  context.l10n.authSelfHostedAccountDeletionNotice,
+                  style: context.textTheme.supporting,
+                ),
+              ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.data,
               label: context.l10n.settingsSectionData,

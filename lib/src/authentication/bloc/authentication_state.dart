@@ -149,10 +149,39 @@ final class AuthenticationSignUpInProgress extends AuthenticationInProgress {
   List<Object?> get props => [config, fromSubmission];
 }
 
+enum SavedLoginAvailability {
+  available,
+  rememberMeOff,
+  incomplete,
+  storageUnavailable;
+
+  bool get allowsOfflineAccess => this == available;
+
+  String? description(AppLocalizations l10n) => switch (this) {
+    available => null,
+    rememberMeOff => l10n.settingsOfflineAccessRequiresRememberMe,
+    incomplete => l10n.settingsOfflineAccessUnavailable,
+    storageUnavailable => l10n.authCredentialStorageUnavailable,
+  };
+}
+
+enum PrincipalSessionAccess {
+  authenticatedOnline,
+  restoredOffline,
+  backgroundOnly,
+  demo;
+
+  bool get allowsForegroundAccess => switch (this) {
+    authenticatedOnline || restoredOffline || demo => true,
+    backgroundOnly => false,
+  };
+}
+
 final class AuthenticationComplete extends AuthenticationState {
   const AuthenticationComplete({
     this.notice,
-    this.foregroundAccess = true,
+    required this.sessionAccess,
+    this.savedLoginAvailability = SavedLoginAvailability.incomplete,
     this.foregroundRestoring = false,
     this.foregroundFailure,
     this.externalEmailAccounts = const ExternalEmailAccountManagementState(),
@@ -160,14 +189,18 @@ final class AuthenticationComplete extends AuthenticationState {
   });
 
   final AuthMessage? notice;
-  final bool foregroundAccess;
+  final PrincipalSessionAccess sessionAccess;
+  final SavedLoginAvailability savedLoginAvailability;
+
+  bool get foregroundAccess => sessionAccess.allowsForegroundAccess;
   final bool foregroundRestoring;
   final AuthMessage? foregroundFailure;
   final ExternalEmailAccountManagementState externalEmailAccounts;
 
   AuthenticationComplete copyWithExternalEmailAccounts(
     ExternalEmailAccountManagementState externalEmailAccounts, {
-    bool? foregroundAccess,
+    PrincipalSessionAccess? sessionAccess,
+    SavedLoginAvailability? savedLoginAvailability,
     bool? foregroundRestoring,
     AuthMessage? foregroundFailure,
     bool clearForegroundFailure = false,
@@ -176,7 +209,9 @@ final class AuthenticationComplete extends AuthenticationState {
       AuthenticationExplicitLogoutInProgress(
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+        sessionAccess: sessionAccess ?? this.sessionAccess,
+        savedLoginAvailability:
+            savedLoginAvailability ?? this.savedLoginAvailability,
         foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
         foregroundFailure: clearForegroundFailure
             ? null
@@ -186,7 +221,9 @@ final class AuthenticationComplete extends AuthenticationState {
       config: config,
       notice: notice,
       externalEmailAccounts: externalEmailAccounts,
-      foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+      sessionAccess: sessionAccess ?? this.sessionAccess,
+      savedLoginAvailability:
+          savedLoginAvailability ?? this.savedLoginAvailability,
       foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
       foregroundFailure: clearForegroundFailure
           ? null
@@ -197,7 +234,9 @@ final class AuthenticationComplete extends AuthenticationState {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+        sessionAccess: sessionAccess ?? this.sessionAccess,
+        savedLoginAvailability:
+            savedLoginAvailability ?? this.savedLoginAvailability,
         foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
         foregroundFailure: clearForegroundFailure
             ? null
@@ -207,7 +246,9 @@ final class AuthenticationComplete extends AuthenticationState {
       AuthenticationPasswordChangeInProgress(
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+        sessionAccess: sessionAccess ?? this.sessionAccess,
+        savedLoginAvailability:
+            savedLoginAvailability ?? this.savedLoginAvailability,
         foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
         foregroundFailure: clearForegroundFailure
             ? null
@@ -218,7 +259,9 @@ final class AuthenticationComplete extends AuthenticationState {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+        sessionAccess: sessionAccess ?? this.sessionAccess,
+        savedLoginAvailability:
+            savedLoginAvailability ?? this.savedLoginAvailability,
         foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
         foregroundFailure: clearForegroundFailure
             ? null
@@ -227,7 +270,9 @@ final class AuthenticationComplete extends AuthenticationState {
     AuthenticationUnregisterInProgress() => AuthenticationUnregisterInProgress(
       config: config,
       externalEmailAccounts: externalEmailAccounts,
-      foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+      sessionAccess: sessionAccess ?? this.sessionAccess,
+      savedLoginAvailability:
+          savedLoginAvailability ?? this.savedLoginAvailability,
       foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
       foregroundFailure: clearForegroundFailure
           ? null
@@ -238,7 +283,9 @@ final class AuthenticationComplete extends AuthenticationState {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+        sessionAccess: sessionAccess ?? this.sessionAccess,
+        savedLoginAvailability:
+            savedLoginAvailability ?? this.savedLoginAvailability,
         foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
         foregroundFailure: clearForegroundFailure
             ? null
@@ -248,7 +295,9 @@ final class AuthenticationComplete extends AuthenticationState {
       config: config,
       notice: notice,
       externalEmailAccounts: externalEmailAccounts,
-      foregroundAccess: foregroundAccess ?? this.foregroundAccess,
+      sessionAccess: sessionAccess ?? this.sessionAccess,
+      savedLoginAvailability:
+          savedLoginAvailability ?? this.savedLoginAvailability,
       foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
       foregroundFailure: clearForegroundFailure
           ? null
@@ -262,7 +311,8 @@ final class AuthenticationComplete extends AuthenticationState {
         config: config,
         notice: notice,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -272,7 +322,8 @@ final class AuthenticationComplete extends AuthenticationState {
     config,
     notice,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -282,7 +333,8 @@ final class AuthenticationExplicitLogoutInProgress
     extends AuthenticationComplete {
   const AuthenticationExplicitLogoutInProgress({
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -294,7 +346,8 @@ final class AuthenticationExplicitLogoutInProgress
   ) => AuthenticationExplicitLogoutInProgress(
     config: config,
     externalEmailAccounts: externalEmailAccounts,
-    foregroundAccess: foregroundAccess,
+    sessionAccess: sessionAccess,
+    savedLoginAvailability: savedLoginAvailability,
     foregroundRestoring: foregroundRestoring,
     foregroundFailure: foregroundFailure,
   );
@@ -304,7 +357,8 @@ final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
   const AuthenticationCompleteFromSignup({
     super.notice,
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -316,7 +370,8 @@ final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
         config: config,
         notice: notice,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -326,7 +381,8 @@ final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
     config,
     notice,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -336,7 +392,8 @@ final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
   const AuthenticationPasswordChangeSuccess(
     this.message, {
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -350,7 +407,8 @@ final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -360,7 +418,8 @@ final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
     config,
     message,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -370,7 +429,8 @@ final class AuthenticationPasswordChangeInProgress
     extends AuthenticationComplete {
   const AuthenticationPasswordChangeInProgress({
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -382,7 +442,8 @@ final class AuthenticationPasswordChangeInProgress
   ) => AuthenticationPasswordChangeInProgress(
     config: config,
     externalEmailAccounts: externalEmailAccounts,
-    foregroundAccess: foregroundAccess,
+    sessionAccess: sessionAccess,
+    savedLoginAvailability: savedLoginAvailability,
     foregroundRestoring: foregroundRestoring,
     foregroundFailure: foregroundFailure,
   );
@@ -391,7 +452,8 @@ final class AuthenticationPasswordChangeInProgress
   List<Object?> get props => [
     config,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -401,7 +463,8 @@ final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
   const AuthenticationPasswordChangeFailure(
     this.message, {
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -415,7 +478,8 @@ final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -425,7 +489,8 @@ final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
     config,
     message,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -434,7 +499,8 @@ final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
 final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
   const AuthenticationUnregisterInProgress({
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -445,7 +511,8 @@ final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
       AuthenticationUnregisterInProgress(
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -454,7 +521,8 @@ final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
   List<Object?> get props => [
     config,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];
@@ -464,7 +532,8 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
   const AuthenticationUnregisterFailure(
     this.message, {
     super.externalEmailAccounts,
-    super.foregroundAccess,
+    required super.sessionAccess,
+    super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
     super.config,
@@ -478,7 +547,8 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
         message,
         config: config,
         externalEmailAccounts: externalEmailAccounts,
-        foregroundAccess: foregroundAccess,
+        sessionAccess: sessionAccess,
+        savedLoginAvailability: savedLoginAvailability,
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
@@ -488,7 +558,8 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
     config,
     message,
     externalEmailAccounts,
-    foregroundAccess,
+    sessionAccess,
+    savedLoginAvailability,
     foregroundRestoring,
     foregroundFailure,
   ];

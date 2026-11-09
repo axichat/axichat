@@ -7754,6 +7754,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Account deletion is disabled for this account.';
 
   @override
+  String get authSelfHostedAccountDeletionNotice =>
+      'To delete this self-hosted account, contact your server administrator.';
+
+  @override
   String get authAccountDeletionFailed =>
       'Unable to delete account. Please try again later.';
 
@@ -9977,4 +9981,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAllowOfflineAccessDescription =>
       'Only allow offline access on devices you trust.';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe => 'Requires Remember me.';
+
+  @override
+  String get settingsOfflineAccessUnavailable =>
+      'Saved login is unavailable on this device.';
 }

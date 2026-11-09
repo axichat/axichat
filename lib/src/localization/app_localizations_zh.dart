@@ -7388,6 +7388,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authAccountDeletionDisabled => '此账号已禁用账号删除。';
 
   @override
+  String get authSelfHostedAccountDeletionNotice => '如需删除此自托管账户，请联系你的服务器管理员。';
+
+  @override
   String get authAccountDeletionFailed => '无法删除账号。请稍后重试。';
 
   @override
@@ -9472,6 +9475,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAllowOfflineAccessDescription => '仅在您信任的设备上允许离线访问。';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe => '需要启用“记住我”。';
+
+  @override
+  String get settingsOfflineAccessUnavailable => '此设备无法使用已保存的登录信息。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -16861,6 +16870,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authAccountDeletionDisabled => '此帳號已停用刪除功能。';
 
   @override
+  String get authSelfHostedAccountDeletionNotice => '如需刪除此自行託管的帳戶，請聯絡你的伺服器管理員。';
+
+  @override
   String get authAccountDeletionFailed => '無法刪除帳號。請稍後再試。';
 
   @override
@@ -18944,4 +18956,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsAllowOfflineAccessDescription => '僅在您信任的裝置上允許離線存取。';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe => '需要啟用「記住我」。';
+
+  @override
+  String get settingsOfflineAccessUnavailable => '此裝置無法使用已儲存的登入資料。';
 }

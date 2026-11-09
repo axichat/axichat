@@ -3398,6 +3398,7 @@
   "authAccountNotFound": "Compte introuvable.",
   "authAccountAlreadyExists": "Le compte existe déjà.",
   "authAccountDeletionDisabled": "La suppression du compte est désactivée pour ce compte.",
+  "authSelfHostedAccountDeletionNotice": "Pour supprimer ce compte auto-hébergé, contactez l’administrateur de votre serveur.",
   "authAccountDeletionFailed": "Impossible de supprimer le compte. Veuillez réessayer plus tard.",
   "authDemoModeFailed": "Impossible de démarrer le mode démo. Veuillez réessayer.",
   "authLoginBackoff": "Trop de tentatives. Attendez {seconds} secondes avant de réessayer.",
@@ -4248,5 +4249,7 @@
   "accountWebsitePlansAction": "Voir les forfaits",
   "accountWebsiteBillingAction": "Gérer l’abonnement sur le site",
   "settingsAllowOfflineAccess": "Autoriser l’accès hors ligne",
-  "settingsAllowOfflineAccessDescription": "Autorisez l’accès hors ligne uniquement sur les appareils de confiance."
+  "settingsAllowOfflineAccessDescription": "Autorisez l’accès hors ligne uniquement sur les appareils de confiance.",
+  "settingsOfflineAccessRequiresRememberMe": "Nécessite « Se souvenir de moi ».",
+  "settingsOfflineAccessUnavailable": "La connexion enregistrée est indisponible sur cet appareil."
 }

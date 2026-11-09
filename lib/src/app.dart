@@ -1786,7 +1786,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }) {
     final locate = context.read;
     final shareTargetService = locate<SystemShareTargetService>();
-    if (!locate<AuthenticationCubit>().state.allowsForegroundAccess) {
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
       fireAndForget(
         shareTargetService.clearShareTargets,
         operationName: 'MaterialAxichat.clearSystemShareTargets',

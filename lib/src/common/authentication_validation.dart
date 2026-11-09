@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
+
 const int passwordMaxLength = 64;
 const int recoveryCodeLength = 6;
 
@@ -16,3 +18,14 @@ bool recoveryCodeIsValid(String code, {int length = recoveryCodeLength}) {
   final value = code.trim();
   return value.length == length && RegExp(r'^[0-9]+$').hasMatch(value);
 }
+
+bool storedLoginCredentialsAreUsable({
+  required String? jid,
+  required String? password,
+  required bool? passwordPreHashed,
+}) =>
+    jid != null &&
+    validatedAccountAddress(jid) == jid &&
+    password != null &&
+    password.isNotEmpty &&
+    passwordPreHashed != null;

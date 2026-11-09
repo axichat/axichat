@@ -91,6 +91,7 @@ class _LoginFormState extends State<LoginForm> {
   void _handleEditing() => widget.onEdited?.call();
 
   bool get _usingRememberedPrincipal =>
+      rememberMe &&
       _rememberedPrincipal != null &&
       _jidTextController.text == _rememberedPrincipal &&
       _passwordTextController.text.isEmpty;

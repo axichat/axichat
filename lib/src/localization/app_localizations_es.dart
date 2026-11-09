@@ -7880,6 +7880,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'La eliminación de cuenta está deshabilitada para esta cuenta.';
 
   @override
+  String get authSelfHostedAccountDeletionNotice =>
+      'Para eliminar esta cuenta alojada en un servidor propio, contacta con el administrador del servidor.';
+
+  @override
   String get authAccountDeletionFailed =>
       'No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde.';
 
@@ -10143,4 +10147,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsAllowOfflineAccessDescription =>
       'Permite el acceso sin conexión solo en dispositivos de confianza.';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe => 'Requiere Recordarme.';
+
+  @override
+  String get settingsOfflineAccessUnavailable =>
+      'El inicio de sesión guardado no está disponible en este dispositivo.';
 }

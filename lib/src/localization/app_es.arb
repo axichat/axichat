@@ -3398,6 +3398,7 @@
   "authAccountNotFound": "No se encontró la cuenta.",
   "authAccountAlreadyExists": "La cuenta ya existe.",
   "authAccountDeletionDisabled": "La eliminación de cuenta está deshabilitada para esta cuenta.",
+  "authSelfHostedAccountDeletionNotice": "Para eliminar esta cuenta alojada en un servidor propio, contacta con el administrador del servidor.",
   "authAccountDeletionFailed": "No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde.",
   "authDemoModeFailed": "No se pudo iniciar el modo demo. Inténtalo de nuevo.",
   "authLoginBackoff": "Demasiados intentos. Espera {seconds} segundos antes de volver a intentarlo.",
@@ -4248,5 +4249,7 @@
   "accountWebsitePlansAction": "Ver planes",
   "accountWebsiteBillingAction": "Gestionar suscripción en la web",
   "settingsAllowOfflineAccess": "Permitir acceso sin conexión",
-  "settingsAllowOfflineAccessDescription": "Permite el acceso sin conexión solo en dispositivos de confianza."
+  "settingsAllowOfflineAccessDescription": "Permite el acceso sin conexión solo en dispositivos de confianza.",
+  "settingsOfflineAccessRequiresRememberMe": "Requiere Recordarme.",
+  "settingsOfflineAccessUnavailable": "El inicio de sesión guardado no está disponible en este dispositivo."
 }

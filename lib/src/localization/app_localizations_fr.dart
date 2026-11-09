@@ -7909,6 +7909,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'La suppression du compte est désactivée pour ce compte.';
 
   @override
+  String get authSelfHostedAccountDeletionNotice =>
+      'Pour supprimer ce compte auto-hébergé, contactez l’administrateur de votre serveur.';
+
+  @override
   String get authAccountDeletionFailed =>
       'Impossible de supprimer le compte. Veuillez réessayer plus tard.';
 
@@ -10189,4 +10193,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsAllowOfflineAccessDescription =>
       'Autorisez l’accès hors ligne uniquement sur les appareils de confiance.';
+
+  @override
+  String get settingsOfflineAccessRequiresRememberMe =>
+      'Nécessite « Se souvenir de moi ».';
+
+  @override
+  String get settingsOfflineAccessUnavailable =>
+      'La connexion enregistrée est indisponible sur cet appareil.';
 }

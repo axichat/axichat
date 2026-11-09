@@ -596,6 +596,13 @@ class _SignupFormState extends State<SignupForm>
           _lastCaptchaServer = selectedSignupServer;
           _reloadCaptcha();
         }
+        if (state case AuthenticationComplete(
+          foregroundFailure: final failure?,
+        )) {
+          setState(() {
+            _errorText = failure.resolve(context.l10n);
+          });
+        }
         if (state is AuthenticationSignupFailure) {
           if (!_signupEndpointConfigured) {
             _clearCaptcha();

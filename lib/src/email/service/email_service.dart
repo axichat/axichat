@@ -11157,7 +11157,7 @@ class EmailService {
   Future<void> authenticateCurrentSession(
     String principalJid, {
     required Duration timeout,
-    Future<void>? cancelled,
+    required Future<void> cancelled,
   }) async {
     final budget = Stopwatch()..start();
     Duration remaining() {
@@ -11170,10 +11170,9 @@ class EmailService {
 
     Future<T> wait<T>(Future<T> operation) => Future.any<T>([
       operation,
-      if (cancelled != null)
-        cancelled.then<T>(
-          (_) => throw const EmailProvisioningAccountUnavailableException(),
-        ),
+      cancelled.then<T>(
+        (_) => throw const EmailProvisioningAccountUnavailableException(),
+      ),
     ]).timeout(remaining());
     final generation = _credentialSession.generation;
     if (!sameBareAddress(principalJid, _requiredPrincipalAddress())) {
@@ -11242,10 +11241,9 @@ class EmailService {
           _transport.notifyNetworkAvailable(),
           authentication,
         ]),
-        if (cancelled != null)
-          cancelled.then<void>(
-            (_) => throw const EmailProvisioningAccountUnavailableException(),
-          ),
+        cancelled.then<void>(
+          (_) => throw const EmailProvisioningAccountUnavailableException(),
+        ),
       ]).timeout(remaining());
       if (generation != _credentialSession.generation) {
         throw const EmailProvisioningAccountUnavailableException();

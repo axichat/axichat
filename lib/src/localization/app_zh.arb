@@ -3403,6 +3403,7 @@
   "authAccountNotFound": "未找到账号。",
   "authAccountAlreadyExists": "账号已存在。",
   "authAccountDeletionDisabled": "此账号已禁用账号删除。",
+  "authSelfHostedAccountDeletionNotice": "如需删除此自托管账户，请联系你的服务器管理员。",
   "authAccountDeletionFailed": "无法删除账号。请稍后重试。",
   "authDemoModeFailed": "启动演示模式失败。请重试。",
   "authLoginBackoff": "尝试次数过多。请等待 {seconds} 秒后重试。",
@@ -4248,5 +4249,7 @@
   "accountWebsitePlansAction": "查看方案",
   "accountWebsiteBillingAction": "在网站上管理订阅",
   "settingsAllowOfflineAccess": "允许离线访问",
-  "settingsAllowOfflineAccessDescription": "仅在您信任的设备上允许离线访问。"
+  "settingsAllowOfflineAccessDescription": "仅在您信任的设备上允许离线访问。",
+  "settingsOfflineAccessRequiresRememberMe": "需要启用“记住我”。",
+  "settingsOfflineAccessUnavailable": "此设备无法使用已保存的登录信息。"
 }
