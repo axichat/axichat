@@ -307,34 +307,36 @@ class _CalendarAttachmentItem extends StatelessWidget {
         if (checklist.isNotEmpty)
           _MeetingSection(
             title: context.l10n.calendarChecklistTitle,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.s,
-              children: [
-                for (final item in checklist)
-                  Semantics(
-                    checked: item.isCompleted,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          item.isCompleted
-                              ? Icons.check_box_outlined
-                              : Icons.check_box_outline_blank,
-                          size: context.sizing.menuItemIconSize,
-                          color: context.colorScheme.mutedForeground,
-                        ),
-                        SizedBox(width: context.spacing.s),
-                        Expanded(
-                          child: Text(
-                            item.label,
-                            style: context.textTheme.fieldInput,
+            child: AxiSelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.s,
+                children: [
+                  for (final item in checklist)
+                    Semantics(
+                      checked: item.isCompleted,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            item.isCompleted
+                                ? Icons.check_box_outlined
+                                : Icons.check_box_outline_blank,
+                            size: context.sizing.menuItemIconSize,
+                            color: context.colorScheme.mutedForeground,
                           ),
-                        ),
-                      ],
+                          SizedBox(width: context.spacing.s),
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              style: context.textTheme.fieldInput,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         if (organizer != null) ...[
@@ -553,11 +555,13 @@ class _MeetingDetailsContent extends StatelessWidget {
         if (description?.isNotEmpty == true)
           _MeetingSection(
             title: context.l10n.meetingDescriptionFieldLabel,
-            child: Text(
-              description!,
-              style: context.designMode.isRefined
-                  ? context.textTheme.fieldInput
-                  : context.textTheme.small,
+            child: AxiSelectionArea(
+              child: Text(
+                description!,
+                style: context.designMode.isRefined
+                    ? context.textTheme.fieldInput
+                    : context.textTheme.small,
+              ),
             ),
           ),
         _MeetingSection(
@@ -665,26 +669,26 @@ class _MeetingSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: context.spacing.l),
-      child: AxiSelectionArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (context.designMode.isRefined)
-              Text(title, style: context.textTheme.fieldLabelSecondary)
-            else
-              TaskSectionHeader(title: title, uppercase: false),
-            SizedBox(height: context.spacing.s),
-            child,
-            if (!context.designMode.isRefined) ...[
-              SizedBox(height: context.spacing.m),
-              Divider(
-                height: context.borderSide.width,
-                thickness: context.borderSide.width,
-                color: context.borderSide.color,
-              ),
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (context.designMode.isRefined)
+            AxiSelectionArea(
+              child: Text(title, style: context.textTheme.fieldLabelSecondary),
+            )
+          else
+            TaskSectionHeader(title: title, uppercase: false),
+          SizedBox(height: context.spacing.s),
+          child,
+          if (!context.designMode.isRefined) ...[
+            SizedBox(height: context.spacing.m),
+            Divider(
+              height: context.borderSide.width,
+              thickness: context.borderSide.width,
+              color: context.borderSide.color,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -841,7 +845,9 @@ class _MeetingConferenceLinkState extends State<MeetingConferenceLink> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (conference.label case final label?) ...[
-          Text(label, style: context.textTheme.fieldLabel),
+          AxiSelectionArea(
+            child: Text(label, style: context.textTheme.fieldLabel),
+          ),
           SizedBox(height: context.spacing.xs),
         ],
         AxiButton.secondary(
@@ -926,13 +932,17 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
             ),
           )
         else ...[
-          Text(
-            context.l10n.meetingLocalAccountLabel,
-            style: context.textTheme.small.strong,
+          AxiSelectionArea(
+            child: Text(
+              context.l10n.meetingLocalAccountLabel,
+              style: context.textTheme.small.strong,
+            ),
           ),
-          Text(
-            widget.details.localAccountAddress,
-            style: context.textTheme.small,
+          AxiSelectionArea(
+            child: Text(
+              widget.details.localAccountAddress,
+              style: context.textTheme.small,
+            ),
           ),
         ],
         if (widget.attendees.isNotEmpty) ...[

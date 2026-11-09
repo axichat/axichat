@@ -21,9 +21,11 @@ class BlocklistScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: context.colorScheme.background,
       appBar: AppBar(
-        title: Text(
-          context.l10n.profileBlocklistTitle,
-          style: context.pageTitleTextStyle,
+        title: AxiSelectionArea(
+          child: Text(
+            context.l10n.profileBlocklistTitle,
+            style: context.pageTitleTextStyle,
+          ),
         ),
         centerTitle: false,
         backgroundColor: context.colorScheme.background,

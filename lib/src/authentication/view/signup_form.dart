@@ -664,9 +664,11 @@ class _SignupFormState extends State<SignupForm>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (context.designMode.isRefined)
-                      Text(
-                        context.l10n.signupTitle,
-                        style: context.textTheme.authTitle,
+                      AxiSelectionArea(
+                        child: Text(
+                          context.l10n.signupTitle,
+                          style: context.textTheme.authTitle,
+                        ),
                       ),
                     Padding(
                       padding: errorPadding,
@@ -680,9 +682,11 @@ class _SignupFormState extends State<SignupForm>
                     if (!context.designMode.isRefined)
                       Padding(
                         padding: horizontalPadding,
-                        child: Text(
-                          context.l10n.signupTitle,
-                          style: context.pageTitleTextStyle,
+                        child: AxiSelectionArea(
+                          child: Text(
+                            context.l10n.signupTitle,
+                            style: context.pageTitleTextStyle,
+                          ),
                         ),
                       ),
                     Padding(

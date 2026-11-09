@@ -255,11 +255,13 @@ class _MeetingsHeader extends StatelessWidget {
             SizedBox(width: context.spacing.s),
           ],
           Expanded(
-            child: Text(
-              context.l10n.meetingsTitle,
-              style: context.designMode.isRefined
-                  ? context.textTheme.pageTitle
-                  : context.textTheme.h3,
+            child: AxiSelectionArea(
+              child: Text(
+                context.l10n.meetingsTitle,
+                style: context.designMode.isRefined
+                    ? context.textTheme.pageTitle
+                    : context.textTheme.h3,
+              ),
             ),
           ),
         ],
@@ -637,31 +639,33 @@ class _MeetingDetailsHeader extends StatelessWidget {
             SizedBox(width: context.spacing.s),
           ],
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.pageTitle
-                      : context.pageTitleTextStyle,
-                ),
-                SizedBox(height: context.spacing.xs),
-                Wrap(
-                  spacing: context.spacing.s,
-                  runSpacing: context.spacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      context.l10n.meetingInvitationStatusLabel,
-                      style: context.designMode.isRefined
-                          ? context.textTheme.supporting
-                          : context.textTheme.small,
-                    ),
-                    MeetingStatusChip(lifecycle: meeting.lifecycle),
-                  ],
-                ),
-              ],
+            child: AxiSelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.pageTitle
+                        : context.pageTitleTextStyle,
+                  ),
+                  SizedBox(height: context.spacing.xs),
+                  Wrap(
+                    spacing: context.spacing.s,
+                    runSpacing: context.spacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        context.l10n.meetingInvitationStatusLabel,
+                        style: context.designMode.isRefined
+                            ? context.textTheme.supporting
+                            : context.textTheme.small,
+                      ),
+                      MeetingStatusChip(lifecycle: meeting.lifecycle),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],

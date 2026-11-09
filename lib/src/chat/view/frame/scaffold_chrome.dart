@@ -652,7 +652,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
         ? null
         : AxiTooltip(
             builder: (context) => Text(secondaryLabel),
-            child: SelectionArea(
+            child: AxiSelectionArea(
               child: Text(
                 secondaryLabel,
                 maxLines: 1,
@@ -665,12 +665,14 @@ class _ChatScaffoldAppBar extends StatelessWidget
         ? null
         : AxiTooltip(
             builder: (context) => Text(linkedAccountLabel),
-            child: Text(
-              chatEntity!.accountJid!,
-              semanticsLabel: linkedAccountLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: subtitleStyle,
+            child: AxiSelectionArea(
+              child: Text(
+                chatEntity!.accountJid!,
+                semanticsLabel: linkedAccountLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: subtitleStyle,
+              ),
             ),
           );
     return AppBar(
@@ -986,11 +988,13 @@ class _ChatTitleLine extends StatelessWidget {
       children: [
         Flexible(
           fit: FlexFit.loose,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
+          child: AxiSelectionArea(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
           ),
         ),
         if (verified) ...[

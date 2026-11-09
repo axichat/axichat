@@ -40,10 +40,12 @@ Future<bool?> confirm(
         )
       : resolvedMessage.isEmpty
       ? null
-      : Text(
-          resolvedMessage,
-          style: context.textTheme.small,
-          textAlign: messageAlign,
+      : AxiSelectionArea(
+          child: Text(
+            resolvedMessage,
+            style: context.textTheme.small,
+            textAlign: messageAlign,
+          ),
         );
   return showFadeScaleDialog<bool>(
     context: context,
@@ -114,12 +116,14 @@ class _ConfirmCheckboxContentState extends State<_ConfirmCheckboxContent> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: context.spacing.s,
     children: [
-      Text(
-        _checked && widget.checkedMessage != null
-            ? widget.checkedMessage!
-            : widget.message,
-        style: context.textTheme.small,
-        textAlign: widget.messageAlign,
+      AxiSelectionArea(
+        child: Text(
+          _checked && widget.checkedMessage != null
+              ? widget.checkedMessage!
+              : widget.message,
+          style: context.textTheme.small,
+          textAlign: widget.messageAlign,
+        ),
       ),
       AxiCheckboxFormField(
         initialValue: false,

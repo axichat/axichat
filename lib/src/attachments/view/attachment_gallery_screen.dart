@@ -46,7 +46,9 @@ class AttachmentGalleryScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: context.colorScheme.background,
         appBar: AppBar(
-          title: Text(context.l10n.draftAttachmentsLabel),
+          title: AxiSelectionArea(
+            child: Text(context.l10n.draftAttachmentsLabel),
+          ),
           backgroundColor: context.colorScheme.background,
           surfaceTintColor: context.colorScheme.background,
           shape: Border(

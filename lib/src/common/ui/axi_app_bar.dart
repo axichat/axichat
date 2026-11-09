@@ -35,9 +35,11 @@ class AxiAppBar extends StatelessWidget {
                     SizedBox(width: spacing.s),
                   ],
                   Flexible(
-                    child: Text(
-                      appDisplayName,
-                      style: context.pageTitleTextStyle,
+                    child: AxiSelectionArea(
+                      child: Text(
+                        appDisplayName,
+                        style: context.pageTitleTextStyle,
+                      ),
                     ),
                   ),
                 ],

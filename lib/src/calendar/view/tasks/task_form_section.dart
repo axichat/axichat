@@ -140,7 +140,11 @@ class TaskSectionHeader extends StatelessWidget {
                 leading!,
                 SizedBox(width: context.spacing.xxs),
               ],
-              Flexible(child: Text(displayTitle, style: style)),
+              Flexible(
+                child: AxiSelectionArea(
+                  child: Text(displayTitle, style: style),
+                ),
+              ),
             ],
           ),
           ?trailing,

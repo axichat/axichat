@@ -155,9 +155,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         ),
                       )
                     : null,
-                title: Text(
-                  l10n.composeTitle,
-                  style: context.pageTitleTextStyle,
+                title: AxiSelectionArea(
+                  child: Text(
+                    l10n.composeTitle,
+                    style: context.pageTitleTextStyle,
+                  ),
                 ),
               ),
               body: LayoutBuilder(

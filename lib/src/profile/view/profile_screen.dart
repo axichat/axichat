@@ -470,9 +470,11 @@ class _ProfilePageScaffold extends StatelessWidget {
                   ),
                 ),
               ),
-        title: Text(
-          context.l10n.settingsButtonLabel,
-          style: context.pageTitleTextStyle,
+        title: AxiSelectionArea(
+          child: Text(
+            context.l10n.settingsButtonLabel,
+            style: context.pageTitleTextStyle,
+          ),
         ),
         centerTitle: false,
         backgroundColor: backgroundColor,

@@ -172,11 +172,13 @@ class _LoginFormState extends State<LoginForm> {
                     ),
                     Padding(
                       padding: errorPadding,
-                      child: Text(
-                        context.l10n.authLogin,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.authTitle
-                            : context.pageTitleTextStyle,
+                      child: AxiSelectionArea(
+                        child: Text(
+                          context.l10n.authLogin,
+                          style: context.designMode.isRefined
+                              ? context.textTheme.authTitle
+                              : context.pageTitleTextStyle,
+                        ),
                       ),
                     ),
                     Padding(

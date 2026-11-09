@@ -2010,24 +2010,28 @@ class _SettingsControlText extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: spacing.s,
-          runSpacing: spacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(title, style: context.textTheme.small.strong),
-            if (titleChipLabel != null) ...[
-              AxiStatusChip(
-                label: titleChipLabel!,
-                tone: titleChipTone,
-                maxLines: null,
-              ),
+        AxiSelectionArea(
+          child: Wrap(
+            spacing: spacing.s,
+            runSpacing: spacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(title, style: context.textTheme.small.strong),
+              if (titleChipLabel != null) ...[
+                AxiStatusChip(
+                  label: titleChipLabel!,
+                  tone: titleChipTone,
+                  maxLines: null,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         if (trimmedSubtitle != null && trimmedSubtitle.isNotEmpty) ...[
           SizedBox(height: spacing.xs),
-          Text(trimmedSubtitle, style: context.textTheme.muted),
+          AxiSelectionArea(
+            child: Text(trimmedSubtitle, style: context.textTheme.muted),
+          ),
         ],
         if (statusKind != null) ...[
           SizedBox(height: spacing.s),
@@ -2088,10 +2092,12 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (widget.chats.isNotEmpty)
-            Text(
-              context.l10n.settingsOverridesList(chatNames),
-              style: context.textTheme.muted.copyWith(
-                color: context.colorScheme.mutedForeground,
+            AxiSelectionArea(
+              child: Text(
+                context.l10n.settingsOverridesList(chatNames),
+                style: context.textTheme.muted.copyWith(
+                  color: context.colorScheme.mutedForeground,
+                ),
               ),
             ),
           if (!_resetting && (_resetFailed || widget.hasPendingSync))
@@ -2186,20 +2192,23 @@ class _SettingsStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiStatusChip(
-      maxLines: null,
-      label: switch (kind) {
-        _SettingsStatusKind.notSaved => context.l10n.settingsSaveStatusNotSaved,
-        _SettingsStatusKind.notSynced =>
-          context.l10n.settingsSyncStatusNotSynced,
-        _SettingsStatusKind.deviceOnly =>
-          context.l10n.settingsSyncStatusDeviceOnly,
-      },
-      tone: switch (kind) {
-        _SettingsStatusKind.notSaved => AxiStatusChipTone.warning,
-        _SettingsStatusKind.notSynced => AxiStatusChipTone.warning,
-        _SettingsStatusKind.deviceOnly => AxiStatusChipTone.neutral,
-      },
+    return AxiSelectionArea(
+      child: AxiStatusChip(
+        maxLines: null,
+        label: switch (kind) {
+          _SettingsStatusKind.notSaved =>
+            context.l10n.settingsSaveStatusNotSaved,
+          _SettingsStatusKind.notSynced =>
+            context.l10n.settingsSyncStatusNotSynced,
+          _SettingsStatusKind.deviceOnly =>
+            context.l10n.settingsSyncStatusDeviceOnly,
+        },
+        tone: switch (kind) {
+          _SettingsStatusKind.notSaved => AxiStatusChipTone.warning,
+          _SettingsStatusKind.notSynced => AxiStatusChipTone.warning,
+          _SettingsStatusKind.deviceOnly => AxiStatusChipTone.neutral,
+        },
+      ),
     );
   }
 }
@@ -3198,9 +3207,11 @@ class _SettingsSectionHeader extends StatelessWidget {
       ),
       child: Padding(
         padding: padding,
-        child: Text(
-          label.toUpperCase(),
-          style: context.textTheme.sectionLabelM,
+        child: AxiSelectionArea(
+          child: Text(
+            label.toUpperCase(),
+            style: context.textTheme.sectionLabelM,
+          ),
         ),
       ),
     );

@@ -352,16 +352,20 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         spacing: spacing.s,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            context.l10n.chatMessageSubjectLabel,
-                            style: textTheme.muted,
-                          ),
-                          Text(
-                            shareContext!.subject!,
-                            style: textTheme.p.copyWith(
-                              fontWeight: FontWeight.w600,
+                          AxiSelectionArea(
+                            child: Text(
+                              context.l10n.chatMessageSubjectLabel,
+                              style: textTheme.muted,
                             ),
-                            textAlign: TextAlign.center,
+                          ),
+                          AxiSelectionArea(
+                            child: Text(
+                              shareContext!.subject!,
+                              style: textTheme.p.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ],
                       ),
@@ -370,9 +374,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         spacing: spacing.s,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            context.l10n.chatMessageRecipientsLabel,
-                            style: textTheme.muted,
+                          AxiSelectionArea(
+                            child: Text(
+                              context.l10n.chatMessageRecipientsLabel,
+                              style: textTheme.muted,
+                            ),
                           ),
                           Wrap(
                             spacing: spacing.s,
@@ -402,9 +408,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         spacing: spacing.s,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            context.l10n.chatMessageAlsoSentToLabel,
-                            style: textTheme.muted,
+                          AxiSelectionArea(
+                            child: Text(
+                              context.l10n.chatMessageAlsoSentToLabel,
+                              style: textTheme.muted,
+                            ),
                           ),
                           Wrap(
                             spacing: spacing.s,
@@ -512,11 +520,13 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                             ? CrossAxisAlignment.stretch
                             : CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            l10n.chatMessageDetailsMetadataLabel,
-                            style: context.designMode.isRefined
-                                ? textTheme.sectionTitle
-                                : textTheme.muted,
+                          AxiSelectionArea(
+                            child: Text(
+                              l10n.chatMessageDetailsMetadataLabel,
+                              style: context.designMode.isRefined
+                                  ? textTheme.sectionTitle
+                                  : textTheme.muted,
+                            ),
                           ),
                           if (context.designMode.isRefined)
                             Column(
@@ -554,13 +564,17 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (!message.isUnavailableEncryptedHistory)
-                            Text(
-                              l10n.chatMessageInfoError,
-                              style: textTheme.muted,
+                            AxiSelectionArea(
+                              child: Text(
+                                l10n.chatMessageInfoError,
+                                style: textTheme.muted,
+                              ),
                             ),
-                          Text(
-                            message.error.label(l10n),
-                            textAlign: TextAlign.center,
+                          AxiSelectionArea(
+                            child: Text(
+                              message.error.label(l10n),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ],
                       ),
@@ -682,11 +696,13 @@ class _MessageTextDumpSection extends StatelessWidget {
           ? CrossAxisAlignment.stretch
           : CrossAxisAlignment.center,
       children: [
-        Text(
-          title,
-          style: context.designMode.isRefined
-              ? context.textTheme.sectionTitle
-              : context.textTheme.muted,
+        AxiSelectionArea(
+          child: Text(
+            title,
+            style: context.designMode.isRefined
+                ? context.textTheme.sectionTitle
+                : context.textTheme.muted,
+          ),
         ),
         Wrap(
           spacing: spacing.s,
@@ -718,9 +734,14 @@ class _MessageTextDumpSection extends StatelessWidget {
           Semantics(
             container: true,
             liveRegion: true,
-            child: Text(statusLabel, style: context.textTheme.muted),
+            child: AxiSelectionArea(
+              child: Text(statusLabel, style: context.textTheme.muted),
+            ),
           ),
-        if (hasNote) Text(trimmedNote, style: context.textTheme.muted),
+        if (hasNote)
+          AxiSelectionArea(
+            child: Text(trimmedNote, style: context.textTheme.muted),
+          ),
         if (_canOpen)
           ShadCard(
             padding: EdgeInsets.all(spacing.m),
@@ -796,7 +817,10 @@ class _TextDumpDialog extends StatelessWidget {
             spacing: spacing.s,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (hasNote) Text(trimmedNote, style: context.textTheme.muted),
+              if (hasNote)
+                AxiSelectionArea(
+                  child: Text(trimmedNote, style: context.textTheme.muted),
+                ),
               ShadCard(
                 padding: EdgeInsets.all(spacing.m),
                 child: SelectableText(content, style: context.textTheme.small),
@@ -1001,11 +1025,13 @@ class _MessageDetailsInfo extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        Text(
-          label,
-          style: context.designMode.isRefined
-              ? context.textTheme.supporting
-              : context.textTheme.muted,
+        AxiSelectionArea(
+          child: Text(
+            label,
+            style: context.designMode.isRefined
+                ? context.textTheme.supporting
+                : context.textTheme.muted,
+          ),
         ),
         if (context.designMode.isRefined) SizedBox(height: spacing.labelGap),
         valueRow,
@@ -1218,9 +1244,11 @@ class _RecipientsRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (sender != null)
-          Text(
-            context.l10n.chatMessageFromLabel(sender!),
-            style: context.textTheme.muted,
+          AxiSelectionArea(
+            child: Text(
+              context.l10n.chatMessageFromLabel(sender!),
+              style: context.textTheme.muted,
+            ),
           ),
         Wrap(
           spacing: spacing.s,
@@ -1256,9 +1284,11 @@ class _ReactionsRow extends StatelessWidget {
       spacing: spacing.s,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          context.l10n.chatMessageReactionsLabel,
-          style: context.textTheme.muted,
+        AxiSelectionArea(
+          child: Text(
+            context.l10n.chatMessageReactionsLabel,
+            style: context.textTheme.muted,
+          ),
         ),
         Wrap(
           spacing: spacing.s,

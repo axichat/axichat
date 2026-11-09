@@ -60,7 +60,7 @@ class _ArchivesView extends StatelessWidget {
             final archivedItems = chatsState.archivedItems;
             return Scaffold(
               appBar: AppBar(
-                title: Text(l10n.chatsArchiveTitle),
+                title: AxiSelectionArea(child: Text(l10n.chatsArchiveTitle)),
                 leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                 leading: Padding(
                   padding: EdgeInsets.only(left: spacing.s),

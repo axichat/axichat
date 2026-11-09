@@ -158,17 +158,19 @@ class _AxiListTileState extends State<AxiListTile> {
           widget.titleWidget ??
           (widget.title == null
               ? null
-              : Text(
-                  widget.title!,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.fieldLabel
-                      : context.textTheme.small.copyWith(
-                          color: colors.foreground,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
+              : AxiSelectionArea(
+                  child: Text(
+                    widget.title!,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.fieldLabel
+                        : context.textTheme.small.copyWith(
+                            color: colors.foreground,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )),
       subtitle: widget.subtitle == null
           ? widget.subtitlePlaceholder == null
@@ -183,16 +185,18 @@ class _AxiListTileState extends State<AxiListTile> {
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                   )
-          : Text(
-              widget.subtitle!,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: context.designMode.isRefined
-                  ? context.textTheme.supporting
-                  : context.textTheme.muted.copyWith(
-                      color: colors.mutedForeground,
-                    ),
+          : AxiSelectionArea(
+              child: Text(
+                widget.subtitle!,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: context.designMode.isRefined
+                    ? context.textTheme.supporting
+                    : context.textTheme.muted.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+              ),
             ),
       trailing: widget.actions == null || widget.actions!.isEmpty
           ? null
@@ -305,8 +309,8 @@ class _AxiListTileState extends State<AxiListTile> {
     if (widget.menuItems != null) {
       child = AxiContextMenuRegion(items: widget.menuItems!, child: child);
     }
-    if (!_interactive && widget.menuItems?.isNotEmpty != true) {
-      child = AxiSelectionArea(child: child);
+    if (_interactive || widget.menuItems?.isNotEmpty == true) {
+      child = SelectionContainer.disabled(child: child);
     }
     return child;
   }

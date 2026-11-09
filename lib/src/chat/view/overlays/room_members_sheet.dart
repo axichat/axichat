@@ -951,13 +951,15 @@ class _MemberTileState extends State<_MemberTile>
       skipTraversal: true,
       onTap: _hasActionPanel ? _popoverController.toggle : null,
       leading: avatar,
-      titleWidget: Text(
-        widget.occupant.nick,
-        semanticsLabel: memberLabel,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: context.textTheme.small.strong,
+      titleWidget: AxiSelectionArea(
+        child: Text(
+          widget.occupant.nick,
+          semanticsLabel: memberLabel,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.small.strong,
+        ),
       ),
       subtitle: [
         if (widget.subtitle.isNotEmpty) widget.subtitle,

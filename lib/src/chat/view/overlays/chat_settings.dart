@@ -446,7 +446,7 @@ class _ChatSettingsAddress extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: context.spacing.xs,
     children: [
-      Text(label, style: context.textTheme.metadata),
+      AxiSelectionArea(child: Text(label, style: context.textTheme.metadata)),
       if (showAccountPicker)
         ConversationAccountButton(address: address, onPressed: onPressed)
       else
@@ -488,9 +488,11 @@ class _ChatSettingsSection extends StatelessWidget {
           ),
           child: Semantics(
             header: true,
-            child: Text(
-              label.toUpperCase(),
-              style: context.textTheme.sectionLabelM,
+            child: AxiSelectionArea(
+              child: Text(
+                label.toUpperCase(),
+                style: context.textTheme.sectionLabelM,
+              ),
             ),
           ),
         ),
@@ -789,9 +791,11 @@ class _ChatSettingsRow extends StatelessWidget {
               ? OverflowBarAlignment.start
               : OverflowBarAlignment.end,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: textChildren,
+            AxiSelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: textChildren,
+              ),
             ),
             _ChatSettingTrailingControl(loading: loading, child: trailing),
           ],

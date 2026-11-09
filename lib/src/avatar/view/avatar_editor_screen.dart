@@ -59,7 +59,7 @@ class _AvatarEditorBody extends StatelessWidget {
         final isWide = MediaQuery.sizeOf(context).width >= largeScreen;
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.profileEditAvatar),
+            title: AxiSelectionArea(child: Text(l10n.profileEditAvatar)),
             elevation: 0,
             backgroundColor: colors.background,
             surfaceTintColor: Colors.transparent,
