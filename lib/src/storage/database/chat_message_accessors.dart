@@ -104,11 +104,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final recentArchivedJids = _recentJidsQuery(
       recentLimit: recentLimit,
-      predicate: table.archived.equals(true),
+      predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
     final recentSpamJids = _recentJidsQuery(
       recentLimit: recentLimit,
-      predicate: table.spam.equals(true),
+      predicate: table.spam.equals(true) & table.hidden.equals(false),
     );
     return _orderedQuery(
       predicate:

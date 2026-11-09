@@ -226,14 +226,14 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
   var spamCount = 0;
   for (final chat in chats) {
     final unreadCount = math.max(0, chat.unreadCount);
-    if (unreadCount == 0) {
+    if (unreadCount == 0 || chat.hidden) {
       continue;
     }
     if (chat.spam) {
       spamCount += unreadCount;
       continue;
     }
-    if (chat.archived || chat.hidden) {
+    if (chat.archived) {
       continue;
     }
     final collectionIds = <String>{

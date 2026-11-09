@@ -27,6 +27,7 @@ import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
@@ -1467,12 +1468,16 @@ class _ChatListTileState extends State<ChatListTile> {
     if (_pendingOperation != null) {
       return;
     }
-    if (widget.archivedContext && chat.archived) {
-      final handler = widget.onArchivedTap;
-      if (handler != null) {
-        await _runOperation(_ChatTileOperation.archive, () => handler(chat));
-        return;
-      }
+    if (chat.archived) {
+      await _runOperation(_ChatTileOperation.archive, () async {
+        final handler = widget.onArchivedTap;
+        if (handler != null) {
+          await handler(chat);
+        } else {
+          await ArchivedChatRoute(jid: chat.chatId).push<void>(context);
+        }
+      });
+      return;
     }
     ChatReadingEntryScope.request(
       context,
@@ -1629,13 +1634,13 @@ class _ChatListTileState extends State<ChatListTile> {
       AxiMenuAction(
         key: (chat.chatId, 'open'),
         icon: LucideIcons.messagesSquare,
-        label: chat.canChooseConversationAccount
+        label: !chat.archived && chat.canChooseConversationAccount
             ? l10n.conversationOpenWith
             : l10n.commonOpen,
         enabled: actionsEnabled,
         onPressed: actionsEnabled
             ? () async {
-                if (chat.canChooseConversationAccount) {
+                if (!chat.archived && chat.canChooseConversationAccount) {
                   await _runOperation(
                     _ChatTileOperation.openWith,
                     () => openContactConversation(
@@ -1796,20 +1801,21 @@ class _ChatListTileState extends State<ChatListTile> {
                 }
               : null,
         ),
-      AxiMenuAction(
-        key: (chat.chatId, 'settings'),
-        icon: LucideIcons.settings,
-        label: l10n.chatSettings,
-        enabled: actionsEnabled,
-        onPressed: actionsEnabled
-            ? () async {
-                await context.read<ChatsCubit>().openChat(
-                  jid: chat.chatId,
-                  route: ChatRouteIndex.settings,
-                );
-              }
-            : null,
-      ),
+      if (!chat.archived)
+        AxiMenuAction(
+          key: (chat.chatId, 'settings'),
+          icon: LucideIcons.settings,
+          label: l10n.chatSettings,
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () async {
+                  await context.read<ChatsCubit>().openChat(
+                    jid: chat.chatId,
+                    route: ChatRouteIndex.settings,
+                  );
+                }
+              : null,
+        ),
       AxiMenuAction(
         key: (chat.chatId, 'delete'),
         icon: LucideIcons.trash2,

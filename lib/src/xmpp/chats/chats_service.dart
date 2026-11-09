@@ -2314,12 +2314,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     value: archived,
   );
 
-  Future<void> toggleChatHidden({required String jid, required bool hidden}) =>
-      _updateConversationSetting(
-        chatId: jid,
-        field: ChatConversationSetting.hidden,
-        value: hidden,
-      );
+  Future<void> toggleChatHidden({
+    required String jid,
+    required bool hidden,
+    bool waitForConfirmation = true,
+  }) => _updateConversationSetting(
+    chatId: jid,
+    field: ChatConversationSetting.hidden,
+    value: hidden,
+    waitForConfirmation: waitForConfirmation,
+  );
 
   @override
   Future<void> _updateConversationSetting({
