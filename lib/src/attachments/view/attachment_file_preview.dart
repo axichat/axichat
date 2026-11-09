@@ -8,6 +8,9 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/view/attachment_pdf_preview.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
@@ -28,13 +31,20 @@ enum AttachmentPreviewKind {
   image,
   video,
   pdf,
+  calendar,
   text,
   unsupported;
+
+  bool get isDocument => switch (this) {
+    pdf || calendar || text => true,
+    image || video || unsupported => false,
+  };
 
   bool get opensDialog => switch (this) {
     AttachmentPreviewKind.image ||
     AttachmentPreviewKind.video ||
     AttachmentPreviewKind.pdf ||
+    AttachmentPreviewKind.calendar ||
     AttachmentPreviewKind.text ||
     AttachmentPreviewKind.unsupported => true,
   };
@@ -68,6 +78,7 @@ class AttachmentPreviewData {
     required this.kind,
     this.intrinsicSize,
     this.textContent,
+    this.calendarModel,
     this.truncatedText = false,
   });
 
@@ -121,6 +132,21 @@ class AttachmentPreviewData {
     truncatedText: truncated,
   );
 
+  factory AttachmentPreviewData.calendar({
+    required File file,
+    required Attachment attachment,
+    required FileTypeReport report,
+    required CalendarModel model,
+    required String textContent,
+  }) => AttachmentPreviewData._(
+    file: file,
+    attachment: attachment,
+    report: report,
+    kind: AttachmentPreviewKind.calendar,
+    calendarModel: model,
+    textContent: textContent,
+  );
+
   factory AttachmentPreviewData.unsupported({
     required File file,
     required Attachment attachment,
@@ -138,6 +164,7 @@ class AttachmentPreviewData {
   final AttachmentPreviewKind kind;
   final Size? intrinsicSize;
   final String? textContent;
+  final CalendarModel? calendarModel;
   final bool truncatedText;
 }
 
@@ -206,8 +233,35 @@ Future<AttachmentPreviewData?> resolveAttachmentPreviewData({
         attachment: attachment,
         report: report,
       );
+    case AttachmentPreviewKind.calendar:
     case AttachmentPreviewKind.text:
       final textContent = await readAttachmentTextPreview(file);
+      if (kind == AttachmentPreviewKind.calendar && !textContent.truncated) {
+        try {
+          final model = const CalendarIcsCodec().decode(
+            textContent.content,
+            validateInput: true,
+            preserveCancelled: true,
+          );
+          if (model.tasks.isNotEmpty || model.dayEvents.isNotEmpty) {
+            return AttachmentPreviewData.calendar(
+              file: file,
+              attachment: attachment,
+              report: report,
+              model: const CalendarIcsCodec().toLocalSchedulingModel(model),
+              textContent: textContent.content,
+            );
+          }
+        } on FormatException {
+          return AttachmentPreviewData.text(
+            file: file,
+            attachment: attachment,
+            report: report,
+            textContent: textContent.content,
+            truncated: textContent.truncated,
+          );
+        }
+      }
       return AttachmentPreviewData.text(
         file: file,
         attachment: attachment,
@@ -247,6 +301,10 @@ AttachmentPreviewKind? resolveAttachmentPreviewKind({
   );
   if (isAttachmentPdfPreviewType(preferredMime)) {
     return AttachmentPreviewKind.pdf;
+  }
+  if (preferredMime == 'text/calendar' ||
+      attachmentPreviewExtensionFromName(fileName) == '.ics') {
+    return AttachmentPreviewKind.calendar;
   }
   if (isAttachmentTextPreviewType(preferredMime, fileName)) {
     return AttachmentPreviewKind.text;
@@ -595,6 +653,11 @@ class AttachmentPreviewDialog extends StatelessWidget {
                     width: maxWidth,
                     child: AttachmentPreviewMetadataSummary(
                       attachment: data.attachment,
+                      typeLabel:
+                          data.kind == AttachmentPreviewKind.calendar &&
+                              context.designMode.isRefined
+                          ? context.l10n.homeRailCalendar
+                          : null,
                     ),
                   ),
                   SizedBox(height: spacing.s),
@@ -725,9 +788,14 @@ class _AttachmentPreviewActionRowState extends State<AttachmentPreviewActionRow>
 }
 
 class AttachmentPreviewMetadataSummary extends StatelessWidget {
-  const AttachmentPreviewMetadataSummary({super.key, required this.attachment});
+  const AttachmentPreviewMetadataSummary({
+    super.key,
+    required this.attachment,
+    this.typeLabel,
+  });
 
   final Attachment attachment;
+  final String? typeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -737,7 +805,7 @@ class AttachmentPreviewMetadataSummary extends StatelessWidget {
       context,
       attachment.sizeBytes,
     );
-    final mimeType = attachment.mimeType?.trim();
+    final mimeType = typeLabel ?? attachment.mimeType?.trim();
     final detailText = mimeType == null || mimeType.isEmpty
         ? sizeLabel
         : '$sizeLabel - $mimeType';
@@ -799,6 +867,20 @@ class AttachmentPreviewContent extends StatelessWidget {
         maxWidth: maxWidth,
         maxHeight: maxHeight,
       ),
+      AttachmentPreviewKind.calendar =>
+        context.designMode.isRefined
+            ? AttachmentCalendarPreviewContent(
+                key: ValueKey((data.attachment.metadataId, data.file.path)),
+                model: data.calendarModel!,
+                textContent: data.textContent!,
+                maxWidth: maxWidth,
+                maxHeight: maxHeight,
+              )
+            : AttachmentTextPreviewContent(
+                textContent: data.textContent!,
+                maxWidth: maxWidth,
+                maxHeight: maxHeight,
+              ),
       AttachmentPreviewKind.video => AttachmentVideoPreviewContent(
         data: data,
         maxWidth: maxWidth,
@@ -1597,6 +1679,71 @@ String _attachmentPreviewVideoGuardKey(AttachmentPreviewData data) {
     return '$_attachmentPreviewDecodeGuardPrefix$metadataId';
   }
   return '$_attachmentPreviewDecodeGuardPrefix${data.file.path}';
+}
+
+class AttachmentCalendarPreviewContent extends StatefulWidget {
+  const AttachmentCalendarPreviewContent({
+    super.key,
+    required this.model,
+    required this.textContent,
+    required this.maxWidth,
+    required this.maxHeight,
+  });
+
+  final CalendarModel model;
+  final String textContent;
+  final double maxWidth;
+  final double maxHeight;
+
+  @override
+  State<AttachmentCalendarPreviewContent> createState() =>
+      _AttachmentCalendarPreviewContentState();
+}
+
+class _AttachmentCalendarPreviewContentState
+    extends State<AttachmentCalendarPreviewContent> {
+  bool _showText = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: widget.maxWidth,
+      height: widget.maxHeight,
+      child: AxiModalSurface(
+        backgroundColor: context.colorScheme.background,
+        padding: EdgeInsets.all(context.spacing.m),
+        child: Scrollbar(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CalendarAttachmentPreview(model: widget.model),
+                SizedBox(height: context.spacing.m),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AxiButton.ghost(
+                    onPressed: () => setState(() => _showText = !_showText),
+                    child: Text(
+                      _showText
+                          ? context.l10n.commonHide
+                          : context.l10n.chatMessageShowTextAction,
+                    ),
+                  ),
+                ),
+                if (_showText) ...[
+                  SizedBox(height: context.spacing.s),
+                  SelectableText(
+                    widget.textContent,
+                    style: context.textTheme.supporting,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AttachmentTextPreviewContent extends StatelessWidget {

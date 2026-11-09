@@ -2848,9 +2848,7 @@ class _FileAttachmentState extends State<_FileAttachment>
       declaredMimeType: metadata.mimeType,
     );
     final previewEnabled =
-        (hasLocalFile || canDownload) &&
-        (previewKind == AttachmentPreviewKind.pdf ||
-            previewKind == AttachmentPreviewKind.text);
+        (hasLocalFile || canDownload) && previewKind?.isDocument == true;
     final sendEnabled = metadata.id.trim().isNotEmpty;
     final String saveTooltip = hasLocalFile
         ? l10n.chatAttachmentExportConfirm

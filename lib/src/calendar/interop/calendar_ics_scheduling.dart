@@ -215,11 +215,46 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         throw const FormatException('Unsupported scheduling time zone');
       }
       final endValue = _taskSchedulingEnd(task, collection?.timeZone);
-      final resolvedEnd = endValue == null
+      DateTime? resolvedEnd = endValue == null
           ? task.endDate
           : resolveSchedulingDateTime(endValue, collection)?.toLocal();
+      final durationProperty =
+          _rawProperty(task.icsMeta, _icsPropertyDtEnd) == null &&
+              _rawProperty(task.icsMeta, _axiScheduleEndProperty) == null
+          ? _rawProperty(task.icsMeta, _axiScheduleDurationProperty) ??
+                _rawProperty(task.icsMeta, _icsPropertyDuration)
+          : null;
+      if (durationProperty != null && startValue != null) {
+        final duration = CalendarRawProperty.parseDuration(
+          durationProperty.value,
+          validateInput: true,
+        )!;
+        final calendarDays = CalendarRawProperty.parseDuration(
+          durationProperty.value.split('T').first,
+        )!.inDays;
+        final calendarEnd = resolveSchedulingDateTime(
+          startValue.copyWith(
+            value: startValue.value.addCalendarDays(calendarDays),
+          ),
+          collection,
+        )?.toLocal();
+        if (calendarEnd == null) {
+          throw const FormatException('Unsupported scheduling time zone');
+        }
+        resolvedEnd = calendarEnd.add(duration - Duration(days: calendarDays));
+      }
       if (endValue != null && resolvedEnd == null) {
         throw const FormatException('Unsupported scheduling time zone');
+      }
+      final deadlineProperty = _rawProperty(task.icsMeta, _icsPropertyDue);
+      final deadlineValue = deadlineProperty == null
+          ? _currentSchedulingDate(task.deadline, null, collection?.timeZone)
+          : _parseDateTime(deadlineProperty);
+      final resolvedDeadline = deadlineValue == null
+          ? null
+          : resolveSchedulingDateTime(deadlineValue, collection)?.toLocal();
+      if (deadlineValue != null && resolvedDeadline == null) {
+        throw const FormatException('Unsupported deadline time zone');
       }
       final overrides = <String, TaskOccurrenceOverride>{};
       for (final overrideEntry in task.resolvedOccurrenceOverrides.entries) {
@@ -258,6 +293,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       tasks[entry.key] = task.copyWith(
         scheduledTime: resolvedStart,
         endDate: resolvedEnd,
+        deadline: resolvedDeadline,
         duration: resolvedStart != null && resolvedEnd != null
             ? resolvedEnd.difference(resolvedStart)
             : task.duration,

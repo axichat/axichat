@@ -330,7 +330,11 @@ class CalendarIcsCodec {
     return writer.toString();
   }
 
-  CalendarModel decode(String data, {bool validateInput = false}) {
+  CalendarModel decode(
+    String data, {
+    bool validateInput = false,
+    bool preserveCancelled = false,
+  }) {
     final CalendarRawComponent root = _IcsParser().parse(data);
     if (validateInput) {
       CalendarGeo.validateComponent(root);
@@ -344,7 +348,10 @@ class CalendarIcsCodec {
     if (calendar == null) {
       throw const FormatException('Missing VCALENDAR component');
     }
-    final _CalendarParseResult result = _CalendarModelParser().parse(calendar);
+    final _CalendarParseResult result = _CalendarModelParser().parse(
+      calendar,
+      preserveCancelled: preserveCancelled,
+    );
     final DateTime now = DateTime.now();
     final CalendarModel model = CalendarModel(
       tasks: result.tasks,
@@ -400,7 +407,10 @@ class _CalendarParseResult {
 }
 
 class _CalendarModelParser {
-  _CalendarParseResult parse(CalendarRawComponent calendar) {
+  _CalendarParseResult parse(
+    CalendarRawComponent calendar, {
+    required bool preserveCancelled,
+  }) {
     final collection = _parseCollection(calendar);
     final Map<String, List<CalendarRawComponent>> todoGroups = {};
     final Map<String, List<CalendarRawComponent>> eventGroups = {};
@@ -494,7 +504,7 @@ class _CalendarModelParser {
         otherComponents.addAll(entry.value);
         continue;
       }
-      if (parsed.isCancelled) {
+      if (parsed.isCancelled && !preserveCancelled) {
         otherComponents.addAll(parsed.passthroughComponents);
         deletedTaskIds[parsed.taskId] = parsed.cancelledAt;
         continue;
@@ -513,12 +523,13 @@ class _CalendarModelParser {
       final _EventGroupResult? parsed = _parseEventGroup(
         entry.value,
         isCalendarCancel: isCalendarCancel,
+        preserveCancelled: preserveCancelled,
       );
       if (parsed == null) {
         otherComponents.addAll(entry.value);
         continue;
       }
-      if (parsed.isCancelled) {
+      if (parsed.isCancelled && !preserveCancelled) {
         otherComponents.addAll(parsed.passthroughComponents);
         if (parsed.isDayEvent) {
           deletedDayEventIds[parsed.itemId] = parsed.cancelledAt;
@@ -561,7 +572,7 @@ class _CalendarModelParser {
         otherComponents.addAll(entry.value);
         continue;
       }
-      if (parsed.isCancelled) {
+      if (parsed.isCancelled && !preserveCancelled) {
         deletedJournalIds[parsed.journalId] = parsed.cancelledAt;
         continue;
       }
@@ -1361,6 +1372,7 @@ _TaskGroupResult? _parseTaskGroup(
 _EventGroupResult? _parseEventGroup(
   List<CalendarRawComponent> components, {
   required bool isCalendarCancel,
+  required bool preserveCancelled,
 }) {
   if (components.isEmpty) {
     return null;
@@ -1406,7 +1418,7 @@ _EventGroupResult? _parseEventGroup(
       parsedTask.meta.status?.isCancelled == true;
   final DateTime cancelledAt =
       parsedTask.meta.lastModified ?? parsedTask.meta.dtStamp ?? DateTime.now();
-  if (isCancelled) {
+  if (isCancelled && !preserveCancelled) {
     return _EventGroupResult(
       task: null,
       dayEvent: null,
@@ -1452,7 +1464,7 @@ _EventGroupResult? _parseEventGroup(
   return _EventGroupResult(
     task: mergedTask,
     dayEvent: null,
-    isCancelled: false,
+    isCancelled: isCancelled,
     cancelledAt: cancelledAt,
     itemId: mergedTask.id,
     isDayEvent: false,

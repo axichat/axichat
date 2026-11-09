@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
@@ -156,6 +157,209 @@ class MeetingCard extends StatelessWidget {
       onResponse: onResponse,
       onCancel: onCancel,
       managementAction: managementAction,
+    );
+  }
+}
+
+class CalendarAttachmentPreview extends StatelessWidget {
+  const CalendarAttachmentPreview({super.key, required this.model});
+
+  final CalendarModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.l,
+      children: [
+        for (final CalendarTask task in model.tasks.values)
+          _CalendarAttachmentItem(
+            title: task.title,
+            description: task.description,
+            start: task.scheduledTime,
+            end: task.effectiveEndDate,
+            endIsExclusive: task.icsMeta?.componentType?.isEvent == true,
+            sourceStart: const CalendarIcsCodec().schedulingTaskStart(
+              task,
+              model.collection,
+            ),
+            allDay: false,
+            location: task.location,
+            meta: task.icsMeta,
+            recurrence: task.effectiveRecurrence,
+            deadline: task.deadline,
+            checklist: task.checklist,
+          ),
+        for (final DayEvent event in model.dayEvents.values)
+          _CalendarAttachmentItem(
+            title: event.title,
+            description: event.description,
+            start: event.startDate,
+            end: event.endDate,
+            allDay: true,
+            location: event.location,
+            meta: event.icsMeta,
+            recurrence: event.recurrence,
+          ),
+      ],
+    );
+  }
+}
+
+class _CalendarAttachmentItem extends StatelessWidget {
+  const _CalendarAttachmentItem({
+    required this.title,
+    required this.description,
+    required this.start,
+    required this.end,
+    required this.allDay,
+    required this.location,
+    required this.meta,
+    required this.recurrence,
+    this.sourceStart,
+    this.deadline,
+    this.checklist = const [],
+    this.endIsExclusive = false,
+  });
+
+  final String title;
+  final String? description;
+  final DateTime? start;
+  final DateTime? end;
+  final bool endIsExclusive;
+  final bool allDay;
+  final String? location;
+  final CalendarIcsMeta? meta;
+  final RecurrenceRule? recurrence;
+  final CalendarDateTime? sourceStart;
+  final DateTime? deadline;
+  final List<TaskChecklistItem> checklist;
+
+  @override
+  Widget build(BuildContext context) {
+    final allDay = this.allDay || sourceStart?.isAllDay == true;
+    final displayedEnd = allDay && endIsExclusive
+        ? end?.addCalendarDays(-1)
+        : end;
+    final organizer = meta?.organizer;
+    final conferences =
+        meta?.attendeeConferences ?? const <CalendarConference>[];
+    final attendees = meta?.attendees ?? const <CalendarAttendee>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SelectableText(
+          title.trim().isEmpty ? context.l10n.meetingUntitledTitle : title,
+          style: context.textTheme.pageTitle,
+        ),
+        if (meta?.status?.isCancelled == true) ...[
+          SizedBox(height: context.spacing.s),
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MeetingStatusChip(lifecycle: MeetingLifecycle.cancelled),
+          ),
+        ],
+        SizedBox(height: context.spacing.l),
+        if (start != null)
+          _MeetingSection(
+            title: context.l10n.meetingWhenLabel,
+            child: _MeetingScheduleSummary(
+              range: _meetingRangeLabel(
+                context,
+                start: start!,
+                end: displayedEnd,
+                allDay: allDay,
+              ),
+              displayedStart: start!,
+              sourceStart: sourceStart,
+              allDay: allDay,
+              recurring: recurrence != null && !recurrence!.isNone,
+              recurrence: recurrence,
+            ),
+          ),
+        if (location?.trim().isNotEmpty == true ||
+            meta?.url?.trim().isNotEmpty == true ||
+            conferences.isNotEmpty)
+          _MeetingSection(
+            title: context.l10n.meetingWhereLabel,
+            child: _MeetingPlaceDetails(
+              location: location,
+              meetingUrl: meta?.url,
+              conferences: conferences,
+            ),
+          ),
+        if (description?.trim().isNotEmpty == true)
+          _MeetingSection(
+            title: context.l10n.meetingDescriptionFieldLabel,
+            child: SelectableText(
+              description!,
+              style: context.textTheme.fieldInput,
+            ),
+          ),
+        if (deadline != null)
+          _MeetingSection(
+            title: context.l10n.calendarFragmentDueLabel,
+            child: SelectableText(
+              TimeFormatter.formatFriendlyDateTime(context.l10n, deadline!),
+              style: context.textTheme.fieldInput,
+            ),
+          ),
+        if (checklist.isNotEmpty)
+          _MeetingSection(
+            title: context.l10n.calendarChecklistTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.s,
+              children: [
+                for (final item in checklist)
+                  Semantics(
+                    checked: item.isCompleted,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          item.isCompleted
+                              ? Icons.check_box_outlined
+                              : Icons.check_box_outline_blank,
+                          size: context.sizing.menuItemIconSize,
+                          color: context.colorScheme.mutedForeground,
+                        ),
+                        SizedBox(width: context.spacing.s),
+                        Expanded(
+                          child: Text(
+                            item.label,
+                            style: context.textTheme.fieldInput,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (organizer != null) ...[
+          _MeetingOrganizerSummary(
+            organizer: organizer,
+            address: organizer.address,
+          ),
+          SizedBox(height: context.spacing.m),
+        ],
+        if (attendees.isNotEmpty)
+          _MeetingSection(
+            title: context.l10n.meetingAttendeesTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.m,
+              children: [
+                for (final attendee in attendees)
+                  _MeetingAttendeeSummary(
+                    attendee: attendee,
+                    showStatus: meta?.status?.isCancelled != true,
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -696,7 +900,10 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _MeetingOrganizerSummary(details: widget.details),
+        _MeetingOrganizerSummary(
+          organizer: widget.details.scheduling?.organizer,
+          address: widget.details.organizerAddress,
+        ),
         SizedBox(height: context.spacing.m),
         if (context.designMode.isRefined)
           _MeetingSummaryLine(
@@ -904,12 +1111,17 @@ class _MeetingSummaryLine extends StatelessWidget {
 }
 
 class _MeetingOrganizerSummary extends StatelessWidget {
-  const _MeetingOrganizerSummary({required this.details});
-  final MeetingDetails details;
+  const _MeetingOrganizerSummary({
+    required this.organizer,
+    required this.address,
+  });
+
+  final CalendarOrganizer? organizer;
+  final String address;
 
   @override
   Widget build(BuildContext context) {
-    final name = details.scheduling?.organizer.commonName;
+    final name = organizer?.commonName;
     if (context.designMode.isRefined) {
       return _MeetingSummaryLine(
         iconData: Icons.person_outlined,
@@ -928,10 +1140,7 @@ class _MeetingOrganizerSummary extends StatelessWidget {
               children: [
                 if (name != null && name.trim().isNotEmpty)
                   Text(name, style: context.textTheme.fieldLabel),
-                SelectableText(
-                  details.organizerAddress,
-                  style: context.textTheme.accountLabel,
-                ),
+                SelectableText(address, style: context.textTheme.accountLabel),
               ],
             ),
           ],
@@ -944,7 +1153,7 @@ class _MeetingOrganizerSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            context.l10n.meetingOrganizerLabel(details.organizerAddress),
+            context.l10n.meetingOrganizerLabel(address),
             style: context.textTheme.small.strong,
           ),
           if (name != null && name.trim().isNotEmpty)
@@ -956,13 +1165,18 @@ class _MeetingOrganizerSummary extends StatelessWidget {
 }
 
 class _MeetingAttendeeSummary extends StatelessWidget {
-  const _MeetingAttendeeSummary({required this.attendee});
+  const _MeetingAttendeeSummary({
+    required this.attendee,
+    this.showStatus = true,
+  });
+
   final CalendarAttendee attendee;
+  final bool showStatus;
 
   @override
   Widget build(BuildContext context) {
     final role = attendee.role;
-    final status = attendee.status;
+    final status = showStatus ? attendee.status : null;
     return _MeetingSummaryLine(
       iconData: Icons.person_outline,
       child: Column(

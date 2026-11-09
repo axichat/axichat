@@ -822,10 +822,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       path: metadata.path,
       declaredMimeType: metadata.mimeType,
     );
-    final previewEnabled =
-        canResolve &&
-        (previewKind == AttachmentPreviewKind.pdf ||
-            previewKind == AttachmentPreviewKind.text);
+    final previewEnabled = canResolve && previewKind?.isDocument == true;
     final sendEnabled = metadata.id.trim().isNotEmpty;
     final menuActions = widget.allowed || hasPath
         ? <AxiMenuAction>[
@@ -1021,8 +1018,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       declaredMimeType: widget.metadata.mimeType,
     );
     if ((_effectiveLocalPath != null || widget.downloadDelegate != null) &&
-        (previewKind == AttachmentPreviewKind.pdf ||
-            previewKind == AttachmentPreviewKind.text)) {
+        previewKind?.isDocument == true) {
       _previewAttachment();
       return;
     }
