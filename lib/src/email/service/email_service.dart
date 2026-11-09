@@ -5380,11 +5380,8 @@ class EmailService {
   Future<List<ConversationAccountChoice>>
   emailConversationAccountChoices() async {
     final addresses = <String>{};
-    for (final accountId in await configuredDeltaAccountIds()) {
-      final address = normalizedAddressValue(addressForDeltaAccount(accountId));
-      if (address != null) addresses.add(address);
-    }
-    final configuredAddresses = Set<String>.of(addresses);
+    final principalAddress = normalizedAddressValue(activeAccount?.address);
+    if (principalAddress != null) addresses.add(principalAddress);
     for (final account in externalAccounts.accounts) {
       final address = normalizedAddressValue(account.address);
       if (address != null) addresses.add(address);
@@ -5393,7 +5390,8 @@ class EmailService {
       for (final address in addresses)
         ConversationAccountChoice(
           address: address,
-          unavailableReason: !configuredAddresses.contains(address)
+          unavailableReason:
+              !hasActiveSession || !_acceptsRuntimeWork || _nativeCleanupPending
               ? ConversationAccountUnavailableReason.unavailable
               : switch (sendingAvailabilityForAddress(address)) {
                   EmailSendingAvailability.available => null,

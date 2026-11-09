@@ -1252,6 +1252,7 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.peerJid);
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
+    await m.addColumn(schema.chats, schema.chats.provisional);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.messages, schema.messages.archiveTimestamp);
