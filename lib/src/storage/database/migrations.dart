@@ -1259,6 +1259,7 @@ LIMIT 1
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailMessageId);
     await m.addColumn(schema.drafts, schema.drafts.quotingEmailAccountJid);
     await m.addColumn(schema.drafts, schema.drafts.quoteSnapshot);
+    await m.addColumn(schema.drafts, schema.drafts.mayHaveBeenSent);
     await m.addColumn(
       schema.messageShares,
       schema.messageShares.originatorDcAccountId,

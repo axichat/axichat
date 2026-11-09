@@ -1457,6 +1457,7 @@ final class DraftDocument {
     this.quotingEmailAccountJid,
     this.quoteSnapshot,
     this.calendarTaskIcsMessage,
+    this.mayHaveBeenSent = false,
   }) : _legacyJids = jids;
 
   static const String _jidsKey = 'jids';
@@ -1472,6 +1473,7 @@ final class DraftDocument {
   static const String _attachmentMetadataIdsKey = 'attachmentMetadataIds';
   static const String _calendarTaskIcsMessageKey = 'calendarTaskIcsMessage';
   static const String _forwardedBlocksKey = 'forwardedBlocks';
+  static const String _mayHaveBeenSentKey = 'mayHaveBeenSent';
 
   factory DraftDocument.fromDraft(Draft draft) {
     return DraftDocument(
@@ -1487,6 +1489,7 @@ final class DraftDocument {
       attachmentMetadataIds: draft.attachmentMetadata.values,
       calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
+      mayHaveBeenSent: draft.mayHaveBeenSent,
     );
   }
 
@@ -1503,6 +1506,7 @@ final class DraftDocument {
   final List<String> attachmentMetadataIds;
   final CalendarTaskIcsMessage? calendarTaskIcsMessage;
   final List<DraftForwardedBlock> forwardedBlocks;
+  final bool mayHaveBeenSent;
 
   List<DraftRecipientData> get authoritativeRecipients => recipients.isEmpty
       ? DraftRecipients(
@@ -1555,6 +1559,7 @@ final class DraftDocument {
     _forwardedBlocksKey: forwardedBlocks
         .map((block) => block.toJson())
         .toList(growable: false),
+    if (mayHaveBeenSent) _mayHaveBeenSentKey: true,
   };
 
   static DraftDocument fromJson(Map<String, dynamic> json) {
@@ -1573,6 +1578,10 @@ final class DraftDocument {
     final rawCalendarTask = json[_calendarTaskIcsMessageKey];
     final rawBody = json[_bodyKey];
     final rawSubject = json[_subjectKey];
+    final rawMayHaveBeenSent = json[_mayHaveBeenSentKey];
+    if (json.containsKey(_mayHaveBeenSentKey) && rawMayHaveBeenSent is! bool) {
+      return null;
+    }
     final rawQuotingStanzaId = json[_quotingStanzaIdKey];
     final rawQuotingOriginId = json[_quotingOriginIdKey];
     final rawQuotingMucStanzaId = json[_quotingMucStanzaIdKey];
@@ -1682,6 +1691,7 @@ final class DraftDocument {
           : const <String>[],
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: List<DraftForwardedBlock>.unmodifiable(forwardedBlocks),
+      mayHaveBeenSent: rawMayHaveBeenSent == true,
     );
   }
 
@@ -1702,6 +1712,7 @@ final class DraftDocument {
       attachmentMetadataIds: metadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
+      mayHaveBeenSent: mayHaveBeenSent,
     );
   }
 
@@ -1719,6 +1730,26 @@ final class DraftDocument {
       attachmentMetadataIds: attachmentMetadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
+      mayHaveBeenSent: mayHaveBeenSent,
+    );
+  }
+
+  DraftDocument withMayHaveBeenSent() {
+    if (mayHaveBeenSent) return this;
+    return DraftDocument(
+      recipients: authoritativeRecipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quotingStanzaId,
+      quotingOriginId: quotingOriginId,
+      quotingMucStanzaId: quotingMucStanzaId,
+      quotingEmailMessageId: quotingEmailMessageId,
+      quotingEmailAccountJid: quotingEmailAccountJid,
+      quoteSnapshot: quoteSnapshot,
+      attachmentMetadataIds: attachmentMetadataIds,
+      calendarTaskIcsMessage: calendarTaskIcsMessage,
+      forwardedBlocks: forwardedBlocks,
+      mayHaveBeenSent: true,
     );
   }
 }
@@ -1968,6 +1999,7 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     CalendarTaskIcsMessage? calendarTaskIcsMessage,
     @Default(<DraftForwardedBlock>[]) List<DraftForwardedBlock> forwardedBlocks,
     @Default(false) bool autosaveEnabled,
+    @Default(false) bool mayHaveBeenSent,
   }) = _Draft;
 
   const Draft._();
@@ -2093,6 +2125,7 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       calendarTaskIcsMessage: nullableValue(calendarTaskIcsMessage),
       forwardedBlocks: Value(forwardedBlocks),
       autosaveEnabled: Value(autosaveEnabled),
+      mayHaveBeenSent: Value(mayHaveBeenSent),
     ).toColumns(nullToAbsent);
   }
 }
@@ -2160,6 +2193,9 @@ class Drafts extends Table {
 
   BoolColumn get autosaveEnabled =>
       boolean().named('autosave_enabled').withDefault(const Constant(false))();
+
+  BoolColumn get mayHaveBeenSent =>
+      boolean().withDefault(const Constant(false))();
 }
 
 final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
@@ -2290,6 +2326,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
       calendarTaskIcsMessage: document.calendarTaskIcsMessage,
       forwardedBlocks: document.forwardedBlocks,
       autosaveEnabled: autosaveEnabled,
+      mayHaveBeenSent: document.mayHaveBeenSent,
     );
   }
 

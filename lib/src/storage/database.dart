@@ -8230,6 +8230,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         attachmentMetadataIds: document.attachmentMetadataIds,
         calendarTaskIcsMessage: document.calendarTaskIcsMessage,
         forwardedBlocks: document.forwardedBlocks,
+        mayHaveBeenSent: document.mayHaveBeenSent,
       ),
     );
     await _storeDraftReplicaValue(
@@ -8392,6 +8393,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return null;
       }
       final context = _draftReplicaContext(current);
+      final selectedDocument = selected.document;
       final value = DraftReplicaValue(
         itemId: localItemId,
         draftSyncId: syncId,
@@ -8400,7 +8402,15 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         causalContext: context,
         kind: selected.kind,
         createdAt: createdAt.toUtc(),
-        document: selected.document,
+        document:
+            selectedDocument != null &&
+                current.any(
+                  (head) =>
+                      head.kind == DraftReplicaKind.sent ||
+                      head.document?.mayHaveBeenSent == true,
+                )
+            ? selectedDocument.withMayHaveBeenSent()
+            : selectedDocument,
         attachmentMetadataIds: selected.attachmentMetadataIds,
         publicationState: 'pending',
         syncIssue: null,
@@ -8758,6 +8768,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       attachmentMetadataIds: Value(document.attachmentMetadataIds),
       calendarTaskIcsMessage: Value(document.calendarTaskIcsMessage),
       forwardedBlocks: Value(document.forwardedBlocks),
+      mayHaveBeenSent: Value(document.mayHaveBeenSent),
       autosaveEnabled: Value(
         autosaveEnabled ?? existing?.autosaveEnabled ?? false,
       ),

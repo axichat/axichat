@@ -2168,6 +2168,20 @@
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "may_have_been_sent",
+            "getter_name": "mayHaveBeenSent",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"may_have_been_sent\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"may_have_been_sent\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -6007,7 +6021,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"drafts\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"jids\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL DEFAULT '', \"draft_updated_at\" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \"draft_source_id\" TEXT NOT NULL DEFAULT 'legacy', \"draft_causal_context\" TEXT NOT NULL DEFAULT '{}', \"draft_head_item_ids\" TEXT NOT NULL DEFAULT '[]', \"draft_conflict_search_text\" TEXT NOT NULL DEFAULT '', \"draft_conflict_has_attachments\" INTEGER NOT NULL DEFAULT 0 CHECK (\"draft_conflict_has_attachments\" IN (0, 1)), \"draft_recipients\" TEXT NOT NULL DEFAULT '[]', \"body\" TEXT NULL, \"subject\" TEXT NULL, \"quoting_stanza_id\" TEXT NULL, \"quoting_origin_id\" TEXT NULL, \"quoting_muc_stanza_id\" TEXT NULL, \"quoting_email_message_id\" TEXT NULL, \"quoting_email_account_jid\" TEXT NULL, \"quote_snapshot\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"calendar_task_ics\" TEXT NULL, \"forwarded_blocks\" TEXT NOT NULL DEFAULT '[]', \"autosave_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"autosave_enabled\" IN (0, 1)));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"drafts\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"jids\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL DEFAULT '', \"draft_updated_at\" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \"draft_source_id\" TEXT NOT NULL DEFAULT 'legacy', \"draft_causal_context\" TEXT NOT NULL DEFAULT '{}', \"draft_head_item_ids\" TEXT NOT NULL DEFAULT '[]', \"draft_conflict_search_text\" TEXT NOT NULL DEFAULT '', \"draft_conflict_has_attachments\" INTEGER NOT NULL DEFAULT 0 CHECK (\"draft_conflict_has_attachments\" IN (0, 1)), \"draft_recipients\" TEXT NOT NULL DEFAULT '[]', \"body\" TEXT NULL, \"subject\" TEXT NULL, \"quoting_stanza_id\" TEXT NULL, \"quoting_origin_id\" TEXT NULL, \"quoting_muc_stanza_id\" TEXT NULL, \"quoting_email_message_id\" TEXT NULL, \"quoting_email_account_jid\" TEXT NULL, \"quote_snapshot\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"calendar_task_ics\" TEXT NULL, \"forwarded_blocks\" TEXT NOT NULL DEFAULT '[]', \"autosave_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"autosave_enabled\" IN (0, 1)), \"may_have_been_sent\" INTEGER NOT NULL DEFAULT 0 CHECK (\"may_have_been_sent\" IN (0, 1)));"
         }
       ]
     },

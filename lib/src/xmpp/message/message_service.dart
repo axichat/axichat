@@ -2026,6 +2026,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachmentMetadataIds: draft.attachmentMetadata.values,
       calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
+      mayHaveBeenSent: draft.mayHaveBeenSent,
     );
   }
 
@@ -2392,8 +2393,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               'A duplicate source requires both its draft and causal token.',
             );
           }
+          final Draft? source;
           if (sourceDraftId != null) {
-            final source = await db.getDraft(sourceDraftId);
+            source = await db.getDraft(sourceDraftId);
             if (source == null ||
                 source.hasConflict ||
                 source.syncMetadata.normalizedId !=
@@ -2404,6 +2406,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 )) {
               throw DraftMutationException.staleEditor;
             }
+          } else {
+            source = null;
           }
           final draftRecipients = await _portableDraftRecipientsInDb(
             db,
@@ -2454,6 +2458,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 .map((metadata) => metadata.id)
                 .toList(growable: false),
             forwardedBlocks: forwardedBlocks,
+            mayHaveBeenSent: source?.mayHaveBeenSent == true,
           );
           final result = await db.saveDraftReplicaValue(
             id: null,
@@ -2574,7 +2579,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     });
     if (hasRoom) {
-      return _dbOpReturning<XmppDatabase, Draft?>(
+      final actorId = id == null ? null : await _ensureDraftSourceId();
+      final prepared = await _dbOpReturning<XmppDatabase, Draft?>(
         (db) => db.transaction(() async {
           if ((id == null) != (baseCausalToken == null) ||
               (id != null &&
@@ -2584,9 +2590,56 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   ))) {
             throw DraftMutationException.staleEditor;
           }
-          return id == null ? null : db.getDraft(id);
+          if (id == null) return null;
+          final current = await db.getDraft(id);
+          if (current == null || actorId == null) {
+            throw DraftMutationException.staleEditor;
+          }
+          _requireDraftNotSending(id, sendOperation: sendOperation);
+          if (current.mayHaveBeenSent) {
+            _claimPreparedDraftSend(id, sendOperation);
+            return current;
+          }
+          final metadata = await db.getFileMetadataForIds(
+            current.attachmentMetadata.values,
+          );
+          final metadataById = <String, FileMetadataData>{
+            for (final value in metadata) value.id: value,
+          };
+          if (current.attachmentMetadata.values.any(
+            (metadataId) => !metadataById.containsKey(metadataId),
+          )) {
+            throw const FormatException(
+              'Draft attachment metadata is missing.',
+            );
+          }
+          final result = await db.saveDraftReplicaValue(
+            id: id,
+            draftSyncId: current.draftSyncId,
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: current.draftSyncId,
+              actorId: actorId,
+            ),
+            actorId: actorId,
+            observedToken: baseCausalToken,
+            createdAt: DateTime.timestamp().toUtc(),
+            document: DraftDocument.fromDraft(current).withMayHaveBeenSent(),
+            attachmentMetadata: <FileMetadataData>[
+              for (final metadataId in current.attachmentMetadata.values)
+                metadataById[metadataId]!,
+            ],
+            autosaveEnabled: current.autosaveEnabled,
+          );
+          _requireDraftNotSending(id, sendOperation: sendOperation);
+          _claimPreparedDraftSend(id, sendOperation);
+          return result.draft;
         }),
       );
+      if (sendOperation != null) _requireDraftSession(sendOperation._epoch);
+      if (prepared != null) {
+        _scheduleDraftSync(prepared.syncMetadata.normalizedId);
+      }
+      return prepared;
     }
     return _saveDraft(
       basePolicy: _DraftSaveBasePolicy.requireCurrent,
@@ -2607,6 +2660,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       forwardedBlocks: forwardedBlocks,
       autosaveEnabled: autosaveEnabled,
       sendOperation: sendOperation,
+      mayHaveBeenSent: true,
     );
   }
 
@@ -2631,6 +2685,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required List<DraftForwardedBlock> forwardedBlocks,
     required bool autosaveEnabled,
     DraftMutationOperation? sendOperation,
+    bool mayHaveBeenSent = false,
   }) async {
     if (sendOperation != null) {
       _requireActiveDraftSendOperation(sendOperation, draftId: id);
@@ -2769,6 +2824,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 final attachmentMetadata = DraftAttachmentMetadataIds(
                   orderedMetadataIds,
                 );
+                final current = id == null ? null : await db.getDraft(id);
+                final currentHeads = await db.getDraftReplicaValues(
+                  draftSyncId,
+                );
                 final document = DraftDocument(
                   recipients: draftRecipients,
                   body: body,
@@ -2804,8 +2863,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       preserveBaseDocumentFields && baseDocument != null
                       ? baseDocument.forwardedBlocks
                       : forwardedBlocks,
+                  mayHaveBeenSent:
+                      mayHaveBeenSent ||
+                      baseDocument?.mayHaveBeenSent == true ||
+                      current?.mayHaveBeenSent == true ||
+                      currentHeads.any(
+                        (head) =>
+                            head.kind == DraftReplicaKind.sent ||
+                            head.document?.mayHaveBeenSent == true,
+                      ),
                 );
-                final current = id == null ? null : await db.getDraft(id);
                 if (basePolicy == _DraftSaveBasePolicy.requireCurrent) {
                   if ((id == null) != (baseCausalToken == null) ||
                       (id != null &&
@@ -4595,6 +4662,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ],
           calendarTaskIcsMessage: null,
           forwardedBlocks: baseDocument.forwardedBlocks,
+          mayHaveBeenSent: baseDocument.mayHaveBeenSent,
         );
         return db.transaction(() async {
           if (!await db.draftCausalTokenIsCurrent(
