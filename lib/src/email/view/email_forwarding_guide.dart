@@ -237,6 +237,9 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
       listener: (context, state) => Navigator.of(context).pop(),
       child: PopScope(
         canPop: _saveFailed && !_saving,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (!didPop && !_saving) await _close();
+        },
         child: Scaffold(
           backgroundColor: context.colorScheme.background,
           body: SafeArea(

@@ -80,21 +80,30 @@ class _LoginFormState extends State<LoginForm> {
         _passwordTextController.text.isNotEmpty) {
       return;
     }
+    final username = addressLocalPart(principal);
+    if (username == null) return;
     _jidTextController.removeListener(_handleEditing);
     setState(() {
       _rememberedPrincipal = principal;
-      _jidTextController.text = principal;
+      _jidTextController.text = username;
     });
     _jidTextController.addListener(_handleEditing);
   }
 
   void _handleEditing() => widget.onEdited?.call();
 
-  bool get _usingRememberedPrincipal =>
-      rememberMe &&
-      _rememberedPrincipal != null &&
-      _jidTextController.text == _rememberedPrincipal &&
-      _passwordTextController.text.isEmpty;
+  bool get _usingRememberedPrincipal {
+    if (!rememberMe ||
+        _rememberedPrincipal == null ||
+        _passwordTextController.text.isNotEmpty) {
+      return false;
+    }
+    final username = normalizeAddress(_jidTextController.text);
+    final config = context.read<AuthenticationCubit>().state.config;
+    return username != null &&
+        validatedAccountAddress('$username@${config.domain}') ==
+            _rememberedPrincipal;
+  }
 
   void _notifyTargetChanged() {
     widget.onTargetChanged?.call(
