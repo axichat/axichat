@@ -364,7 +364,7 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
         cancellation: operation.cancellation.clone(),
     };
     let cancellation = &operation.cancellation;
-    let result = _block_on(async {
+    let result = _block_on(Box::pin(async {
         if cancellation.stopped.load(Ordering::Acquire) {
             return "Canceled".to_string();
         }
@@ -450,7 +450,7 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
             }
             _ => "Invalid native operation".to_string(),
         }
-    });
+    }));
     _string_to_c(result)
 }
 
