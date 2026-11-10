@@ -111,7 +111,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     String? moderationTarget,
   }) => switch (this) {
     ChatMessageKey.emailSubmissionUnknown => l10n.emailSubmissionUnknown,
-    ChatMessageKey.emailSubmissionLocalRecordFailed => l10n.emailSubmissionLocalRecordFailed,
+    ChatMessageKey.emailSubmissionLocalRecordFailed =>
+      l10n.emailSubmissionLocalRecordFailed,
     ChatMessageKey.verificationRepairRequested =>
       l10n.verificationRepairRequested,
     ChatMessageKey.messageErrorServiceUnavailable =>

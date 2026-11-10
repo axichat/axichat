@@ -135,38 +135,6 @@ class MessageDeltaSnapshot {
   final bool displayed;
 }
 
-final class RelatedChatHistoryMessagePreview {
-  const RelatedChatHistoryMessagePreview({
-    required this.stanzaId,
-    required this.body,
-    required this.timestamp,
-    required this.hasAttachment,
-    required this.error,
-  });
-
-  final String stanzaId;
-  final String? body;
-  final DateTime timestamp;
-  final bool hasAttachment;
-  final MessageError error;
-}
-
-final class RelatedChatHistoryPreview {
-  const RelatedChatHistoryPreview({
-    required this.chatId,
-    required this.accountJid,
-    required this.unreadCount,
-    required this.lastChangeTimestamp,
-    required this.messages,
-  });
-
-  final String chatId;
-  final String accountJid;
-  final int unreadCount;
-  final DateTime lastChangeTimestamp;
-  final List<RelatedChatHistoryMessagePreview> messages;
-}
-
 final class _LegacyReplyReferenceMessage {
   const _LegacyReplyReferenceMessage({
     required this.id,
@@ -324,16 +292,6 @@ abstract interface class XmppDatabase implements Database {
   Future<void> deleteLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation,
   );
-
-  Stream<List<RelatedChatHistoryPreview>> watchRelatedChatHistoryPreviews({
-    required String principalChatId,
-    required String principalAccountJid,
-  });
-
-  Future<List<RelatedChatHistoryPreview>> getRelatedChatHistoryPreviews({
-    required String principalChatId,
-    required String principalAccountJid,
-  });
 
   Stream<List<Message>> watchChatMessages(
     String jid, {
@@ -2864,140 +2822,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       offset: start,
     ).get();
     return _filterMessagesForDisplay(items);
-  }
-
-  Selectable<QueryRow> _relatedChatHistoryPreviewRows({
-    required String principalChatId,
-    required String principalAccountJid,
-  }) {
-    return customSelect(
-      '''
-WITH principal_chat AS (
-  SELECT peer_jid
-  FROM chats
-  WHERE jid = ?
-    AND type = ?
-    AND lower(account_jid) = lower(?)
-    AND peer_jid IS NOT NULL
-), ranked_messages AS (
-  SELECT
-    chats.jid AS source_chat_id,
-    chats.account_jid,
-    chats.unread_count,
-    chats.last_change_timestamp,
-    messages.stanza_i_d AS message_stanza_id,
-    messages.body AS message_body,
-    messages.timestamp AS message_timestamp,
-    messages.file_metadata_i_d IS NOT NULL AS message_has_attachment,
-    messages.error AS message_error,
-    row_number() OVER (
-      PARTITION BY chats.jid
-      ORDER BY messages.timestamp DESC, messages.stanza_i_d DESC
-    ) AS message_rank
-  FROM chats
-  INNER JOIN messages ON messages.chat_jid = chats.jid
-  INNER JOIN principal_chat
-    ON lower(chats.peer_jid) = lower(principal_chat.peer_jid)
-  WHERE chats.jid <> ?
-    AND chats.type = ?
-    AND chats.account_jid IS NOT NULL
-    AND lower(chats.account_jid) <> lower(?)
-    AND (
-      trim(coalesce(messages.body, '')) <> ''
-      OR messages.file_metadata_i_d IS NOT NULL
-      OR messages.error <> 0
-    )
-)
-SELECT *
-FROM ranked_messages
-WHERE message_rank <= 3
-ORDER BY
-  CASE WHEN unread_count > 0 THEN 0 ELSE 1 END,
-  last_change_timestamp DESC,
-  source_chat_id ASC,
-  message_rank DESC
-''',
-      variables: <Variable<Object>>[
-        Variable<String>(principalChatId),
-        Variable<int>(ChatType.chat.index),
-        Variable<String>(principalAccountJid),
-        Variable<String>(principalChatId),
-        Variable<int>(ChatType.chat.index),
-        Variable<String>(principalAccountJid),
-      ],
-      readsFrom: {chats, messages},
-    );
-  }
-
-  List<RelatedChatHistoryPreview> _relatedChatHistoryPreviewsFromRows(
-    List<QueryRow> rows,
-  ) {
-    final previews = <String, RelatedChatHistoryPreview>{};
-    for (final row in rows) {
-      final chatId = row.read<String>('source_chat_id');
-      final messageErrorIndex = row.read<int>('message_error');
-      final message = RelatedChatHistoryMessagePreview(
-        stanzaId: row.read<String>('message_stanza_id'),
-        body: row.read<String?>('message_body'),
-        timestamp: row.read<DateTime>('message_timestamp').toUtc(),
-        hasAttachment: row.read<bool>('message_has_attachment'),
-        error:
-            messageErrorIndex >= 0 &&
-                messageErrorIndex < MessageError.values.length
-            ? MessageError.values[messageErrorIndex]
-            : MessageError.unknown,
-      );
-      final existing = previews[chatId];
-      if (existing == null) {
-        previews[chatId] = RelatedChatHistoryPreview(
-          chatId: chatId,
-          accountJid: row.read<String>('account_jid'),
-          unreadCount: row.read<int>('unread_count'),
-          lastChangeTimestamp: row
-              .read<DateTime>('last_change_timestamp')
-              .toUtc(),
-          messages: <RelatedChatHistoryMessagePreview>[message],
-        );
-        continue;
-      }
-      existing.messages.add(message);
-    }
-    return previews.values
-        .map(
-          (preview) => RelatedChatHistoryPreview(
-            chatId: preview.chatId,
-            accountJid: preview.accountJid,
-            unreadCount: preview.unreadCount,
-            lastChangeTimestamp: preview.lastChangeTimestamp,
-            messages: List<RelatedChatHistoryMessagePreview>.unmodifiable(
-              preview.messages,
-            ),
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  @override
-  Stream<List<RelatedChatHistoryPreview>> watchRelatedChatHistoryPreviews({
-    required String principalChatId,
-    required String principalAccountJid,
-  }) {
-    return _relatedChatHistoryPreviewRows(
-      principalChatId: principalChatId,
-      principalAccountJid: principalAccountJid,
-    ).watch().map(_relatedChatHistoryPreviewsFromRows);
-  }
-
-  @override
-  Future<List<RelatedChatHistoryPreview>> getRelatedChatHistoryPreviews({
-    required String principalChatId,
-    required String principalAccountJid,
-  }) async {
-    final rows = await _relatedChatHistoryPreviewRows(
-      principalChatId: principalChatId,
-      principalAccountJid: principalAccountJid,
-    ).get();
-    return _relatedChatHistoryPreviewsFromRows(rows);
   }
 
   @override

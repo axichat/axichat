@@ -18,7 +18,15 @@ enum EmailSendingAvailability {
   subscriptionRequired,
   authenticationRequired,
   eligibilityUnknown,
-  unavailable,
+  unavailable;
+
+  String? blockingMessage(AppLocalizations l10n) => switch (this) {
+    available => null,
+    subscriptionRequired => l10n.chatExternalMailboxReadOnlyDescription,
+    authenticationRequired => l10n.chatExternalMailboxAuthenticationRequired,
+    eligibilityUnknown => l10n.conversationAccountAccessUnknown,
+    unavailable => l10n.chatExternalMailboxUnavailable,
+  };
 }
 
 enum ExternalEmailAccountStatus {

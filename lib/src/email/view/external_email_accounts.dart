@@ -43,31 +43,7 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<AuthenticationCubit, AuthenticationState>(
-      listenWhen: (previous, current) {
-        final previousFailure = switch (previous) {
-          AuthenticationComplete(:final externalEmailAccounts) =>
-            externalEmailAccounts.failure,
-          _ => null,
-        };
-        final currentFailure = switch (current) {
-          AuthenticationComplete(:final externalEmailAccounts) =>
-            externalEmailAccounts.failure,
-          _ => null,
-        };
-        return currentFailure != null && currentFailure != previousFailure;
-      },
-      listener: (context, state) {
-        final failure = switch (state) {
-          AuthenticationComplete(:final externalEmailAccounts) =>
-            externalEmailAccounts.failure,
-          _ => null,
-        };
-        if (failure == null) return;
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
-      },
+    return BlocBuilder<AuthenticationCubit, AuthenticationState>(
       builder: (context, state) {
         final management = switch (state) {
           AuthenticationComplete(:final externalEmailAccounts) =>
@@ -161,6 +137,16 @@ class _ExternalEmailAccountList extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        if (management.failure case final failure?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              failure.resolve(context.l10n),
+              style: context.designMode.isRefined
+                  ? context.textTheme.error
+                  : context.textTheme.small,
+            ),
           ),
         AxiButton.primary(
           leading: Icon(LucideIcons.plus, size: sizing.menuItemIconSize),
@@ -540,6 +526,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             style: context.designMode.isRefined
                 ? context.textTheme.pageTitle
                 : context.textTheme.large,
+          ),
+          Text(
+            context.l10n.linkedAccountsPushNotice,
+            style: context.designMode.isRefined
+                ? context.textTheme.supporting
+                : context.textTheme.small,
           ),
           AxiDropdown<ExternalEmailProvider>(
             widthBehavior: context.designMode.isRefined

@@ -906,11 +906,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.openChat(jid);
   }
 
-  Future<String> ensurePrincipalChatFor(String chatId) async {
-    final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
-    return principalChat.chatId;
-  }
-
   Future<List<String>> conversationAccountAddresses({
     MessageTransport? transport,
   }) async {
@@ -927,7 +922,18 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<List<ConversationAccountChoice>> conversationAccountChoices({
     required Set<MessageTransport> transports,
+    String? switchingFromChatId,
   }) async {
+    final sourceChat = switchingFromChatId == null
+        ? null
+        : await _xmppService.loadChat(switchingFromChatId);
+    if (switchingFromChatId != null &&
+        (sourceChat == null ||
+            sourceChat.type != ChatType.chat ||
+            validatedBareAddress(sourceChat.accountJid) == null ||
+            validatedBareAddress(sourceChat.peerJid) == null)) {
+      throw XmppMessageException();
+    }
     final xmppAccounts = {
       for (final account
           in await _chatsService.xmppConversationAccountChoices())
@@ -945,7 +951,11 @@ class ChatsCubit extends Cubit<ChatsState> {
       final xmpp = xmppAccounts[address];
       final email = emailAccounts[address];
       final ConversationAccountUnavailableReason? reason;
-      if (transports.isEmpty) {
+      if (sourceChat != null &&
+          sameBareAddress(address, sourceChat.peerJid) &&
+          !sameBareAddress(address, sourceChat.accountJid)) {
+        reason = ConversationAccountUnavailableReason.selfConversation;
+      } else if (transports.isEmpty) {
         reason = ConversationAccountUnavailableReason.unavailable;
       } else if (transports.length > 1 && (xmpp == null || email == null)) {
         reason = ConversationAccountUnavailableReason.mixedTransports;
@@ -1024,7 +1034,9 @@ class ChatsCubit extends Cubit<ChatsState> {
           );
         }
       }
-      if (stored.type != ChatType.chat) throw XmppMessageException();
+      if (stored.type != ChatType.chat || sameBareAddress(account, peer)) {
+        throw XmppMessageException();
+      }
     } else {
       peer = validatedBareAddress(target.address)?.toLowerCase();
       if (peer == null) throw XmppMessageException();

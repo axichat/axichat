@@ -212,6 +212,11 @@ def main() -> None:
         if apk_build not in latest_block:
             raise SystemExit("Missing F-Droid Flutter build command.")
         latest_block = latest_block.replace(apk_build, native_preparation + apk_build, 1)
+    if "--dart-define=AXICHAT_DISTRIBUTION=" not in latest_block:
+        latest_block = latest_block.replace(
+            "--dart-define=ENABLE_SHOREBIRD=false",
+            "--dart-define=ENABLE_SHOREBIRD=false --dart-define=AXICHAT_DISTRIBUTION=fdroid",
+        )
 
     metadata = (
         metadata[: allowed_key.start()].rstrip()

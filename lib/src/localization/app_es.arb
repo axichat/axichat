@@ -1,4 +1,5 @@
 {
+  "conversationAccountWouldOpenSavedMessages": "Esto abriría Mensajes guardados en lugar de una conversación con este contacto.",
   "chatAxichatInviteAddCompact": "Añadir invitación de Axichat",
   "conversationAccountXmppOnly": "Solo XMPP",
   "conversationAccountEmailOnly": "Solo correo",
@@ -732,7 +733,7 @@
   "notificationsRestartTitle": "Reinicia la app para activar las notificaciones",
   "notificationsRestartSubtitle": "Los permisos están activados. Cierra y vuelve a abrir Axichat para recibir mensajes en segundo plano.",
   "notificationsMessageToggle": "Notificaciones en segundo plano",
-  "notificationsBackgroundMessagingHardKillWarning": "Deja Axichat en segundo plano para la entrega en vivo. Forzar la detención de Axichat o restringir la batería puede detener los mensajes en segundo plano.",
+  "notificationsBackgroundMessagingHardKillWarning": "Deja Axichat ejecutándose y conectado para recibir en segundo plano. Las notificaciones del correo vinculado dependen de que la aplicación descargue el correo y pueden retrasarse. Forzar su detención o restringir la batería puede detener los mensajes en segundo plano.",
   "notificationsRequiresRestart": "Muy recomendable",
   "notificationsDialogTitle": "Activar notificaciones de mensajes",
   "notificationsDialogIgnore": "Ahora no",
@@ -3900,9 +3901,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "Vuelve a conectar este buzón en Ajustes para enviar desde él, o continúa desde tu cuenta principal.",
-  "chatExternalMailboxUnavailable": "Este buzón no está disponible en este dispositivo. Puedes continuar desde tu cuenta principal.",
-  "chatLinkedContinueFailed": "No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Vuelve a intentarlo.",
+  "chatExternalMailboxAuthenticationRequired": "Vuelve a iniciar sesión en este buzón desde Ajustes para enviar. Puedes seguir escribiendo y guardando borradores.",
+  "chatExternalMailboxUnavailable": "Este buzón no está disponible en este dispositivo. Vuelve a conectarlo desde Ajustes. Puedes seguir escribiendo y guardando borradores.",
+  "chatLinkedContinueFailed": "No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Inténtalo de nuevo.",
   "chatLinkedContinueAs": "Continuar como {address}",
   "chatLinkedRelatedHistory": "Historial vinculado relacionado",
   "chatLinkedViewHistory": "Ver historial vinculado",
@@ -4066,7 +4067,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.",
+  "chatExternalMailboxReadOnlyDescription": "Para enviar desde un buzón conectado se necesita una cuenta de pago de axi.im. Puedes seguir escribiendo y guardando borradores.",
   "chatExternalMailboxUpgrade": "Mejorar el plan",
   "chatExternalMailboxNotLinked": "Solo mensajes enviados · Conecta {mailbox} en este dispositivo para recibir correo entrante y acceder al historial.",
   "@chatExternalMailboxNotLinked": {

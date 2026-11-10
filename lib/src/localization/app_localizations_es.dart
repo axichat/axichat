@@ -9,6 +9,10 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get conversationAccountWouldOpenSavedMessages =>
+      'Esto abriría Mensajes guardados en lugar de una conversación con este contacto.';
+
+  @override
   String get chatAxichatInviteAddCompact => 'Añadir invitación de Axichat';
 
   @override
@@ -2284,7 +2288,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get notificationsBackgroundMessagingHardKillWarning =>
-      'Deja Axichat en segundo plano para la entrega en vivo. Forzar la detención de Axichat o restringir la batería puede detener los mensajes en segundo plano.';
+      'Deja Axichat ejecutándose y conectado para recibir en segundo plano. Las notificaciones del correo vinculado dependen de que la aplicación descargue el correo y pueden retrasarse. Forzar su detención o restringir la batería puede detener los mensajes en segundo plano.';
 
   @override
   String get notificationsRequiresRestart => 'Muy recomendable';
@@ -2881,7 +2885,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.';
+      'Para enviar desde un buzón conectado se necesita una cuenta de pago de axi.im. Puedes seguir escribiendo y guardando borradores.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Mejorar el plan';
@@ -9313,15 +9317,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Vuelve a conectar este buzón en Ajustes para enviar desde él, o continúa desde tu cuenta principal.';
+      'Vuelve a iniciar sesión en este buzón desde Ajustes para enviar. Puedes seguir escribiendo y guardando borradores.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'Este buzón no está disponible en este dispositivo. Puedes continuar desde tu cuenta principal.';
+      'Este buzón no está disponible en este dispositivo. Vuelve a conectarlo desde Ajustes. Puedes seguir escribiendo y guardando borradores.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Vuelve a intentarlo.';
+      'No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Inténtalo de nuevo.';
 
   @override
   String chatLinkedContinueAs(String address) {

@@ -124,8 +124,10 @@ class AxiContentTabBar extends StatelessWidget {
     this.badgeKeys = const <Key>[],
     required this.badgeCounts,
     required this.selectedIndex,
+    this.compact = false,
   });
 
+  final bool compact;
   final List<String> labels;
   final TabController? controller;
   final Key? surfaceKey;
@@ -182,8 +184,11 @@ class AxiContentTabBar extends StatelessWidget {
             tabWidth = math.max(
               tabWidth,
               textPainter.width +
-                  (context.designMode.isRefined ? spacing.m : spacing.xs) * 2 +
-                  badgeFootprint * 2,
+                  (compact || !context.designMode.isRefined
+                          ? spacing.xs
+                          : spacing.m) *
+                      2 +
+                  badgeFootprint * (compact ? 1 : 2),
             );
             tabHeight = math.max(
               tabHeight,
@@ -251,6 +256,7 @@ class AxiContentTabBar extends StatelessWidget {
                           : 0,
                       selected: index == safeSelectedIndex,
                       width: tabWidth,
+                      compact: compact,
                     ),
                   ),
                 );
@@ -270,8 +276,10 @@ class _ContentTabItem extends StatelessWidget {
     required this.badgeCount,
     required this.selected,
     required this.width,
+    required this.compact,
   });
 
+  final bool compact;
   final Key? badgeKey;
   final String label;
   final int badgeCount;
@@ -294,9 +302,9 @@ class _ContentTabItem extends StatelessWidget {
         : badgeMetrics.size.width + spacing.xxs;
     final centeredLabelMaxWidth = badgeFootprint == null
         ? null
-        : width - (badgeFootprint * 2) - (spacing.xs * 2);
+        : width - (badgeFootprint * (compact ? 1 : 2)) - (spacing.xs * 2);
     final canCenterLabel =
-        centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
+        !compact && centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
     return SizedBox(
       width: width,
       child: badgeMetrics == null

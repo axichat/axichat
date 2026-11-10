@@ -9,6 +9,10 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get conversationAccountWouldOpenSavedMessages =>
+      'This would open Saved Messages instead of a conversation with this contact.';
+
+  @override
   String get chatAxichatInviteAddCompact => 'Add Axichat invitation';
 
   @override
@@ -2240,7 +2244,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsBackgroundMessagingHardKillWarning =>
-      'Leave Axichat running in the background for live delivery. Force stopping Axichat or restricting battery use can stop background messages.';
+      'Leave Axichat running and connected for background delivery. Linked email notifications depend on the app retrieving mail and may be delayed. Force stopping Axichat or restricting battery use can stop background messages.';
 
   @override
   String get notificationsRequiresRestart => 'Strongly recommended';
@@ -2832,7 +2836,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Sending from a connected mailbox requires a paid axi.im account. You can use your main account in a separate chat without changing this chat’s history.';
+      'Sending from a connected mailbox requires a paid axi.im account. You can still write and save drafts.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Upgrade';
@@ -9153,15 +9157,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Reconnect this mailbox in Settings to send from it, or continue from your main account.';
+      'Sign in to this mailbox again in Settings to send from it. You can still write and save drafts.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'This mailbox is unavailable on this device. You can continue from your main account.';
+      'This mailbox is unavailable on this device. Reconnect it in Settings. You can still write and save drafts.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Could not open the chat for your main account. Your message has been kept here. Try again.';
+      'Could not open the principal-account chat. Your message has been kept here. Try again.';
 
   @override
   String chatLinkedContinueAs(String address) {

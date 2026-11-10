@@ -9,6 +9,10 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get conversationAccountWouldOpenSavedMessages =>
+      'Dies würde Gespeicherte Nachrichten statt einer Unterhaltung mit diesem Kontakt öffnen.';
+
+  @override
   String get chatAxichatInviteAddCompact => 'Axichat-Einladung hinzufügen';
 
   @override
@@ -2293,7 +2297,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get notificationsBackgroundMessagingHardKillWarning =>
-      'Lass Axichat für Live-Zustellung im Hintergrund laufen. Erzwingen des Stopps oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.';
+      'Lass Axichat für die Hintergrundzustellung laufen und verbunden. Mitteilungen für verknüpfte E-Mail-Konten hängen vom Mailabruf der App ab und können verspätet sein. Erzwungenes Beenden oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.';
 
   @override
   String get notificationsRequiresRestart => 'Dringend empfohlen';
@@ -2895,7 +2899,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat des Hauptkontos fortfahren, ohne den Verlauf dieses Chats zu ändern.';
+      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst weiterhin schreiben und Entwürfe speichern.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Tarif upgraden';
@@ -9324,15 +9328,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Verbinde dieses Postfach in den Einstellungen erneut, um darüber zu senden, oder fahre mit deinem Hauptkonto fort.';
+      'Melde dich in den Einstellungen erneut bei diesem Postfach an, um darüber zu senden. Du kannst weiterhin schreiben und Entwürfe speichern.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'Dieses Postfach ist auf diesem Gerät nicht verfügbar. Du kannst mit deinem Hauptkonto fortfahren.';
+      'Dieses Postfach ist auf diesem Gerät nicht verfügbar. Verbinde es in den Einstellungen erneut. Du kannst weiterhin schreiben und Entwürfe speichern.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Der Chat des Hauptkontos konnte nicht geöffnet werden. Deine Nachricht bleibt hier erhalten. Versuche es erneut.';
+      'Der Chat des primären Kontos konnte nicht geöffnet werden. Deine Nachricht wurde hier beibehalten. Versuche es erneut.';
 
   @override
   String chatLinkedContinueAs(String address) {

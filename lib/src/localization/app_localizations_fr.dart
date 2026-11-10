@@ -9,6 +9,10 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get conversationAccountWouldOpenSavedMessages =>
+      'Cela ouvrirait Messages enregistrés au lieu d’une conversation avec ce contact.';
+
+  @override
   String get chatAxichatInviteAddCompact => 'Ajouter une invitation Axichat';
 
   @override
@@ -2296,7 +2300,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get notificationsBackgroundMessagingHardKillWarning =>
-      'Laissez Axichat en arrière-plan pour la réception en direct. Forcer l’arrêt d’Axichat ou restreindre la batterie peut arrêter les messages en arrière-plan.';
+      'Laissez Axichat fonctionner et rester connecté pour la réception en arrière-plan. Les notifications des e-mails liés dépendent de la récupération du courrier par l’application et peuvent être retardées. Un arrêt forcé ou des restrictions de batterie peuvent arrêter les messages en arrière-plan.';
 
   @override
   String get notificationsRequiresRestart => 'Fortement recommandé';
@@ -2898,7 +2902,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.';
+      'L’envoi depuis une boîte connectée nécessite un compte axi.im payant. Vous pouvez toujours rédiger et enregistrer des brouillons.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Passer à une offre supérieure';
@@ -9354,15 +9358,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Reconnectez cette boîte mail dans Paramètres pour envoyer depuis celle-ci, ou continuez avec votre compte principal.';
+      'Reconnectez-vous à cette boîte dans les paramètres pour envoyer des messages. Vous pouvez toujours rédiger et enregistrer des brouillons.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'Cette boîte mail n’est pas disponible sur cet appareil. Vous pouvez continuer avec votre compte principal.';
+      'Cette boîte n’est pas disponible sur cet appareil. Reconnectez-la dans les paramètres. Vous pouvez toujours rédiger et enregistrer des brouillons.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez.';
+      'Impossible d’ouvrir le chat du compte principal. Votre message a été conservé ici. Réessayez.';
 
   @override
   String chatLinkedContinueAs(String address) {

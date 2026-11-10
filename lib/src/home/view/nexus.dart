@@ -59,7 +59,7 @@ class _NexusState extends State<Nexus> {
 
   void _handleTabChanged() {
     final controller = _tabController;
-    if (controller == null || controller.indexIsChanging) return;
+    if (controller == null) return;
     _notifyTabIndex(controller.index);
   }
 

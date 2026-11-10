@@ -1,4 +1,5 @@
 {
+  "conversationAccountWouldOpenSavedMessages": "Dies würde Gespeicherte Nachrichten statt einer Unterhaltung mit diesem Kontakt öffnen.",
   "chatAxichatInviteAddCompact": "Axichat-Einladung hinzufügen",
   "conversationAccountXmppOnly": "Nur XMPP",
   "conversationAccountEmailOnly": "Nur E-Mail",
@@ -736,7 +737,7 @@
   "notificationsRestartTitle": "App neu starten, um Benachrichtigungen zu aktivieren",
   "notificationsRestartSubtitle": "Die Berechtigungen sind erteilt. Schließe Axichat und öffne die App erneut, um Nachrichten im Hintergrund zu empfangen.",
   "notificationsMessageToggle": "Hintergrundbenachrichtigungen",
-  "notificationsBackgroundMessagingHardKillWarning": "Lass Axichat für Live-Zustellung im Hintergrund laufen. Erzwingen des Stopps oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.",
+  "notificationsBackgroundMessagingHardKillWarning": "Lass Axichat für die Hintergrundzustellung laufen und verbunden. Mitteilungen für verknüpfte E-Mail-Konten hängen vom Mailabruf der App ab und können verspätet sein. Erzwungenes Beenden oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.",
   "notificationsRequiresRestart": "Dringend empfohlen",
   "notificationsDialogTitle": "Nachrichtenbenachrichtigungen aktivieren",
   "notificationsDialogIgnore": "Nicht jetzt",
@@ -3900,9 +3901,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "Verbinde dieses Postfach in den Einstellungen erneut, um darüber zu senden, oder fahre mit deinem Hauptkonto fort.",
-  "chatExternalMailboxUnavailable": "Dieses Postfach ist auf diesem Gerät nicht verfügbar. Du kannst mit deinem Hauptkonto fortfahren.",
-  "chatLinkedContinueFailed": "Der Chat des Hauptkontos konnte nicht geöffnet werden. Deine Nachricht bleibt hier erhalten. Versuche es erneut.",
+  "chatExternalMailboxAuthenticationRequired": "Melde dich in den Einstellungen erneut bei diesem Postfach an, um darüber zu senden. Du kannst weiterhin schreiben und Entwürfe speichern.",
+  "chatExternalMailboxUnavailable": "Dieses Postfach ist auf diesem Gerät nicht verfügbar. Verbinde es in den Einstellungen erneut. Du kannst weiterhin schreiben und Entwürfe speichern.",
+  "chatLinkedContinueFailed": "Der Chat des primären Kontos konnte nicht geöffnet werden. Deine Nachricht wurde hier beibehalten. Versuche es erneut.",
   "chatLinkedContinueAs": "Weiter als {address}",
   "chatLinkedRelatedHistory": "Zugehöriger verknüpfter Verlauf",
   "chatLinkedViewHistory": "Verknüpften Verlauf anzeigen",
@@ -4066,7 +4067,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat des Hauptkontos fortfahren, ohne den Verlauf dieses Chats zu ändern.",
+  "chatExternalMailboxReadOnlyDescription": "Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst weiterhin schreiben und Entwürfe speichern.",
   "chatExternalMailboxUpgrade": "Tarif upgraden",
   "chatExternalMailboxNotLinked": "Nur gesendete Nachrichten · Verbinde {mailbox} auf diesem Gerät, um eingehende E-Mails und den Verlauf zu erhalten.",
   "@chatExternalMailboxNotLinked": {

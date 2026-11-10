@@ -5012,29 +5012,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  Stream<List<RelatedChatHistoryPreview>> relatedChatHistoryPreviewsStream({
-    required String principalChatId,
-    required String principalAccountJid,
-  }) {
-    return createSingleItemStream<
-      List<RelatedChatHistoryPreview>,
-      XmppDatabase
-    >(
-      watchFunction: (db) async {
-        final initial = await db.getRelatedChatHistoryPreviews(
-          principalChatId: principalChatId,
-          principalAccountJid: principalAccountJid,
-        );
-        return db
-            .watchRelatedChatHistoryPreviews(
-              principalChatId: principalChatId,
-              principalAccountJid: principalAccountJid,
-            )
-            .startWith(initial);
-      },
-    );
-  }
-
   List<Message> _withoutLegacyCalendarSyncEnvelopes(List<Message> messages) {
     List<Message>? visibleMessages;
     for (var index = 0; index < messages.length; index += 1) {

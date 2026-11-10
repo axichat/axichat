@@ -623,16 +623,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                               createdAt: _selectionSpacerTimestamp,
                             ),
                             ...timelineItems,
-                            if (chatEntity?.type == ChatType.chat &&
-                                !isLinkedChat &&
-                                !searchFiltering &&
-                                !state.hasMoreLocalMessages &&
-                                state.relatedChatHistory.isNotEmpty)
-                              ChatTimelineRelatedHistoryItem(
-                                id: '__related_chat_history__',
-                                createdAt: _selectionSpacerTimestamp,
-                                sources: state.relatedChatHistory,
-                              ),
                           ];
                     owner._syncTimelineItems(mainTimelineItems);
                     final locate = context.read;
@@ -752,6 +742,14 @@ class _ChatScaffoldBody extends StatelessWidget {
                           );
                     final composerNotices = _ComposerNotices(
                       composerError: composerErrorMessage,
+                      emailSendingAvailability: !readOnly && isEmailComposer
+                          ? state.emailSendingAvailability
+                          : EmailSendingAvailability.available,
+                      onEmailSettings:
+                          owner.widget.onExternalEmailSettingsRequested ??
+                          () => context.go(
+                            ProfileRoute.externalEmailAccountsLocation,
+                          ),
                       onComposerErrorCleared: onComposerErrorCleared,
                       encryptionError: encryptionErrorMessage,
                       onEncryptionReview: onEncryptionReview,
@@ -768,6 +766,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                       showAttachmentWarning: showAttachmentWarning,
                     );
                     final showComposerNotices =
+                        (!readOnly &&
+                            isEmailComposer &&
+                            !state.emailChatSendingAvailable) ||
                         composerErrorMessage?.isNotEmpty == true ||
                         encryptionErrorMessage != null ||
                         onEncryptionReview != null ||
@@ -778,30 +779,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                         : (_ChatState._debugShowAllComposerBanners
                               ? const _DebugComposerNotices()
                               : null);
-                    final relatedChatUnreadCount = state.relatedChatHistory
-                        .fold(0, (count, source) => count + source.unreadCount);
-                    if (chatEntity?.type == ChatType.chat &&
-                        !isLinkedChat &&
-                        relatedChatUnreadCount > 0) {
-                      final currentNotices = overlayNotices;
-                      overlayNotices = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _RelatedChatUnreadNotice(
-                            count: relatedChatUnreadCount,
-                            onPressed: () => unawaited(
-                              locate<ChatsCubit>().openChat(
-                                jid: state.relatedChatHistory.first.chatId,
-                              ),
-                            ),
-                          ),
-                          if (currentNotices != null) ...[
-                            SizedBox(height: context.spacing.s),
-                            currentNotices,
-                          ],
-                        ],
-                      );
-                    }
                     var overlayQuotedMessage = quotedMessage;
                     var overlayQuotedSenderLabel = quotedSenderLabel;
                     var overlayQuotedIsSelf = quotedIsSelf;
@@ -881,28 +858,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                         true) {
                       owner._ensureRecipientBarHeightCleared();
                       bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else if (isLinkedEmailChat &&
-                        !state.emailChatSendingAvailable) {
-                      owner._ensureRecipientBarHeightCleared();
-                      composerOverlayBanner = _LinkedEmailComposerBanner(
-                        linkedAccountJid: chatEntity!.accountJid!,
-                        account: state.externalEmailAccount,
-                        principalAccountJid: principalJid,
-                        availability: state.emailSendingAvailability,
-                        continuing: owner._principalContinuation != null,
-                        onContinueAsPrincipal:
-                            owner._principalContinuation == null &&
-                                !owner._inlineSendDispatching &&
-                                !state.composerSendStatus.isLoading
-                            ? () => owner._continueFromLinkedChat(
-                                chatEntity!.chatId,
-                              )
-                            : null,
-                        onSettings:
-                            owner.widget.onExternalEmailSettingsRequested ??
-                            () => context.go(const ProfileRoute().location),
-                      );
-                      bottomContent = const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {
                       owner._ensureRecipientBarHeightCleared();
                       composerOverlayBanner = const _ReadOnlyComposerBanner();
@@ -912,12 +867,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                         chat: state.chat,
                         recipients: recipients,
                       );
+                      final sendBlocker = owner._inlineComposerSendBlocker(
+                        chatState: state,
+                        settings: settingsState,
+                      );
                       final Widget composerChild;
                       if (owner._composerExpanded && isEmailComposer) {
-                        final sendBlocker = owner._inlineComposerSendBlocker(
-                          chatState: state,
-                          settings: settingsState,
-                        );
                         composerChild = _InlineExpandedDraftComposerSection(
                           key: const ValueKey<String>('expanded-composer'),
                           enabled:
@@ -945,7 +900,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           sendBlocker: sendBlocker,
                           sendEnabled:
                               !owner._inlineSendDispatching &&
-                              owner._principalContinuation == null &&
+                              sendBlocker == null &&
                               draftRevisionCurrent,
                           sending:
                               owner._inlineSendDispatching ||
@@ -1025,7 +980,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerMaxLines: 6,
                           sendEnabled:
                               !owner._inlineSendDispatching &&
-                              owner._principalContinuation == null &&
+                              sendBlocker == null &&
                               draftRevisionCurrent,
                           sending:
                               owner._inlineSendDispatching ||
@@ -1036,8 +991,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                               ? chatEntity!.accountJid
                               : isLinkedChat
                               ? chatEntity!.accountJid
-                              : state.relatedChatHistory.isNotEmpty
-                              ? selfXmppJid
                               : null,
                           onSelectAccount:
                               chatEntity?.canChooseConversationAccount == true

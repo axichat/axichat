@@ -211,7 +211,7 @@ class _ChatHistoryScope extends InheritedWidget {
 }
 
 bool _isKeyboardHistoryItem(ChatTimelineItem item) =>
-    item is ChatTimelineMessageItem || item is ChatTimelineRelatedHistoryItem;
+    item is ChatTimelineMessageItem;
 
 class _ChatHistoryRow extends StatefulWidget {
   const _ChatHistoryRow({

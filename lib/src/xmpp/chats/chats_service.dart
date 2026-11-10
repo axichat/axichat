@@ -1793,35 +1793,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
-  Future<Chat> ensurePrincipalChatFor(String chatId) async {
-    final normalizedChatId = chatId.trim();
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (normalizedChatId.isEmpty || principalJid == null) {
-      throw XmppMessageException();
-    }
-    return _dbOpReturning<XmppDatabase, Chat>((db) async {
-      final sourceChat = await db.getChat(normalizedChatId);
-      final owningAccountJid = normalizedBareAddressValue(
-        sourceChat?.accountJid,
-      );
-      final peerJid = normalizedBareAddressValue(sourceChat?.peerJid);
-      if (sourceChat == null ||
-          sourceChat.type != ChatType.chat ||
-          owningAccountJid == null ||
-          peerJid == null ||
-          sameBareAddress(owningAccountJid, principalJid)) {
-        throw XmppMessageException();
-      }
-      return db.ensureDirectChat(
-        accountJid: principalJid,
-        peerJid: peerJid,
-        transport: sourceChat.defaultTransport,
-        lastChangeTimestamp: DateTime.timestamp(),
-        provisional: true,
-      );
-    });
-  }
-
   Future<Chat> ensurePrincipalXmppChatForPeer(String peerJid) async {
     final principalJid = normalizedBareAddressValue(myJid);
     if (principalJid == null) {

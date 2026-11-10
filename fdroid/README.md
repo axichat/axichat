@@ -24,6 +24,7 @@ including the space after `Binaries:` and wrapped shell commands.
 - Account website links: enabled with `ALLOW_EXTERNAL_ACCOUNT_LINKS=true` for
   version codes above `2017`. The recipe and Linux helper omit this argument for
   older releases to preserve their original compiler arguments.
+- Distribution: `AXICHAT_DISTRIBUTION=fdroid` permits external upgrade links only in F-Droid builds. The Upgrade action stays absent unless `AXICHAT_UPGRADE_URL` supplies a verified, working HTTPS page without credentials or query parameters. Billing is not deployed yet, so leave that value unset. The metadata preparation script adds it to new release recipes; published recipes remain unchanged.
 - Reference filename: `app-arm64-v8a-production-release.apk`
 - Signing: alignment-preserved APK Signature Scheme v2 only
 - Android build-tools used for signing: `36.0.0`

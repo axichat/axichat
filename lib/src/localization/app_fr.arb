@@ -1,4 +1,5 @@
 {
+  "conversationAccountWouldOpenSavedMessages": "Cela ouvrirait Messages enregistrés au lieu d’une conversation avec ce contact.",
   "chatAxichatInviteAddCompact": "Ajouter une invitation Axichat",
   "conversationAccountXmppOnly": "XMPP uniquement",
   "conversationAccountEmailOnly": "E-mail uniquement",
@@ -732,7 +733,7 @@
   "notificationsRestartTitle": "Redémarrez l’app pour activer les notifications",
   "notificationsRestartSubtitle": "Les autorisations sont activées. Fermez puis rouvrez Axichat pour recevoir des messages en arrière-plan.",
   "notificationsMessageToggle": "Notifications en arrière-plan",
-  "notificationsBackgroundMessagingHardKillWarning": "Laissez Axichat en arrière-plan pour la réception en direct. Forcer l’arrêt d’Axichat ou restreindre la batterie peut arrêter les messages en arrière-plan.",
+  "notificationsBackgroundMessagingHardKillWarning": "Laissez Axichat fonctionner et rester connecté pour la réception en arrière-plan. Les notifications des e-mails liés dépendent de la récupération du courrier par l’application et peuvent être retardées. Un arrêt forcé ou des restrictions de batterie peuvent arrêter les messages en arrière-plan.",
   "notificationsRequiresRestart": "Fortement recommandé",
   "notificationsDialogTitle": "Activer les notifications de messages",
   "notificationsDialogIgnore": "Pas maintenant",
@@ -3900,9 +3901,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "Reconnectez cette boîte mail dans Paramètres pour envoyer depuis celle-ci, ou continuez avec votre compte principal.",
-  "chatExternalMailboxUnavailable": "Cette boîte mail n’est pas disponible sur cet appareil. Vous pouvez continuer avec votre compte principal.",
-  "chatLinkedContinueFailed": "Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez.",
+  "chatExternalMailboxAuthenticationRequired": "Reconnectez-vous à cette boîte dans les paramètres pour envoyer des messages. Vous pouvez toujours rédiger et enregistrer des brouillons.",
+  "chatExternalMailboxUnavailable": "Cette boîte n’est pas disponible sur cet appareil. Reconnectez-la dans les paramètres. Vous pouvez toujours rédiger et enregistrer des brouillons.",
+  "chatLinkedContinueFailed": "Impossible d’ouvrir le chat du compte principal. Votre message a été conservé ici. Réessayez.",
   "chatLinkedContinueAs": "Continuer en tant que {address}",
   "chatLinkedRelatedHistory": "Historique lié associé",
   "chatLinkedViewHistory": "Voir l’historique lié",
@@ -4066,7 +4067,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.",
+  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte connectée nécessite un compte axi.im payant. Vous pouvez toujours rédiger et enregistrer des brouillons.",
   "chatExternalMailboxUpgrade": "Passer à une offre supérieure",
   "chatExternalMailboxNotLinked": "Messages envoyés uniquement · Connectez {mailbox} sur cet appareil pour recevoir les e-mails entrants et accéder à l’historique.",
   "@chatExternalMailboxNotLinked": {

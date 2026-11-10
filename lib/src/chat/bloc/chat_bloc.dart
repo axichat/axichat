@@ -22,6 +22,7 @@ import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/event_transform.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/draft/draft_recipient_service.dart';
@@ -450,7 +451,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatEmailTimelineBodiesRequested,
       transformer: sequential(),
     );
-    on<_RelatedChatHistoryUpdated>(_onRelatedChatHistoryUpdated);
     on<_ExternalEmailAccountsUpdated>(_onExternalEmailAccountsUpdated);
     on<_LinkedXmppAccountStatusUpdated>(_onLinkedXmppAccountStatusUpdated);
     on<_ChatMessagePageEnrichmentRequested>(
@@ -751,9 +751,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<List<Message>>? _referencedMessagesSubscription;
   Set<String> _referencedMessageIds = const {};
   int _referencedMessagesGeneration = 0;
-  StreamSubscription<List<RelatedChatHistoryPreview>>?
-  _relatedChatHistorySubscription;
-  String? _relatedChatHistoryPrincipalChatId;
   StreamSubscription<LinkedXmppAccountStatus?>?
   _linkedXmppAccountStatusSubscription;
   String? _linkedXmppAccountStatusJid;
@@ -2226,9 +2223,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final messageSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(messageSubscription);
-    final relatedChatHistorySubscription = _relatedChatHistorySubscription;
-    _relatedChatHistorySubscription = null;
-    await _detachAndCancelSubscription(relatedChatHistorySubscription);
     final linkedXmppAccountStatusSubscription =
         _linkedXmppAccountStatusSubscription;
     _linkedXmppAccountStatusSubscription = null;
@@ -2479,7 +2473,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     nextState = _withChatActionAvailability(nextState, chat);
     emit(_withEmailContentPreparationProjection(nextState));
-    await _syncRelatedChatHistorySubscription(chat, emit);
     if (_isClosing || emit.isDone) return;
     await _syncEmailChatSendingAvailability(chat, emit);
     if (_isClosing || emit.isDone) return;
@@ -2510,52 +2503,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       showXmppCapabilities: showXmppCapabilities,
       nextViewFilter: nextViewFilter,
     );
-  }
-
-  Future<void> _syncRelatedChatHistorySubscription(
-    Chat chat,
-    Emitter<ChatState> emit,
-  ) async {
-    final principalAccountJid = normalizedBareAddressValue(_chatsService.myJid);
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    final principalChatId =
-        chat.type == ChatType.chat &&
-            principalAccountJid != null &&
-            accountJid != null &&
-            peerJid != null &&
-            sameBareAddress(accountJid, principalAccountJid)
-        ? chat.chatId
-        : null;
-    if (principalChatId == _relatedChatHistoryPrincipalChatId &&
-        _relatedChatHistorySubscription != null) {
-      return;
-    }
-    final previous = _relatedChatHistorySubscription;
-    _relatedChatHistorySubscription = null;
-    _relatedChatHistoryPrincipalChatId = principalChatId;
-    await _detachAndCancelSubscription(previous);
-    if (_isClosing || emit.isDone) return;
-    if (principalChatId == null || principalAccountJid == null) {
-      if (state.relatedChatHistory.isNotEmpty) {
-        emit(state.copyWith(relatedChatHistory: const []));
-      }
-      return;
-    }
-    _relatedChatHistorySubscription = _messageService
-        .relatedChatHistoryPreviewsStream(
-          principalChatId: principalChatId,
-          principalAccountJid: principalAccountJid,
-        )
-        .listen((items) => add(_RelatedChatHistoryUpdated(items)));
-  }
-
-  void _onRelatedChatHistoryUpdated(
-    _RelatedChatHistoryUpdated event,
-    Emitter<ChatState> emit,
-  ) {
-    if (_isClosing || emit.isDone) return;
-    emit(state.copyWith(relatedChatHistory: event.items));
   }
 
   Future<void> _onExternalEmailAccountsUpdated(

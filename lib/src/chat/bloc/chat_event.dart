@@ -94,15 +94,6 @@ final class _ChatReferencedMessagesUpdated extends ChatEvent {
   List<Object?> get props => [messages, chatId, generation];
 }
 
-final class _RelatedChatHistoryUpdated extends ChatEvent {
-  const _RelatedChatHistoryUpdated(this.items);
-
-  final List<RelatedChatHistoryPreview> items;
-
-  @override
-  List<Object?> get props => [items];
-}
-
 final class _ExternalEmailAccountsUpdated extends ChatEvent {
   const _ExternalEmailAccountsUpdated();
 

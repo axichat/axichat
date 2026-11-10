@@ -105,6 +105,12 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @conversationAccountWouldOpenSavedMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'This would open Saved Messages instead of a conversation with this contact.'**
+  String get conversationAccountWouldOpenSavedMessages;
+
   /// No description provided for @chatAxichatInviteAddCompact.
   ///
   /// In en, this message translates to:
@@ -4065,7 +4071,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsBackgroundMessagingHardKillWarning.
   ///
   /// In en, this message translates to:
-  /// **'Leave Axichat running in the background for live delivery. Force stopping Axichat or restricting battery use can stop background messages.'**
+  /// **'Leave Axichat running and connected for background delivery. Linked email notifications depend on the app retrieving mail and may be delayed. Force stopping Axichat or restricting battery use can stop background messages.'**
   String get notificationsBackgroundMessagingHardKillWarning;
 
   /// No description provided for @notificationsRequiresRestart.
@@ -5067,7 +5073,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatExternalMailboxReadOnlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Sending from a connected mailbox requires a paid axi.im account. You can use your main account in a separate chat without changing this chat’s history.'**
+  /// **'Sending from a connected mailbox requires a paid axi.im account. You can still write and save drafts.'**
   String get chatExternalMailboxReadOnlyDescription;
 
   /// No description provided for @chatExternalMailboxUpgrade.
@@ -15815,19 +15821,19 @@ abstract class AppLocalizations {
   /// No description provided for @chatExternalMailboxAuthenticationRequired.
   ///
   /// In en, this message translates to:
-  /// **'Reconnect this mailbox in Settings to send from it, or continue from your main account.'**
+  /// **'Sign in to this mailbox again in Settings to send from it. You can still write and save drafts.'**
   String get chatExternalMailboxAuthenticationRequired;
 
   /// No description provided for @chatExternalMailboxUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This mailbox is unavailable on this device. You can continue from your main account.'**
+  /// **'This mailbox is unavailable on this device. Reconnect it in Settings. You can still write and save drafts.'**
   String get chatExternalMailboxUnavailable;
 
   /// No description provided for @chatLinkedContinueFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the chat for your main account. Your message has been kept here. Try again.'**
+  /// **'Could not open the principal-account chat. Your message has been kept here. Try again.'**
   String get chatLinkedContinueFailed;
 
   /// No description provided for @chatLinkedContinueAs.

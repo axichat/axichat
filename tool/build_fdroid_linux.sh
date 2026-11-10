@@ -317,7 +317,7 @@ fi
 build_number="$((10#${vercode} - 2000))"
 flutter_dart_defines=(--dart-define=ENABLE_SHOREBIRD=false)
 if ((10#${vercode} > 2017)); then
-  flutter_dart_defines+=(--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true)
+  flutter_dart_defines+=(--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true --dart-define=AXICHAT_DISTRIBUTION=fdroid)
 fi
 output_path="$(awk '/^[[:space:]]+output:/ {print $2; exit}' "${latest_build_path}")"
 default_email_public_token="$(grep -o 'EMAIL_PUBLIC_TOKEN=[^[:space:]]*' "${latest_build_path}" | head -n 1 | cut -d= -f2)"
