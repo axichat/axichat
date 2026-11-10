@@ -315,6 +315,10 @@ if [[ ! "${vercode}" =~ ^[0-9]+$ ]] ||
   exit 1
 fi
 build_number="$((10#${vercode} - 2000))"
+flutter_dart_defines=(--dart-define=ENABLE_SHOREBIRD=false)
+if ((10#${vercode} > 2017)); then
+  flutter_dart_defines+=(--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true)
+fi
 output_path="$(awk '/^[[:space:]]+output:/ {print $2; exit}' "${latest_build_path}")"
 default_email_public_token="$(grep -o 'EMAIL_PUBLIC_TOKEN=[^[:space:]]*' "${latest_build_path}" | head -n 1 | cut -d= -f2)"
 email_public_token="${EMAIL_PUBLIC_TOKEN:-${default_email_public_token}}"
@@ -357,7 +361,7 @@ rm -rf .dart_tool/build android/.gradle .gradle-user-home
   --target-platform=android-arm64 \
   --build-number="${build_number}" \
   --dart-define=EMAIL_PUBLIC_TOKEN="${email_public_token}" \
-  --dart-define=ENABLE_SHOREBIRD=false
+  "${flutter_dart_defines[@]}"
 
 apk_path="${repo_root}/${output_path}"
 

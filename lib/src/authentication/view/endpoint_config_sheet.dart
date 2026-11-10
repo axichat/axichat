@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -197,10 +198,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
         ),
         children: [
           if (widget.mode.isSignup) ...[
-            _AxiImParagraph(
-              text: context.l10n.signupAxiImUnavailableDescription,
-            ),
-            SizedBox(height: spacing.s),
             SignupRegisterLink(
               suffix: context.l10n.signupRegisterSheetSuffix,
               style: textTheme.muted,
@@ -359,15 +356,18 @@ class SignupRegisterLink extends StatelessWidget {
             : style,
         children: [
           TextSpan(text: l10n.signupRegisterPrefix),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: AxiLink(
-              inline: context.designMode.isRefined,
-              text: Uri.parse(registerUrl).host,
-              link: registerUrl,
-              confirmBeforeOpen: false,
-            ),
-          ),
+          if (Capability.canOpenExternalAccountPages)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: AxiLink(
+                inline: true,
+                text: Uri.parse(registerUrl).host,
+                link: registerUrl,
+                confirmBeforeOpen: false,
+              ),
+            )
+          else
+            TextSpan(text: Uri.parse(registerUrl).host),
           TextSpan(text: suffix),
         ],
       ),

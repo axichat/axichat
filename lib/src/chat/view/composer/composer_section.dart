@@ -1584,6 +1584,15 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
             runSpacing: spacing.s,
             children: [
               if (availability ==
+                      EmailSendingAvailability.subscriptionRequired &&
+                  Capability.canOpenExternalAccountPages)
+                AxiLink(
+                  text: context.l10n.accountWebsitePlansAction,
+                  link: plansUrl,
+                  inline: true,
+                  confirmBeforeOpen: false,
+                )
+              else if (availability ==
                       EmailSendingAvailability.subscriptionRequired ||
                   availability == EmailSendingAvailability.eligibilityUnknown)
                 AxiButton.outline(

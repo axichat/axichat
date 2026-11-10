@@ -752,9 +752,17 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .setIndicateTyping(indicateTyping),
             ),
             if (xmppEnabled) ...[
+              Padding(
+                padding: compactTilePadding,
+                child: AxiSelectionArea(
+                  child: Text(
+                    context.l10n.settingsAttachmentDownloadDefaultsDescription,
+                    style: context.textTheme.supporting,
+                  ),
+                ),
+              ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadImages,
-                subtitle: context.l10n.settingsAutoDownloadImagesDescription,
                 state: state,
                 settingId: GlobalSettingId.attachmentAutoDownloadImages,
                 value: state.autoDownloadImages,
@@ -771,7 +779,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadVideos,
-                subtitle: context.l10n.settingsAutoDownloadVideosDescription,
                 state: state,
                 settingId: GlobalSettingId.attachmentAutoDownloadVideos,
                 value: state.autoDownloadVideos,
@@ -788,7 +795,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadDocuments,
-                subtitle: context.l10n.settingsAutoDownloadDocumentsDescription,
                 state: state,
                 settingId: GlobalSettingId.attachmentAutoDownloadDocuments,
                 value: state.autoDownloadDocuments,
@@ -805,7 +811,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadArchives,
-                subtitle: context.l10n.settingsAutoDownloadArchivesDescription,
                 state: state,
                 settingId: GlobalSettingId.attachmentAutoDownloadArchives,
                 value: state.autoDownloadArchives,
@@ -3042,8 +3047,17 @@ class _CurrentPlanSettingsRow extends StatelessWidget {
         context: context,
         builder: (context) => AxiDialog(
           title: Text(context.l10n.settingsCurrentPlan),
-          description: Text(context.l10n.settingsSubscriptionManagement),
+          description: Capability.canOpenExternalAccountPages
+              ? null
+              : Text(context.l10n.settingsSubscriptionManagement),
           actions: [
+            if (Capability.canOpenExternalAccountPages)
+              AxiLink(
+                text: context.l10n.accountWebsiteBillingAction,
+                link: billingUrl,
+                inline: true,
+                confirmBeforeOpen: false,
+              ),
             AxiButton.secondary(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(context.l10n.commonClose),

@@ -82,6 +82,7 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/legal_urls.dart';
+import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/notification_privacy.dart';

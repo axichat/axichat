@@ -192,6 +192,15 @@ def main() -> None:
     latest_block = replace_field(latest_block, "versionName", version_name)
     latest_block = replace_field(latest_block, "versionCode", str(version_code))
     latest_block = replace_field(latest_block, "commit", commit)
+    if "--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true" not in latest_block:
+        latest_block, flag_count = re.subn(
+            r"(--dart-define=ENABLE_SHOREBIRD=false)",
+            r"\1 --dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true",
+            latest_block,
+            count=1,
+        )
+        if flag_count != 1:
+            raise SystemExit("Latest build block has no Shorebird build flag.")
 
     metadata = (
         metadata[: allowed_key.start()].rstrip()

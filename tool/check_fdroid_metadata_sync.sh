@@ -257,6 +257,8 @@ check_count 1 '$$flutter$$/bin/flutter config --no-analytics' 'Flutter analytics
 check_count 1 '--build-number=$(($$VERCODE$$ % 1000))' 'Flutter build-number override'
 check_count 1 '--dart-define=EMAIL_PUBLIC_TOKEN=axichatpublictoken' 'EMAIL_PUBLIC_TOKEN define'
 check_count 1 '--dart-define=ENABLE_SHOREBIRD=false' 'ENABLE_SHOREBIRD define'
+check_count 1 '--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true' 'external account link opt-in'
+check_count 1 '--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true' 'reference build external account link opt-in' fixed "${build_fdroid_linux_path}"
 check_count 1 'rustup default 1.90.0' 'rustup toolchain select'
 check_count 1 'rustup target add aarch64-linux-android' 'arm64 rust target'
 check_count 1 '^\s+ndk: 28\.2\.13676358$' 'NDK pin' regex

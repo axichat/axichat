@@ -126,12 +126,13 @@ class _LinkedXmppAccountList extends StatelessWidget {
               ? context.textTheme.pageTitle
               : context.textTheme.large,
         ),
-        Text(
-          context.l10n.linkedAccountsPushNotice,
-          style: context.designMode.isRefined
-              ? context.textTheme.supporting
-              : context.textTheme.small,
-        ),
+        if (state.accounts.isEmpty)
+          AxiSelectionArea(
+            child: Text(
+              context.l10n.linkedXmppAccountsDescription,
+              style: context.textTheme.supporting,
+            ),
+          ),
         if (state.hasCredentialStorageFailure)
           AxiModalSurface(
             padding: EdgeInsets.all(spacing.m),
@@ -154,55 +155,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
               ],
             ),
           ),
-        AxiModalSurface(
-          padding: EdgeInsets.all(spacing.m),
-          backgroundColor: context.colorScheme.muted,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                LucideIcons.reply,
-                size: sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: Text(
-                  context.l10n.linkedXmppAccountsReplyNotice,
-                  style: context.textTheme.small,
-                ),
-              ),
-            ],
-          ),
-        ),
-        AxiModalSurface(
-          padding: EdgeInsets.all(spacing.m),
-          backgroundColor: context.colorScheme.muted,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                LucideIcons.shieldCheck,
-                size: sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: Text(
-                  context.l10n.linkedXmppAccountsDeviceNotice,
-                  style: context.textTheme.small,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (state.accounts.isEmpty)
-          Text(
-            context.l10n.linkedXmppAccountsEmpty,
-            style: context.textTheme.muted,
-            textAlign: TextAlign.center,
-          )
-        else
+        if (state.accounts.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: spacing.xs,
@@ -263,6 +216,22 @@ class _LinkedXmppAccountList extends StatelessWidget {
           widthBehavior: AxiButtonWidth.expand,
           onPressed: state.busy ? null : onAdd,
           child: Text(context.l10n.linkedXmppAddAccount),
+        ),
+        AxiSelectionArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: spacing.xs,
+            children: [
+              Text(
+                context.l10n.linkedXmppAccountsDeviceNotice,
+                style: context.textTheme.supporting,
+              ),
+              Text(
+                context.l10n.linkedAccountsPushNotice,
+                style: context.textTheme.supporting,
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -528,12 +497,6 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             style: context.designMode.isRefined
                 ? context.textTheme.pageTitle
                 : context.textTheme.large,
-          ),
-          Text(
-            context.l10n.linkedXmppAccountsReplyNotice,
-            style: context.designMode.isRefined
-                ? context.textTheme.supporting
-                : context.textTheme.small,
           ),
           _LinkedXmppFieldLabel(
             label: context.l10n.linkedXmppAccountJidLabel,

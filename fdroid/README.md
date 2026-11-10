@@ -21,6 +21,9 @@ including the space after `Binaries:` and wrapped shell commands.
 - NDK: pinned in each F-Droid build block
 - Email token: `EMAIL_PUBLIC_TOKEN=axichatpublictoken`
 - Shorebird: disabled with `ENABLE_SHOREBIRD=false`
+- Account website links: enabled with `ALLOW_EXTERNAL_ACCOUNT_LINKS=true` for
+  version codes above `2017`. The recipe and Linux helper omit this argument for
+  older releases to preserve their original compiler arguments.
 - Reference filename: `app-arm64-v8a-production-release.apk`
 - Signing: alignment-preserved APK Signature Scheme v2 only
 - Android build-tools used for signing: `36.0.0`

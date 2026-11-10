@@ -123,38 +123,12 @@ class _ExternalEmailAccountList extends StatelessWidget {
               ? context.textTheme.pageTitle
               : context.textTheme.large,
         ),
-        Text(
-          context.l10n.linkedAccountsPushNotice,
-          style: context.designMode.isRefined
-              ? context.textTheme.supporting
-              : context.textTheme.small,
-        ),
-        AxiModalSurface(
-          padding: EdgeInsets.all(spacing.m),
-          backgroundColor: context.colorScheme.muted,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                LucideIcons.smartphone,
-                size: sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: Text(
-                  context.l10n.externalEmailAccountsDeviceNotice,
-                  style: context.textTheme.small,
-                ),
-              ),
-            ],
-          ),
-        ),
         if (management.accounts.accounts.isEmpty)
-          Text(
-            context.l10n.externalEmailAccountsEmpty,
-            style: context.textTheme.muted,
-            textAlign: TextAlign.center,
+          AxiSelectionArea(
+            child: Text(
+              context.l10n.externalEmailAccountsDescription,
+              style: context.textTheme.supporting,
+            ),
           )
         else
           Column(
@@ -195,6 +169,22 @@ class _ExternalEmailAccountList extends StatelessWidget {
               ? onAdd
               : null,
           child: Text(context.l10n.externalEmailAccountAdd),
+        ),
+        AxiSelectionArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: spacing.xs,
+            children: [
+              Text(
+                context.l10n.externalEmailAccountsDeviceNotice,
+                style: context.textTheme.supporting,
+              ),
+              Text(
+                context.l10n.linkedAccountsPushNotice,
+                style: context.textTheme.supporting,
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -581,30 +571,8 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             ],
             onChanged: _busy ? null : _selectProvider,
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: context.designMode.isRefined ? spacing.xs : spacing.m,
-            children: [
-              Text(
-                provider.instructions(context.l10n),
-                style: context.designMode.isRefined
-                    ? context.textTheme.supporting
-                    : context.textTheme.small,
-              ),
-              if (provider.helpUrl.isNotEmpty)
-                Align(
-                  alignment: context.designMode.isRefined
-                      ? AlignmentDirectional.centerStart
-                      : Alignment.center,
-                  child: AxiLink(
-                    text: context.l10n.emailProviderHelpLink,
-                    link: provider.helpUrl,
-                    inline: context.designMode.isRefined,
-                    confirmBeforeOpen: false,
-                  ),
-                ),
-            ],
-          ),
+          if (provider == ExternalEmailProvider.microsoft)
+            _EmailProviderInstructions(provider: provider),
           if (provider != ExternalEmailProvider.microsoft) ...[
             _ExternalEmailAccountFieldLabel(
               label: context.l10n.externalEmailAccountAddressLabel,
@@ -632,6 +600,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 style: context.textTheme.small,
               )
             else ...[
+              _EmailProviderInstructions(provider: provider),
               _ExternalEmailAccountFieldLabel(
                 label: context.l10n.authPassword,
                 child: PasswordInput(
@@ -812,6 +781,36 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       ),
     );
   }
+}
+
+class _EmailProviderInstructions extends StatelessWidget {
+  const _EmailProviderInstructions({required this.provider});
+
+  final ExternalEmailProvider provider;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.spacing.xs,
+    children: [
+      AxiSelectionArea(
+        child: Text(
+          provider.instructions(context.l10n),
+          style: context.textTheme.supporting,
+        ),
+      ),
+      if (provider.helpUrl.isNotEmpty)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AxiLink(
+            text: context.l10n.emailProviderHelpLink,
+            link: provider.helpUrl,
+            inline: true,
+            confirmBeforeOpen: false,
+          ),
+        ),
+    ],
+  );
 }
 
 class _ExternalEmailAccountFieldLabel extends StatelessWidget {

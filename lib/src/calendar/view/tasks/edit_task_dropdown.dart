@@ -1776,12 +1776,14 @@ class _EditTaskTitleField extends StatelessWidget {
               ? AxiInputVariant.outlined
               : AxiInputVariant.ghost,
           labelText: context.designMode.isRefined
-              ? context.l10n.calendarTaskTitleHint
+              ? context.l10n.commonTitle
               : null,
           controller: controller,
           focusNode: focusNode,
           autofocus: false,
-          hintText: context.l10n.calendarTaskTitleHint,
+          hintText: context.designMode.isRefined
+              ? ''
+              : context.l10n.calendarTaskTitleHint,
           onChanged: onChanged,
           validator: validator,
           autovalidateMode: autovalidateMode,

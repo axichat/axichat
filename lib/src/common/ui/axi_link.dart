@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class AxiLink extends StatelessWidget {
+class AxiLink extends StatefulWidget {
   const AxiLink({
     super.key,
     required this.text,
@@ -23,16 +23,38 @@ class AxiLink extends StatelessWidget {
   final bool inline;
 
   @override
+  State<AxiLink> createState() => _AxiLinkState();
+}
+
+class _AxiLinkState extends State<AxiLink> {
+  Future<void>? _opening;
+
+  Future<void> _open() {
+    final active = _opening;
+    if (active != null) return active;
+    final opening = openAxiLink(
+      context,
+      link: widget.link,
+      confirmBeforeOpen: widget.confirmBeforeOpen,
+    );
+    setState(() {
+      _opening = opening;
+    });
+    return opening.whenComplete(() {
+      if (mounted && identical(_opening, opening)) {
+        setState(() => _opening = null);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AxiButton.link(
-      size: inline ? AxiButtonSize.inline : AxiButtonSize.regular,
-      semanticLink: Uri.tryParse(link),
-      onPressed: () => openAxiLink(
-        context,
-        link: link,
-        confirmBeforeOpen: confirmBeforeOpen,
-      ),
-      child: Text(text),
+      size: widget.inline ? AxiButtonSize.inline : AxiButtonSize.regular,
+      semanticLink: Uri.tryParse(widget.link),
+      busy: _opening != null,
+      onPressed: _opening == null ? _open : null,
+      child: Text(widget.text),
     );
   }
 }
@@ -76,11 +98,18 @@ Future<void> openAxiLink(
 
 Future<void> _openLink(BuildContext context, LinkSafetyReport report) async {
   final l10n = context.l10n;
-  final launched = await launchUrl(
-    report.uri,
-    mode: LaunchMode.externalApplication,
-  );
-  if (!launched && context.mounted) {
+  try {
+    final launched = await launchUrl(
+      report.uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (launched || !context.mounted) return;
+  } on PlatformException {
+    if (!context.mounted) return;
+  } on MissingPluginException {
+    if (!context.mounted) return;
+  }
+  if (context.mounted) {
     _showSnackbar(context, l10n.chatUnableToOpenHost(report.displayHost));
   }
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
@@ -14,6 +15,7 @@ Future<bool?> showNotificationDialog(
   T Function<T>() locate,
 ) {
   final notificationCubit = locate<NotificationRequestCubit>();
+  final capability = locate<Capability>();
   return showFadeScaleDialog<bool>(
     context: context,
     builder: (context) =>
@@ -29,7 +31,7 @@ Future<bool?> showNotificationDialog(
                 style: context.modalHeaderTextStyle,
               ),
               actions: [
-                AxiButton.destructive(
+                AxiButton.outline(
                   onPressed: state.isRequestingPermissions
                       ? null
                       : () => context.pop(false),
@@ -49,7 +51,11 @@ Future<bool?> showNotificationDialog(
                   child: Text(context.l10n.notificationsDialogContinue),
                 ),
               ],
-              child: Text(context.l10n.notificationsDialogDescription),
+              child: Text(
+                capability.canForegroundService
+                    ? context.l10n.notificationsDialogDescription
+                    : context.l10n.notificationsPermissionDescription,
+              ),
             );
           },
         ),
@@ -77,7 +83,7 @@ Future<void> showNotificationRestartDialog(BuildContext context) {
           actions: [
             AxiButton.primary(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.l10n.commonDone),
+              child: Text(context.l10n.notificationsRestartAcknowledgement),
             ),
           ],
           child: Text(context.l10n.notificationsRestartSubtitle),

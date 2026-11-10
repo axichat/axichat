@@ -63,7 +63,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatSettingsSendingFrom => '发送账户';
 
   @override
-  String get linkedAccountsPushNotice => '推送通知仅适用于主账户。';
+  String get linkedAccountsPushNotice => '已连接账户不支持服务器推送。';
 
   @override
   String get meetingConferenceLabel => '在线参与';
@@ -651,12 +651,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String chatOpenLinkMessage(Object url, Object host) {
-    return '你将要打开：\n$url\n\n仅在信任该站点时点击确定（主机：$host）。';
+    return '打开此地址？\n$url\n\n目标：$host';
   }
 
   @override
   String chatOpenLinkWarningMessage(Object url, Object host) {
-    return '你将要打开：\n$url\n\n该链接包含异常或不可见字符。请仔细核对地址（主机：$host）。';
+    return '打开前请仔细检查此地址：\n$url\n\n目标：$host';
   }
 
   @override
@@ -805,7 +805,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      '邮件消息加载时间比预期更长。如果它们仍未出现，此设备可能需要重建本地邮件历史。请在设置 > 数据中尝试导入邮件历史，重启 Axichat，退出后重新登录，或重新安装应用。';
+      '邮件加载时间比平时更长。请检查网络连接。如果缺少旧邮件，请前往「设置 → 数据」使用「导入邮件历史」。';
 
   @override
   String get chatComposerEmailHint => '发送邮件消息';
@@ -1270,10 +1270,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
-  String get emailSubmissionUnknown => '提交结果未知。此消息仍有可能发送。';
+  String get emailSubmissionUnknown => 'Axichat 无法确认此邮件是否已发送。再次发送可能会产生重复邮件。';
 
   @override
-  String get emailSubmissionLocalRecordFailed => '消息已提交，但无法更新其本地记录。';
+  String get emailSubmissionLocalRecordFailed =>
+      '邮件已被接受发送，但 Axichat 无法在此设备上保存其状态。';
 
   @override
   String get draftOpen => '打开草稿';
@@ -1827,10 +1828,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authUsernameRequired => '请输入用户名';
 
   @override
-  String get authUsernameRules => '4-20 个字母或数字，可包含“.”、“_”和“-”。';
+  String get authUsernameRules =>
+      '使用 4–20 个字符。以小写字母（a–z）开头，之后可使用小写字母、数字（0–9）、句点、下划线或连字符。';
 
   @override
-  String get authUsernameCaseInsensitive => '不区分大小写';
+  String get authUsernameCaseInsensitive => '请使用小写字母。';
 
   @override
   String get authPassword => '密码';
@@ -1856,7 +1858,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authPasswordStrength => '密码强度';
 
   @override
-  String get authPasswordBreached => '该密码出现在泄露的数据库中。';
+  String get authPasswordBreached => '此密码曾出现在数据泄露中。';
 
   @override
   String get authPasswordSafetyUnavailable => '无法检查密码安全性。';
@@ -1931,10 +1933,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupRegisterPrefix => '在 ';
 
   @override
-  String get signupRegisterFormSuffix => ' 注册，或选择自定义服务器';
+  String get signupRegisterFormSuffix => ' 创建 axi.im 账户，然后在此登录。你也可以选择自定义服务器。';
 
   @override
-  String get signupRegisterSheetSuffix => ' 注册，然后在此登录。';
+  String get signupRegisterSheetSuffix => ' 创建 axi.im 账户，然后在此登录。';
 
   @override
   String get signupCustomServerDomainRequired => '请输入自定义服务器域名。';
@@ -2103,7 +2105,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsRestartTitle => '重启应用以启用通知';
 
   @override
-  String get notificationsRestartSubtitle => '必要权限已授予';
+  String get notificationsRestartSubtitle =>
+      '权限已开启。请关闭并重新打开 Axichat，以开始在后台接收消息。';
 
   @override
   String get notificationsMessageToggle => '后台通知';
@@ -2134,13 +2137,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsDialogTitle => '启用消息通知';
 
   @override
-  String get notificationsDialogIgnore => '忽略';
+  String get notificationsDialogIgnore => '暂不';
 
   @override
   String get notificationsDialogContinue => '启用通知';
 
   @override
-  String get notificationsDialogDescription => '聊天随时可以静音。';
+  String get notificationsDialogDescription =>
+      '让 Axichat 在后台运行时继续接收消息。你可以稍后将个别聊天静音。';
 
   @override
   String get calendarAdjustStartMinus => '开始 -15 分';
@@ -2605,12 +2609,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalEmailAccountsTitle => '已连接的电子邮件帐户';
 
   @override
-  String get externalEmailAccountsDescription =>
-      '使用服务商要求的密码连接兼容的邮箱。此设备直接通过服务商收发邮件。';
+  String get externalEmailAccountsDescription => '在 Axichat 中阅读和管理你现有的邮件。';
 
   @override
-  String get externalEmailAccountsDeviceNotice =>
-      '需要在每台设备上分别连接帐户。收到的邮件、历史记录以及从外部邮箱发送的邮件，只会显示在已连接该邮箱的设备上。从主帐户发送的邮件会通过该帐户同步。';
+  String get externalEmailAccountsDeviceNotice => '请在每台使用的设备上分别连接每个账户。';
 
   @override
   String get externalEmailAccountsEmpty => '此设备尚未连接任何外部电子邮件帐户。';
@@ -2659,7 +2661,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalEmailAccountDuplicate => '该电子邮件帐户已在此设备上连接。';
 
   @override
-  String get externalEmailAccountPrincipalAddress => '请连接一个不同于主 Axichat 帐户的帐户。';
+  String get externalEmailAccountPrincipalAddress => '请连接主 Axichat 账户以外的账户。';
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
@@ -2689,7 +2691,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '从已连接的邮箱发送邮件需要付费 axi.im 帐户。你可以在主帐户的聊天中继续，而不更改此关联聊天的历史记录。';
+      '通过已连接邮箱发送邮件需要付费 axi.im 账户。你可以在主账户的聊天中继续，而不更改当前聊天的历史记录。';
 
   @override
   String get chatExternalMailboxUpgrade => '升级';
@@ -2890,11 +2892,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsOverridesList(Object chats) {
-    return '覆盖项：$chats';
+    return '使用不同设置的聊天：$chats';
   }
 
   @override
-  String get settingsOverridesResetAll => '全部重置';
+  String get settingsOverridesResetAll => '重置聊天自定义设置';
 
   @override
   String get settingsSyncFailureMessage => '设置已保存到本机，但同步失败。';
@@ -3092,11 +3094,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '每次发送邮件前显示包含收件人和正文的检查提示。';
 
   @override
-  String get settingsEmailComposerWatermark => '预填邮件水印';
+  String get settingsEmailComposerWatermark => '添加「Sent from Axichat」';
 
   @override
-  String get settingsEmailComposerWatermarkDescription =>
-      '为新邮件预填“由 Axichat 发送”文本，你可以编辑或删除。';
+  String get settingsEmailComposerWatermarkDescription => '在新邮件中预填可编辑或移除的文字。';
 
   @override
   String get settingsTypingIndicators => '发送正在输入指示';
@@ -3105,11 +3106,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTypingIndicatorsDescription => '让聊天中的其他人看到你正在输入。';
 
   @override
-  String get settingsShareTokenFooter => '包含共享令牌页脚';
+  String get settingsShareTokenFooter => '邮件会话标记';
 
   @override
   String get settingsShareTokenFooterDescription =>
-      '有助于保持多收件人邮件线程和附件关联。关闭可能导致线程断裂。';
+      '添加 Axichat 标记，帮助将多收件人邮件及其回复归入同一会话。';
 
   @override
   String get authCustomServerTitle => '自定义服务器';
@@ -3771,7 +3772,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mucDestroyRoomConfirmTitle => '删除群组？';
 
   @override
-  String get mucDestroyRoomConfirmBody => '这会为当前在群组内的所有人移除此群组。';
+  String get mucDestroyRoomConfirmBody => '这会为所有成员移除此聊天室，包括当前离线的成员。';
 
   @override
   String get mucNoMembers => '暂无成员';
@@ -6048,7 +6049,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get calendarTransferImportWarning => '导入将合并数据并覆盖当前日历中匹配的项目。继续？';
+  String get calendarTransferImportWarning =>
+      '导入会添加新项目，并将已保存的更改应用于匹配的项目。匹配的项目可能会被更新或移除。';
 
   @override
   String get calendarTransferImportConfirm => '导入';
@@ -7306,7 +7308,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authEnableXmppOrSmtp => '请启用 XMPP 或 SMTP 后继续。';
 
   @override
-  String get authUsernamePasswordMismatch => '用户名和密码的空值状态不一致。';
+  String get authUsernamePasswordMismatch => '请输入用户名和密码。';
 
   @override
   String get authStoredCredentialsOutdated => '已保存的凭据已过期。请手动登录。';
@@ -7660,7 +7662,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoverySettingsDescription => '查看或更改此 axi.im 账号的恢复方式。';
 
   @override
-  String get recoverySettingsPasswordDescription => '解锁此 axi.im 账号的恢复设置。';
+  String get recoverySettingsPasswordDescription => '输入密码以管理账户恢复方式。';
 
   @override
   String get recoveryWelcomeTitle => '设置账号恢复';
@@ -7992,7 +7994,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingGuestAddressHint => '添加任意电子邮件地址';
 
   @override
-  String get meetingRequestResponsesLabel => '请求回复';
+  String get meetingRequestResponsesLabel => '请来宾回复';
 
   @override
   String get meetingTitleHint => '会议标题';
@@ -8159,7 +8161,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingRequestComposerSubtitle => '通过电子邮件发送会议请求。';
 
   @override
-  String get meetingEmailActionSubtitle => '这会向下方显示的所有人发送一封带日历附件的电子邮件。';
+  String get meetingEmailActionSubtitle => '将向所选来宾发送取消邮件。';
 
   @override
   String get meetingEmailMessageLabel => '电子邮件内容';
@@ -8498,16 +8500,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppAccountsTitle => '已关联的 XMPP 帐户';
 
   @override
-  String get linkedXmppAccountsDescription =>
-      '通过其他 XMPP 帐户发送和接收私聊消息，并导入可用的私聊历史记录。群聊不会被导入。此新设备通常无法解密关联前已加密的消息。';
+  String get linkedXmppAccountsDescription => '通过你的其他 XMPP 账户收发私聊消息。';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      '关联聊天中的消息会从该关联帐户发送。选择“以主地址继续”可切换发送路线。';
+      '选择其他账户会打开该账户与此联系人的独立聊天。当前聊天会保留原有账户和历史记录。';
 
   @override
-  String get linkedXmppAccountsDeviceNotice =>
-      '关联连接及其密码仅保留在此设备上。请在每台需要使用该帐户聊天的设备上重新关联。';
+  String get linkedXmppAccountsDeviceNotice => '请在每台使用的设备上分别连接每个账户。';
 
   @override
   String get linkedXmppLoadOlderConversations => '加载更早的对话';
@@ -8543,7 +8543,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get linkedXmppSessionOnlyPasswordDescription =>
-      '你的主帐户未被记住，因此该密码只会保留到你退出登录或重启 Axichat 为止。';
+      '你未选择记住主账户，因此此密码仅保留至你退出登录或重启 Axichat。';
 
   @override
   String get linkedXmppCredentialStorageError =>
@@ -8605,7 +8605,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '该帐户已从 Axichat 中移除，但无法从外部服务器移除其 OMEMO 设备。如果再次关联此帐户，Axichat 将复用该设备，并在下次移除此帐户时再次尝试移除该设备。';
 
   @override
-  String get linkedXmppPrincipalAccountError => '请关联一个不同于主 Axichat 帐户的帐户。';
+  String get linkedXmppPrincipalAccountError => '请关联主 Axichat 账户以外的账户。';
 
   @override
   String get linkedXmppPortError => '请输入 1 至 65535 之间的端口。';
@@ -8701,13 +8701,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      '请在设置中重新连接此邮箱，以便从该邮箱发送消息，或使用你的主帐户继续。';
+      '请在「设置」中重新连接此邮箱以使用它发送邮件，或改用主账户继续。';
 
   @override
-  String get chatExternalMailboxUnavailable => '此邮箱在这台设备上不可用。你可以使用你的主帐户继续。';
+  String get chatExternalMailboxUnavailable => '此设备上无法使用此邮箱。你可以通过主账户继续。';
 
   @override
-  String get chatLinkedContinueFailed => '无法打开主帐户的聊天。你的消息已保留在此处。请重试。';
+  String get chatLinkedContinueFailed => '无法打开主账户的聊天。你的消息已保留在此处，请重试。';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -8716,7 +8716,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatLinkedContinueDescription =>
-      '为此联系人打开独立的主帐户聊天。此关联聊天会保留原来的帐户和历史记录。';
+      '打开主账户与此联系人的独立聊天。当前聊天会保留原有账户和历史记录。';
 
   @override
   String get chatLinkedRelatedHistory => '相关的已关联历史记录';
@@ -9441,6 +9441,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get messageErrorOmemoPreparationTimedOut => '加密设置超时。请重试。';
+
+  @override
+  String get notificationsPermissionDescription => '允许在此设备上显示消息通知。';
+
+  @override
+  String get notificationsRestartAcknowledgement => '知道了';
+
+  @override
+  String get meetingRequestResponsesDescription => '无论是否勾选，都会发送邀请。';
+
+  @override
+  String get settingsAttachmentDownloadDefaultsDescription =>
+      '以下是附件下载的默认偏好设置。每个聊天可以使用不同设置。';
+
+  @override
+  String get attachmentCalendarShowSource => '显示日历源文件（.ics）';
+
+  @override
+  String get attachmentCalendarHideSource => '隐藏日历源文件';
+
+  @override
+  String get accountWebsitePlansAction => '查看方案';
+
+  @override
+  String get accountWebsiteBillingAction => '在网站上管理订阅';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -9502,7 +9527,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatSettingsSendingFrom => '傳送帳戶';
 
   @override
-  String get linkedAccountsPushNotice => '推送通知僅適用於主要帳戶。';
+  String get linkedAccountsPushNotice => '已連接帳戶不支援伺服器推送。';
 
   @override
   String get meetingConferenceLabel => '線上參與';
@@ -10090,12 +10115,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String chatOpenLinkMessage(Object url, Object host) {
-    return '你將要開啟：\n$url\n\n只有在信任該網站時才按確定（主機：$host）。';
+    return '開啟此地址？\n$url\n\n目標：$host';
   }
 
   @override
   String chatOpenLinkWarningMessage(Object url, Object host) {
-    return '你將要開啟：\n$url\n\n該連結包含異常或不可見字元。請仔細核對地址（主機：$host）。';
+    return '開啟前請仔細檢查此地址：\n$url\n\n目標：$host';
   }
 
   @override
@@ -10244,7 +10269,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      '電郵訊息載入時間比預期更長。如果仍未顯示，此裝置可能需要重建本機電郵歷史。請在設定 > 資料中嘗試匯入電郵歷史、重新啟動 Axichat、登出後重新登入，或重新安裝應用程式。';
+      '郵件載入時間比平時更長。請檢查網絡連線。如果缺少舊郵件，請前往「設定 → 資料」使用「匯入郵件歷史」。';
 
   @override
   String get chatComposerEmailHint => '傳送電郵訊息';
@@ -10709,10 +10734,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSyncRetryFailed => '無法重試草稿同步。';
 
   @override
-  String get emailSubmissionUnknown => '提交結果不明。此訊息仍有可能傳送。';
+  String get emailSubmissionUnknown => 'Axichat 無法確認此郵件是否已傳送。再次傳送可能會產生重複郵件。';
 
   @override
-  String get emailSubmissionLocalRecordFailed => '訊息已提交，但無法更新其本機記錄。';
+  String get emailSubmissionLocalRecordFailed =>
+      '郵件已獲接受傳送，但 Axichat 無法在此裝置上儲存其狀態。';
 
   @override
   String get draftOpen => '開啟草稿';
@@ -11267,10 +11293,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authUsernameRequired => '請輸入用戶名';
 
   @override
-  String get authUsernameRules => '4-20 個字母或數字，可包含「.」「_」「-」。';
+  String get authUsernameRules =>
+      '使用 4–20 個字元。以小寫字母（a–z）開頭，之後可使用小寫字母、數字（0–9）、句點、底線或連字號。';
 
   @override
-  String get authUsernameCaseInsensitive => '不分大小寫';
+  String get authUsernameCaseInsensitive => '請使用小寫字母。';
 
   @override
   String get authPassword => '密碼';
@@ -11296,7 +11323,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authPasswordStrength => '密碼強度';
 
   @override
-  String get authPasswordBreached => '此密碼出現在外洩的資料庫中。';
+  String get authPasswordBreached => '此密碼曾出現在資料外洩中。';
 
   @override
   String get authPasswordSafetyUnavailable => '無法檢查密碼安全性。';
@@ -11371,10 +11398,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupRegisterPrefix => '在 ';
 
   @override
-  String get signupRegisterFormSuffix => ' 註冊，或選擇自訂伺服器';
+  String get signupRegisterFormSuffix => ' 建立 axi.im 帳戶，然後在此登入。你亦可選擇自訂伺服器。';
 
   @override
-  String get signupRegisterSheetSuffix => ' 註冊，然後在此登入。';
+  String get signupRegisterSheetSuffix => ' 建立 axi.im 帳戶，然後在此登入。';
 
   @override
   String get signupCustomServerDomainRequired => '請輸入自訂伺服器網域。';
@@ -11543,7 +11570,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get notificationsRestartTitle => '重新啟動應用程式以啟用通知';
 
   @override
-  String get notificationsRestartSubtitle => '必要權限已授予';
+  String get notificationsRestartSubtitle =>
+      '權限已啟用。請關閉並重新開啟 Axichat，以開始在背景接收訊息。';
 
   @override
   String get notificationsMessageToggle => '背景通知';
@@ -11574,13 +11602,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get notificationsDialogTitle => '啟用訊息通知';
 
   @override
-  String get notificationsDialogIgnore => '忽略';
+  String get notificationsDialogIgnore => '暫不';
 
   @override
   String get notificationsDialogContinue => '啟用通知';
 
   @override
-  String get notificationsDialogDescription => '聊天隨時可以靜音。';
+  String get notificationsDialogDescription =>
+      '讓 Axichat 在背景執行時繼續接收訊息。你可以稍後將個別聊天靜音。';
 
   @override
   String get calendarAdjustStartMinus => '開始 -15 分';
@@ -12045,12 +12074,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get externalEmailAccountsTitle => '已連接的電郵帳戶';
 
   @override
-  String get externalEmailAccountsDescription =>
-      '使用供應商要求的密碼連接相容的郵箱。此裝置直接透過供應商收發郵件。';
+  String get externalEmailAccountsDescription => '在 Axichat 中閱讀和管理你現有的郵件。';
 
   @override
-  String get externalEmailAccountsDeviceNotice =>
-      '需要在每部裝置上分別連接帳戶。收到的郵件、歷史記錄及從外部郵箱寄出的郵件，只會顯示在已連接該郵箱的裝置上。從主帳戶寄出的郵件會透過該帳戶同步。';
+  String get externalEmailAccountsDeviceNotice => '請在每部使用的裝置上分別連接每個帳戶。';
 
   @override
   String get externalEmailAccountsEmpty => '此裝置尚未連接任何外部電郵帳戶。';
@@ -12099,7 +12126,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get externalEmailAccountDuplicate => '此電郵帳戶已在此裝置上連接。';
 
   @override
-  String get externalEmailAccountPrincipalAddress => '請連接一個與主 Axichat 帳戶不同的帳戶。';
+  String get externalEmailAccountPrincipalAddress => '請連接主 Axichat 帳戶以外的帳戶。';
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
@@ -12129,7 +12156,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '從已連接的郵箱寄出郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不更改此連結聊天的歷史記錄。';
+      '透過已連接郵箱傳送郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不變更目前聊天的歷史記錄。';
 
   @override
   String get chatExternalMailboxUpgrade => '升級';
@@ -12330,11 +12357,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String settingsOverridesList(Object chats) {
-    return '覆寫項：$chats';
+    return '使用不同設定的聊天：$chats';
   }
 
   @override
-  String get settingsOverridesResetAll => '全部重設';
+  String get settingsOverridesResetAll => '重設聊天自訂設定';
 
   @override
   String get settingsSyncFailureMessage => '設定已儲存在本機，但同步失敗。';
@@ -12532,11 +12559,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '每次傳送電郵前顯示包含收件人和內文的檢查提示。';
 
   @override
-  String get settingsEmailComposerWatermark => '預填電郵水印';
+  String get settingsEmailComposerWatermark => '加入「Sent from Axichat」';
 
   @override
-  String get settingsEmailComposerWatermarkDescription =>
-      '為新電郵預填「由 Axichat 傳送」文字，你可以編輯或刪除。';
+  String get settingsEmailComposerWatermarkDescription => '在新郵件中預填可編輯或移除的文字。';
 
   @override
   String get settingsTypingIndicators => '傳送輸入指示';
@@ -12545,11 +12571,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsTypingIndicatorsDescription => '讓聊天中的其他人看到你正在輸入。';
 
   @override
-  String get settingsShareTokenFooter => '包含分享代幣頁腳';
+  String get settingsShareTokenFooter => '郵件對話串標記';
 
   @override
   String get settingsShareTokenFooterDescription =>
-      '有助於保持多收件人郵件執行緒與附件關聯。關閉後可能造成執行緒中斷。';
+      '加入 Axichat 標記，協助將多收件人郵件及其回覆歸入同一對話串。';
 
   @override
   String get authCustomServerTitle => '自訂伺服器';
@@ -13212,7 +13238,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get mucDestroyRoomConfirmTitle => '刪除聊天室？';
 
   @override
-  String get mucDestroyRoomConfirmBody => '這會為目前在聊天室內的所有人移除此聊天室。';
+  String get mucDestroyRoomConfirmBody => '這會為所有成員移除此聊天室，包括目前離線的成員。';
 
   @override
   String get mucNoMembers => '暫無成員';
@@ -15489,7 +15515,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get calendarTransferImportWarning => '匯入將合併資料並覆蓋目前日曆中的相符項目。繼續？';
+  String get calendarTransferImportWarning =>
+      '匯入會新增項目，並將已儲存的變更套用至相符的項目。相符的項目可能會被更新或移除。';
 
   @override
   String get calendarTransferImportConfirm => '匯入';
@@ -16747,7 +16774,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authEnableXmppOrSmtp => '請啟用 XMPP 或 SMTP 後繼續。';
 
   @override
-  String get authUsernamePasswordMismatch => '使用者名稱與密碼的空值狀態不一致。';
+  String get authUsernamePasswordMismatch => '請輸入用戶名稱和密碼。';
 
   @override
   String get authStoredCredentialsOutdated => '已儲存的憑證已過期。請手動登入。';
@@ -17102,7 +17129,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoverySettingsDescription => '查看或更改此 axi.im 帳號的復原方式。';
 
   @override
-  String get recoverySettingsPasswordDescription => '解鎖此 axi.im 帳號的復原設定。';
+  String get recoverySettingsPasswordDescription => '輸入密碼以管理帳戶復原方式。';
 
   @override
   String get recoveryWelcomeTitle => '設定帳號復原';
@@ -17433,7 +17460,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingGuestAddressHint => '加入任何電郵地址';
 
   @override
-  String get meetingRequestResponsesLabel => '要求回覆';
+  String get meetingRequestResponsesLabel => '請來賓回覆';
 
   @override
   String get meetingTitleHint => '會議標題';
@@ -17600,7 +17627,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingRequestComposerSubtitle => '透過電子郵件傳送會議請求。';
 
   @override
-  String get meetingEmailActionSubtitle => '這會向下方顯示的所有人傳送一封附有日曆附件的電子郵件。';
+  String get meetingEmailActionSubtitle => '將向所選來賓傳送取消郵件。';
 
   @override
   String get meetingEmailMessageLabel => '電子郵件內容';
@@ -17939,16 +17966,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppAccountsTitle => '已連結的 XMPP 帳戶';
 
   @override
-  String get linkedXmppAccountsDescription =>
-      '透過其他 XMPP 帳戶傳送和接收私人聊天訊息，並匯入可用的私人聊天記錄。群組聊天不會被匯入。此新裝置通常無法解密連結前已加密的訊息。';
+  String get linkedXmppAccountsDescription => '透過你的其他 XMPP 帳戶收發私聊訊息。';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      '連結聊天中的訊息會從該連結帳戶傳送。選擇「以主地址繼續」可切換傳送路線。';
+      '選擇其他帳戶會開啟該帳戶與此聯絡人的獨立聊天。目前聊天會保留原有帳戶和歷史記錄。';
 
   @override
-  String get linkedXmppAccountsDeviceNotice =>
-      '連結及其密碼只保留在此裝置上。請在每部需要使用該帳戶聊天的裝置上重新連結。';
+  String get linkedXmppAccountsDeviceNotice => '請在每部使用的裝置上分別連接每個帳戶。';
 
   @override
   String get linkedXmppLoadOlderConversations => '載入較早的對話';
@@ -17984,7 +18009,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get linkedXmppSessionOnlyPasswordDescription =>
-      '你的主要帳戶未被記住，因此此密碼只會保留到你登出或重新啟動 Axichat 為止。';
+      '你未選擇記住主帳戶，因此此密碼僅保留至你登出或重新啟動 Axichat。';
 
   @override
   String get linkedXmppCredentialStorageError =>
@@ -18046,7 +18071,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '此帳戶已從 Axichat 移除，但無法從外部伺服器移除其 OMEMO 裝置。如果再次連結此帳戶，Axichat 會重用該裝置，並在下次移除此帳戶時再次嘗試移除該裝置。';
 
   @override
-  String get linkedXmppPrincipalAccountError => '請連結一個與主 Axichat 帳戶不同的帳戶。';
+  String get linkedXmppPrincipalAccountError => '請連結主 Axichat 帳戶以外的帳戶。';
 
   @override
   String get linkedXmppPortError => '請輸入 1 至 65535 之間的連接埠。';
@@ -18142,13 +18167,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      '請在設定中重新連接此郵箱，以便從該郵箱傳送訊息，或使用你的主帳戶繼續。';
+      '請在「設定」中重新連接此郵箱以使用它傳送郵件，或改用主帳戶繼續。';
 
   @override
-  String get chatExternalMailboxUnavailable => '此郵箱在這部裝置上不可用。你可以使用你的主帳戶繼續。';
+  String get chatExternalMailboxUnavailable => '此裝置上無法使用此郵箱。你可以透過主帳戶繼續。';
 
   @override
-  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處。請重試。';
+  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處，請重試。';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -18157,7 +18182,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatLinkedContinueDescription =>
-      '為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。';
+      '開啟主帳戶與此聯絡人的獨立聊天。目前聊天會保留原有帳戶和歷史記錄。';
 
   @override
   String get chatLinkedRelatedHistory => '相關的已連結記錄';
@@ -18882,4 +18907,29 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get messageErrorOmemoPreparationTimedOut => '加密設定逾時。請重試。';
+
+  @override
+  String get notificationsPermissionDescription => '允許在此裝置上顯示訊息通知。';
+
+  @override
+  String get notificationsRestartAcknowledgement => '知道了';
+
+  @override
+  String get meetingRequestResponsesDescription => '無論是否勾選，都會傳送邀請。';
+
+  @override
+  String get settingsAttachmentDownloadDefaultsDescription =>
+      '以下是附件下載的預設偏好設定。每個聊天可以使用不同設定。';
+
+  @override
+  String get attachmentCalendarShowSource => '顯示日曆原始檔（.ics）';
+
+  @override
+  String get attachmentCalendarHideSource => '隱藏日曆原始檔';
+
+  @override
+  String get accountWebsitePlansAction => '查看方案';
+
+  @override
+  String get accountWebsiteBillingAction => '在網站上管理訂閱';
 }

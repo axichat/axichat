@@ -71,7 +71,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedAccountsPushNotice =>
-      'Las notificaciones push solo están disponibles para tu cuenta principal.';
+      'Las notificaciones push del servidor no están disponibles para las cuentas conectadas.';
 
   @override
   String get meetingConferenceLabel => 'Acceso en línea';
@@ -698,12 +698,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String chatOpenLinkMessage(Object url, Object host) {
-    return 'Vas a abrir:\n$url\n\nToca Aceptar solo si confías en el sitio (host: $host).';
+    return '¿Abrir esta dirección?\n$url\n\nDestino: $host';
   }
 
   @override
   String chatOpenLinkWarningMessage(Object url, Object host) {
-    return 'Vas a abrir:\n$url\n\nEste enlace contiene caracteres inusuales o invisibles. Verifica la dirección con cuidado (host: $host).';
+    return 'Revisa esta dirección con atención antes de abrirla:\n$url\n\nDestino: $host';
   }
 
   @override
@@ -863,7 +863,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      'Los mensajes de correo están tardando más de lo esperado en cargar. Si no aparecen, es posible que este dispositivo deba reconstruir su historial local de correo. Prueba Importar historial de correo desde Configuración > Datos, reinicia Axichat, cierra sesión y vuelve a entrar, o reinstala la app.';
+      'El correo tarda más de lo habitual en cargar. Comprueba tu conexión. Si faltan correos antiguos, usa Importar historial de correo en Ajustes → Datos.';
 
   @override
   String get chatComposerEmailHint => 'Enviar mensaje de correo';
@@ -1371,11 +1371,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailSubmissionUnknown =>
-      'Se desconoce el resultado del envío. El mensaje aún podría enviarse.';
+      'Axichat no pudo confirmar si se envió este correo. Volver a enviarlo podría crear un duplicado.';
 
   @override
   String get emailSubmissionLocalRecordFailed =>
-      'El mensaje se ha enviado al motor de correo, pero no se ha podido actualizar su registro local.';
+      'El correo se aceptó para su envío, pero Axichat no pudo guardar su estado en este dispositivo.';
 
   @override
   String get draftOpen => 'Abrir borrador';
@@ -1960,11 +1960,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authUsernameRules =>
-      '4-20 caracteres alfanuméricos; se permiten \".\", \"_\" y \"-\".';
+      'Usa entre 4 y 20 caracteres. Empieza con una letra minúscula (a–z) y continúa con minúsculas, números (0–9), puntos, guiones bajos o guiones.';
 
   @override
-  String get authUsernameCaseInsensitive =>
-      'No distingue mayúsculas/minúsculas';
+  String get authUsernameCaseInsensitive => 'Usa letras minúsculas.';
 
   @override
   String get authPassword => 'Contraseña';
@@ -1991,7 +1990,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authPasswordBreached =>
-      'Esta contraseña aparece en una base de datos filtrada.';
+      'Esta contraseña ha aparecido en una filtración de datos.';
 
   @override
   String get authPasswordSafetyUnavailable =>
@@ -2069,10 +2068,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige un servidor para continuar.';
 
   @override
-  String get signupRegisterPrefix => 'Regístrate en ';
+  String get signupRegisterPrefix => 'Crea tu cuenta de axi.im en ';
 
   @override
-  String get signupRegisterFormSuffix => ' o elige un servidor personalizado';
+  String get signupRegisterFormSuffix =>
+      ' y luego inicia sesión aquí. O elige un servidor personalizado.';
 
   @override
   String get signupRegisterSheetSuffix => ' y luego inicia sesión aquí.';
@@ -2258,7 +2258,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get notificationsRestartSubtitle =>
-      'Permisos necesarios ya concedidos';
+      'Los permisos están activados. Cierra y vuelve a abrir Axichat para recibir mensajes en segundo plano.';
 
   @override
   String get notificationsMessageToggle => 'Notificaciones en segundo plano';
@@ -2293,14 +2293,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get notificationsDialogTitle => 'Activar notificaciones de mensajes';
 
   @override
-  String get notificationsDialogIgnore => 'Ignorar';
+  String get notificationsDialogIgnore => 'Ahora no';
 
   @override
   String get notificationsDialogContinue => 'Activar notificaciones';
 
   @override
   String get notificationsDialogDescription =>
-      'Siempre puedes silenciar los chats después.';
+      'Sigue recibiendo mensajes mientras Axichat está en segundo plano. Puedes silenciar chats individuales más adelante.';
 
   @override
   String get calendarAdjustStartMinus => 'Inicio -15 min';
@@ -2789,11 +2789,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get externalEmailAccountsDescription =>
-      'Conecta una cuenta compatible con la contraseña que exige tu proveedor. Este dispositivo recibe y envía correo directamente a través del proveedor.';
+      'Lee y gestiona tu correo actual en Axichat.';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
-      'Las cuentas se conectan por separado en cada dispositivo. El correo entrante, el historial y el correo enviado desde un buzón externo solo aparecen en los dispositivos donde ese buzón está conectado. El correo enviado desde tu cuenta principal se sincroniza a través de esa cuenta.';
+      'Conecta cada cuenta por separado en cada dispositivo que uses.';
 
   @override
   String get externalEmailAccountsEmpty =>
@@ -2881,7 +2881,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Para enviar desde un buzón conectado se necesita una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin modificar este historial vinculado.';
+      'Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Mejorar el plan';
@@ -3086,11 +3086,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String settingsOverridesList(Object chats) {
-    return 'Anulaciones: $chats';
+    return 'Chats con un ajuste diferente: $chats';
   }
 
   @override
-  String get settingsOverridesResetAll => 'Restablecer todo';
+  String get settingsOverridesResetAll => 'Restablecer excepciones de chats';
 
   @override
   String get settingsSyncFailureMessage =>
@@ -3307,12 +3307,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Muestra una revisión con destinatarios y cuerpo antes de enviar cada correo.';
 
   @override
-  String get settingsEmailComposerWatermark =>
-      'Prellenar marca de agua de correo';
+  String get settingsEmailComposerWatermark => 'Añadir «Sent from Axichat»';
 
   @override
   String get settingsEmailComposerWatermarkDescription =>
-      'Rellena previamente los correos nuevos con el texto \"Enviado desde Axichat\" que puedes editar o eliminar.';
+      'Empieza los nuevos correos con un texto que puedes editar o eliminar.';
 
   @override
   String get settingsTypingIndicators => 'Enviar indicadores de escritura';
@@ -3322,11 +3321,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Permite que otros en el chat vean cuando estás escribiendo.';
 
   @override
-  String get settingsShareTokenFooter => 'Incluir pie de token de compartir';
+  String get settingsShareTokenFooter => 'Marcador de hilo de correo';
 
   @override
   String get settingsShareTokenFooterDescription =>
-      'Ayuda a mantener enlazados los hilos de correo con varios destinatarios y sus adjuntos. Desactivarlo puede romper el hilo.';
+      'Añade un marcador de Axichat para mantener juntos los correos con varios destinatarios y sus respuestas.';
 
   @override
   String get authCustomServerTitle => 'Servidor personalizado';
@@ -4020,7 +4019,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get mucDestroyRoomConfirmBody =>
-      'Esto elimina la sala para todos los que están dentro actualmente.';
+      'Esto elimina la sala para todos los miembros, incluidos los que están desconectados.';
 
   @override
   String get mucNoMembers => 'Aún no hay miembros';
@@ -6426,7 +6425,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarTransferImportWarning =>
-      'La importación fusionará los datos y sobrescribirá los elementos coincidentes en tu calendario actual. ¿Continuar?';
+      'La importación añade elementos nuevos y aplica los cambios guardados a los elementos coincidentes. Estos pueden actualizarse o eliminarse.';
 
   @override
   String get calendarTransferImportConfirm => 'Importar';
@@ -7783,7 +7782,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authUsernamePasswordMismatch =>
-      'El nombre de usuario y la contraseña no tienen la misma nulabilidad.';
+      'Introduce tu nombre de usuario y tu contraseña.';
 
   @override
   String get authStoredCredentialsOutdated =>
@@ -8200,7 +8199,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get recoverySettingsPasswordDescription =>
-      'Desbloquea los ajustes de recuperación de esta cuenta de axi.im.';
+      'Introduce tu contraseña para gestionar la recuperación de la cuenta.';
 
   @override
   String get recoveryWelcomeTitle => 'Configurar recuperación de cuenta';
@@ -8567,7 +8566,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Añadir cualquier dirección de correo electrónico';
 
   @override
-  String get meetingRequestResponsesLabel => 'Solicitar respuestas';
+  String get meetingRequestResponsesLabel => 'Pedir respuesta a los invitados';
 
   @override
   String get meetingTitleHint => 'Título de la reunión';
@@ -8740,7 +8739,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingEmailActionSubtitle =>
-      'Esto envía un correo con un archivo de calendario adjunto a todas las personas que aparecen abajo.';
+      'Se enviarán correos de cancelación a los invitados seleccionados.';
 
   @override
   String get meetingEmailMessageLabel => 'Mensaje de correo';
@@ -9100,15 +9099,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedXmppAccountsDescription =>
-      'Envía y recibe mensajes directos e importa el historial disponible de chats directos mediante otra cuenta XMPP. Los chats grupales no se importan. Normalmente, este dispositivo nuevo no puede descifrar los mensajes cifrados antes de vincular la cuenta.';
+      'Envía y recibe mensajes directos desde tus otras cuentas XMPP.';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      'Los mensajes de un chat vinculado se envían desde esa cuenta vinculada. Elige Continuar como tu dirección principal para cambiar de ruta.';
+      'Al elegir otra cuenta se abre su chat independiente con este contacto. Este chat conserva su cuenta original y su historial.';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      'La conexión vinculada y su contraseña permanecen en este dispositivo. Vuelve a vincular la cuenta en cada dispositivo donde quieras usar sus chats.';
+      'Conecta cada cuenta por separado en cada dispositivo que uses.';
 
   @override
   String get linkedXmppLoadOlderConversations =>
@@ -9148,7 +9147,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedXmppSessionOnlyPasswordDescription =>
-      'Tu cuenta principal no se recuerda, por lo que esta contraseña se conserva solo hasta que cierres sesión o reinicies Axichat.';
+      'Tu cuenta principal no se recuerda, así que esta contraseña solo se conserva hasta que cierres sesión o reinicies Axichat.';
 
   @override
   String get linkedXmppCredentialStorageError =>
@@ -9310,7 +9309,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Vuelve a conectar este buzón en Configuración para enviar mensajes desde él, o continúa desde tu cuenta principal.';
+      'Vuelve a conectar este buzón en Ajustes para enviar desde él, o continúa desde tu cuenta principal.';
 
   @override
   String get chatExternalMailboxUnavailable =>
@@ -9318,7 +9317,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatLinkedContinueFailed =>
-      'No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Inténtalo de nuevo.';
+      'No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Vuelve a intentarlo.';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -9327,7 +9326,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatLinkedContinueDescription =>
-      'Abre el chat independiente de la cuenta principal para este contacto. Este chat vinculado conserva su cuenta y su historial originales.';
+      'Abre el chat independiente de la cuenta principal con este contacto. Este chat conserva su cuenta original y su historial.';
 
   @override
   String get chatLinkedRelatedHistory => 'Historial vinculado relacionado';
@@ -10109,4 +10108,32 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get messageErrorOmemoPreparationTimedOut =>
       'Se agotó el tiempo para configurar el cifrado. Inténtalo de nuevo.';
+
+  @override
+  String get notificationsPermissionDescription =>
+      'Permite las notificaciones de mensajes en este dispositivo.';
+
+  @override
+  String get notificationsRestartAcknowledgement => 'Entendido';
+
+  @override
+  String get meetingRequestResponsesDescription =>
+      'Las invitaciones se envían en ambos casos.';
+
+  @override
+  String get settingsAttachmentDownloadDefaultsDescription =>
+      'Estas son las preferencias predeterminadas de descarga de adjuntos. Cada chat puede usar otras.';
+
+  @override
+  String get attachmentCalendarShowSource =>
+      'Mostrar código del calendario (.ics)';
+
+  @override
+  String get attachmentCalendarHideSource => 'Ocultar código del calendario';
+
+  @override
+  String get accountWebsitePlansAction => 'Ver planes';
+
+  @override
+  String get accountWebsiteBillingAction => 'Gestionar suscripción en la web';
 }

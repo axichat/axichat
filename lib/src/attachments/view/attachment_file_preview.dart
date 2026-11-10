@@ -1727,8 +1727,8 @@ class _AttachmentCalendarPreviewContentState
                     onPressed: () => setState(() => _showText = !_showText),
                     child: Text(
                       _showText
-                          ? context.l10n.commonHide
-                          : context.l10n.chatMessageShowTextAction,
+                          ? context.l10n.attachmentCalendarHideSource
+                          : context.l10n.attachmentCalendarShowSource,
                     ),
                   ),
                 ),

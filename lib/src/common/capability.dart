@@ -3,8 +3,30 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 class Capability {
   const Capability();
+
+  static bool get canOpenExternalAccountPages =>
+      !kIsWeb &&
+      allowsExternalAccountLinks(
+        platform: defaultTargetPlatform,
+        androidOptIn: const bool.fromEnvironment(
+          'ALLOW_EXTERNAL_ACCOUNT_LINKS',
+        ),
+      );
+
+  static bool allowsExternalAccountLinks({
+    required TargetPlatform platform,
+    required bool androidOptIn,
+  }) => switch (platform) {
+    TargetPlatform.android => androidOptIn,
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    TargetPlatform.iOS || TargetPlatform.fuchsia => false,
+  };
 
   bool get canFssBatchOperation => !Platform.isWindows;
 

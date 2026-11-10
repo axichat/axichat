@@ -198,7 +198,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedAccountsPushNotice.
   ///
   /// In en, this message translates to:
-  /// **'Push notifications are available only for your main account.'**
+  /// **'Server push is not available for connected accounts.'**
   String get linkedAccountsPushNotice;
 
   /// No description provided for @meetingConferenceLabel.
@@ -1290,13 +1290,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatOpenLinkMessage.
   ///
   /// In en, this message translates to:
-  /// **'You are about to open:\n{url}\n\nOnly tap OK if you trust the site (host: {host}).'**
+  /// **'Open this address?\n{url}\n\nDestination: {host}'**
   String chatOpenLinkMessage(Object url, Object host);
 
   /// No description provided for @chatOpenLinkWarningMessage.
   ///
   /// In en, this message translates to:
-  /// **'You are about to open:\n{url}\n\nThis link contains unusual or invisible characters. Verify the address carefully (host: {host}).'**
+  /// **'Check this address carefully before opening it:\n{url}\n\nDestination: {host}'**
   String chatOpenLinkWarningMessage(Object url, Object host);
 
   /// No description provided for @chatOpenLinkConfirm.
@@ -1578,7 +1578,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailLoadTimedOutEmptyMessages.
   ///
   /// In en, this message translates to:
-  /// **'Email messages are taking longer than expected to load. If they do not appear, this device may need to rebuild its local email history. Try Import email history from Settings > Data, restart Axichat, log out and back in, or reinstall the app.'**
+  /// **'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import email history in Settings → Data.'**
   String get chatEmailLoadTimedOutEmptyMessages;
 
   /// No description provided for @chatComposerEmailHint.
@@ -2490,13 +2490,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailSubmissionUnknown.
   ///
   /// In en, this message translates to:
-  /// **'The submission result is unknown. The message may still be sent.'**
+  /// **'Axichat couldn’t confirm whether this email was sent. Sending it again could create a duplicate.'**
   String get emailSubmissionUnknown;
 
   /// No description provided for @emailSubmissionLocalRecordFailed.
   ///
   /// In en, this message translates to:
-  /// **'The message was submitted, but its local record could not be updated.'**
+  /// **'The email was accepted for sending, but Axichat couldn’t save its status on this device.'**
   String get emailSubmissionLocalRecordFailed;
 
   /// No description provided for @draftOpen.
@@ -3496,13 +3496,13 @@ abstract class AppLocalizations {
   /// No description provided for @authUsernameRules.
   ///
   /// In en, this message translates to:
-  /// **'4-20 alphanumeric, allowing \".\", \"_\" and \"-\".'**
+  /// **'Use 4–20 characters. Start with a lowercase letter (a–z), then use lowercase letters, numbers (0–9), periods, underscores, or hyphens.'**
   String get authUsernameRules;
 
   /// No description provided for @authUsernameCaseInsensitive.
   ///
   /// In en, this message translates to:
-  /// **'Case insensitive'**
+  /// **'Use lowercase letters.'**
   String get authUsernameCaseInsensitive;
 
   /// No description provided for @authPassword.
@@ -3550,7 +3550,7 @@ abstract class AppLocalizations {
   /// No description provided for @authPasswordBreached.
   ///
   /// In en, this message translates to:
-  /// **'This password has been found in a hacked database.'**
+  /// **'This password has appeared in a data breach.'**
   String get authPasswordBreached;
 
   /// No description provided for @authPasswordSafetyUnavailable.
@@ -3688,13 +3688,13 @@ abstract class AppLocalizations {
   /// No description provided for @signupRegisterPrefix.
   ///
   /// In en, this message translates to:
-  /// **'Register at '**
+  /// **'Create your axi.im account at '**
   String get signupRegisterPrefix;
 
   /// No description provided for @signupRegisterFormSuffix.
   ///
   /// In en, this message translates to:
-  /// **' or choose a custom server'**
+  /// **', then log in here. Or choose a custom server.'**
   String get signupRegisterFormSuffix;
 
   /// No description provided for @signupRegisterSheetSuffix.
@@ -4023,7 +4023,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsRestartSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Required permissions already granted'**
+  /// **'Permissions are enabled. Close and reopen Axichat to start background messaging.'**
   String get notificationsRestartSubtitle;
 
   /// No description provided for @notificationsMessageToggle.
@@ -4083,7 +4083,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsDialogIgnore.
   ///
   /// In en, this message translates to:
-  /// **'Ignore'**
+  /// **'Not now'**
   String get notificationsDialogIgnore;
 
   /// No description provided for @notificationsDialogContinue.
@@ -4095,7 +4095,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'Chats can always be muted later.'**
+  /// **'Keep receiving messages while Axichat is in the background. You can mute individual chats later.'**
   String get notificationsDialogDescription;
 
   /// No description provided for @calendarAdjustStartMinus.
@@ -4929,13 +4929,13 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Connect a compatible email account using the password required by your provider. This device retrieves and sends mail directly through the provider.'**
+  /// **'Read and manage your existing email in Axichat.'**
   String get externalEmailAccountsDescription;
 
   /// No description provided for @externalEmailAccountsDeviceNotice.
   ///
   /// In en, this message translates to:
-  /// **'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.'**
+  /// **'Connect each account separately on every device you use.'**
   String get externalEmailAccountsDeviceNotice;
 
   /// No description provided for @externalEmailAccountsEmpty.
@@ -5025,7 +5025,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountPrincipalAddress.
   ///
   /// In en, this message translates to:
-  /// **'Connect an account other than your principal Axichat account.'**
+  /// **'Connect an account other than your main Axichat account.'**
   String get externalEmailAccountPrincipalAddress;
 
   /// No description provided for @externalEmailAccountAuthenticationFailed.
@@ -5067,7 +5067,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatExternalMailboxReadOnlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.'**
+  /// **'Sending from a connected mailbox requires a paid axi.im account. You can use your main account in a separate chat without changing this chat’s history.'**
   String get chatExternalMailboxReadOnlyDescription;
 
   /// No description provided for @chatExternalMailboxUpgrade.
@@ -5415,13 +5415,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsOverridesList.
   ///
   /// In en, this message translates to:
-  /// **'Overrides: {chats}'**
+  /// **'Chats with a different setting: {chats}'**
   String settingsOverridesList(Object chats);
 
   /// No description provided for @settingsOverridesResetAll.
   ///
   /// In en, this message translates to:
-  /// **'Reset all'**
+  /// **'Reset chat overrides'**
   String get settingsOverridesResetAll;
 
   /// No description provided for @settingsSyncFailureMessage.
@@ -5787,13 +5787,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEmailComposerWatermark.
   ///
   /// In en, this message translates to:
-  /// **'Prepopulate email watermark'**
+  /// **'Add “Sent from Axichat”'**
   String get settingsEmailComposerWatermark;
 
   /// No description provided for @settingsEmailComposerWatermarkDescription.
   ///
   /// In en, this message translates to:
-  /// **'Pre-fills new email messages with \"Sent from Axichat\" text that you can edit or delete.'**
+  /// **'Start new emails with text you can edit or remove.'**
   String get settingsEmailComposerWatermarkDescription;
 
   /// No description provided for @settingsTypingIndicators.
@@ -5811,13 +5811,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShareTokenFooter.
   ///
   /// In en, this message translates to:
-  /// **'Include share token footer'**
+  /// **'Email thread marker'**
   String get settingsShareTokenFooter;
 
   /// No description provided for @settingsShareTokenFooterDescription.
   ///
   /// In en, this message translates to:
-  /// **'Adds Axichat share tokens for multi-recipient email fan-out to preserve linking and threading.'**
+  /// **'Adds an Axichat marker to help keep multi-recipient emails and replies together.'**
   String get settingsShareTokenFooterDescription;
 
   /// No description provided for @authCustomServerTitle.
@@ -7053,7 +7053,7 @@ abstract class AppLocalizations {
   /// No description provided for @mucDestroyRoomConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This removes the room for everyone currently inside it.'**
+  /// **'This removes the room for every member, including people who are offline.'**
   String get mucDestroyRoomConfirmBody;
 
   /// No description provided for @mucNoMembers.
@@ -11085,7 +11085,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTransferImportWarning.
   ///
   /// In en, this message translates to:
-  /// **'Importing will merge data and override matching items in your current calendar. Continue?'**
+  /// **'Import adds new items and applies saved changes to matching items. Matching items may be updated or removed.'**
   String get calendarTransferImportWarning;
 
   /// No description provided for @calendarTransferImportConfirm.
@@ -13223,7 +13223,7 @@ abstract class AppLocalizations {
   /// No description provided for @authUsernamePasswordMismatch.
   ///
   /// In en, this message translates to:
-  /// **'Username and password have different nullness.'**
+  /// **'Enter both your username and password.'**
   String get authUsernamePasswordMismatch;
 
   /// No description provided for @authStoredCredentialsOutdated.
@@ -13913,7 +13913,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoverySettingsPasswordDescription.
   ///
   /// In en, this message translates to:
-  /// **'Unlock recovery settings for this axi.im account.'**
+  /// **'Enter your password to manage account recovery.'**
   String get recoverySettingsPasswordDescription;
 
   /// No description provided for @recoveryWelcomeTitle.
@@ -14555,7 +14555,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingRequestResponsesLabel.
   ///
   /// In en, this message translates to:
-  /// **'Request responses'**
+  /// **'Ask guests to respond'**
   String get meetingRequestResponsesLabel;
 
   /// No description provided for @meetingTitleHint.
@@ -14837,7 +14837,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingEmailActionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'This sends an email with a calendar attachment to everyone shown below.'**
+  /// **'Cancellation emails will be sent to the selected guests.'**
   String get meetingEmailActionSubtitle;
 
   /// No description provided for @meetingEmailMessageLabel.
@@ -15455,19 +15455,19 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppAccountsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Send and receive direct messages and import available direct-chat history through another XMPP account. Group chats are not imported. Messages encrypted before linking usually cannot be decrypted on this new device.'**
+  /// **'Send and receive direct messages from your other XMPP accounts.'**
   String get linkedXmppAccountsDescription;
 
   /// No description provided for @linkedXmppAccountsReplyNotice.
   ///
   /// In en, this message translates to:
-  /// **'Messages in a linked chat are sent from that linked account. Choose Continue as your principal address to switch routes.'**
+  /// **'Choosing another account opens its separate chat with this contact. This chat keeps its original account and history.'**
   String get linkedXmppAccountsReplyNotice;
 
   /// No description provided for @linkedXmppAccountsDeviceNotice.
   ///
   /// In en, this message translates to:
-  /// **'The linked connection and its password stay on this device. Link the account again on each device where you want to use its chats.'**
+  /// **'Connect each account separately on every device you use.'**
   String get linkedXmppAccountsDeviceNotice;
 
   /// No description provided for @linkedXmppLoadOlderConversations.
@@ -15533,7 +15533,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppSessionOnlyPasswordDescription.
   ///
   /// In en, this message translates to:
-  /// **'Your principal account is not remembered, so this password is kept only until you sign out or restart Axichat.'**
+  /// **'Your main account is not remembered, so this password is kept only until you sign out or restart Axichat.'**
   String get linkedXmppSessionOnlyPasswordDescription;
 
   /// No description provided for @linkedXmppCredentialStorageError.
@@ -15647,7 +15647,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppPrincipalAccountError.
   ///
   /// In en, this message translates to:
-  /// **'Link an account other than your principal Axichat account.'**
+  /// **'Link an account other than your main Axichat account.'**
   String get linkedXmppPrincipalAccountError;
 
   /// No description provided for @linkedXmppPortError.
@@ -15809,19 +15809,19 @@ abstract class AppLocalizations {
   /// No description provided for @chatExternalMailboxAuthenticationRequired.
   ///
   /// In en, this message translates to:
-  /// **'Reconnect this mailbox in Settings to send from it, or continue from your principal account.'**
+  /// **'Reconnect this mailbox in Settings to send from it, or continue from your main account.'**
   String get chatExternalMailboxAuthenticationRequired;
 
   /// No description provided for @chatExternalMailboxUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This mailbox is unavailable on this device. You can continue from your principal account.'**
+  /// **'This mailbox is unavailable on this device. You can continue from your main account.'**
   String get chatExternalMailboxUnavailable;
 
   /// No description provided for @chatLinkedContinueFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the principal-account chat. Your message has been kept here. Try again.'**
+  /// **'Could not open the chat for your main account. Your message has been kept here. Try again.'**
   String get chatLinkedContinueFailed;
 
   /// No description provided for @chatLinkedContinueAs.
@@ -15833,7 +15833,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatLinkedContinueDescription.
   ///
   /// In en, this message translates to:
-  /// **'Open the separate principal-account chat for this contact. This linked chat keeps its original account and history.'**
+  /// **'Open a separate chat with this contact using your main account. This chat keeps its original account and history.'**
   String get chatLinkedContinueDescription;
 
   /// No description provided for @chatLinkedRelatedHistory.
@@ -17144,6 +17144,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Encryption setup timed out. Try again.'**
   String get messageErrorOmemoPreparationTimedOut;
+
+  /// No description provided for @notificationsPermissionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow message notifications on this device.'**
+  String get notificationsPermissionDescription;
+
+  /// No description provided for @notificationsRestartAcknowledgement.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get notificationsRestartAcknowledgement;
+
+  /// No description provided for @meetingRequestResponsesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations are sent either way.'**
+  String get meetingRequestResponsesDescription;
+
+  /// No description provided for @settingsAttachmentDownloadDefaultsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'These are the default attachment-download preferences. Individual chats can override them.'**
+  String get settingsAttachmentDownloadDefaultsDescription;
+
+  /// No description provided for @attachmentCalendarShowSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Show calendar source (.ics)'**
+  String get attachmentCalendarShowSource;
+
+  /// No description provided for @attachmentCalendarHideSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide calendar source'**
+  String get attachmentCalendarHideSource;
+
+  /// No description provided for @accountWebsitePlansAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View plans'**
+  String get accountWebsitePlansAction;
+
+  /// No description provided for @accountWebsiteBillingAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage subscription on website'**
+  String get accountWebsiteBillingAction;
 }
 
 class _AppLocalizationsDelegate

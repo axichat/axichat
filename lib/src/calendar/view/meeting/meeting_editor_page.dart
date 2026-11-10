@@ -1448,6 +1448,16 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
               ),
               child: Text(context.l10n.meetingRequestResponsesLabel),
             ),
+          SizedBox(height: context.spacing.xs),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: AxiSelectionArea(
+              child: Text(
+                context.l10n.meetingRequestResponsesDescription,
+                style: context.textTheme.supporting,
+              ),
+            ),
+          ),
         ],
       ),
     );
