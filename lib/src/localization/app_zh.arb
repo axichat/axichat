@@ -4264,7 +4264,7 @@
   "settingsUnknownSendersChatsDescription": "新发件人的消息会直接进入收件箱，而不是联系人。",
   "messageRequestsWithCount": "消息请求（{count}）",
   "providerSpamNotSpam": "不是垃圾邮件",
-  "providerSpamPreview": "预览消息",
+  "providerSpamPreview": "阅读消息",
   "providerSpamHide": "隐藏消息",
   "providerSpamMoveQueued": "移动已排队，等待邮箱同步。",
   "providerSpamMoveFailed": "邮箱同步期间未能完成移动，仍在排队。",

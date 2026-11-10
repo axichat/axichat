@@ -10215,7 +10215,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get providerSpamNotSpam => 'Kein Spam';
 
   @override
-  String get providerSpamPreview => 'Nachricht anzeigen';
+  String get providerSpamPreview => 'Nachricht lesen';
 
   @override
   String get providerSpamHide => 'Nachricht ausblenden';

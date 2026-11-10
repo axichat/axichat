@@ -10199,7 +10199,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get providerSpamNotSpam => 'No es spam';
 
   @override
-  String get providerSpamPreview => 'Ver mensaje';
+  String get providerSpamPreview => 'Leer mensaje';
 
   @override
   String get providerSpamHide => 'Ocultar mensaje';

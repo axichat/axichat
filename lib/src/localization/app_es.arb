@@ -4264,7 +4264,7 @@
   "settingsUnknownSendersChatsDescription": "Los mensajes de nuevos remitentes van directamente a la bandeja de entrada en lugar de Contactos.",
   "messageRequestsWithCount": "Solicitudes de mensajes ({count})",
   "providerSpamNotSpam": "No es spam",
-  "providerSpamPreview": "Ver mensaje",
+  "providerSpamPreview": "Leer mensaje",
   "providerSpamHide": "Ocultar mensaje",
   "providerSpamMoveQueued": "Movimiento en cola. Esperando la sincronización del buzón.",
   "providerSpamMoveFailed": "El movimiento no pudo completarse durante la sincronización y sigue en cola.",

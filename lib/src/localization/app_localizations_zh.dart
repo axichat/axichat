@@ -9525,7 +9525,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get providerSpamNotSpam => '不是垃圾邮件';
 
   @override
-  String get providerSpamPreview => '预览消息';
+  String get providerSpamPreview => '阅读消息';
 
   @override
   String get providerSpamHide => '隐藏消息';
@@ -19072,7 +19072,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get providerSpamNotSpam => '不是垃圾郵件';
 
   @override
-  String get providerSpamPreview => '預覽訊息';
+  String get providerSpamPreview => '閱讀訊息';
 
   @override
   String get providerSpamHide => '隱藏訊息';

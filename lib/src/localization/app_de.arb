@@ -4264,7 +4264,7 @@
   "settingsUnknownSendersChatsDescription": "Nachrichten von neuen Absendern landen direkt im Posteingang statt unter Kontakte.",
   "messageRequestsWithCount": "Nachrichtenanfragen ({count})",
   "providerSpamNotSpam": "Kein Spam",
-  "providerSpamPreview": "Nachricht anzeigen",
+  "providerSpamPreview": "Nachricht lesen",
   "providerSpamHide": "Nachricht ausblenden",
   "providerSpamMoveQueued": "Verschieben vorgemerkt. Warten auf die Postfachsynchronisierung.",
   "providerSpamMoveFailed": "Das Verschieben konnte bei der Synchronisierung nicht abgeschlossen werden und ist weiter vorgemerkt.",

@@ -4507,7 +4507,7 @@
   "settingsUnknownSendersChatsDescription": "Messages from new senders go straight to inbox instead of Contacts.",
   "messageRequestsWithCount": "Message requests ({count})",
   "providerSpamNotSpam": "Not spam",
-  "providerSpamPreview": "Preview message",
+  "providerSpamPreview": "Read message",
   "providerSpamHide": "Hide message",
   "providerSpamMoveQueued": "Move queued. Waiting for mailbox sync.",
   "providerSpamMoveFailed": "The move could not finish during mailbox sync. It is still queued.",

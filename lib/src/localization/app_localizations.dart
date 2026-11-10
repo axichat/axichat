@@ -17298,7 +17298,7 @@ abstract class AppLocalizations {
   /// No description provided for @providerSpamPreview.
   ///
   /// In en, this message translates to:
-  /// **'Preview message'**
+  /// **'Read message'**
   String get providerSpamPreview;
 
   /// No description provided for @providerSpamHide.

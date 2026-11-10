@@ -4264,7 +4264,7 @@
   "settingsUnknownSendersChatsDescription": "Les messages des nouveaux expéditeurs arrivent directement dans la boîte de réception plutôt que dans Contacts.",
   "messageRequestsWithCount": "Demandes de messages ({count})",
   "providerSpamNotSpam": "Non indésirable",
-  "providerSpamPreview": "Afficher le message",
+  "providerSpamPreview": "Lire le message",
   "providerSpamHide": "Masquer le message",
   "providerSpamMoveQueued": "Déplacement en attente de la synchronisation de la boîte mail.",
   "providerSpamMoveFailed": "Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente.",
