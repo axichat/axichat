@@ -10187,12 +10187,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo actualizar esta solicitud de mensaje.';
 
   @override
-  String get settingsUnknownSendersRequests =>
-      'Mantener remitentes desconocidos en Solicitudes';
+  String get settingsUnknownSendersChats =>
+      'Permitir remitentes desconocidos en Chats';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      'Las conversaciones nuevas de personas que no has guardado ni contactado aparecen en Contactos. Las notificaciones se controlan por separado.';
+  String get settingsUnknownSendersChatsDescription =>
+      'Los mensajes de nuevos remitentes van directamente a la bandeja de entrada en lugar de Contactos.';
 
   @override
   String get settingsNotifyMessageRequests =>

@@ -9514,11 +9514,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageRequestUpdateFailed => '无法更新此消息请求。';
 
   @override
-  String get settingsUnknownSendersRequests => '将陌生发件人保留在请求中';
+  String get settingsUnknownSendersChats => '允许陌生发件人直接进入聊天';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      '未保存或未联系过的人的新会话显示在联系人中。通知单独设置。';
+  String get settingsUnknownSendersChatsDescription =>
+      '新发件人的消息会直接进入收件箱，而不是联系人。';
 
   @override
   String get settingsNotifyMessageRequests => '接收消息请求通知';
@@ -19072,11 +19072,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageRequestUpdateFailed => '無法更新此訊息請求。';
 
   @override
-  String get settingsUnknownSendersRequests => '將陌生寄件者保留在請求中';
+  String get settingsUnknownSendersChats => '允許陌生寄件者直接進入聊天';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      '未儲存或未聯絡過的人的新對話會顯示在聯絡人中。通知另行設定。';
+  String get settingsUnknownSendersChatsDescription =>
+      '新寄件者的訊息會直接進入收件匣，而不是聯絡人。';
 
   @override
   String get settingsNotifyMessageRequests => '接收訊息請求通知';

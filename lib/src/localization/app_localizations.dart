@@ -17277,17 +17277,17 @@ abstract class AppLocalizations {
   /// **'Failed to update this message request.'**
   String get messageRequestUpdateFailed;
 
-  /// No description provided for @settingsUnknownSendersRequests.
+  /// No description provided for @settingsUnknownSendersChats.
   ///
   /// In en, this message translates to:
-  /// **'Keep unknown senders in Requests'**
-  String get settingsUnknownSendersRequests;
+  /// **'Allow unknown senders in Chats'**
+  String get settingsUnknownSendersChats;
 
-  /// No description provided for @settingsUnknownSendersRequestsDescription.
+  /// No description provided for @settingsUnknownSendersChatsDescription.
   ///
   /// In en, this message translates to:
-  /// **'New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.'**
-  String get settingsUnknownSendersRequestsDescription;
+  /// **'Messages from new senders go straight to inbox instead of Contacts.'**
+  String get settingsUnknownSendersChatsDescription;
 
   /// No description provided for @settingsNotifyMessageRequests.
   ///

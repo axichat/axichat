@@ -17,7 +17,7 @@ class _NexusTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AxiContentTabBar(
     surfaceKey: const ValueKey<String>('home-nexus-tabs-surface'),
-    compact: true,
+    contentSized: true,
     labels: [for (final tab in tabs) tab.label],
     badgeCounts: [for (final tab in tabs) badgeCounts[tab.id] ?? 0],
     badgeKeys: [

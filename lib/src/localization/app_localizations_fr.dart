@@ -10234,12 +10234,12 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de mettre à jour cette demande de message.';
 
   @override
-  String get settingsUnknownSendersRequests =>
-      'Garder les expéditeurs inconnus dans Demandes';
+  String get settingsUnknownSendersChats =>
+      'Autoriser les expéditeurs inconnus dans Discussions';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      'Les nouvelles conversations avec des personnes que vous n’avez pas enregistrées ni contactées apparaissent dans Contacts. Les notifications sont réglées séparément.';
+  String get settingsUnknownSendersChatsDescription =>
+      'Les messages des nouveaux expéditeurs arrivent directement dans la boîte de réception plutôt que dans Contacts.';
 
   @override
   String get settingsNotifyMessageRequests =>

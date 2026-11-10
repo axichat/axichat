@@ -668,14 +668,6 @@ class _ProfileMainView extends StatelessWidget {
                       padding: jumpMenuPadding,
                       child: _SettingsJumpMenu(
                         anchors: settingsAnchors,
-                        showImportantSection:
-                            !context.designMode.isRefined ||
-                            (context
-                                    .watch<Capability>()
-                                    .canRequestNotificationPermission &&
-                                context
-                                    .watch<Capability>()
-                                    .canForegroundService),
                         emailEnabled: emailEnabled,
                         scrollOffsetListenable: settingsScrollOffset,
                         textAlign: TextAlign.right,
@@ -1019,14 +1011,12 @@ class _SettingsPanel extends StatelessWidget {
 class _SettingsJumpMenu extends StatelessWidget {
   const _SettingsJumpMenu({
     required this.anchors,
-    required this.showImportantSection,
     required this.emailEnabled,
     required this.scrollOffsetListenable,
     required this.textAlign,
   });
 
   final SettingsSectionAnchors anchors;
-  final bool showImportantSection;
   final bool emailEnabled;
   final ValueListenable<double> scrollOffsetListenable;
   final TextAlign textAlign;
@@ -1034,7 +1024,7 @@ class _SettingsJumpMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sectionNodes = <FocusNode>[
-      if (showImportantSection) anchors.important,
+      anchors.important,
       anchors.account,
       anchors.data,
       anchors.appearance,
@@ -1045,7 +1035,7 @@ class _SettingsJumpMenu extends StatelessWidget {
       anchors.about,
     ];
     final sectionLabels = <String>[
-      if (showImportantSection) context.l10n.settingsSectionImportant,
+      context.l10n.settingsSectionImportant,
       context.l10n.settingsSectionAccount,
       context.l10n.settingsSectionData,
       context.l10n.settingsSectionAppearance,

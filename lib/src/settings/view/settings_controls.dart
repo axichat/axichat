@@ -266,20 +266,31 @@ class _SettingsControlsState extends State<SettingsControls> {
                 promptActionsVisible: true,
               ),
             _DonationRequestBanner(settingsState: state),
-            if (!context.designMode.isRefined ||
-                (canRequestNotifications &&
-                    context.watch<Capability>().canForegroundService)) ...[
-              _SettingsSectionHeader(
-                focusNode: widget.anchors?.important,
-                label: context.l10n.settingsSectionImportant,
-                showDivider: widget.showDivider,
-                dividerIndent: dividerIndent,
-                padding: sectionHeaderPadding,
-              ),
-              if (canRequestNotifications &&
-                  context.watch<Capability>().canForegroundService)
-                const NotificationRequest(),
-            ],
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.important,
+              label: context.l10n.settingsSectionImportant,
+              showDivider: widget.showDivider,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
+            if (canRequestNotifications &&
+                context.watch<Capability>().canForegroundService)
+              const NotificationRequest(),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsUnknownSendersChats,
+              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
+              state: state,
+              settingId: GlobalSettingId.unknownSenderPolicy,
+              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setUnknownSenderPolicy(
+                    enabled
+                        ? UnknownSenderPolicy.chats
+                        : UnknownSenderPolicy.requests,
+                  ),
+            ),
             if (!context.designMode.isRefined) ...[
               _SettingsActionButton(
                 iconData: LucideIcons.link,
@@ -728,21 +739,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   () => context.push(const BlocklistRoute().location),
             ),
             OfflineAccessSetting(contentPadding: switchPadding),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsUnknownSendersRequests,
-              subtitle: context.l10n.settingsUnknownSendersRequestsDescription,
-              state: state,
-              settingId: GlobalSettingId.unknownSenderPolicy,
-              value: state.unknownSenderPolicy == UnknownSenderPolicy.requests,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setUnknownSenderPolicy(
-                    enabled
-                        ? UnknownSenderPolicy.requests
-                        : UnknownSenderPolicy.chats,
-                  ),
-            ),
             const ProfileFingerprint(),
             _EmailEncryptionBetaRow(
               settingsState: state,

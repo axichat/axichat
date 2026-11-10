@@ -10203,12 +10203,12 @@ class AppLocalizationsDe extends AppLocalizations {
       'Diese Nachrichtenanfrage konnte nicht aktualisiert werden.';
 
   @override
-  String get settingsUnknownSendersRequests =>
-      'Unbekannte Absender in Anfragen behalten';
+  String get settingsUnknownSendersChats =>
+      'Unbekannte Absender in Chats zulassen';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      'Neue Unterhaltungen mit Personen, die du nicht gespeichert oder angeschrieben hast, erscheinen unter Kontakte. Benachrichtigungen werden separat gesteuert.';
+  String get settingsUnknownSendersChatsDescription =>
+      'Nachrichten von neuen Absendern landen direkt im Posteingang statt unter Kontakte.';
 
   @override
   String get settingsNotifyMessageRequests =>

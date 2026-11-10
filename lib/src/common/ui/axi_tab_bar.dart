@@ -124,10 +124,10 @@ class AxiContentTabBar extends StatelessWidget {
     this.badgeKeys = const <Key>[],
     required this.badgeCounts,
     required this.selectedIndex,
-    this.compact = false,
+    this.contentSized = false,
   });
 
-  final bool compact;
+  final bool contentSized;
   final List<String> labels;
   final TabController? controller;
   final Key? surfaceKey;
@@ -181,22 +181,23 @@ class AxiContentTabBar extends StatelessWidget {
             final badgeFootprint = count > 0
                 ? badgeSize.width + spacing.xxs
                 : 0;
-            tabWidth = math.max(
-              tabWidth,
-              textPainter.width +
-                  (compact || !context.designMode.isRefined
-                          ? spacing.xs
-                          : spacing.m) *
-                      2 +
-                  badgeFootprint * (compact ? 1 : 2),
-            );
+            if (!contentSized) {
+              tabWidth = math.max(
+                tabWidth,
+                textPainter.width +
+                    (context.designMode.isRefined ? spacing.m : spacing.xs) *
+                        2 +
+                    badgeFootprint * 2,
+              );
+            }
             tabHeight = math.max(
               tabHeight,
               math.max(textPainter.height, badgeSize.height) + spacing.m,
             );
           }
           textPainter.dispose();
-          final scrollable = tabWidth * labels.length > constraints.maxWidth;
+          final scrollable =
+              contentSized || tabWidth * labels.length > constraints.maxWidth;
           return TabBarTheme(
             data: TabBarThemeData(
               indicator: context.designMode.isRefined
@@ -255,8 +256,7 @@ class AxiContentTabBar extends StatelessWidget {
                           ? badgeCounts[index]
                           : 0,
                       selected: index == safeSelectedIndex,
-                      width: tabWidth,
-                      compact: compact,
+                      width: contentSized ? null : tabWidth,
                     ),
                   ),
                 );
@@ -276,15 +276,13 @@ class _ContentTabItem extends StatelessWidget {
     required this.badgeCount,
     required this.selected,
     required this.width,
-    required this.compact,
   });
 
-  final bool compact;
   final Key? badgeKey;
   final String label;
   final int badgeCount;
   final bool selected;
-  final double width;
+  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -297,14 +295,43 @@ class _ContentTabItem extends StatelessWidget {
             minimumDiameter: sizing.iconButtonIconSize,
           )
         : null;
+    final width = this.width;
+    if (width == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: context.designMode.isRefined
+                  ? (selected
+                        ? context.textTheme.buttonLabel
+                        : context.textTheme.secondaryControl)
+                  : context.textTheme.small.strongIf(selected),
+            ),
+            if (badgeMetrics != null) ...[
+              SizedBox(width: spacing.xs),
+              AxiCountBadge(
+                key: badgeKey,
+                count: badgeCount,
+                metrics: badgeMetrics,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     final badgeFootprint = badgeMetrics == null
         ? null
         : badgeMetrics.size.width + spacing.xxs;
     final centeredLabelMaxWidth = badgeFootprint == null
         ? null
-        : width - (badgeFootprint * (compact ? 1 : 2)) - (spacing.xs * 2);
+        : width - (badgeFootprint * 2) - (spacing.xs * 2);
     final canCenterLabel =
-        !compact && centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
+        centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
     return SizedBox(
       width: width,
       child: badgeMetrics == null

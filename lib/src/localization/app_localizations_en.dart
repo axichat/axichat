@@ -10021,12 +10021,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to update this message request.';
 
   @override
-  String get settingsUnknownSendersRequests =>
-      'Keep unknown senders in Requests';
+  String get settingsUnknownSendersChats => 'Allow unknown senders in Chats';
 
   @override
-  String get settingsUnknownSendersRequestsDescription =>
-      'New conversations from people you have not saved or contacted appear in Contacts. Notifications are controlled separately.';
+  String get settingsUnknownSendersChatsDescription =>
+      'Messages from new senders go straight to inbox instead of Contacts.';
 
   @override
   String get settingsNotifyMessageRequests => 'Notify about message requests';

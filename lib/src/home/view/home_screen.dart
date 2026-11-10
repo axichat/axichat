@@ -1400,12 +1400,6 @@ class _HomeShellState extends State<HomeShell> {
         searchFilters: contactsSearchFilters(l10n),
       ),
       HomeTabEntry(
-        id: HomeTab.spam,
-        label: l10n.homeTabSpam,
-        body: const SpamList(searchSlot: HomeSearchSlot.spam),
-        searchFilters: spamSearchFilters(l10n),
-      ),
-      HomeTabEntry(
         id: HomeTab.drafts,
         label: l10n.homeTabDrafts,
         body: const DraftsList(key: PageStorageKey('Drafts')),
@@ -1421,6 +1415,12 @@ class _HomeShellState extends State<HomeShell> {
         fab: showDesktopPrimaryActions
             ? const _TabActionGroup(includePrimaryActions: true)
             : null,
+      ),
+      HomeTabEntry(
+        id: HomeTab.spam,
+        label: l10n.homeTabSpam,
+        body: const SpamList(searchSlot: HomeSearchSlot.spam),
+        searchFilters: spamSearchFilters(l10n),
       ),
     ];
     final initialTabFilters = <HomeTab, SearchFilterId?>{
