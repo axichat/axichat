@@ -156,6 +156,25 @@ final class EmailDeltaImexCancelledException extends EmailDeltaImexException {
 }
 
 abstract interface class EmailDeltaRuntime implements ChatTransport {
+  static const Map<String, String> requiredCoreConfig = {
+    'fetch_spam': '1',
+    'send_chat_metadata': '0',
+    'mvbox_move': '0',
+    'only_fetch_mvbox': '0',
+    'sync_msgs': '0',
+    'stats_sending': '0',
+  };
+
+  static Future<void> applyRequiredCoreConfig(
+    DeltaContextHandle context,
+  ) async {
+    for (final entry in requiredCoreConfig.entries) {
+      if (await context.getConfig(entry.key) != entry.value) {
+        await context.setConfig(key: entry.key, value: entry.value);
+      }
+    }
+  }
+
   @override
   Stream<DeltaCoreEvent> get events;
   String? get selfJid;
@@ -1694,6 +1713,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     var retained = false;
     try {
       await context.open(passphrase: passphrase);
+      await EmailDeltaRuntime.applyRequiredCoreConfig(context);
       final session = await _registerSession(
         accountId: accountId,
         context: context,
@@ -1944,6 +1964,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       );
       if (!_contextOpened) {
         await _context!.open(passphrase: passphrase);
+        await EmailDeltaRuntime.applyRequiredCoreConfig(_context!);
         _contextOpened = true;
       }
       _primaryAccountId ??= DeltaAccountDefaults.singleContextId;

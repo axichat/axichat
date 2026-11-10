@@ -2702,7 +2702,7 @@ class EmailService {
   }) {
     final overrides = Map<String, String>.of(_buildConnectionConfig(address));
     overrides[_sendPasswordConfigKey] = password;
-    overrides['fetch_spam'] = '1';
+    overrides.addAll(EmailDeltaRuntime.requiredCoreConfig);
     overrides[_downloadLimitConfigKey] = _downloadLimitBytes.toString();
     overrides[_mdnsEnabledConfigKey] = _mdnsConfigValue(
       _emailReadReceiptsEnabled,
@@ -3707,7 +3707,7 @@ class EmailService {
     String password,
   ) => <String, String>{
     _sendPasswordConfigKey: password,
-    'fetch_spam': '1',
+    ...EmailDeltaRuntime.requiredCoreConfig,
     _downloadLimitConfigKey: _downloadLimitBytes.toString(),
     _mdnsEnabledConfigKey: _mdnsConfigValue(_emailReadReceiptsEnabled),
     _syncMsgsConfigKey: '0',
@@ -13067,7 +13067,7 @@ class EmailService {
   ) {
     final configValues = <String, String>{
       _showEmailsConfigKey: _showEmailsAllValue,
-      'fetch_spam': '1',
+      ...EmailDeltaRuntime.requiredCoreConfig,
     };
     final normalizedAddress = address.trim();
     final localPart =

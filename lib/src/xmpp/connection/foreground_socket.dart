@@ -1140,7 +1140,7 @@ class ForegroundSocket extends TaskHandler {
           final context = accounts.contextFor(accountId);
           contexts.add(context);
           await context.open(passphrase: credentials.databasePassphrase);
-          await context.setConfig(key: 'fetch_spam', value: '1');
+          await EmailDeltaRuntime.applyRequiredCoreConfig(context);
           contextsByAccount[accountId] = context;
           final address = normalizedAddressValue(
             await context.getConfig('addr'),
