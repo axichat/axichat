@@ -78,7 +78,6 @@ enum GlobalSettingId {
   emailNotificationsMuted,
   notificationPreviews,
   unknownSenderPolicy,
-  messageRequestNotifications,
   chatReadReceipts,
   emailReadReceipts,
   emailSenderDisplayName,
@@ -146,7 +145,6 @@ enum GlobalSettingId {
     chatNotificationsMuted,
     emailNotificationsMuted,
     notificationPreviews,
-    messageRequestNotifications,
     emailForwardingGuideSeen,
     emailEncryptionBeta,
     donationPromptTracking,
@@ -226,7 +224,6 @@ abstract class SettingsState with _$SettingsState {
     @Default(false) bool notificationPreviewsEnabled,
     @Default(UnknownSenderPolicy.requests)
     UnknownSenderPolicy unknownSenderPolicy,
-    @Default(true) bool messageRequestNotificationsEnabled,
     @Default(true) bool chatReadReceipts,
     @Default(false) bool emailReadReceipts,
     String? emailSenderDisplayName,

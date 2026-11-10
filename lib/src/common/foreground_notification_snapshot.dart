@@ -218,13 +218,7 @@ final class ForegroundNotificationSnapshot {
     required this.strings,
     required Iterable<ForegroundChatNotificationPolicy> chatPolicies,
     Iterable<String> blockedJids = const <String>[],
-    this.unknownSendersInRequests = true,
-    this.messageRequestNotificationsEnabled = true,
-    Iterable<String> knownSenderAddresses = const <String>[],
-  }) : knownSenderAddresses = Set<String>.unmodifiable(
-         knownSenderAddresses.map(normalizedAddressKey).whereType<String>(),
-       ),
-       chatPolicies = List<ForegroundChatNotificationPolicy>.unmodifiable(
+  }) : chatPolicies = List<ForegroundChatNotificationPolicy>.unmodifiable(
          chatPolicies,
        ),
        blockedJids = Set<String>.unmodifiable(
@@ -239,9 +233,6 @@ final class ForegroundNotificationSnapshot {
   final ForegroundNotificationStrings strings;
   final List<ForegroundChatNotificationPolicy> chatPolicies;
   final Set<String> blockedJids;
-  final bool unknownSendersInRequests;
-  final bool messageRequestNotificationsEnabled;
-  final Set<String> knownSenderAddresses;
 
   ForegroundChatNotificationPolicy? policyFor(String rawJid) {
     for (final policy in chatPolicies) {
@@ -271,10 +262,7 @@ final class ForegroundNotificationSnapshot {
         );
       }
     }
-    if (emailNotificationsMuted) return false;
-    return messageRequestNotificationsEnabled ||
-        !unknownSendersInRequests ||
-        knownSenderAddresses.contains(normalizedAddressKey(senderAddress));
+    return !emailNotificationsMuted;
   }
 
   bool blocksInboundSender(String rawJid) {
@@ -286,9 +274,6 @@ final class ForegroundNotificationSnapshot {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'version': 2,
-    'unknownSendersInRequests': unknownSendersInRequests,
-    'messageRequestNotificationsEnabled': messageRequestNotificationsEnabled,
-    'knownSenderAddresses': knownSenderAddresses.toList(growable: false),
     'accountJid': accountJid,
     'backgroundMessageNotificationsEnabled':
         backgroundMessageNotificationsEnabled,
@@ -318,12 +303,6 @@ final class ForegroundNotificationSnapshot {
     final rawBlockedJids = json['blockedJids'];
     return ForegroundNotificationSnapshot(
       accountJid: _nullableStringValue(json['accountJid']),
-      unknownSendersInRequests: json['unknownSendersInRequests'] != false,
-      messageRequestNotificationsEnabled:
-          json['messageRequestNotificationsEnabled'] != false,
-      knownSenderAddresses:
-          (json['knownSenderAddresses'] as List?)?.whereType<String>() ??
-          const <String>[],
       backgroundMessageNotificationsEnabled:
           json['backgroundMessageNotificationsEnabled'] == true,
       chatNotificationsMuted: json['chatNotificationsMuted'] == true,

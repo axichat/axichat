@@ -1456,13 +1456,7 @@ final class ForegroundSocketNotificationResolver {
         false) {
       return null;
     }
-    if (policy == null &&
-        (snapshot.chatNotificationsMuted ||
-            (snapshot.unknownSendersInRequests &&
-                !snapshot.messageRequestNotificationsEnabled &&
-                !snapshot.knownSenderAddresses.contains(
-                  normalizedAddressKey(candidate.peerJid),
-                )))) {
+    if (policy == null && snapshot.chatNotificationsMuted) {
       return null;
     }
     final threadKey = _notificationThreadKey(policy, candidate.peerJid);

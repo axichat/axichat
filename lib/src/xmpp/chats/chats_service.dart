@@ -103,13 +103,11 @@ final class _TypingParticipantsSession {
 mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   final _chatsLog = Logger('ChatsService');
   UnknownSenderPolicy _unknownSenderPolicy = UnknownSenderPolicy.requests;
-  bool _messageRequestNotificationsEnabled = true;
   StreamController<UnknownSenderPolicy> _messageRequestPolicyChanges =
       StreamController<UnknownSenderPolicy>.broadcast();
 
   void updateMessageRequestSettings({
     required UnknownSenderPolicy unknownSenderPolicy,
-    required bool notificationsEnabled,
   }) {
     if (_unknownSenderPolicy != unknownSenderPolicy) {
       _unknownSenderPolicy = unknownSenderPolicy;
@@ -117,7 +115,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         _messageRequestPolicyChanges.add(unknownSenderPolicy);
       }
     }
-    _messageRequestNotificationsEnabled = notificationsEnabled;
     scheduleForegroundNotificationSnapshotPublish();
   }
 

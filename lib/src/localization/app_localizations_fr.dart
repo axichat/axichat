@@ -2299,10 +2299,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de mettre à jour l’autorisation des notifications. Réessayez.';
 
   @override
-  String get notificationsBackgroundMessagingHardKillWarning =>
-      'Laissez Axichat fonctionner et rester connecté pour la réception en arrière-plan. Les notifications des e-mails liés dépendent de la récupération du courrier par l’application et peuvent être retardées. Un arrêt forcé ou des restrictions de batterie peuvent arrêter les messages en arrière-plan.';
-
-  @override
   String get notificationsRequiresRestart => 'Fortement recommandé';
 
   @override
@@ -10240,14 +10236,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsUnknownSendersChatsDescription =>
       'Les messages des nouveaux expéditeurs arrivent directement dans la boîte de réception plutôt que dans Contacts.';
-
-  @override
-  String get settingsNotifyMessageRequests =>
-      'Notifier les demandes de messages';
-
-  @override
-  String get settingsNotifyMessageRequestsDescription =>
-      'Recevoir les notifications des premiers messages lorsque l’expéditeur est identifié. Les alertes génériques du serveur suivent le réglage des notifications e-mail.';
 
   @override
   String messageRequestsWithCount(int count) {

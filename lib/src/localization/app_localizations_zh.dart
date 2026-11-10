@@ -2131,10 +2131,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsPermissionFailed => '无法更新通知权限。请重试。';
 
   @override
-  String get notificationsBackgroundMessagingHardKillWarning =>
-      '请让 Axichat 保持运行并连接网络以在后台接收消息。关联邮箱的通知取决于应用收取邮件，可能会有延迟。强行停止 Axichat 或限制电池使用可能会停止后台消息。';
-
-  @override
   String get notificationsRequiresRestart => '强烈建议';
 
   @override
@@ -9521,13 +9517,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '新发件人的消息会直接进入收件箱，而不是联系人。';
 
   @override
-  String get settingsNotifyMessageRequests => '接收消息请求通知';
-
-  @override
-  String get settingsNotifyMessageRequestsDescription =>
-      '在能识别发件人时接收首次消息通知。服务器通用邮件提醒遵循邮件通知设置。';
-
-  @override
   String messageRequestsWithCount(int count) {
     return '消息请求（$count）';
   }
@@ -11686,10 +11675,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get notificationsPermissionFailed => '無法更新通知權限。請重試。';
-
-  @override
-  String get notificationsBackgroundMessagingHardKillWarning =>
-      '請讓 Axichat 保持執行並連線以在背景接收訊息。連結郵箱的通知取決於應用程式收取郵件，可能會有延遲。強行停止 Axichat 或限制電池使用可能會停止背景訊息。';
 
   @override
   String get notificationsRequiresRestart => '強烈建議';
@@ -19077,13 +19062,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get settingsUnknownSendersChatsDescription =>
       '新寄件者的訊息會直接進入收件匣，而不是聯絡人。';
-
-  @override
-  String get settingsNotifyMessageRequests => '接收訊息請求通知';
-
-  @override
-  String get settingsNotifyMessageRequestsDescription =>
-      '在能識別寄件者時接收首次訊息通知。伺服器的一般郵件提示遵從郵件通知設定。';
 
   @override
   String messageRequestsWithCount(int count) {

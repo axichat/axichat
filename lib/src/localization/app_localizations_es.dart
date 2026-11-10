@@ -2287,10 +2287,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo actualizar el permiso de notificaciones. Inténtalo de nuevo.';
 
   @override
-  String get notificationsBackgroundMessagingHardKillWarning =>
-      'Deja Axichat ejecutándose y conectado para recibir en segundo plano. Las notificaciones del correo vinculado dependen de que la aplicación descargue el correo y pueden retrasarse. Forzar su detención o restringir la batería puede detener los mensajes en segundo plano.';
-
-  @override
   String get notificationsRequiresRestart => 'Muy recomendable';
 
   @override
@@ -10193,14 +10189,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsUnknownSendersChatsDescription =>
       'Los mensajes de nuevos remitentes van directamente a la bandeja de entrada en lugar de Contactos.';
-
-  @override
-  String get settingsNotifyMessageRequests =>
-      'Notificar solicitudes de mensajes';
-
-  @override
-  String get settingsNotifyMessageRequestsDescription =>
-      'Recibe notificaciones del primer mensaje cuando se identifica al remitente. Los avisos genéricos del servidor siguen el ajuste de notificaciones de correo.';
 
   @override
   String messageRequestsWithCount(int count) {

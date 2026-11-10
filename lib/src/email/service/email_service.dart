@@ -1343,11 +1343,6 @@ class EmailService {
 
   late final EmailBlockingService blocking;
   late final EmailSpamService spam;
-  bool _messageRequestNotificationsEnabled = true;
-
-  void updateMessageRequestNotifications(bool enabled) {
-    _messageRequestNotificationsEnabled = enabled;
-  }
 
   EmailDeltaRuntime? _listenerTransport;
   void Function(DeltaCoreEvent)? _listenerCallback;
@@ -10863,8 +10858,7 @@ class EmailService {
         return null;
       }
     }
-    if (chat.spam ||
-        (chat.isMessageRequest && !_messageRequestNotificationsEnabled)) {
+    if (chat.spam) {
       return null;
     }
     final notificationBehavior = chat.effectiveNotificationBehavior;

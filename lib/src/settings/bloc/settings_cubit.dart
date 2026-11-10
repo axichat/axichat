@@ -154,9 +154,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void attachEmailService(EmailService emailService) {
     _emailService = emailService;
-    emailService.updateMessageRequestNotifications(
-      state.messageRequestNotificationsEnabled,
-    );
     _emailReadySubscription = emailService.readyTransitionStream
         .asyncMap((_) async {
           if (!await _applyEmailSenderDisplayName(
@@ -602,13 +599,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _emitLocalSettingsState(
       state.copyWith(unknownSenderPolicy: policy),
       changedSettingIds: const {GlobalSettingId.unknownSenderPolicy},
-    );
-  }
-
-  Future<void> setMessageRequestNotifications(bool enabled) async {
-    await _emitLocalSettingsState(
-      state.copyWith(messageRequestNotificationsEnabled: enabled),
-      changedSettingIds: const {GlobalSettingId.messageRequestNotifications},
     );
   }
 
@@ -1739,10 +1729,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _applyForegroundNotificationSettings(nextState);
     _xmppService?.updateMessageRequestSettings(
       unknownSenderPolicy: nextState.unknownSenderPolicy,
-      notificationsEnabled: nextState.messageRequestNotificationsEnabled,
-    );
-    _emailService?.updateMessageRequestNotifications(
-      nextState.messageRequestNotificationsEnabled,
     );
   }
 

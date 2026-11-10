@@ -1183,29 +1183,16 @@ class XmppService extends XmppBase
       final snapshotData =
           await _dbOpReturning<
             XmppDatabase,
-            ({
-              List<Chat> chats,
-              List<BlocklistData> blocklist,
-              List<ContactDirectoryEntry> contacts,
-            })
+            ({List<Chat> chats, List<BlocklistData> blocklist})
           >(
             (db) async => (
               chats: await db.getChats(start: 0, end: 0),
               blocklist: await db.getBlocklist(start: 0, end: 0),
-              contacts: await db.getContactDirectoryEntries(),
             ),
           );
       final chats = await applyStoredChatSettingsToList(snapshotData.chats);
       final snapshot = ForegroundNotificationSnapshot(
         accountJid: accountJid,
-        unknownSendersInRequests:
-            _unknownSenderPolicy == UnknownSenderPolicy.requests,
-        messageRequestNotificationsEnabled: _messageRequestNotificationsEnabled,
-        knownSenderAddresses: snapshotData.contacts
-            .where(
-              (contact) => contact.hasXmppRoster || contact.isManualContact,
-            )
-            .map((contact) => contact.address),
         backgroundMessageNotificationsEnabled:
             _foregroundBackgroundMessageNotificationsEnabled,
         chatNotificationsMuted: _foregroundChatNotificationsMuted,
@@ -1284,9 +1271,7 @@ class XmppService extends XmppBase
       }
       yield ForegroundChatNotificationPolicy(
         accountJid: chat.accountJid,
-        suppressed:
-            chat.spam ||
-            (chat.isMessageRequest && !_messageRequestNotificationsEnabled),
+        suppressed: chat.spam,
         addressKeys: addressKeys,
         title: chat.displayName,
         threadKey: _notificationPayloadCodec.encodeChatId(chat.chatId) ?? '',
@@ -2777,9 +2762,7 @@ class XmppService extends XmppBase
         _consumeForegroundNotificationForMessage(message)) {
       return;
     }
-    if (chat?.spam == true ||
-        (chat?.isMessageRequest == true &&
-            !_messageRequestNotificationsEnabled)) {
+    if (chat?.spam == true) {
       return;
     }
     final notificationBehavior = chat?.effectiveNotificationBehavior;

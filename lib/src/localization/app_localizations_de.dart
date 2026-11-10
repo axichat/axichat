@@ -2296,10 +2296,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Benachrichtigungsberechtigung konnte nicht aktualisiert werden. Versuche es erneut.';
 
   @override
-  String get notificationsBackgroundMessagingHardKillWarning =>
-      'Lass Axichat für die Hintergrundzustellung laufen und verbunden. Mitteilungen für verknüpfte E-Mail-Konten hängen vom Mailabruf der App ab und können verspätet sein. Erzwungenes Beenden oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.';
-
-  @override
   String get notificationsRequiresRestart => 'Dringend empfohlen';
 
   @override
@@ -10209,14 +10205,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsUnknownSendersChatsDescription =>
       'Nachrichten von neuen Absendern landen direkt im Posteingang statt unter Kontakte.';
-
-  @override
-  String get settingsNotifyMessageRequests =>
-      'Über Nachrichtenanfragen benachrichtigen';
-
-  @override
-  String get settingsNotifyMessageRequestsDescription =>
-      'Benachrichtigungen für erste Nachrichten bei bekanntem Absender erhalten. Allgemeine E-Mail-Hinweise des Servers folgen deiner E-Mail-Benachrichtigungseinstellung.';
 
   @override
   String messageRequestsWithCount(int count) {

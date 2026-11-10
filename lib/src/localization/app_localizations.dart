@@ -4068,12 +4068,6 @@ abstract class AppLocalizations {
   /// **'Could not update notification permission. Try again.'**
   String get notificationsPermissionFailed;
 
-  /// No description provided for @notificationsBackgroundMessagingHardKillWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave Axichat running and connected for background delivery. Linked email notifications depend on the app retrieving mail and may be delayed. Force stopping Axichat or restricting battery use can stop background messages.'**
-  String get notificationsBackgroundMessagingHardKillWarning;
-
   /// No description provided for @notificationsRequiresRestart.
   ///
   /// In en, this message translates to:
@@ -17288,18 +17282,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages from new senders go straight to inbox instead of Contacts.'**
   String get settingsUnknownSendersChatsDescription;
-
-  /// No description provided for @settingsNotifyMessageRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Notify about message requests'**
-  String get settingsNotifyMessageRequests;
-
-  /// No description provided for @settingsNotifyMessageRequestsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Receive first-message notifications when the sender is identified. Generic server email alerts follow your email notification setting.'**
-  String get settingsNotifyMessageRequestsDescription;
 
   /// No description provided for @messageRequestsWithCount.
   ///

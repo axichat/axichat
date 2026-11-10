@@ -700,18 +700,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .read<SettingsCubit>()
                   .setEmailNotificationsMuted(muted),
             ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsNotifyMessageRequests,
-              subtitle: context.l10n.settingsNotifyMessageRequestsDescription,
-              state: state,
-              settingId: GlobalSettingId.messageRequestNotifications,
-              value: state.messageRequestNotificationsEnabled,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .setMessageRequestNotifications(enabled),
-            ),
             if (defaultTargetPlatform.supportsNotificationPreviewControls)
               _SettingsSwitchRow(
                 title: context.l10n.settingsNotificationPreviews,

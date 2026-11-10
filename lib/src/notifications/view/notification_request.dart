@@ -131,18 +131,6 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
                 ),
               ],
             ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
-              ),
-              child: Text(
-                l10n.notificationsBackgroundMessagingHardKillWarning,
-                style: context.designMode.isRefined
-                    ? context.textTheme.supporting
-                    : context.textTheme.small,
-              ),
-            ),
             if (state.permissionRequestFailed)
               const _NotificationPermissionFailure(),
           ],
