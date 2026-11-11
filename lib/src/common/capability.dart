@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:flutter/foundation.dart';
 
 class Capability {
@@ -28,12 +29,19 @@ class Capability {
     TargetPlatform.iOS || TargetPlatform.fuchsia => false,
   };
 
+  static bool canOpenHostedAccountPages(String? principalAccountJid) =>
+      canOpenExternalAccountPages &&
+      isAxiJid(validatedAccountAddress(principalAccountJid));
+
   bool get canFssBatchOperation => !Platform.isWindows;
 
+  Uri? externalUpgradeUriFor(String principalAccountJid) =>
+      canOpenHostedAccountPages(principalAccountJid)
+      ? externalUpgradeUri
+      : null;
+
   Uri? get externalUpgradeUri {
-    if (const String.fromEnvironment('AXICHAT_DISTRIBUTION') != 'fdroid') {
-      return null;
-    }
+    if (!canOpenExternalAccountPages) return null;
     final uri = Uri.tryParse(
       const String.fromEnvironment('AXICHAT_UPGRADE_URL'),
     );

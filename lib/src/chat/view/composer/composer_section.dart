@@ -1553,7 +1553,9 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final upgradeUri = const Capability().externalUpgradeUri;
+    final upgradeUri = const Capability().externalUpgradeUriFor(
+      principalAccountJid,
+    );
     return Semantics(
       liveRegion: true,
       child: _ComposerAttachedBannerSurface(
