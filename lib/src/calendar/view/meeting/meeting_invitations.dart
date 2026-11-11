@@ -2819,13 +2819,18 @@ String meetingInvitationEmailBody(
   final location = draft.location?.trim();
   final url = draft.url?.trim();
   final description = draft.description?.trim();
+  final timeZoneLabel = draft.timeZone.isNotEmpty
+      ? draft.timeZone
+      : !draft.start.isFloating && draft.start.value.isUtc
+      ? draft.start.value.timeZoneName
+      : '';
   return [
     draft.title.trim(),
     '',
     '${context.l10n.meetingWhenLabel}: ${_meetingRangeLabel(context, start: draft.start.value, end: draft.end.value, allDay: draft.allDay)}',
     if (draft.allDay) context.l10n.meetingAllDayLabel,
-    if (!draft.allDay && draft.timeZone.isNotEmpty)
-      '${context.l10n.meetingTimeZoneLabel}: ${draft.timeZone}',
+    if (!draft.allDay && timeZoneLabel.isNotEmpty)
+      '${context.l10n.meetingTimeZoneLabel}: $timeZoneLabel',
     if (location != null && location.isNotEmpty)
       context.l10n.meetingLocationLabel(location),
     for (final conference
