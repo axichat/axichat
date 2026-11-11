@@ -4494,6 +4494,8 @@
   "settingsAllowOfflineAccessDescription": "Only allow offline access on devices you trust.",
   "settingsOfflineAccessRequiresRememberMe": "Requires Remember me.",
   "settingsOfflineAccessUnavailable": "Saved login is unavailable on this device.",
+  "chatsFavoriteAdded": "Added to favorites",
+  "chatsFavoriteRemoved": "Removed from favorites",
   "meetingInvitationTimeLabel": "Invitation time: {time} ({zone})",
   "@meetingInvitationTimeLabel": {"placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}}
 }

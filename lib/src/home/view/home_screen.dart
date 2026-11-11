@@ -2092,7 +2092,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _HomeExitPopGuard extends StatelessWidget {
+class _HomeExitPopGuard extends StatefulWidget {
   const _HomeExitPopGuard({
     required this.homeTabIndex,
     required this.bottomNavIndex,
@@ -2104,15 +2104,51 @@ class _HomeExitPopGuard extends StatelessWidget {
   final Widget child;
 
   @override
+  State<_HomeExitPopGuard> createState() => _HomeExitPopGuardState();
+}
+
+class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
+    implements PopEntry<dynamic> {
+  final AxiSurfaceController _surfaceController = AxiSurfaceController();
+  ModalRoute<dynamic>? _route;
+
+  @override
+  ValueListenable<bool> get canPopNotifier => _surfaceController.canPopNotifier;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (_route != route) {
+      _route?.unregisterPopEntry(this);
+      _route = route;
+      _route?.registerPopEntry(this);
+    }
+  }
+
+  @override
+  void onPopInvokedWithResult(bool didPop, dynamic result) {}
+
+  @override
+  void onPopInvoked(bool didPop) => onPopInvokedWithResult(didPop, null);
+
+  @override
+  void dispose() {
+    _route?.unregisterPopEntry(this);
+    _surfaceController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final homeNotifier = homeTabIndex;
+    final homeNotifier = widget.homeTabIndex;
     if (homeNotifier == null) {
-      return child;
+      return widget.child;
     }
     return ValueListenableBuilder<int>(
       valueListenable: homeNotifier,
       builder: (context, activeIndex, _) {
-        final bottomNotifier = bottomNavIndex;
+        final bottomNotifier = widget.bottomNavIndex;
         final content =
             BlocSelector<
               ChatsCubit,
@@ -2131,13 +2167,20 @@ class _HomeExitPopGuard extends StatelessWidget {
                 final selectedBottomIndex = bottomNotifier?.value ?? 0;
                 final bool isPrimaryCalendar =
                     selectedBottomIndex == 1 || selectedBottomIndex == 2;
+                final keyboardVisible =
+                    MediaQuery.viewInsetsOf(context).bottom > 0;
                 final canPop =
-                    isPrimaryCalendar ||
-                    (!openChatOnPrimaryRoute && activeIndex == 0);
+                    !keyboardVisible &&
+                    (isPrimaryCalendar ||
+                        (!openChatOnPrimaryRoute && activeIndex == 0));
                 return PopScope(
                   canPop: canPop,
                   onPopInvokedWithResult: (didPop, _) {
-                    if (didPop || canPop) {
+                    if (didPop) return;
+                    if (_surfaceController.dismissTopSurface()) return;
+                    if (canPop) return;
+                    if (keyboardVisible) {
+                      FocusManager.instance.primaryFocus?.unfocus();
                       return;
                     }
                     final locate = context.read;
@@ -2154,7 +2197,10 @@ class _HomeExitPopGuard extends StatelessWidget {
                       _HomeShellScope.maybeOf(context)?.setHomeTabIndex(0);
                     }
                   },
-                  child: child,
+                  child: AxiSurfaceScope(
+                    controller: _surfaceController,
+                    child: widget.child,
+                  ),
                 );
               },
             );

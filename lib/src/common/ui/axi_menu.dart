@@ -33,6 +33,7 @@ class AxiMenuAction {
     this.loading = false,
     this.selected,
     this.dismissOnPressed = true,
+    this.dimWhenDisabled = true,
   });
 
   final Object key;
@@ -51,6 +52,7 @@ class AxiMenuAction {
   final bool? selected;
 
   final bool dismissOnPressed;
+  final bool dimWhenDisabled;
 
   bool get canRequestFocus => loading || (enabled && onPressed != null);
 }
@@ -248,7 +250,8 @@ class _AxiMenuState extends State<AxiMenu> {
     );
     if (widget.isInline) return menu;
 
-    final double maxHeight = widget.maxHeight ?? context.sizing.menuMaxHeight;
+    final double maxHeight =
+        widget.maxHeight ?? context.sizing.popupMenuMaxHeight;
     final double minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
     final double maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
     final surfacePadding = EdgeInsets.all(context.spacing.xs);
@@ -425,7 +428,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 padding: EdgeInsets.only(right: context.spacing.s),
                 child: IconTheme(
                   data: IconThemeData(
-                    size: context.sizing.menuItemIconSize,
+                    size: context.sizing.popupMenuItemIconSize,
                     color: foreground,
                   ),
                   child: DefaultTextStyle(
@@ -440,7 +443,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 padding: EdgeInsets.only(right: context.spacing.s),
                 child: Icon(
                   widget.action.icon,
-                  size: context.sizing.menuItemIconSize,
+                  size: context.sizing.popupMenuItemIconSize,
                   color: foreground,
                 ),
               );
@@ -450,7 +453,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 padding: EdgeInsets.only(left: context.spacing.s),
                 child: IconTheme(
                   data: IconThemeData(
-                    size: context.sizing.menuItemIconSize,
+                    size: context.sizing.popupMenuItemIconSize,
                     color: foreground,
                   ),
                   child: DefaultTextStyle(
@@ -461,76 +464,48 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
               );
 
         Widget content = ConstrainedBox(
-          constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
+          constraints: BoxConstraints(
+            minHeight: context.sizing.popupMenuItemHeight,
+          ),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: context.designMode.isRefined
                   ? context.spacing.m
                   : context.spacing.s,
+              vertical: context.spacing.s,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (widget.action.loading ||
                     widget.action.leading != null ||
                     widget.action.icon != null)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: context.sizing.menuItemHeight,
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: leadingIcon,
-                    ),
-                  ),
+                  leadingIcon,
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: context.spacing.xxs,
                     children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: context.sizing.menuItemHeight,
-                        ),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          heightFactor: 1,
-                          child: DefaultTextStyle(
-                            style: textStyle,
-                            child: ExcludeSemantics(
-                              child:
-                                  widget.action.child ??
-                                  Text(widget.action.label),
-                            ),
-                          ),
+                      DefaultTextStyle(
+                        style: textStyle,
+                        child: ExcludeSemantics(
+                          child:
+                              widget.action.child ?? Text(widget.action.label),
                         ),
                       ),
                       if (widget.action.description != null ||
                           widget.action.descriptionChild != null)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: context.spacing.s),
-                          child: DefaultTextStyle(
-                            style: context.textTheme.metadata,
-                            child:
-                                widget.action.descriptionChild ??
-                                Text(widget.action.description!),
-                          ),
+                        DefaultTextStyle(
+                          style: context.textTheme.metadata,
+                          child:
+                              widget.action.descriptionChild ??
+                              Text(widget.action.description!),
                         ),
                     ],
                   ),
                 ),
-                if (widget.action.trailing != null)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: context.sizing.menuItemHeight,
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: trailing,
-                    ),
-                  ),
+                if (widget.action.trailing != null) trailing,
               ],
             ),
           ),
@@ -605,7 +580,9 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         );
 
         content = Opacity(
-          opacity: enabled ? 1 : ShadTheme.of(context).disabledOpacity,
+          opacity: enabled || !widget.action.dimWhenDisabled
+              ? 1
+              : ShadTheme.of(context).disabledOpacity,
           child: content,
         );
 

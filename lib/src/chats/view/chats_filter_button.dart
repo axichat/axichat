@@ -146,7 +146,10 @@ double _chatsFilterMenuMaxHeight(BuildContext context) {
       mediaQuery.viewPadding.vertical -
       context.spacing.xl;
   return availableHeight
-      .clamp(context.sizing.menuItemHeight, context.sizing.menuMaxHeight)
+      .clamp(
+        context.sizing.popupMenuItemHeight,
+        context.sizing.popupMenuMaxHeight,
+      )
       .toDouble();
 }
 
@@ -348,8 +351,9 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                       (MediaQuery.sizeOf(context).width - context.spacing.m * 2)
                           .clamp(
                             context.sizing.menuMinWidth,
-                            context.sizing.menuMaxWidth,
+                            context.sizing.accountMenuMaxWidth,
                           ),
+                  maxWidth: context.sizing.accountMenuMaxWidth,
                   maxHeight: _chatsFilterMenuMaxHeight(context),
                   actions: [
                     if (linkedAccounts != null)
@@ -431,20 +435,14 @@ class _AccountMenuAddress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final local = addressLocalPart(address);
-    final domain = addressDomainPart(address);
-    if (local == null || domain == null) {
-      return Text(address, style: context.textTheme.menuLabel);
-    }
     return Semantics(
       label: address,
       excludeSemantics: true,
-      child: Wrap(
+      child: Text(
+        address,
         textDirection: TextDirection.ltr,
-        children: [
-          Text('$local@', style: context.textTheme.menuLabel),
-          Text(domain, style: context.textTheme.menuLabel),
-        ],
+        style: context.textTheme.menuLabel,
+        softWrap: true,
       ),
     );
   }

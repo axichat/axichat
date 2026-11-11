@@ -916,9 +916,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                             loading:
                                 _busy &&
                                 _activeAction != _FileTileAction.download,
-                            iconSize: sizing.menuItemIconSize,
-                            buttonSize: sizing.menuItemHeight,
-                            tapTargetSize: sizing.menuItemHeight,
+                            iconSize: sizing.inputSuffixIconSize,
+                            buttonSize: sizing.compactControlSize,
+                            tapTargetSize: sizing.compactControlTapTarget,
                             onPressed: _busy ? null : _actionsController.toggle,
                           ),
                         )
@@ -927,9 +927,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                           iconData: LucideIcons.download,
                           semanticLabel: l10n.chatAttachmentLoad,
                           tooltip: l10n.chatAttachmentLoad,
-                          iconSize: sizing.menuItemIconSize,
-                          buttonSize: sizing.menuItemHeight,
-                          tapTargetSize: sizing.menuItemHeight,
+                          iconSize: sizing.inputSuffixIconSize,
+                          buttonSize: sizing.compactControlSize,
+                          tapTargetSize: sizing.compactControlTapTarget,
                           onPressed: widget.onAllowPressed,
                         ),
                     ],

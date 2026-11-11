@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -142,33 +141,11 @@ class _AxiMaterialPageRoute<T> extends MaterialPageRoute<T> {
   final Duration? duration;
 
   @override
-  Duration get transitionDuration => duration ?? baseAnimationDuration;
+  Duration get transitionDuration => duration ?? super.transitionDuration;
 
   @override
-  Duration get reverseTransitionDuration => duration ?? baseAnimationDuration;
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return AxiPageTransition.horizontal(
-        platform: defaultTargetPlatform,
-        animation: animation,
-        secondaryAnimation: secondaryAnimation,
-        child: child,
-      );
-    }
-    return super.buildTransitions(
-      context,
-      animation,
-      secondaryAnimation,
-      child,
-    );
-  }
+  Duration get reverseTransitionDuration =>
+      duration ?? super.reverseTransitionDuration;
 }
 
 class _AxiPageRoute<T> extends PageRouteBuilder<T> {

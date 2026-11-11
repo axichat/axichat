@@ -616,7 +616,7 @@ class AttachmentPreviewDialog extends StatelessWidget {
         final maxWidth = math.max(0.0, availableWidth - spacing.xl);
         final maxHeight = math.max(0.0, availableHeight - spacing.xl);
         final actionRowHeight = sizing.iconButtonTapTarget;
-        final metadataHeight = sizing.menuItemHeight * 2;
+        final metadataHeight = sizing.attachmentPreviewMetadataHeight;
         final previewMaxHeight = math.max(
           0.0,
           maxHeight - spacing.s - metadataHeight - spacing.s - actionRowHeight,

@@ -10156,6 +10156,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'El inicio de sesión guardado no está disponible en este dispositivo.';
 
   @override
+  String get chatsFavoriteAdded => 'Añadido a favoritos';
+
+  @override
+  String get chatsFavoriteRemoved => 'Eliminado de favoritos';
+
+  @override
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Hora de la invitación: $time ($zone)';
   }

@@ -10203,6 +10203,12 @@ class AppLocalizationsFr extends AppLocalizations {
       'La connexion enregistrée est indisponible sur cet appareil.';
 
   @override
+  String get chatsFavoriteAdded => 'Ajouté aux favoris';
+
+  @override
+  String get chatsFavoriteRemoved => 'Retiré des favoris';
+
+  @override
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Heure de l’invitation : $time ($zone)';
   }

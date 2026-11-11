@@ -20,6 +20,21 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.contentTabHeight = 48,
     this.countBadgeMinHeight = 20,
     this.composerMinHeight = 56,
+    this.composerSubjectMinHeight = 32,
+    this.chatFavoriteIconSize = 12,
+    this.popupMenuItemHeight = 32,
+    this.popupMenuItemIconSize = 16,
+    this.popupMenuMaxHeight = 320,
+    this.attachmentPreviewMetadataHeight = 64,
+    this.attachmentPreviewDetailsHeight = 96,
+    this.emailSendPreviewMaxHeight = 160,
+    this.emojiPickerHeight = 320,
+    this.chatActionBadgeMinHeight = 16,
+    this.avatarTransportBadgeSize = 14,
+    this.calendarMonthEventMinHeight = 24,
+    this.calendarLoadingIndicatorSize = 40,
+    this.compactControlSize = 32,
+    this.compactControlTapTarget = 32,
     this.attachmentVignetteMaxHeightFraction = 0.3,
 
     required this.iconButtonSize,
@@ -32,6 +47,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.menuItemIconSize,
     required this.menuMinWidth,
     required this.menuMaxWidth,
+    required this.accountMenuMaxWidth,
     required this.menuMaxHeight,
     required this.listButtonHeight,
     required this.listTileOneLineMinHeight,
@@ -118,6 +134,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double menuItemIconSize;
   final double menuMinWidth;
   final double menuMaxWidth;
+  final double accountMenuMaxWidth;
   final double menuMaxHeight;
   final double listButtonHeight;
   final double listTileOneLineMinHeight;
@@ -134,6 +151,21 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double toastMaxWidth;
   final double countBadgeMinHeight;
   final double composerMinHeight;
+  final double composerSubjectMinHeight;
+  final double chatFavoriteIconSize;
+  final double popupMenuItemHeight;
+  final double popupMenuItemIconSize;
+  final double popupMenuMaxHeight;
+  final double attachmentPreviewMetadataHeight;
+  final double attachmentPreviewDetailsHeight;
+  final double emailSendPreviewMaxHeight;
+  final double emojiPickerHeight;
+  final double chatActionBadgeMinHeight;
+  final double avatarTransportBadgeSize;
+  final double calendarMonthEventMinHeight;
+  final double calendarLoadingIndicatorSize;
+  final double compactControlSize;
+  final double compactControlTapTarget;
   final double dialogMaxHeightFraction;
   final double composeWindowWidth;
   final double composeWindowExpandedWidth;
@@ -206,6 +238,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? menuItemIconSize,
     double? menuMinWidth,
     double? menuMaxWidth,
+    double? accountMenuMaxWidth,
     double? menuMaxHeight,
     double? listButtonHeight,
     double? listTileOneLineMinHeight,
@@ -222,6 +255,21 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? toastMaxWidth,
     double? countBadgeMinHeight,
     double? composerMinHeight,
+    double? composerSubjectMinHeight,
+    double? chatFavoriteIconSize,
+    double? popupMenuItemHeight,
+    double? popupMenuItemIconSize,
+    double? popupMenuMaxHeight,
+    double? attachmentPreviewMetadataHeight,
+    double? attachmentPreviewDetailsHeight,
+    double? emailSendPreviewMaxHeight,
+    double? emojiPickerHeight,
+    double? chatActionBadgeMinHeight,
+    double? avatarTransportBadgeSize,
+    double? calendarMonthEventMinHeight,
+    double? calendarLoadingIndicatorSize,
+    double? compactControlSize,
+    double? compactControlTapTarget,
     double? attachmentVignetteMaxHeightFraction,
     double? dialogMaxHeightFraction,
     double? composeWindowWidth,
@@ -295,6 +343,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       menuItemIconSize: menuItemIconSize ?? this.menuItemIconSize,
       menuMinWidth: menuMinWidth ?? this.menuMinWidth,
       menuMaxWidth: menuMaxWidth ?? this.menuMaxWidth,
+      accountMenuMaxWidth: accountMenuMaxWidth ?? this.accountMenuMaxWidth,
       menuMaxHeight: menuMaxHeight ?? this.menuMaxHeight,
       listButtonHeight: listButtonHeight ?? this.listButtonHeight,
       listTileOneLineMinHeight:
@@ -319,6 +368,32 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       toastMaxWidth: toastMaxWidth ?? this.toastMaxWidth,
       countBadgeMinHeight: countBadgeMinHeight ?? this.countBadgeMinHeight,
       composerMinHeight: composerMinHeight ?? this.composerMinHeight,
+      composerSubjectMinHeight:
+          composerSubjectMinHeight ?? this.composerSubjectMinHeight,
+      chatFavoriteIconSize: chatFavoriteIconSize ?? this.chatFavoriteIconSize,
+      popupMenuItemHeight: popupMenuItemHeight ?? this.popupMenuItemHeight,
+      popupMenuItemIconSize:
+          popupMenuItemIconSize ?? this.popupMenuItemIconSize,
+      popupMenuMaxHeight: popupMenuMaxHeight ?? this.popupMenuMaxHeight,
+      attachmentPreviewMetadataHeight:
+          attachmentPreviewMetadataHeight ??
+          this.attachmentPreviewMetadataHeight,
+      attachmentPreviewDetailsHeight:
+          attachmentPreviewDetailsHeight ?? this.attachmentPreviewDetailsHeight,
+      emailSendPreviewMaxHeight:
+          emailSendPreviewMaxHeight ?? this.emailSendPreviewMaxHeight,
+      emojiPickerHeight: emojiPickerHeight ?? this.emojiPickerHeight,
+      chatActionBadgeMinHeight:
+          chatActionBadgeMinHeight ?? this.chatActionBadgeMinHeight,
+      avatarTransportBadgeSize:
+          avatarTransportBadgeSize ?? this.avatarTransportBadgeSize,
+      calendarMonthEventMinHeight:
+          calendarMonthEventMinHeight ?? this.calendarMonthEventMinHeight,
+      calendarLoadingIndicatorSize:
+          calendarLoadingIndicatorSize ?? this.calendarLoadingIndicatorSize,
+      compactControlSize: compactControlSize ?? this.compactControlSize,
+      compactControlTapTarget:
+          compactControlTapTarget ?? this.compactControlTapTarget,
       attachmentVignetteMaxHeightFraction:
           attachmentVignetteMaxHeightFraction ??
           this.attachmentVignetteMaxHeightFraction,
@@ -425,6 +500,7 @@ const AxiSizing axiSizing = AxiSizing(
   menuItemIconSize: 16,
   menuMinWidth: 0,
   menuMaxWidth: 320,
+  accountMenuMaxWidth: 512,
   menuMaxHeight: 320,
   listButtonHeight: 48,
   listTileOneLineMinHeight: 56,
@@ -499,6 +575,7 @@ const AxiSizing axiCompactSizing = AxiSizing(
   menuItemIconSize: 16,
   menuMinWidth: 0,
   menuMaxWidth: 320,
+  accountMenuMaxWidth: 512,
   menuMaxHeight: 320,
   listButtonHeight: 40,
   listTileOneLineMinHeight: 40,

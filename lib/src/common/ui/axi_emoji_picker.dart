@@ -161,7 +161,7 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
       primary: false,
       child: SizedBox(
         width: sizing.dialogMaxWidth,
-        height: sizing.menuMaxHeight,
+        height: sizing.emojiPickerHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

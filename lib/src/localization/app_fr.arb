@@ -4252,5 +4252,7 @@
   "settingsAllowOfflineAccessDescription": "Autorisez l’accès hors ligne uniquement sur les appareils de confiance.",
   "settingsOfflineAccessRequiresRememberMe": "Nécessite « Se souvenir de moi ».",
   "settingsOfflineAccessUnavailable": "La connexion enregistrée est indisponible sur cet appareil.",
+  "chatsFavoriteAdded": "Ajouté aux favoris",
+  "chatsFavoriteRemoved": "Retiré des favoris",
   "meetingInvitationTimeLabel": "Heure de l’invitation : {time} ({zone})"
 }

@@ -4252,5 +4252,7 @@
   "settingsAllowOfflineAccessDescription": "僅在您信任的裝置上允許離線存取。",
   "settingsOfflineAccessRequiresRememberMe": "需要啟用「記住我」。",
   "settingsOfflineAccessUnavailable": "此裝置無法使用已儲存的登入資料。",
+  "chatsFavoriteAdded": "已加入收藏",
+  "chatsFavoriteRemoved": "已從收藏中移除",
   "meetingInvitationTimeLabel": "邀請時間：{time}（{zone}）"
 }

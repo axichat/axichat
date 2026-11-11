@@ -2,14 +2,17 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/focus_extensions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 final class AxiSurfaceController extends ChangeNotifier {
   final List<Object> _surfaceOrder = <Object>[];
   final Map<Object, VoidCallback> _dismissCallbacks = <Object, VoidCallback>{};
+  final ValueNotifier<bool> _canPopNotifier = ValueNotifier<bool>(true);
   FocusScopeNode? _focusScopeNode;
 
   bool get hasOpenSurface => _surfaceOrder.isNotEmpty;
+  ValueListenable<bool> get canPopNotifier => _canPopNotifier;
 
   void attachFocusScope(FocusScopeNode focusScopeNode) {
     if (identical(_focusScopeNode, focusScopeNode)) {
@@ -36,6 +39,7 @@ final class AxiSurfaceController extends ChangeNotifier {
       return;
     }
     _surfaceOrder.add(owner);
+    _canPopNotifier.value = false;
     if (notify) {
       notifyListeners();
     }
@@ -44,8 +48,9 @@ final class AxiSurfaceController extends ChangeNotifier {
   void unregisterSurface(Object owner, {bool notify = true}) {
     final bool removedCallback = _dismissCallbacks.remove(owner) != null;
     final bool removedOrder = _surfaceOrder.remove(owner);
-    if (notify && (removedCallback || removedOrder)) {
-      notifyListeners();
+    if (removedCallback || removedOrder) {
+      _canPopNotifier.value = !hasOpenSurface;
+      if (notify) notifyListeners();
     }
   }
 
@@ -100,11 +105,18 @@ final class AxiSurfaceController extends ChangeNotifier {
     final VoidCallback? dismiss = _dismissCallbacks[owner];
     if (dismiss == null) {
       _surfaceOrder.removeLast();
+      _canPopNotifier.value = !hasOpenSurface;
       notifyListeners();
       return _surfaceOrder.isNotEmpty;
     }
     dismiss();
     return true;
+  }
+
+  @override
+  void dispose() {
+    _canPopNotifier.dispose();
+    super.dispose();
   }
 }
 
@@ -130,7 +142,7 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
     implements PopEntry<dynamic> {
   ModalRoute<dynamic>? _route;
   @override
-  final ValueNotifier<bool> canPopNotifier = ValueNotifier<bool>(true);
+  ValueListenable<bool> get canPopNotifier => _surfaceController.canPopNotifier;
   final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'Axi modal',
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
@@ -140,9 +152,7 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
   @override
   void initState() {
     super.initState();
-    _surfaceController
-      ..attachFocusScope(_focusScopeNode)
-      ..addListener(_syncPopPermission);
+    _surfaceController.attachFocusScope(_focusScopeNode);
     if (widget.requestFocus) {
       widget.initialFocusNode?.requestFocus();
     }
@@ -159,10 +169,6 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
     }
   }
 
-  void _syncPopPermission() {
-    canPopNotifier.value = !_surfaceController.hasOpenSurface;
-  }
-
   @override
   void onPopInvokedWithResult(bool didPop, dynamic result) {
     if (!didPop && !canPopNotifier.value) {
@@ -177,10 +183,8 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
   void dispose() {
     _route?.unregisterPopEntry(this);
     _surfaceController
-      ..removeListener(_syncPopPermission)
       ..detachFocusScope(_focusScopeNode)
       ..dispose();
-    canPopNotifier.dispose();
     _focusScopeNode.dispose();
     super.dispose();
   }

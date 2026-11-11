@@ -111,6 +111,7 @@ Future<Contact?> selectConversationRecipient(
   required Contact target,
   String? accountAddress,
   bool chooseAccount = false,
+  ConversationAccountPicker? accountPicker,
 }) async {
   var candidate = target;
   try {
@@ -152,12 +153,18 @@ Future<Contact?> selectConversationRecipient(
             .read<ChatsCubit>()
             .conversationAccountChoices(transports: {transport});
         if (!context.mounted) return null;
-        account = await showConversationAccountDialog(
-          context,
-          accounts: accounts,
-          selectedAccount: chat?.accountJid,
-          transport: candidate.configuredTransport,
-        );
+        account = accountPicker == null
+            ? await showConversationAccountDialog(
+                context,
+                accounts: accounts,
+                selectedAccount: chat?.accountJid,
+                transport: candidate.configuredTransport,
+              )
+            : await accountPicker.pick(
+                accounts: accounts,
+                selectedAccount: chat?.accountJid,
+                transport: candidate.configuredTransport,
+              );
       }
     }
     if (!context.mounted || account == null) return null;

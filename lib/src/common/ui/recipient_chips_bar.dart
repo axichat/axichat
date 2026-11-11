@@ -400,7 +400,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                   child: AnimatedContainer(
                     duration: _animationDuration,
                     curve: Curves.easeInOutCubic,
-                    constraints: BoxConstraints(minHeight: chipsBarHeight),
+                    constraints: BoxConstraints(
+                      minHeight: switch (widget.presentation) {
+                        RecipientChipsBarPresentation.inlineComposer =>
+                          context.sizing.iconButtonTapTarget,
+                        RecipientChipsBarPresentation.form => chipsBarHeight,
+                      },
+                    ),
                     padding: headerPadding,
                     decoration: BoxDecoration(
                       border: _headerFocused

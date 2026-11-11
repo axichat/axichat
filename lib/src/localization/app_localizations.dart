@@ -17223,6 +17223,18 @@ abstract class AppLocalizations {
   /// **'Saved login is unavailable on this device.'**
   String get settingsOfflineAccessUnavailable;
 
+  /// No description provided for @chatsFavoriteAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to favorites'**
+  String get chatsFavoriteAdded;
+
+  /// No description provided for @chatsFavoriteRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from favorites'**
+  String get chatsFavoriteRemoved;
+
   /// No description provided for @meetingInvitationTimeLabel.
   ///
   /// In en, this message translates to:

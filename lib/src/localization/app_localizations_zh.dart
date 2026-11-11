@@ -9483,6 +9483,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsOfflineAccessUnavailable => '此设备无法使用已保存的登录信息。';
 
   @override
+  String get chatsFavoriteAdded => '已添加到收藏';
+
+  @override
+  String get chatsFavoriteRemoved => '已从收藏中移除';
+
+  @override
   String meetingInvitationTimeLabel(String time, String zone) {
     return '邀请时间：$time（$zone）';
   }
@@ -18967,6 +18973,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsOfflineAccessUnavailable => '此裝置無法使用已儲存的登入資料。';
+
+  @override
+  String get chatsFavoriteAdded => '已加入收藏';
+
+  @override
+  String get chatsFavoriteRemoved => '已從收藏中移除';
 
   @override
   String meetingInvitationTimeLabel(String time, String zone) {

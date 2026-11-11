@@ -1003,7 +1003,7 @@ class _DayEventBullet extends StatelessWidget {
                     child: Container(
                       width: double.infinity,
                       constraints: BoxConstraints(
-                        minHeight: context.sizing.menuItemHeight * 0.75,
+                        minHeight: context.sizing.calendarMonthEventMinHeight,
                       ),
                       padding: EdgeInsets.symmetric(
                         horizontal: spacing.xs,

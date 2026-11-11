@@ -6061,11 +6061,13 @@ class _ChatState extends State<Chat> {
     return false;
   }
 
-  Future<void> _selectConversationAccount() async {
+  Future<void> _selectConversationAccount([
+    ConversationAccountPicker? picker,
+  ]) async {
     final pending = _conversationAccountSelection;
     if (pending != null) return pending;
     if (_inlineComposerEditingLocked || _inlineSendDispatching) return;
-    final operation = _performConversationAccountSelection();
+    final operation = _performConversationAccountSelection(picker);
     setState(() {
       _conversationAccountSelection = operation;
     });
@@ -6080,13 +6082,16 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  Future<void> _performConversationAccountSelection() async {
+  Future<void> _performConversationAccountSelection(
+    ConversationAccountPicker? picker,
+  ) async {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null || !chat.canChooseConversationAccount) return;
     final selected = await selectConversationRecipient(
       context,
       target: Contact.chat(chat: chat, shareSignatureEnabled: false),
       chooseAccount: true,
+      accountPicker: picker,
     );
     if (!mounted || selected == null) return;
     final destination = selected.chat;
@@ -9650,7 +9655,7 @@ class _ChatState extends State<Chat> {
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) {
         final picker = SizedBox(
-          height: sheetContext.sizing.menuMaxHeight,
+          height: sheetContext.sizing.emojiPickerHeight,
           child: AxiEmojiPicker(
             emojiSizeMax: sheetContext.read<Policy>().getMaxEmojiSize(),
             onEmojiSelected: (_, emoji) =>

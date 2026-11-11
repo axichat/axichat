@@ -44,7 +44,7 @@ class _ActionCountBadgeIcon extends StatelessWidget {
             end: -spacing.xs,
             child: AxiCountBadge(
               count: count,
-              diameter: sizing.menuItemIconSize,
+              diameter: sizing.chatActionBadgeMinHeight,
             ),
           ),
         ],

@@ -10172,6 +10172,12 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar.';
 
   @override
+  String get chatsFavoriteAdded => 'Zu Favoriten hinzugefügt';
+
+  @override
+  String get chatsFavoriteRemoved => 'Aus Favoriten entfernt';
+
+  @override
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Zeit der Einladung: $time ($zone)';
   }

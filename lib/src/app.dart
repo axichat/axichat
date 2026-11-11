@@ -922,9 +922,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
                     chatTileMinHeight: 56,
                     buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
-                    menuItemHeight: env.isDesktopPlatform ? 32 : 48,
-                    menuItemIconSize: env.isDesktopPlatform ? 16 : 20,
-                    menuMaxHeight: env.isDesktopPlatform ? 320 : 512,
+                    popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
+                    popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
+                    popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
+                    compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
+                    avatarTransportBadgeSize: 12,
                   )
                 : baseSizing;
             final baseMotion = env.isDesktopPlatform

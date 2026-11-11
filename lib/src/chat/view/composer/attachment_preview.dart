@@ -2433,8 +2433,9 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
           _attachmentMetadataOverlayMinWidth(context),
           actionRowMinWidth,
         );
-        final double metadataHeight =
-            sizing.menuItemHeight * (messageDetails.isEmpty ? 2 : 3);
+        final double metadataHeight = messageDetails.isEmpty
+            ? sizing.attachmentPreviewMetadataHeight
+            : sizing.attachmentPreviewDetailsHeight;
         final double previewMaxHeight = math.max(
           0.0,
           maxHeight - spacing.s - metadataHeight - spacing.s - actionRowHeight,

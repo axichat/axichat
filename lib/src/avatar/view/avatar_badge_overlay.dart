@@ -26,7 +26,7 @@ class AvatarTransportBadgeOverlay extends StatelessWidget {
     final cutoutShape = transport.isEmail
         ? CutoutShape.squircle
         : CutoutShape.circle;
-    final badgeExtent = sizing.menuItemIconSize - spacing.xxs;
+    final badgeExtent = sizing.avatarTransportBadgeSize;
     final avatarCornerRadius = axiAvatarSquircleRadius(context, size);
     final cutoutGap = spacing.xxs / 2;
     final horizontalOffset = -1.0;

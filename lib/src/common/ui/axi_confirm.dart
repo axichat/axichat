@@ -233,7 +233,7 @@ class _EmailSendConfirmationDialogState
     final attachmentsText = attachmentLines.isEmpty
         ? l10n.draftNoAttachments
         : attachmentLines.join('\n');
-    final maxPreviewHeight = context.sizing.menuItemHeight * 5;
+    final maxPreviewHeight = context.sizing.emailSendPreviewMaxHeight;
     final pop = Navigator.of(context).pop;
     return AxiDialog(
       constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),

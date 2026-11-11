@@ -9990,6 +9990,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Saved login is unavailable on this device.';
 
   @override
+  String get chatsFavoriteAdded => 'Added to favorites';
+
+  @override
+  String get chatsFavoriteRemoved => 'Removed from favorites';
+
+  @override
   String meetingInvitationTimeLabel(String time, String zone) {
     return 'Invitation time: $time ($zone)';
   }

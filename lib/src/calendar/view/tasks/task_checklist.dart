@@ -341,9 +341,9 @@ class _ChecklistItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final double iconSize = context.sizing.menuItemIconSize;
+    final double iconSize = context.sizing.inputSuffixIconSize;
     final double buttonSize = context.sizing.inputSuffixButtonSize;
-    final double tapTargetSize = context.sizing.menuItemHeight;
+    final double tapTargetSize = context.sizing.compactControlTapTarget;
     final double cornerRadius = context.radii.container;
     return Padding(
       key: key,
@@ -414,15 +414,15 @@ class _ChecklistAddField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final double iconSize = context.sizing.menuItemIconSize;
-    final double buttonSize = context.sizing.menuItemHeight;
+    final double iconSize = context.sizing.inputSuffixIconSize;
+    final double buttonSize = context.sizing.compactControlSize;
     return Row(
       children: [
         AxiIconButton.ghost(
           iconData: Icons.add,
           iconSize: iconSize,
           buttonSize: buttonSize,
-          tapTargetSize: buttonSize,
+          tapTargetSize: context.sizing.compactControlTapTarget,
           color: colors.primary,
           cornerRadius: context.radii.squircle,
           semanticLabel: context.l10n.calendarAddChecklistItem,
