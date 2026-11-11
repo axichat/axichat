@@ -2,7 +2,7 @@ Axichat is a cross-platform email, chat, and calendar client with first-party pu
 
 Claim your name@axi.im. Register here: https://axi.chat/register/
 
-Your contacts don't need Axichat to talk to you. Your axi.im address works for both XMPP chat and email. You can also connect existing XMPP accounts, plus compatible password-based IMAP/SMTP email accounts. Provider presets and help are available for Gmail, Fastmail, Yahoo Mail, AOL Mail, GMX, mail.com, WEB.DE, Zoho Mail, Yandex Mail, Mail.ru, T-Online, mailbox.org, StartMail, Runbox, and Purelymail. Provider restrictions, app-password requirements, and plan eligibility apply. Direct Outlook and Microsoft 365 linking is not supported.
+Your contacts don't need Axichat to talk to you. Your axi.im address works for both XMPP chat and email. You can also connect existing XMPP accounts, plus compatible password-based IMAP/SMTP email accounts. Provider presets and help are available for Gmail, Fastmail, Yahoo Mail, AOL Mail, GMX, mail.com, WEB.DE, Zoho Mail, Yandex Mail, Mail.ru, T-Online, mailbox.org, StartMail, Runbox, and Purelymail. Provider restrictions, app-password requirements, and plan eligibility apply.
 
 Axichat supports OMEMO end-to-end encryption (E2EE) to keep direct XMPP messages and file attachments private. Email encryption uses PGP (OpenPGP) and is optional and experimental. An encrypted database keeps local message history secure. Federated XMPP chat and email over SMTP and IMAP connect you across providers. For more control over privacy and security on these decentralized networks, you can use a self hosted server: https://github.com/axichat/selfhost.
 
