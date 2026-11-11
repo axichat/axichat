@@ -140,6 +140,7 @@ final class RelatedChatHistoryMessagePreview {
   const RelatedChatHistoryMessagePreview({
     required this.stanzaId,
     required this.body,
+    required this.subject,
     required this.timestamp,
     required this.hasAttachment,
     required this.error,
@@ -147,6 +148,7 @@ final class RelatedChatHistoryMessagePreview {
 
   final String stanzaId;
   final String? body;
+  final String? subject;
   final DateTime timestamp;
   final bool hasAttachment;
   final MessageError error;
@@ -2912,12 +2914,13 @@ WITH principal_chat AS (
     chats.last_change_timestamp,
     messages.stanza_i_d AS message_stanza_id,
     messages.body AS message_body,
+    messages.subject AS message_subject,
     messages.timestamp AS message_timestamp,
     messages.file_metadata_i_d IS NOT NULL AS message_has_attachment,
     messages.error AS message_error,
     row_number() OVER (
       PARTITION BY chats.jid
-      ORDER BY messages.timestamp DESC, messages.stanza_i_d DESC
+      ORDER BY ${_timelineOrderSql('messages', newestFirst: true)}
     ) AS message_rank
   FROM chats
   INNER JOIN messages ON messages.chat_jid = chats.jid
@@ -2929,8 +2932,10 @@ WITH principal_chat AS (
     AND chats.account_jid IS NOT NULL
     AND lower(chats.account_jid) <> lower(?)
     AND messages.provider_spam = 0
+    AND ${_visibleMessageSqlPredicate('messages')}
     AND (
       trim(coalesce(messages.body, '')) <> ''
+      OR trim(coalesce(messages.subject, '')) <> ''
       OR messages.file_metadata_i_d IS NOT NULL
       OR messages.error <> 0
     )
@@ -2966,6 +2971,7 @@ ORDER BY
       final message = RelatedChatHistoryMessagePreview(
         stanzaId: row.read<String>('message_stanza_id'),
         body: row.read<String?>('message_body'),
+        subject: row.read<String?>('message_subject'),
         timestamp: row.read<DateTime>('message_timestamp').toUtc(),
         hasAttachment: row.read<bool>('message_has_attachment'),
         error:

@@ -244,7 +244,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       return;
     }
     _searchingAllChats = useAllChats;
-    final task = _replaceChatsSubscription(limit: _chatListLimit);
+    final task = _replaceChatsSubscription();
     _chatListResubscribeTask = task;
     try {
       await task;
@@ -276,11 +276,10 @@ class ChatsCubit extends Cubit<ChatsState> {
       return;
     }
     final nextLimit = _chatListLimit + _chatListPageSize;
-    final task = _replaceChatsSubscription(limit: nextLimit);
+    final task = _replaceChatsSubscription(nextLimit: nextLimit);
     _chatListResubscribeTask = task;
     try {
       await task;
-      _chatListLimit = nextLimit;
     } finally {
       if (identical(_chatListResubscribeTask, task)) {
         _chatListResubscribeTask = null;
@@ -288,12 +287,15 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
   }
 
-  Future<void> _replaceChatsSubscription({required int limit}) async {
+  Future<void> _replaceChatsSubscription({int? nextLimit}) async {
     final pending = _chatListResubscribeTask;
     await pending;
     final previous = _chatsSubscription;
     await previous.cancel();
-    _chatsSubscription = _listenToChats(limit: limit);
+    if (nextLimit != null) {
+      _chatListLimit = nextLimit;
+    }
+    _chatsSubscription = _listenToChats(limit: _chatListLimit);
   }
 
   void startDemoInteractivePhase() {

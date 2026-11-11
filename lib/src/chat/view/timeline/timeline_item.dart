@@ -122,6 +122,8 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
                       Text(
                         message.body?.trim().isNotEmpty == true
                             ? message.body!.trim()
+                            : message.subject?.trim().isNotEmpty == true
+                            ? message.subject!.trim()
                             : message.hasAttachment
                             ? context.l10n.chatAttachmentTooltip
                             : message.error.label(context.l10n),
