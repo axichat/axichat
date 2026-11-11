@@ -116,6 +116,7 @@ import 'package:axichat/src/xmpp/muc/room_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -983,6 +984,7 @@ class _ChatState extends State<Chat> {
   Message? _quotedDraft;
   var _replyResolveRequestId = 0;
   List<PendingAttachment> _pendingAttachments = const [];
+  Future<void>? _principalContinuation;
   var _handledPendingOpenMessageRequestId = 0;
 
   bool get _multiSelectActive => false;
@@ -4531,6 +4533,83 @@ class _ChatState extends State<Chat> {
     );
   }
 
+  Future<void> _continueFromLinkedChat(String chatId) {
+    final pending = _principalContinuation;
+    if (pending != null) return pending;
+    if (_inlineSendOperation != null ||
+        context.read<ChatBloc>().state.composerSendStatus.isLoading) {
+      return Future<void>.value();
+    }
+    final operation = _performPrincipalContinuation(chatId);
+    setState(() {
+      _principalContinuation = operation;
+    });
+    return operation.whenComplete(() {
+      if (mounted && identical(_principalContinuation, operation)) {
+        setState(() => _principalContinuation = null);
+      }
+    });
+  }
+
+  Future<void> _performPrincipalContinuation(String chatId) async {
+    final locate = context.read;
+    ComposerHandoff? handoff;
+    try {
+      final principalChatId = await locate<ChatsCubit>().ensurePrincipalChatFor(
+        chatId,
+      );
+      if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) return;
+      final recipients = _recipients.includedRecipients.toList(growable: false);
+      if (_pendingAttachments.isNotEmpty ||
+          (recipients.isNotEmpty &&
+              (recipients.length != 1 ||
+                  !recipients.single.target.matchesChatId(chatId)))) {
+        if (!await _handleInlineComposerCloseRequest(
+          locate<ChatBloc>().state,
+        )) {
+          return;
+        }
+        if (!mounted) return;
+      }
+      final quotedMessage = _quotedDraft;
+      var body = _normalizedInlineDraftBody(
+        text: _inlineComposerController.text,
+        chatState: locate<ChatBloc>().state,
+      );
+      if (quotedMessage != null && !quotedMessage.isEmailBacked) {
+        final quoteBody = quotedMessage.body;
+        if (quoteBody != null && quoteBody.isNotEmpty) {
+          body = '> ${quoteBody.replaceAll('\n', '\n> ')}\n\n$body';
+        }
+      }
+      handoff = locate<ComposerHandoffQueue>().enqueue(
+        chatId: principalChatId,
+        body: body,
+        subject: _inlineComposerController.subject,
+        attachments: const <Attachment>[],
+        quotedMessage: quotedMessage?.isEmailBacked == true
+            ? quotedMessage
+            : null,
+      );
+      await locate<ChatsCubit>().openChat(
+        jid: principalChatId,
+        route: ChatRouteIndex.main,
+      );
+    } on XmppException catch (error) {
+      if (error is! XmppMessageException &&
+          error is! XmppAbortedException &&
+          error is! XmppDisconnectedException) {
+        rethrow;
+      }
+      if (!mounted) return;
+      if (handoff != null &&
+          locate<ChatsCubit>().state.openJid != handoff.chatId) {
+        locate<ComposerHandoffQueue>().take(handoff);
+      }
+      _showSnackbar(context.l10n.chatLinkedContinueFailed);
+    }
+  }
+
   Future<void> _resolveReplyRequested({
     required ChatBloc bloc,
     required Message message,
@@ -5696,15 +5775,9 @@ class _ChatState extends State<Chat> {
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
     }
-    if (_inlineSendOperation != null || _inlineComposerEditingLocked) {
-      return Future<void>.value();
-    }
-    final blocker = _inlineComposerSendBlocker(
-      chatState: chatState,
-      settings: context.read<SettingsCubit>().state,
-    );
-    if (blocker != null) {
-      _showSnackbar(blocker);
+    if (_inlineSendOperation != null ||
+        _principalContinuation != null ||
+        _inlineComposerEditingLocked) {
       return Future<void>.value();
     }
     final composerWasExpanded = _composerExpanded;
@@ -6354,14 +6427,6 @@ class _ChatState extends State<Chat> {
     required SettingsState settings,
   }) {
     final activeRecipients = _recipients.includedRecipients;
-    if (_isEmailComposerActive(
-          chatState: chatState,
-          quotedMessage: _quotedDraft,
-          recipients: activeRecipients,
-        ) &&
-        !chatState.emailChatSendingAvailable) {
-      return chatState.emailSendingAvailability.blockingMessage(context.l10n);
-    }
     final emailRecipientsUnavailable =
         !settings.endpointConfig.smtpEnabled &&
         _isEmailComposerActive(
@@ -9458,6 +9523,26 @@ class _ChatState extends State<Chat> {
                               ),
                             );
                           },
+                        ),
+                      if (!readOnly &&
+                          !isGroupChat &&
+                          isLinkedChat &&
+                          selfXmppJid.trim().isNotEmpty)
+                        AppBarActionItem(
+                          key: 'continue-principal',
+                          label: context.l10n.chatLinkedContinueAs(selfXmppJid),
+                          iconData: LucideIcons.send,
+                          loading: _principalContinuation != null,
+                          enabled:
+                              _principalContinuation == null &&
+                              !_inlineSendDispatching &&
+                              !state.composerSendStatus.isLoading,
+                          onPressed:
+                              _principalContinuation == null &&
+                                  !_inlineSendDispatching &&
+                                  !state.composerSendStatus.isLoading
+                              ? () => _continueFromLinkedChat(chatEntity.chatId)
+                              : null,
                         ),
                     ];
                 final int navigationActionCount = navigationActions.length;

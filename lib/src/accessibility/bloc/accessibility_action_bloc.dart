@@ -214,6 +214,20 @@ class AccessibilityActionBloc
     if (chat?.open != true) await _chatsService.openChat(chatId);
   }
 
+  Future<AccessibilityContact> continueAsPrincipal(
+    AccessibilityContact contact,
+  ) async {
+    final principalJid = normalizedBareAddressValue(_chatsService.myJid);
+    final chatId = contact.chatId;
+    if (chatId == null ||
+        principalJid == null ||
+        !contact.isLinkedChat(principalJid)) {
+      throw const FormatException('Linked chat is unavailable.');
+    }
+    final chat = await _chatsService.ensurePrincipalChatFor(chatId);
+    return _accessibilityContactForChat(chat);
+  }
+
   Future<void> decideInvite(Invite invite, {required bool accept}) async {
     final roster = _rosterService;
     if (roster == null) throw const FormatException('Roster is unavailable.');

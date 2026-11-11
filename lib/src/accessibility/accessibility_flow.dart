@@ -215,6 +215,7 @@ class AccessibilityNavigateAction extends AccessibilityMenuAction {
 
 enum AccessibilityCommand {
   openChat,
+  continueLinkedChat,
   addRecipient,
   backToContacts,
   closeMenu,

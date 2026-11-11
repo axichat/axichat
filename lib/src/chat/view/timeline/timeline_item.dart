@@ -61,7 +61,93 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
       ),
       child: Center(child: Text(label, style: context.textTheme.muted)),
     ),
+    ChatTimelineRelatedHistoryItem(:final sources) => _RelatedChatHistoryShelf(
+      sources: sources,
+    ),
   };
+}
+
+class _RelatedChatHistoryShelf extends StatelessWidget {
+  const _RelatedChatHistoryShelf({required this.sources});
+
+  final List<RelatedChatHistoryPreview> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final timestampFormat = intl.DateFormat.yMMMd(
+      context.l10n.localeName,
+    ).add_jm();
+    return Padding(
+      padding: EdgeInsets.all(spacing.m),
+      child: AxiModalSurface(
+        padding: EdgeInsets.all(spacing.s),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing.s,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.history,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+                SizedBox(width: spacing.s),
+                Expanded(
+                  child: Text(
+                    context.l10n.chatLinkedRelatedHistory,
+                    style: context.textTheme.h4,
+                  ),
+                ),
+              ],
+            ),
+            for (final source in sources) ...[
+              Text(source.accountJid, style: context.textTheme.muted),
+              for (final message in source.messages)
+                AxiListButton(
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  onPressed: () => unawaited(
+                    context.read<ChatsCubit>().openImportantMessage(
+                      jid: source.chatId,
+                      messageReferenceId: message.stanzaId,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        message.body?.trim().isNotEmpty == true
+                            ? message.body!.trim()
+                            : message.hasAttachment
+                            ? context.l10n.chatAttachmentTooltip
+                            : message.error.label(context.l10n),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.small,
+                      ),
+                      Text(
+                        timestampFormat.format(message.timestamp.toLocal()),
+                        style: context.textTheme.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              AxiButton.ghost(
+                onPressed: () => unawaited(
+                  context.read<ChatsCubit>().openChat(jid: source.chatId),
+                ),
+                child: Text(context.l10n.chatLinkedViewHistory),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ChatTimelineItemView extends StatelessWidget {

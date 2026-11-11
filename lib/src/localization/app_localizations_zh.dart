@@ -9,10 +9,6 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get conversationAccountWouldOpenSavedMessages =>
-      '这会打开“已保存的消息”，而不是与此联系人的对话。';
-
-  @override
   String get chatAxichatInviteAddCompact => '添加 Axichat 邀请';
 
   @override
@@ -2691,7 +2687,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '从已连接的邮箱发送邮件需要付费 axi.im 账户。你仍然可以撰写并保存草稿。';
+      '通过已连接邮箱发送邮件需要付费 axi.im 账户。你可以在主账户的聊天中继续，而不更改当前聊天的历史记录。';
 
   @override
   String get chatExternalMailboxUpgrade => '升级';
@@ -8704,14 +8700,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      '请在设置中重新登录此邮箱以发送邮件。你仍然可以撰写并保存草稿。';
+      '请在「设置」中重新连接此邮箱以使用它发送邮件，或改用主账户继续。';
 
   @override
-  String get chatExternalMailboxUnavailable =>
-      '此邮箱在本设备上不可用。请在设置中重新连接。你仍然可以撰写并保存草稿。';
+  String get chatExternalMailboxUnavailable => '此设备上无法使用此邮箱。你可以通过主账户继续。';
 
   @override
-  String get chatLinkedContinueFailed => '无法打开主帐户的聊天。你的消息已保留在此处。请重试。';
+  String get chatLinkedContinueFailed => '无法打开主账户的聊天。你的消息已保留在此处，请重试。';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -9552,10 +9547,6 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
-
-  @override
-  String get conversationAccountWouldOpenSavedMessages =>
-      '這會開啟「已儲存的訊息」，而不是與此聯絡人的對話。';
 
   @override
   String get chatAxichatInviteAddCompact => '加入 Axichat 邀請';
@@ -12237,7 +12228,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '從已連接的郵箱寄出郵件需要付費 axi.im 帳戶。你仍然可以撰寫並儲存草稿。';
+      '透過已連接郵箱傳送郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不變更目前聊天的歷史記錄。';
 
   @override
   String get chatExternalMailboxUpgrade => '升級';
@@ -18251,14 +18242,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      '請在設定中重新登入此郵箱以寄出郵件。你仍然可以撰寫並儲存草稿。';
+      '請在「設定」中重新連接此郵箱以使用它傳送郵件，或改用主帳戶繼續。';
 
   @override
-  String get chatExternalMailboxUnavailable =>
-      '此郵箱在本裝置上無法使用。請在設定中重新連接。你仍然可以撰寫並儲存草稿。';
+  String get chatExternalMailboxUnavailable => '此裝置上無法使用此郵箱。你可以透過主帳戶繼續。';
 
   @override
-  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處。請重試。';
+  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處，請重試。';
 
   @override
   String chatLinkedContinueAs(String address) {

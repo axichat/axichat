@@ -178,10 +178,12 @@ _resolveTimelineMessageChromeActions({
               loading: providerSpamUpdating,
               enabled:
                   !providerSpamUpdating &&
+                  messageModel.providerSpamCanMove &&
                   (messageModel.providerSpamMoveTarget == null ||
                       messageModel.providerSpamMoveFailed),
               onPressed:
                   providerSpamUpdating ||
+                      !messageModel.providerSpamCanMove ||
                       (messageModel.providerSpamMoveTarget != null &&
                           !messageModel.providerSpamMoveFailed)
                   ? null

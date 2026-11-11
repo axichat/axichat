@@ -1,5 +1,4 @@
 {
-  "conversationAccountWouldOpenSavedMessages": "這會開啟「已儲存的訊息」，而不是與此聯絡人的對話。",
   "chatAxichatInviteAddCompact": "加入 Axichat 邀請",
   "conversationAccountXmppOnly": "僅限 XMPP",
   "conversationAccountEmailOnly": "僅限電郵",
@@ -3900,9 +3899,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "請在設定中重新登入此郵箱以寄出郵件。你仍然可以撰寫並儲存草稿。",
-  "chatExternalMailboxUnavailable": "此郵箱在本裝置上無法使用。請在設定中重新連接。你仍然可以撰寫並儲存草稿。",
-  "chatLinkedContinueFailed": "無法開啟主帳戶的聊天。你的訊息已保留在此處。請重試。",
+  "chatExternalMailboxAuthenticationRequired": "請在「設定」中重新連接此郵箱以使用它傳送郵件，或改用主帳戶繼續。",
+  "chatExternalMailboxUnavailable": "此裝置上無法使用此郵箱。你可以透過主帳戶繼續。",
+  "chatLinkedContinueFailed": "無法開啟主帳戶的聊天。你的訊息已保留在此處，請重試。",
   "chatLinkedContinueAs": "以 {address} 繼續",
   "chatLinkedRelatedHistory": "相關的已連結記錄",
   "chatLinkedViewHistory": "查看已連結記錄",
@@ -4066,7 +4065,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "從已連接的郵箱寄出郵件需要付費 axi.im 帳戶。你仍然可以撰寫並儲存草稿。",
+  "chatExternalMailboxReadOnlyDescription": "透過已連接郵箱傳送郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不變更目前聊天的歷史記錄。",
   "chatExternalMailboxUpgrade": "升級",
   "chatExternalMailboxNotLinked": "僅限已傳送的訊息 · 在此裝置上連接 {mailbox}，即可接收郵件並查看歷史記錄。",
   "@chatExternalMailboxNotLinked": {

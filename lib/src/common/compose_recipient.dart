@@ -18,8 +18,7 @@ enum ConversationAccountUnavailableReason {
   unavailable,
   authenticationRequired,
   sendingAccessUnknown,
-  subscriptionRequired,
-  selfConversation;
+  subscriptionRequired;
 
   String resolve(AppLocalizations l10n) => switch (this) {
     xmppOnly => l10n.conversationAccountXmppOnly,
@@ -30,7 +29,6 @@ enum ConversationAccountUnavailableReason {
     authenticationRequired => l10n.conversationAccountSignInRequired,
     sendingAccessUnknown => l10n.conversationAccountAccessUnknown,
     subscriptionRequired => l10n.conversationAccountPlanRestricted,
-    selfConversation => l10n.conversationAccountWouldOpenSavedMessages,
   };
 }
 

@@ -165,12 +165,29 @@ List<AccessibilityMenuSection> _sectionsFor(
       return _unreadSectionsFor(context, state);
     case AccessibilityStepKind.invites:
       return _inviteSectionsFor(context, state);
+    case AccessibilityStepKind.composer:
+      return _conversationSectionsFor(
+        context,
+        state,
+        entry,
+        chatState: chatState,
+      );
     case AccessibilityStepKind.newContact:
       return _newContactSectionsFor(context, state);
-    case AccessibilityStepKind.composer:
     case AccessibilityStepKind.chatMessages:
+      return _conversationSectionsFor(
+        context,
+        state,
+        entry,
+        chatState: chatState,
+      );
     case AccessibilityStepKind.conversation:
-      return [_messageSectionFor(context, state, entry, chatState: chatState)];
+      return _conversationSectionsFor(
+        context,
+        state,
+        entry,
+        chatState: chatState,
+      );
   }
 }
 
@@ -488,6 +505,44 @@ List<AccessibilityMenuSection> _inviteSectionsFor(
       items: items,
     ),
   ];
+}
+
+List<AccessibilityMenuSection> _conversationSectionsFor(
+  BuildContext context,
+  _AccessibilityMenuState state,
+  _AccessibilityStepEntry entry, {
+  AccessibilityChatState? chatState,
+}) {
+  final sections = <AccessibilityMenuSection>[
+    _messageSectionFor(context, state, entry, chatState: chatState),
+  ];
+  final principalJid = normalizedBareAddressValue(state.myJid);
+  if ((entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation) &&
+      entry.recipients.length == 1 &&
+      principalJid != null &&
+      entry.recipients.single.isLinkedChat(principalJid)) {
+    sections.add(
+      AccessibilityMenuSection(
+        id: 'linked-history-actions',
+        title: null,
+        items: [
+          AccessibilityMenuItem(
+            id: 'linked-history-continue',
+            label: context.l10n.chatLinkedContinueAs(principalJid),
+            description: context.l10n.linkedXmppAccountsReplyNotice,
+            kind: AccessibilityMenuItemKind.command,
+            action: AccessibilityCommandAction(
+              command: AccessibilityCommand.continueLinkedChat,
+              contact: entry.recipients.single,
+            ),
+            icon: Icons.arrow_forward,
+          ),
+        ],
+      ),
+    );
+  }
+  return sections;
 }
 
 AccessibilityMenuSection _messageSectionFor(
@@ -1254,6 +1309,16 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         if (contact == null) return;
         await _openChatMessages(contact);
         break;
+      case AccessibilityCommand.continueLinkedChat:
+        final contact = action.contact;
+        final principalJid = normalizedBareAddressValue(state.myJid);
+        if (contact == null ||
+            principalJid == null ||
+            !contact.isLinkedChat(principalJid)) {
+          return;
+        }
+        await _continueLinkedChatAsPrincipal(contact);
+        break;
       case AccessibilityCommand.addRecipient:
         _enterRecipientPicker();
         break;
@@ -1410,6 +1475,38 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       ...recipients,
       next.copyWith(recipient: ComposerRecipient(target: address)),
     ];
+  }
+
+  Future<void> _continueLinkedChatAsPrincipal(
+    AccessibilityContact contact,
+  ) async {
+    final revision = state.composerRevision;
+    _emit(state.copyWith(busy: true));
+    try {
+      final principalContact = await context
+          .read<AccessibilityActionBloc>()
+          .continueAsPrincipal(contact);
+      if (!mounted || state.composerRevision != revision) return;
+      await _openChatMessages(principalContact);
+    } on XmppException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } on FormatException {
+      if (!mounted || state.composerRevision != revision) return;
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+    } finally {
+      if (mounted && state.composerRevision == revision) {
+        _emit(state.copyWith(busy: false));
+      }
+    }
   }
 
   Future<void> _handleInviteDecision(

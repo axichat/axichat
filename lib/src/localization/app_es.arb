@@ -1,5 +1,4 @@
 {
-  "conversationAccountWouldOpenSavedMessages": "Esto abriría Mensajes guardados en lugar de una conversación con este contacto.",
   "chatAxichatInviteAddCompact": "Añadir invitación de Axichat",
   "conversationAccountXmppOnly": "Solo XMPP",
   "conversationAccountEmailOnly": "Solo correo",
@@ -3900,9 +3899,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "Vuelve a iniciar sesión en este buzón desde Ajustes para enviar. Puedes seguir escribiendo y guardando borradores.",
-  "chatExternalMailboxUnavailable": "Este buzón no está disponible en este dispositivo. Vuelve a conectarlo desde Ajustes. Puedes seguir escribiendo y guardando borradores.",
-  "chatLinkedContinueFailed": "No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Inténtalo de nuevo.",
+  "chatExternalMailboxAuthenticationRequired": "Vuelve a conectar este buzón en Ajustes para enviar desde él, o continúa desde tu cuenta principal.",
+  "chatExternalMailboxUnavailable": "Este buzón no está disponible en este dispositivo. Puedes continuar desde tu cuenta principal.",
+  "chatLinkedContinueFailed": "No se pudo abrir el chat de la cuenta principal. Tu mensaje se ha conservado aquí. Vuelve a intentarlo.",
   "chatLinkedContinueAs": "Continuar como {address}",
   "chatLinkedRelatedHistory": "Historial vinculado relacionado",
   "chatLinkedViewHistory": "Ver historial vinculado",
@@ -4066,7 +4065,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "Para enviar desde un buzón conectado se necesita una cuenta de pago de axi.im. Puedes seguir escribiendo y guardando borradores.",
+  "chatExternalMailboxReadOnlyDescription": "Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.",
   "chatExternalMailboxUpgrade": "Mejorar el plan",
   "chatExternalMailboxNotLinked": "Solo mensajes enviados · Conecta {mailbox} en este dispositivo para recibir correo entrante y acceder al historial.",
   "@chatExternalMailboxNotLinked": {

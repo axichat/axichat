@@ -527,12 +527,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 ? context.textTheme.pageTitle
                 : context.textTheme.large,
           ),
-          Text(
-            context.l10n.linkedAccountsPushNotice,
-            style: context.designMode.isRefined
-                ? context.textTheme.supporting
-                : context.textTheme.small,
-          ),
           AxiDropdown<ExternalEmailProvider>(
             widthBehavior: context.designMode.isRefined
                 ? AxiButtonWidth.expand

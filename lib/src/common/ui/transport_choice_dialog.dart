@@ -170,10 +170,7 @@ Future<Contact?> selectConversationRecipient(
       } else {
         final accounts = await context
             .read<ChatsCubit>()
-            .conversationAccountChoices(
-              transports: {transport},
-              switchingFromChatId: chooseAccount ? chat?.chatId : null,
-            );
+            .conversationAccountChoices(transports: {transport});
         if (!context.mounted) return null;
         account = accountPicker == null
             ? await showConversationAccountDialog(

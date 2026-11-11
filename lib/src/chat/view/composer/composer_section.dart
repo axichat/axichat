@@ -1506,6 +1506,115 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
   }
 }
 
+class _RelatedChatUnreadNotice extends StatelessWidget {
+  const _RelatedChatUnreadNotice({
+    required this.count,
+    required this.onPressed,
+  });
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return _ComposerAttachedBannerSurface(
+      child: AxiListButton(
+        leading: Icon(LucideIcons.link, size: context.sizing.menuItemIconSize),
+        trailing: Icon(
+          LucideIcons.chevronRight,
+          size: context.sizing.menuItemIconSize,
+        ),
+        onPressed: onPressed,
+        child: Text(context.l10n.chatLinkedUnread(count)),
+      ),
+    );
+  }
+}
+
+class _LinkedEmailComposerBanner extends StatelessWidget {
+  const _LinkedEmailComposerBanner({
+    required this.linkedAccountJid,
+    required this.account,
+    required this.principalAccountJid,
+    required this.onContinueAsPrincipal,
+    required this.onSettings,
+    required this.availability,
+    required this.continuing,
+  });
+
+  final String linkedAccountJid;
+  final ExternalEmailAccountSummary? account;
+  final String principalAccountJid;
+  final VoidCallback? onContinueAsPrincipal;
+  final EmailSendingAvailability availability;
+  final bool continuing;
+  final VoidCallback? onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final upgradeUri = const Capability().externalUpgradeUri;
+    return Semantics(
+      liveRegion: true,
+      child: _ComposerAttachedBannerSurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              context.l10n.chatExternalMailboxReadOnlyTitle(linkedAccountJid),
+              style: context.textTheme.h4,
+            ),
+            SizedBox(height: spacing.xxs),
+            Text(switch (availability) {
+              EmailSendingAvailability.eligibilityUnknown =>
+                context.l10n.conversationAccountAccessUnknown,
+              EmailSendingAvailability.subscriptionRequired =>
+                context.l10n.chatExternalMailboxReadOnlyDescription,
+              EmailSendingAvailability.authenticationRequired =>
+                account?.connectionMessage(context.l10n) ??
+                    context.l10n.chatExternalMailboxAuthenticationRequired,
+              EmailSendingAvailability.unavailable ||
+              EmailSendingAvailability.available =>
+                context.l10n.chatExternalMailboxUnavailable,
+            }, style: context.textTheme.muted),
+            SizedBox(height: spacing.s),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: spacing.s,
+              runSpacing: spacing.s,
+              children: [
+                if (availability ==
+                        EmailSendingAvailability.subscriptionRequired &&
+                    upgradeUri != null)
+                  AxiLink(
+                    text: context.l10n.chatExternalMailboxUpgrade,
+                    link: upgradeUri.toString(),
+                    inline: true,
+                    confirmBeforeOpen: false,
+                  )
+                else if (availability ==
+                        EmailSendingAvailability.subscriptionRequired ||
+                    availability == EmailSendingAvailability.eligibilityUnknown)
+                  AxiButton.outline(
+                    onPressed: onSettings,
+                    child: Text(context.l10n.settingsButtonLabel),
+                  ),
+                AxiButton.primary(
+                  onPressed: onContinueAsPrincipal,
+                  loading: continuing,
+                  child: Text(
+                    context.l10n.chatLinkedContinueAs(principalAccountJid),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ComposerAttachedBannerSurface extends StatelessWidget {
   const _ComposerAttachedBannerSurface({
     super.key,
@@ -1827,8 +1936,6 @@ class _ComposerNotices extends StatelessWidget {
     required this.onPinnedMessageBannerViewed,
     required this.onPinnedMessageBannerHidden,
     required this.showAttachmentWarning,
-    this.emailSendingAvailability = EmailSendingAvailability.available,
-    this.onEmailSettings,
   });
 
   final String? composerError;
@@ -1839,39 +1946,11 @@ class _ComposerNotices extends StatelessWidget {
   final VoidCallback onPinnedMessageBannerViewed;
   final VoidCallback onPinnedMessageBannerHidden;
   final bool showAttachmentWarning;
-  final EmailSendingAvailability emailSendingAvailability;
-  final VoidCallback? onEmailSettings;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final notices = <Widget>[];
-    final upgradeUri = const Capability().externalUpgradeUri;
-    final restriction = emailSendingAvailability.blockingMessage(l10n);
-    if (restriction != null) {
-      notices.add(
-        _ComposerNotice(
-          type: _ComposerNoticeType.warning,
-          message: restriction,
-          actionLabel:
-              emailSendingAvailability ==
-                  EmailSendingAvailability.subscriptionRequired
-              ? (upgradeUri != null ? l10n.chatExternalMailboxUpgrade : null)
-              : l10n.settingsButtonLabel,
-          onAction:
-              emailSendingAvailability ==
-                  EmailSendingAvailability.subscriptionRequired
-              ? (upgradeUri != null
-                    ? () => openAxiLink(
-                        context,
-                        link: upgradeUri.toString(),
-                        confirmBeforeOpen: false,
-                      )
-                    : null)
-              : onEmailSettings,
-        ),
-      );
-    }
     final composerError = this.composerError;
     if (composerError != null && composerError.isNotEmpty) {
       notices.add(

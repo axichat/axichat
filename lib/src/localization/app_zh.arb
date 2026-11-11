@@ -1,5 +1,4 @@
 {
-  "conversationAccountWouldOpenSavedMessages": "这会打开“已保存的消息”，而不是与此联系人的对话。",
   "chatAxichatInviteAddCompact": "添加 Axichat 邀请",
   "conversationAccountXmppOnly": "仅限 XMPP",
   "conversationAccountEmailOnly": "仅限邮件",
@@ -3900,9 +3899,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "请在设置中重新登录此邮箱以发送邮件。你仍然可以撰写并保存草稿。",
-  "chatExternalMailboxUnavailable": "此邮箱在本设备上不可用。请在设置中重新连接。你仍然可以撰写并保存草稿。",
-  "chatLinkedContinueFailed": "无法打开主帐户的聊天。你的消息已保留在此处。请重试。",
+  "chatExternalMailboxAuthenticationRequired": "请在「设置」中重新连接此邮箱以使用它发送邮件，或改用主账户继续。",
+  "chatExternalMailboxUnavailable": "此设备上无法使用此邮箱。你可以通过主账户继续。",
+  "chatLinkedContinueFailed": "无法打开主账户的聊天。你的消息已保留在此处，请重试。",
   "chatLinkedContinueAs": "以 {address} 继续",
   "chatLinkedRelatedHistory": "相关的已关联历史记录",
   "chatLinkedViewHistory": "查看已关联历史记录",
@@ -4066,7 +4065,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "从已连接的邮箱发送邮件需要付费 axi.im 账户。你仍然可以撰写并保存草稿。",
+  "chatExternalMailboxReadOnlyDescription": "通过已连接邮箱发送邮件需要付费 axi.im 账户。你可以在主账户的聊天中继续，而不更改当前聊天的历史记录。",
   "chatExternalMailboxUpgrade": "升级",
   "chatExternalMailboxNotLinked": "仅限已发送的消息 · 在此设备上连接 {mailbox}，即可接收邮件并查看历史记录。",
   "@chatExternalMailboxNotLinked": {

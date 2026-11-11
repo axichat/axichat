@@ -1538,19 +1538,97 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
+  Stream<
+    ({
+      UnknownSenderPolicy policy,
+      Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+      placements,
+      Map<String, ChatSettingsSyncState> states,
+    })
+  >
+  _chatListQueryInputs() => _chatSettingsStatesStream().combineLatest(
+    _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
+    (states, policy) {
+      final placements =
+          <({String accountJid, String peerJid}), ChatRequestPlacement>{};
+      for (final state in states.values) {
+        final accountJid = state.accountJid;
+        final value =
+            state.settings.current[ChatSettingId.requestPlacement.syncKey];
+        if (accountJid == null || value == null) continue;
+        final placement = switch (value) {
+          'requests' => ChatRequestPlacement.requests,
+          'chats' => ChatRequestPlacement.chats,
+          _ => throw const FormatException(
+            'Invalid stored conversation placement.',
+          ),
+        };
+        placements[(accountJid: accountJid, peerJid: state.addressKey)] =
+            placement;
+      }
+      return (policy: policy, placements: placements, states: states);
+    },
+  );
+
   Stream<List<Chat>> homeChatsStream({
     int recentLimit = _defaultChatPreloadLimit,
-  }) =>
-      _withStoredChatSettings(
+  }) => _chatListQueryInputs().switchMap(
+    (input) =>
         createPaginatedStream<Chat, XmppDatabase>(
-          watchFunction: (db) async =>
-              db.watchHomeChats(recentLimit: recentLimit),
-          getFunction: (db) => db.getHomeChats(recentLimit: recentLimit),
-        ),
-      ).map((items) {
-        _cacheSortedChatList(chats: items, limit: recentLimit);
-        return items;
-      });
+          watchFunction: (db) async => db.watchHomeChats(
+            recentLimit: recentLimit,
+            unknownSenderPolicy: input.policy,
+            requestPlacements: input.placements,
+          ),
+          getFunction: (db) => db.getHomeChats(
+            recentLimit: recentLimit,
+            unknownSenderPolicy: input.policy,
+            requestPlacements: input.placements,
+          ),
+        ).map((items) {
+          final projected = List<Chat>.unmodifiable(
+            items.map(
+              (chat) => _resolveMessageRequest(
+                _applyStoredChatSettingsFrom(chat, input.states),
+                input.policy,
+              ),
+            ),
+          );
+          _cacheSortedChatList(chats: projected, limit: recentLimit);
+          return projected;
+        }),
+  );
+
+  Stream<List<Chat>> messageRequestsStream() =>
+      _chatListQueryInputs().switchMap(
+        (input) =>
+            createSingleItemStream<List<Chat>, XmppDatabase>(
+              watchFunction: (db) async => db.watchMessageRequests(
+                unknownSenderPolicy: input.policy,
+                requestPlacements: input.placements,
+              ),
+            ).map(
+              (items) => List<Chat>.unmodifiable(
+                items.map(
+                  (chat) => _resolveMessageRequest(
+                    _applyStoredChatSettingsFrom(chat, input.states),
+                    input.policy,
+                  ),
+                ),
+              ),
+            ),
+      );
+
+  Stream<({int chats, int requests})> chatUnreadCountsStream() =>
+      _chatListQueryInputs().switchMap(
+        (input) =>
+            createSingleItemStream<({int chats, int requests}), XmppDatabase>(
+              watchFunction: (db) async => db.watchChatUnreadCounts(
+                unknownSenderPolicy: input.policy,
+                requestPlacements: input.placements,
+              ),
+            ),
+      );
 
   Stream<List<Chat>> allChatsStream() => _withStoredChatSettings(
     createPaginatedStream<Chat, XmppDatabase>(
@@ -1798,6 +1876,35 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       chat: transition.opened,
       state: mox.ChatState.active,
     );
+  }
+
+  Future<Chat> ensurePrincipalChatFor(String chatId) async {
+    final normalizedChatId = chatId.trim();
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (normalizedChatId.isEmpty || principalJid == null) {
+      throw XmppMessageException();
+    }
+    return _dbOpReturning<XmppDatabase, Chat>((db) async {
+      final sourceChat = await db.getChat(normalizedChatId);
+      final owningAccountJid = normalizedBareAddressValue(
+        sourceChat?.accountJid,
+      );
+      final peerJid = normalizedBareAddressValue(sourceChat?.peerJid);
+      if (sourceChat == null ||
+          sourceChat.type != ChatType.chat ||
+          owningAccountJid == null ||
+          peerJid == null ||
+          sameBareAddress(owningAccountJid, principalJid)) {
+        throw XmppMessageException();
+      }
+      return db.ensureDirectChat(
+        accountJid: principalJid,
+        peerJid: peerJid,
+        transport: sourceChat.defaultTransport,
+        lastChangeTimestamp: DateTime.timestamp(),
+        provisional: true,
+      );
+    });
   }
 
   Future<Chat> ensurePrincipalXmppChatForPeer(String peerJid) async {

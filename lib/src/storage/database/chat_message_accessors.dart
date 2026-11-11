@@ -153,19 +153,129 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectRange({required int start, required int end}) =>
       _orderedRangeQuery(start: start, end: end).get();
 
-  Stream<List<Chat>> watchHome({required int recentLimit}) =>
-      _homeQuery(recentLimit: recentLimit).watch();
+  Stream<List<Chat>> watchHome({
+    required int recentLimit,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+  }) => _homeQuery(
+    recentLimit: recentLimit,
+    unknownSenderPolicy: unknownSenderPolicy,
+    requestPlacements: requestPlacements,
+  ).watch();
 
-  Future<List<Chat>> selectHome({required int recentLimit}) =>
-      _homeQuery(recentLimit: recentLimit).get();
+  Future<List<Chat>> selectHome({
+    required int recentLimit,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+  }) => _homeQuery(
+    recentLimit: recentLimit,
+    unknownSenderPolicy: unknownSenderPolicy,
+    requestPlacements: requestPlacements,
+  ).get();
 
-  Selectable<Chat> _homeQuery({required int recentLimit}) {
+  Expression<bool> _requestExpression({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) {
+    final placements = <String, Map<String, String>>{};
+    for (final entry in requestPlacements.entries) {
+      placements.putIfAbsent(
+        entry.key.accountJid,
+        () => {},
+      )[entry.key.peerJid] = entry.value.name;
+    }
+    final placement = FunctionCallExpression<String>('json_extract', [
+      Variable<String>(jsonEncode(placements)),
+      const Constant<String>(r'$.') +
+          FunctionCallExpression<String>('json_quote', [table.accountJid]) +
+          const Constant<String>('.') +
+          FunctionCallExpression<String>('json_quote', [table.peerJid]),
+    ]);
+    return table.type.equals(ChatType.chat.index) &
+        table.spam.equals(false) &
+        coalesce<bool>([
+          table.peerJid.equals(EndpointConfig.axiImDomain),
+          const Constant(false),
+        ]).not() &
+        coalesce<bool>([
+          table.accountJid.equalsExp(table.peerJid),
+          const Constant(false),
+        ]).not() &
+        (coalesce<bool>([
+              placement.equals(ChatRequestPlacement.requests.name),
+              const Constant(false),
+            ]) |
+            (placement.isNull() &
+                _knownSender.not() &
+                Constant(unknownSenderPolicy == UnknownSenderPolicy.requests)));
+  }
+
+  Expression<bool> get _visibleNonSpam =>
+      table.provisional.equals(false) &
+      table.archived.equals(false) &
+      table.hidden.equals(false) &
+      table.spam.equals(false) &
+      _hasNonSpamMessages;
+
+  Stream<List<Chat>> watchMessageRequests({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) => _orderedQuery(
+    predicate:
+        _visibleNonSpam &
+        _requestExpression(
+          unknownSenderPolicy: unknownSenderPolicy,
+          requestPlacements: requestPlacements,
+        ),
+  ).watch();
+
+  Stream<({int chats, int requests})> watchUnreadCounts({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) {
+    final request = _requestExpression(
+      unknownSenderPolicy: unknownSenderPolicy,
+      requestPlacements: requestPlacements,
+    );
+    final chats = table.unreadCount.sum(filter: request.not());
+    final requests = table.unreadCount.sum(filter: request);
+    final query = selectOnly(table)
+      ..addColumns([chats, requests])
+      ..where(_visibleNonSpam);
+    return query
+        .map(
+          (row) =>
+              (chats: row.read(chats) ?? 0, requests: row.read(requests) ?? 0),
+        )
+        .watchSingle();
+  }
+
+  Selectable<Chat> _homeQuery({
+    required int recentLimit,
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) {
+    final eligible =
+        _requestExpression(
+          unknownSenderPolicy: unknownSenderPolicy,
+          requestPlacements: requestPlacements,
+        ).not() &
+        _hasNonSpamMessages;
     final recentJids = _recentJidsQuery(
       recentLimit: recentLimit,
       predicate:
           table.archived.equals(false) &
           table.spam.equals(false) &
-          table.hidden.equals(false),
+          table.hidden.equals(false) &
+          eligible,
     );
     final recentArchivedJids = _recentJidsQuery(
       recentLimit: recentLimit,
@@ -178,7 +288,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return _orderedQuery(
       predicate:
           table.provisional.equals(false) &
-          (table.unreadCount.isBiggerThanValue(0) |
+          ((table.unreadCount.isBiggerThanValue(0) & eligible) |
               table.chatId.isInQuery(recentJids) |
               table.chatId.isInQuery(recentArchivedJids) |
               table.chatId.isInQuery(recentSpamJids)),
@@ -208,16 +318,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectUnreadForFolderBadges() =>
       _unreadFolderBadgeQuery().get();
 
-  Selectable<Chat> _orderedQuery({
-    Expression<bool>? predicate,
-    int? limit,
-    int? offset,
-  }) {
+  Expression<bool> get _knownSender {
     final roster = attachedDatabase.roster;
     final contacts = attachedDatabase.privateContactRecords;
     final messages = attachedDatabase.messages;
-    final knownSender =
-        existsQuery(
+    return existsQuery(
           selectOnly(roster)
             ..addColumns([const Constant(1)])
             ..where(roster.jid.equalsExp(table.peerJid)),
@@ -240,8 +345,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                   messages.pseudoMessageType.isNull(),
             ),
         );
-    final hasNonSpamMessages =
-        existsQuery(
+  }
+
+  Expression<bool> get _hasNonSpamMessages {
+    final messages = attachedDatabase.messages;
+    return existsQuery(
           selectOnly(messages)
             ..addColumns([const Constant(1)])
             ..where(
@@ -258,6 +366,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             ..addColumns([const Constant(1)])
             ..where(messages.chatId.equalsExp(table.chatId)),
         ).not();
+  }
+
+  Selectable<Chat> _orderedQuery({
+    Expression<bool>? predicate,
+    int? limit,
+    int? offset,
+  }) {
+    final knownSender = _knownSender;
+    final hasNonSpamMessages = _hasNonSpamMessages;
     final query = select(table).join(const [])
       ..addColumns([knownSender, hasNonSpamMessages]);
     if (predicate != null) {

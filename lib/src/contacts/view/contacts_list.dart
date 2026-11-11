@@ -488,7 +488,7 @@ class _MessageRequestsSection extends StatelessWidget {
                   header: true,
                   child: Text(
                     context.l10n.messageRequestsWithCount(
-                      state.requestsUnreadCount,
+                      state.messageRequests.length,
                     ),
                     style: context.textTheme.h4,
                   ),

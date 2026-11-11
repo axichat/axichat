@@ -122,7 +122,18 @@ class ChatsCubit extends Cubit<ChatsState> {
       _xmppService = xmppService,
       _emailService = emailService,
       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
-    _chatsSubscription = _chatsService.allChatsStream().listen(_updateAllChats);
+    _chatsSubscription = _listenToChats(limit: _chatListLimit);
+    _messageRequestsSubscription = _chatsService.messageRequestsStream().listen(
+      _updateMessageRequests,
+    );
+    _unreadCountsSubscription = _chatsService.chatUnreadCountsStream().listen(
+      (counts) => emit(
+        state.copyWith(
+          chatsUnreadCount: counts.chats,
+          requestsUnreadCount: counts.requests,
+        ),
+      ),
+    );
     _spamEntriesSubscription = _chatsService.spamEntriesStream().listen(
       _updateSpamEntries,
     );
@@ -180,8 +191,12 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   static const int _chatListPageSize = 50;
   int _chatListLimit = _chatListPageSize;
-  late final StreamSubscription<List<Chat>> _chatsSubscription;
-  List<Chat> _allChats = const <Chat>[];
+  late StreamSubscription<List<Chat>> _chatsSubscription;
+  Future<void>? _chatListResubscribeTask;
+  late final StreamSubscription<List<Chat>> _messageRequestsSubscription;
+  late final StreamSubscription<({int chats, int requests})>
+  _unreadCountsSubscription;
+  List<Chat> _messageRequests = const <Chat>[];
   late final StreamSubscription<List<SpamListEntry>> _spamEntriesSubscription;
   List<SpamListEntry> _spamEntries = const <SpamListEntry>[];
   late final StreamSubscription<List<String>> _accountJidsSubscription;
@@ -202,7 +217,10 @@ class ChatsCubit extends Cubit<ChatsState> {
       timer.cancel();
     }
     _exportCleanupTimers.clear();
+    await _chatListResubscribeTask;
     await _chatsSubscription.cancel();
+    await _messageRequestsSubscription.cancel();
+    await _unreadCountsSubscription.cancel();
     await _spamEntriesSubscription.cancel();
     await _accountJidsSubscription.cancel();
     await _recipientAddressSuggestionsSubscription.cancel();
@@ -213,40 +231,28 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   bool _searchingAllChats = false;
 
-  List<Chat> _chatItemsForScope() {
-    if (_searchingAllChats) return _allChats;
-    final recentChatIds = _allChats
-        .where(
-          (chat) =>
-              !chat.archived &&
-              !chat.spam &&
-              !chat.hidden &&
-              !chat.isMessageRequest &&
-              chat.hasNonSpamMessages,
-        )
-        .take(_chatListLimit)
-        .map((chat) => chat.chatId)
-        .toSet();
-    final recentArchivedIds = _allChats
-        .where((chat) => chat.archived)
-        .take(_chatListLimit)
-        .map((chat) => chat.chatId)
-        .toSet();
-    return _allChats
-        .where(
-          (chat) =>
-              chat.unreadCount > 0 ||
-              recentChatIds.contains(chat.chatId) ||
-              recentArchivedIds.contains(chat.chatId),
-        )
-        .toList(growable: false);
+  StreamSubscription<List<Chat>> _listenToChats({required int limit}) {
+    final stream = _searchingAllChats
+        ? _chatsService.allChatsStream()
+        : _chatsService.homeChatsStream(recentLimit: limit);
+    return stream.listen((items) => _updateChats(items));
   }
 
   Future<void> _setSearchScope({required bool useAllChats}) async {
     useAllChats = useAllChats || state.accountFilterJid != null;
-    if (_searchingAllChats == useAllChats) return;
+    if (_searchingAllChats == useAllChats) {
+      return;
+    }
     _searchingAllChats = useAllChats;
-    _updateChats(_chatItemsForScope());
+    final task = _replaceChatsSubscription(limit: _chatListLimit);
+    _chatListResubscribeTask = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_chatListResubscribeTask, task)) {
+        _chatListResubscribeTask = null;
+      }
+    }
   }
 
   static bool _chatFilterRequiresAllChats(SearchFilterId? filterId) {
@@ -261,9 +267,33 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<void> loadMoreChats() async {
     if (state.unreadOnly || _searchingAllChats) return;
     final items = state.items;
-    if (items == null || items.length < _chatListLimit) return;
-    _chatListLimit += _chatListPageSize;
-    _updateChats(_chatItemsForScope());
+    if (items == null || items.length < _chatListLimit) {
+      return;
+    }
+    final pending = _chatListResubscribeTask;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final nextLimit = _chatListLimit + _chatListPageSize;
+    final task = _replaceChatsSubscription(limit: nextLimit);
+    _chatListResubscribeTask = task;
+    try {
+      await task;
+      _chatListLimit = nextLimit;
+    } finally {
+      if (identical(_chatListResubscribeTask, task)) {
+        _chatListResubscribeTask = null;
+      }
+    }
+  }
+
+  Future<void> _replaceChatsSubscription({required int limit}) async {
+    final pending = _chatListResubscribeTask;
+    await pending;
+    final previous = _chatsSubscription;
+    await previous.cancel();
+    _chatsSubscription = _listenToChats(limit: limit);
   }
 
   void startDemoInteractivePhase() {
@@ -464,6 +494,10 @@ class ChatsCubit extends Cubit<ChatsState> {
           filterId: state.spamSearchFilter,
           sortOrder: state.spamSearchSortOrder,
         ),
+        manageableSpamChatIds: _deriveManageableSpamChatIds(
+          items: entries.map((entry) => entry.chat),
+          xmppService: _xmppService,
+        ),
         spamUnreadCount: entries
             .where((entry) => !entry.chat.hidden)
             .fold<int>(0, (sum, entry) => sum + entry.unreadCount),
@@ -538,43 +572,18 @@ class ChatsCubit extends Cubit<ChatsState> {
     await service.markProviderSpamRead(chatId: chatId, stanzaId: stanzaId);
   }
 
-  void _updateAllChats(List<Chat> chats) {
-    _allChats = chats;
+  void _updateMessageRequests(List<Chat> chats) {
+    _messageRequests = chats;
     emit(
       state.copyWith(
-        manageableSpamChatIds: _deriveManageableSpamChatIds(
-          items: chats,
-          xmppService: _xmppService,
-        ),
         messageRequests: _deriveRequestItems(
           chats,
           query: state.requestSearchQuery,
           filterId: state.requestSearchFilter,
           sortOrder: state.requestSearchSortOrder,
         ),
-        chatsUnreadCount: chats
-            .where(
-              (chat) =>
-                  !chat.archived &&
-                  !chat.hidden &&
-                  !chat.spam &&
-                  !chat.isMessageRequest &&
-                  chat.hasNonSpamMessages,
-            )
-            .fold<int>(0, (sum, chat) => sum + chat.unreadCount),
-        requestsUnreadCount: chats
-            .where(
-              (chat) =>
-                  !chat.archived &&
-                  !chat.hidden &&
-                  !chat.spam &&
-                  chat.isMessageRequest &&
-                  chat.hasNonSpamMessages,
-            )
-            .fold<int>(0, (sum, chat) => sum + chat.unreadCount),
       ),
     );
-    _updateChats(_chatItemsForScope());
   }
 
   List<Chat> _deriveRequestItems(
@@ -625,7 +634,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         requestSearchSortOrder: sortOrder,
         requestSearchFilter: filterId,
         messageRequests: _deriveRequestItems(
-          _allChats,
+          _messageRequests,
           query: query,
           filterId: filterId,
           sortOrder: sortOrder,
@@ -809,7 +818,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   static Set<String> _deriveManageableSpamChatIds({
-    required List<Chat> items,
+    required Iterable<Chat> items,
     required XmppService xmppService,
   }) => {
     for (final chat in items)
@@ -906,6 +915,11 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.openChat(jid);
   }
 
+  Future<String> ensurePrincipalChatFor(String chatId) async {
+    final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
+    return principalChat.chatId;
+  }
+
   Future<List<String>> conversationAccountAddresses({
     MessageTransport? transport,
   }) async {
@@ -922,18 +936,7 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<List<ConversationAccountChoice>> conversationAccountChoices({
     required Set<MessageTransport> transports,
-    String? switchingFromChatId,
   }) async {
-    final sourceChat = switchingFromChatId == null
-        ? null
-        : await _xmppService.loadChat(switchingFromChatId);
-    if (switchingFromChatId != null &&
-        (sourceChat == null ||
-            sourceChat.type != ChatType.chat ||
-            validatedBareAddress(sourceChat.accountJid) == null ||
-            validatedBareAddress(sourceChat.peerJid) == null)) {
-      throw XmppMessageException();
-    }
     final xmppAccounts = {
       for (final account
           in await _chatsService.xmppConversationAccountChoices())
@@ -951,11 +954,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       final xmpp = xmppAccounts[address];
       final email = emailAccounts[address];
       final ConversationAccountUnavailableReason? reason;
-      if (sourceChat != null &&
-          sameBareAddress(address, sourceChat.peerJid) &&
-          !sameBareAddress(address, sourceChat.accountJid)) {
-        reason = ConversationAccountUnavailableReason.selfConversation;
-      } else if (transports.isEmpty) {
+      if (transports.isEmpty) {
         reason = ConversationAccountUnavailableReason.unavailable;
       } else if (transports.length > 1 && (xmpp == null || email == null)) {
         reason = ConversationAccountUnavailableReason.mixedTransports;
@@ -1034,9 +1033,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           );
         }
       }
-      if (stored.type != ChatType.chat || sameBareAddress(account, peer)) {
-        throw XmppMessageException();
-      }
+      if (stored.type != ChatType.chat) throw XmppMessageException();
     } else {
       peer = validatedBareAddress(target.address)?.toLowerCase();
       if (peer == null) throw XmppMessageException();

@@ -9,10 +9,6 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
-  String get conversationAccountWouldOpenSavedMessages =>
-      'Cela ouvrirait Messages enregistrés au lieu d’une conversation avec ce contact.';
-
-  @override
   String get chatAxichatInviteAddCompact => 'Ajouter une invitation Axichat';
 
   @override
@@ -2898,7 +2894,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'L’envoi depuis une boîte connectée nécessite un compte axi.im payant. Vous pouvez toujours rédiger et enregistrer des brouillons.';
+      'L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Passer à une offre supérieure';
@@ -9354,15 +9350,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Reconnectez-vous à cette boîte dans les paramètres pour envoyer des messages. Vous pouvez toujours rédiger et enregistrer des brouillons.';
+      'Reconnectez cette boîte mail dans Paramètres pour envoyer depuis celle-ci, ou continuez avec votre compte principal.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'Cette boîte n’est pas disponible sur cet appareil. Reconnectez-la dans les paramètres. Vous pouvez toujours rédiger et enregistrer des brouillons.';
+      'Cette boîte mail n’est pas disponible sur cet appareil. Vous pouvez continuer avec votre compte principal.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Impossible d’ouvrir le chat du compte principal. Votre message a été conservé ici. Réessayez.';
+      'Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez.';
 
   @override
   String chatLinkedContinueAs(String address) {

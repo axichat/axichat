@@ -1,5 +1,4 @@
 {
-  "conversationAccountWouldOpenSavedMessages": "Cela ouvrirait Messages enregistrés au lieu d’une conversation avec ce contact.",
   "chatAxichatInviteAddCompact": "Ajouter une invitation Axichat",
   "conversationAccountXmppOnly": "XMPP uniquement",
   "conversationAccountEmailOnly": "E-mail uniquement",
@@ -3900,9 +3899,9 @@
       }
     }
   },
-  "chatExternalMailboxAuthenticationRequired": "Reconnectez-vous à cette boîte dans les paramètres pour envoyer des messages. Vous pouvez toujours rédiger et enregistrer des brouillons.",
-  "chatExternalMailboxUnavailable": "Cette boîte n’est pas disponible sur cet appareil. Reconnectez-la dans les paramètres. Vous pouvez toujours rédiger et enregistrer des brouillons.",
-  "chatLinkedContinueFailed": "Impossible d’ouvrir le chat du compte principal. Votre message a été conservé ici. Réessayez.",
+  "chatExternalMailboxAuthenticationRequired": "Reconnectez cette boîte mail dans Paramètres pour envoyer depuis celle-ci, ou continuez avec votre compte principal.",
+  "chatExternalMailboxUnavailable": "Cette boîte mail n’est pas disponible sur cet appareil. Vous pouvez continuer avec votre compte principal.",
+  "chatLinkedContinueFailed": "Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez.",
   "chatLinkedContinueAs": "Continuer en tant que {address}",
   "chatLinkedRelatedHistory": "Historique lié associé",
   "chatLinkedViewHistory": "Voir l’historique lié",
@@ -4066,7 +4065,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte connectée nécessite un compte axi.im payant. Vous pouvez toujours rédiger et enregistrer des brouillons.",
+  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.",
   "chatExternalMailboxUpgrade": "Passer à une offre supérieure",
   "chatExternalMailboxNotLinked": "Messages envoyés uniquement · Connectez {mailbox} sur cet appareil pour recevoir les e-mails entrants et accéder à l’historique.",
   "@chatExternalMailboxNotLinked": {

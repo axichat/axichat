@@ -9,10 +9,6 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
-  String get conversationAccountWouldOpenSavedMessages =>
-      'Dies würde Gespeicherte Nachrichten statt einer Unterhaltung mit diesem Kontakt öffnen.';
-
-  @override
   String get chatAxichatInviteAddCompact => 'Axichat-Einladung hinzufügen';
 
   @override
@@ -2895,7 +2891,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst weiterhin schreiben und Entwürfe speichern.';
+      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat des Hauptkontos fortfahren, ohne den Verlauf dieses Chats zu ändern.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Tarif upgraden';
@@ -9324,15 +9320,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Melde dich in den Einstellungen erneut bei diesem Postfach an, um darüber zu senden. Du kannst weiterhin schreiben und Entwürfe speichern.';
+      'Verbinde dieses Postfach in den Einstellungen erneut, um darüber zu senden, oder fahre mit deinem Hauptkonto fort.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'Dieses Postfach ist auf diesem Gerät nicht verfügbar. Verbinde es in den Einstellungen erneut. Du kannst weiterhin schreiben und Entwürfe speichern.';
+      'Dieses Postfach ist auf diesem Gerät nicht verfügbar. Du kannst mit deinem Hauptkonto fortfahren.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Der Chat des primären Kontos konnte nicht geöffnet werden. Deine Nachricht wurde hier beibehalten. Versuche es erneut.';
+      'Der Chat des Hauptkontos konnte nicht geöffnet werden. Deine Nachricht bleibt hier erhalten. Versuche es erneut.';
 
   @override
   String chatLinkedContinueAs(String address) {
