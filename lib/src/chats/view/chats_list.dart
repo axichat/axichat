@@ -1144,10 +1144,9 @@ class _ChatListTileState extends State<ChatListTile> {
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
     final surfaceBorderColor =
-        isOpen ||
-            (_focused &&
-                FocusManager.instance.highlightMode ==
-                    FocusHighlightMode.traditional)
+        _focused &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional
         ? AppTheme.focusIndicatorColor(
             preferred: colors.mutedForeground,
             fill: selectedBackground,

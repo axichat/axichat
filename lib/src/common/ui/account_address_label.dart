@@ -155,7 +155,14 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                   context.sizing.accountMenuMaxWidth,
                 ),
             maxHeight: context.sizing.popupMenuMaxHeight,
-            initialItemKey: _selectedAccount,
+            initialItemKey:
+                _accounts.any(
+                  (account) =>
+                      account.address == _selectedAccount &&
+                      account.isAvailable,
+                )
+                ? _selectedAccount
+                : null,
             actions: [
               if (_accounts.isEmpty)
                 AxiMenuAction(
