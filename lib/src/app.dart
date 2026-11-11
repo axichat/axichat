@@ -2379,8 +2379,9 @@ SystemUiOverlayStyle _systemUiOverlayStyleFor(ThemeData theme) {
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: iconBrightness,
     statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarColor: theme.scaffoldBackgroundColor,
     systemNavigationBarIconBrightness: iconBrightness,
     systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
   );
 }
