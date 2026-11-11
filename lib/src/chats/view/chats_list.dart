@@ -384,45 +384,33 @@ String _chatListTimestampLabel(
 }
 
 class _GroupChatTitle extends StatelessWidget {
-  const _GroupChatTitle({required this.title});
+  const _GroupChatTitle({required this.title, required this.favorited});
 
   final String title;
+  final bool favorited;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    return Row(
-      children: [
-        Icon(
-          LucideIcons.users,
-          size: sizing.menuItemIconSize,
-          color: colors.mutedForeground,
-        ),
-        SizedBox(width: spacing.xs),
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.designMode.isRefined
-                ? context.textTheme.chatTitle
-                : context.textTheme.small.copyWith(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-          ),
-        ),
-      ],
+    return _ChatTitleText(
+      title: title,
+      favorited: favorited,
+      group: true,
+      style: context.designMode.isRefined
+          ? context.textTheme.chatTitle
+          : context.textTheme.small.copyWith(
+              color: colors.foreground,
+              fontWeight: FontWeight.w700,
+            ),
     );
   }
 }
 
 class _VerifiedChatTitle extends StatelessWidget {
-  const _VerifiedChatTitle({required this.title});
+  const _VerifiedChatTitle({required this.title, required this.favorited});
 
   final String title;
+  final bool favorited;
 
   @override
   Widget build(BuildContext context) {
@@ -434,10 +422,9 @@ class _VerifiedChatTitle extends StatelessWidget {
       children: [
         Flexible(
           fit: FlexFit.loose,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          child: _ChatTitleText(
+            title: title,
+            favorited: favorited,
             style: context.designMode.isRefined
                 ? context.textTheme.chatTitle
                 : context.textTheme.small.copyWith(
@@ -505,26 +492,15 @@ class _EmailChatTitle extends StatelessWidget {
           size: context.sizing.iconButtonIconSize,
         ),
         SizedBox(width: spacing.xs),
-        if (chat.favorited) ...[
-          const _FavoriteChatIndicator(),
-          SizedBox(width: spacing.xs),
-        ],
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.designMode.isRefined
-                    ? context.textTheme.chatTitle
-                    : context.textTheme.small.strong.copyWith(
-                        color: colors.foreground,
-                      ),
-              ),
-            ],
+          child: _ChatTitleText(
+            title: title,
+            favorited: chat.favorited,
+            style: context.designMode.isRefined
+                ? context.textTheme.chatTitle
+                : context.textTheme.small.strong.copyWith(
+                    color: colors.foreground,
+                  ),
           ),
         ),
       ],
@@ -549,6 +525,52 @@ class _BlockedChatTileIndicator extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChatTitleText extends StatelessWidget {
+  const _ChatTitleText({
+    required this.title,
+    required this.style,
+    required this.favorited,
+    this.group = false,
+  });
+
+  final String title;
+  final TextStyle style;
+  final bool favorited;
+  final bool group;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        if (favorited)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(end: context.spacing.xs),
+              child: const _FavoriteChatIndicator(),
+            ),
+          ),
+        if (group)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(end: context.spacing.xs),
+              child: Icon(
+                LucideIcons.users,
+                size: context.sizing.menuItemIconSize,
+                color: context.colorScheme.mutedForeground,
+              ),
+            ),
+          ),
+        TextSpan(text: title),
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
 }
 
 class _FavoriteChatIndicator extends StatelessWidget {
@@ -1223,29 +1245,24 @@ class _ChatListTileState extends State<ChatListTile> {
                       selfIdentity: widget.selfIdentity,
                       title: displayName,
                     )
-                  : Row(
-                      children: [
-                        if (item.favorited) ...[
-                          const _FavoriteChatIndicator(),
-                          SizedBox(width: spacing.xs),
-                        ],
-                        Expanded(
-                          child: item.type == ChatType.groupChat
-                              ? _GroupChatTitle(title: displayName)
-                              : item.isAxiImServerAnnouncementThread
-                              ? _VerifiedChatTitle(title: displayName)
-                              : Text(
-                                  displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.designMode.isRefined
-                                      ? (showUnreadBadge
-                                            ? context.textTheme.chatTitleUnread
-                                            : context.textTheme.chatTitle)
-                                      : context.textTheme.small.strong,
-                                ),
-                        ),
-                      ],
+                  : item.type == ChatType.groupChat
+                  ? _GroupChatTitle(
+                      title: displayName,
+                      favorited: item.favorited,
+                    )
+                  : item.isAxiImServerAnnouncementThread
+                  ? _VerifiedChatTitle(
+                      title: displayName,
+                      favorited: item.favorited,
+                    )
+                  : _ChatTitleText(
+                      title: displayName,
+                      favorited: item.favorited,
+                      style: context.designMode.isRefined
+                          ? (showUnreadBadge
+                                ? context.textTheme.chatTitleUnread
+                                : context.textTheme.chatTitle)
+                          : context.textTheme.small.strong,
                     ),
             ),
           ),

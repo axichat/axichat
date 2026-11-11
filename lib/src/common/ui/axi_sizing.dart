@@ -21,7 +21,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.countBadgeMinHeight = 20,
     this.composerMinHeight = 56,
     this.composerSubjectMinHeight = 32,
-    this.chatFavoriteIconSize = 12,
+    this.chatFavoriteIconSize = 16,
     this.popupMenuItemHeight = 32,
     this.popupMenuItemIconSize = 16,
     this.popupMenuMaxHeight = 320,
