@@ -1010,7 +1010,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ),
                               isTaskFormActionLocked: _isTaskFormActionLocked,
                               isTaskCreationSubmitting:
-                                  state.isTaskCreationSubmitting,
+                                  _pendingTaskCreation?.origin ==
+                                  _TaskCreationOrigin.main,
                               onAddToCriticalPath: _queueCriticalPathForDraft,
                               onShowAddTaskSection: _showAddTaskSection,
                               onHideAddTaskSection: _hideAddTaskSection,
@@ -1045,12 +1046,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   state.isTaskCreationSubmitting,
                               unscheduledInlineSubmitting:
                                   _pendingTaskCreation?.origin ==
-                                      _TaskCreationOrigin.unscheduledInline &&
-                                  state.isTaskCreationSubmitting,
+                                  _TaskCreationOrigin.unscheduledInline,
                               reminderInlineSubmitting:
                                   _pendingTaskCreation?.origin ==
-                                      _TaskCreationOrigin.reminderInline &&
-                                  state.isTaskCreationSubmitting,
+                                  _TaskCreationOrigin.reminderInline,
                               hideCompletedUnscheduled:
                                   settingsState.hideCompletedUnscheduled,
                               hideCompletedReminders:
@@ -3310,12 +3309,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _queuedCriticalPathIds,
     );
     final locate = context.read;
-    _pendingTaskCreation = (
-      origin: _TaskCreationOrigin.main,
-      phase: _TaskCreationPhase.dispatched,
-      restoreTitleFocus: restoreTitleFocus,
-      submittedTitleText: _titleController.text,
-    );
+    setState(() {
+      _pendingTaskCreation = (
+        origin: _TaskCreationOrigin.main,
+        phase: _TaskCreationPhase.dispatched,
+        restoreTitleFocus: restoreTitleFocus,
+        submittedTitleText: _titleController.text,
+      );
+    });
     if (restoreTitleFocus) {
       _titleFocusNode.requestFocus();
     }
