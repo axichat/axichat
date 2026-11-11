@@ -200,6 +200,7 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
           return;
         }
         final report = await _emailService.fanOutSend(
+          source: const ChosenSendAccount(kDemoSelfJid),
           targets: [demoIntent],
           body: body,
         );
@@ -234,7 +235,8 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         return;
       }
       final result = await _emailService.sendToAddress(
-        address: account!.address,
+        accountAddress: account!.address,
+        address: account.address,
         displayName: displayName,
         body: body,
       );

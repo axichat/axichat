@@ -9769,7 +9769,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final resolved = await _messageService.resolveSendRecipients(
       recipients: recipients.includedRecipients,
-      sourceChatId: chat.chatId,
+      source: ExistingSendConversation(chat.chatId),
       emailService: _emailService,
     );
     return (
@@ -11622,6 +11622,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final effectiveShareId = shareId ?? ShareTokenCodec.generateShareId();
     try {
       final report = await service.fanOutSend(
+        source: ExistingSendConversation(chat.chatId),
         targets: targets,
         body: text,
         htmlBody: htmlBody,

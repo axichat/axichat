@@ -381,10 +381,12 @@ final class EmailSendSuccess {
   const EmailSendSuccess({
     required this.recipientAddress,
     required this.senderAddress,
+    required this.principalAddress,
   });
 
   final String recipientAddress;
   final String? senderAddress;
+  final String principalAddress;
 }
 
 final class EmailEncryptionAccountInfo {
@@ -5494,6 +5496,7 @@ class EmailService {
       if (accountJid == null || peerJid == null) {
         throw const EmailProvisioningAccountUnavailableException();
       }
+      final name = displayName?.trim();
       final chat = await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
         if (scope != _requireActiveScope() ||
@@ -5501,12 +5504,24 @@ class EmailService {
             !canSendFromAddress(accountAddress)) {
           throw const EmailProvisioningAccountUnavailableException();
         }
-        return db.ensureDirectChat(
-          accountJid: accountJid,
-          peerJid: peerJid,
-          transport: MessageTransport.email,
-          provisional: true,
-        );
+        return db.transaction(() async {
+          final existing = await db.getDirectChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+          );
+          final chat = await db.ensureDirectChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+            transport: MessageTransport.email,
+            provisional: true,
+          );
+          if (existing != null || name == null || name.isEmpty) return chat;
+          await db.updateChat(
+            chatId: chat.chatId,
+            changes: ChatsCompanion(title: Value(name)),
+          );
+          return chat.copyWith(title: name);
+        });
       });
       if (scope != _requireActiveScope() ||
           generation != _credentialSession.generation) {
@@ -5627,6 +5642,7 @@ class EmailService {
     }
     final generation = _credentialSession.generation;
     final transport = _transport;
+    final principalAddress = _requiredPrincipalAddress();
     final result = await send();
     if (result is! EmailSubmissionAccepted) return result;
     final record = _EmailSubmissionRecord(
@@ -5658,7 +5674,11 @@ class EmailService {
       if (recorded.localPersistenceFailed) {
         _pendingSubmissionRecords[record.key] = record;
       }
-      _reportSuccessfulEmailSend(chat: chat, accountId: accountId);
+      _reportSuccessfulEmailSend(
+        chat: chat,
+        accountId: accountId,
+        principalAddress: principalAddress,
+      );
     }
     return recorded;
   }
@@ -5833,6 +5853,7 @@ class EmailService {
   void _reportSuccessfulEmailSend({
     required Chat chat,
     required int accountId,
+    required String principalAddress,
   }) {
     final recipientAddress = _recipientAddressForChat(chat);
     final senderAddress = _requiredOutgoingSenderJid(
@@ -5842,12 +5863,14 @@ class EmailService {
     _reportSuccessfulEmailAddresses(
       recipientAddress: recipientAddress,
       senderAddress: senderAddress,
+      principalAddress: principalAddress,
     );
   }
 
   void _reportSuccessfulEmailAddresses({
     required String recipientAddress,
     required String? senderAddress,
+    required String principalAddress,
   }) {
     final recipient = recipientAddress.trim();
     if (recipient.isEmpty) {
@@ -5858,6 +5881,7 @@ class EmailService {
       EmailSendSuccess(
         recipientAddress: recipient,
         senderAddress: sender == null || sender.isEmpty ? null : sender,
+        principalAddress: principalAddress,
       ),
     );
   }
@@ -6197,6 +6221,7 @@ class EmailService {
   }
 
   Future<FanOutSendReport> fanOutSend({
+    required ComposerSendSource source,
     required List<EmailRecipientIntent> targets,
     String? body,
     String? htmlBody,
@@ -6267,6 +6292,21 @@ class EmailService {
     }
     await _ensureReady();
     final db = await _databaseBuilder();
+    final String? accountAddress;
+    switch (source) {
+      case ChosenSendAccount(:final accountJid):
+        accountAddress = normalizedAddressValue(accountJid);
+      case ExistingSendConversation(:final chatId):
+        final chat = await db.getChat(chatId);
+        if (chat == null || chat.isDetachedArchive) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
+        accountAddress = normalizedAddressValue(chat.accountJid);
+    }
+    if (accountAddress == null || !canSendFromAddress(accountAddress)) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final String sendingAccountAddress = accountAddress;
     final Chat? quotedChat;
     final String? replyToRfc724Mid;
     if (quotedMessage == null) {
@@ -6291,7 +6331,10 @@ class EmailService {
       effectiveSubject = normalizedSubject;
     }
     final submissionGeneration = _credentialSession.generation;
-    final resolution = await _resolveFanOutTargets(targets);
+    final resolution = await _resolveFanOutTargets(
+      targets,
+      accountAddress: accountAddress,
+    );
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
       return FanOutSendReport(
@@ -6393,6 +6436,15 @@ class EmailService {
           );
         }
         final resolvedBinding = await _bindEmailChat(entry.chatId);
+        if (!sameBareAddress(
+              resolvedBinding.account.address,
+              sendingAccountAddress,
+            ) ||
+            !sameBareAddress(resolvedBinding.chat.peerJid, entry.peerJid) ||
+            submissionGeneration != _credentialSession.generation ||
+            !canSendFromAddress(sendingAccountAddress)) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
         binding = resolvedBinding;
         final chatId = resolvedBinding.deltaChatId;
         for (final MessageCopyData copy in existingCopies) {
@@ -6575,6 +6627,7 @@ class EmailService {
   }
 
   Future<FanOutSendReport> sendCalendarSchedulingMessage({
+    required String accountAddress,
     required List<EmailRecipientIntent> targets,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -6584,6 +6637,7 @@ class EmailService {
     String? quotedStanzaId,
     int? quotedDeltaMsgId,
   }) => fanOutSend(
+    source: ChosenSendAccount(accountAddress),
     targets: targets,
     attachment: attachment,
     htmlCaption: htmlBody,
@@ -7021,16 +7075,23 @@ class EmailService {
   }
 
   Future<EmailSubmissionResult> sendToAddress({
+    required String accountAddress,
     required String address,
     String? displayName,
     required String body,
     String? subject,
   }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
-    final chat = await ensureChatForAddress(
+    final chat = await ensureChatForAccountAddress(
+      accountAddress: accountAddress,
       address: address,
       displayName: displayName,
+      provisional: true,
     );
+    if (!sameBareAddress(chat.accountJid, accountAddress) ||
+        !sameBareAddress(chat.peerJid, address)) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
     return sendMessage(chatId: chat.chatId, body: body, subject: subject);
   });
 
@@ -12595,6 +12656,7 @@ class EmailService {
     _reportSuccessfulEmailAddresses(
       recipientAddress: recipientAddress,
       senderAddress: kDemoSelfJid,
+      principalAddress: kDemoSelfJid,
     );
     unawaited(
       Future<void>.delayed(
@@ -12675,6 +12737,7 @@ class EmailService {
     _reportSuccessfulEmailAddresses(
       recipientAddress: recipientAddress,
       senderAddress: kDemoSelfJid,
+      principalAddress: kDemoSelfJid,
     );
     unawaited(
       Future<void>.delayed(
@@ -12765,7 +12828,10 @@ class EmailService {
       List<_ResolvedFanOutTarget> unresolved,
     })
   >
-  _resolveFanOutTargets(List<EmailRecipientIntent> targets) async {
+  _resolveFanOutTargets(
+    List<EmailRecipientIntent> targets, {
+    required String accountAddress,
+  }) async {
     final chatByJid = <String, Chat>{};
     final targetsByChatJid = <String, List<_ResolvedFanOutTarget>>{};
     final unresolved = <_ResolvedFanOutTarget>[];
@@ -12779,8 +12845,13 @@ class EmailService {
       final chunk = entries.skip(index).take(_fanOutConcurrentOps).toList();
       final results = await Future.wait(
         chunk.map(
-          (entry) async =>
-              MapEntry(entry.key, await _resolveFanOutIntent(entry.value)),
+          (entry) async => MapEntry(
+            entry.key,
+            await _resolveFanOutIntent(
+              entry.value,
+              accountAddress: accountAddress,
+            ),
+          ),
         ),
       );
       for (final result in results) {
@@ -12807,7 +12878,10 @@ class EmailService {
     );
   }
 
-  Future<Chat?> _resolveFanOutIntent(EmailRecipientIntent target) async {
+  Future<Chat?> _resolveFanOutIntent(
+    EmailRecipientIntent target, {
+    required String accountAddress,
+  }) async {
     final sourceChatId = target.sourceChatId?.trim();
     final normalizedTarget = normalizedAddressValue(target.address);
     if (sourceChatId != null && sourceChatId.isNotEmpty) {
@@ -12820,16 +12894,20 @@ class EmailService {
       if (stored == null ||
           stored.type != ChatType.chat ||
           storedPeerJid == null ||
+          !sameBareAddress(stored.accountJid, accountAddress) ||
           !sameBareAddress(storedPeerJid, normalizedTarget)) {
         return null;
       }
       return _storedEmailOutboundChat(chatId: stored.chatId);
     }
-    final chat = await ensureChatForAddress(
+    final chat = await ensureChatForAccountAddress(
+      accountAddress: accountAddress,
       address: target.address,
       displayName: target.displayName,
+      provisional: true,
     );
-    if (!chat.normalizedIdentityKeys.contains(normalizedTarget)) {
+    if (!sameBareAddress(chat.accountJid, accountAddress) ||
+        !sameBareAddress(chat.peerJid, normalizedTarget)) {
       return null;
     }
     return chat;
@@ -16698,6 +16776,8 @@ class EmailService {
     required List<Message> messages,
   }) async {
     await _ensureReady();
+    final generation = _credentialSession.generation;
+    final principalAddress = _requiredPrincipalAddress();
     final chat = await _storedEmailOutboundChat(chatId: chatId);
     if (messages.any((message) => message.chatId != chat.chatId)) {
       throw StateError(
@@ -16759,8 +16839,12 @@ class EmailService {
       messageIds.toList(growable: false),
       accountId: account.deltaAccountId,
     );
-    if (sent) {
-      _reportSuccessfulEmailSend(chat: chat, accountId: account.deltaAccountId);
+    if (sent && generation == _credentialSession.generation) {
+      _reportSuccessfulEmailSend(
+        chat: chat,
+        accountId: account.deltaAccountId,
+        principalAddress: principalAddress,
+      );
     }
     return sent;
   }

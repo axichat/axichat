@@ -1203,15 +1203,15 @@ class DraftFormState extends State<DraftForm> {
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
       .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
 
-  Future<String?> _selectSendingAccount() async {
+  Future<ComposerSendSource?> _selectSendingAccount() async {
     try {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
       );
       if (!mounted || prepared == null) return null;
-      setState(() => _recipients = prepared.recipients);
-      return prepared.accountJid;
+      setState(() => _recipients = List.of(prepared.recipients));
+      return prepared.source;
     } on XmppException {
       if (!mounted) return null;
     } on EmailProvisioningException {
@@ -3040,9 +3040,9 @@ class DraftFormState extends State<DraftForm> {
         .read<SettingsCubit>()
         .setEmailSendConfirmation;
     final endpointConfig = settingsState.endpointConfig;
-    final accountJid = await _selectSendingAccount();
+    final source = await _selectSendingAccount();
     if (!mounted) return;
-    if (accountJid == null) {
+    if (source == null) {
       setState(() {
         _pendingAttachments = _resetUploadingPendingAttachments();
       });
@@ -3119,7 +3119,7 @@ class DraftFormState extends State<DraftForm> {
         causalToken: _baseCausalToken,
         recipientSelections: recipientSelections,
         recipients: includedRecipients,
-        accountJid: accountJid,
+        source: source,
         body: _draftIntroText(),
         shareTokenSignatureEnabled: settingsState.shareTokenSignatureEnabled,
         ownerId: _sendOwnerId,

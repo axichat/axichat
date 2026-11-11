@@ -97,6 +97,7 @@ class _AccessibilityStepEntry extends Equatable {
   const _AccessibilityStepEntry({
     required this.kind,
     this.purpose,
+    this.conversationId,
     this.recipients = const <AccessibilityContact>[],
     this.draftId,
     this.draftCausalToken,
@@ -109,6 +110,7 @@ class _AccessibilityStepEntry extends Equatable {
 
   final AccessibilityStepKind kind;
   final AccessibilityFlowPurpose? purpose;
+  final String? conversationId;
   final List<AccessibilityContact> recipients;
   final int? draftId;
   final DraftCausalToken? draftCausalToken;
@@ -131,6 +133,7 @@ class _AccessibilityStepEntry extends Equatable {
   _AccessibilityStepEntry copyWith({
     AccessibilityStepKind? kind,
     AccessibilityFlowPurpose? purpose,
+    String? conversationId,
     List<AccessibilityContact>? recipients,
     Object? draftId = _unset,
     Object? draftCausalToken = _unset,
@@ -141,6 +144,10 @@ class _AccessibilityStepEntry extends Equatable {
   }) => _AccessibilityStepEntry(
     kind: kind ?? this.kind,
     purpose: purpose ?? this.purpose,
+    conversationId: switch (conversationId) {
+      final value? => value,
+      null => this.conversationId,
+    },
     recipients: recipients ?? this.recipients,
     draftId: draftId == _unset ? this.draftId : draftId as int?,
     draftCausalToken: draftCausalToken == _unset
@@ -157,6 +164,7 @@ class _AccessibilityStepEntry extends Equatable {
   List<Object?> get props => [
     kind,
     purpose,
+    conversationId,
     recipients,
     draftId,
     draftCausalToken,

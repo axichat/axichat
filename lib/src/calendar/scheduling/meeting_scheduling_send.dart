@@ -36,6 +36,7 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
       await file.writeAsString(ics, flush: true);
       final FanOutSendReport report = await _emailService
           .sendCalendarSchedulingMessage(
+            accountAddress: _requiredLocalAddress(meetingKey.deltaAccountId),
             targets: recipients,
             attachment: Attachment(
               path: file.path,

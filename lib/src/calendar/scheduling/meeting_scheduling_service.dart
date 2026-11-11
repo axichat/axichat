@@ -1420,6 +1420,7 @@ final class MeetingSchedulingService {
         accountJid: accountAddress,
         peerJid: peerAddress,
         transport: MessageTransport.email,
+        provisional: true,
       );
       if (!await _emailService.canSendInChat(chat.chatId)) {
         throw const EmailServiceExternalSendingUnavailableException();

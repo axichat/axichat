@@ -563,15 +563,19 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
-    final String? accountJid;
+    final lockedChat = _lockedChat;
+    final ComposerSendSource source;
     try {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
+        conversation: lockedChat == null
+            ? null
+            : ExistingSendConversation(lockedChat.chatId),
       );
       if (!mounted || prepared == null) return;
-      setState(() => _recipients = prepared.recipients);
-      accountJid = prepared.accountJid;
+      setState(() => _recipients = List.of(prepared.recipients));
+      source = prepared.source;
     } on XmppException {
       if (mounted) _showError(context.l10n.conversationAccountUnavailable);
       return;
@@ -582,8 +586,9 @@ class _CalendarAvailabilityShareScreenState
       if (mounted) _showError(context.l10n.conversationAccountUnavailable);
       return;
     }
-    final partition = _recipients.includedRecipients.sendPartition;
-    if (!_recipients.includedRecipients.canSend) {
+    final sendRecipients = _recipients.includedRecipients;
+    final partition = sendRecipients.sendPartition;
+    if (!sendRecipients.canSend) {
       _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
@@ -598,7 +603,16 @@ class _CalendarAvailabilityShareScreenState
       _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
-    final ownerJid = accountJid;
+    final ownerJid = switch (source) {
+      ChosenSendAccount(:final accountJid) => accountJid,
+      ExistingSendConversation() => normalizedBareAddressValue(
+        lockedChat?.accountJid,
+      ),
+    };
+    if (ownerJid == null) {
+      _showError(context.l10n.conversationAccountUnavailable);
+      return;
+    }
     final String? tzid = _resolveTimeZone(_localModel);
     final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
@@ -668,8 +682,8 @@ class _CalendarAvailabilityShareScreenState
         return;
       }
       final DraftSendOutcome outcome = await sendDraft(
-        recipients: _recipients.includedRecipients,
-        accountJid: accountJid,
+        recipients: sendRecipients,
+        source: source,
         body: '',
         shareTokenSignatureEnabled: false,
         ownerId: _sendOwnerId,

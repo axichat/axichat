@@ -655,7 +655,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<DraftSendOutcome> sendDraft({
     required List<ComposerRecipient> recipients,
-    String? accountJid,
+    required ComposerSendSource source,
     required String body,
     required bool shareTokenSignatureEnabled,
     String? ownerId,
@@ -665,7 +665,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
   }) => _sendDraftTransport(
     recipients: recipients,
-    accountJid: accountJid,
+    source: source,
     body: body,
     shareTokenSignatureEnabled: shareTokenSignatureEnabled,
     ownerId: ownerId,
@@ -681,7 +681,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required Map<ComposerRecipientKey, DraftRecipientSelection>
     recipientSelections,
     required List<ComposerRecipient> recipients,
-    String? accountJid,
+    required ComposerSendSource source,
     required String body,
     required bool shareTokenSignatureEnabled,
     required String ownerId,
@@ -727,7 +727,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                   attachments.isEmpty)) {
             return _sendDraftTransport(
               recipients: recipients,
-              accountJid: accountJid,
+              source: source,
               body: body,
               shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
@@ -842,7 +842,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             }
             final outcome = await _sendDraftTransport(
               recipients: recipients,
-              accountJid: accountJid,
+              source: source,
               body: body,
               shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
@@ -894,7 +894,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<DraftSendOutcome> _sendDraftTransport({
     required List<ComposerRecipient> recipients,
-    String? accountJid,
+    required ComposerSendSource source,
     required String body,
     required bool shareTokenSignatureEnabled,
     String? ownerId,
@@ -1008,7 +1008,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     try {
       final resolved = await _messageService.resolveSendRecipients(
         recipients: recipients,
-        accountJid: accountJid,
+        source: source,
         emailService: _emailService,
       );
       final partition = resolved.sendPartition;
@@ -1049,6 +1049,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (emailTargets.isNotEmpty) {
         emailAttempted = true;
         final emailResult = await _sendEmailDraft(
+          source: source,
           targets: emailTargets,
           content: emailContent!,
           attachments: attachments,
@@ -1440,6 +1441,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<_DraftEmailSendResult> _sendEmailDraft({
+    required ComposerSendSource source,
     required List<EmailRecipientIntent> targets,
     required ({
       String? subject,
@@ -1480,6 +1482,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         return;
       }
       final report = await emailService.fanOutSend(
+        source: source,
         targets: activeTargets,
         body: body,
         htmlBody: htmlBody,

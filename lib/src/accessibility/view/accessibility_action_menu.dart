@@ -101,8 +101,7 @@ String? _activeConversationIdFor(_AccessibilityStepEntry entry) {
       entry.kind != AccessibilityStepKind.conversation) {
     return null;
   }
-  if (entry.recipients.isEmpty) return null;
-  return entry.recipients.first.chatId;
+  return entry.conversationId;
 }
 
 int _unreadCountFor(
@@ -1571,6 +1570,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       final newEntry = _AccessibilityStepEntry(
         kind: AccessibilityStepKind.conversation,
         purpose: AccessibilityFlowPurpose.openChat,
+        conversationId: chatId,
         recipients: [
           contact.copyWith(recipient: contact.recipient.copyWith(pinned: true)),
         ],
@@ -1582,6 +1582,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
               nextStack.last.kind == AccessibilityStepKind.conversation ||
               nextStack.last.kind == AccessibilityStepKind.composer)) {
         nextStack[nextStack.length - 1] = nextStack.last.copyWith(
+          conversationId: chatId,
           recipients: [
             contact.copyWith(
               recipient: contact.recipient.copyWith(pinned: true),
@@ -3339,7 +3340,7 @@ class _AccessibilityComposerSurfaceState
         ),
       ),
     );
-    final String? accountJid;
+    final ComposerSendSource source;
     if (entry.kind == AccessibilityStepKind.composer) {
       final prepared = await prepareMessageSend(
         context,
@@ -3347,9 +3348,16 @@ class _AccessibilityComposerSurfaceState
       );
       if (!mounted || prepared == null) return;
       recipients = List<ComposerRecipient>.unmodifiable(prepared.recipients);
-      accountJid = prepared.accountJid;
+      source = prepared.source;
     } else {
-      accountJid = null;
+      final chatId = _activeConversationIdFor(entry);
+      if (chatId == null) {
+        owner._setComposerFeedback(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
+        );
+        return;
+      }
+      source = ExistingSendConversation(chatId);
     }
     final partition = recipients.includedRecipients.sendPartition;
     if (!recipients.includedRecipients.canSend) {
@@ -3387,7 +3395,7 @@ class _AccessibilityComposerSurfaceState
         authoritativeRecipients: authoritativeRecipients,
       ),
       recipients: recipients,
-      accountJid: accountJid,
+      source: source,
       body: body,
       shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
       ownerId: _sendOwnerId,
@@ -3535,18 +3543,7 @@ class _ComposerSection extends StatelessWidget {
                                   context,
                                 )._removeRecipient(recipient.recipientKey)
                               : null,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(recipient.displayName),
-                              if (recipient.target.chat case final chat?)
-                                Text(
-                                  '${context.l10n.conversationSendingAccount}: ${chat.accountJid}',
-                                  style: context.textTheme.muted,
-                                ),
-                            ],
-                          ),
+                          child: Text(recipient.displayName),
                         ),
                       )
                       .toList(),

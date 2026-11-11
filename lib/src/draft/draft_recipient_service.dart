@@ -12,43 +12,37 @@ extension DraftRecipientResolution on MessageService {
   Future<List<ComposerRecipient>> resolveSendRecipients({
     required List<ComposerRecipient> recipients,
     required EmailService? emailService,
-    String? accountJid,
-    String? sourceChatId,
+    required ComposerSendSource source,
   }) async {
     final included = recipients.includedRecipients;
     if (!included.canSend) throw XmppMessageException();
-    String? account = accountJid == null
-        ? null
-        : validatedBareAddress(accountJid)?.toLowerCase();
-    if (accountJid != null && account == null) throw XmppMessageException();
-    if (sourceChatId != null) {
-      if (accountJid != null) throw XmppMessageException();
-      final source = await loadChat(sourceChatId);
-      if (source == null || source.isDetachedArchive) {
-        throw XmppMessageException();
-      }
-      account = normalizedBareAddressValue(source.accountJid);
-      if (account == null) throw XmppMessageException();
-    }
-    final boundChats = <ComposerRecipientKey, Chat>{};
-    for (final recipient in included) {
-      final source = recipient.target.chat;
-      if (source == null) continue;
-      final stored = await loadChat(source.chatId);
-      if (stored == null ||
-          stored.isDetachedArchive ||
-          stored.accountJid != source.accountJid ||
-          stored.peerJid != source.peerJid) {
-        throw XmppMessageException();
-      }
-      final owner = validatedBareAddress(stored.accountJid)?.toLowerCase();
-      if (owner == null || (account != null && account != owner)) {
-        throw XmppMessageException();
-      }
-      account = owner;
-      boundChats[recipient.recipientKey] = stored;
+    final String? account;
+    switch (source) {
+      case ChosenSendAccount(:final accountJid):
+        account = normalizedBareAddressValue(accountJid);
+      case ExistingSendConversation(:final chatId):
+        final chat = await loadChat(chatId);
+        if (chat == null || chat.isDetachedArchive) {
+          throw XmppMessageException();
+        }
+        account = normalizedBareAddressValue(chat.accountJid);
     }
     if (account == null) throw XmppMessageException();
+    final boundChats = <ComposerRecipientKey, Chat>{};
+    for (final recipient in included) {
+      final selected = recipient.target.chat;
+      if (selected == null) continue;
+      final stored = await loadChat(selected.chatId);
+      if (stored == null ||
+          stored.isDetachedArchive ||
+          !sameBareAddress(stored.accountJid, selected.accountJid) ||
+          !sameBareAddress(stored.peerJid, selected.peerJid) ||
+          !sameBareAddress(stored.accountJid, account) ||
+          !sameBareAddress(stored.peerJid, recipient.target.composeAddress)) {
+        throw XmppMessageException();
+      }
+      boundChats[recipient.recipientKey] = stored;
+    }
     final resolved = <ComposerRecipient>[];
     for (final recipient in included) {
       final peer = recipient.target.composeAddress?.toLowerCase();
@@ -76,6 +70,7 @@ extension DraftRecipientResolution on MessageService {
           MessageTransport.xmpp => await ensureXmppChatForPeer(
             accountJid: account,
             peerJid: peer,
+            provisional: true,
           ),
           MessageTransport.email =>
             emailService == null
@@ -84,6 +79,7 @@ extension DraftRecipientResolution on MessageService {
                     accountAddress: account,
                     address: peer,
                     displayName: recipient.target.displayName,
+                    provisional: true,
                   ),
         };
       }
@@ -94,17 +90,17 @@ extension DraftRecipientResolution on MessageService {
           normalizedBareAddressValue(stored.peerJid) != peer) {
         throw XmppMessageException();
       }
-      resolved.add(
-        recipient.withTarget(
-          Contact.chat(
-            chat: stored,
-            transport: transport,
-            shareSignatureEnabled:
-                stored.shareSignatureEnabled ??
-                recipient.target.shareSignatureEnabled,
-          ),
-        ),
+      final target = Contact.chat(
+        chat: stored,
+        transport: transport,
+        shareSignatureEnabled:
+            stored.shareSignatureEnabled ??
+            recipient.target.shareSignatureEnabled,
       );
+      if (!sameBareAddress(target.composeAddress, peer)) {
+        throw XmppMessageException();
+      }
+      resolved.add(recipient.withTarget(target));
     }
     return List.unmodifiable(resolved);
   }

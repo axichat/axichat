@@ -292,10 +292,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           isRemoving: _removingChips.containsKey(recipient.key),
           child: _RecipientChip(
             recipient: recipient,
-            showAccount:
-                !widget.allowAddressTargets ||
-                recipient.target.chat != null ||
-                recipient.target.chatType != ChatType.chat,
             avatarPathsByJid: avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showAddress: _revealedAddressKeys.contains(recipient.key),
@@ -605,7 +601,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           normalizedPath.isEmpty) {
         return;
       }
-      next[normalizedKey] = normalizedPath;
+      next.putIfAbsent(normalizedKey, () => normalizedPath);
     }
 
     for (final item in widget.rosterItems) {
@@ -1306,7 +1302,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 class _RecipientChip extends StatelessWidget {
   const _RecipientChip({
     required this.recipient,
-    required this.showAccount,
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showAddress,
@@ -1317,7 +1312,6 @@ class _RecipientChip extends StatelessWidget {
   });
 
   final ComposerRecipient recipient;
-  final bool showAccount;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
@@ -1418,20 +1412,10 @@ class _RecipientChip extends StatelessWidget {
   }
 
   String _label(BuildContext context) {
-    final account = normalizedBareAddressValue(
-      recipient.target.chat?.accountJid,
-    );
     if (showAddress) {
-      final chat = recipient.target.chat;
-      final address = chat == null
-          ? recipient.target.resolvedAddress
-          : chat.defaultTransport.isEmail
-          ? chat.emailAddress
-          : chat.peerJid;
-      if (showAccount && address != null && account != null) {
-        return '$address · ${context.l10n.conversationSendingAccount}: $account';
-      }
-      return recipient.target.jid;
+      final address = recipient.target.composeAddress;
+      if (address == null) return context.l10n.recipientsFallbackLabel;
+      return address;
     }
     final displayName = recipient.target.displayName.trim();
     return displayName.isNotEmpty
@@ -1443,7 +1427,8 @@ class _RecipientChip extends StatelessWidget {
     if (!colorfulAvatars) {
       return colors.secondary;
     }
-    return stringToColor(recipient.target.colorSeed);
+    final address = normalizedBareAddressValue(recipient.target.composeAddress);
+    return address == null ? colors.secondary : stringToColor(address);
   }
 
   Color _foregroundColor(Color background, ShadColorScheme scheme) {
@@ -1469,30 +1454,24 @@ class _RecipientChipAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chat = target.chat;
+    final address = normalizedBareAddressValue(target.composeAddress);
+    if (address == null) return const SizedBox.shrink();
     final avatarSize = size ?? context.sizing.recipientAvatarSize;
     final AvatarPresentation avatar;
-    if (chat != null) {
-      avatar = chat.avatarPresentation(
-        selfAvatar: selfIdentity,
-        avatarOverride: Avatar.tryParse(
-          path: _avatarPathForChat(chat),
-          hash: null,
-        ),
-      );
+    if (isAxichatWelcomeThreadJid(address) ||
+        isAxiImServerAnnouncementJid(address)) {
+      avatar = AvatarPresentation.appIcon(label: address, colorSeed: address);
     } else {
-      final address = target.resolvedAddress;
-      if (address == null) {
-        return const SizedBox.shrink();
-      }
+      final isSelf = sameBareAddress(address, selfIdentity.jid);
+      final storedAvatar = Avatar.tryParse(
+        path: avatarPathsByJid[address],
+        hash: null,
+      );
       avatar = AvatarPresentation.avatar(
         label: address,
         colorSeed: address,
-        avatar: Avatar.tryParse(
-          path: _avatarPathForContact(target),
-          hash: null,
-        ),
-        loading: false,
+        avatar: isSelf ? selfIdentity.avatar ?? storedAvatar : storedAvatar,
+        loading: isSelf && selfIdentity.hydrating,
       );
     }
     return SizedBox.square(
@@ -1505,32 +1484,6 @@ class _RecipientChipAvatar extends StatelessWidget {
               shape: AxiAvatarShape.squircle,
             ),
     );
-  }
-
-  String? _avatarPathForKey(String? key) {
-    final normalized = key?.trim().toLowerCase();
-    if (normalized == null || normalized.isEmpty) return null;
-    return avatarPathsByJid[normalized];
-  }
-
-  String? _avatarPathForChat(Chat chat) {
-    for (final key in chat.identityAddresses) {
-      final entry = _avatarPathForKey(key);
-      if (entry != null) {
-        return entry;
-      }
-    }
-    return null;
-  }
-
-  String? _avatarPathForContact(Contact contact) {
-    for (final key in contact.identityAddresses) {
-      final entry = _avatarPathForKey(key);
-      if (entry != null) {
-        return entry;
-      }
-    }
-    return null;
   }
 }
 
@@ -2612,10 +2565,11 @@ class _AutocompleteOption extends StatelessWidget {
         skipTraversal: true,
         selected: selected,
         onPressed: () => onSelected(option),
-        leading: _SuggestionAvatar(
-          option: option,
+        leading: _RecipientChipAvatar(
+          target: option,
           avatarPathsByJid: avatarPathsByJid,
           selfIdentity: selfIdentity,
+          size: context.sizing.compactControlSize,
         ),
         trailing: Icon(
           Icons.north_east,
@@ -2845,57 +2799,6 @@ class _RecipientHeaderAvatar extends StatelessWidget {
         selfIdentity: selfIdentity,
         size: recipientAvatarSize - (borderWidth * 2),
       ),
-    );
-  }
-}
-
-class _SuggestionAvatar extends StatelessWidget {
-  const _SuggestionAvatar({
-    required this.option,
-    required this.avatarPathsByJid,
-    required this.selfIdentity,
-  });
-
-  final Contact option;
-  final Map<String, String> avatarPathsByJid;
-  final SelfAvatar selfIdentity;
-
-  @override
-  Widget build(BuildContext context) {
-    if (option.chat != null) {
-      final chat = option.chat!;
-      final avatarData = chat.avatarPresentation(selfAvatar: selfIdentity);
-      if (avatarData.isAppIcon) {
-        return const AxichatAppIconAvatar(size: 32);
-      }
-      return HydratedAxiAvatar(
-        avatar: avatarData,
-        size: 32,
-        shape: AxiAvatarShape.squircle,
-      );
-    }
-    final jid = option.recipientId ?? '';
-    String? avatarPath;
-    for (final key in option.identityAddresses) {
-      final normalized = key.trim().toLowerCase();
-      if (normalized.isEmpty) {
-        continue;
-      }
-      final entry = avatarPathsByJid[normalized];
-      if (entry != null) {
-        avatarPath = entry;
-        break;
-      }
-    }
-    return HydratedAxiAvatar(
-      avatar: AvatarPresentation.avatar(
-        label: jid,
-        colorSeed: jid,
-        avatar: Avatar.tryParse(path: avatarPath, hash: null),
-        loading: false,
-      ),
-      size: 32,
-      shape: AxiAvatarShape.squircle,
     );
   }
 }

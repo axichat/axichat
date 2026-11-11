@@ -15,6 +15,7 @@ import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
@@ -2491,6 +2492,16 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
         if (featureFeedback.isNotEmpty)
           '${context.l10n.profileFeedbackFeatureQuestion}\n$featureFeedback',
       ].join('\n\n');
+      final accounts = await context
+          .read<ChatsCubit>()
+          .conversationAccountChoices(transports: {MessageTransport.email});
+      if (!mounted || widget.accountJid != accountJid) return;
+      final sender = await showConversationAccountDialog(
+        context,
+        accounts: accounts,
+        transport: MessageTransport.email,
+      );
+      if (!mounted || widget.accountJid != accountJid || sender == null) return;
       if (context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
         final decision = await confirmEmailSend(
           context,
@@ -2515,6 +2526,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
         }
       }
       final sent = await context.read<FeedbackEmailCubit>().sendFeedback(
+        accountAddress: sender,
         recipientAddresses: recipientAddresses,
         body: body,
         subject: context.l10n.profileFeedbackEmailSubject,

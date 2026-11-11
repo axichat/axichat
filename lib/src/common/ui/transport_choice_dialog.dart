@@ -40,12 +40,18 @@ class PrincipalAccountActionNotice extends StatelessWidget {
       );
 }
 
-Future<({List<ComposerRecipient> recipients, String accountJid})?>
+Future<({List<ComposerRecipient> recipients, ComposerSendSource source})?>
 prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
+  ExistingSendConversation? conversation,
 }) async {
-  final prepared = List<ComposerRecipient>.of(recipients);
+  final prepared = <ComposerRecipient>[
+    for (final recipient in recipients)
+      conversation == null
+          ? recipient.withTarget(recipient.target.asComposeAddress)
+          : recipient,
+  ];
   for (var index = 0; index < prepared.length; index++) {
     final recipient = prepared[index];
     if (!recipient.included || !recipient.needsTransportSelection) continue;
@@ -68,12 +74,19 @@ prepareMessageSend(
       (!endpoint.xmppEnabled && included.hasXmppRecipients)) {
     throw XmppMessageException();
   }
-  final bound = included.where((recipient) => recipient.target.chat != null);
-  if (bound.isNotEmpty) {
-    final account = bound.sendingAccountAddress;
-    if (account == null) throw XmppMessageException();
-    return (recipients: prepared, accountJid: account);
+  final snapshot = List<ComposerRecipient>.unmodifiable(prepared);
+  if (conversation != null) {
+    return (recipients: snapshot, source: conversation);
   }
+  final roomOwners = <String>{};
+  for (final recipient in included) {
+    final room = recipient.target.chat;
+    if (room == null || room.type != ChatType.groupChat) continue;
+    final owner = normalizedBareAddressValue(room.accountJid);
+    if (owner == null) throw XmppMessageException();
+    roomOwners.add(owner);
+  }
+  if (roomOwners.length > 1) throw XmppMessageException();
   final accounts = await context.read<ChatsCubit>().conversationAccountChoices(
     transports: included
         .map((recipient) => recipient.target.configuredTransport)
@@ -83,10 +96,16 @@ prepareMessageSend(
   if (!context.mounted) return null;
   final account = await showConversationAccountDialog(
     context,
-    accounts: accounts,
+    accounts: roomOwners.isEmpty
+        ? accounts
+        : accounts
+              .where(
+                (choice) => sameBareAddress(choice.address, roomOwners.single),
+              )
+              .toList(growable: false),
   );
   if (!context.mounted || account == null) return null;
-  return (recipients: prepared, accountJid: account);
+  return (recipients: snapshot, source: ChosenSendAccount(account));
 }
 
 Future<Contact?> selectRecipientAddress(
@@ -317,6 +336,12 @@ Future<String?> showConversationAccountDialog(
   String? selectedAccount,
   MessageTransport? transport,
 }) {
+  final available = accounts
+      .where((account) => account.isAvailable)
+      .toList(growable: false);
+  if (available.length == 1) {
+    return Future.value(available.single.address);
+  }
   final locate = context.read;
   return showFadeScaleDialog<String>(
     context: context,
@@ -325,7 +350,9 @@ Future<String?> showConversationAccountDialog(
       child: AxiDialog(
         constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
         title: Text(
-          context.l10n.conversationSendingAccount,
+          available.isEmpty
+              ? context.l10n.conversationAccountUnavailable
+              : context.l10n.conversationSendingAccount,
           style: context.modalHeaderTextStyle,
         ),
         actions: [

@@ -2448,6 +2448,7 @@ class FeedbackEmailCubit extends Cubit<FeedbackEmailState> {
   _successfulEmailSendSubscription;
 
   Future<bool> sendFeedback({
+    required String accountAddress,
     required List<String> recipientAddresses,
     required String body,
     required String subject,
@@ -2458,6 +2459,7 @@ class FeedbackEmailCubit extends Cubit<FeedbackEmailState> {
     emit(state.copyWith(sendStatus: RequestStatus.loading));
     try {
       final result = await _emailService.sendToAddress(
+        accountAddress: accountAddress,
         address: recipientAddresses.single,
         body: body,
         subject: subject,

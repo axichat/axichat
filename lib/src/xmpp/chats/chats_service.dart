@@ -1636,6 +1636,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         peerJid: peerJid,
         transport: sourceChat.defaultTransport,
         lastChangeTimestamp: DateTime.timestamp(),
+        provisional: true,
       );
     });
   }

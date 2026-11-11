@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
@@ -237,6 +238,22 @@ enum UnresolvedRecipientReason {
   accountUnavailable,
 }
 
+sealed class ComposerSendSource {
+  const ComposerSendSource();
+}
+
+final class ChosenSendAccount extends ComposerSendSource {
+  const ChosenSendAccount(this.accountJid);
+
+  final String accountJid;
+}
+
+final class ExistingSendConversation extends ComposerSendSource {
+  const ExistingSendConversation(this.chatId);
+
+  final String chatId;
+}
+
 sealed class RecipientIntent extends Equatable {
   const RecipientIntent();
 }
@@ -299,8 +316,8 @@ extension ComposeContactAddress on Contact {
   String? get composeAddress => validatedBareAddress(
     chat == null
         ? address
-        : chat!.defaultTransport.isEmail
-        ? chat!.emailAddress
+        : configuredTransport?.isEmail == true
+        ? preferredEmailAddress
         : chat!.peerJid,
   );
 
@@ -503,37 +520,21 @@ class ComposerRecipient extends Equatable {
 
 extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
   ComposerRecipientKey get composerRecipientKey {
-    final stored = chat;
-    if (stored != null) return ComposerRecipientKey(stored.chatId);
-    final address = normalizedAddressValue(recipient.displayAddress);
-    if (address == null) {
-      throw const FormatException('Draft recipient has no address.');
-    }
-    return ComposerRecipientKey(address);
+    return ComposerRecipientKey(recipient.displayAddress);
   }
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
-    final stored = chat;
-    if (stored != null) {
-      return ComposerRecipient(
-        target: Contact.chat(
-          chat: stored,
-          shareSignatureEnabled: shareSignatureEnabled,
-          transport: recipient.transport,
-        ),
-        recipientKey: composerRecipientKey,
-        available: isAvailable,
-      );
-    }
+    final address = recipient.displayAddress;
+    final destination = validatedBareAddress(address);
     return ComposerRecipient(
       target: Contact.address(
-        address: recipient.displayAddress,
+        address: address,
         displayName: chat?.displayName,
         shareSignatureEnabled: shareSignatureEnabled,
         transport: recipient.transport,
       ),
       recipientKey: composerRecipientKey,
-      available: isAvailable && recipient.kind == DraftRecipientKind.address,
+      available: destination != null && !destination.isDeltaPlaceholderJid,
     );
   }
 }
@@ -598,20 +599,6 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
             recipient.target.configuredTransport != null &&
             recipient.target.composeAddress != null,
       );
-
-  String? get sendingAccountAddress {
-    String? account;
-    for (final recipient in this) {
-      final candidate = normalizedBareAddressValue(
-        recipient.target.chat?.accountJid,
-      );
-      if (candidate == null || (account != null && account != candidate)) {
-        return null;
-      }
-      account = candidate;
-    }
-    return account;
-  }
 
   List<ComposerRecipient> get includedRecipients =>
       where((recipient) => recipient.included).toList(growable: false);
@@ -713,10 +700,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
         );
         continue;
       }
-      if (!recipient.available &&
-          stored != null &&
-          (stored.kind == DraftRecipientKind.xmpp ||
-              stored.kind == DraftRecipientKind.email)) {
+      if (!recipient.available && stored != null) {
         selections[recipient.recipientKey] = DraftRecipientSelection.portable(
           recipient: stored,
         );
