@@ -54,8 +54,11 @@ final class ChatSettingsSyncPayload {
     null => itemIdFor(addressKey: addressKey),
   };
 
-  String? get encodedSettings =>
-      encodeSettingsData(completeSettingsData(settings));
+  String? get encodedSettings => encodeSettingsData(
+    accountJid == null
+        ? legacySettingsData(settings)
+        : completeSettingsData(settings),
+  );
 
   static String itemIdFor({required String addressKey}) {
     return ChatSettingsSyncIdentity(
@@ -165,16 +168,15 @@ final class ChatSettingsSyncPayload {
       return null;
     }
     if (accountJid == null &&
-        (settings[ChatSettingId.requestPlacement.syncKey] != null ||
-            ChatConversationSetting.values.any(
-              (field) => settings[field.syncKey] is bool,
-            ))) {
+        ChatConversationSetting.values.any(
+          (field) => settings[field.syncKey] is bool,
+        )) {
       return null;
     }
     final payload = ChatSettingsSyncPayload(
       accountJid: accountJid,
       addressKey: addressKey,
-      settings: settings,
+      settings: accountJid == null ? legacySettingsData(settings) : settings,
       updatedAt: updatedAt,
       sourceId: _normalizeSourceId(node.attributes[_sourceIdAttr]?.toString()),
     );
@@ -210,6 +212,14 @@ final class ChatSettingsSyncPayload {
       children: [mox.XMLNode(tag: _chatSettingsDataTag, text: encodedSettings)],
     );
   }
+
+  static Map<String, dynamic> legacySettingsData(
+    Map<String, dynamic> settings,
+  ) => Map<String, dynamic>.unmodifiable({
+    for (final settingId in ChatSettingId.syncedSettings)
+      if (settingId != ChatSettingId.requestPlacement)
+        settingId.syncKey: settings[settingId.syncKey],
+  });
 
   static Map<String, dynamic> completeSettingsData(
     Map<String, dynamic> settings,

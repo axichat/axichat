@@ -3871,6 +3871,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       WHERE m.chat_jid = ?
         $ftsClause
         $collectionClause
+        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
           CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
@@ -3908,6 +3909,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         messageShares,
         messageParticipants,
         messageCollectionMemberships,
+        chats,
       },
     );
     final items = await selectable.map((row) => messages.map(row.data)).get();

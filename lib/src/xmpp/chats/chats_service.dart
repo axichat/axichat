@@ -199,20 +199,30 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     String chatId, {
     required int operationEpoch,
   }) async {
-    _requireChatSettingsSession(operationEpoch);
-    final chat = await applyStoredChatSettings(
-      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
-    );
-    _requireChatSettingsSession(operationEpoch);
-    if (chat == null ||
-        chat.type != ChatType.chat ||
-        chat.requestPlacement == ChatRequestPlacement.chats) {
-      return;
+    try {
+      _requireChatSettingsSession(operationEpoch);
+      final chat = await applyStoredChatSettings(
+        await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
+      );
+      _requireChatSettingsSession(operationEpoch);
+      if (chat == null ||
+          chat.type != ChatType.chat ||
+          chat.requestPlacement == ChatRequestPlacement.chats) {
+        return;
+      }
+      await setChatRequestPlacement(
+        chatId: chatId,
+        placement: ChatRequestPlacement.chats,
+      );
+    } on XmppUnknownException catch (error, stackTrace) {
+      if (error.wrapped is! FileSystemException) rethrow;
+      _chatsLog.warning(
+        'Could not save conversation placement after storing a message.',
+        error,
+        stackTrace,
+      );
     }
-    await setChatRequestPlacement(
-      chatId: chatId,
-      placement: ChatRequestPlacement.chats,
-    );
+    _requireChatSettingsSession(operationEpoch);
   }
 
   Future<void> acceptMessageRequestAfterEmailSend(
@@ -1457,7 +1467,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       }
       if (isComplete) {
         final emptyServer = ChatSettingsSyncPayload.completeSettingsData(
-          <String, dynamic>{ChatSettingId.requestPlacement.syncKey: null},
+          const <String, dynamic>{},
         );
         for (final existing in states.values.toList(growable: false)) {
           if (remoteItemIds.contains(existing.itemId)) continue;
@@ -2210,13 +2220,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             accountJid: legacy.accountJid,
             addressKey: legacy.addressKey,
             settings: SettingsSyncState(
-              current: {
-                for (final field in ChatSettingId.syncedSettings)
-                  field.syncKey: settings.current[field.syncKey],
-              },
+              current: ChatSettingsSyncPayload.legacySettingsData(
+                settings.current,
+              ),
               pendingPatch: {
                 for (final field in ChatSettingId.syncedSettings)
-                  if (settings.pendingPatch.containsKey(field.syncKey))
+                  if (field != ChatSettingId.requestPlacement &&
+                      settings.pendingPatch.containsKey(field.syncKey))
                     field.syncKey: settings.pendingPatch[field.syncKey],
               },
             ),
@@ -2305,10 +2315,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return null;
     }
     final sentCurrent = state.settings.current;
-    final legacyValues = <String, dynamic>{
-      for (final setting in ChatSettingId.syncedSettings)
-        setting.syncKey: sentCurrent[setting.syncKey],
-    };
+    final legacyValues = ChatSettingsSyncPayload.legacySettingsData(
+      sentCurrent,
+    );
     final legacyId = ChatSettingsSyncPayload.itemIdFor(
       addressKey: state.addressKey,
     );
@@ -2408,6 +2417,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     return ChatSettingsSyncPayload.completeSettingsData({
       ...legacy.settings,
+      if (payload.settings.containsKey(ChatSettingId.requestPlacement.syncKey))
+        ChatSettingId.requestPlacement.syncKey:
+            payload.settings[ChatSettingId.requestPlacement.syncKey],
       for (final field in ChatConversationSetting.values)
         if (payload.settings[field.syncKey] is bool)
           field.syncKey: payload.settings[field.syncKey],

@@ -10275,11 +10275,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (shouldStore) {
       await _storeMessage(message);
+      onLocalMessageStored?.call(message.stanzaID);
       await acceptMessageRequest(
         message.chatId,
         operationEpoch: operationEpoch,
       );
-      onLocalMessageStored?.call(message.stanzaID);
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
           messageId: message.stanzaID,
@@ -10655,12 +10655,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachment: attachmentWithMetadataId,
       uploadedMetadata: compatibleUpload?.metadata,
     ))!;
-    await acceptMessageRequest(message.chatId, operationEpoch: operationEpoch);
     final attachmentForSend = _attachmentForMetadata(
       attachmentWithMetadataId,
       metadata,
     );
     onLocalMessageStored?.call(message.stanzaID);
+    await acceptMessageRequest(message.chatId, operationEpoch: operationEpoch);
     if (!localOnly &&
         !demoOfflineMode &&
         resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
