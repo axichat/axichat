@@ -4493,5 +4493,7 @@
   "settingsAllowOfflineAccess": "Allow offline access",
   "settingsAllowOfflineAccessDescription": "Only allow offline access on devices you trust.",
   "settingsOfflineAccessRequiresRememberMe": "Requires Remember me.",
-  "settingsOfflineAccessUnavailable": "Saved login is unavailable on this device."
+  "settingsOfflineAccessUnavailable": "Saved login is unavailable on this device.",
+  "meetingInvitationTimeLabel": "Invitation time: {time} ({zone})",
+  "@meetingInvitationTimeLabel": {"placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}}
 }

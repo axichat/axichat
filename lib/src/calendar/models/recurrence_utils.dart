@@ -204,6 +204,37 @@ extension CalendarTaskInstanceX on CalendarTask {
   DateTime? originalStartForOccurrenceKey(String key) =>
       _originalStartForKey(key);
 
+  ({TaskOccurrenceOverride value, List<CalendarRawProperty> spanProperties})?
+  resolvedSchedulingOverrideForOccurrenceKey(String key) {
+    final projection = _occurrenceOverrideProjection;
+    final originalStart = _originalStartForKey(
+      key,
+      projectedOriginalStarts: projection.originalStartsByOverrideKey,
+    );
+    if (originalStart == null) return null;
+    final currentKey = _occurrenceKeyFromDateTime(originalStart);
+    final resolution = _resolveOccurrenceOverride(
+      originalStart: originalStart,
+      occurrenceKey: currentKey,
+      overrides: projection.overrides,
+      exDateKeys: _calendarDateTimeKeys(effectiveRecurrence.exDates),
+      legacyOccurrenceKey: projection.legacyKeysByCurrentKey[currentKey],
+    );
+    final value = resolution.override;
+    if (value == null) return null;
+    final directKey = resolution.matchedOccurrenceKey;
+    final direct = directKey == null ? null : projection.overrides[directKey];
+    final spanOwner = direct?.duration != null || direct?.endDate != null
+        ? direct
+        : _selectRangeOverride(projection.overrides, originalStart)?.override;
+    return (
+      value: value,
+      spanProperties: spanOwner == null
+          ? value.rawProperties
+          : spanOwner.rawProperties,
+    );
+  }
+
   Map<String, TaskOccurrenceOverride> get resolvedOccurrenceOverrides {
     final _OccurrenceOverrideProjection projection =
         _occurrenceOverrideProjection;

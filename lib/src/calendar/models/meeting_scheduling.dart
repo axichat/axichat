@@ -610,17 +610,18 @@ class MeetingDetails {
 
   CalendarTask _recurrenceTaskOnUtcWallClock(
     CalendarTask task,
-    String? timeZone,
+    CalendarCollection? collection,
   ) {
     final RecurrenceRule? recurrence = task.recurrence;
     DateTime? until = recurrence?.until;
     if (until != null &&
         recurrence?.untilIsDate == false &&
         until.isUtc &&
-        timeZone != null) {
-      until = _codec
-          .schedulingWallTime(localInstant: until, timeZone: timeZone)
-          .value;
+        _codec.schedulingTaskStart(task, collection)?.isFloating == false) {
+      until = _wallTimeForTaskInstant(until, task, collection);
+      if (until == null) {
+        throw const FormatException('Unsupported recurrence time zone');
+      }
     }
     final Map<String, TaskOccurrenceOverride> overrides =
         <String, TaskOccurrenceOverride>{};
@@ -662,6 +663,23 @@ class MeetingDetails {
       ),
       occurrenceOverrides: overrides,
     );
+  }
+
+  DateTime? _wallTimeForTaskInstant(
+    DateTime instant,
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) {
+    final source = _codec.schedulingTaskStart(task, collection);
+    if (source == null) return null;
+    if (source.isFloating) return _utcWallClock(instant.toLocal());
+    return _codec
+        .schedulingWallTimeForSource(
+          instant: instant,
+          source: source,
+          collection: collection,
+        )
+        ?.wallTime;
   }
 
   DateTime? _overrideOriginalStart({
@@ -797,6 +815,63 @@ class MeetingDetails {
   MeetingOccurrence? nextOccurrenceStartingAtOrAfter(DateTime instant) =>
       _nextOccurrence(instant, includeOngoing: false);
 
+  MeetingOccurrence? _projectTimedOccurrence({
+    required CalendarTask task,
+    required CalendarTask occurrence,
+    required CalendarCollection? collection,
+  }) {
+    final occurrenceKey = occurrence.occurrenceKey;
+    final schedulingOverride = occurrenceKey == null
+        ? null
+        : task.resolvedSchedulingOverrideForOccurrenceKey(occurrenceKey);
+    final occurrenceOverride = schedulingOverride?.value;
+    final sourceTask =
+        occurrenceOverride?.rawProperties.any(
+              (property) => property.name == 'DTSTART',
+            ) ==
+            true
+        ? occurrence.copyWith(
+            icsMeta: (occurrence.icsMeta ?? const CalendarIcsMeta()).copyWith(
+              rawProperties: occurrenceOverride!.rawProperties,
+            ),
+          )
+        : occurrence;
+    final sourceStart = _codec.schedulingTaskStart(sourceTask, collection);
+    if (sourceStart == null) return null;
+    final start = sourceStart.isFloating
+        ? sourceStart.copyWith(value: _localWallClock(sourceStart.value))
+        : sourceStart;
+    final resolvedStart = _codec.resolveSchedulingDateTime(start, collection);
+    if (resolvedStart == null) return null;
+    final sourceEnd = _codec.schedulingTaskEnd(sourceTask, collection);
+    final resolvedEnd = _codec.resolveSchedulingTaskEnd(
+      task: task,
+      start: start,
+      resolvedStart: resolvedStart,
+      collection: collection,
+      end: sourceEnd?.isFloating == true
+          ? sourceEnd!.copyWith(value: _localWallClock(sourceEnd.value))
+          : sourceEnd,
+      occurrenceOverride: occurrenceOverride,
+      occurrenceSpanProperties: schedulingOverride?.spanProperties,
+      isOccurrence: occurrence.hasDerivedInstance,
+    );
+    if (sourceEnd != null && resolvedEnd == null) return null;
+    return MeetingOccurrence(
+      details: this,
+      id: '${key.value}:${occurrence.id}',
+      recurrenceKey: occurrenceKey,
+      title: occurrence.title,
+      start: resolvedStart.toLocal(),
+      end: (resolvedEnd ?? resolvedStart).toLocal(),
+      description: occurrence.description,
+      location: occurrence.location,
+      url: occurrence.icsMeta?.url,
+      reminders: effectiveReminders,
+      isAllDay: false,
+    );
+  }
+
   MeetingOccurrence? _nextOccurrence(
     DateTime instant, {
     required bool includeOngoing,
@@ -807,63 +882,40 @@ class MeetingDetails {
     final CalendarModel? canonicalModel = scheduling?.model;
     final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
     if (storedTask != null) {
-      final String? timeZone = canonicalModel?.collection?.timeZone;
-      final bool usesUtc =
-          timeZone == null && storedTask.scheduledTime?.isUtc == true;
-      final bool isFloating = timeZone == null && !usesUtc;
       final CalendarTask task = _recurrenceTaskOnUtcWallClock(
         storedTask,
-        timeZone,
+        canonicalModel?.collection,
       );
-      final DateTime wallInstant = _utcWallClock(
-        timeZone == null
-            ? usesUtc
-                  ? instant.toUtc()
-                  : instant
-            : _codec
-                  .schedulingWallTime(localInstant: instant, timeZone: timeZone)
-                  .value,
+      final wallInstant = _wallTimeForTaskInstant(
+        instant,
+        task,
+        canonicalModel?.collection,
       );
-      final CalendarTask? occurrence = includeOngoing
+      if (wallInstant == null) return null;
+      CalendarTask? occurrence = includeOngoing
           ? task.nextOccurrenceAtOrAfter(wallInstant)
           : task.nextOccurrenceStartingAtOrAfter(wallInstant);
-      final DateTime? wallStart = occurrence?.scheduledTime;
-      if (occurrence == null || wallStart == null) {
-        return null;
+      while (occurrence != null) {
+        final projected = _projectTimedOccurrence(
+          task: task,
+          occurrence: occurrence,
+          collection: canonicalModel?.collection,
+        );
+        if (projected == null) return null;
+        if (includeOngoing
+            ? projected.end.isAfter(instant) ||
+                  (projected.start == projected.end &&
+                      !projected.start.isBefore(instant))
+            : !projected.start.isBefore(instant)) {
+          return projected;
+        }
+        final wallStart = occurrence.scheduledTime;
+        if (wallStart == null) return null;
+        occurrence = task.nextOccurrenceStartingAtOrAfter(
+          wallStart.add(const Duration(microseconds: 1)),
+        );
       }
-      final DateTime wallEnd = occurrence.effectiveEndDate ?? wallStart;
-      final DateTime? resolvedStart = _codec.resolveSchedulingDateTime(
-        CalendarDateTime(
-          value: isFloating ? _localWallClock(wallStart) : wallStart,
-          tzid: timeZone,
-          isFloating: isFloating,
-        ),
-        canonicalModel?.collection,
-      );
-      final DateTime? resolvedEnd = _codec.resolveSchedulingDateTime(
-        CalendarDateTime(
-          value: isFloating ? _localWallClock(wallEnd) : wallEnd,
-          tzid: timeZone,
-          isFloating: isFloating,
-        ),
-        canonicalModel?.collection,
-      );
-      if (resolvedStart == null || resolvedEnd == null) {
-        return null;
-      }
-      return MeetingOccurrence(
-        details: this,
-        id: '${key.value}:${occurrence.id}',
-        recurrenceKey: occurrence.occurrenceKey,
-        title: occurrence.title,
-        start: resolvedStart.toLocal(),
-        end: resolvedEnd.toLocal(),
-        description: occurrence.description,
-        location: occurrence.location,
-        url: occurrence.icsMeta?.url,
-        reminders: effectiveReminders,
-        isAllDay: false,
-      );
+      return null;
     }
     final DayEvent? dayEvent = _presentedDayEvent;
     if (dayEvent == null) {
@@ -911,68 +963,33 @@ class MeetingDetails {
     if (storedTask != null) {
       canonicalTask = _recurrenceTaskOnUtcWallClock(
         storedTask,
-        canonicalModel?.collection?.timeZone,
+        canonicalModel?.collection,
       );
     }
     if (canonicalTask != null) {
-      final String? timeZone = canonicalModel?.collection?.timeZone;
-      final bool usesUtc =
-          timeZone == null && storedTask?.scheduledTime?.isUtc == true;
-      final bool isFloating = timeZone == null && !usesUtc;
-      final DateTime wallRangeStart = _utcWallClock(
-        timeZone == null
-            ? usesUtc
-                  ? rangeStart.toUtc()
-                  : rangeStart
-            : _codec
-                  .schedulingWallTime(
-                    localInstant: rangeStart,
-                    timeZone: timeZone,
-                  )
-                  .value,
+      final wallRangeStart = _wallTimeForTaskInstant(
+        rangeStart,
+        canonicalTask,
+        canonicalModel?.collection,
       );
-      final DateTime wallRangeEnd = _utcWallClock(
-        timeZone == null
-            ? usesUtc
-                  ? rangeEnd.toUtc()
-                  : rangeEnd
-            : _codec
-                  .schedulingWallTime(
-                    localInstant: rangeEnd,
-                    timeZone: timeZone,
-                  )
-                  .value,
+      final wallRangeEnd = _wallTimeForTaskInstant(
+        rangeEnd,
+        canonicalTask,
+        canonicalModel?.collection,
       );
+      if (wallRangeStart == null || wallRangeEnd == null) return;
       final Iterable<CalendarTask> occurrences = canonicalTask.hasRecurrenceData
           ? canonicalTask.occurrencesIntersecting(wallRangeStart, wallRangeEnd)
           : <CalendarTask>[canonicalTask];
       for (final CalendarTask occurrence in occurrences) {
-        final DateTime? wallStart = occurrence.scheduledTime;
-        if (wallStart == null) {
-          continue;
-        }
-        final DateTime wallEnd = occurrence.effectiveEndDate ?? wallStart;
-        final DateTime? resolvedStart = _codec.resolveSchedulingDateTime(
-          CalendarDateTime(
-            value: isFloating ? _localWallClock(wallStart) : wallStart,
-            tzid: timeZone,
-            isFloating: isFloating,
-          ),
-          canonicalModel?.collection,
+        final projected = _projectTimedOccurrence(
+          task: canonicalTask,
+          occurrence: occurrence,
+          collection: canonicalModel?.collection,
         );
-        final DateTime? resolvedEnd = _codec.resolveSchedulingDateTime(
-          CalendarDateTime(
-            value: isFloating ? _localWallClock(wallEnd) : wallEnd,
-            tzid: timeZone,
-            isFloating: isFloating,
-          ),
-          canonicalModel?.collection,
-        );
-        if (resolvedStart == null || resolvedEnd == null) {
-          continue;
-        }
-        final DateTime occurrenceStart = resolvedStart.toLocal();
-        final DateTime occurrenceEnd = resolvedEnd.toLocal();
+        if (projected == null) continue;
+        final DateTime occurrenceStart = projected.start;
+        final DateTime occurrenceEnd = projected.end;
         final bool intersects = occurrenceStart.isAtSameMomentAs(occurrenceEnd)
             ? !occurrenceStart.isBefore(rangeStart) &&
                   occurrenceStart.isBefore(rangeEnd)
@@ -981,19 +998,7 @@ class MeetingDetails {
         if (!intersects) {
           continue;
         }
-        yield MeetingOccurrence(
-          details: this,
-          id: '${key.value}:${occurrence.id}',
-          recurrenceKey: occurrence.occurrenceKey,
-          title: occurrence.title,
-          start: occurrenceStart,
-          end: occurrenceEnd,
-          description: occurrence.description,
-          location: occurrence.location,
-          url: occurrence.icsMeta?.url,
-          reminders: effectiveReminders,
-          isAllDay: false,
-        );
+        yield projected;
       }
       return;
     }

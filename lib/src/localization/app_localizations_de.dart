@@ -10170,4 +10170,9 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsOfflineAccessUnavailable =>
       'Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar.';
+
+  @override
+  String meetingInvitationTimeLabel(String time, String zone) {
+    return 'Zeit der Einladung: $time ($zone)';
+  }
 }

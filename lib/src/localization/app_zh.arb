@@ -4251,5 +4251,6 @@
   "settingsAllowOfflineAccess": "允许离线访问",
   "settingsAllowOfflineAccessDescription": "仅在您信任的设备上允许离线访问。",
   "settingsOfflineAccessRequiresRememberMe": "需要启用“记住我”。",
-  "settingsOfflineAccessUnavailable": "此设备无法使用已保存的登录信息。"
+  "settingsOfflineAccessUnavailable": "此设备无法使用已保存的登录信息。",
+  "meetingInvitationTimeLabel": "邀请时间：{time}（{zone}）"
 }

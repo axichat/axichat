@@ -4251,5 +4251,6 @@
   "settingsAllowOfflineAccess": "允許離線存取",
   "settingsAllowOfflineAccessDescription": "僅在您信任的裝置上允許離線存取。",
   "settingsOfflineAccessRequiresRememberMe": "需要啟用「記住我」。",
-  "settingsOfflineAccessUnavailable": "此裝置無法使用已儲存的登入資料。"
+  "settingsOfflineAccessUnavailable": "此裝置無法使用已儲存的登入資料。",
+  "meetingInvitationTimeLabel": "邀請時間：{time}（{zone}）"
 }

@@ -4251,5 +4251,6 @@
   "settingsAllowOfflineAccess": "Permitir acceso sin conexión",
   "settingsAllowOfflineAccessDescription": "Permite el acceso sin conexión solo en dispositivos de confianza.",
   "settingsOfflineAccessRequiresRememberMe": "Requiere Recordarme.",
-  "settingsOfflineAccessUnavailable": "El inicio de sesión guardado no está disponible en este dispositivo."
+  "settingsOfflineAccessUnavailable": "El inicio de sesión guardado no está disponible en este dispositivo.",
+  "meetingInvitationTimeLabel": "Hora de la invitación: {time} ({zone})"
 }

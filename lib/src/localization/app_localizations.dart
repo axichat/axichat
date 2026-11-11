@@ -17222,6 +17222,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved login is unavailable on this device.'**
   String get settingsOfflineAccessUnavailable;
+
+  /// No description provided for @meetingInvitationTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation time: {time} ({zone})'**
+  String meetingInvitationTimeLabel(String time, String zone);
 }
 
 class _AppLocalizationsDelegate

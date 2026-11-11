@@ -9988,4 +9988,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsOfflineAccessUnavailable =>
       'Saved login is unavailable on this device.';
+
+  @override
+  String meetingInvitationTimeLabel(String time, String zone) {
+    return 'Invitation time: $time ($zone)';
+  }
 }

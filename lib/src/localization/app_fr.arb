@@ -4251,5 +4251,6 @@
   "settingsAllowOfflineAccess": "Autoriser l’accès hors ligne",
   "settingsAllowOfflineAccessDescription": "Autorisez l’accès hors ligne uniquement sur les appareils de confiance.",
   "settingsOfflineAccessRequiresRememberMe": "Nécessite « Se souvenir de moi ».",
-  "settingsOfflineAccessUnavailable": "La connexion enregistrée est indisponible sur cet appareil."
+  "settingsOfflineAccessUnavailable": "La connexion enregistrée est indisponible sur cet appareil.",
+  "meetingInvitationTimeLabel": "Heure de l’invitation : {time} ({zone})"
 }

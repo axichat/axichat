@@ -4251,5 +4251,6 @@
   "settingsAllowOfflineAccess": "Offlinezugriff erlauben",
   "settingsAllowOfflineAccessDescription": "Erlaube Offlinezugriff nur auf Geräten, denen du vertraust.",
   "settingsOfflineAccessRequiresRememberMe": "Erfordert „Angemeldet bleiben“.",
-  "settingsOfflineAccessUnavailable": "Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar."
+  "settingsOfflineAccessUnavailable": "Die gespeicherte Anmeldung ist auf diesem Gerät nicht verfügbar.",
+  "meetingInvitationTimeLabel": "Zeit der Einladung: {time} ({zone})"
 }

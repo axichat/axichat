@@ -10154,4 +10154,9 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsOfflineAccessUnavailable =>
       'El inicio de sesión guardado no está disponible en este dispositivo.';
+
+  @override
+  String meetingInvitationTimeLabel(String time, String zone) {
+    return 'Hora de la invitación: $time ($zone)';
+  }
 }

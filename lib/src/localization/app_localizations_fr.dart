@@ -10201,4 +10201,9 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsOfflineAccessUnavailable =>
       'La connexion enregistrée est indisponible sur cet appareil.';
+
+  @override
+  String meetingInvitationTimeLabel(String time, String zone) {
+    return 'Heure de l’invitation : $time ($zone)';
+  }
 }

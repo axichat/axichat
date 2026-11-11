@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -183,6 +184,7 @@ class CalendarAttachmentPreview extends StatelessWidget {
               task,
               model.collection,
             ),
+            collection: model.collection,
             allDay: false,
             location: task.location,
             meta: task.icsMeta,
@@ -217,6 +219,7 @@ class _CalendarAttachmentItem extends StatelessWidget {
     required this.meta,
     required this.recurrence,
     this.sourceStart,
+    this.collection,
     this.deadline,
     this.checklist = const [],
     this.endIsExclusive = false,
@@ -232,6 +235,7 @@ class _CalendarAttachmentItem extends StatelessWidget {
   final CalendarIcsMeta? meta;
   final RecurrenceRule? recurrence;
   final CalendarDateTime? sourceStart;
+  final CalendarCollection? collection;
   final DateTime? deadline;
   final List<TaskChecklistItem> checklist;
 
@@ -271,7 +275,9 @@ class _CalendarAttachmentItem extends StatelessWidget {
                 allDay: allDay,
               ),
               displayedStart: start!,
+              displayedEnd: displayedEnd,
               sourceStart: sourceStart,
+              collection: collection,
               allDay: allDay,
               recurring: recurrence != null && !recurrence!.isNone,
               recurrence: recurrence,
@@ -526,12 +532,14 @@ class _MeetingDetailsContent extends StatelessWidget {
             child: _MeetingScheduleSummary(
               range: range!,
               displayedStart: details.start!,
+              displayedEnd: details.end,
               sourceStart: task == null
                   ? null
                   : const CalendarIcsCodec().schedulingTaskStart(
                       task,
                       model?.collection,
                     ),
+              collection: model?.collection,
               allDay: details.isAllDay,
               recurring: details.isRecurring,
               recurrence:
@@ -1010,7 +1018,9 @@ class _MeetingScheduleSummary extends StatelessWidget {
   const _MeetingScheduleSummary({
     required this.range,
     required this.displayedStart,
+    required this.displayedEnd,
     required this.sourceStart,
+    required this.collection,
     required this.allDay,
     required this.recurring,
     required this.recurrence,
@@ -1018,7 +1028,9 @@ class _MeetingScheduleSummary extends StatelessWidget {
 
   final String range;
   final DateTime displayedStart;
+  final DateTime? displayedEnd;
   final CalendarDateTime? sourceStart;
+  final CalendarCollection? collection;
   final bool allDay;
   final bool recurring;
   final RecurrenceRule? recurrence;
@@ -1027,6 +1039,22 @@ class _MeetingScheduleSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final rule = recurrence;
     final source = sourceStart;
+    final invitationStart = source == null
+        ? null
+        : const CalendarIcsCodec().schedulingWallTimeForSource(
+            instant: displayedStart,
+            source: source,
+            collection: collection,
+          );
+    final end = displayedEnd;
+    final invitationEnd =
+        end == null || source == null || invitationStart == null
+        ? null
+        : const CalendarIcsCodec().schedulingWallTimeForSource(
+            instant: end,
+            source: source,
+            collection: collection,
+          );
     final recurrenceLabel = rule == null
         ? null
         : TaskShareFormatter.describeRecurrence(
@@ -1067,13 +1095,32 @@ class _MeetingScheduleSummary extends StatelessWidget {
                 ),
                 style: context.textTheme.small,
               ),
-              Text(
-                context.l10n.commonRangeLabel(
-                  context.l10n.meetingInvitationTimeZoneLabel,
-                  source.tzid ?? source.value.timeZoneName,
+              if (invitationStart != null &&
+                  (end == null || invitationEnd != null) &&
+                  (invitationStart.offset != displayedStart.timeZoneOffset ||
+                      (invitationEnd != null &&
+                          end != null &&
+                          invitationEnd.offset != end.timeZoneOffset)))
+                Text(
+                  context.l10n.meetingInvitationTimeLabel(
+                    _meetingRangeLabel(
+                      context,
+                      start: invitationStart.wallTime,
+                      end: invitationEnd?.wallTime,
+                      allDay: false,
+                    ),
+                    source.tzid ?? invitationStart.wallTime.timeZoneName,
+                  ),
+                  style: context.textTheme.supporting,
+                )
+              else
+                Text(
+                  context.l10n.commonRangeLabel(
+                    context.l10n.meetingInvitationTimeZoneLabel,
+                    source.tzid ?? source.value.timeZoneName,
+                  ),
+                  style: context.textTheme.small,
                 ),
-                style: context.textTheme.small,
-              ),
             ],
           ],
           if (recurring) ...[
