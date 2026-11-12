@@ -1,0 +1,99 @@
+diff --git a/src/param.rs b/src/param.rs
+--- a/src/param.rs
++++ b/src/param.rs
+@@ -88,4 +88,8 @@
+     /// 1=forwarded from unknown msg_id, >9 forwarded from msg_id
+     Forwarded = b'a',
++
++
++
++    ReplyHeaders = b'6',
+
+     /// For Messages: quoted text.
+diff --git a/src/message.rs b/src/message.rs
+--- a/src/message.rs
++++ b/src/message.rs
+@@ -111,4 +111,14 @@
+             .map(|s| s.parse().unwrap_or_default())
+             .unwrap_or_default())
++    }
++
++
++
++    pub async fn get_reply_headers(self, context: &Context) -> Result<Option<String>> {
++        Ok(self
++            .get_param(context)
++            .await?
++            .get(Param::ReplyHeaders)
++            .map(str::to_owned))
+     }
+
+diff --git a/src/receive_imf.rs b/src/receive_imf.rs
+--- a/src/receive_imf.rs
++++ b/src/receive_imf.rs
+@@ -1579,4 +1579,36 @@
+ }
+
++
++
++fn retained_reply_headers(raw: &[u8]) -> Option<String> {
++    const MAX_REPLY_HEADERS_BYTES: usize = 64 * 1024;
++    let (headers, _) = mailparse::parse_headers(raw).ok()?;
++    let mut retained = String::new();
++    for header in headers {
++        let name = match header.get_key().to_ascii_lowercase().as_str() {
++            "from" => "From",
++            "reply-to" => "Reply-To",
++            "to" => "To",
++            "cc" => "Cc",
++            _ => continue,
++        };
++        let value = std::str::from_utf8(header.get_value_raw()).ok()?;
++        if value.contains('\0')
++            || retained.len() + name.len() + value.len() + 4 >= MAX_REPLY_HEADERS_BYTES
++        {
++            return None;
++        }
++        retained.push_str(name);
++        retained.push_str(": ");
++        retained.push_str(value);
++        retained.push_str("\r\n");
++    }
++    if retained.is_empty() {
++        None
++    } else {
++        Some(retained)
++    }
++}
++
+ /// Creates a `ReceivedMsg` from given parts which might consist of
+ /// multiple messages (if there are multiple attachments).
+@@ -1599,4 +1631,9 @@
+     is_dc_message: MessengerMessage,
+ ) -> Result<ReceivedMsg> {
++    let reply_headers = retained_reply_headers(if mime_parser.decoded_data.is_empty() {
++        imf_raw
++    } else {
++        &mime_parser.decoded_data
++    });
+     let to_id = if mime_parser.incoming {
+         ContactId::SELF
+@@ -1991,4 +2028,7 @@
+         // also change `MsgId::trash()` and `delete_expired_messages()`
+         let trash = chat_id.is_trash() || (is_location_kml && part_is_empty && !save_mime_modified);
++        if !trash && !hidden {
++            param.set_optional(Param::ReplyHeaders, reply_headers.as_deref());
++        }
+
+         let row_id = context
+diff --git a/src/chat.rs b/src/chat.rs
+--- a/src/chat.rs
++++ b/src/chat.rs
+@@ -1717,4 +1717,7 @@
+         update_msg_id: Option<MsgId>,
+     ) -> Result<()> {
++
++
++        msg.param.remove(Param::ReplyHeaders);
+         let mut to_id = 0;
+         let mut location_id = 0;

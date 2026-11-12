@@ -982,6 +982,8 @@ class _ChatState extends State<Chat> {
   RequestStatus _shareRequestStatus = RequestStatus.none;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
+  ({chat_models.Chat chat, List<ComposerRecipient> recipients})?
+  _recipientsBeforeReplyAll;
   var _replyResolveRequestId = 0;
   Future<void>? _replyResolution;
   List<PendingAttachment> _pendingAttachments = const [];
@@ -1622,6 +1624,7 @@ class _ChatState extends State<Chat> {
       return;
     }
     setState(() {
+      _restoreRecipientsBeforeReplyAll();
       _quotedDraft = quotedMessage;
       _syncReplyRecipientTransport();
       _clearInlineRetryTransportOverride();
@@ -4531,7 +4534,9 @@ class _ChatState extends State<Chat> {
       chatId: chatId,
       origin: origin,
     );
-    setState(() => _replyResolution = operation);
+    setState(() {
+      _replyResolution = operation;
+    });
     unawaited(
       operation.whenComplete(() {
         if (mounted && identical(_replyResolution, operation)) {
@@ -4627,13 +4632,22 @@ class _ChatState extends State<Chat> {
     required String chatId,
     required FocusNode? origin,
   }) async {
+    final replyChat = bloc.state.chat;
     void failed() {
-      if (mounted && requestId == _replyResolveRequestId) {
+      if (mounted &&
+          requestId == _replyResolveRequestId &&
+          context.read<ChatBloc>().state.chat?.accountJid ==
+              replyChat?.accountJid) {
         FeedbackSystem.showError(context, context.l10n.chatReplyAllUnavailable);
       }
     }
 
     try {
+      if (replyChat == null ||
+          replyChat.chatId != chatId ||
+          replyChat.accountJid == null) {
+        throw const FormatException('Reply account is unavailable.');
+      }
       final quotedMessage = await bloc
           .resolveReplyTargetForMessageAsync(message)
           .timeout(const Duration(seconds: 15));
@@ -4645,17 +4659,27 @@ class _ChatState extends State<Chat> {
       if (!mounted ||
           requestId != _replyResolveRequestId ||
           _inlineComposerEditingLocked ||
-          context.read<ChatBloc>().state.chat?.chatId != chatId) {
+          context.read<ChatBloc>().state.chat?.chatId != chatId ||
+          context.read<ChatBloc>().state.chat?.accountJid !=
+              replyChat.accountJid) {
         return;
       }
       setState(() {
-        _quotedDraft = quotedMessage;
         if (replyRecipients != null) {
+          if (_recipientsBeforeReplyAll case null) {
+            _recipientsBeforeReplyAll = (
+              chat: replyChat,
+              recipients: List<ComposerRecipient>.unmodifiable(_recipients),
+            );
+          }
           _recipients = [
             for (final target in replyRecipients)
               ComposerRecipient(target: target),
           ];
+        } else {
+          _restoreRecipientsBeforeReplyAll();
         }
+        _quotedDraft = quotedMessage;
         _syncReplyRecipientTransport();
         _composerSource = sourceItemKey == null
             ? null
@@ -4672,6 +4696,19 @@ class _ChatState extends State<Chat> {
     } on EmailServiceException {
       failed();
     }
+  }
+
+  void _restoreRecipientsBeforeReplyAll() {
+    final previous = _recipientsBeforeReplyAll;
+    _recipientsBeforeReplyAll = null;
+    final chat = context.read<ChatBloc>().state.chat;
+    if (previous == null ||
+        chat == null ||
+        previous.chat.chatId != chat.chatId ||
+        previous.chat.accountJid != chat.accountJid) {
+      return;
+    }
+    _recipients = previous.recipients;
   }
 
   void _syncReplyRecipientTransport() {
@@ -4700,6 +4737,7 @@ class _ChatState extends State<Chat> {
   void _clearQuotedDraftAndInvalidateReplyResolution() {
     _replyResolveRequestId += 1;
     _replyResolution = null;
+    _recipientsBeforeReplyAll = null;
     _quotedDraft = null;
     _syncReplyRecipientTransport();
     _composerSource = null;
@@ -9665,6 +9703,7 @@ class _ChatState extends State<Chat> {
                       _quotedDraft == null || _inlineComposerEditingLocked
                       ? () {}
                       : () => setState(() {
+                          _restoreRecipientsBeforeReplyAll();
                           _clearQuotedDraftAndInvalidateReplyResolution();
                         }),
                   storageManager: storageManager,

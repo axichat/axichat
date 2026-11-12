@@ -1409,7 +1409,10 @@ pub unsafe extern "C" fn dc_get_msg_mime_headers(
     let ctx = &*context;
     let headers = match _read_stored_mime(ctx, MsgId::new(msg_id)) {
         Some(headers) => headers,
-        None => return ptr::null_mut(),
+        None => match _block_on(MsgId::new(msg_id).get_reply_headers(ctx)) {
+            Ok(Some(headers)) => headers.into_bytes(),
+            Ok(None) | Err(_) => return ptr::null_mut(),
+        },
     };
     _headers_to_c_string(&headers)
 }
@@ -1794,6 +1797,267 @@ mod tests {
 
     fn decode_rfc822_body_json(raw: String) -> Value {
         serde_json::from_str(&raw).expect("valid RFC822 body JSON")
+    }
+
+    fn receive_reply_fixture(
+        name: &str,
+        account: &str,
+        raw: &[u8],
+    ) -> (Context, Vec<MsgId>, PathBuf) {
+        let db_path = unique_db_path(name);
+        let db_dir = db_path.parent().unwrap().to_path_buf();
+        let (context, msg_ids) = _block_on(async {
+            let context = ContextBuilder::new(db_path).open().await.unwrap();
+            context
+                .set_config(deltachat_core::config::Config::Addr, Some(account))
+                .await
+                .unwrap();
+            context
+                .set_config(
+                    deltachat_core::config::Config::ConfiguredAddr,
+                    Some(account),
+                )
+                .await
+                .unwrap();
+            context
+                .set_config(deltachat_core::config::Config::ShowEmails, Some("2"))
+                .await
+                .unwrap();
+            let received = deltachat_core::receive_imf::receive_imf(&context, raw, false)
+                .await
+                .unwrap()
+                .unwrap();
+            (context, received.msg_ids)
+        });
+        (context, msg_ids, db_dir)
+    }
+
+    fn fixture_mime_headers(context: &Context, msg_id: MsgId) -> Option<String> {
+        let raw = unsafe {
+            dc_get_msg_mime_headers((context as *const Context).cast_mut(), msg_id.to_u32())
+        };
+        if raw.is_null() {
+            return None;
+        }
+        let headers = unsafe { CStr::from_ptr(raw) }.to_str().unwrap().to_owned();
+        unsafe { dc_str_unref(raw) };
+        Some(headers)
+    }
+
+    #[test]
+    fn reply_headers_survive_plaintext_ingestion_without_stored_mime() {
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "plain-reply-headers",
+            "+alice@axi.im",
+            b"From: Sender <sender@example.org>\r\n\
+                  Reply-To: replies@example.org\r\n\
+                  To: +alice+shop@axi.im, bob@example.org\r\n\
+                  Cc: carol@example.org\r\n\
+                  Bcc: private@example.org\r\n\
+                  Message-ID: <plain-reply-headers@example.org>\r\n\
+                  Content-Type: text/plain; charset=utf-8\r\n\r\n\
+                  Plaintext reply fixture.\r\n",
+        );
+        assert_eq!(msg_ids.len(), 1);
+        let msg_id = msg_ids[0];
+        assert!(_read_stored_mime(&context, msg_id).is_none());
+        let headers = fixture_mime_headers(&context, msg_id)
+            .expect("plain messages must retain original reply headers");
+        assert!(headers.contains("Reply-To: replies@example.org"));
+        assert!(headers.contains("To: +alice+shop@axi.im, bob@example.org"));
+        assert!(headers.contains("Cc: carol@example.org"));
+        assert!(!headers.contains("private@example.org"));
+        assert!(!headers.contains("Plaintext reply fixture"));
+        let message = _block_on(deltachat_core::message::Message::load_from_db(
+            &context, msg_id,
+        ))
+        .unwrap();
+        assert_eq!(message.get_text(), "Plaintext reply fixture.");
+        assert!(!message.has_html());
+        assert_eq!(
+            decode_rfc822_body_json(_read_msg_rfc822_body_json(&context, msg_id))["reason"],
+            "missing_mime"
+        );
+        drop(context);
+        let reopened = _block_on(ContextBuilder::new(db_dir.join("db.sqlite")).open()).unwrap();
+        assert_eq!(fixture_mime_headers(&reopened, msg_id), Some(headers));
+        drop(reopened);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn reply_headers_preserve_folding_and_duplicate_reply_to_for_validation() {
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "folded-reply-headers",
+            "+001234@axi.im",
+            b"From: \"A < B\" <sender@example.org>\r\n\
+              Reply-To: first@example.org\r\n\
+              Reply-To: second@example.org\r\n\
+              To: +001234+shop@axi.im,\r\n\
+               \tbob@example.org\r\n\
+              Cc: carol@example.org\r\n\
+              Bcc: hidden@example.org\r\n\
+              Message-ID: <folded-reply-headers@example.org>\r\n\r\nBody.",
+        );
+        assert_eq!(msg_ids.len(), 1);
+        let headers = fixture_mime_headers(&context, msg_ids[0]).unwrap();
+        assert!(headers.contains("From: \"A < B\" <sender@example.org>"));
+        assert_eq!(headers.matches("Reply-To:").count(), 2);
+        assert!(headers.contains("+001234+shop@axi.im,"));
+        assert!(headers.contains("bob@example.org"));
+        assert!(!headers.contains("hidden@example.org"));
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn reply_headers_keep_accounts_isolated_even_when_native_message_ids_match() {
+        let mut fixtures = Vec::new();
+        for account in ["+alice@axi.im", "+alice.work@example.org"] {
+            let raw = format!(
+                "From: sender@example.org\r\nTo: {account}\r\n\
+                 Message-ID: <same-message@example.org>\r\n\r\nBody."
+            );
+            fixtures.push(receive_reply_fixture(
+                "scoped-reply-headers",
+                account,
+                raw.as_bytes(),
+            ));
+        }
+        assert_eq!(fixtures[0].1, fixtures[1].1);
+        let first = fixture_mime_headers(&fixtures[0].0, fixtures[0].1[0]).unwrap();
+        let second = fixture_mime_headers(&fixtures[1].0, fixtures[1].1[0]).unwrap();
+        assert!(first.contains("To: +alice@axi.im"));
+        assert!(!first.contains("+alice.work@example.org"));
+        assert!(second.contains("To: +alice.work@example.org"));
+        assert!(!second.contains("+alice@axi.im"));
+        for (context, _, db_dir) in fixtures {
+            drop(context);
+            std::fs::remove_dir_all(db_dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn reply_headers_do_not_guess_recipients_for_legacy_messages() {
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "legacy-reply-headers",
+            "alice@example.org",
+            b"From: sender@example.org\r\nTo: alice@example.org\r\n\
+              Message-ID: <legacy-reply-headers@example.org>\r\n\r\nBody.",
+        );
+        let msg_id = msg_ids[0];
+        _block_on(
+            context
+                .sql()
+                .execute("UPDATE msgs SET param='' WHERE id=?", (msg_id,)),
+        )
+        .unwrap();
+        assert!(_read_stored_mime(&context, msg_id).is_none());
+        assert_eq!(fixture_mime_headers(&context, msg_id), None);
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn reply_headers_are_not_copied_to_new_outgoing_messages() {
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "forwarded-reply-headers",
+            "alice@example.org",
+            b"From: sender@example.org\r\nTo: alice@example.org, bob@example.org\r\n\
+              Message-ID: <forwarded-reply-headers@example.org>\r\n\r\nBody.",
+        );
+        let original_id = msg_ids[0];
+        let original = fixture_mime_headers(&context, original_id).unwrap();
+        let forwarded_id =
+            _block_on(async {
+                let contact = deltachat_core::contact::Contact::create(
+                    &context,
+                    "",
+                    "forward-target@example.org",
+                )
+                .await
+                .unwrap();
+                let chat_id = ChatId::create_for_contact(&context, contact).await.unwrap();
+                deltachat_core::chat::forward_msgs(&context, &[original_id], chat_id)
+                    .await
+                    .unwrap();
+                context.sql().query_get_value::<MsgId>(
+                "SELECT id FROM msgs WHERE chat_id=? AND from_id=1 ORDER BY id DESC LIMIT 1",
+                (chat_id,),
+            ).await.unwrap().unwrap()
+            });
+        assert_eq!(fixture_mime_headers(&context, forwarded_id), None);
+        assert_eq!(fixture_mime_headers(&context, original_id), Some(original));
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn reply_headers_are_retained_for_each_part_without_changing_stored_html() {
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "multipart-reply-headers",
+            "alice@example.org",
+            b"From: sender@example.org\r\nTo: alice@example.org, bob@example.org\r\n\
+              Cc: carol@example.org\r\nBcc: hidden@example.org\r\n\
+              Message-ID: <multipart-reply-headers@example.org>\r\n\
+              MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=parts\r\n\r\n\
+              --parts\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+              <p>Original HTML body.</p>\r\n\
+              --parts\r\nContent-Type: application/octet-stream\r\n\
+              Content-Disposition: attachment; filename=fixture.bin\r\n\r\n\
+              fixture-attachment\r\n\
+              --parts\r\nContent-Type: application/octet-stream\r\n\
+              Content-Disposition: attachment; filename=second.bin\r\n\r\n\
+              second-attachment\r\n--parts--\r\n",
+        );
+        assert!(msg_ids.len() >= 2);
+        let mut stored_bodies = 0;
+        for msg_id in msg_ids {
+            let retained = _block_on(msg_id.get_reply_headers(&context))
+                .unwrap()
+                .unwrap();
+            assert!(retained.contains("To: alice@example.org, bob@example.org"));
+            assert!(retained.contains("Cc: carol@example.org"));
+            assert!(!retained.contains("hidden@example.org"));
+            assert!(!retained.contains("Original HTML body"));
+            let headers = fixture_mime_headers(&context, msg_id).unwrap();
+            assert!(headers.contains("From: sender@example.org"));
+            if _read_stored_mime(&context, msg_id).is_some() {
+                stored_bodies += 1;
+                let body = decode_rfc822_body_json(_read_msg_rfc822_body_json(&context, msg_id));
+                assert_eq!(body["ok"], true);
+                assert!(body["htmlBody"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Original HTML body"));
+            }
+        }
+        assert_eq!(stored_bodies, 1);
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn reply_headers_reject_oversized_metadata_without_losing_the_message() {
+        let raw = format!(
+            "From: sender@example.org\r\nTo: alice@example.org\r\nCc: \"{}\" <bob@example.org>\r\n\
+             Message-ID: <oversized-reply-headers@example.org>\r\n\r\nBody.",
+            "x".repeat(64 * 1024),
+        );
+        let (context, msg_ids, db_dir) = receive_reply_fixture(
+            "oversized-reply-headers",
+            "alice@example.org",
+            raw.as_bytes(),
+        );
+        let msg_id = msg_ids[0];
+        assert_eq!(_block_on(msg_id.get_reply_headers(&context)).unwrap(), None);
+        let message = _block_on(deltachat_core::message::Message::load_from_db(
+            &context, msg_id,
+        ))
+        .unwrap();
+        assert_eq!(message.get_text(), "Body.");
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
     }
 
     #[test]
