@@ -4277,5 +4277,22 @@
     }
   },
   "spamSourceAxichat": "在 Axichat 中标记为垃圾邮件",
-  "spamSourceProvider": "位于邮件服务商的垃圾邮件文件夹"
+  "spamSourceProvider": "位于邮件服务商的垃圾邮件文件夹",
+  "hostedAccessAllowed": "已启用外部邮箱发送",
+  "hostedAccessRestricted": "此账户无法使用外部邮箱发送",
+  "hostedAccessUnknown": "发送权限尚未确认",
+  "hostedAccessSelfHosted": "已启用所有客户端功能",
+  "hostedAccessRefresh": "刷新权限",
+  "hostedAccessCredentialsRequired": "请输入 axi.im 账户密码以检查发送权限。无需输入外部邮箱服务商的密码。",
+  "hostedAccessAuthenticationFailed": "账户密码未被接受。你的聊天会话仍保持登录。",
+  "hostedAccessInvalidResponse": "账单响应无效，无法检查发送权限。请尝试再次刷新。",
+  "hostedAccessBillingUnavailable": "此服务器未启用计费。此前确认的权限会保留至到期。",
+  "hostedAccessRateLimited": "权限检查次数过多。请稍后再刷新。",
+  "hostedAccessTemporaryFailure": "无法检查发送权限。此前确认的权限会保留至到期。",
+  "hostedAccessSyncPending": "计费服务商尚未完成此账户的更新。我们将稍后重新检查。",
+  "hostedAccessMailPassword": "axi.im 邮箱密码",
+  "hostedAccessXmppPassword": "axi.im 聊天密码（仅在不同的情况下填写）",
+  "chatActionReplyAll": "回复全部",
+  "chatReplyAllUnavailable": "无法读取回复收件人。请在原始邮件可用后重试。",
+  "hostedAccountDeletionSubscriptionNotice": "删除 Axichat 账户不会取消单独的 Stripe 订阅。请在网站上单独管理该订阅。即使计费服务不可用，也可以删除账户。"
 }

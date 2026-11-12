@@ -17336,6 +17336,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'In your provider’s Spam/Junk folder'**
   String get spamSourceProvider;
+
+  /// No description provided for @hostedAccessAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'External email sending enabled'**
+  String get hostedAccessAllowed;
+
+  /// No description provided for @hostedAccessRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'External email sending unavailable on this account'**
+  String get hostedAccessRestricted;
+
+  /// No description provided for @hostedAccessUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending access has not been confirmed'**
+  String get hostedAccessUnknown;
+
+  /// No description provided for @hostedAccessSelfHosted.
+  ///
+  /// In en, this message translates to:
+  /// **'All client features enabled'**
+  String get hostedAccessSelfHosted;
+
+  /// No description provided for @hostedAccessRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh access'**
+  String get hostedAccessRefresh;
+
+  /// No description provided for @hostedAccessCredentialsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your axi.im account password to check sending access. External email provider passwords are not needed.'**
+  String get hostedAccessCredentialsRequired;
+
+  /// No description provided for @hostedAccessAuthenticationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The account password was not accepted. Your chat session remains signed in.'**
+  String get hostedAccessAuthenticationFailed;
+
+  /// No description provided for @hostedAccessInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending access could not be checked because the billing response was invalid. Try refreshing again.'**
+  String get hostedAccessInvalidResponse;
+
+  /// No description provided for @hostedAccessBillingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing is not enabled on this server. Previously confirmed access is kept until its expiry.'**
+  String get hostedAccessBillingUnavailable;
+
+  /// No description provided for @hostedAccessRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many access checks. Wait before refreshing again.'**
+  String get hostedAccessRateLimited;
+
+  /// No description provided for @hostedAccessTemporaryFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending access could not be checked. Previously confirmed access is kept until its expiry.'**
+  String get hostedAccessTemporaryFailure;
+
+  /// No description provided for @hostedAccessSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'The billing provider has not finished updating this account. We will check again shortly.'**
+  String get hostedAccessSyncPending;
+
+  /// No description provided for @hostedAccessMailPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'axi.im mail password'**
+  String get hostedAccessMailPassword;
+
+  /// No description provided for @hostedAccessXmppPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'axi.im chat password (only if different)'**
+  String get hostedAccessXmppPassword;
+
+  /// No description provided for @chatActionReplyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply all'**
+  String get chatActionReplyAll;
+
+  /// No description provided for @chatReplyAllUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply recipients could not be read. Try again when the original email is available.'**
+  String get chatReplyAllUnavailable;
+
+  /// No description provided for @hostedAccountDeletionSubscriptionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.'**
+  String get hostedAccountDeletionSubscriptionNotice;
 }
 
 class _AppLocalizationsDelegate

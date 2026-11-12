@@ -300,6 +300,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
+    this.replyResolving = false,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -554,7 +555,8 @@ class _ChatMainConversationSection extends StatelessWidget {
     required bool chainsIntoNextMessage,
   })
   composeBubbleContent;
-  final void Function(Message message) onReplyRequested;
+  final bool replyResolving;
+  final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
     required String fallbackText,
@@ -740,6 +742,7 @@ class _ChatMainConversationSection extends StatelessWidget {
             resolveViewData: resolveViewData,
             resolveInteractionData: resolveInteractionData,
             composeBubbleContent: composeBubbleContent,
+            replyResolving: replyResolving,
             onReplyRequested: onReplyRequested,
             onForwardRequested: onForwardRequested,
             onCopyRequested: onCopyRequested,

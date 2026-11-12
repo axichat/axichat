@@ -10220,4 +10220,68 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get spamSourceProvider => 'En la carpeta de spam de tu proveedor';
+
+  @override
+  String get hostedAccessAllowed => 'Envío de correo externo habilitado';
+
+  @override
+  String get hostedAccessRestricted =>
+      'El envío de correo externo no está disponible para esta cuenta';
+
+  @override
+  String get hostedAccessUnknown =>
+      'El permiso de envío aún no se ha confirmado';
+
+  @override
+  String get hostedAccessSelfHosted =>
+      'Todas las funciones del cliente habilitadas';
+
+  @override
+  String get hostedAccessRefresh => 'Actualizar permiso';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      'Introduce la contraseña de tu cuenta axi.im para comprobar el permiso de envío. No se necesitan contraseñas de proveedores de correo externos.';
+
+  @override
+  String get hostedAccessAuthenticationFailed =>
+      'No se aceptó la contraseña de la cuenta. Tu sesión de chat sigue abierta.';
+
+  @override
+  String get hostedAccessInvalidResponse =>
+      'No se pudo comprobar el permiso de envío porque la respuesta de facturación no era válida. Intenta actualizarlo de nuevo.';
+
+  @override
+  String get hostedAccessBillingUnavailable =>
+      'La facturación no está habilitada en este servidor. Los permisos ya confirmados se mantienen hasta su vencimiento.';
+
+  @override
+  String get hostedAccessRateLimited =>
+      'Demasiadas comprobaciones de permisos. Espera antes de actualizar de nuevo.';
+
+  @override
+  String get hostedAccessTemporaryFailure =>
+      'No se pudo comprobar el permiso de envío. Los permisos ya confirmados se mantienen hasta su vencimiento.';
+
+  @override
+  String get hostedAccessSyncPending =>
+      'El proveedor de facturación aún no ha terminado de actualizar esta cuenta. Volveremos a comprobarlo en breve.';
+
+  @override
+  String get hostedAccessMailPassword => 'Contraseña del correo axi.im';
+
+  @override
+  String get hostedAccessXmppPassword =>
+      'Contraseña del chat axi.im (solo si es distinta)';
+
+  @override
+  String get chatActionReplyAll => 'Responder a todos';
+
+  @override
+  String get chatReplyAllUnavailable =>
+      'No se pudieron leer los destinatarios de la respuesta. Inténtalo de nuevo cuando esté disponible el correo original.';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      'Eliminar tu cuenta de Axichat no cancela una suscripción independiente de Stripe. Gestiona esa suscripción por separado en el sitio web. No es necesario que la facturación esté disponible para eliminar la cuenta.';
 }

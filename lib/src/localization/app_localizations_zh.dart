@@ -9541,6 +9541,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get spamSourceProvider => '位于邮件服务商的垃圾邮件文件夹';
+
+  @override
+  String get hostedAccessAllowed => '已启用外部邮箱发送';
+
+  @override
+  String get hostedAccessRestricted => '此账户无法使用外部邮箱发送';
+
+  @override
+  String get hostedAccessUnknown => '发送权限尚未确认';
+
+  @override
+  String get hostedAccessSelfHosted => '已启用所有客户端功能';
+
+  @override
+  String get hostedAccessRefresh => '刷新权限';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      '请输入 axi.im 账户密码以检查发送权限。无需输入外部邮箱服务商的密码。';
+
+  @override
+  String get hostedAccessAuthenticationFailed => '账户密码未被接受。你的聊天会话仍保持登录。';
+
+  @override
+  String get hostedAccessInvalidResponse => '账单响应无效，无法检查发送权限。请尝试再次刷新。';
+
+  @override
+  String get hostedAccessBillingUnavailable => '此服务器未启用计费。此前确认的权限会保留至到期。';
+
+  @override
+  String get hostedAccessRateLimited => '权限检查次数过多。请稍后再刷新。';
+
+  @override
+  String get hostedAccessTemporaryFailure => '无法检查发送权限。此前确认的权限会保留至到期。';
+
+  @override
+  String get hostedAccessSyncPending => '计费服务商尚未完成此账户的更新。我们将稍后重新检查。';
+
+  @override
+  String get hostedAccessMailPassword => 'axi.im 邮箱密码';
+
+  @override
+  String get hostedAccessXmppPassword => 'axi.im 聊天密码（仅在不同的情况下填写）';
+
+  @override
+  String get chatActionReplyAll => '回复全部';
+
+  @override
+  String get chatReplyAllUnavailable => '无法读取回复收件人。请在原始邮件可用后重试。';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      '删除 Axichat 账户不会取消单独的 Stripe 订阅。请在网站上单独管理该订阅。即使计费服务不可用，也可以删除账户。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -19082,4 +19135,57 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get spamSourceProvider => '位於郵件服務商的垃圾郵件資料夾';
+
+  @override
+  String get hostedAccessAllowed => '已啟用外部郵箱傳送';
+
+  @override
+  String get hostedAccessRestricted => '此帳戶無法使用外部郵箱傳送';
+
+  @override
+  String get hostedAccessUnknown => '傳送權限尚未確認';
+
+  @override
+  String get hostedAccessSelfHosted => '已啟用所有客戶端功能';
+
+  @override
+  String get hostedAccessRefresh => '重新整理權限';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      '請輸入 axi.im 帳戶密碼以檢查傳送權限。無需輸入外部郵箱服務商的密碼。';
+
+  @override
+  String get hostedAccessAuthenticationFailed => '帳戶密碼未被接受。你的聊天工作階段仍保持登入。';
+
+  @override
+  String get hostedAccessInvalidResponse => '帳單回應無效，無法檢查傳送權限。請嘗試再次重新整理。';
+
+  @override
+  String get hostedAccessBillingUnavailable => '此伺服器未啟用計費。此前確認的權限會保留至到期。';
+
+  @override
+  String get hostedAccessRateLimited => '權限檢查次數過多。請稍後再重新整理。';
+
+  @override
+  String get hostedAccessTemporaryFailure => '無法檢查傳送權限。此前確認的權限會保留至到期。';
+
+  @override
+  String get hostedAccessSyncPending => '計費服務商尚未完成此帳戶的更新。我們將稍後重新檢查。';
+
+  @override
+  String get hostedAccessMailPassword => 'axi.im 郵箱密碼';
+
+  @override
+  String get hostedAccessXmppPassword => 'axi.im 聊天密碼（僅在不同的情況下填寫）';
+
+  @override
+  String get chatActionReplyAll => '回覆所有人';
+
+  @override
+  String get chatReplyAllUnavailable => '無法讀取回覆收件者。請在原始郵件可用後重試。';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      '刪除 Axichat 帳戶不會取消獨立的 Stripe 訂閱。請在網站上另外管理該訂閱。即使計費服務無法使用，也可以刪除帳戶。';
 }

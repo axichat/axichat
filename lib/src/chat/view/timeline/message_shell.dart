@@ -36,7 +36,8 @@ _resolveTimelineMessageChromeActions({
   required bool isImportant,
   required String detailId,
   required List<ReactionPreview> reactions,
-  required void Function(Message message) onReplyRequested,
+  bool replyResolving = false,
+  required void Function(Message message, {bool replyAll}) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
   required Future<void> Function({
     required String fallbackText,
@@ -101,6 +102,7 @@ _resolveTimelineMessageChromeActions({
     isPinActionActive: isPinActionActive,
     canTogglePin: canTogglePin,
     detailId: detailId,
+    replyResolving: replyResolving,
     onReplyRequested: onReplyRequested,
     onForwardRequested: onForwardRequested,
     onCopyRequested: onCopyRequested,
@@ -233,6 +235,16 @@ _resolveTimelineMessageChromeActions({
                   ? const AxiProgressIndicator()
                   : null,
               onPressed: callbacks.replyLoading ? null : callbacks.onReply,
+            ),
+          if (messageModel.isEmailBacked && callbacks.onReply != null)
+            AxiMenuAction(
+              key: (detailId, 'reply-all'),
+              label: l10n.chatActionReplyAll,
+              icon: LucideIcons.replyAll,
+              enabled: !callbacks.replyLoading,
+              onPressed: callbacks.replyLoading
+                  ? null
+                  : () => onReplyRequested(messageModel, replyAll: true),
             ),
           if (callbacks.onForward != null)
             AxiMenuAction(

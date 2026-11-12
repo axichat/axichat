@@ -10053,4 +10053,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spamSourceProvider => 'In your provider’s Spam/Junk folder';
+
+  @override
+  String get hostedAccessAllowed => 'External email sending enabled';
+
+  @override
+  String get hostedAccessRestricted =>
+      'External email sending unavailable on this account';
+
+  @override
+  String get hostedAccessUnknown => 'Sending access has not been confirmed';
+
+  @override
+  String get hostedAccessSelfHosted => 'All client features enabled';
+
+  @override
+  String get hostedAccessRefresh => 'Refresh access';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      'Enter your axi.im account password to check sending access. External email provider passwords are not needed.';
+
+  @override
+  String get hostedAccessAuthenticationFailed =>
+      'The account password was not accepted. Your chat session remains signed in.';
+
+  @override
+  String get hostedAccessInvalidResponse =>
+      'Sending access could not be checked because the billing response was invalid. Try refreshing again.';
+
+  @override
+  String get hostedAccessBillingUnavailable =>
+      'Billing is not enabled on this server. Previously confirmed access is kept until its expiry.';
+
+  @override
+  String get hostedAccessRateLimited =>
+      'Too many access checks. Wait before refreshing again.';
+
+  @override
+  String get hostedAccessTemporaryFailure =>
+      'Sending access could not be checked. Previously confirmed access is kept until its expiry.';
+
+  @override
+  String get hostedAccessSyncPending =>
+      'The billing provider has not finished updating this account. We will check again shortly.';
+
+  @override
+  String get hostedAccessMailPassword => 'axi.im mail password';
+
+  @override
+  String get hostedAccessXmppPassword =>
+      'axi.im chat password (only if different)';
+
+  @override
+  String get chatActionReplyAll => 'Reply all';
+
+  @override
+  String get chatReplyAllUnavailable =>
+      'Reply recipients could not be read. Try again when the original email is available.';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.';
 }

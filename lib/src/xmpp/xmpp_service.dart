@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/common/hosted_endpoint_config.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:ffi';

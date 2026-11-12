@@ -6,6 +6,11 @@ import 'package:axichat/src/common/address_tools.dart';
 const int passwordMaxLength = 64;
 const int recoveryCodeLength = 6;
 
+bool loginUsernameIsValid(String username) {
+  final match = RegExp(r'^\+?[A-Za-z0-9._-]+$').firstMatch(username);
+  return match != null && match.end == username.length;
+}
+
 bool signupUsernameIsValid(String username) {
   final match = RegExp(r'^[a-z][a-z0-9._-]{3,19}$').firstMatch(username);
   return match != null && match.end == username.length;

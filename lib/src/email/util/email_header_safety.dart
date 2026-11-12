@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:path/path.dart' as p;
 
@@ -23,6 +24,144 @@ const String _emailAttachmentFilenameFallback = 'attachment';
 const String _emailRawHeaderLineBreak = '\n';
 const String _emailDeltaEmptySubjectSentinel = '\u2060';
 final RegExp _emailRawHeaderLineBreakPattern = RegExp(r'\r\n?');
+
+List<String> resolveEmailReplyAllRecipients({
+  required String headers,
+  required String accountJid,
+}) {
+  if (validatedAccountAddress(accountJid) == null ||
+      utf8.encode(headers).length >= _emailRawHeadersMaxBytes) {
+    throw const FormatException('Reply recipients are unavailable.');
+  }
+  final fields = <String, List<String>>{};
+  String? name;
+  for (final line in headers.replaceAll('\r\n', '\n').split('\n')) {
+    if (line.isEmpty) break;
+    if (line.startsWith(' ') || line.startsWith('\t')) {
+      if (name == null) {
+        throw const FormatException('Invalid folded mail header.');
+      }
+      final values = fields[name]!;
+      values[values.length - 1] = '${values.last} ${line.trim()}';
+      continue;
+    }
+    final separator = line.indexOf(':');
+    if (separator <= 0) throw const FormatException('Invalid mail header.');
+    name = line.substring(0, separator).toLowerCase();
+    fields
+        .putIfAbsent(name, () => [])
+        .add(line.substring(separator + 1).trim());
+  }
+  final List<String> replyFields;
+  if (fields.containsKey('reply-to')) {
+    replyFields = fields['reply-to']!;
+  } else if (fields.containsKey('from')) {
+    replyFields = fields['from']!;
+  } else {
+    throw const FormatException('No reply address in mail headers.');
+  }
+  if (replyFields.length != 1 || replyFields.single.isEmpty) {
+    throw const FormatException('Ambiguous mail reply address.');
+  }
+  final result = <String>{};
+  for (final field in [...replyFields, ...?fields['to'], ...?fields['cc']]) {
+    for (final address in _mailboxAddresses(field)) {
+      if (!isOwnEmailDeliveryAddress(
+        accountJid: accountJid,
+        address: address,
+      )) {
+        result.add(address);
+      }
+    }
+  }
+  if (result.isEmpty) throw const FormatException('No other reply recipients.');
+  return List<String>.unmodifiable(result);
+}
+
+List<String> _mailboxAddresses(String value) {
+  final tokens = <({String value, int? opening, int? closing})>[];
+  var token = StringBuffer();
+  int? openingBracket;
+  int? closingBracket;
+  var quoted = false;
+  var escaped = false;
+  var angle = false;
+  var comments = 0;
+  for (final rune in value.runes) {
+    final character = String.fromCharCode(rune);
+    if (escaped) {
+      if (comments == 0) token.write(character);
+      escaped = false;
+      continue;
+    }
+    if (character == '\\' && (quoted || comments > 0)) {
+      escaped = true;
+      if (comments == 0) token.write(character);
+      continue;
+    }
+    if (!quoted && character == '(') {
+      comments++;
+      continue;
+    }
+    if (comments > 0) {
+      if (character == ')') comments--;
+      continue;
+    }
+    if (character == '"') quoted = !quoted;
+    if (!quoted) {
+      if (character == '<') {
+        if (openingBracket != null) {
+          throw const FormatException('Invalid mailbox brackets.');
+        }
+        openingBracket = token.length;
+        angle = true;
+      } else if (character == '>') {
+        if (!angle) throw const FormatException('Invalid mailbox brackets.');
+        closingBracket = token.length;
+        angle = false;
+      } else if (!angle && character == ',') {
+        tokens.add((
+          value: token.toString(),
+          opening: openingBracket,
+          closing: closingBracket,
+        ));
+        token = StringBuffer();
+        openingBracket = null;
+        closingBracket = null;
+        continue;
+      } else if (!angle &&
+          (character == ':' || character == ';' || character == ')')) {
+        throw const FormatException('Unsupported mailbox group syntax.');
+      }
+    }
+    token.write(character);
+  }
+  if (quoted || angle || escaped || comments != 0) {
+    throw const FormatException('Incomplete mailbox list.');
+  }
+  tokens.add((
+    value: token.toString(),
+    opening: openingBracket,
+    closing: closingBracket,
+  ));
+  final addresses = <String>[];
+  for (final token in tokens) {
+    final String address;
+    if (token.opening case final bracket?) {
+      final end = token.closing;
+      if (end == null || token.value.substring(end + 1).trim().isNotEmpty) {
+        throw const FormatException('Invalid mailbox address.');
+      }
+      address = token.value.substring(bracket + 1, end).trim();
+    } else {
+      address = token.value.trim();
+    }
+    final valid = validatedAccountAddress(address);
+    if (valid == null) throw const FormatException('Invalid mailbox address.');
+    addresses.add(valid.toLowerCase());
+  }
+  return addresses;
+}
 
 String? sanitizeEmailHeaderValue(String? value) {
   return clampUtf8Value(

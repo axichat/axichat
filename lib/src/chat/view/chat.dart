@@ -983,6 +983,7 @@ class _ChatState extends State<Chat> {
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
   var _replyResolveRequestId = 0;
+  Future<void>? _replyResolution;
   List<PendingAttachment> _pendingAttachments = const [];
   Future<void>? _principalContinuation;
   var _handledPendingOpenMessageRequestId = 0;
@@ -4509,8 +4510,8 @@ class _ChatState extends State<Chat> {
     _setChatRoute(ChatRouteIndex.settings);
   }
 
-  void _handleReplyRequested(Message message) {
-    if (_inlineComposerEditingLocked) return;
+  void _handleReplyRequested(Message message, {bool replyAll = false}) {
+    if (_inlineComposerEditingLocked || _replyResolution != null) return;
     final locate = context.read;
     final requestId = ++_replyResolveRequestId;
     _composerEditRequest = null;
@@ -4521,15 +4522,22 @@ class _ChatState extends State<Chat> {
       _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
     }
     final origin = FocusScope.of(context).focusedControlInTree;
+    final operation = _resolveReplyRequested(
+      bloc: locate<ChatBloc>(),
+      message: message,
+      replyAll: replyAll,
+      requestId: requestId,
+      sourceItemKey: sourceItemKey,
+      chatId: chatId,
+      origin: origin,
+    );
+    setState(() => _replyResolution = operation);
     unawaited(
-      _resolveReplyRequested(
-        bloc: locate<ChatBloc>(),
-        message: message,
-        requestId: requestId,
-        sourceItemKey: sourceItemKey,
-        chatId: chatId,
-        origin: origin,
-      ),
+      operation.whenComplete(() {
+        if (mounted && identical(_replyResolution, operation)) {
+          setState(() => _replyResolution = null);
+        }
+      }),
     );
   }
 
@@ -4613,28 +4621,56 @@ class _ChatState extends State<Chat> {
   Future<void> _resolveReplyRequested({
     required ChatBloc bloc,
     required Message message,
+    required bool replyAll,
     required int requestId,
     required String? sourceItemKey,
     required String chatId,
     required FocusNode? origin,
   }) async {
-    final quotedMessage = await bloc.resolveReplyTargetForMessageAsync(message);
-    if (!mounted ||
-        requestId != _replyResolveRequestId ||
-        _inlineComposerEditingLocked ||
-        context.read<ChatBloc>().state.chat?.chatId != chatId) {
-      return;
+    void failed() {
+      if (mounted && requestId == _replyResolveRequestId) {
+        FeedbackSystem.showError(context, context.l10n.chatReplyAllUnavailable);
+      }
     }
-    setState(() {
-      _quotedDraft = quotedMessage;
-      _syncReplyRecipientTransport();
-      _composerSource = sourceItemKey == null
-          ? null
-          : (chatId: chatId, itemKey: sourceItemKey);
-      _clearInlineRetryTransportOverride();
-    });
-    if (origin != null && origin.focusedControlInTree == origin) {
-      _inlineComposerController.requestTextFocus();
+
+    try {
+      final quotedMessage = await bloc
+          .resolveReplyTargetForMessageAsync(message)
+          .timeout(const Duration(seconds: 15));
+      final List<Contact>? replyRecipients = replyAll
+          ? await bloc
+                .resolveEmailReplyAllRecipients(quotedMessage)
+                .timeout(const Duration(seconds: 15))
+          : null;
+      if (!mounted ||
+          requestId != _replyResolveRequestId ||
+          _inlineComposerEditingLocked ||
+          context.read<ChatBloc>().state.chat?.chatId != chatId) {
+        return;
+      }
+      setState(() {
+        _quotedDraft = quotedMessage;
+        if (replyRecipients != null) {
+          _recipients = [
+            for (final target in replyRecipients)
+              ComposerRecipient(target: target),
+          ];
+        }
+        _syncReplyRecipientTransport();
+        _composerSource = sourceItemKey == null
+            ? null
+            : (chatId: chatId, itemKey: sourceItemKey);
+        _clearInlineRetryTransportOverride();
+      });
+      if (origin != null && origin.focusedControlInTree == origin) {
+        _inlineComposerController.requestTextFocus();
+      }
+    } on FormatException {
+      failed();
+    } on TimeoutException {
+      failed();
+    } on EmailServiceException {
+      failed();
     }
   }
 
@@ -4663,6 +4699,7 @@ class _ChatState extends State<Chat> {
 
   void _clearQuotedDraftAndInvalidateReplyResolution() {
     _replyResolveRequestId += 1;
+    _replyResolution = null;
     _quotedDraft = null;
     _syncReplyRecipientTransport();
     _composerSource = null;

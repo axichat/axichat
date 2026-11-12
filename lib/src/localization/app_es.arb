@@ -4277,5 +4277,22 @@
     }
   },
   "spamSourceAxichat": "Marcado como spam en Axichat",
-  "spamSourceProvider": "En la carpeta de spam de tu proveedor"
+  "spamSourceProvider": "En la carpeta de spam de tu proveedor",
+  "hostedAccessAllowed": "Envío de correo externo habilitado",
+  "hostedAccessRestricted": "El envío de correo externo no está disponible para esta cuenta",
+  "hostedAccessUnknown": "El permiso de envío aún no se ha confirmado",
+  "hostedAccessSelfHosted": "Todas las funciones del cliente habilitadas",
+  "hostedAccessRefresh": "Actualizar permiso",
+  "hostedAccessCredentialsRequired": "Introduce la contraseña de tu cuenta axi.im para comprobar el permiso de envío. No se necesitan contraseñas de proveedores de correo externos.",
+  "hostedAccessAuthenticationFailed": "No se aceptó la contraseña de la cuenta. Tu sesión de chat sigue abierta.",
+  "hostedAccessInvalidResponse": "No se pudo comprobar el permiso de envío porque la respuesta de facturación no era válida. Intenta actualizarlo de nuevo.",
+  "hostedAccessBillingUnavailable": "La facturación no está habilitada en este servidor. Los permisos ya confirmados se mantienen hasta su vencimiento.",
+  "hostedAccessRateLimited": "Demasiadas comprobaciones de permisos. Espera antes de actualizar de nuevo.",
+  "hostedAccessTemporaryFailure": "No se pudo comprobar el permiso de envío. Los permisos ya confirmados se mantienen hasta su vencimiento.",
+  "hostedAccessSyncPending": "El proveedor de facturación aún no ha terminado de actualizar esta cuenta. Volveremos a comprobarlo en breve.",
+  "hostedAccessMailPassword": "Contraseña del correo axi.im",
+  "hostedAccessXmppPassword": "Contraseña del chat axi.im (solo si es distinta)",
+  "chatActionReplyAll": "Responder a todos",
+  "chatReplyAllUnavailable": "No se pudieron leer los destinatarios de la respuesta. Inténtalo de nuevo cuando esté disponible el correo original.",
+  "hostedAccountDeletionSubscriptionNotice": "Eliminar tu cuenta de Axichat no cancela una suscripción independiente de Stripe. Gestiona esa suscripción por separado en el sitio web. No es necesario que la facturación esté disponible para eliminar la cuenta."
 }

@@ -160,11 +160,6 @@ class _ProfileBody extends StatefulWidget {
 class _ProfileBodyState extends State<_ProfileBody>
     with AxiVisibilityState<_ProfileBody> {
   String? _applicationVersion;
-  int? _githubStarCount;
-  Future<int?>? _githubStarsFuture;
-  Timer? _githubStarsRefreshTimer;
-  Future<int?>? _githubStarsPending;
-  DateTime? _githubStarsRefreshAt;
 
   var _profileRoute = ProfilePage.main;
   final GlobalKey<NavigatorState> _profileNavigatorKey =
@@ -230,69 +225,13 @@ class _ProfileBodyState extends State<_ProfileBody>
     });
   }
 
-  bool get _githubStarsEligible {
-    return isAxiJid(widget.locate<ProfileCubit>().state.jid);
-  }
-
-  void _refreshGithubStars() {
-    if (!mounted ||
-        !isAxiVisible ||
-        !_githubStarsEligible ||
-        _githubStarsPending != null) {
-      return;
-    }
-    _githubStarsRefreshTimer?.cancel();
-    _githubStarsRefreshAt = DateTime.now().add(const Duration(hours: 1));
-    _githubStarsPending = _requestGithubStars();
-    setState(() {
-      _githubStarsFuture = _githubStarsPending;
-    });
-  }
-
-  Future<int?> _requestGithubStars() async {
-    try {
-      final result = await widget.locate<ProfileCubit>().fetchGithubStars();
-      if (!mounted) {
-        return _githubStarCount;
-      }
-      if (result.count case final count?) {
-        _githubStarCount = count;
-      }
-      _githubStarsRefreshAt = DateTime.now().add(
-        result.retryAfter ?? const Duration(hours: 1),
-      );
-      return _githubStarCount;
-    } finally {
-      _githubStarsPending = null;
-      if (mounted) {
-        _scheduleGithubStarsRefresh();
-      }
-    }
-  }
-
   @override
-  void onAxiVisibilityChanged(bool visible) => _scheduleGithubStarsRefresh();
-
-  void _scheduleGithubStarsRefresh() {
-    _githubStarsRefreshTimer?.cancel();
-    _githubStarsRefreshTimer = null;
-    if (!isAxiVisible || !_githubStarsEligible || _githubStarsPending != null) {
-      return;
-    }
-    final refreshAt = _githubStarsRefreshAt;
-    if (refreshAt == null || !refreshAt.isAfter(DateTime.now())) {
-      _refreshGithubStars();
-      return;
-    }
-    _githubStarsRefreshTimer = Timer(
-      refreshAt.difference(DateTime.now()),
-      _refreshGithubStars,
-    );
-  }
+  void onAxiVisibilityChanged(bool visible) =>
+      widget.locate<ProfileCubit>().setProfileVisible(visible);
 
   @override
   void dispose() {
-    _githubStarsRefreshTimer?.cancel();
+    widget.locate<ProfileCubit>().setProfileVisible(false);
     _settingsScrollController.dispose();
     _settingsScrollOffset.dispose();
     _settingsAnchors.dispose();
@@ -301,10 +240,8 @@ class _ProfileBodyState extends State<_ProfileBody>
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<int?>(
-      future: _githubStarsFuture,
-      initialData: _githubStarCount,
-      builder: (context, githubStarsSnapshot) {
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, profileState) {
         return BlocBuilder<ConnectivityCubit, ConnectivityState>(
           builder: (context, connectivityState) {
             final colors = context.colorScheme;
@@ -367,9 +304,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                       connectivityState: connectivityState,
                       demoOffline: demoOffline,
                       applicationVersion: _applicationVersion,
-                      githubStarCount: _githubStarsEligible
-                          ? githubStarsSnapshot.data ?? _githubStarCount
-                          : null,
+                      githubStarCount: profileState.githubStarCount,
                       sidebarColor: profileSidebarColor,
                       settingsScrollKey: _settingsScrollKey,
                       settingsAnchors: _settingsAnchors,

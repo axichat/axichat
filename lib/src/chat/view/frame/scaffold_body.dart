@@ -1339,6 +1339,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           owner._resolveTimelineMessageInteractionData,
                       composeBubbleContent:
                           owner._composeTimelineMessageBubbleContent,
+                      replyResolving: owner._replyResolution != null,
                       onReplyRequested: owner._handleReplyRequested,
                       onForwardRequested: owner._handleForward,
                       onCopyRequested: owner._copyMessage,

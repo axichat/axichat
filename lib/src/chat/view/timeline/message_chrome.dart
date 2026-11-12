@@ -405,6 +405,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
+    this.replyResolving = false,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -581,7 +582,8 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required bool chainsIntoNextMessage,
   })
   composeBubbleContent;
-  final void Function(Message message) onReplyRequested;
+  final bool replyResolving;
+  final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
     required String fallbackText,
@@ -804,6 +806,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
         bubbleTextChildren: bubbleTextChildren,
         bubbleExtraChildren: bubbleExtraChildren,
       ),
+      replyResolving: replyResolving,
       onReplyRequested: onReplyRequested,
       onForwardRequested: onForwardRequested,
       onCopyRequested: onCopyRequested,
@@ -866,6 +869,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.viewData,
     required this.interactionData,
     required this.bubbleContentData,
+    this.replyResolving = false,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -958,7 +962,8 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     List<Widget> bubbleExtraChildren,
   })
   bubbleContentData;
-  final void Function(Message message) onReplyRequested;
+  final bool replyResolving;
+  final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
     required String fallbackText,
@@ -1097,6 +1102,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       isImportant: isImportant,
       detailId: detailId,
       reactions: reactions,
+      replyResolving: replyResolving,
       onReplyRequested: onReplyRequested,
       onForwardRequested: onForwardRequested,
       onCopyRequested: onCopyRequested,
@@ -1920,7 +1926,8 @@ _resolveTimelineMessageActionCallbacks({
   required bool isPinActionActive,
   required bool canTogglePin,
   required String detailId,
-  required void Function(Message message) onReplyRequested,
+  bool replyResolving = false,
+  required void Function(Message message, {bool replyAll}) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
   required Future<void> Function({
     required String fallbackText,
@@ -1970,6 +1977,7 @@ _resolveTimelineMessageActionCallbacks({
 
   VoidCallback? onReply;
   if (!readOnly &&
+      !replyResolving &&
       canReplyToTimelineMessage(
         message: messageModel,
         isGroupChat: chatEntity?.type == ChatType.groupChat,
@@ -2067,7 +2075,7 @@ _resolveTimelineMessageActionCallbacks({
     reactionManagerDisabled: reactionManagerDisabled,
     pinDisabled: pinDisabled,
     pinLoading: pinLoading,
-    replyLoading: !readOnly && loadingMucReference,
+    replyLoading: !readOnly && (loadingMucReference || replyResolving),
   );
 }
 

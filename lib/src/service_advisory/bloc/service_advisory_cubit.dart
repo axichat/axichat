@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/service_advisory/service_advisory_service.dart';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
@@ -15,7 +16,7 @@ enum ServiceAdvisoryPlacement {
   login,
   app;
 
-  bool get showsScheduledMaintenance => this == ServiceAdvisoryPlacement.app;
+  bool get showsScheduledMaintenance => this != ServiceAdvisoryPlacement.hidden;
 }
 
 enum ServiceAdvisoryActivity { foreground, background }
@@ -26,13 +27,11 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
     ServiceAdvisoryActivity initialActivity =
         ServiceAdvisoryActivity.foreground,
     DateTime Function()? nowProvider,
-    Duration? loginPollInterval,
     Duration? quietPollInterval,
     Duration? scheduledPollInterval,
     Duration? activePollInterval,
   }) : _service = service,
        _nowProvider = nowProvider ?? DateTime.now,
-       _loginPollInterval = loginPollInterval ?? const Duration(minutes: 5),
        _quietPollInterval = quietPollInterval ?? const Duration(hours: 1),
        _scheduledPollInterval =
            scheduledPollInterval ?? const Duration(minutes: 15),
@@ -46,17 +45,37 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
 
   final ServiceAdvisoryService _service;
   final DateTime Function() _nowProvider;
-  final Duration _loginPollInterval;
   final Duration _quietPollInterval;
   final Duration _scheduledPollInterval;
   final Duration _activePollInterval;
 
   Timer? _pollTimer;
   Future<void>? _refreshInFlight;
+  int _generation = 0;
+  String? _accountJid;
+
+  void setAccount(String? accountJid) {
+    accountJid = HostedAccountService.normalizedAccountJid(accountJid);
+    if (accountJid == _accountJid) return;
+    _accountJid = accountJid;
+    _generation++;
+    _service.cancelRequests();
+    _refreshInFlight = null;
+    _cancelPollTimer();
+    emit(
+      state.copyWith(clearConfirmedAdvisory: true, latestFetchSucceeded: false),
+    );
+    _startRefresh();
+  }
 
   void setPlacement(ServiceAdvisoryPlacement placement) {
     if (state.placement == placement) return;
     _cancelPollTimer();
+    if (placement == ServiceAdvisoryPlacement.hidden) {
+      _generation++;
+      _service.cancelRequests();
+      _refreshInFlight = null;
+    }
     emit(
       state.copyWith(
         placement: placement,
@@ -101,6 +120,7 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
   }
 
   bool get _canPoll =>
+      HostedAccountService.isHostedAccount(_accountJid) &&
       state.activity == ServiceAdvisoryActivity.foreground &&
       state.placement != ServiceAdvisoryPlacement.hidden;
 
@@ -111,9 +131,10 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
   }
 
   Future<void> _refresh() async {
+    final generation = _generation;
     try {
       final advisories = await _service.fetchAdvisories();
-      if (!_canPoll) return;
+      if (!_canPoll || generation != _generation) return;
       final evaluatedAt = _nowProvider().toUtc();
       if (advisories == null) {
         emit(
@@ -134,8 +155,10 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
             : nextState,
       );
     } finally {
-      _refreshInFlight = null;
-      _scheduleNextRefresh();
+      if (generation == _generation) {
+        _refreshInFlight = null;
+        _scheduleNextRefresh();
+      }
     }
   }
 
@@ -177,9 +200,7 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
     _cancelPollTimer();
     if (!_canPoll) return;
     final now = _nowProvider().toUtc();
-    var delay = state.placement == ServiceAdvisoryPlacement.login
-        ? _loginPollInterval
-        : _quietPollInterval;
+    var delay = _quietPollInterval;
     DateTime? boundary;
     final advisory = state.confirmedAdvisory;
     switch (advisory?.phaseAt(now)) {
@@ -187,9 +208,7 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
         delay = _activePollInterval;
         boundary = advisory?.endsAt;
       case ServiceAdvisoryPhase.scheduled:
-        if (state.placement == ServiceAdvisoryPlacement.app) {
-          delay = _scheduledPollInterval;
-        }
+        delay = _scheduledPollInterval;
         boundary = advisory?.startsAt;
       case null:
         break;
@@ -217,6 +236,8 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
 
   @override
   Future<void> close() async {
+    _generation++;
+    _service.cancelRequests();
     _cancelPollTimer();
     try {
       await _refreshInFlight;

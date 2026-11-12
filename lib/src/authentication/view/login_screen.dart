@@ -53,7 +53,7 @@ class _LoginScreenState extends State<LoginScreen>
   void initState() {
     super.initState();
     _authProgressController = AuthProgressController(vsync: this);
-    _loginTargetConfig = context.read<AuthenticationCubit>().state.config;
+    _loginTargetConfig = null;
     _syncServiceAdvisoryPlacement();
     Future<void> restore() =>
         context.read<AuthenticationCubit>().restoreSavedLoginOnStartup(

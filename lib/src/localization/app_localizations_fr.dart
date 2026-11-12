@@ -10269,4 +10269,69 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get spamSourceProvider =>
       'Dans le dossier indésirable de votre fournisseur';
+
+  @override
+  String get hostedAccessAllowed =>
+      'Envoi depuis les comptes e-mail externes activé';
+
+  @override
+  String get hostedAccessRestricted =>
+      'Envoi depuis les comptes e-mail externes indisponible pour ce compte';
+
+  @override
+  String get hostedAccessUnknown =>
+      'Le droit d’envoi n’a pas encore été confirmé';
+
+  @override
+  String get hostedAccessSelfHosted =>
+      'Toutes les fonctions du client sont activées';
+
+  @override
+  String get hostedAccessRefresh => 'Actualiser les droits';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      'Saisissez le mot de passe de votre compte axi.im pour vérifier le droit d’envoi. Les mots de passe des fournisseurs e-mail externes ne sont pas nécessaires.';
+
+  @override
+  String get hostedAccessAuthenticationFailed =>
+      'Le mot de passe du compte a été refusé. Votre session de chat reste ouverte.';
+
+  @override
+  String get hostedAccessInvalidResponse =>
+      'Le droit d’envoi n’a pas pu être vérifié car la réponse de facturation était invalide. Essayez de l’actualiser à nouveau.';
+
+  @override
+  String get hostedAccessBillingUnavailable =>
+      'La facturation n’est pas activée sur ce serveur. Les droits déjà confirmés restent valables jusqu’à leur expiration.';
+
+  @override
+  String get hostedAccessRateLimited =>
+      'Trop de vérifications des droits. Patientez avant d’actualiser à nouveau.';
+
+  @override
+  String get hostedAccessTemporaryFailure =>
+      'Le droit d’envoi n’a pas pu être vérifié. Les droits déjà confirmés restent valables jusqu’à leur expiration.';
+
+  @override
+  String get hostedAccessSyncPending =>
+      'Le prestataire de facturation n’a pas encore terminé la mise à jour de ce compte. Nous réessayerons bientôt.';
+
+  @override
+  String get hostedAccessMailPassword => 'Mot de passe e-mail axi.im';
+
+  @override
+  String get hostedAccessXmppPassword =>
+      'Mot de passe du chat axi.im (uniquement s’il est différent)';
+
+  @override
+  String get chatActionReplyAll => 'Répondre à tous';
+
+  @override
+  String get chatReplyAllUnavailable =>
+      'Les destinataires de la réponse n’ont pas pu être lus. Réessayez lorsque l’e-mail d’origine sera disponible.';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      'La suppression de votre compte Axichat ne résilie pas un abonnement Stripe distinct. Gérez cet abonnement séparément sur le site web. La suppression du compte ne dépend pas de la disponibilité de la facturation.';
 }

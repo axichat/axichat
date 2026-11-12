@@ -10238,4 +10238,68 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get spamSourceProvider => 'Im Spam-Ordner deines Anbieters';
+
+  @override
+  String get hostedAccessAllowed =>
+      'Versand über externe E-Mail-Konten aktiviert';
+
+  @override
+  String get hostedAccessRestricted =>
+      'Versand über externe E-Mail-Konten für dieses Konto nicht verfügbar';
+
+  @override
+  String get hostedAccessUnknown =>
+      'Die Sendeberechtigung wurde noch nicht bestätigt';
+
+  @override
+  String get hostedAccessSelfHosted => 'Alle Client-Funktionen aktiviert';
+
+  @override
+  String get hostedAccessRefresh => 'Berechtigung aktualisieren';
+
+  @override
+  String get hostedAccessCredentialsRequired =>
+      'Gib dein axi.im-Kontopasswort ein, um die Sendeberechtigung zu prüfen. Passwörter externer E-Mail-Anbieter werden nicht benötigt.';
+
+  @override
+  String get hostedAccessAuthenticationFailed =>
+      'Das Kontopasswort wurde nicht akzeptiert. Deine Chat-Sitzung bleibt angemeldet.';
+
+  @override
+  String get hostedAccessInvalidResponse =>
+      'Die Sendeberechtigung konnte wegen einer ungültigen Abrechnungsantwort nicht geprüft werden. Versuche die Aktualisierung erneut.';
+
+  @override
+  String get hostedAccessBillingUnavailable =>
+      'Die Abrechnung ist auf diesem Server nicht aktiviert. Bereits bestätigte Berechtigungen gelten bis zu ihrem Ablauf.';
+
+  @override
+  String get hostedAccessRateLimited =>
+      'Zu viele Berechtigungsprüfungen. Warte vor der nächsten Aktualisierung.';
+
+  @override
+  String get hostedAccessTemporaryFailure =>
+      'Die Sendeberechtigung konnte nicht geprüft werden. Bereits bestätigte Berechtigungen gelten bis zu ihrem Ablauf.';
+
+  @override
+  String get hostedAccessSyncPending =>
+      'Der Zahlungsanbieter hat die Aktualisierung dieses Kontos noch nicht abgeschlossen. Wir prüfen es in Kürze erneut.';
+
+  @override
+  String get hostedAccessMailPassword => 'axi.im-E-Mail-Passwort';
+
+  @override
+  String get hostedAccessXmppPassword =>
+      'axi.im-Chat-Passwort (nur wenn abweichend)';
+
+  @override
+  String get chatActionReplyAll => 'Allen antworten';
+
+  @override
+  String get chatReplyAllUnavailable =>
+      'Die Antwortempfänger konnten nicht gelesen werden. Versuche es erneut, wenn die ursprüngliche E-Mail verfügbar ist.';
+
+  @override
+  String get hostedAccountDeletionSubscriptionNotice =>
+      'Das Löschen deines Axichat-Kontos kündigt kein separates Stripe-Abonnement. Verwalte dieses Abonnement separat auf der Website. Die Kontolöschung setzt keine verfügbare Abrechnung voraus.';
 }

@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
+import 'package:axichat/src/common/hosted_endpoint_config.dart';
 
 import 'package:delta_ffi/delta_safe.dart' show DeltaAuthenticationOutcome;
 
@@ -258,6 +260,7 @@ Never _terminateCurrentProcess() => exit(0);
 class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthenticationCubit({
     required CredentialStore credentialStore,
+    HostedAccountService? hostedAccountService,
     required LogoutBarrierStore logoutBarrierStore,
     required bool credentialStorageAvailable,
     required XmppService xmppService,
@@ -286,6 +289,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     })?
     accountLocalDataCleanup,
   }) : _credentialStore = credentialStore,
+       _hostedAccountService = hostedAccountService,
        _logoutBarrierStore = logoutBarrierStore,
        _credentialStorageAvailable = credentialStorageAvailable,
        _xmppService = xmppService,
@@ -385,6 +389,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   final _log = Logger('AuthenticationCubit');
+  final HostedAccountService? _hostedAccountService;
   final ForegroundRuntimeController? _foregroundRuntimeController;
 
   static const Duration _logoutCleanupTimeout = Duration(seconds: 5);
@@ -899,8 +904,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       return uri;
     } on FormatException {
-      _log.warning('Ignoring invalid email provisioning base URL override.');
-      return null;
+      throw const FormatException('Invalid email provisioning endpoint.');
     }
   }
 
@@ -941,9 +945,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         error,
         stackTrace,
       );
-      next = provisioning.EmailProvisioningClient.fromEnvironment(
-        httpClient: _emailProvisioningHttpClient,
-      );
+      rethrow;
     }
     _emailProvisioningClient.close();
     _emailProvisioningClient = next;
@@ -1221,6 +1223,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     emit(nextState);
+    if (!nextState.allowsAuthenticatedOperations) {
+      _hostedAccountService?.deactivate();
+    }
     if (nextState.allowsAuthenticatedOperations) {
       _syncXmppReconnectPauseTimer();
     } else {
@@ -1936,6 +1941,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!state.allowsAuthenticatedOperations) {
       return;
     }
+    unawaited(_hostedAccountService?.refresh());
     await _resumeStickySession(source: source, emailRecovery: emailRecovery);
   }
 
@@ -2708,6 +2714,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   @override
   Future<void> close() async {
+    _hostedAccountService?.deactivate();
     _activeAuthenticationAttempt?.cancel();
     _invalidateEmailReconnectGeneration();
     endNotificationPermissionDetachAllowance();
@@ -2935,6 +2942,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? signupWelcomeBody,
     EndpointConfig? endpointConfigOverride,
   }) async {
+    username = username?.trim().toLowerCase();
     if (!_credentialStorageAvailable) {
       return;
     }
@@ -2978,6 +2986,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return const AuthKeyMessage(AuthMessageKey.passwordRequired);
     }
     final accountJid = '$username@${config.domain}';
+    if (HostedAccountService.isHostedAccount(accountJid) &&
+        !loginUsernameIsValid(username)) {
+      return const AuthKeyMessage(AuthMessageKey.invalidAccountAddress);
+    }
     if (validatedAccountAddress(accountJid) != accountJid) {
       return const AuthKeyMessage(AuthMessageKey.invalidAccountAddress);
     }
@@ -2986,6 +2998,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     try {
       config.validateForSubmission();
+      if (config.xmppEnabled) HostedTransport.xmpp.stagingEndpoint(accountJid);
+      if (config.smtpEnabled) {
+        HostedTransport.imap.stagingEndpoint(accountJid);
+        HostedTransport.smtp.stagingEndpoint(accountJid);
+      }
     } on FormatException {
       return const AuthKeyMessage(AuthMessageKey.invalidEndpoint);
     }
@@ -3081,6 +3098,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
         _emit(terminalState, config: terminalState.config);
         if (terminalState is AuthenticationComplete) {
+          unawaited(
+            _activateHostedAccount(
+              accountJid: _xmppService.myJid,
+              password: password,
+              persistGrant: rememberMe,
+            ),
+          );
           if (terminalState.config.xmppEnabled && !_xmppService.connected) {
             await _reconnectXmppForStickySession(
               source: 'authentication complete',
@@ -4355,6 +4379,62 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
+  Future<void> _activateHostedAccount({
+    required String? accountJid,
+    required String? password,
+    required bool persistGrant,
+  }) async {
+    final service = _hostedAccountService;
+    final principal = HostedAccountService.normalizedAccountJid(accountJid);
+    if (service == null ||
+        principal == null ||
+        _xmppService.demoOfflineMode ||
+        !state.allowsAuthenticatedOperations ||
+        !sameBareAddress(_xmppService.myJid, principal)) {
+      return;
+    }
+    await service.activate(
+      accountJid: principal,
+      xmppPassword: password,
+      persistGrant: persistGrant,
+      credentialSource: _hostedCredentialsForAccount,
+    );
+  }
+
+  Future<({String password, String? xmppPassword})?>
+  _hostedCredentialsForAccount(String accountJid) async {
+    if (!state.allowsAuthenticatedOperations ||
+        !HostedAccountService.isHostedAccount(accountJid) ||
+        !sameBareAddress(_xmppService.myJid, accountJid)) {
+      return null;
+    }
+    final emailAccount = await _emailService?.currentAccount(accountJid);
+    String? xmppPassword;
+    try {
+      final stored = await _readStoredLoginCredentials();
+      if (stored.matches(accountJid) &&
+          stored.passwordPreHashed == false &&
+          stored.password != null &&
+          stored.password!.isNotEmpty) {
+        xmppPassword = stored.password;
+      }
+    } on PlatformException {
+    }
+    if (!state.allowsAuthenticatedOperations ||
+        !sameBareAddress(_xmppService.myJid, accountJid)) {
+      return null;
+    }
+    if (emailAccount != null &&
+        sameBareAddress(emailAccount.address, accountJid) &&
+        emailAccount.password.isNotEmpty) {
+      return (password: emailAccount.password, xmppPassword: xmppPassword);
+    }
+    if (xmppPassword != null) {
+      return (password: xmppPassword, xmppPassword: null);
+    }
+    return null;
+  }
+
   Future<bool> _persistLoginSecrets({
     required EndpointConfig config,
     required String jid,
@@ -5301,6 +5381,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
 
+    _hostedAccountService?.deactivate();
     _invalidateEmailReconnectGeneration();
     await _runAccountLocalCleanupStep(
       'XMPP session token cleanup',
@@ -5329,6 +5410,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _cleanupAccountLocalData(
     _UnregisterCleanupContext cleanupContext,
   ) async {
+    await _hostedAccountService?.forget(cleanupContext.jid);
     final xmppCleanupSucceeded = await _runAccountLocalCleanupStep(
       'XMPP local data cleanup',
       () => _xmppService.cleanupUnregisterLocalData(
@@ -5634,6 +5716,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
         return false;
       }
+      _hostedAccountService?.accountPasswordChanged(accountJid);
       const bool passwordIsPreHashed = false;
       final rememberMe = await loadRememberMeChoice();
       final refreshResult = await _updateStoredPasswords(
@@ -5642,6 +5725,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         rememberMe: rememberMe,
         passwordPreHashed: passwordIsPreHashed,
       );
+      if (_hostedAccountService?.snapshot.accountJid ==
+              HostedAccountService.normalizedAccountJid(accountJid) &&
+          sameBareAddress(_xmppService.myJid, accountJid)) {
+        unawaited(_hostedAccountService?.refresh(accountJid: accountJid));
+      }
       await _clearSkippedPasswordSecrets();
       _emit(
         AuthenticationPasswordChangeSuccess(

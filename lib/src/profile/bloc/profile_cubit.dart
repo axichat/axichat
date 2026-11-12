@@ -7,7 +7,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/common/legal_urls.dart';
+import 'package:axichat/src/common/hosted_endpoint_config.dart';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
@@ -17,6 +19,39 @@ import 'package:logging/logging.dart';
 part 'profile_cubit.freezed.dart';
 part 'profile_state.dart';
 
+extension HostedRefreshFailureText on HostedRefreshFailure {
+  String resolve(AppLocalizations l10n) => switch (this) {
+    HostedRefreshFailure.credentialsRequired =>
+      l10n.hostedAccessCredentialsRequired,
+    HostedRefreshFailure.authentication =>
+      l10n.hostedAccessAuthenticationFailed,
+    HostedRefreshFailure.invalidRequest ||
+    HostedRefreshFailure.invalidResponse => l10n.hostedAccessInvalidResponse,
+    HostedRefreshFailure.billingUnavailable =>
+      l10n.hostedAccessBillingUnavailable,
+    HostedRefreshFailure.rateLimited => l10n.hostedAccessRateLimited,
+    HostedRefreshFailure.temporary => l10n.hostedAccessTemporaryFailure,
+  };
+}
+
+extension HostedAccountSnapshotText on HostedAccountSnapshot {
+  String statusLabel(AppLocalizations l10n) {
+    if (accountJid != null &&
+        !HostedAccountService.isHostedAccount(accountJid)) {
+      return l10n.hostedAccessSelfHosted;
+    }
+    return switch (externalSendingAllowed) {
+      true => l10n.hostedAccessAllowed,
+      false => l10n.hostedAccessRestricted,
+      null => l10n.hostedAccessUnknown,
+    };
+  }
+}
+
+extension ProfileAccountPolicy on ProfileState {
+  bool get usesHostedPolicy => HostedAccountService.isHostedAccount(jid);
+}
+
 class ProfileCubit extends Cubit<ProfileState> {
   static final _log = Logger('ProfileCubit');
 
@@ -24,8 +59,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     required XmppService xmppService,
     OmemoService? omemoService,
     http.Client? httpClient,
+    HostedAccountService? hostedAccountService,
+    DateTime Function()? now,
   }) : _xmppService = xmppService,
        _httpClient = httpClient,
+       _hostedAccountService = hostedAccountService,
+       _now = now ?? DateTime.now,
        _omemoService = omemoService,
        super(
          ProfileState(
@@ -35,8 +74,15 @@ class ProfileCubit extends Cubit<ProfileState> {
            avatarHydrating: xmppService.selfAvatarHydrating,
            avatarPath: xmppService.cachedSelfAvatar?.path,
            avatarHash: xmppService.cachedSelfAvatar?.hash,
+           hostedAccount:
+               hostedAccountService?.snapshot ?? const HostedAccountSnapshot(),
          ),
        ) {
+    _hostedAccountSubscription = hostedAccountService?.changes.listen((
+      snapshot,
+    ) {
+      emit(state.copyWith(hostedAccount: snapshot));
+    });
     _selfAvatarSubscription = _xmppService.selfAvatarStream.listen((avatar) {
       if (!_profileMatchesPrincipal) return;
       _avatarFuture = null;
@@ -67,6 +113,69 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   final XmppService _xmppService;
   final http.Client? _httpClient;
+  final HostedAccountService? _hostedAccountService;
+  final DateTime Function() _now;
+  StreamSubscription<HostedAccountSnapshot>? _hostedAccountSubscription;
+  Completer<void>? _githubStarsAbort;
+  Timer? _githubStarsTimer;
+  DateTime? _githubStarsRefreshAt;
+  bool _profileVisible = false;
+
+  void setProfileVisible(bool visible) {
+    _profileVisible = visible;
+    _scheduleGithubStars();
+  }
+
+  void _scheduleGithubStars() {
+    _githubStarsTimer?.cancel();
+    _githubStarsTimer = null;
+    if (!_profileVisible ||
+        !_profileMatchesPrincipal ||
+        !HostedAccountService.isHostedAccount(state.jid) ||
+        _githubStarsRequest != null) {
+      return;
+    }
+    final refreshAt = _githubStarsRefreshAt;
+    if (refreshAt == null || !refreshAt.isAfter(_now())) {
+      unawaited(_refreshVisibleGithubStars());
+    } else {
+      _githubStarsTimer = Timer(
+        refreshAt.difference(_now()),
+        _scheduleGithubStars,
+      );
+    }
+  }
+
+  Future<void> _refreshVisibleGithubStars() async {
+    final generation = _sessionGeneration;
+    final result = await fetchGithubStars();
+    if (generation != _sessionGeneration) return;
+    final delay = result.retryAfter ?? const Duration(hours: 1);
+    _githubStarsRefreshAt = _now().add(
+      delay > Duration.zero ? delay : const Duration(seconds: 1),
+    );
+    if (result.count case final count?) {
+      emit(state.copyWith(githubStarCount: count));
+    }
+    _scheduleGithubStars();
+  }
+
+  Future<void> refreshHostedAccess({
+    String? password,
+    String? xmppPassword,
+  }) async {
+    if (!_profileMatchesPrincipal ||
+        _hostedAccountService?.snapshot.accountJid !=
+            HostedAccountService.normalizedAccountJid(state.jid)) {
+      return;
+    }
+    await _hostedAccountService?.refresh(
+      accountJid: state.jid,
+      password: password,
+      xmppPassword: xmppPassword,
+    );
+  }
+
   Future<({int? count, Duration? retryAfter})>? _githubStarsRequest;
   final OmemoService? _omemoService;
   Future<Avatar?>? _avatarFuture;
@@ -80,6 +189,10 @@ class ProfileCubit extends Cubit<ProfileState> {
     _sessionGeneration++;
     _avatarFuture = null;
     _fingerprintFuture = null;
+    _cancelGithubStars();
+    _githubStarsRequest = null;
+    _githubStarsTimer?.cancel();
+    _githubStarsRefreshAt = null;
   }
 
   late final StreamSubscription<Avatar?> _selfAvatarSubscription;
@@ -90,6 +203,8 @@ class ProfileCubit extends Cubit<ProfileState> {
   @override
   Future<void> close() async {
     _invalidateProfileLoads();
+    await _hostedAccountSubscription?.cancel();
+    _cancelGithubStars();
     await Future.wait<void>([
       _selfAvatarSubscription.cancel(),
       _selfAvatarHydratingSubscription.cancel(),
@@ -99,30 +214,60 @@ class ProfileCubit extends Cubit<ProfileState> {
     return super.close();
   }
 
-  Future<({int? count, Duration? retryAfter})> fetchGithubStars() =>
-      _githubStarsRequest ??= _fetchGithubStars().whenComplete(() {
-        _githubStarsRequest = null;
-      });
+  Future<({int? count, Duration? retryAfter})> fetchGithubStars() {
+    final generation = _sessionGeneration;
+    return _githubStarsRequest ??= _fetchGithubStars().whenComplete(() {
+      if (generation == _sessionGeneration) _githubStarsRequest = null;
+    });
+  }
 
   Future<({int? count, Duration? retryAfter})> _fetchGithubStars() async {
     final client = _httpClient;
-    if (client == null) {
+    if (client == null ||
+        !_profileMatchesPrincipal ||
+        !HostedAccountService.isHostedAccount(state.jid)) {
       return (count: null, retryAfter: null);
     }
+    final accountJid = state.jid;
+    final generation = _sessionGeneration;
+    final abort = Completer<void>();
+    _githubStarsAbort = abort;
     try {
-      final response = await client
-          .get(
-            Uri.parse('$websiteBackendBaseUrl/api/github/stars'),
-            headers: const {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode == 503) {
-        final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+      final environment =
+          _hostedAccountService?.environment ?? HostedEnvironment.current;
+      final request =
+          http.AbortableRequest(
+              'GET',
+              environment.apiBase.resolve('/api/github/stars'),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..headers['Accept'] = 'application/json';
+      final work = () async {
+        return http.Response.fromStream(await client.send(request));
+      }();
+      final response =
+          await Future.any<http.Response?>([
+            work,
+            abort.future.then<http.Response?>((_) => null),
+          ]).timeout(
+            const Duration(seconds: 15),
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              return null;
+            },
+          );
+      if (response == null ||
+          generation != _sessionGeneration ||
+          accountJid != _xmppService.myJid) {
+        return (count: null, retryAfter: null);
+      }
+      if (response.statusCode == 503 || response.statusCode == 429) {
         return (
           count: null,
-          retryAfter: seconds != null && seconds > 0
-              ? Duration(seconds: seconds)
-              : null,
+          retryAfter:
+              httpRetryAfter(response.headers['retry-after'], _now()) ??
+              (response.statusCode == 429 ? const Duration(minutes: 1) : null),
         );
       }
       if (response.statusCode == 200) {
@@ -137,8 +282,18 @@ class ProfileCubit extends Cubit<ProfileState> {
       return (count: null, retryAfter: null);
     } on FormatException {
       return (count: null, retryAfter: null);
+    } on IOException {
+      return (count: null, retryAfter: null);
+    } finally {
+      if (identical(_githubStarsAbort, abort)) _githubStarsAbort = null;
     }
     return (count: null, retryAfter: null);
+  }
+
+  void _cancelGithubStars() {
+    final abort = _githubStarsAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
+    _githubStarsAbort = null;
   }
 
   Future<void> loadFingerprints() async {
@@ -196,6 +351,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     final samePrincipalJid = state.jid == _xmppService.myJid;
     if (!samePrincipalJid) {
       _invalidateProfileLoads();
+      _cancelGithubStars();
     }
     final cachedAvatar = _xmppService.cachedSelfAvatar;
     emit(
@@ -215,6 +371,7 @@ class ProfileCubit extends Cubit<ProfileState> {
             : null,
         avatarHydrating: _xmppService.selfAvatarHydrating,
         fingerprint: samePrincipalJid ? state.fingerprint : null,
+        githubStarCount: samePrincipalJid ? state.githubStarCount : null,
       ),
     );
     if (!samePrincipalJid || avatarFuture != null) {
@@ -223,6 +380,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     if (_omemoService != null) {
       unawaited(loadFingerprints());
     }
+    _scheduleGithubStars();
   }
 
   void clearSessionIdentity() {
@@ -236,6 +394,8 @@ class ProfileCubit extends Cubit<ProfileState> {
         avatarHash: null,
         avatarHydrating: false,
         fingerprint: null,
+        githubStarCount: null,
+        hostedAccount: const HostedAccountSnapshot(),
         storedConversationMessageCount: 0,
       ),
     );

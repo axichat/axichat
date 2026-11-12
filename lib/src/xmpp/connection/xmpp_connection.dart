@@ -440,7 +440,30 @@ final class _CancelledLoginError extends mox.XmppError {
 }
 
 class XmppConnectionSettings extends mox.ConnectionSettings {
-  XmppConnectionSettings({
+  factory XmppConnectionSettings({
+    required mox.JID jid,
+    required String password,
+    String? host,
+    int? port,
+    XmppEndpointSecurity? endpointSecurity,
+  }) {
+    final staging = HostedTransport.xmpp.stagingEndpoint(
+      jid.toBare().toString(),
+    );
+    return XmppConnectionSettings._(
+      jid: jid,
+      password: password,
+      host: staging == null ? host : staging.host,
+      port: staging == null ? port : staging.port,
+      endpointSecurity: staging == null
+          ? endpointSecurity
+          : (staging.directTls
+                ? XmppEndpointSecurity.directTls
+                : XmppEndpointSecurity.startTls),
+    );
+  }
+
+  XmppConnectionSettings._({
     required super.jid,
     required super.password,
     super.host,

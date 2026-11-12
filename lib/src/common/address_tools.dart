@@ -356,6 +356,25 @@ bool isAxiJid(String? raw, {String? axiDomain}) {
   return _isAxiJidInternal(raw, axiDomain: axiDomain);
 }
 
+bool isOwnEmailDeliveryAddress({
+  required String accountJid,
+  required String address,
+}) {
+  final account = parseJid(validatedAccountAddress(accountJid));
+  final candidate = parseJid(validatedAccountAddress(address));
+  if (account == null || candidate == null) return false;
+  final domain = xmppDomainToAscii(account.domain);
+  if (xmppDomainToAscii(candidate.domain) != domain) return false;
+  final local = account.local.toLowerCase();
+  final incoming = candidate.local.toLowerCase();
+  if (incoming == local) return true;
+  if (domain != EndpointConfig.axiImDomain) return false;
+  final tagStart = incoming.indexOf('+', incoming.startsWith('+') ? 1 : 0);
+  return tagStart > 0 &&
+      tagStart < incoming.length - 1 &&
+      incoming.substring(0, tagStart) == local;
+}
+
 bool _isAxiJidInternal(String? raw, {String? axiDomain}) {
   final targetDomain = _normalizeDomain(axiDomain);
   if (targetDomain == null) return false;

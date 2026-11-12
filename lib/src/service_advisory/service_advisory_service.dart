@@ -25,7 +25,7 @@ enum _ServiceAdvisoryStatus {
   static _ServiceAdvisoryStatus? fromFeed(Object? value) =>
       switch (_nonEmptyString(value)?.toLowerCase()) {
         'operational' => operational,
-        'resolved' => resolved,
+        'resolved' || 'cancelled' || 'completed' => resolved,
         'degraded' => degraded,
         'downtime' => downtime,
         'maintenance' => maintenance,
@@ -120,36 +120,50 @@ final class ServiceAdvisory extends Equatable {
 final class ServiceAdvisoryService {
   ServiceAdvisoryService({
     required http.Client httpClient,
-    required String resourcePublicName,
+    Set<String> resourcePublicNames = const {'axi.im', 'axi.chat'},
     Duration? requestTimeout,
   }) : _httpClient = httpClient,
-       _resourcePublicName = resourcePublicName,
+       _resourcePublicNames = resourcePublicNames,
        _requestTimeout = requestTimeout ?? const Duration(seconds: 15);
 
   static final Uri feedUri = Uri.parse('https://status.axi.chat/index.json');
 
   final http.Client _httpClient;
-  final String _resourcePublicName;
+  final Set<String> _resourcePublicNames;
   final Duration _requestTimeout;
+  final Set<Completer<void>> _requests = {};
+
+  void cancelRequests() {
+    for (final request in _requests) {
+      if (!request.isCompleted) request.complete();
+    }
+  }
 
   Future<List<ServiceAdvisory>?> fetchAdvisories() async {
     final abortRequest = Completer<void>();
+    _requests.add(abortRequest);
     try {
-      final request = http.AbortableRequest(
-        'GET',
-        feedUri,
-        abortTrigger: abortRequest.future,
-      )..headers['Accept'] = 'application/json';
+      final request =
+          http.AbortableRequest(
+              'GET',
+              feedUri,
+              abortTrigger: abortRequest.future,
+            )
+            ..followRedirects = false
+            ..headers['Accept'] = 'application/json';
       final fetch = () async {
         final streamedResponse = await _httpClient.send(request);
         final response = await http.Response.fromStream(streamedResponse);
         if (response.statusCode != 200) return null;
         return parseServiceAdvisories(
           jsonDecode(response.body),
-          resourcePublicName: _resourcePublicName,
+          resourcePublicNames: _resourcePublicNames,
         );
       }();
-      return await fetch.timeout(
+      return await Future.any<List<ServiceAdvisory>?>([
+        fetch,
+        abortRequest.future.then<List<ServiceAdvisory>?>((_) => null),
+      ]).timeout(
         _requestTimeout,
         onTimeout: () {
           abortRequest.complete();
@@ -162,36 +176,24 @@ final class ServiceAdvisoryService {
       return null;
     } on FormatException {
       return null;
+    } finally {
+      _requests.remove(abortRequest);
     }
   }
 }
 
 List<ServiceAdvisory>? parseServiceAdvisories(
   Object? payload, {
-  required String resourcePublicName,
+  Set<String> resourcePublicNames = const {'axi.im', 'axi.chat'},
 }) {
-  final normalizedResourcePublicName = _nonEmptyString(
-    resourcePublicName,
-  )?.toLowerCase();
-  if (normalizedResourcePublicName == null) return null;
+  final normalizedNames = resourcePublicNames
+      .map((name) => name.trim().toLowerCase())
+      .toSet();
   final root = _stringMap(payload);
-  final primaryData = _stringMap(root?['data']);
-  final relationships = _stringMap(primaryData?['relationships']);
   final included = root?['included'];
-  if (root == null ||
-      primaryData == null ||
-      relationships == null ||
-      included is! List<Object?>) {
+  if (root == null || included is! List<Object?>) {
     return null;
   }
-
-  final resourceReferences = _relationshipReferences(
-    relationships['resources'],
-  );
-  final reportReferences = _relationshipReferences(
-    relationships['status_reports'],
-  );
-  if (resourceReferences == null || reportReferences == null) return null;
 
   final includedByReference = <String, Map<String, Object?>>{};
   for (final item in included) {
@@ -203,27 +205,27 @@ List<ServiceAdvisory>? parseServiceAdvisories(
   }
 
   final targetResourceIds = <String>{};
-  for (final reference in resourceReferences) {
-    final resource =
-        includedByReference[_referenceKey(reference.type, reference.id)];
-    final attributes = _stringMap(resource?['attributes']);
+  for (final resource in includedByReference.values) {
+    if (resource['type'] != 'status_page_resource') continue;
+    final attributes = _stringMap(resource['attributes']);
     final publicName = _nonEmptyString(attributes?['public_name']);
-    if (publicName?.toLowerCase() == normalizedResourcePublicName) {
-      targetResourceIds.add(reference.id);
+    if (publicName != null &&
+        normalizedNames.contains(publicName.toLowerCase())) {
+      final id = _identifier(resource['id']);
+      if (id != null) targetResourceIds.add(id);
     }
   }
   if (targetResourceIds.isEmpty) return <ServiceAdvisory>[];
 
   final advisories = <ServiceAdvisory>[];
-  for (final reference in reportReferences) {
-    if (reference.type != 'status_report') continue;
-    final report =
-        includedByReference[_referenceKey(reference.type, reference.id)];
-    final attributes = _stringMap(report?['attributes']);
+  for (final report in includedByReference.values) {
+    if (report['type'] != 'status_report') continue;
+    final reportId = _identifier(report['id']);
+    if (reportId == null) continue;
+    final attributes = _stringMap(report['attributes']);
     if (attributes == null) continue;
     final kind = switch (_nonEmptyString(attributes['report_type'])) {
       'maintenance' => ServiceAdvisoryKind.maintenance,
-      'manual' || 'automatic' => ServiceAdvisoryKind.incident,
       _ => null,
     };
     if (kind == null) continue;
@@ -261,7 +263,7 @@ List<ServiceAdvisory>? parseServiceAdvisories(
         : _severityForReport(kind, targetStatuses);
     if (severity == null) continue;
 
-    final reportRelationships = _stringMap(report?['relationships']);
+    final reportRelationships = _stringMap(report['relationships']);
     final updateReferences = _relationshipReferences(
       reportRelationships?['status_updates'],
     );
@@ -307,7 +309,7 @@ List<ServiceAdvisory>? parseServiceAdvisories(
 
     advisories.add(
       ServiceAdvisory(
-        id: reference.id,
+        id: reportId,
         kind: kind,
         severity: severity,
         startsAt: startsAt,

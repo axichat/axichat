@@ -15,5 +15,7 @@ abstract class ProfileState with _$ProfileState {
     String? avatarHash,
     OmemoFingerprint? fingerprint,
     @Default(false) bool regenerating,
+    @Default(HostedAccountSnapshot()) HostedAccountSnapshot hostedAccount,
+    int? githubStarCount,
   }) = _ProfileState;
 }

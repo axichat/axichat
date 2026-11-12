@@ -1400,6 +1400,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return _replyTargetForRfcEmailGroup(message: message, group: group);
   }
 
+  Future<List<Contact>> resolveEmailReplyAllRecipients(Message message) async {
+    final service = _emailService;
+    if (service == null || state.chat?.chatId != message.chatId) {
+      throw const FormatException('Reply account is unavailable.');
+    }
+    final addresses = await service.replyAllAddressesForMessage(message);
+    return [
+      for (final address in addresses)
+        Contact.address(
+          address: address,
+          transport: MessageTransport.email,
+          shareSignatureEnabled: _settingsSnapshot.shareTokenSignatureEnabled,
+        ),
+    ];
+  }
+
   Future<DraftQuoteTarget?> draftQuoteTargetForMessage(Message message) async {
     final owningChat = await _messageService.loadChat(message.chatId);
     if (owningChat == null) {

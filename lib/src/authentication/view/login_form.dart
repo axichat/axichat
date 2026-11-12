@@ -7,9 +7,11 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/view/endpoint_config_sheet.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
+import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -36,8 +38,6 @@ class LoginForm extends StatefulWidget {
 }
 
 class _LoginFormState extends State<LoginForm> {
-  static final _loginLocalPartPattern = RegExp(r'^[a-zA-Z0-9._-]+$');
-
   final _formKey = GlobalKey<FormState>();
   final _usernameFocusNode = FocusNode();
   final _passwordFocusNode = FocusNode();
@@ -82,15 +82,26 @@ class _LoginFormState extends State<LoginForm> {
     }
     final username = addressLocalPart(principal);
     if (username == null) return;
+    final config = context.read<AuthenticationCubit>().state.config;
+    if (!sameBareAddress(
+      principal,
+      validatedAccountAddress('$username@${config.domain}'),
+    )) {
+      return;
+    }
     _jidTextController.removeListener(_handleEditing);
     setState(() {
       _rememberedPrincipal = principal;
       _jidTextController.text = username;
     });
     _jidTextController.addListener(_handleEditing);
+    _notifyTargetChanged();
   }
 
-  void _handleEditing() => widget.onEdited?.call();
+  void _handleEditing() {
+    widget.onEdited?.call();
+    _notifyTargetChanged();
+  }
 
   bool get _usingRememberedPrincipal {
     if (!rememberMe ||
@@ -106,9 +117,12 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _notifyTargetChanged() {
-    widget.onTargetChanged?.call(
-      context.read<AuthenticationCubit>().state.config,
+    final config = context.read<AuthenticationCubit>().state.config;
+    final username = _usernameForInput(_jidTextController.text, config);
+    context.read<ServiceAdvisoryCubit>().setAccount(
+      username == null ? null : '$username@${config.domain}',
     );
+    widget.onTargetChanged?.call(username == null ? null : config);
   }
 
   @override
@@ -151,12 +165,12 @@ class _LoginFormState extends State<LoginForm> {
   String? _usernameForInput(String value, EndpointConfig endpointConfig) {
     final normalized = normalizeAddress(value);
     if (normalized == null ||
-        !_loginLocalPartPattern.hasMatch(normalized) ||
+        !loginUsernameIsValid(normalized) ||
         validatedAccountAddress('$normalized@${endpointConfig.domain}') ==
             null) {
       return null;
     }
-    return normalized;
+    return normalized.toLowerCase();
   }
 
   @override

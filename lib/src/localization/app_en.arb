@@ -4520,5 +4520,22 @@
     }
   },
   "spamSourceAxichat": "Marked as spam in Axichat",
-  "spamSourceProvider": "In your provider’s Spam/Junk folder"
+  "spamSourceProvider": "In your provider’s Spam/Junk folder",
+  "hostedAccessAllowed": "External email sending enabled",
+  "hostedAccessRestricted": "External email sending unavailable on this account",
+  "hostedAccessUnknown": "Sending access has not been confirmed",
+  "hostedAccessSelfHosted": "All client features enabled",
+  "hostedAccessRefresh": "Refresh access",
+  "hostedAccessCredentialsRequired": "Enter your axi.im account password to check sending access. External email provider passwords are not needed.",
+  "hostedAccessAuthenticationFailed": "The account password was not accepted. Your chat session remains signed in.",
+  "hostedAccessInvalidResponse": "Sending access could not be checked because the billing response was invalid. Try refreshing again.",
+  "hostedAccessBillingUnavailable": "Billing is not enabled on this server. Previously confirmed access is kept until its expiry.",
+  "hostedAccessRateLimited": "Too many access checks. Wait before refreshing again.",
+  "hostedAccessTemporaryFailure": "Sending access could not be checked. Previously confirmed access is kept until its expiry.",
+  "hostedAccessSyncPending": "The billing provider has not finished updating this account. We will check again shortly.",
+  "hostedAccessMailPassword": "axi.im mail password",
+  "hostedAccessXmppPassword": "axi.im chat password (only if different)",
+  "chatActionReplyAll": "Reply all",
+  "chatReplyAllUnavailable": "Reply recipients could not be read. Try again when the original email is available.",
+  "hostedAccountDeletionSubscriptionNotice": "Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available."
 }

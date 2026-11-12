@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
+import 'package:axichat/src/common/hosted_endpoint_config.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
@@ -1164,6 +1166,7 @@ class EmailService {
 
   EmailService({
     required CredentialStore credentialStore,
+    HostedAccountService? hostedAccountService,
     required Future<XmppDatabase> Function() databaseBuilder,
     EmailDeltaRuntime? transport,
     EmailDeltaRuntime Function()? transportFactory,
@@ -1185,6 +1188,7 @@ class EmailService {
     Stream<Object?>? mailPushHints,
     Duration accountConfigurationTimeout = const Duration(seconds: 60),
   }) : _credentialStore = credentialStore,
+       _hostedAccountService = hostedAccountService,
        _accountConfigurationTimeout = accountConfigurationTimeout,
        _databaseBuilder = databaseBuilder,
        _endpointConfig = endpointConfig,
@@ -1217,6 +1221,9 @@ class EmailService {
           useAccounts: true,
         );
     _transport = transport ?? _transportFactory();
+    _hostedAccountSubscription = hostedAccountService?.changes.listen((_) {
+      _publishExternalAccounts();
+    });
     _configureTransport(_transport);
     blocking = EmailBlockingService(
       databaseBuilder: databaseBuilder,
@@ -1371,7 +1378,8 @@ class EmailService {
   final Map<String, ExternalEmailAccountFailure> _externalAccountFailures = {};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
   _ExternalEmailAccountOperation? _externalAccountOperation;
-  bool? _externalEmailSendingEntitled;
+  final HostedAccountService? _hostedAccountService;
+  StreamSubscription<HostedAccountSnapshot>? _hostedAccountSubscription;
   bool _foregroundKeepaliveEnabled = false;
   bool _foregroundKeepaliveLeaseAcquired = false;
   int _foregroundKeepaliveOperationId = 0;
@@ -2920,19 +2928,13 @@ class EmailService {
       _existingHistoryImportAccountsController.stream;
 
   bool get externalEmailSendingAvailable {
-    final principalAddress = normalizedAddressValue(_activeAccount?.address);
-    final principalDomain = addressDomainPart(principalAddress);
-    return _externalEmailSendingEntitled == true &&
-        principalDomain != null &&
-        EndpointConfig(domain: principalDomain).isAxiImDomain;
-  }
-
-  void updateExternalEmailSendingAvailability(bool available) {
-    if (!hasActiveSession || _blocksRuntimeReentry) {
-      return;
-    }
-    _externalEmailSendingEntitled = available;
-    _publishExternalAccounts();
+    final principalAddress = HostedAccountService.normalizedAccountJid(
+      _xmppSelfJidProvider?.call(),
+    );
+    if (principalAddress == null) return false;
+    if (!HostedAccountService.isHostedAccount(principalAddress)) return true;
+    return _hostedAccountService?.externalSendingAllowedFor(principalAddress) ==
+        true;
   }
 
   EmailSendingAvailability sendingAvailabilityForAddress(String address) {
@@ -2949,7 +2951,16 @@ class EmailService {
     if (account.status == ExternalEmailAccountStatus.authenticationRequired) {
       return EmailSendingAvailability.authenticationRequired;
     }
-    if (_externalEmailSendingEntitled == null) {
+    final principalJid = HostedAccountService.normalizedAccountJid(
+      _xmppSelfJidProvider?.call(),
+    );
+    if (principalJid == null ||
+        !sameBareAddress(principalJid, principalAddress)) {
+      return EmailSendingAvailability.unavailable;
+    }
+    if (HostedAccountService.isHostedAccount(principalJid) &&
+        _hostedAccountService?.externalSendingAllowedFor(principalJid) ==
+            null) {
       return EmailSendingAvailability.eligibilityUnknown;
     }
     if (!externalEmailSendingAvailable) {
@@ -5117,6 +5128,8 @@ class EmailService {
   }
 
   Future<void> close() async {
+    await _hostedAccountSubscription?.cancel();
+    _hostedAccountSubscription = null;
     await _mailPushHintSubscription?.cancel();
     _mailPushHintSubscription = null;
     await shutdown();
@@ -5206,7 +5219,6 @@ class EmailService {
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
     _externalAccountsRequiringAuthentication.clear();
     _externalAccountFailures.clear();
-    _externalEmailSendingEntitled = null;
     _publishExternalAccounts();
   }
 
@@ -5700,6 +5712,14 @@ class EmailService {
     final operationEpoch = _xmppSessionEpochProvider?.call();
     final transport = _transport;
     final principalAddress = _requiredPrincipalAddress();
+    final senderAccountJid = HostedAccountService.normalizedAccountJid(
+      chat.accountJid,
+    );
+    if (senderAccountJid == null || !canSendFromAddress(senderAccountJid)) {
+      return const EmailSubmissionNotSubmitted(
+        EmailServiceExternalSendingUnavailableException(),
+      );
+    }
     final result = await send();
     if (result is! EmailSubmissionAccepted) return result;
     final record = _EmailSubmissionRecord(
@@ -13099,6 +13119,17 @@ class EmailService {
       ..[_mailPortConfigKey] = mailPortValue.toString()
       ..[_mailSecurityConfigKey] = mailSecurityMode
       ..[_mailUserConfigKey] = localPart;
+    final stagedImap = HostedTransport.imap.stagingEndpoint(normalizedAddress);
+    final stagedSmtp = HostedTransport.smtp.stagingEndpoint(normalizedAddress);
+    if (stagedImap != null && stagedSmtp != null) {
+      configValues
+        ..[_mailServerConfigKey] = stagedImap.host
+        ..[_mailPortConfigKey] = stagedImap.port.toString()
+        ..[_mailSecurityConfigKey] = stagedImap.directTls ? '1' : '2'
+        ..[_sendServerConfigKey] = stagedSmtp.host
+        ..[_sendPortConfigKey] = stagedSmtp.port.toString()
+        ..[_sendSecurityConfigKey] = stagedSmtp.directTls ? '1' : '2';
+    }
     return configValues;
   }
 
@@ -17129,6 +17160,31 @@ class EmailService {
       accountId: accountId,
     );
     return sanitizeRawEmailHeaders(headers);
+  }
+
+  Future<List<String>> replyAllAddressesForMessage(Message message) async {
+    final source = await _storedReplySource(message);
+    final accountJid = validatedAccountAddress(source.chat.accountJid);
+    if (accountJid == null) {
+      throw const FormatException('Reply account is unavailable.');
+    }
+    final String? headers;
+    try {
+      headers = await getMessageRawHeadersForMessage(
+        source.message,
+      ).timeout(const Duration(seconds: 15));
+    } on DeltaSafeException {
+      throw const FormatException('Reply headers are unavailable.');
+    } on EmailDeltaWorkerRuntimeException {
+      throw const FormatException('Reply headers are unavailable.');
+    }
+    if (headers == null) {
+      throw const FormatException('Reply headers are unavailable.');
+    }
+    return resolveEmailReplyAllRecipients(
+      headers: headers,
+      accountJid: accountJid,
+    );
   }
 
   Future<String?> getMessageFullHtml(Message message) async {

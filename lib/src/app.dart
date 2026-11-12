@@ -19,7 +19,8 @@ import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_cont
 import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/capability.dart';
-import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/common/hosted_endpoint_config.dart';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
@@ -211,6 +212,14 @@ class _AxichatState extends State<Axichat> {
           create: (context) => http.Client(),
           dispose: (client) => client.close(),
         ),
+        RepositoryProvider<HostedAccountService>(
+          create: (context) => HostedAccountService(
+            httpClient: context.read<http.Client>(),
+            credentialStore: context.read<CredentialStore>(),
+            environment: HostedEnvironment.current,
+          ),
+          dispose: (service) => unawaited(service.dispose()),
+        ),
       ],
       child: BlocProvider(
         create: (context) {
@@ -252,6 +261,7 @@ class _AxichatState extends State<Axichat> {
                 final settingsState = context.read<SettingsCubit>().state;
                 final emailService = EmailService(
                   credentialStore: context.read<CredentialStore>(),
+                  hostedAccountService: context.read<HostedAccountService>(),
                   databaseBuilder: () => context.read<XmppService>().database,
                   notificationService: context.read<NotificationService>(),
                   endpointConfig: settingsState.endpointConfig,
@@ -314,7 +324,6 @@ class _AxichatState extends State<Axichat> {
                             : ServiceAdvisoryActivity.background,
                         service: ServiceAdvisoryService(
                           httpClient: context.read<http.Client>(),
-                          resourcePublicName: EndpointConfig.axiImDomain,
                         ),
                       ),
                     ),
@@ -329,6 +338,8 @@ class _AxichatState extends State<Axichat> {
                     BlocProvider(
                       create: (context) => AuthenticationCubit(
                         credentialStore: context.read<CredentialStore>(),
+                        hostedAccountService: context
+                            .read<HostedAccountService>(),
                         logoutBarrierStore: context
                             .read<AuthBootstrap>()
                             .logoutBarrierStore,
@@ -526,6 +537,8 @@ class _AxichatState extends State<Axichat> {
                       create: (context) {
                         final xmppService = context.read<XmppService>();
                         return ProfileCubit(
+                          hostedAccountService: context
+                              .read<HostedAccountService>(),
                           xmppService: xmppService,
                           omemoService: xmppService,
                           httpClient: context.read<http.Client>(),
@@ -1311,6 +1324,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     }
                     final xmppService = locate<XmppService>();
                     if (state is AuthenticationComplete) {
+                      locate<ServiceAdvisoryCubit>().setAccount(
+                        HostedAccountService.normalizedAccountJid(
+                          xmppService.myJid,
+                        ),
+                      );
                       locate<ServiceAdvisoryCubit>().setPlacement(
                         !xmppService.demoOfflineMode &&
                                 state.config.isAxiImDomain &&
@@ -1323,6 +1341,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       locate<ServiceAdvisoryCubit>().setPlacement(
                         ServiceAdvisoryPlacement.hidden,
                       );
+                      locate<ServiceAdvisoryCubit>().setAccount(null);
                     }
                     final currentLocation =
                         _router.routeInformationProvider.value.uri.path;
@@ -1511,6 +1530,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
   void _handleLifecycleResume() {
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
+    unawaited(context.read<HostedAccountService>().refresh());
     context.read<UpdateCubit>().refresh();
     fireAndForget(
       context.read<CalendarReminderController>().reconcile,

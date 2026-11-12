@@ -23,6 +23,7 @@ import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/view/email_contact_import_tile.dart';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
@@ -3055,47 +3056,140 @@ class _CurrentPlanSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiListButton(
-      leading: Icon(
-        LucideIcons.badgeCheck,
-        size: context.sizing.menuItemIconSize,
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, state) => AxiListButton(
+        leading: Icon(
+          LucideIcons.badgeCheck,
+          size: context.sizing.menuItemIconSize,
+        ),
+        trailing: Icon(
+          LucideIcons.chevronRight,
+          size: context.sizing.menuItemIconSize,
+        ),
+        child: OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: context.spacing.m,
+          overflowSpacing: context.spacing.xs,
+          overflowAlignment: OverflowBarAlignment.start,
+          children: [
+            Text(context.l10n.settingsCurrentPlan),
+            Text(
+              state.hostedAccount.statusLabel(context.l10n),
+              style: context.textTheme.supporting,
+            ),
+          ],
+        ),
+        onPressed: () {
+          final locate = context.read;
+          unawaited(
+            showFadeScaleDialog<void>(
+              context: context,
+              builder: (context) => BlocProvider.value(
+                value: locate<ProfileCubit>(),
+                child: _HostedAccessDialog(accountJid: state.jid),
+              ),
+            ),
+          );
+        },
       ),
-      trailing: Icon(
-        LucideIcons.chevronRight,
-        size: context.sizing.menuItemIconSize,
-      ),
-      child: OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        spacing: context.spacing.m,
-        overflowSpacing: context.spacing.xs,
-        overflowAlignment: OverflowBarAlignment.start,
-        children: [
-          Text(context.l10n.settingsCurrentPlan),
-          Text(
-            context.l10n.settingsPlanUnavailable,
-            style: context.textTheme.supporting,
+    );
+  }
+}
+
+class _HostedAccessDialog extends StatefulWidget {
+  const _HostedAccessDialog({required this.accountJid});
+
+  final String accountJid;
+
+  @override
+  State<_HostedAccessDialog> createState() => _HostedAccessDialogState();
+}
+
+class _HostedAccessDialogState extends State<_HostedAccessDialog> {
+  final _password = TextEditingController();
+  final _xmppPassword = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.clear();
+    _xmppPassword.clear();
+    _password.dispose();
+    _xmppPassword.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<ProfileCubit, ProfileState>(
+      listener: (context, state) {
+        if (state.jid != widget.accountJid) {
+          _password.clear();
+          _xmppPassword.clear();
+          Navigator.of(context).pop();
+        }
+      },
+      builder: (context, state) => AxiDialog(
+        title: Text(context.l10n.settingsCurrentPlan),
+        description:
+            state.usesHostedPolicy && !Capability.canOpenExternalAccountPages
+            ? Text(context.l10n.settingsSubscriptionManagement)
+            : null,
+        actions: [
+          if (Capability.canOpenHostedAccountPages(state.jid))
+            AxiLink(
+              text: context.l10n.accountWebsiteBillingAction,
+              link: billingUrl,
+              inline: true,
+              confirmBeforeOpen: false,
+            ),
+          if (state.usesHostedPolicy)
+            AxiButton.primary(
+              loading: state.hostedAccount.refreshing,
+              onPressed: state.hostedAccount.refreshing
+                  ? null
+                  : () => context.read<ProfileCubit>().refreshHostedAccess(
+                      password: _password.text.isEmpty ? null : _password.text,
+                      xmppPassword: _xmppPassword.text.isEmpty
+                          ? null
+                          : _xmppPassword.text,
+                    ),
+              child: Text(context.l10n.hostedAccessRefresh),
+            ),
+          AxiButton.secondary(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.l10n.commonClose),
           ),
         ],
-      ),
-      onPressed: () => showFadeScaleDialog<void>(
-        context: context,
-        builder: (context) => AxiDialog(
-          title: Text(context.l10n.settingsCurrentPlan),
-          description: Capability.canOpenExternalAccountPages
-              ? null
-              : Text(context.l10n.settingsSubscriptionManagement),
-          actions: [
-            if (Capability.canOpenExternalAccountPages)
-              AxiLink(
-                text: context.l10n.accountWebsiteBillingAction,
-                link: billingUrl,
-                inline: true,
-                confirmBeforeOpen: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(state.hostedAccount.statusLabel(context.l10n)),
+            if (state.hostedAccount.failure case final failure?) ...[
+              SizedBox(height: context.spacing.s),
+              Text(failure.resolve(context.l10n)),
+            ],
+            if (state.hostedAccount.entitlement?.billingSynced == false) ...[
+              SizedBox(height: context.spacing.s),
+              Text(context.l10n.hostedAccessSyncPending),
+            ],
+            if (state.hostedAccount.failure ==
+                    HostedRefreshFailure.credentialsRequired ||
+                state.hostedAccount.failure ==
+                    HostedRefreshFailure.authentication) ...[
+              SizedBox(height: context.spacing.m),
+              PasswordInput(
+                controller: _password,
+                semanticsLabel: context.l10n.hostedAccessMailPassword,
+                enabled: !state.hostedAccount.refreshing,
               ),
-            AxiButton.secondary(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.l10n.commonClose),
-            ),
+              SizedBox(height: context.spacing.s),
+              PasswordInput(
+                controller: _xmppPassword,
+                semanticsLabel: context.l10n.hostedAccessXmppPassword,
+                enabled: !state.hostedAccount.refreshing,
+              ),
+            ],
           ],
         ),
       ),
