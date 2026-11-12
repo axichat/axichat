@@ -337,8 +337,13 @@ class _ProfileBodyState extends State<_ProfileBody>
               ProfilePage.delete => const _ProfileFormPage(
                 child: UnregisterForm(),
               ),
-              ProfilePage.externalEmailAccounts => const _ProfileFormPage(
-                child: ExternalEmailAccountsPage(),
+              ProfilePage.externalEmailAccounts => _ProfileFormPage(
+                padding: EdgeInsets.symmetric(
+                  vertical: context.designMode.isRefined
+                      ? spacing.l
+                      : spacing.m,
+                ),
+                child: const ExternalEmailAccountsPage(),
               ),
               ProfilePage.linkedXmppAccounts => const _ProfileFormPage(
                 child: LinkedXmppAccountsPage(),
@@ -1154,9 +1159,10 @@ class _SettingsJumpLink extends StatelessWidget {
 }
 
 class _ProfileFormPage extends StatelessWidget {
-  const _ProfileFormPage({required this.child});
+  const _ProfileFormPage({required this.child, this.padding});
 
   final Widget child;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -1171,9 +1177,14 @@ class _ProfileFormPage extends StatelessWidget {
           maxWidth: sizing.composeWindowExpandedWidth,
         ),
         child: SingleChildScrollView(
-          padding: context.designMode.isRefined
-              ? EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.l)
-              : EdgeInsets.all(spacing.m),
+          padding:
+              padding ??
+              (context.designMode.isRefined
+                  ? EdgeInsets.symmetric(
+                      horizontal: spacing.m,
+                      vertical: spacing.l,
+                    )
+                  : EdgeInsets.all(spacing.m)),
           child: child,
         ),
       ),

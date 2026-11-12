@@ -2223,6 +2223,7 @@ class _SettingsStatusChip extends StatelessWidget {
     return AxiSelectionArea(
       child: AxiStatusChip(
         maxLines: null,
+        style: context.textTheme.metadata,
         label: switch (kind) {
           _SettingsStatusKind.notSaved =>
             context.l10n.settingsSaveStatusNotSaved,

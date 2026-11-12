@@ -28,7 +28,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conversationAccountSignInRequired => 'Sign in again';
 
   @override
-  String get conversationAccountAccessUnknown => 'Sending access unverified';
+  String get conversationAccountAccessUnknown =>
+      'Could not confirm email sending access';
 
   @override
   String get conversationAccountPlanRestricted =>
@@ -3100,7 +3101,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLowMotionDescription =>
-      'Pauses automatic avatar rotation, attention shakes, pulses, shine, and parallax. Other animations stay on; the system Reduce Motion preference is also honored.';
+      'Pauses decorative animations. Also follows your system setting.';
 
   @override
   String get settingsSectionChats => 'Chat preferences';

@@ -253,6 +253,7 @@ class AppTheme {
         'axi.sectionTitle': semantic(16, 24, FontWeight.w600, foreground),
         'axi.chatTitle': semantic(16, 24, FontWeight.w500, foreground),
         'axi.chatTitleUnread': semantic(16, 24, FontWeight.w600, foreground),
+        'axi.chatPreviewSubject': semantic(14, 20, FontWeight.w500, foreground),
         'axi.body': semantic(16, 24, FontWeight.w400, foreground),
         'axi.compactBody': semantic(12, 16, FontWeight.w400, foreground),
         'axi.supporting': semantic(14, 20, FontWeight.w400, mutedForeground),

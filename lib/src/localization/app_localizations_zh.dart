@@ -27,7 +27,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountSignInRequired => '请重新登录';
 
   @override
-  String get conversationAccountAccessUnknown => '发送权限未验证';
+  String get conversationAccountAccessUnknown => '无法确认邮件发送权限';
 
   @override
   String get conversationAccountPlanRestricted => '当前方案不支持发送';
@@ -2954,8 +2954,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLowMotion => '减少动态效果';
 
   @override
-  String get settingsLowMotionDescription =>
-      '暂停头像自动轮换、提示抖动、脉冲、流光和视差效果。其他动画保持开启，同时遵循系统的“减少动态效果”设置。';
+  String get settingsLowMotionDescription => '暂停装饰性动画，同时遵循系统设置。';
 
   @override
   String get settingsSectionChats => '聊天偏好';
@@ -9567,7 +9566,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountSignInRequired => '請重新登入';
 
   @override
-  String get conversationAccountAccessUnknown => '傳送權限未驗證';
+  String get conversationAccountAccessUnknown => '無法確認郵件傳送權限';
 
   @override
   String get conversationAccountPlanRestricted => '目前方案不支援傳送';
@@ -12495,8 +12494,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsLowMotion => '減少動態效果';
 
   @override
-  String get settingsLowMotionDescription =>
-      '暫停頭像自動輪換、提示抖動、脈衝、流光及視差效果。其他動畫維持開啟，並同時遵循系統的「減少動態效果」設定。';
+  String get settingsLowMotionDescription => '暫停裝飾性動畫，同時遵循系統設定。';
 
   @override
   String get settingsSectionChats => '聊天偏好';

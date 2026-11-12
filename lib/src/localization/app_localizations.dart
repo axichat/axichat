@@ -144,7 +144,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountAccessUnknown.
   ///
   /// In en, this message translates to:
-  /// **'Sending access unverified'**
+  /// **'Could not confirm email sending access'**
   String get conversationAccountAccessUnknown;
 
   /// No description provided for @conversationAccountPlanRestricted.
@@ -5535,7 +5535,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLowMotionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Pauses automatic avatar rotation, attention shakes, pulses, shine, and parallax. Other animations stay on; the system Reduce Motion preference is also honored.'**
+  /// **'Pauses decorative animations. Also follows your system setting.'**
   String get settingsLowMotionDescription;
 
   /// No description provided for @settingsSectionChats.

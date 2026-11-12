@@ -16,6 +16,7 @@ class AxiListTile extends StatefulWidget {
     this.title,
     this.titleWidget,
     this.subtitle,
+    this.subtitleSpan,
     this.subtitlePlaceholder,
     this.actions,
     this.selected = false,
@@ -41,6 +42,10 @@ class AxiListTile extends StatefulWidget {
   }) : assert(
          title == null || titleWidget == null,
          'Provide either title or titleWidget, not both.',
+       ),
+       assert(
+         subtitle == null || subtitleSpan == null,
+         'Provide either subtitle or subtitleSpan, not both.',
        );
 
   final Widget? leading;
@@ -48,6 +53,7 @@ class AxiListTile extends StatefulWidget {
   final String? title;
   final Widget? titleWidget;
   final String? subtitle;
+  final InlineSpan? subtitleSpan;
   final String? subtitlePlaceholder;
   final List<Widget>? actions;
   final bool selected;
@@ -125,7 +131,9 @@ class _AxiListTileState extends State<AxiListTile> {
         );
     final resolvedMinTileHeight =
         widget.minTileHeight ??
-        (widget.subtitle == null && widget.subtitlePlaceholder == null
+        (widget.subtitle == null &&
+                widget.subtitleSpan == null &&
+                widget.subtitlePlaceholder == null
             ? sizing.listTileOneLineMinHeight
             : sizing.listTileTwoLineMinHeight);
 
@@ -172,7 +180,7 @@ class _AxiListTileState extends State<AxiListTile> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 )),
-      subtitle: widget.subtitle == null
+      subtitle: widget.subtitle == null && widget.subtitleSpan == null
           ? widget.subtitlePlaceholder == null
                 ? null
                 : Text(
@@ -186,8 +194,8 @@ class _AxiListTileState extends State<AxiListTile> {
                     overflow: TextOverflow.ellipsis,
                   )
           : AxiSelectionArea(
-              child: Text(
-                widget.subtitle!,
+              child: Text.rich(
+                widget.subtitleSpan ?? TextSpan(text: widget.subtitle),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,

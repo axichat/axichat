@@ -28,7 +28,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get conversationAccountSignInRequired => 'Erneut anmelden';
 
   @override
-  String get conversationAccountAccessUnknown => 'Sendeberechtigung ungeprüft';
+  String get conversationAccountAccessUnknown =>
+      'Die Berechtigung zum E-Mail-Versand konnte nicht bestätigt werden';
 
   @override
   String get conversationAccountPlanRestricted =>
@@ -3166,7 +3167,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsLowMotionDescription =>
-      'Pausiert automatische Avatarwechsel, Aufmerksamkeitsschütteln, Pulseffekte, Glanz und Parallaxe. Andere Animationen bleiben aktiv; die Systemeinstellung „Bewegung reduzieren“ wird ebenfalls berücksichtigt.';
+      'Pausiert dekorative Animationen und berücksichtigt die Systemeinstellung.';
 
   @override
   String get settingsSectionChats => 'Chat-Einstellungen';

@@ -39,6 +39,8 @@ extension AxiSemanticTextTheme on ShadTextTheme {
   TextStyle get sectionTitle => custom['axi.sectionTitle'] ?? large;
   TextStyle get chatTitle => custom['axi.chatTitle'] ?? p;
   TextStyle get chatTitleUnread => custom['axi.chatTitleUnread'] ?? large;
+  TextStyle get chatPreviewSubject =>
+      custom['axi.chatPreviewSubject'] ?? fieldLabel;
   TextStyle get body => custom['axi.body'] ?? p;
   TextStyle get compactBody => custom['axi.compactBody'] ?? small;
   TextStyle get supporting => custom['axi.supporting'] ?? muted;

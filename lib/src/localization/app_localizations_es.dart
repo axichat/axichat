@@ -29,7 +29,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get conversationAccountAccessUnknown =>
-      'Permiso de envío sin verificar';
+      'No se pudo confirmar el permiso para enviar correo';
 
   @override
   String get conversationAccountPlanRestricted =>
@@ -3152,7 +3152,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsLowMotionDescription =>
-      'Pausa la rotación automática de avatares, las sacudidas de atención, los pulsos, el brillo y el paralaje. Las demás animaciones permanecen activas; también se respeta la preferencia del sistema para reducir el movimiento.';
+      'Pausa las animaciones decorativas y respeta el ajuste del sistema.';
 
   @override
   String get settingsSectionChats => 'Preferencias de chat';

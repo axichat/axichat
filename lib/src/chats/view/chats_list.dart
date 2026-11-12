@@ -1115,7 +1115,7 @@ class _ChatListTileState extends State<ChatListTile> {
                 unreadCutoutVerticalClearance,
           )
         : 0.0;
-    final subtitleText = _subtitlePreview(item.lastMessage);
+    final subtitlePreview = _subtitlePreview(item.lastMessage);
     final timestampLabel = item.lastMessage == null
         ? null
         : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
@@ -1295,7 +1295,7 @@ class _ChatListTileState extends State<ChatListTile> {
           ],
         ],
       ),
-      subtitle: subtitleText,
+      subtitleSpan: subtitlePreview,
       subtitlePlaceholder: l10n.chatEmptyMessages,
       actions: tileActions.isEmpty ? null : tileActions,
     );
@@ -1474,16 +1474,16 @@ class _ChatListTileState extends State<ChatListTile> {
     return painter.size;
   }
 
-  String? _subtitlePreview(String? rawMessage) {
+  TextSpan? _subtitlePreview(String? rawMessage) {
     final String? trimmed = rawMessage?.trim();
     if (trimmed == null || trimmed.isEmpty) {
       return null;
     }
     if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {
-      return context.l10n.chatInviteBodyLabel;
+      return TextSpan(text: context.l10n.chatInviteBodyLabel);
     }
     if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
-      return context.l10n.chatInviteRevokedLabel;
+      return TextSpan(text: context.l10n.chatInviteRevokedLabel);
     }
     final split = ChatSubjectCodec.splitXmppBody(trimmed);
     final subject = _collapsePreviewText(split.subject);
@@ -1491,12 +1491,15 @@ class _ChatListTileState extends State<ChatListTile> {
       ChatSubjectCodec.previewBodyText(split.body),
     );
     if (subject.isEmpty) {
-      return body.isEmpty ? null : body;
+      return body.isEmpty ? null : TextSpan(text: body);
     }
-    if (body.isEmpty) {
-      return subject;
-    }
-    return '$subject — $body';
+    return TextSpan(
+      style: context.textTheme.supporting,
+      children: [
+        TextSpan(text: subject, style: context.textTheme.chatPreviewSubject),
+        if (body.isNotEmpty) TextSpan(text: ' - $body'),
+      ],
+    );
   }
 
   String _collapsePreviewText(String? value) {

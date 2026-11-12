@@ -56,10 +56,13 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
             : management.accounts.accountFor(selectedAddress);
         if (_mode == _ExternalEmailAccountsPageMode.list ||
             (selectedAddress != null && selectedAccount == null)) {
-          return _ExternalEmailAccountList(
-            management: management,
-            onAdd: _showForm,
-            onEdit: (account) => _showForm(account.address),
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: _ExternalEmailAccountList(
+              management: management,
+              onAdd: _showForm,
+              onEdit: (account) => _showForm(account.address),
+            ),
           );
         }
         return _ExternalEmailAccountForm(
@@ -470,289 +473,308 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     final actionAddress = widget.management.actionAddress;
     final provider = _provider;
     if (provider == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: context.designMode.isRefined ? spacing.xs : spacing.s,
-        children: [
-          Padding(
-            padding: context.designMode.isRefined
-                ? EdgeInsets.only(bottom: spacing.m)
-                : EdgeInsets.zero,
-            child: Text(
-              context.l10n.emailChooseProvider,
-              style: context.designMode.isRefined
-                  ? context.textTheme.pageTitle
-                  : context.textTheme.large,
-            ),
-          ),
-          for (final option in ExternalEmailProvider.values)
-            AxiListButton(
-              onPressed: () => _selectProvider(option),
-              leading: context.designMode.isRefined
-                  ? _EmailProviderIcon(provider: option)
-                  : null,
-              trailing: context.designMode.isRefined
-                  ? Icon(
-                      LucideIcons.chevronRight,
-                      size: context.sizing.menuItemIconSize,
-                      color: context.colorScheme.mutedForeground,
-                    )
-                  : null,
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.designMode.isRefined ? spacing.xs : spacing.s,
+          children: [
+            Padding(
+              padding: context.designMode.isRefined
+                  ? EdgeInsets.only(bottom: spacing.m)
+                  : EdgeInsets.zero,
               child: Text(
-                option.label(context.l10n),
+                context.l10n.emailChooseProvider,
                 style: context.designMode.isRefined
-                    ? context.textTheme.accountLabel
-                    : null,
+                    ? context.textTheme.pageTitle
+                    : context.textTheme.large,
               ),
             ),
-          if (context.designMode.isRefined) SizedBox(height: spacing.s),
-          AxiButton.outline(
-            onPressed: widget.onCancel,
-            child: Text(context.l10n.commonCancel),
-          ),
-        ],
-      );
-    }
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.m,
-        children: [
-          Text(
-            widget.account == null
-                ? context.l10n.externalEmailAccountAdd
-                : context.l10n.externalEmailAccountUpdatePassword,
-            style: context.designMode.isRefined
-                ? context.textTheme.pageTitle
-                : context.textTheme.large,
-          ),
-          AxiDropdown<ExternalEmailProvider>(
-            widthBehavior: context.designMode.isRefined
-                ? AxiButtonWidth.expand
-                : AxiButtonWidth.fit,
-            buttonSize: context.designMode.isRefined
-                ? AxiButtonSize.regular
-                : AxiButtonSize.sm,
-            value: provider,
-            semanticLabel: context.l10n.emailChooseProvider,
-            selectedBuilder: context.designMode.isRefined
-                ? (context, value) => Row(
-                    children: [
-                      _EmailProviderIcon(provider: value),
-                      SizedBox(width: context.spacing.s),
-                      Flexible(child: Text(value.label(context.l10n))),
-                    ],
-                  )
-                : null,
-            options: [
-              for (final option in ExternalEmailProvider.values)
-                AxiDropdownOption(
-                  value: option,
-                  label: option.label(context.l10n),
-                  leading: context.designMode.isRefined
-                      ? _EmailProviderIcon(provider: option)
+            for (final option in ExternalEmailProvider.values)
+              AxiListButton(
+                onPressed: () => _selectProvider(option),
+                leading: context.designMode.isRefined
+                    ? _EmailProviderIcon(provider: option)
+                    : null,
+                trailing: context.designMode.isRefined
+                    ? Icon(
+                        LucideIcons.chevronRight,
+                        size: context.sizing.menuItemIconSize,
+                        color: context.colorScheme.mutedForeground,
+                      )
+                    : null,
+                child: Text(
+                  option.label(context.l10n),
+                  style: context.designMode.isRefined
+                      ? context.textTheme.accountLabel
                       : null,
                 ),
-            ],
-            onChanged: _busy ? null : _selectProvider,
-          ),
-          if (provider == ExternalEmailProvider.microsoft)
-            _EmailProviderInstructions(provider: provider),
-          if (provider != ExternalEmailProvider.microsoft) ...[
-            _ExternalEmailAccountFieldLabel(
-              label: context.l10n.externalEmailAccountAddressLabel,
-              child: AxiTextFormField(
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
-                controller: _addressController,
-                semanticsLabel: context.l10n.externalEmailAccountAddressLabel,
-                autofocus: false,
-                readOnly: widget.account != null || _busy,
-                autocorrect: false,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                validator: _validateAddress,
-                onChanged: (_) => setState(() {}),
-                autofillHints: const <String>[AutofillHints.username],
               ),
+            if (context.designMode.isRefined) SizedBox(height: spacing.s),
+            AxiButton.outline(
+              onPressed: widget.onCancel,
+              child: Text(context.l10n.commonCancel),
             ),
-            if (ExternalEmailProvider.isMicrosoftAddress(
-              _addressController.text,
-            ))
-              Text(
-                context.l10n.emailProviderMicrosoftUnsupported,
-                style: context.textTheme.small,
-              )
-            else ...[
-              _EmailProviderInstructions(provider: provider),
-              _ExternalEmailAccountFieldLabel(
-                label: context.l10n.authPassword,
-                child: PasswordInput(
-                  showLabel: !context.designMode.isRefined,
-                  controller: _passwordController,
-                  semanticsLabel: context.l10n.authPassword,
-                  placeholder: context.l10n.authPassword,
-                  autofocus: false,
-                  readOnly: _busy,
-                  textInputAction: TextInputAction.done,
-                  confirmValidator: _validatePassword,
-                  autofillHints: const <String>[AutofillHints.password],
-                  onSubmitted: _busy ? null : (_) => _save(),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing.m,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: spacing.m),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.m,
+              children: [
+                Text(
+                  widget.account == null
+                      ? context.l10n.externalEmailAccountAdd
+                      : context.l10n.externalEmailAccountUpdatePassword,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.pageTitle
+                      : context.textTheme.large,
                 ),
-              ),
-              if (context.designMode.isRefined)
-                AxiDisclosureButton(
-                  label: context.l10n.emailAdvancedSettings,
-                  expanded: _advanced,
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _advanced = !_advanced),
-                )
-              else
-                AxiButton.outline(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _advanced = !_advanced),
-                  leading: Icon(
-                    _advanced ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  child: Text(context.l10n.emailAdvancedSettings),
-                ),
-              if (_advanced) ...[
-                AxiDropdown<ExternalEmailSetupMode>(
+                AxiDropdown<ExternalEmailProvider>(
                   widthBehavior: context.designMode.isRefined
                       ? AxiButtonWidth.expand
                       : AxiButtonWidth.fit,
                   buttonSize: context.designMode.isRefined
                       ? AxiButtonSize.regular
                       : AxiButtonSize.sm,
-                  value: _setupMode,
-                  semanticLabel: context.l10n.emailServerSettings,
+                  value: provider,
+                  semanticLabel: context.l10n.emailChooseProvider,
+                  selectedBuilder: context.designMode.isRefined
+                      ? (context, value) => Row(
+                          children: [
+                            _EmailProviderIcon(provider: value),
+                            SizedBox(width: context.spacing.s),
+                            Flexible(child: Text(value.label(context.l10n))),
+                          ],
+                        )
+                      : null,
                   options: [
-                    for (final mode in ExternalEmailSetupMode.values)
+                    for (final option in ExternalEmailProvider.values)
                       AxiDropdownOption(
-                        value: mode,
-                        label: mode.label(context.l10n),
-                        enabled:
-                            mode != ExternalEmailSetupMode.preset ||
-                            provider != ExternalEmailProvider.other,
+                        value: option,
+                        label: option.label(context.l10n),
+                        leading: context.designMode.isRefined
+                            ? _EmailProviderIcon(provider: option)
+                            : null,
                       ),
                   ],
-                  onChanged: _busy ? null : _changeMode,
+                  onChanged: _busy ? null : _selectProvider,
                 ),
-                if (_setupMode == ExternalEmailSetupMode.manual) ...[
-                  _EmailServerFields(
-                    title: context.l10n.emailIncomingServer,
-                    host: _imapHost,
-                    port: _imapPort,
-                    username: _imapUser,
-                    security: _imapSecurity,
-                    busy: _busy,
-                    onSecurity: (value) =>
-                        setState(() => _imapSecurity = value),
-                  ),
-                  Padding(
-                    padding: context.designMode.isRefined
-                        ? EdgeInsets.only(top: spacing.m)
-                        : EdgeInsets.zero,
-                    child: _EmailServerFields(
-                      title: context.l10n.emailOutgoingServer,
-                      host: _smtpHost,
-                      port: _smtpPort,
-                      username: _smtpUser,
-                      security: _smtpSecurity,
-                      busy: _busy,
-                      onSecurity: (value) =>
-                          setState(() => _smtpSecurity = value),
+                if (provider == ExternalEmailProvider.microsoft)
+                  _EmailProviderInstructions(provider: provider),
+                if (provider != ExternalEmailProvider.microsoft) ...[
+                  _ExternalEmailAccountFieldLabel(
+                    label: context.l10n.externalEmailAccountAddressLabel,
+                    child: AxiTextFormField(
+                      variant: context.designMode.isRefined
+                          ? AxiInputVariant.outlined
+                          : AxiInputVariant.ghost,
+                      controller: _addressController,
+                      semanticsLabel:
+                          context.l10n.externalEmailAccountAddressLabel,
+                      autofocus: false,
+                      readOnly: widget.account != null || _busy,
+                      autocorrect: false,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      validator: _validateAddress,
+                      onChanged: (_) => setState(() {}),
+                      autofillHints: const <String>[AutofillHints.username],
                     ),
                   ),
-                  AxiCheckboxFormField(
-                    key: ValueKey(_sharedCredentials),
-                    initialValue: _sharedCredentials,
-                    enabled: !_busy,
-                    inputLabel: Text(context.l10n.emailSameCredentials),
-                    onChanged: (value) =>
-                        setState(() => _sharedCredentials = value),
-                  ),
-                  if (!_sharedCredentials)
-                    PasswordInput(
-                      controller: _smtpPassword,
-                      readOnly: _busy,
-                      placeholder: context.l10n.emailOutgoingPassword,
-                      semanticsLabel: context.l10n.emailOutgoingPassword,
-                      confirmValidator: (value) => value.isEmpty
-                          ? context.l10n.emailSetupMissingOutgoingPassword
-                          : null,
+                  if (ExternalEmailProvider.isMicrosoftAddress(
+                    _addressController.text,
+                  ))
+                    Text(
+                      context.l10n.emailProviderMicrosoftUnsupported,
+                      style: context.textTheme.small,
+                    )
+                  else ...[
+                    _EmailProviderInstructions(provider: provider),
+                    _ExternalEmailAccountFieldLabel(
+                      label: context.l10n.authPassword,
+                      child: PasswordInput(
+                        showLabel: !context.designMode.isRefined,
+                        controller: _passwordController,
+                        semanticsLabel: context.l10n.authPassword,
+                        placeholder: context.l10n.authPassword,
+                        autofocus: false,
+                        readOnly: _busy,
+                        textInputAction: TextInputAction.done,
+                        confirmValidator: _validatePassword,
+                        autofillHints: const <String>[AutofillHints.password],
+                        onSubmitted: _busy ? null : (_) => _save(),
+                      ),
                     ),
+                    if (context.designMode.isRefined)
+                      AxiDisclosureButton(
+                        label: context.l10n.emailAdvancedSettings,
+                        expanded: _advanced,
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _advanced = !_advanced),
+                      )
+                    else
+                      AxiButton.outline(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _advanced = !_advanced),
+                        leading: Icon(
+                          _advanced
+                              ? LucideIcons.chevronUp
+                              : LucideIcons.chevronDown,
+                          size: context.sizing.menuItemIconSize,
+                        ),
+                        child: Text(context.l10n.emailAdvancedSettings),
+                      ),
+                    if (_advanced) ...[
+                      AxiDropdown<ExternalEmailSetupMode>(
+                        widthBehavior: context.designMode.isRefined
+                            ? AxiButtonWidth.expand
+                            : AxiButtonWidth.fit,
+                        buttonSize: context.designMode.isRefined
+                            ? AxiButtonSize.regular
+                            : AxiButtonSize.sm,
+                        value: _setupMode,
+                        semanticLabel: context.l10n.emailServerSettings,
+                        options: [
+                          for (final mode in ExternalEmailSetupMode.values)
+                            AxiDropdownOption(
+                              value: mode,
+                              label: mode.label(context.l10n),
+                              enabled:
+                                  mode != ExternalEmailSetupMode.preset ||
+                                  provider != ExternalEmailProvider.other,
+                            ),
+                        ],
+                        onChanged: _busy ? null : _changeMode,
+                      ),
+                      if (_setupMode == ExternalEmailSetupMode.manual) ...[
+                        _EmailServerFields(
+                          title: context.l10n.emailIncomingServer,
+                          host: _imapHost,
+                          port: _imapPort,
+                          username: _imapUser,
+                          security: _imapSecurity,
+                          busy: _busy,
+                          onSecurity: (value) =>
+                              setState(() => _imapSecurity = value),
+                        ),
+                        Padding(
+                          padding: context.designMode.isRefined
+                              ? EdgeInsets.only(top: spacing.m)
+                              : EdgeInsets.zero,
+                          child: _EmailServerFields(
+                            title: context.l10n.emailOutgoingServer,
+                            host: _smtpHost,
+                            port: _smtpPort,
+                            username: _smtpUser,
+                            security: _smtpSecurity,
+                            busy: _busy,
+                            onSecurity: (value) =>
+                                setState(() => _smtpSecurity = value),
+                          ),
+                        ),
+                        AxiCheckboxFormField(
+                          key: ValueKey(_sharedCredentials),
+                          initialValue: _sharedCredentials,
+                          enabled: !_busy,
+                          inputLabel: Text(context.l10n.emailSameCredentials),
+                          onChanged: (value) =>
+                              setState(() => _sharedCredentials = value),
+                        ),
+                        if (!_sharedCredentials)
+                          PasswordInput(
+                            controller: _smtpPassword,
+                            readOnly: _busy,
+                            placeholder: context.l10n.emailOutgoingPassword,
+                            semanticsLabel: context.l10n.emailOutgoingPassword,
+                            confirmValidator: (value) => value.isEmpty
+                                ? context.l10n.emailSetupMissingOutgoingPassword
+                                : null,
+                          ),
+                      ],
+                    ],
+                  ],
                 ],
+                if (_validationFailure case final failure?)
+                  Text(
+                    failure.resolve(context.l10n),
+                    style: context.designMode.isRefined
+                        ? context.textTheme.error
+                        : context.textTheme.small,
+                  ),
+                if (_failed ||
+                    widget.management.failure ==
+                        ExternalEmailAccountFailure.recoveryRequired)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      context.l10n.emailAccountFailure(
+                        provider.label(context.l10n),
+                        _addressController.text,
+                        widget.management.failure?.resolve(context.l10n) ??
+                            context.l10n.authGenericError,
+                      ),
+                      style: context.designMode.isRefined
+                          ? context.textTheme.error
+                          : context.textTheme.small,
+                    ),
+                  ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: spacing.s,
+                  runSpacing: spacing.s,
+                  children: [
+                    AxiButton.outline(
+                      onPressed: _busy ? null : widget.onCancel,
+                      child: Text(context.l10n.commonCancel),
+                    ),
+                    AxiButton.primary(
+                      loading:
+                          (action == ExternalEmailAccountAction.connecting ||
+                              action ==
+                                  ExternalEmailAccountAction
+                                      .updatingPassword) &&
+                          actionAddress ==
+                              normalizedAddressValue(_addressController.text),
+                      onPressed:
+                          _busy ||
+                              provider == ExternalEmailProvider.microsoft ||
+                              ExternalEmailProvider.isMicrosoftAddress(
+                                _addressController.text,
+                              )
+                          ? null
+                          : _save,
+                      child: Text(
+                        widget.account == null
+                            ? context.l10n.externalEmailAccountAdd
+                            : context.l10n.commonSave,
+                      ),
+                    ),
+                  ],
+                ),
               ],
-            ],
-          ],
-          if (_validationFailure case final failure?)
-            Text(
-              failure.resolve(context.l10n),
-              style: context.designMode.isRefined
-                  ? context.textTheme.error
-                  : context.textTheme.small,
             ),
-          if (_failed ||
-              widget.management.failure ==
-                  ExternalEmailAccountFailure.recoveryRequired)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                context.l10n.emailAccountFailure(
-                  provider.label(context.l10n),
-                  _addressController.text,
-                  widget.management.failure?.resolve(context.l10n) ??
-                      context.l10n.authGenericError,
-                ),
-                style: context.designMode.isRefined
-                    ? context.textTheme.error
-                    : context.textTheme.small,
-              ),
-            ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: spacing.s,
-            runSpacing: spacing.s,
-            children: [
-              AxiButton.outline(
-                onPressed: _busy ? null : widget.onCancel,
-                child: Text(context.l10n.commonCancel),
-              ),
-              AxiButton.primary(
-                loading:
-                    (action == ExternalEmailAccountAction.connecting ||
-                        action ==
-                            ExternalEmailAccountAction.updatingPassword) &&
-                    actionAddress ==
-                        normalizedAddressValue(_addressController.text),
-                onPressed:
-                    _busy ||
-                        provider == ExternalEmailProvider.microsoft ||
-                        ExternalEmailProvider.isMicrosoftAddress(
-                          _addressController.text,
-                        )
-                    ? null
-                    : _save,
-                child: Text(
-                  widget.account == null
-                      ? context.l10n.externalEmailAccountAdd
-                      : context.l10n.commonSave,
-                ),
-              ),
-            ],
           ),
-          if (widget.account case final account?) ...[
-            ShadSeparator.horizontal(
-              thickness: context.borderSide.width,
-              color: context.borderSide.color,
-            ),
-            Align(
+        ),
+        if (widget.account case final account?) ...[
+          ShadSeparator.horizontal(
+            thickness: context.borderSide.width,
+            color: context.borderSide.color,
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: spacing.m),
+            child: Align(
               alignment: Alignment.centerRight,
               child: AxiButton.destructive(
                 loading:
@@ -762,9 +784,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 child: Text(context.l10n.commonRemove),
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

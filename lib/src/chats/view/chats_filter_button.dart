@@ -347,13 +347,12 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                     ? authentication.externalEmailAccounts.accounts
                     : ExternalEmailAccountsSnapshot.empty;
                 return AxiMenu(
-                  minWidth:
+                  maxWidth:
                       (MediaQuery.sizeOf(context).width - context.spacing.m * 2)
                           .clamp(
                             context.sizing.menuMinWidth,
                             context.sizing.accountMenuMaxWidth,
                           ),
-                  maxWidth: context.sizing.accountMenuMaxWidth,
                   maxHeight: _chatsFilterMenuMaxHeight(context),
                   actions: [
                     if (linkedAccounts != null)

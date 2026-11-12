@@ -206,7 +206,10 @@ class _NexusScaffold extends StatelessWidget {
         FocusRegion(
           role: FocusRegionRole.navigation,
           label: context.l10n.focusRegionNavigation,
-          child: Column(children: [header, topTabs]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [header, topTabs],
+          ),
         ),
         const _EmailHistoryImportBannerHost(),
         Expanded(
