@@ -95,13 +95,17 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
             );
           },
           child: ShadGestureDetector(
-            cursor: SystemMouseCursors.click,
+            cursor: widget.processing
+                ? SystemMouseCursors.forbidden
+                : SystemMouseCursors.click,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
             onHoverChange: (value) => setState(
               () =>
                   _hoverState = value ? _HoverState.hovered : _HoverState.idle,
             ),
-            onTap: widget.processing ? null : widget.onTap,
+            onTap: widget.processing
+                ? () => context.showDisabledActionFeedback(busy: true)
+                : widget.onTap,
             excludeFromSemantics: true,
             onTapDown: (_) => setState(() => _hoverState = _HoverState.hovered),
             onTapUp: (_) => setState(() => _hoverState = _HoverState.idle),

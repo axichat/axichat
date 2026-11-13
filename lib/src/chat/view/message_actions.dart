@@ -45,6 +45,7 @@ List<AxiMenuAction> messageActions(
     if (onReply != null || replyLoading)
       AxiMenuAction(
         key: (detailId, 'reply'),
+        primary: true,
         loading: replyLoading,
         label: l10n.chatActionReply,
         icon: LucideIcons.reply,
@@ -71,6 +72,7 @@ List<AxiMenuAction> messageActions(
     if (onResend != null)
       AxiMenuAction(
         key: (detailId, 'resend'),
+        primary: true,
         loading: resendLoading,
         label: resendUsesSendAgainLabel
             ? l10n.chatActionSendAgain
@@ -101,6 +103,7 @@ List<AxiMenuAction> messageActions(
         label: isPinActionActive ? l10n.chatUnpinMessage : l10n.chatPinMessage,
         icon: isPinActionActive ? LucideIcons.pinOff : LucideIcons.pin,
         enabled: !pinLoading && !pinDisabled && onPinToggle != null,
+        disabledReason: pinLoading ? null : l10n.chatPinMessageUnavailable,
         leading: pinLoading ? const AxiProgressIndicator() : null,
         onPressed: pinLoading || pinDisabled ? null : onPinToggle,
       ),
@@ -109,6 +112,7 @@ List<AxiMenuAction> messageActions(
       label: l10n.chatActionCopy,
       icon: LucideIcons.copy,
       enabled: onCopy != null,
+      disabledReason: l10n.chatCopyNoText,
       onPressed: onCopy,
     ),
     AxiMenuAction(
@@ -117,6 +121,7 @@ List<AxiMenuAction> messageActions(
       label: l10n.chatActionShare,
       icon: LucideIcons.share2,
       enabled: !shareLoading && onShare != null,
+      disabledReason: shareLoading ? null : l10n.chatShareNoText,
       leading: shareLoading ? const AxiProgressIndicator() : null,
       onPressed: shareLoading ? null : onShare,
     ),
@@ -144,6 +149,7 @@ List<AxiMenuAction> messageActions(
     if (!readOnly && !self && message.isEmailBacked)
       AxiMenuAction(
         key: (detailId, 'provider-spam'),
+        primary: true,
         label: providerSpamFailed || message.providerSpamMoveFailed
             ? l10n.commonRetry
             : (message.providerSpamMoveTarget == true ||
@@ -151,11 +157,9 @@ List<AxiMenuAction> messageActions(
                       !message.providerSpam))
             ? l10n.providerSpamMoveToSpam
             : l10n.providerSpamNotSpam,
-        description: providerSpamFailed
-            ? l10n.chatSpamUpdateFailed
-            : message.providerSpamMoveFailed
-            ? l10n.providerSpamMoveFailed
-            : message.providerSpamMoveTarget != null
+        disabledReason:
+            message.providerSpamMoveTarget != null &&
+                !message.providerSpamMoveFailed
             ? l10n.providerSpamMoveQueued
             : !message.providerSpamCanMove
             ? l10n.providerSpamMoveUnavailable

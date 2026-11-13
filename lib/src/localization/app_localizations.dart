@@ -17316,13 +17316,13 @@ abstract class AppLocalizations {
   /// No description provided for @providerSpamMoveUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This message or the provider’s Spam/Junk folder is currently unavailable.'**
+  /// **'This email or its Spam folder is unavailable. Reconnect the mailbox in Settings, then try again.'**
   String get providerSpamMoveUnavailable;
 
   /// No description provided for @providerSpamMoveToSpam.
   ///
   /// In en, this message translates to:
-  /// **'Move to provider Spam'**
+  /// **'Spam'**
   String get providerSpamMoveToSpam;
 
   /// No description provided for @spamSourceAxichat.
@@ -17490,13 +17490,13 @@ abstract class AppLocalizations {
   /// No description provided for @checkSendingAccess.
   ///
   /// In en, this message translates to:
-  /// **'Check sending access'**
+  /// **'Check email sending'**
   String get checkSendingAccess;
 
   /// No description provided for @manageSendingAccess.
   ///
   /// In en, this message translates to:
-  /// **'Manage sending access'**
+  /// **'Email sending'**
   String get manageSendingAccess;
 
   /// No description provided for @unknownSenderReplyNotice.
@@ -17522,6 +17522,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filters this sender in Axichat across your accounts. Provider folders are unchanged.'**
   String get spamFilterSenderDescription;
+
+  /// No description provided for @commonActionInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait for the current action to finish.'**
+  String get commonActionInProgress;
+
+  /// No description provided for @commonActionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is unavailable right now.'**
+  String get commonActionUnavailable;
 }
 
 class _AppLocalizationsDelegate

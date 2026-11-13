@@ -77,9 +77,13 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
       child: ShadGestureDetector(
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
-        cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
+        cursor: isEnabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.forbidden,
         hoverStrategies: ShadTheme.of(context).hoverStrategies,
-        onTap: isEnabled ? _toggle : null,
+        onTap: isEnabled
+            ? _toggle
+            : () => context.showDisabledActionFeedback(busy: widget.busy),
         child: AxiTapBounce(
           enabled: isEnabled,
           child: Material(

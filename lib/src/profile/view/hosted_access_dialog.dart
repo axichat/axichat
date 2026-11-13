@@ -15,13 +15,14 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Future<void> showHostedAccountAccessDialog(
   BuildContext context, {
   required String accountJid,
+  String? title,
 }) {
   final locate = context.read;
   return showFadeScaleDialog<void>(
     context: context,
     builder: (_) => BlocProvider.value(
       value: locate<ProfileCubit>(),
-      child: _HostedAccessDialog(accountJid: accountJid),
+      child: _HostedAccessDialog(accountJid: accountJid, title: title),
     ),
   );
 }
@@ -56,17 +57,21 @@ class HostedAccountAccessButton extends StatelessWidget {
             ),
           ],
         ),
-        onPressed: () =>
-            showHostedAccountAccessDialog(context, accountJid: state.jid),
+        onPressed: () => showHostedAccountAccessDialog(
+          context,
+          accountJid: state.jid,
+          title: label,
+        ),
       ),
     );
   }
 }
 
 class _HostedAccessDialog extends StatefulWidget {
-  const _HostedAccessDialog({required this.accountJid});
+  const _HostedAccessDialog({required this.accountJid, this.title});
 
   final String accountJid;
+  final String? title;
 
   @override
   State<_HostedAccessDialog> createState() => _HostedAccessDialogState();
@@ -96,7 +101,7 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
         }
       },
       builder: (context, state) => AxiDialog(
-        title: Text(context.l10n.settingsCurrentPlan),
+        title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
         description:
             state.usesHostedPolicy && !Capability.canOpenExternalAccountPages
             ? Text(context.l10n.settingsSubscriptionManagement)

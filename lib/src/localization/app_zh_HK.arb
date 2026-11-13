@@ -4267,8 +4267,8 @@
   "providerSpamHide": "隱藏訊息",
   "providerSpamMoveQueued": "移動已排隊，等待郵箱同步。",
   "providerSpamMoveFailed": "郵箱同步期間未能完成移動，仍在排隊。",
-  "providerSpamMoveUnavailable": "此訊息或郵件服務商的垃圾郵件資料夾暫時無法使用。",
-  "providerSpamMoveToSpam": "移至郵件服務商的垃圾郵件",
+  "providerSpamMoveUnavailable": "此郵件或垃圾郵件資料夾暫時無法使用。請在設定中重新連接信箱後重試。",
+  "providerSpamMoveToSpam": "垃圾郵件",
   "@messageRequestsWithCount": {
     "placeholders": {
       "count": {
@@ -4303,10 +4303,12 @@
   "emailReaderContentUnavailable": "此裝置無法取得原始郵件。請重新連接此信箱，或在郵件服務供應商處開啟郵件。",
   "emailReaderDownloadRequired": "下載郵件以閱讀內容。",
   "searchClear": "清除搜尋",
-  "checkSendingAccess": "檢查傳送權限",
-  "manageSendingAccess": "管理傳送權限",
+  "checkSendingAccess": "檢查郵件傳送",
+  "manageSendingAccess": "郵件傳送",
   "unknownSenderReplyNotice": "接受或回覆後，此對話將移至聊天。",
   "spamNotSpamAxichat": "在 Axichat 中標記為非垃圾訊息",
   "spamRestoreAxichatDescription": "移除 Axichat 的垃圾訊息規則。服務商的資料夾保持不變。",
-  "spamFilterSenderDescription": "在 Axichat 的所有帳戶中篩選此寄件者。服務商的資料夾保持不變。"
+  "spamFilterSenderDescription": "在 Axichat 的所有帳戶中篩選此寄件者。服務商的資料夾保持不變。",
+  "commonActionInProgress": "請等待目前的操作完成。",
+  "commonActionUnavailable": "此操作暫時無法使用。"
 }

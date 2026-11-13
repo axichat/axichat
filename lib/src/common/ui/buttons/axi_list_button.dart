@@ -27,6 +27,7 @@ class AxiListButton extends StatefulWidget {
     this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.dimWhenDisabled = true,
@@ -61,6 +62,7 @@ class AxiListButton extends StatefulWidget {
     this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.dimWhenDisabled = true,
@@ -95,6 +97,7 @@ class AxiListButton extends StatefulWidget {
     this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.dimWhenDisabled = true,
@@ -130,6 +133,7 @@ class AxiListButton extends StatefulWidget {
   final double? collapsedCornerRadius;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
+  final String? disabledReason;
   final bool loading;
 
   final bool busy;
@@ -223,6 +227,7 @@ class _AxiListButtonState extends State<AxiListButton> {
             skipTraversal: widget.skipTraversal,
             selected: widget.selected,
             onPressed: widget.onPressed,
+            disabledReason: widget.disabledReason,
             onLongPress: widget.onLongPress,
             color: widget.collapsedForegroundColor,
             backgroundColor: widget.collapsedBackgroundColor,
@@ -370,7 +375,7 @@ class _AxiListButtonState extends State<AxiListButton> {
             excludeFromSemantics: true,
             cursor: enabled
                 ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-                : MouseCursor.defer,
+                : SystemMouseCursors.forbidden,
             behavior: HitTestBehavior.opaque,
             hoverStrategies:
                 buttonTheme.hoverStrategies ??
@@ -379,7 +384,12 @@ class _AxiListButtonState extends State<AxiListButton> {
             onHoverChange: enabled
                 ? (value) => _updateState(WidgetState.hovered, value)
                 : null,
-            onTap: onTap,
+            onTap: enabled
+                ? onTap
+                : () => context.showDisabledActionFeedback(
+                    reason: widget.disabledReason,
+                    busy: widget.busy || widget.loading,
+                  ),
             onLongPress: onLongPress,
             onTapDown: enabled
                 ? (details) {
@@ -444,6 +454,7 @@ class _AxiListButtonState extends State<AxiListButton> {
 
         return AxiButtonInteraction(
           enabled: enabled,
+          disabledReason: widget.disabledReason,
           busy: widget.busy || widget.loading,
           loading: widget.loading,
           focusNode: _focusNode,

@@ -10210,10 +10210,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get providerSpamMoveUnavailable =>
-      'Este mensaje o la carpeta de spam del proveedor no está disponible ahora.';
+      'Este correo o su carpeta de spam no está disponible. Vuelve a conectar el buzón en Ajustes e inténtalo de nuevo.';
 
   @override
-  String get providerSpamMoveToSpam => 'Mover al spam del proveedor';
+  String get providerSpamMoveToSpam => 'Spam';
 
   @override
   String get spamSourceAxichat => 'Marcado como spam en Axichat';
@@ -10314,10 +10314,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get searchClear => 'Borrar búsqueda';
 
   @override
-  String get checkSendingAccess => 'Comprobar permiso de envío';
+  String get checkSendingAccess => 'Comprobar envío de correo';
 
   @override
-  String get manageSendingAccess => 'Gestionar permiso de envío';
+  String get manageSendingAccess => 'Envío de correo';
 
   @override
   String get unknownSenderReplyNotice =>
@@ -10333,4 +10333,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get spamFilterSenderDescription =>
       'Filtra este remitente en Axichat en todas tus cuentas. Las carpetas del proveedor no cambian.';
+
+  @override
+  String get commonActionInProgress => 'Espera a que termine la acción actual.';
+
+  @override
+  String get commonActionUnavailable => 'Esta acción no está disponible ahora.';
 }

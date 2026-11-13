@@ -196,9 +196,15 @@ class AxiCheckboxFormField extends FormField<bool> {
              onPressed: () => handleChanged(!value),
              child: ShadGestureDetector(
                excludeFromSemantics: true,
-               cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
+               cursor: isEnabled
+                   ? SystemMouseCursors.click
+                   : SystemMouseCursors.forbidden,
                hoverStrategies: ShadTheme.of(context).hoverStrategies,
-               onTap: isEnabled ? () => handleChanged(!value) : null,
+               onTap: isEnabled
+                   ? () => handleChanged(!value)
+                   : () => context.showDisabledActionFeedback(
+                       busy: checkboxState.widget.busy,
+                     ),
                child: AxiTapBounce(enabled: isEnabled, child: row),
              ),
            );

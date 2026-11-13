@@ -151,6 +151,9 @@ class _AxiListTileState extends State<AxiListTile> {
       tileColor: Colors.transparent,
       iconColor: colors.foreground,
       enabled: !_interactive || _enabled,
+      mouseCursor: _interactive
+          ? (_enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden)
+          : MouseCursor.defer,
       leading: widget.leading == null
           ? null
           : ConstrainedBox(
@@ -267,7 +270,7 @@ class _AxiListTileState extends State<AxiListTile> {
         child: ShadGestureDetector(
           cursor: _enabled
               ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
+              : SystemMouseCursors.forbidden,
           hoverStrategies: ShadTheme.of(context).hoverStrategies,
           onHoverChange: (value) {
             setState(() => _hovered = value);
@@ -282,7 +285,9 @@ class _AxiListTileState extends State<AxiListTile> {
           onLongPressEnd: _enabled && widget.onLongPress != null
               ? (_) => _setPressed(false)
               : null,
-          onTap: _enabled ? widget.onTap : null,
+          onTap: _enabled
+              ? widget.onTap
+              : () => context.showDisabledActionFeedback(busy: widget.busy),
           onLongPress: _enabled ? widget.onLongPress : null,
           child: child,
         ),

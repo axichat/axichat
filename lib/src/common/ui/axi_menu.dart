@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/context_action_button.dart';
@@ -22,6 +23,8 @@ class AxiMenuAction {
     required this.label,
     this.sectionLabel,
     this.description,
+    this.disabledReason,
+    this.primary = false,
     this.descriptionChild,
     this.child,
     this.icon,
@@ -40,6 +43,8 @@ class AxiMenuAction {
   final String label;
   final String? sectionLabel;
   final String? description;
+  final String? disabledReason;
+  final bool primary;
   final Widget? descriptionChild;
   final Widget? child;
   final IconData? icon;
@@ -54,7 +59,8 @@ class AxiMenuAction {
   final bool dismissOnPressed;
   final bool dimWhenDisabled;
 
-  bool get canRequestFocus => loading || (enabled && onPressed != null);
+  bool get canRequestFocus =>
+      loading || disabledReason != null || (enabled && onPressed != null);
 }
 
 class AxiMenuDismissScope extends InheritedWidget {
@@ -209,6 +215,7 @@ class _AxiMenuState extends State<AxiMenu> {
                   label: action.label,
                   destructive: action.destructive,
                   loading: action.loading,
+                  disabledReason: action.disabledReason,
                   onPressed: action.enabled ? action.onPressed : null,
                 )
               : AxiMenuItem(action: action, focusNode: focusNode),
@@ -248,27 +255,7 @@ class _AxiMenuState extends State<AxiMenu> {
               ),
             ),
     );
-    if (widget.isInline) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          menu,
-          for (final action in widget.actions)
-            if (action.description != null || action.descriptionChild != null)
-              Padding(
-                padding: EdgeInsets.only(top: context.spacing.xs),
-                child: Semantics(
-                  liveRegion: true,
-                  child: DefaultTextStyle(
-                    style: context.textTheme.muted,
-                    child: action.descriptionChild ?? Text(action.description!),
-                  ),
-                ),
-              ),
-        ],
-      );
-    }
+    if (widget.isInline) return menu;
 
     final double maxHeight =
         widget.maxHeight ?? context.sizing.popupMenuMaxHeight;
@@ -411,7 +398,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             widget.action.enabled &&
             widget.action.onPressed != null &&
             !widget.action.loading;
-        final VoidCallback? onPressed = enabled
+        final VoidCallback onPressed = enabled
             ? () {
                 if (widget.action.dismissOnPressed) {
                   AxiMenuDismissScope.maybeOf(context)?.dismiss();
@@ -419,7 +406,10 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 }
                 widget.action.onPressed?.call();
               }
-            : null;
+            : () => context.showDisabledActionFeedback(
+                reason: widget.action.disabledReason,
+                busy: widget.action.loading,
+              );
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
@@ -541,6 +531,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             focusNode: focusNode,
             canRequestFocus:
                 enabled ||
+                widget.action.disabledReason != null ||
                 (widget.action.loading &&
                     (focusNode.hasFocus ||
                         focusNode.enclosingScope?.focusedChild == focusNode)),
@@ -552,7 +543,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                       event.logicalKey != LogicalKeyboardKey.space)) {
                 return KeyEventResult.ignored;
               }
-              if (event is KeyDownEvent) onPressed?.call();
+              if (event is KeyDownEvent) onPressed.call();
               return KeyEventResult.handled;
             },
             onFocusChange: (value) => _updateState(WidgetState.focused, value),
@@ -560,7 +551,9 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
               excludeFromSemantics: true,
-              cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+              cursor: enabled
+                  ? SystemMouseCursors.click
+                  : SystemMouseCursors.forbidden,
               behavior: HitTestBehavior.opaque,
               hoverStrategies: ShadTheme.of(context).hoverStrategies,
               onHoverChange: enabled
@@ -611,6 +604,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           enabled: enabled,
           selected: widget.action.selected,
           label: widget.action.label,
+          hint: !enabled ? widget.action.disabledReason : null,
           value: widget.action.loading
               ? context.l10n.accessibilityLoadingLabel
               : null,

@@ -1355,6 +1355,9 @@ class _RecipientChip extends StatelessWidget {
       elevation: included ? 1.5 : 0,
       shadowColor: colors.foreground.withValues(alpha: 0.18),
       onPressed: onToggle,
+      disabledReason: !recipient.available
+          ? context.l10n.chatComposerDraftRecipientsUnavailable
+          : null,
       selected: false,
       semanticLabel: _label(context),
       padding: EdgeInsets.symmetric(horizontal: spacing.s),
@@ -1628,6 +1631,7 @@ class _SquircleChipButton extends StatefulWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     this.onPressed,
+    this.disabledReason,
     this.borderColor = Colors.transparent,
     this.borderWidth = 0,
     this.elevation = 0,
@@ -1643,6 +1647,7 @@ class _SquircleChipButton extends StatefulWidget {
   final Color backgroundColor;
   final Color foregroundColor;
   final VoidCallback? onPressed;
+  final String? disabledReason;
   final Color borderColor;
   final double borderWidth;
   final double elevation;
@@ -1729,11 +1734,17 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
       clipBehavior: Clip.antiAlias,
       child: ShadGestureDetector(
         excludeFromSemantics: true,
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        cursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.forbidden,
         behavior: HitTestBehavior.opaque,
         hoverStrategies: ShadTheme.of(context).hoverStrategies,
         onHoverChange: enabled ? _setHovered : null,
-        onTap: onTap,
+        onTap: enabled
+            ? onTap
+            : () => context.showDisabledActionFeedback(
+                reason: widget.disabledReason,
+              ),
         onTapDown: enabled
             ? (details) {
                 _setPressed(true);
@@ -1804,6 +1815,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
       expanded: widget.expanded,
       child: AxiButtonInteraction(
         enabled: enabled,
+        disabledReason: widget.disabledReason,
         busy: false,
         focusNode: widget.focusNode,
         onFocusChange: _setFocused,

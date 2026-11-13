@@ -10227,11 +10227,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get providerSpamMoveUnavailable =>
-      'Diese Nachricht oder der Spam-Ordner des Anbieters ist derzeit nicht verfügbar.';
+      'Diese E-Mail oder ihr Spam-Ordner ist nicht verfügbar. Verbinde das Postfach in den Einstellungen erneut und versuche es noch einmal.';
 
   @override
-  String get providerSpamMoveToSpam =>
-      'In den Spam-Ordner des Anbieters verschieben';
+  String get providerSpamMoveToSpam => 'Spam';
 
   @override
   String get spamSourceAxichat => 'In Axichat als Spam markiert';
@@ -10332,10 +10331,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get searchClear => 'Suche löschen';
 
   @override
-  String get checkSendingAccess => 'Sendeberechtigung prüfen';
+  String get checkSendingAccess => 'E-Mail-Versand prüfen';
 
   @override
-  String get manageSendingAccess => 'Sendeberechtigung verwalten';
+  String get manageSendingAccess => 'E-Mail-Versand';
 
   @override
   String get unknownSenderReplyNotice =>
@@ -10351,4 +10350,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get spamFilterSenderDescription =>
       'Filtert diesen Absender in Axichat für alle deine Konten. Die Ordner des Anbieters bleiben unverändert.';
+
+  @override
+  String get commonActionInProgress =>
+      'Warte, bis die aktuelle Aktion abgeschlossen ist.';
+
+  @override
+  String get commonActionUnavailable =>
+      'Diese Aktion ist derzeit nicht verfügbar.';
 }

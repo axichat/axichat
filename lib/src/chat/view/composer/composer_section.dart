@@ -1592,6 +1592,7 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
                 if (onSaveDraft != null || savingDraft)
                   AxiButton.secondary(
                     onPressed: savingDraft ? null : onSaveDraft,
+                    busy: savingDraft,
                     child: Text(context.l10n.chatSaveAsDraft),
                   ),
                 if (availability ==

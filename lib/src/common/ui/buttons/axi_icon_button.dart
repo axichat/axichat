@@ -20,6 +20,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -55,6 +56,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -88,6 +90,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -122,6 +125,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -156,6 +160,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -190,6 +195,7 @@ class AxiIconButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.tooltip,
     required this.semanticLabel,
     this.color,
@@ -223,6 +229,7 @@ class AxiIconButton extends StatefulWidget {
   final Widget? icon;
   final void Function()? onPressed;
   final VoidCallback? onLongPress;
+  final String? disabledReason;
   final String? tooltip;
   final String semanticLabel;
   final Color? color;
@@ -447,13 +454,20 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           height: tapTargetSize,
           child: ShadGestureDetector(
             excludeFromSemantics: true,
-            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            cursor: enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.forbidden,
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
             onHoverChange: enabled
                 ? (value) => _updateState(WidgetState.hovered, value)
                 : null,
-            onTap: onTap,
+            onTap: enabled
+                ? onTap
+                : () => context.showDisabledActionFeedback(
+                    reason: widget.disabledReason,
+                    busy: widget.busy || widget.loading,
+                  ),
             onLongPress: onLongPress,
             onTapDown: enabled
                 ? (details) {
@@ -536,6 +550,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
 
         return AxiButtonInteraction(
           enabled: enabled,
+          disabledReason: widget.disabledReason,
           busy: widget.busy || widget.loading,
           loading: widget.loading,
           focusNode: widget.focusNode,

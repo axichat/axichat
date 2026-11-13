@@ -313,10 +313,14 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
             child: ShadGestureDetector(
               cursor: enabled
                   ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
+                  : SystemMouseCursors.forbidden,
               hoverStrategies: ShadTheme.of(context).hoverStrategies,
               onHoverChange: (value) => setState(() => _hovered = value),
-              onTap: enabled ? widget.onPressed : null,
+              onTap: enabled
+                  ? widget.onPressed
+                  : () => context.showDisabledActionFeedback(
+                      busy: widget.removing,
+                    ),
               child: AxiTapBounce(
                 enabled: enabled,
                 child: Material(

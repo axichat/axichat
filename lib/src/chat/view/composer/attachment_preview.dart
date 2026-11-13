@@ -1192,7 +1192,8 @@ class _AttachmentPreviewTapTargetState
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null || widget.onLongPress != null;
+    final enabled =
+        !widget.busy && (widget.onTap != null || widget.onLongPress != null);
     final focusNode = AttachmentPreviewFocus.maybeOf(context) ?? _focusNode;
     return Semantics(
       label: widget.label,
@@ -1204,11 +1205,15 @@ class _AttachmentPreviewTapTargetState
         onPressed: widget.onTap,
         onLongPress: widget.onLongPress,
         child: ShadGestureDetector(
-          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          cursor: enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.forbidden,
           behavior: HitTestBehavior.opaque,
           hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
+          onTap: enabled
+              ? widget.onTap
+              : () => context.showDisabledActionFeedback(busy: widget.busy),
+          onLongPress: enabled ? widget.onLongPress : null,
           onTapDown: enabled ? _bounceController.handleTapDown : null,
           onTapUp: enabled ? _bounceController.handleTapUp : null,
           onTapCancel: enabled ? _bounceController.handleTapCancel : null,

@@ -4267,8 +4267,8 @@
   "providerSpamHide": "隐藏消息",
   "providerSpamMoveQueued": "移动已排队，等待邮箱同步。",
   "providerSpamMoveFailed": "邮箱同步期间未能完成移动，仍在排队。",
-  "providerSpamMoveUnavailable": "此消息或邮件服务商的垃圾邮件文件夹暂时不可用。",
-  "providerSpamMoveToSpam": "移至邮件服务商的垃圾邮件",
+  "providerSpamMoveUnavailable": "此邮件或垃圾邮件文件夹暂不可用。请在设置中重新连接邮箱后重试。",
+  "providerSpamMoveToSpam": "垃圾邮件",
   "@messageRequestsWithCount": {
     "placeholders": {
       "count": {
@@ -4303,10 +4303,12 @@
   "emailReaderContentUnavailable": "此设备上无法获取原始邮件。请重新连接此邮箱，或在邮件服务商处打开邮件。",
   "emailReaderDownloadRequired": "下载邮件以阅读内容。",
   "searchClear": "清除搜索",
-  "checkSendingAccess": "检查发送权限",
-  "manageSendingAccess": "管理发送权限",
+  "checkSendingAccess": "检查邮件发送",
+  "manageSendingAccess": "邮件发送",
   "unknownSenderReplyNotice": "接受或回复后，此会话将移至聊天。",
   "spamNotSpamAxichat": "在 Axichat 中标记为非垃圾信息",
   "spamRestoreAxichatDescription": "移除 Axichat 的垃圾信息规则。服务商的文件夹保持不变。",
-  "spamFilterSenderDescription": "在 Axichat 的所有账户中筛选此发件人。服务商的文件夹保持不变。"
+  "spamFilterSenderDescription": "在 Axichat 的所有账户中筛选此发件人。服务商的文件夹保持不变。",
+  "commonActionInProgress": "请等待当前操作完成。",
+  "commonActionUnavailable": "此操作暂不可用。"
 }

@@ -162,7 +162,9 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
        _touchHoldDelay = touchHoldDelay {
     onEnter = _handlePointerEnter;
     onExit = _handlePointerExit;
-    cursor = SystemMouseCursors.click;
+    cursor = enableInteractions
+        ? SystemMouseCursors.click
+        : SystemMouseCursors.forbidden;
   }
 
   double _handleExtent;
@@ -270,6 +272,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   set enableInteractions(bool value) {
     if (_enableInteractions == value) return;
     _enableInteractions = value;
+    cursor = value ? SystemMouseCursors.click : SystemMouseCursors.forbidden;
     markNeedsSemanticsUpdate();
   }
 
@@ -432,7 +435,9 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
 
   void _handlePointerExit(PointerExitEvent event) {
     interactionController.clearHoveringTask(task.id);
-    cursor = SystemMouseCursors.click;
+    cursor = enableInteractions
+        ? SystemMouseCursors.click
+        : SystemMouseCursors.forbidden;
   }
 
   void _handlePointerDown(PointerDownEvent event) {
@@ -641,7 +646,9 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
     _resizeAnchorScrollOffset = 0;
     _resizeAnchorStartHour = 0;
     _resizeAnchorDurationHours = 1;
-    cursor = SystemMouseCursors.click;
+    cursor = enableInteractions
+        ? SystemMouseCursors.click
+        : SystemMouseCursors.forbidden;
   }
 
   void _beginResize(String handle, Offset globalPosition) {

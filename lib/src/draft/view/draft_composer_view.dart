@@ -1246,6 +1246,7 @@ class _DraftSendButton extends StatelessWidget {
       child: context.designMode.isRefined
           ? AxiButton.primary(
               tooltip: tooltip,
+              disabledReason: sending ? null : disabledReason,
               onPressed: readyToSend && !sending ? onPressed : null,
               loading: sending,
               leading: Icon(
@@ -1256,6 +1257,7 @@ class _DraftSendButton extends StatelessWidget {
             )
           : _DraftComposerIconButton(
               tooltip: tooltip,
+              disabledReason: sending ? null : disabledReason,
               icon: LucideIcons.send,
               onPressed: readyToSend && !sending ? onPressed : null,
               loading: sending,
@@ -1383,6 +1385,7 @@ class _DraftComposerIconButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     this.onPressed,
+    this.disabledReason,
     this.loading = false,
     this.iconColorOverride,
   });
@@ -1390,6 +1393,7 @@ class _DraftComposerIconButton extends StatelessWidget {
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
+  final String? disabledReason;
   final bool loading;
   final Color? iconColorOverride;
 
@@ -1406,6 +1410,7 @@ class _DraftComposerIconButton extends StatelessWidget {
       tooltip: tooltip,
       semanticLabel: tooltip,
       onPressed: onPressed,
+      disabledReason: disabledReason,
       loading: loading,
       color: iconColor,
       backgroundColor: colors.card,

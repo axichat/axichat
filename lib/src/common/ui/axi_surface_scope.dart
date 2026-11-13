@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/focus_extensions.dart';
+import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -201,7 +202,7 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
           namesRoute: widget.semanticsLabel != null,
           label: widget.semanticsLabel,
           explicitChildNodes: true,
-          child: widget.child,
+          child: AxiModalFeedback(child: widget.child),
         ),
       ),
     );

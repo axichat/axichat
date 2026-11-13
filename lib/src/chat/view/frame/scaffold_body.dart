@@ -914,6 +914,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                             showHostedAccountAccessDialog(
                               context,
                               accountJid: principalJid,
+                              title: context.l10n.manageSendingAccess,
                             ),
                         savingDraft: owner._savingInlineDraft,
                         onSaveDraft:

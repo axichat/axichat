@@ -186,9 +186,9 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
     final scope = TaskTileFocus.maybeOf(context);
     final bool busy = scope?.busy ?? false;
     final bool enabled = widget.onTap != null && !busy;
-    final MouseCursor effectiveCursor =
-        widget.mouseCursor ??
-        (enabled ? SystemMouseCursors.click : MouseCursor.defer);
+    final MouseCursor effectiveCursor = enabled
+        ? (widget.mouseCursor ?? SystemMouseCursors.click)
+        : SystemMouseCursors.forbidden;
     final Border? border = widget.decoration.border is Border
         ? widget.decoration.border as Border
         : null;
@@ -269,7 +269,9 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
                   excludeFromSemantics: true,
                   cursor: effectiveCursor,
                   onHoverChange: enabled ? _setHovered : null,
-                  onTap: enabled ? widget.onTap : null,
+                  onTap: enabled
+                      ? widget.onTap
+                      : () => context.showDisabledActionFeedback(busy: busy),
                   onLongPress: enabled ? widget.onLongPress : null,
                   onTapDown: enabled
                       ? (details) {

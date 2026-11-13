@@ -4510,8 +4510,8 @@
   "providerSpamHide": "Hide message",
   "providerSpamMoveQueued": "Move queued. Waiting for mailbox sync.",
   "providerSpamMoveFailed": "The move could not finish during mailbox sync. It is still queued.",
-  "providerSpamMoveUnavailable": "This message or the provider’s Spam/Junk folder is currently unavailable.",
-  "providerSpamMoveToSpam": "Move to provider Spam",
+  "providerSpamMoveUnavailable": "This email or its Spam folder is unavailable. Reconnect the mailbox in Settings, then try again.",
+  "providerSpamMoveToSpam": "Spam",
   "@messageRequestsWithCount": {
     "placeholders": {
       "count": {
@@ -4546,10 +4546,12 @@
   "emailReaderContentUnavailable": "The original email is unavailable on this device. Reconnect this mailbox or open the email in your mail provider.",
   "emailReaderDownloadRequired": "Download the email to read its contents.",
   "searchClear": "Clear search",
-  "checkSendingAccess": "Check sending access",
-  "manageSendingAccess": "Manage sending access",
+  "checkSendingAccess": "Check email sending",
+  "manageSendingAccess": "Email sending",
   "unknownSenderReplyNotice": "Accept or reply to move this conversation into Chats.",
   "spamNotSpamAxichat": "Not spam in Axichat",
   "spamRestoreAxichatDescription": "Removes Axichat’s spam rule. Provider folders are unchanged.",
-  "spamFilterSenderDescription": "Filters this sender in Axichat across your accounts. Provider folders are unchanged."
+  "spamFilterSenderDescription": "Filters this sender in Axichat across your accounts. Provider folders are unchanged.",
+  "commonActionInProgress": "Please wait for the current action to finish.",
+  "commonActionUnavailable": "This action is unavailable right now."
 }

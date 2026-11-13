@@ -4267,8 +4267,8 @@
   "providerSpamHide": "Masquer le message",
   "providerSpamMoveQueued": "Déplacement en attente de la synchronisation de la boîte mail.",
   "providerSpamMoveFailed": "Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente.",
-  "providerSpamMoveUnavailable": "Ce message ou le dossier indésirable du fournisseur est actuellement indisponible.",
-  "providerSpamMoveToSpam": "Déplacer vers les indésirables du fournisseur",
+  "providerSpamMoveUnavailable": "Cet e-mail ou son dossier spam est indisponible. Reconnectez la boîte dans les réglages, puis réessayez.",
+  "providerSpamMoveToSpam": "Spam",
   "@messageRequestsWithCount": {
     "placeholders": {
       "count": {
@@ -4303,10 +4303,12 @@
   "emailReaderContentUnavailable": "L’e-mail d’origine est indisponible sur cet appareil. Reconnectez cette boîte mail ou ouvrez l’e-mail chez votre fournisseur.",
   "emailReaderDownloadRequired": "Téléchargez l’e-mail pour lire son contenu.",
   "searchClear": "Effacer la recherche",
-  "checkSendingAccess": "Vérifier l’accès à l’envoi",
-  "manageSendingAccess": "Gérer l’accès à l’envoi",
+  "checkSendingAccess": "Vérifier l’envoi d’e-mails",
+  "manageSendingAccess": "Envoi d’e-mails",
   "unknownSenderReplyNotice": "Acceptez ou répondez pour déplacer cette conversation vers les discussions.",
   "spamNotSpamAxichat": "Pas du spam dans Axichat",
   "spamRestoreAxichatDescription": "Supprime la règle de spam d’Axichat. Les dossiers du fournisseur restent inchangés.",
-  "spamFilterSenderDescription": "Filtre cet expéditeur dans Axichat pour tous vos comptes. Les dossiers du fournisseur restent inchangés."
+  "spamFilterSenderDescription": "Filtre cet expéditeur dans Axichat pour tous vos comptes. Les dossiers du fournisseur restent inchangés.",
+  "commonActionInProgress": "Attendez la fin de l’action en cours.",
+  "commonActionUnavailable": "Cette action est indisponible pour le moment."
 }

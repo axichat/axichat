@@ -11,6 +11,7 @@ class ContextActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.onPressed,
+    this.disabledReason,
     this.focusNode,
     this.loading = false,
     this.destructive = false,
@@ -19,6 +20,7 @@ class ContextActionButton extends StatelessWidget {
   final Widget icon;
   final String label;
   final VoidCallback? onPressed;
+  final String? disabledReason;
   final FocusNode? focusNode;
   final bool loading;
   final bool destructive;
@@ -31,23 +33,20 @@ class ContextActionButton extends StatelessWidget {
     final textStyle = destructive
         ? context.textTheme.small.copyWith(color: destructiveColor)
         : null;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null && !loading,
-      label: label,
-      child: AxiButton.outline(
-        focusNode: focusNode,
-        onPressed: onPressed,
-        loading: loading,
-        constrainChild: true,
-        leading: IconTheme.merge(
-          data: IconThemeData(color: destructiveColor),
-          child: icon,
-        ),
-        child: DefaultTextStyle.merge(
-          style: textStyle,
-          child: Text(label, softWrap: true, overflow: TextOverflow.ellipsis),
-        ),
+    return AxiButton.outline(
+      focusNode: focusNode,
+      onPressed: onPressed,
+      disabledReason: disabledReason,
+      semanticLabel: label,
+      loading: loading,
+      constrainChild: true,
+      leading: IconTheme.merge(
+        data: IconThemeData(color: destructiveColor),
+        child: icon,
+      ),
+      child: DefaultTextStyle.merge(
+        style: textStyle,
+        child: Text(label, softWrap: true, overflow: TextOverflow.ellipsis),
       ),
     );
   }

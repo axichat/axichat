@@ -10257,11 +10257,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get providerSpamMoveUnavailable =>
-      'Ce message ou le dossier indésirable du fournisseur est actuellement indisponible.';
+      'Cet e-mail ou son dossier spam est indisponible. Reconnectez la boîte dans les réglages, puis réessayez.';
 
   @override
-  String get providerSpamMoveToSpam =>
-      'Déplacer vers les indésirables du fournisseur';
+  String get providerSpamMoveToSpam => 'Spam';
 
   @override
   String get spamSourceAxichat => 'Marqué comme indésirable dans Axichat';
@@ -10364,10 +10363,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get searchClear => 'Effacer la recherche';
 
   @override
-  String get checkSendingAccess => 'Vérifier l’accès à l’envoi';
+  String get checkSendingAccess => 'Vérifier l’envoi d’e-mails';
 
   @override
-  String get manageSendingAccess => 'Gérer l’accès à l’envoi';
+  String get manageSendingAccess => 'Envoi d’e-mails';
 
   @override
   String get unknownSenderReplyNotice =>
@@ -10383,4 +10382,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get spamFilterSenderDescription =>
       'Filtre cet expéditeur dans Axichat pour tous vos comptes. Les dossiers du fournisseur restent inchangés.';
+
+  @override
+  String get commonActionInProgress => 'Attendez la fin de l’action en cours.';
+
+  @override
+  String get commonActionUnavailable =>
+      'Cette action est indisponible pour le moment.';
 }

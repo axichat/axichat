@@ -2,9 +2,26 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+extension AxiDisabledActionFeedback on BuildContext {
+  void showDisabledActionFeedback({String? reason, bool busy = false}) {
+    final messenger = ScaffoldMessenger.maybeOf(this);
+    final l10n = AppLocalizations.of(this);
+    final message =
+        reason ??
+        (busy ? l10n?.commonActionInProgress : l10n?.commonActionUnavailable);
+    if (message == null) return;
+    if (AxiModalFeedback.showMessage(this, message)) return;
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
 
 class AxiButtonInteraction extends StatefulWidget {
   const AxiButtonInteraction({
@@ -21,6 +38,7 @@ class AxiButtonInteraction extends StatefulWidget {
     this.onFocusChange,
     this.selected,
     this.semanticLabel,
+    this.disabledReason,
     this.semanticLink,
     this.checked,
     this.mixed,
@@ -39,6 +57,7 @@ class AxiButtonInteraction extends StatefulWidget {
   final ValueChanged<bool>? onFocusChange;
   final bool? selected;
   final String? semanticLabel;
+  final String? disabledReason;
   final Uri? semanticLink;
   final bool? checked;
   final bool? mixed;
@@ -79,7 +98,13 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
   }
 
   void _activate() {
-    if (!_enabled) return;
+    if (!_enabled) {
+      context.showDisabledActionFeedback(
+        reason: widget.disabledReason,
+        busy: _busy,
+      );
+      return;
+    }
     final onPressed = widget.onPressed;
     if (onPressed != null) {
       onPressed();
@@ -185,28 +210,40 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
           enabled: _enabled,
           selected: widget.selected,
           label: widget.semanticLabel,
+          hint: !_enabled ? widget.disabledReason : null,
           value: widget.loading
               ? AppLocalizations.of(context)?.accessibilityLoadingLabel
               : widget.busy
               ? AppLocalizations.of(context)?.commonWorking
               : null,
-          onTap: _enabled ? _activate : null,
+          onTap: _activate,
           onLongPress: _enabled ? widget.onLongPress : null,
           child: ShadFocusable(
             focusNode: _focusNode,
             canRequestFocus:
                 _enabled ||
+                widget.disabledReason != null ||
                 (_busy &&
                     (_focusNode.hasFocus ||
                         _focusNode.enclosingScope?.focusedChild == _focusNode)),
             autofocus: widget.autofocus,
-            skipTraversal: widget.skipTraversal || !_enabled,
+            skipTraversal:
+                widget.skipTraversal ||
+                (!_enabled && widget.disabledReason == null),
             onFocusChange: _handleFocusChange,
             onKeyEvent: _handleKeyEvent,
             builder: (context, focused, child) => child!,
-            child: ExcludeSemantics(
-              excluding: widget.semanticLabel != null,
-              child: SelectionContainer.disabled(child: widget.child),
+            child: ShadGestureDetector(
+              cursor: _enabled
+                  ? MouseCursor.defer
+                  : SystemMouseCursors.forbidden,
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTap: !_enabled ? _activate : null,
+              child: ExcludeSemantics(
+                excluding: widget.semanticLabel != null,
+                child: SelectionContainer.disabled(child: widget.child),
+              ),
             ),
           ),
         ),

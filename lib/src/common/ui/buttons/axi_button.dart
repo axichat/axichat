@@ -183,6 +183,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -207,6 +208,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -231,6 +233,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -255,6 +258,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -279,6 +283,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -303,6 +308,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -327,6 +333,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -351,6 +358,7 @@ class AxiButton extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.onLongPress,
+    this.disabledReason,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -417,6 +425,7 @@ class AxiButton extends StatefulWidget {
   final bool? selected;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
+  final String? disabledReason;
   final bool loading;
 
   final bool busy;
@@ -603,7 +612,7 @@ class _AxiButtonState extends State<AxiButton> {
           excludeFromSemantics: true,
           cursor: enabled
               ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-              : MouseCursor.defer,
+              : SystemMouseCursors.forbidden,
           behavior: HitTestBehavior.opaque,
           hoverStrategies:
               buttonTheme.hoverStrategies ??
@@ -612,7 +621,12 @@ class _AxiButtonState extends State<AxiButton> {
           onHoverChange: enabled
               ? (value) => _updateState(WidgetState.hovered, value)
               : null,
-          onTap: onTap,
+          onTap: enabled
+              ? onTap
+              : () => context.showDisabledActionFeedback(
+                  reason: widget.disabledReason,
+                  busy: widget.busy || widget.loading,
+                ),
           onLongPress: onLongPress,
           onTapDown: enabled
               ? (details) {
@@ -688,6 +702,7 @@ class _AxiButtonState extends State<AxiButton> {
 
         return AxiButtonInteraction(
           enabled: enabled,
+          disabledReason: widget.disabledReason,
           busy: widget.busy || widget.loading,
           loading: widget.loading,
           focusNode: widget.focusNode,

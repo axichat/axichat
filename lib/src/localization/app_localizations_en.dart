@@ -10043,10 +10043,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerSpamMoveUnavailable =>
-      'This message or the provider’s Spam/Junk folder is currently unavailable.';
+      'This email or its Spam folder is unavailable. Reconnect the mailbox in Settings, then try again.';
 
   @override
-  String get providerSpamMoveToSpam => 'Move to provider Spam';
+  String get providerSpamMoveToSpam => 'Spam';
 
   @override
   String get spamSourceAxichat => 'Marked as spam in Axichat';
@@ -10145,10 +10145,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchClear => 'Clear search';
 
   @override
-  String get checkSendingAccess => 'Check sending access';
+  String get checkSendingAccess => 'Check email sending';
 
   @override
-  String get manageSendingAccess => 'Manage sending access';
+  String get manageSendingAccess => 'Email sending';
 
   @override
   String get unknownSenderReplyNotice =>
@@ -10164,4 +10164,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spamFilterSenderDescription =>
       'Filters this sender in Axichat across your accounts. Provider folders are unchanged.';
+
+  @override
+  String get commonActionInProgress =>
+      'Please wait for the current action to finish.';
+
+  @override
+  String get commonActionUnavailable => 'This action is unavailable right now.';
 }

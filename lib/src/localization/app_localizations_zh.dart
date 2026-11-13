@@ -9531,10 +9531,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get providerSpamMoveFailed => '邮箱同步期间未能完成移动，仍在排队。';
 
   @override
-  String get providerSpamMoveUnavailable => '此消息或邮件服务商的垃圾邮件文件夹暂时不可用。';
+  String get providerSpamMoveUnavailable => '此邮件或垃圾邮件文件夹暂不可用。请在设置中重新连接邮箱后重试。';
 
   @override
-  String get providerSpamMoveToSpam => '移至邮件服务商的垃圾邮件';
+  String get providerSpamMoveToSpam => '垃圾邮件';
 
   @override
   String get spamSourceAxichat => '在 Axichat 中标记为垃圾邮件';
@@ -9621,10 +9621,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchClear => '清除搜索';
 
   @override
-  String get checkSendingAccess => '检查发送权限';
+  String get checkSendingAccess => '检查邮件发送';
 
   @override
-  String get manageSendingAccess => '管理发送权限';
+  String get manageSendingAccess => '邮件发送';
 
   @override
   String get unknownSenderReplyNotice => '接受或回复后，此会话将移至聊天。';
@@ -9638,6 +9638,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get spamFilterSenderDescription =>
       '在 Axichat 的所有账户中筛选此发件人。服务商的文件夹保持不变。';
+
+  @override
+  String get commonActionInProgress => '请等待当前操作完成。';
+
+  @override
+  String get commonActionUnavailable => '此操作暂不可用。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -19169,10 +19175,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get providerSpamMoveFailed => '郵箱同步期間未能完成移動，仍在排隊。';
 
   @override
-  String get providerSpamMoveUnavailable => '此訊息或郵件服務商的垃圾郵件資料夾暫時無法使用。';
+  String get providerSpamMoveUnavailable => '此郵件或垃圾郵件資料夾暫時無法使用。請在設定中重新連接信箱後重試。';
 
   @override
-  String get providerSpamMoveToSpam => '移至郵件服務商的垃圾郵件';
+  String get providerSpamMoveToSpam => '垃圾郵件';
 
   @override
   String get spamSourceAxichat => '在 Axichat 中標記為垃圾郵件';
@@ -19259,10 +19265,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get searchClear => '清除搜尋';
 
   @override
-  String get checkSendingAccess => '檢查傳送權限';
+  String get checkSendingAccess => '檢查郵件傳送';
 
   @override
-  String get manageSendingAccess => '管理傳送權限';
+  String get manageSendingAccess => '郵件傳送';
 
   @override
   String get unknownSenderReplyNotice => '接受或回覆後，此對話將移至聊天。';
@@ -19276,4 +19282,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get spamFilterSenderDescription =>
       '在 Axichat 的所有帳戶中篩選此寄件者。服務商的資料夾保持不變。';
+
+  @override
+  String get commonActionInProgress => '請等待目前的操作完成。';
+
+  @override
+  String get commonActionUnavailable => '此操作暫時無法使用。';
 }

@@ -4267,8 +4267,8 @@
   "providerSpamHide": "Ocultar mensaje",
   "providerSpamMoveQueued": "Movimiento en cola. Esperando la sincronización del buzón.",
   "providerSpamMoveFailed": "El movimiento no pudo completarse durante la sincronización y sigue en cola.",
-  "providerSpamMoveUnavailable": "Este mensaje o la carpeta de spam del proveedor no está disponible ahora.",
-  "providerSpamMoveToSpam": "Mover al spam del proveedor",
+  "providerSpamMoveUnavailable": "Este correo o su carpeta de spam no está disponible. Vuelve a conectar el buzón en Ajustes e inténtalo de nuevo.",
+  "providerSpamMoveToSpam": "Spam",
   "@messageRequestsWithCount": {
     "placeholders": {
       "count": {
@@ -4303,10 +4303,12 @@
   "emailReaderContentUnavailable": "El correo original no está disponible en este dispositivo. Vuelve a conectar este buzón o abre el correo en tu proveedor.",
   "emailReaderDownloadRequired": "Descarga el correo para leer su contenido.",
   "searchClear": "Borrar búsqueda",
-  "checkSendingAccess": "Comprobar permiso de envío",
-  "manageSendingAccess": "Gestionar permiso de envío",
+  "checkSendingAccess": "Comprobar envío de correo",
+  "manageSendingAccess": "Envío de correo",
   "unknownSenderReplyNotice": "Acepta o responde para mover esta conversación a Chats.",
   "spamNotSpamAxichat": "No es spam en Axichat",
   "spamRestoreAxichatDescription": "Elimina la regla de spam de Axichat. Las carpetas del proveedor no cambian.",
-  "spamFilterSenderDescription": "Filtra este remitente en Axichat en todas tus cuentas. Las carpetas del proveedor no cambian."
+  "spamFilterSenderDescription": "Filtra este remitente en Axichat en todas tus cuentas. Las carpetas del proveedor no cambian.",
+  "commonActionInProgress": "Espera a que termine la acción actual.",
+  "commonActionUnavailable": "Esta acción no está disponible ahora."
 }
