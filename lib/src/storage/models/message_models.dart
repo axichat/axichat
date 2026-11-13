@@ -20,6 +20,7 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/database_converters.dart';
 import 'package:axichat/src/storage/models/chat_models.dart';
+import 'package:axichat/src/storage/models/file_models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:drift/drift.dart' hide JsonKey;
@@ -2306,9 +2307,63 @@ final class SpamListEntry {
       : 0;
   DateTime get timestamp => message?.timestamp ?? chat.lastChangeTimestamp;
   String get previewText => messages
-      .map((message) => message.body?.trim())
-      .whereType<String>()
+      .map((message) => message.plainText.trim())
       .where((body) => body.isNotEmpty)
       .toSet()
       .join('\n\n');
+}
+
+final class EmailMessageView {
+  EmailMessageView({
+    required this.chat,
+    required this.message,
+    required Iterable<Message> parts,
+    required Map<String, FileMetadataData> attachments,
+    Map<String, Message> attachmentMessages = const {},
+  }) : parts = List<Message>.unmodifiable(parts),
+       attachments = Map<String, FileMetadataData>.unmodifiable(attachments),
+       attachmentMessages = Map<String, Message>.unmodifiable(
+         attachmentMessages,
+       );
+
+  final Chat chat;
+  final Message message;
+  final List<Message> parts;
+  final Map<String, FileMetadataData> attachments;
+  final Map<String, Message> attachmentMessages;
+
+  Iterable<Message> get _readableParts => parts.where(
+    (part) =>
+        !part.rfc822BodyStatus.isPendingDownload &&
+        !part.hasGeneratedEmailAttachmentCaption,
+  );
+
+  String get plainText => _readableParts
+      .map((part) => part.plainText.trim())
+      .where((text) => text.isNotEmpty)
+      .toSet()
+      .join('\n\n');
+
+  String get body => _readableParts
+      .map((part) => part.body?.trim())
+      .whereType<String>()
+      .where((text) => text.isNotEmpty)
+      .toSet()
+      .join('\n\n');
+  String get html => _readableParts
+      .map((part) => part.htmlBody?.trim())
+      .whereType<String>()
+      .where((text) => text.isNotEmpty)
+      .toSet()
+      .join('\n');
+  bool get hasReadableContent =>
+      body.isNotEmpty ||
+      html.isNotEmpty ||
+      parts.any((part) => part.hasRfc822BodyContent);
+
+  Iterable<Message> get partsNeedingContentDownload => parts.where(
+    (part) => !part.hasRfc822BodyContent && !part.rfc822BodyContentUnavailable,
+  );
+
+  bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 }

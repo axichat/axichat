@@ -197,6 +197,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           FunctionCallExpression<String>('json_quote', [table.peerJid]),
     ]);
     return table.type.equals(ChatType.chat.index) &
+        _knownSender.not() &
         table.spam.equals(false) &
         coalesce<bool>([
           table.peerJid.equals(EndpointConfig.axiImDomain),
@@ -211,7 +212,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               const Constant(false),
             ]) |
             (placement.isNull() &
-                _knownSender.not() &
                 Constant(unknownSenderPolicy == UnknownSenderPolicy.requests)));
   }
 

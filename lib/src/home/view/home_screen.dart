@@ -334,7 +334,8 @@ _HomeSearchPresentation _resolveHomeSearchPresentationForState({
     final sortLabels = activeTab == HomeTab.contacts
         ? _HomeSearchSortLabels.alphabetical
         : _HomeSearchSortLabels.chronological;
-    final showEmailHistorySearchHint = entry?.id == HomeTab.chats;
+    final showEmailHistorySearchHint =
+        entry?.id == HomeTab.chats || entry?.id == HomeTab.spam;
     return (
       available: entry != null,
       filters: entry?.searchFilters ?? const <HomeSearchFilter>[],

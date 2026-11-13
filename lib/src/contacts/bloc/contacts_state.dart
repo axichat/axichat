@@ -118,6 +118,10 @@ final class ContactsState extends Equatable {
   final Set<ContactActionLoading> loadingActions;
   final int actionId;
 
+  bool get isFiltered =>
+      criteria.query.isNotEmpty ||
+      (criteria.filterId != null && criteria.filterId != SearchFilterId.all);
+
   String? folderCollectionForAddress(String address) {
     final addressKey = contactDirectoryAddressKey(address);
     if (addressKey.isEmpty) return null;

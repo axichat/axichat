@@ -11,6 +11,10 @@ import 'package:async/async.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
+import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
+import 'package:axichat/src/email/view/external_email_accounts.dart';
+import 'package:axichat/src/chat/view/message_actions.dart';
 import 'package:axichat/src/verification/view/verification_selector.dart';
 import 'package:axichat/src/verification/bloc/verification_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
@@ -18,8 +22,6 @@ import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/avatar/view/avatar_badge_overlay.dart';
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/routes.dart';
-import 'package:go_router/go_router.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
 import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
@@ -1553,7 +1555,15 @@ class _ChatState extends State<Chat> {
       if (!locate<ComposerHandoffQueue>().take(handoff)) {
         return true;
       }
-      _applyComposerHandoff(handoff);
+      if (handoff.action == ComposerHandoffAction.forward) {
+        final message = handoff.quotedMessage;
+        if (message == null || message.chatId != handoff.chatId) {
+          throw StateError('Forward handoff has no exact source message.');
+        }
+        await _handleForward(message);
+      } else {
+        _applyComposerHandoff(handoff);
+      }
       return true;
     }
     final cancellation = CancelableCompleter<void>();
@@ -1621,6 +1631,17 @@ class _ChatState extends State<Chat> {
     }
     final quotedMessage = handoff.quotedMessage;
     if (quotedMessage == null || !mounted) {
+      return;
+    }
+    if (handoff.action == ComposerHandoffAction.reply ||
+        handoff.action == ComposerHandoffAction.replyAll) {
+      if (quotedMessage.chatId != handoff.chatId) {
+        throw StateError('Reply handoff changed conversation identity.');
+      }
+      _handleReplyRequested(
+        quotedMessage,
+        replyAll: handoff.action == ComposerHandoffAction.replyAll,
+      );
       return;
     }
     setState(() {
@@ -6143,6 +6164,30 @@ class _ChatState extends State<Chat> {
       _recipientInputFocusNode,
     );
     return false;
+  }
+
+  Future<void> _openExternalMailboxSettings(String accountJid) async {
+    final locate = context.read;
+    await showAdaptiveBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showCloseButton: true,
+      builder: (sheetContext) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: locate<AuthenticationCubit>()),
+          BlocProvider.value(value: locate<ProfileCubit>()),
+        ],
+        child: SizedBox(
+          height:
+              MediaQuery.sizeOf(sheetContext).height *
+              sheetContext.sizing.dialogMaxHeightFraction,
+          width: sheetContext.sizing.dialogMaxWidth,
+          child: SingleChildScrollView(
+            child: ExternalEmailAccountsPage(initialAddress: accountJid),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _selectConversationAccount([

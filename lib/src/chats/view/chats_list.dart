@@ -991,6 +991,7 @@ enum _ChatTileOperation {
   requestPlacement,
   visibility,
   delete,
+  spam,
 }
 
 class _ChatListTileState extends State<ChatListTile> {
@@ -1810,15 +1811,11 @@ class _ChatListTileState extends State<ChatListTile> {
               }
             : null,
       ),
-      if (chat.type == ChatType.chat && !chat.spam)
+      if (chat.isMessageRequest)
         AxiMenuAction(
           key: (chat.chatId, 'request-placement'),
-          icon: chat.isMessageRequest
-              ? LucideIcons.inbox
-              : LucideIcons.userRoundPlus,
-          label: chat.isMessageRequest
-              ? l10n.messageRequestMoveToChats
-              : l10n.messageRequestMoveToRequests,
+          icon: LucideIcons.inbox,
+          label: l10n.messageRequestMoveToChats,
           enabled: actionsEnabled,
           onPressed: actionsEnabled
               ? () async {
@@ -1828,9 +1825,7 @@ class _ChatListTileState extends State<ChatListTile> {
                       try {
                         await context.read<ChatsCubit>().setRequestPlacement(
                           chatId: chat.chatId,
-                          placement: chat.isMessageRequest
-                              ? ChatRequestPlacement.chats
-                              : ChatRequestPlacement.requests,
+                          placement: ChatRequestPlacement.chats,
                         );
                       } on XmppException {
                         if (mounted) {
@@ -1840,6 +1835,32 @@ class _ChatListTileState extends State<ChatListTile> {
                     },
                   );
                 }
+              : null,
+        ),
+      if (context.watch<ChatsCubit>().state.spamActionChatIds.contains(
+        chat.chatId,
+      ))
+        AxiMenuAction(
+          key: (chat.chatId, 'mark-spam'),
+          label: chat.defaultTransport.isEmail
+              ? l10n.chatMarkSenderSpam
+              : l10n.chatReportSpam,
+          description: chat.defaultTransport.isEmail
+              ? l10n.spamFilterSenderDescription
+              : l10n.spamSourceAxichat,
+          icon: LucideIcons.shieldAlert,
+          destructive: true,
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () => _runOperation(_ChatTileOperation.spam, () async {
+                  final result = await context.read<ChatsCubit>().setSpamStatus(
+                    chatId: chat.chatId,
+                    spam: true,
+                  );
+                  if (mounted && result == false) {
+                    _showMessage(context.l10n.chatSpamUpdateFailed);
+                  }
+                })
               : null,
         ),
       if (widget.spamContext)

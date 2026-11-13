@@ -3,16 +3,11 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
-import 'package:axichat/src/chats/view/chats_list.dart';
-import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/service/delta_chat_exception.dart';
-import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
-import 'package:delta_ffi/delta_safe.dart';
+import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -108,281 +103,230 @@ class _SpamListBody extends StatelessWidget {
     required this.manageableChatIds,
     required this.updatingJids,
   });
-
   final List<SpamListEntry> items;
   final Set<String> manageableChatIds;
   final Set<String> updatingJids;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final spacing = context.spacing;
-    final profileJid = context.watch<ProfileCubit>().state.jid;
-    final resolvedProfileJid = profileJid.trim();
-    final String? selfJid = resolvedProfileJid.isNotEmpty
-        ? resolvedProfileJid
-        : null;
-    final selfIdentity = SelfAvatar(
-      jid: selfJid,
-      avatar: Avatar.tryParse(
-        path: context.watch<ProfileCubit>().state.avatarPath,
-        hash: null,
-      ),
-      hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
-    );
-    if (items.isEmpty) {
-      return Center(
-        child: Text(l10n.spamEmpty, style: context.textTheme.muted),
-      );
-    }
-
-    return ColoredBox(
-      color: context.colorScheme.background,
-      child: ListView.builder(
-        padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final entry = items[index];
-          final chat = entry.chat;
-          if (entry.isProviderSpam) {
-            final message = entry.message;
-            if (message == null) {
-              throw StateError('Provider spam has no message');
-            }
-            return _ProviderSpamMessage(
-              key: ValueKey((message.chatId, message.stanzaID)),
-              entry: entry,
-            );
-          }
-          final isUpdating = updatingJids.contains(chat.chatId);
-          return ListItemPadding(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(l10n.spamSourceAxichat, style: context.textTheme.muted),
-                ChatListTile(
-                  item: chat,
-                  selectionActive: false,
-                  isSelected: false,
-                  isOpen: false,
-                  selfIdentity: selfIdentity,
-                  spamContext: true,
-                  spamUpdating: isUpdating,
-                  onMoveToInbox: manageableChatIds.contains(chat.chatId)
-                      ? () => _moveToInbox(context, chat)
-                      : null,
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-Future<void> _moveToInbox(BuildContext context, Chat chat) async {
-  final toaster = ShadToaster.maybeOf(context);
-  final success = await context.read<ChatsCubit>().moveSpamToInbox(
-    chatId: chat.chatId,
-  );
-  if (!context.mounted) {
-    return;
-  }
-  if (success == null) {
-    return;
-  }
-  if (!success) {
-    toaster?.show(
-      FeedbackToast.error(message: context.l10n.chatSpamUpdateFailed),
-    );
-    return;
-  }
-  toaster?.show(
-    FeedbackToast.success(
-      title: context.l10n.spamMoveToastTitle,
-      message: context.l10n.spamMoveToastMessage(chat.title),
-    ),
-  );
-}
-
-class _ProviderSpamMessage extends StatefulWidget {
-  const _ProviderSpamMessage({super.key, required this.entry});
-  final SpamListEntry entry;
-
-  @override
-  State<_ProviderSpamMessage> createState() => _ProviderSpamMessageState();
-}
-
-class _ProviderSpamMessageState extends State<_ProviderSpamMessage> {
-  bool _expanded = false;
-  ({Future<void> work, bool network})? _operation;
-
-  Future<void> _run(
-    Future<void> Function() action, {
-    bool network = false,
-    String? failureMessage,
-  }) async {
-    final existing = _operation;
-    if (existing != null) return existing.work;
-    final operation = action();
-    setState(() => _operation = (work: operation, network: network));
-    try {
-      await operation;
-    } on EmailServiceException {
-      _showFailure(failureMessage);
-    } on DeltaChatException {
-      _showFailure(failureMessage);
-    } on DeltaSafeException {
-      _showFailure(failureMessage);
-    } on EmailDeltaWorkerRuntimeException {
-      _showFailure(failureMessage);
-    } finally {
-      if (mounted && identical(_operation?.work, operation)) {
-        setState(() => _operation = null);
-      }
-    }
-  }
-
-  void _showFailure(String? message) {
-    if (mounted) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: message ?? context.l10n.chatSpamUpdateFailed,
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final message = widget.entry.message!;
-    return ListItemPadding(
-      child: AxiModalSurface(
-        child: Padding(
-          padding: EdgeInsets.all(context.spacing.m),
+  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
+    builder: (context, state) {
+      return AxiCollectionListView(
+        itemKeys: [
+          for (final entry in items)
+            entry.isProviderSpam
+                ? ('email', entry.chat.chatId, entry.message!.stanzaID)
+                : ('chat', entry.chat.chatId),
+        ],
+        emptyLabel: state.isSpamFiltered
+            ? context.l10n.searchNoMatches
+            : context.l10n.spamEmpty,
+        empty: Center(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                context.l10n.spamSourceProvider,
+                state.isSpamFiltered
+                    ? context.l10n.searchNoMatches
+                    : context.l10n.spamEmpty,
                 style: context.textTheme.muted,
               ),
-              Text(message.senderJid, style: context.textTheme.p),
-              if (widget.entry.chat.accountJid case final String accountJid)
-                Text(accountJid, style: context.textTheme.muted),
-              Text(
-                message.subject?.trim().isNotEmpty == true
-                    ? message.subject!
-                    : context.l10n.draftNoSubject,
-                style: context.textTheme.h4,
-              ),
-              if (message.providerSpamMoveFailed)
-                Text(
-                  context.l10n.providerSpamMoveFailed,
-                  style: context.textTheme.muted,
-                )
-              else if (message.providerSpamMoveTarget != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    context.l10n.providerSpamMoveQueued,
-                    style: context.textTheme.muted,
-                  ),
+              if (state.isSpamFiltered)
+                AxiButton.ghost(
+                  onPressed: () {
+                    context.read<HomeBloc>().add(
+                      const HomeSearchQueryChanged('', tab: HomeTab.spam),
+                    );
+                    context.read<HomeBloc>().add(
+                      const HomeSearchFilterChanged(null, tab: HomeTab.spam),
+                    );
+                  },
+                  child: Text(context.l10n.searchClear),
                 ),
-              if (!message.providerSpamCanMove &&
-                  message.providerSpamMoveTarget == null)
-                Text(
-                  context.l10n.providerSpamMoveUnavailable,
-                  style: context.textTheme.muted,
-                ),
-              SizedBox(height: context.spacing.s),
-              Wrap(
-                spacing: context.spacing.s,
-                runSpacing: context.spacing.s,
-                children: [
-                  if (!message.hasRfc822BodyContent &&
-                      !message.rfc822BodyContentUnavailable)
-                    AxiButton.secondary(
-                      loading: _operation?.network == true,
-                      onPressed: _operation == null
-                          ? () async {
-                              final locate = context.read;
-                              await _run(
-                                () async {
-                                  final prepared = await locate<ChatsCubit>()
-                                      .prepareProviderSpamMessage(
-                                        chatId: message.chatId,
-                                        stanzaId: message.stanzaID,
-                                      );
-                                  if (!prepared) {
-                                    throw DeltaOperationException(
-                                      'Provider spam content is unavailable',
-                                    );
-                                  }
-                                },
-                                network: true,
-                                failureMessage:
-                                    context.l10n.emailHtmlPreparationFailed,
-                              );
-                            }
-                          : null,
-                      child: Text(context.l10n.commonDownload),
-                    ),
-                  AxiButton.secondary(
-                    onPressed: _operation == null
-                        ? () async {
-                            if (_expanded) {
-                              setState(() => _expanded = false);
-                              return;
-                            }
-                            final locate = context.read;
-                            await _run(() async {
-                              await locate<ChatsCubit>().markProviderSpamRead(
-                                chatId: message.chatId,
-                                stanzaId: message.stanzaID,
-                              );
-                              if (mounted) setState(() => _expanded = true);
-                            });
-                          }
-                        : null,
-                    child: Text(
-                      _expanded
-                          ? context.l10n.providerSpamHide
-                          : context.l10n.providerSpamPreview,
-                    ),
-                  ),
-                  AxiButton.secondary(
-                    onPressed:
-                        _operation == null &&
-                            message.providerSpamCanMove &&
-                            (message.providerSpamMoveTarget == null ||
-                                message.providerSpamMoveFailed)
-                        ? () async {
-                            final locate = context.read;
-                            await _run(
-                              () => locate<ChatsCubit>().setProviderMessageSpam(
-                                chatId: message.chatId,
-                                stanzaId: message.stanzaID,
-                                spam: false,
-                              ),
-                            );
-                          }
-                        : null,
-                    child: Text(context.l10n.providerSpamNotSpam),
-                  ),
-                ],
-              ),
-              if (_expanded) ...[
-                SizedBox(height: context.spacing.m),
-                SelectableText(
-                  widget.entry.previewText,
-                  style: context.textTheme.p,
-                ),
-              ],
             ],
           ),
         ),
+        padding: EdgeInsets.symmetric(vertical: context.spacing.s),
+        itemBuilder: (_, index, focusNode) => _SpamEntryRow(
+          entry: items[index],
+          focusNode: focusNode,
+          canRestore: manageableChatIds.contains(items[index].chat.chatId),
+          restoring: updatingJids.contains(items[index].chat.chatId),
+          onOpen: () async {
+            final entry = items[index];
+            if (entry.isProviderSpam) {
+              final message = entry.message;
+              if (message == null) {
+                throw StateError('Provider spam has no exact email identity.');
+              }
+              await showEmailMessageReader(
+                context,
+                chatId: message.chatId,
+                stanzaId: message.stanzaID,
+              );
+            } else {
+              await context.read<ChatsCubit>().openChat(jid: entry.chat.chatId);
+            }
+          },
+        ),
+      );
+    },
+  );
+}
+
+class _SpamEntryRow extends StatefulWidget {
+  const _SpamEntryRow({
+    required this.entry,
+    required this.focusNode,
+    required this.canRestore,
+    required this.restoring,
+    required this.onOpen,
+  });
+  final SpamListEntry entry;
+  final FocusNode focusNode;
+  final bool canRestore;
+  final bool restoring;
+  final Future<void> Function() onOpen;
+
+  @override
+  State<_SpamEntryRow> createState() => _SpamEntryRowState();
+}
+
+class _SpamEntryRowState extends State<_SpamEntryRow> {
+  final AxiPopoverController _menu = AxiPopoverController();
+  String? _failure;
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    _menu.hide();
+    setState(() => _failure = null);
+    final result = await context.read<ChatsCubit>().moveSpamToInbox(
+      chatId: widget.entry.chat.chatId,
+    );
+    if (mounted && result == false) {
+      setState(() => _failure = context.l10n.chatSpamUpdateFailed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final chat = entry.chat;
+    final message = entry.message;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: context.spacing.xxs,
+      ),
+      child: AxiListTile(
+        focusNode: widget.focusNode,
+        leading: AxiTooltip(
+          builder: (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (chat.accountJid case final String account)
+                AccountAddressLabel(address: account),
+              Text(
+                entry.isProviderSpam
+                    ? context.l10n.spamSourceProvider
+                    : context.l10n.spamSourceAxichat,
+              ),
+            ],
+          ),
+          child: HydratedAxiAvatar(avatar: chat.avatarPresentation()),
+        ),
+        onTap: widget.onOpen,
+        titleWidget: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    entry.isProviderSpam ? message!.senderJid : chat.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: entry.unreadCount > 0
+                        ? context.textTheme.small.strong
+                        : context.textTheme.small,
+                  ),
+                ),
+                Text(
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatShortDate(entry.timestamp.toLocal()),
+                  style: context.textTheme.metadata,
+                ),
+                if (entry.unreadCount > 0)
+                  Padding(
+                    padding: EdgeInsets.only(left: context.spacing.xs),
+                    child: AxiCountBadge(count: entry.unreadCount),
+                  ),
+              ],
+            ),
+            if (entry.isProviderSpam)
+              Text(
+                message!.subject?.isNotEmpty == true
+                    ? message.subject!
+                    : context.l10n.draftNoSubject,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.small,
+              ),
+            Text(
+              entry.isProviderSpam ? entry.previewText : chat.lastMessage ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.muted,
+            ),
+            if (message?.providerSpamMoveTarget != null)
+              Text(
+                message!.providerSpamMoveFailed
+                    ? context.l10n.providerSpamMoveFailed
+                    : context.l10n.providerSpamMoveQueued,
+                style: context.textTheme.muted,
+              ),
+            if (_failure case final String failure)
+              Semantics(
+                liveRegion: true,
+                child: Text(failure, style: context.textTheme.muted),
+              ),
+          ],
+        ),
+        actions: entry.isProviderSpam
+            ? null
+            : [
+                AxiPopover(
+                  controller: _menu,
+                  padding: EdgeInsets.zero,
+                  decoration: ShadDecoration.none,
+                  shadows: const [],
+                  popover: (_) => AxiMenu(
+                    actions: [
+                      AxiMenuAction(
+                        key: (chat.chatId, 'restore'),
+                        label: context.l10n.spamNotSpamAxichat,
+                        icon: LucideIcons.inbox,
+                        description: context.l10n.spamRestoreAxichatDescription,
+                        enabled: widget.canRestore && !widget.restoring,
+                        loading: widget.restoring,
+                        onPressed: _restore,
+                      ),
+                    ],
+                  ),
+                  child: AxiIconButton.ghost(
+                    iconData: LucideIcons.ellipsisVertical,
+                    semanticLabel: context.l10n.commonMoreOptions,
+                    tooltip: context.l10n.commonMoreOptions,
+                    onPressed: _menu.toggle,
+                  ),
+                ),
+              ],
       ),
     );
   }

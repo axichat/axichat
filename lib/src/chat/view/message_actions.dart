@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/storage/models.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+List<AxiMenuAction> messageActions(
+  BuildContext context, {
+  required Message message,
+  required Object detailId,
+  required bool self,
+  required void Function({required bool spam}) onSpamRequested,
+  required VoidCallback? onCopy,
+  required VoidCallback? onShare,
+  required VoidCallback onDetails,
+  VoidCallback? onReply,
+  VoidCallback? onReplyAll,
+  VoidCallback? onForward,
+  VoidCallback? onDelete,
+  VoidCallback? onResend,
+  VoidCallback? onEdit,
+  VoidCallback? onAddToFolder,
+  VoidCallback? onPinToggle,
+  VoidCallback? onRevokeInvite,
+  VoidCallback? onAddToCalendar,
+  bool readOnly = false,
+  bool canDelete = true,
+  bool deleteFromMailbox = false,
+  bool providerSpamUpdating = false,
+  bool providerSpamFailed = false,
+  bool deletionPending = false,
+  bool replyLoading = false,
+  bool resendLoading = false,
+  bool resendUsesSendAgainLabel = false,
+  bool pinLoading = false,
+  bool pinDisabled = false,
+  bool isPinActionActive = false,
+  bool shareLoading = false,
+}) {
+  final l10n = context.l10n;
+  return <AxiMenuAction>[
+    if (onReply != null || replyLoading)
+      AxiMenuAction(
+        key: (detailId, 'reply'),
+        loading: replyLoading,
+        label: l10n.chatActionReply,
+        icon: LucideIcons.reply,
+        enabled: !replyLoading && onReply != null,
+        leading: replyLoading ? const AxiProgressIndicator() : null,
+        onPressed: replyLoading ? null : onReply,
+      ),
+    if (message.isEmailBacked && (onReplyAll != null || replyLoading))
+      AxiMenuAction(
+        key: (detailId, 'reply-all'),
+        label: l10n.chatActionReplyAll,
+        loading: replyLoading,
+        icon: LucideIcons.replyAll,
+        enabled: !replyLoading,
+        onPressed: replyLoading ? null : onReplyAll,
+      ),
+    if (onForward != null)
+      AxiMenuAction(
+        key: (detailId, 'forward'),
+        label: l10n.chatActionForward,
+        icon: LucideIcons.forward,
+        onPressed: onForward,
+      ),
+    if (onResend != null)
+      AxiMenuAction(
+        key: (detailId, 'resend'),
+        loading: resendLoading,
+        label: resendUsesSendAgainLabel
+            ? l10n.chatActionSendAgain
+            : l10n.chatActionResend,
+        icon: LucideIcons.repeat,
+        enabled: !resendLoading,
+        leading: resendLoading ? const AxiProgressIndicator() : null,
+        onPressed: resendLoading ? null : onResend,
+      ),
+    if (onEdit != null)
+      AxiMenuAction(
+        key: (detailId, 'edit'),
+        label: l10n.chatActionEdit,
+        icon: LucideIcons.pencilLine,
+        onPressed: onEdit,
+      ),
+    if (onAddToFolder != null)
+      AxiMenuAction(
+        key: (detailId, 'add-to-folder'),
+        label: l10n.chatAddMessageToFolder,
+        icon: LucideIcons.folderPlus,
+        onPressed: onAddToFolder,
+      ),
+    if (onPinToggle != null || pinLoading || pinDisabled)
+      AxiMenuAction(
+        key: (detailId, 'toggle-pin'),
+        loading: pinLoading,
+        label: isPinActionActive ? l10n.chatUnpinMessage : l10n.chatPinMessage,
+        icon: isPinActionActive ? LucideIcons.pinOff : LucideIcons.pin,
+        enabled: !pinLoading && !pinDisabled && onPinToggle != null,
+        leading: pinLoading ? const AxiProgressIndicator() : null,
+        onPressed: pinLoading || pinDisabled ? null : onPinToggle,
+      ),
+    AxiMenuAction(
+      key: (detailId, 'copy'),
+      label: l10n.chatActionCopy,
+      icon: LucideIcons.copy,
+      enabled: onCopy != null,
+      onPressed: onCopy,
+    ),
+    AxiMenuAction(
+      key: (detailId, 'share'),
+      loading: shareLoading,
+      label: l10n.chatActionShare,
+      icon: LucideIcons.share2,
+      enabled: !shareLoading && onShare != null,
+      leading: shareLoading ? const AxiProgressIndicator() : null,
+      onPressed: shareLoading ? null : onShare,
+    ),
+    if (onAddToCalendar != null)
+      AxiMenuAction(
+        key: (detailId, 'add-to-calendar'),
+        label: l10n.chatActionAddToCalendar,
+        icon: LucideIcons.calendarPlus,
+        onPressed: onAddToCalendar,
+      ),
+    AxiMenuAction(
+      key: (detailId, 'details'),
+      label: l10n.chatActionDetails,
+      icon: LucideIcons.info,
+      onPressed: onDetails,
+    ),
+    if (onRevokeInvite != null)
+      AxiMenuAction(
+        key: (detailId, 'revoke-invite'),
+        label: l10n.chatActionRevoke,
+        icon: LucideIcons.ban,
+        destructive: true,
+        onPressed: onRevokeInvite,
+      ),
+    if (!readOnly && !self && message.isEmailBacked)
+      AxiMenuAction(
+        key: (detailId, 'provider-spam'),
+        label: providerSpamFailed || message.providerSpamMoveFailed
+            ? l10n.commonRetry
+            : (message.providerSpamMoveTarget == true ||
+                  (message.providerSpamMoveTarget == null &&
+                      !message.providerSpam))
+            ? l10n.providerSpamMoveToSpam
+            : l10n.providerSpamNotSpam,
+        description: providerSpamFailed
+            ? l10n.chatSpamUpdateFailed
+            : message.providerSpamMoveFailed
+            ? l10n.providerSpamMoveFailed
+            : message.providerSpamMoveTarget != null
+            ? l10n.providerSpamMoveQueued
+            : !message.providerSpamCanMove
+            ? l10n.providerSpamMoveUnavailable
+            : null,
+        icon: LucideIcons.shieldAlert,
+        loading: providerSpamUpdating,
+        enabled:
+            !providerSpamUpdating &&
+            message.providerSpamCanMove &&
+            (message.providerSpamMoveTarget == null ||
+                message.providerSpamMoveFailed),
+        onPressed:
+            providerSpamUpdating ||
+                !message.providerSpamCanMove ||
+                (message.providerSpamMoveTarget != null &&
+                    !message.providerSpamMoveFailed)
+            ? null
+            : () => onSpamRequested(
+                spam: message.providerSpamMoveTarget ?? !message.providerSpam,
+              ),
+      ),
+    if (canDelete)
+      AxiMenuAction(
+        key: (detailId, 'delete-for-me'),
+        label: deleteFromMailbox ? l10n.chatDeleteEmail : l10n.chatDeleteForMe,
+        icon: LucideIcons.trash2,
+        destructive: true,
+        enabled: !deletionPending && onDelete != null,
+        onPressed: deletionPending ? null : onDelete,
+      ),
+  ];
+}

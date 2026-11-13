@@ -71,7 +71,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkedAccountsPushNotice =>
-      'Server push is not available for connected accounts.';
+      'Notifications from connected accounts depend on this device checking for new messages.';
 
   @override
   String get meetingConferenceLabel => 'Online access';
@@ -9253,11 +9253,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Contact requests ($count)';
+    return 'Contact invitations ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Contact requests';
+  String get contactsRequestsTitle => 'Contact invitations';
 
   @override
   String get rosterAcceptRequest => 'Accept';
@@ -9998,13 +9998,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get messageRequestsTitle => 'Message requests';
+  String get messageRequestsTitle => 'Unknown senders';
 
   @override
-  String get messageRequestsEmpty => 'No message requests';
+  String get messageRequestsEmpty => 'No unknown senders';
 
   @override
-  String get messageRequestMoveToChats => 'Move to Chats';
+  String get messageRequestMoveToChats => 'Accept';
 
   @override
   String get messageRequestMoveToRequests => 'Move to Requests';
@@ -10014,15 +10014,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to update this message request.';
 
   @override
-  String get settingsUnknownSendersChats => 'Allow unknown senders in Chats';
+  String get settingsUnknownSendersChats => 'Show unknown senders in Chats';
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Messages from new senders go straight to inbox instead of Contacts.';
+      'When off, unaccepted conversations appear in Unknown senders in Contacts. Accepted conversations and individual placement choices are kept.';
 
   @override
   String messageRequestsWithCount(int count) {
-    return 'Message requests ($count)';
+    return 'Unknown senders ($count)';
   }
 
   @override
@@ -10115,4 +10115,53 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostedAccountDeletionSubscriptionNotice =>
       'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.';
+
+  @override
+  String get unknownSendersViewAll => 'View all';
+
+  @override
+  String get unknownSendersDescription =>
+      'Review conversations before adding them to Chats.';
+
+  @override
+  String get searchNoMatches => 'No results found.';
+
+  @override
+  String get chatMarkSenderSpam => 'Mark sender as spam';
+
+  @override
+  String get unknownSenderPrivacy =>
+      'Accept to move this conversation to Chats. Replying also accepts it. Your usual privacy settings apply after acceptance.';
+
+  @override
+  String get emailReaderContentUnavailable =>
+      'The original email is unavailable on this device. Reconnect this mailbox or open the email in your mail provider.';
+
+  @override
+  String get emailReaderDownloadRequired =>
+      'Download the email to read its contents.';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String get checkSendingAccess => 'Check sending access';
+
+  @override
+  String get manageSendingAccess => 'Manage sending access';
+
+  @override
+  String get unknownSenderReplyNotice =>
+      'Accept or reply to move this conversation into Chats.';
+
+  @override
+  String get spamNotSpamAxichat => 'Not spam in Axichat';
+
+  @override
+  String get spamRestoreAxichatDescription =>
+      'Removes Axichat’s spam rule. Provider folders are unchanged.';
+
+  @override
+  String get spamFilterSenderDescription =>
+      'Filters this sender in Axichat across your accounts. Provider folders are unchanged.';
 }

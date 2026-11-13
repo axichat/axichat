@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'package:axichat/src/settings/view/design_preview_controls.dart';
 import 'dart:async';
 import 'dart:io';
@@ -23,7 +24,6 @@ import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/view/email_contact_import_tile.dart';
-import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
@@ -277,21 +277,6 @@ class _SettingsControlsState extends State<SettingsControls> {
             if (canRequestNotifications &&
                 context.watch<Capability>().canForegroundService)
               const NotificationRequest(),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsUnknownSendersChats,
-              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
-              state: state,
-              settingId: GlobalSettingId.unknownSenderPolicy,
-              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setUnknownSenderPolicy(
-                    enabled
-                        ? UnknownSenderPolicy.chats
-                        : UnknownSenderPolicy.requests,
-                  ),
-            ),
             if (!context.designMode.isRefined) ...[
               _SettingsActionButton(
                 iconData: LucideIcons.link,
@@ -311,7 +296,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
-            const _CurrentPlanSettingsRow(),
+            const HostedAccountAccessButton(),
             _SettingsActionButton(
               iconData: LucideIcons.link,
               label: context.l10n.profileConnectChatAccounts,
@@ -740,6 +725,21 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.settingsSectionChats,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
+            ),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsUnknownSendersChats,
+              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
+              state: state,
+              settingId: GlobalSettingId.unknownSenderPolicy,
+              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setUnknownSenderPolicy(
+                    enabled
+                        ? UnknownSenderPolicy.chats
+                        : UnknownSenderPolicy.requests,
+                  ),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsChatSendOnEnter,
@@ -3046,152 +3046,6 @@ class _KeyboardShortcutRow extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CurrentPlanSettingsRow extends StatelessWidget {
-  const _CurrentPlanSettingsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, state) => AxiListButton(
-        leading: Icon(
-          LucideIcons.badgeCheck,
-          size: context.sizing.menuItemIconSize,
-        ),
-        trailing: Icon(
-          LucideIcons.chevronRight,
-          size: context.sizing.menuItemIconSize,
-        ),
-        child: OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          spacing: context.spacing.m,
-          overflowSpacing: context.spacing.xs,
-          overflowAlignment: OverflowBarAlignment.start,
-          children: [
-            Text(context.l10n.settingsCurrentPlan),
-            Text(
-              state.hostedAccount.statusLabel(context.l10n),
-              style: context.textTheme.supporting,
-            ),
-          ],
-        ),
-        onPressed: () {
-          final locate = context.read;
-          unawaited(
-            showFadeScaleDialog<void>(
-              context: context,
-              builder: (context) => BlocProvider.value(
-                value: locate<ProfileCubit>(),
-                child: _HostedAccessDialog(accountJid: state.jid),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _HostedAccessDialog extends StatefulWidget {
-  const _HostedAccessDialog({required this.accountJid});
-
-  final String accountJid;
-
-  @override
-  State<_HostedAccessDialog> createState() => _HostedAccessDialogState();
-}
-
-class _HostedAccessDialogState extends State<_HostedAccessDialog> {
-  final _password = TextEditingController();
-  final _xmppPassword = TextEditingController();
-
-  @override
-  void dispose() {
-    _password.clear();
-    _xmppPassword.clear();
-    _password.dispose();
-    _xmppPassword.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocConsumer<ProfileCubit, ProfileState>(
-      listener: (context, state) {
-        if (state.jid != widget.accountJid) {
-          _password.clear();
-          _xmppPassword.clear();
-          Navigator.of(context).pop();
-        }
-      },
-      builder: (context, state) => AxiDialog(
-        title: Text(context.l10n.settingsCurrentPlan),
-        description:
-            state.usesHostedPolicy && !Capability.canOpenExternalAccountPages
-            ? Text(context.l10n.settingsSubscriptionManagement)
-            : null,
-        actions: [
-          if (Capability.canOpenHostedAccountPages(state.jid))
-            AxiLink(
-              text: context.l10n.accountWebsiteBillingAction,
-              link: billingUrl,
-              inline: true,
-              confirmBeforeOpen: false,
-            ),
-          if (state.usesHostedPolicy)
-            AxiButton.primary(
-              loading: state.hostedAccount.refreshing,
-              onPressed: state.hostedAccount.refreshing
-                  ? null
-                  : () => context.read<ProfileCubit>().refreshHostedAccess(
-                      password: _password.text.isEmpty ? null : _password.text,
-                      xmppPassword: _xmppPassword.text.isEmpty
-                          ? null
-                          : _xmppPassword.text,
-                    ),
-              child: Text(context.l10n.hostedAccessRefresh),
-            ),
-          AxiButton.secondary(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.commonClose),
-          ),
-        ],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(state.hostedAccount.statusLabel(context.l10n)),
-            if (state.hostedAccount.failure case final failure?) ...[
-              SizedBox(height: context.spacing.s),
-              Text(failure.resolve(context.l10n)),
-            ],
-            if (state.hostedAccount.entitlement?.billingSynced == false) ...[
-              SizedBox(height: context.spacing.s),
-              Text(context.l10n.hostedAccessSyncPending),
-            ],
-            if (state.hostedAccount.failure ==
-                    HostedRefreshFailure.credentialsRequired ||
-                state.hostedAccount.failure ==
-                    HostedRefreshFailure.authentication) ...[
-              SizedBox(height: context.spacing.m),
-              PasswordInput(
-                controller: _password,
-                semanticsLabel: context.l10n.hostedAccessMailPassword,
-                enabled: !state.hostedAccount.refreshing,
-              ),
-              SizedBox(height: context.spacing.s),
-              PasswordInput(
-                controller: _xmppPassword,
-                semanticsLabel: context.l10n.hostedAccessXmppPassword,
-                enabled: !state.hostedAccount.refreshing,
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

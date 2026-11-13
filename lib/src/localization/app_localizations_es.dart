@@ -71,7 +71,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedAccountsPushNotice =>
-      'Las notificaciones push del servidor no están disponibles para las cuentas conectadas.';
+      'Las notificaciones de cuentas conectadas dependen de que este dispositivo compruebe si hay mensajes nuevos.';
 
   @override
   String get meetingConferenceLabel => 'Acceso en línea';
@@ -9412,11 +9412,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Solicitudes de contacto ($count)';
+    return 'Invitaciones de contacto ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Solicitudes de contacto';
+  String get contactsRequestsTitle => 'Invitaciones de contacto';
 
   @override
   String get rosterAcceptRequest => 'Aceptar';
@@ -10163,13 +10163,13 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get messageRequestsTitle => 'Solicitudes de mensajes';
+  String get messageRequestsTitle => 'Remitentes desconocidos';
 
   @override
-  String get messageRequestsEmpty => 'No hay solicitudes de mensajes';
+  String get messageRequestsEmpty => 'No hay remitentes desconocidos';
 
   @override
-  String get messageRequestMoveToChats => 'Mover a Chats';
+  String get messageRequestMoveToChats => 'Aceptar';
 
   @override
   String get messageRequestMoveToRequests => 'Mover a Solicitudes';
@@ -10180,15 +10180,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChats =>
-      'Permitir remitentes desconocidos en Chats';
+      'Mostrar remitentes desconocidos en Chats';
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Los mensajes de nuevos remitentes van directamente a la bandeja de entrada en lugar de Contactos.';
+      'Si está desactivado, las conversaciones sin aceptar aparecen en Remitentes desconocidos, dentro de Contactos. Se conservan las conversaciones aceptadas y las ubicaciones elegidas individualmente.';
 
   @override
   String messageRequestsWithCount(int count) {
-    return 'Solicitudes de mensajes ($count)';
+    return 'Remitentes desconocidos ($count)';
   }
 
   @override
@@ -10284,4 +10284,53 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get hostedAccountDeletionSubscriptionNotice =>
       'Eliminar tu cuenta de Axichat no cancela una suscripción independiente de Stripe. Gestiona esa suscripción por separado en el sitio web. No es necesario que la facturación esté disponible para eliminar la cuenta.';
+
+  @override
+  String get unknownSendersViewAll => 'Ver todos';
+
+  @override
+  String get unknownSendersDescription =>
+      'Revisa las conversaciones antes de añadirlas a Chats.';
+
+  @override
+  String get searchNoMatches => 'No se encontraron resultados.';
+
+  @override
+  String get chatMarkSenderSpam => 'Marcar remitente como spam';
+
+  @override
+  String get unknownSenderPrivacy =>
+      'Acepta para mover esta conversación a Chats. Responder también la acepta. Después se aplican tus ajustes habituales de privacidad.';
+
+  @override
+  String get emailReaderContentUnavailable =>
+      'El correo original no está disponible en este dispositivo. Vuelve a conectar este buzón o abre el correo en tu proveedor.';
+
+  @override
+  String get emailReaderDownloadRequired =>
+      'Descarga el correo para leer su contenido.';
+
+  @override
+  String get searchClear => 'Borrar búsqueda';
+
+  @override
+  String get checkSendingAccess => 'Comprobar permiso de envío';
+
+  @override
+  String get manageSendingAccess => 'Gestionar permiso de envío';
+
+  @override
+  String get unknownSenderReplyNotice =>
+      'Acepta o responde para mover esta conversación a Chats.';
+
+  @override
+  String get spamNotSpamAxichat => 'No es spam en Axichat';
+
+  @override
+  String get spamRestoreAxichatDescription =>
+      'Elimina la regla de spam de Axichat. Las carpetas del proveedor no cambian.';
+
+  @override
+  String get spamFilterSenderDescription =>
+      'Filtra este remitente en Axichat en todas tus cuentas. Las carpetas del proveedor no cambian.';
 }

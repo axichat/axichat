@@ -63,7 +63,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatSettingsSendingFrom => '发送账户';
 
   @override
-  String get linkedAccountsPushNotice => '已连接账户不支持服务器推送。';
+  String get linkedAccountsPushNotice => '已连接账户的通知取决于此设备检查新消息。';
 
   @override
   String get meetingConferenceLabel => '在线参与';
@@ -8789,11 +8789,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return '联系人请求（$count）';
+    return '联系人邀请（$count）';
   }
 
   @override
-  String get contactsRequestsTitle => '联系人请求';
+  String get contactsRequestsTitle => '联系人邀请';
 
   @override
   String get rosterAcceptRequest => '接受';
@@ -9489,13 +9489,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get messageRequestsTitle => '消息请求';
+  String get messageRequestsTitle => '未知发件人';
 
   @override
-  String get messageRequestsEmpty => '没有消息请求';
+  String get messageRequestsEmpty => '没有未知发件人';
 
   @override
-  String get messageRequestMoveToChats => '移至聊天';
+  String get messageRequestMoveToChats => '接受';
 
   @override
   String get messageRequestMoveToRequests => '移至请求';
@@ -9504,15 +9504,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageRequestUpdateFailed => '无法更新此消息请求。';
 
   @override
-  String get settingsUnknownSendersChats => '允许陌生发件人直接进入聊天';
+  String get settingsUnknownSendersChats => '在聊天中显示未知发件人';
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      '新发件人的消息会直接进入收件箱，而不是联系人。';
+      '关闭时，未接受的会话将显示在联系人中的未知发件人里。已接受的会话和单独选择的位置保持不变。';
 
   @override
   String messageRequestsWithCount(int count) {
-    return '消息请求（$count）';
+    return '未知发件人（$count）';
   }
 
   @override
@@ -9594,6 +9594,50 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get hostedAccountDeletionSubscriptionNotice =>
       '删除 Axichat 账户不会取消单独的 Stripe 订阅。请在网站上单独管理该订阅。即使计费服务不可用，也可以删除账户。';
+
+  @override
+  String get unknownSendersViewAll => '查看全部';
+
+  @override
+  String get unknownSendersDescription => '将会话加入聊天前，先查看其内容。';
+
+  @override
+  String get searchNoMatches => '未找到结果。';
+
+  @override
+  String get chatMarkSenderSpam => '将发件人标记为垃圾邮件';
+
+  @override
+  String get unknownSenderPrivacy => '接受后，此会话将移至聊天。回复也会接受此会话。之后将使用你通常的隐私设置。';
+
+  @override
+  String get emailReaderContentUnavailable =>
+      '此设备上无法获取原始邮件。请重新连接此邮箱，或在邮件服务商处打开邮件。';
+
+  @override
+  String get emailReaderDownloadRequired => '下载邮件以阅读内容。';
+
+  @override
+  String get searchClear => '清除搜索';
+
+  @override
+  String get checkSendingAccess => '检查发送权限';
+
+  @override
+  String get manageSendingAccess => '管理发送权限';
+
+  @override
+  String get unknownSenderReplyNotice => '接受或回复后，此会话将移至聊天。';
+
+  @override
+  String get spamNotSpamAxichat => '在 Axichat 中标记为非垃圾信息';
+
+  @override
+  String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾信息规则。服务商的文件夹保持不变。';
+
+  @override
+  String get spamFilterSenderDescription =>
+      '在 Axichat 的所有账户中筛选此发件人。服务商的文件夹保持不变。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -9655,7 +9699,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatSettingsSendingFrom => '傳送帳戶';
 
   @override
-  String get linkedAccountsPushNotice => '已連接帳戶不支援伺服器推送。';
+  String get linkedAccountsPushNotice => '已連接帳戶的通知取決於此裝置檢查新訊息。';
 
   @override
   String get meetingConferenceLabel => '線上參與';
@@ -18383,11 +18427,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String contactsRequestsAction(int count) {
-    return '聯絡人請求（$count）';
+    return '聯絡人邀請（$count）';
   }
 
   @override
-  String get contactsRequestsTitle => '聯絡人請求';
+  String get contactsRequestsTitle => '聯絡人邀請';
 
   @override
   String get rosterAcceptRequest => '接受';
@@ -19083,13 +19127,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get messageRequestsTitle => '訊息請求';
+  String get messageRequestsTitle => '未知寄件者';
 
   @override
-  String get messageRequestsEmpty => '沒有訊息請求';
+  String get messageRequestsEmpty => '沒有未知寄件者';
 
   @override
-  String get messageRequestMoveToChats => '移至聊天';
+  String get messageRequestMoveToChats => '接受';
 
   @override
   String get messageRequestMoveToRequests => '移至請求';
@@ -19098,15 +19142,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageRequestUpdateFailed => '無法更新此訊息請求。';
 
   @override
-  String get settingsUnknownSendersChats => '允許陌生寄件者直接進入聊天';
+  String get settingsUnknownSendersChats => '在聊天中顯示未知寄件者';
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      '新寄件者的訊息會直接進入收件匣，而不是聯絡人。';
+      '關閉時，未接受的對話會顯示在聯絡人中的未知寄件者內。已接受的對話及個別選擇的位置維持不變。';
 
   @override
   String messageRequestsWithCount(int count) {
-    return '訊息請求（$count）';
+    return '未知寄件者（$count）';
   }
 
   @override
@@ -19188,4 +19232,48 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get hostedAccountDeletionSubscriptionNotice =>
       '刪除 Axichat 帳戶不會取消獨立的 Stripe 訂閱。請在網站上另外管理該訂閱。即使計費服務無法使用，也可以刪除帳戶。';
+
+  @override
+  String get unknownSendersViewAll => '查看全部';
+
+  @override
+  String get unknownSendersDescription => '將對話加入聊天前，先查看其內容。';
+
+  @override
+  String get searchNoMatches => '找不到結果。';
+
+  @override
+  String get chatMarkSenderSpam => '將寄件者標示為垃圾郵件';
+
+  @override
+  String get unknownSenderPrivacy => '接受後，此對話將移至聊天。回覆亦會接受此對話。之後將使用你一般的私隱設定。';
+
+  @override
+  String get emailReaderContentUnavailable =>
+      '此裝置無法取得原始郵件。請重新連接此信箱，或在郵件服務供應商處開啟郵件。';
+
+  @override
+  String get emailReaderDownloadRequired => '下載郵件以閱讀內容。';
+
+  @override
+  String get searchClear => '清除搜尋';
+
+  @override
+  String get checkSendingAccess => '檢查傳送權限';
+
+  @override
+  String get manageSendingAccess => '管理傳送權限';
+
+  @override
+  String get unknownSenderReplyNotice => '接受或回覆後，此對話將移至聊天。';
+
+  @override
+  String get spamNotSpamAxichat => '在 Axichat 中標記為非垃圾訊息';
+
+  @override
+  String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾訊息規則。服務商的資料夾保持不變。';
+
+  @override
+  String get spamFilterSenderDescription =>
+      '在 Axichat 的所有帳戶中篩選此寄件者。服務商的資料夾保持不變。';
 }

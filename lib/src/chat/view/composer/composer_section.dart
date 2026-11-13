@@ -939,8 +939,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                           for (final accessory in accessories)
                             if (accessory.edge == CutoutEdge.left)
                               accessory.child,
-                          if (!widget.isEmailComposer &&
-                              _subjectController.text.trim().isEmpty)
+                          if (_subjectController.text.trim().isEmpty)
                             AxiButton.ghost(
                               size: AxiButtonSize.toolbar,
                               semanticLabel: _subjectExpanded
@@ -1010,7 +1009,6 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                       groupId: widget.tapRegionGroup,
                       header:
                           !context.designMode.isRefined ||
-                              widget.isEmailComposer ||
                               _subjectExpanded ||
                               _subjectFocusNode.hasFocus ||
                               _subjectController.text.trim().isNotEmpty
@@ -1538,8 +1536,11 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
     required this.principalAccountJid,
     required this.onContinueAsPrincipal,
     required this.onSettings,
+    required this.onManageSendingAccess,
     required this.availability,
     required this.continuing,
+    required this.savingDraft,
+    this.onSaveDraft,
   });
 
   final String linkedAccountJid;
@@ -1548,7 +1549,10 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
   final VoidCallback? onContinueAsPrincipal;
   final EmailSendingAvailability availability;
   final bool continuing;
+  final bool savingDraft;
+  final Future<void> Function()? onSaveDraft;
   final VoidCallback? onSettings;
+  final VoidCallback onManageSendingAccess;
 
   @override
   Widget build(BuildContext context) {
@@ -1585,6 +1589,11 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
               spacing: spacing.s,
               runSpacing: spacing.s,
               children: [
+                if (onSaveDraft != null || savingDraft)
+                  AxiButton.secondary(
+                    onPressed: savingDraft ? null : onSaveDraft,
+                    child: Text(context.l10n.chatSaveAsDraft),
+                  ),
                 if (availability ==
                         EmailSendingAvailability.subscriptionRequired &&
                     upgradeUri != null)
@@ -1595,8 +1604,19 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
                     confirmBeforeOpen: false,
                   )
                 else if (availability ==
-                        EmailSendingAvailability.subscriptionRequired ||
-                    availability == EmailSendingAvailability.eligibilityUnknown)
+                        EmailSendingAvailability.eligibilityUnknown ||
+                    availability ==
+                        EmailSendingAvailability.subscriptionRequired)
+                  AxiButton.outline(
+                    onPressed: onManageSendingAccess,
+                    child: Text(
+                      availability ==
+                              EmailSendingAvailability.eligibilityUnknown
+                          ? context.l10n.checkSendingAccess
+                          : context.l10n.manageSendingAccess,
+                    ),
+                  )
+                else if (availability != EmailSendingAvailability.available)
                   AxiButton.outline(
                     onPressed: onSettings,
                     child: Text(context.l10n.settingsButtonLabel),

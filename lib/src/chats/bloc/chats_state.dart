@@ -31,6 +31,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(<SpamListEntry>[]) List<SpamListEntry> spamEntries,
 
     @Default(<Chat>[]) List<Chat> messageRequests,
+    @Default(0) int messageRequestCount,
     @Default(0) int chatsUnreadCount,
     @Default(0) int requestsUnreadCount,
     @Default(0) int spamUnreadCount,
@@ -39,12 +40,20 @@ abstract class ChatsState with _$ChatsState {
     SearchSortOrder requestSearchSortOrder,
     SearchFilterId? requestSearchFilter,
     @Default(<String>{}) Set<String> manageableSpamChatIds,
+    @Default(<String>{}) Set<String> spamActionChatIds,
     @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,
   }) = _ChatsState;
 
   const ChatsState._();
+
+  bool get isSpamFiltered =>
+      spamSearchQuery.isNotEmpty ||
+      (spamSearchFilter != null && spamSearchFilter != SearchFilterId.all);
+
+  List<Chat> get messageRequestsPreview =>
+      List<Chat>.unmodifiable(messageRequests.take(3));
 
   String? get openJid => navigation.openJid;
 

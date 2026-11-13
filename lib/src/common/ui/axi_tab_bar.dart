@@ -228,7 +228,9 @@ class AxiContentTabBar extends StatelessWidget {
               controller: controller,
               backgroundColor: colors.card,
               isScrollableOverride: scrollable,
-              tabAlignmentOverride: scrollable
+              tabAlignmentOverride: contentSized
+                  ? TabAlignment.center
+                  : scrollable
                   ? TabAlignment.start
                   : TabAlignment.fill,
               indicatorSize: TabBarIndicatorSize.tab,

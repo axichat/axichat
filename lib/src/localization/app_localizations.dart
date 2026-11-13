@@ -198,7 +198,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedAccountsPushNotice.
   ///
   /// In en, this message translates to:
-  /// **'Server push is not available for connected accounts.'**
+  /// **'Notifications from connected accounts depend on this device checking for new messages.'**
   String get linkedAccountsPushNotice;
 
   /// No description provided for @meetingConferenceLabel.
@@ -15969,13 +15969,13 @@ abstract class AppLocalizations {
   /// No description provided for @contactsRequestsAction.
   ///
   /// In en, this message translates to:
-  /// **'Contact requests ({count})'**
+  /// **'Contact invitations ({count})'**
   String contactsRequestsAction(int count);
 
   /// No description provided for @contactsRequestsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Contact requests'**
+  /// **'Contact invitations'**
   String get contactsRequestsTitle;
 
   /// No description provided for @rosterAcceptRequest.
@@ -17238,19 +17238,19 @@ abstract class AppLocalizations {
   /// No description provided for @messageRequestsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Message requests'**
+  /// **'Unknown senders'**
   String get messageRequestsTitle;
 
   /// No description provided for @messageRequestsEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No message requests'**
+  /// **'No unknown senders'**
   String get messageRequestsEmpty;
 
   /// No description provided for @messageRequestMoveToChats.
   ///
   /// In en, this message translates to:
-  /// **'Move to Chats'**
+  /// **'Accept'**
   String get messageRequestMoveToChats;
 
   /// No description provided for @messageRequestMoveToRequests.
@@ -17268,19 +17268,19 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnknownSendersChats.
   ///
   /// In en, this message translates to:
-  /// **'Allow unknown senders in Chats'**
+  /// **'Show unknown senders in Chats'**
   String get settingsUnknownSendersChats;
 
   /// No description provided for @settingsUnknownSendersChatsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Messages from new senders go straight to inbox instead of Contacts.'**
+  /// **'When off, unaccepted conversations appear in Unknown senders in Contacts. Accepted conversations and individual placement choices are kept.'**
   String get settingsUnknownSendersChatsDescription;
 
   /// No description provided for @messageRequestsWithCount.
   ///
   /// In en, this message translates to:
-  /// **'Message requests ({count})'**
+  /// **'Unknown senders ({count})'**
   String messageRequestsWithCount(int count);
 
   /// No description provided for @providerSpamNotSpam.
@@ -17438,6 +17438,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.'**
   String get hostedAccountDeletionSubscriptionNotice;
+
+  /// No description provided for @unknownSendersViewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get unknownSendersViewAll;
+
+  /// No description provided for @unknownSendersDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Review conversations before adding them to Chats.'**
+  String get unknownSendersDescription;
+
+  /// No description provided for @searchNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No results found.'**
+  String get searchNoMatches;
+
+  /// No description provided for @chatMarkSenderSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark sender as spam'**
+  String get chatMarkSenderSpam;
+
+  /// No description provided for @unknownSenderPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept to move this conversation to Chats. Replying also accepts it. Your usual privacy settings apply after acceptance.'**
+  String get unknownSenderPrivacy;
+
+  /// No description provided for @emailReaderContentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The original email is unavailable on this device. Reconnect this mailbox or open the email in your mail provider.'**
+  String get emailReaderContentUnavailable;
+
+  /// No description provided for @emailReaderDownloadRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Download the email to read its contents.'**
+  String get emailReaderDownloadRequired;
+
+  /// No description provided for @searchClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// No description provided for @checkSendingAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Check sending access'**
+  String get checkSendingAccess;
+
+  /// No description provided for @manageSendingAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage sending access'**
+  String get manageSendingAccess;
+
+  /// No description provided for @unknownSenderReplyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept or reply to move this conversation into Chats.'**
+  String get unknownSenderReplyNotice;
+
+  /// No description provided for @spamNotSpamAxichat.
+  ///
+  /// In en, this message translates to:
+  /// **'Not spam in Axichat'**
+  String get spamNotSpamAxichat;
+
+  /// No description provided for @spamRestoreAxichatDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes Axichat’s spam rule. Provider folders are unchanged.'**
+  String get spamRestoreAxichatDescription;
+
+  /// No description provided for @spamFilterSenderDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters this sender in Axichat across your accounts. Provider folders are unchanged.'**
+  String get spamFilterSenderDescription;
 }
 
 class _AppLocalizationsDelegate

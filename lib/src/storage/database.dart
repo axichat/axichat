@@ -644,6 +644,11 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
   });
 
+  Stream<EmailMessageView?> watchEmailMessage({
+    required String chatId,
+    required String stanzaId,
+  });
+
   Future<List<Message>> getEmailMessagesByRfcGroup({
     required String chatId,
     required String originID,
@@ -5538,6 +5543,90 @@ ORDER BY timestamp ASC, rowid ASC
             protocolReferences;
       });
     return query;
+  }
+
+  @override
+  Stream<EmailMessageView?> watchEmailMessage({
+    required String chatId,
+    required String stanzaId,
+  }) {
+    if (chatId.trim().isEmpty || stanzaId.trim().isEmpty) {
+      throw const FormatException(
+        'An email requires exact conversation and message identities.',
+      );
+    }
+    final selected = alias(messages, 'selected_email');
+    final origin = FunctionCallExpression<String>('trim', [
+      selected.originID,
+      const Constant<String>(' <>'),
+    ]);
+    final partOrigin = FunctionCallExpression<String>('trim', [
+      messages.originID,
+      const Constant<String>(' <>'),
+    ]);
+    final knownSender = chatsAccessor._knownSender;
+    final query =
+        select(selected).join([
+            innerJoin(chats, chats.chatId.equalsExp(selected.chatId)),
+            innerJoin(
+              messages,
+              messages.chatId.equalsExp(selected.chatId) &
+                  (messages.stanzaID.equalsExp(selected.stanzaID) |
+                      (selected.originID.isNotNull() &
+                          origin.equalsExp(partOrigin))),
+            ),
+            leftOuterJoin(
+              messageAttachments,
+              messageAttachments.chatId.equalsExp(messages.chatId) &
+                  messageAttachments.messageId.equalsExp(messages.stanzaID),
+            ),
+            leftOuterJoin(
+              fileMetadata,
+              fileMetadata.id.equalsExp(messages.fileMetadataID) |
+                  fileMetadata.id.equalsExp(messageAttachments.fileMetadataId),
+            ),
+          ])
+          ..addColumns([knownSender])
+          ..where(
+            selected.chatId.equals(chatId) & selected.stanzaID.equals(stanzaId),
+          )
+          ..orderBy([
+            OrderingTerm.asc(messages.timestamp),
+            OrderingTerm.asc(messages.deltaMsgId),
+            OrderingTerm.asc(messages.stanzaID),
+            OrderingTerm.asc(messageAttachments.sortOrder),
+          ]);
+    return query.watch().asyncMap((rows) async {
+      if (rows.isEmpty) return null;
+      final message = rows.first.readTable(selected);
+      if (!message.isEmailBacked) return null;
+      final chat = rows.first
+          .readTable(chats)
+          .copyWith(knownSender: rows.first.read(knownSender) == true);
+      final parts = <String, Message>{};
+      final attachments = <String, FileMetadataData>{};
+      final attachmentMessages = <String, Message>{};
+      for (final row in rows) {
+        final part = row.readTable(messages);
+        if (part.stanzaID != message.stanzaID &&
+            !message.hasSameEmailRfcGroup(part)) {
+          continue;
+        }
+        parts[part.stanzaID] = part;
+        final metadata = row.readTableOrNull(fileMetadata);
+        if (metadata != null && !attachments.containsKey(metadata.id)) {
+          attachments[metadata.id] = await _resolveFileMetadata(metadata);
+          attachmentMessages[metadata.id] = part;
+        }
+      }
+      return EmailMessageView(
+        chat: chat,
+        message: message,
+        parts: parts.values,
+        attachments: attachments,
+        attachmentMessages: attachmentMessages,
+      );
+    });
   }
 
   @override

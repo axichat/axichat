@@ -248,7 +248,27 @@ class _AxiMenuState extends State<AxiMenu> {
               ),
             ),
     );
-    if (widget.isInline) return menu;
+    if (widget.isInline) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          menu,
+          for (final action in widget.actions)
+            if (action.description != null || action.descriptionChild != null)
+              Padding(
+                padding: EdgeInsets.only(top: context.spacing.xs),
+                child: Semantics(
+                  liveRegion: true,
+                  child: DefaultTextStyle(
+                    style: context.textTheme.muted,
+                    child: action.descriptionChild ?? Text(action.description!),
+                  ),
+                ),
+              ),
+        ],
+      );
+    }
 
     final double maxHeight =
         widget.maxHeight ?? context.sizing.popupMenuMaxHeight;

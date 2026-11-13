@@ -93,107 +93,132 @@ class _ChatBottomSafeAreaSpacer extends StatelessWidget {
   }
 }
 
-class _UnknownSenderBanner extends StatelessWidget {
+class _UnknownSenderBanner extends StatefulWidget {
   const _UnknownSenderBanner({
     required this.readOnly,
     required this.isSelfChat,
     required this.onAddContact,
     required this.onReportSpam,
   });
-
   final bool readOnly;
   final bool isSelfChat;
   final VoidCallback? onAddContact;
   final Future<void> Function()? onReportSpam;
 
   @override
-  Widget build(BuildContext context) {
-    if (readOnly || isSelfChat) {
-      return const SizedBox.shrink();
+  State<_UnknownSenderBanner> createState() => _UnknownSenderBannerState();
+}
+
+class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
+  Future<void>? _reportingSpam;
+
+  Future<void> _reportSpam() async {
+    final work = widget.onReportSpam!();
+    setState(() => _reportingSpam = work);
+    try {
+      await work;
+    } finally {
+      if (mounted) setState(() => _reportingSpam = null);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.readOnly || widget.isSelfChat) return const SizedBox.shrink();
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
         if (!state.canAddContact && state.chat?.isMessageRequest != true) {
           return const SizedBox.shrink();
         }
         final l10n = context.l10n;
-        final spacing = context.spacing;
-        final iconSize = spacing.m;
-        final actions = <Widget>[
-          if (state.chat?.isMessageRequest == true)
-            ContextActionButton(
-              icon: Icon(
-                LucideIcons.inbox,
-                size: context.sizing.iconButtonIconSize,
-              ),
-              label: l10n.messageRequestMoveToChats,
-              onPressed: state.requestAcceptanceStatus.isLoading
-                  ? null
-                  : () => context.read<ChatBloc>().add(
-                      ChatRequestAccepted(chatId: state.chat!.chatId),
-                    ),
-            ),
-          if (state.canAddContact && onAddContact != null)
-            ContextActionButton(
-              icon: Icon(LucideIcons.userPlus, size: iconSize),
-              label: l10n.rosterAddTitle,
-              loading: state.contactAddStatus.isLoading,
-              onPressed: state.contactAddStatus.isLoading ? null : onAddContact,
-            ),
-          if (state.canReportSpam && onReportSpam != null)
-            ContextActionButton(
-              icon: Icon(LucideIcons.shieldAlert, size: iconSize),
-              label: l10n.chatReportSpam,
-              onPressed: () async {
-                await onReportSpam!();
-              },
-              destructive: true,
-            ),
-        ];
-        return ListItemPadding(
-          child: ShadCard(
-            padding: EdgeInsets.all(spacing.m),
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.xs,
+          ),
+          child: AxiModalSurface(
+            padding: EdgeInsets.all(context.spacing.m),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Icon(
                       LucideIcons.userX,
-                      size: iconSize,
+                      size: context.sizing.menuItemIconSize,
                       color: context.colorScheme.destructive,
                     ),
-                    SizedBox(width: spacing.s),
+                    SizedBox(width: context.spacing.s),
                     Expanded(
                       child: Text(
-                        state.chat?.isMessageRequest == true
-                            ? l10n.messageRequestsTitle
-                            : l10n.accessibilityUnknownContact,
-                        style: context.textTheme.small.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        l10n.accessibilityUnknownContact,
+                        style: context.textTheme.small.strong,
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: spacing.s),
+                SizedBox(height: context.spacing.s),
                 Text(
-                  l10n.chatAttachmentBlockedDescription,
+                  state.chat?.isMessageRequest == true
+                      ? l10n.unknownSenderPrivacy
+                      : l10n.chatAttachmentBlockedDescription,
                   style: context.textTheme.muted,
                 ),
                 if (state.requestAcceptanceStatus == RequestStatus.failure)
-                  Text(
-                    l10n.messageRequestUpdateFailed,
-                    style: context.textTheme.muted,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.messageRequestUpdateFailed,
+                      style: context.textTheme.muted,
+                    ),
                   ),
-                if (actions.isNotEmpty) ...[
-                  SizedBox(height: spacing.s),
-                  Wrap(
-                    spacing: spacing.s,
-                    runSpacing: spacing.s,
-                    children: actions,
-                  ),
-                ],
+                SizedBox(height: context.spacing.s),
+                Wrap(
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
+                  children: [
+                    if (state.chat?.isMessageRequest == true)
+                      ContextActionButton(
+                        icon: Icon(
+                          LucideIcons.check,
+                          size: context.sizing.menuItemIconSize,
+                        ),
+                        label: l10n.messageRequestMoveToChats,
+                        loading: state.requestAcceptanceStatus.isLoading,
+                        onPressed: state.requestAcceptanceStatus.isLoading
+                            ? null
+                            : () => context.read<ChatBloc>().add(
+                                ChatRequestAccepted(chatId: state.chat!.chatId),
+                              ),
+                      ),
+                    if (state.canAddContact && widget.onAddContact != null)
+                      ContextActionButton(
+                        icon: Icon(
+                          LucideIcons.userPlus,
+                          size: context.sizing.menuItemIconSize,
+                        ),
+                        label: l10n.rosterAddTitle,
+                        loading: state.contactAddStatus.isLoading,
+                        onPressed: state.contactAddStatus.isLoading
+                            ? null
+                            : widget.onAddContact,
+                      ),
+                    if (state.canReportSpam && widget.onReportSpam != null)
+                      ContextActionButton(
+                        icon: Icon(
+                          LucideIcons.shieldAlert,
+                          size: context.sizing.menuItemIconSize,
+                        ),
+                        label: state.chat?.defaultTransport.isEmail == true
+                            ? l10n.chatMarkSenderSpam
+                            : l10n.chatReportSpam,
+                        destructive: true,
+                        loading: _reportingSpam != null,
+                        onPressed: _reportingSpam == null ? _reportSpam : null,
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -719,12 +744,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                           )
                         : null;
                     final composerErrorMessage =
-                        state.providerSpamFailure?.chatId ==
-                                chatEntity?.chatId &&
-                            state.providerSpamFailure != null
-                        ? context.l10n.chatSpamUpdateFailed
-                        : composerErrorKey?.label(context.l10n) ??
-                              providerConnectionMessage;
+                        composerErrorKey?.label(context.l10n) ??
+                        providerConnectionMessage;
                     final encryptionErrorMessage =
                         !readOnly &&
                             chatEntity?.encryptionProtocol.isOmemo == true
@@ -889,6 +910,17 @@ class _ChatScaffoldBody extends StatelessWidget {
                         account: state.externalEmailAccount,
                         principalAccountJid: principalJid,
                         availability: state.emailSendingAvailability,
+                        onManageSendingAccess: () =>
+                            showHostedAccountAccessDialog(
+                              context,
+                              accountJid: principalJid,
+                            ),
+                        savingDraft: owner._savingInlineDraft,
+                        onSaveDraft:
+                            owner._hasInlineComposerDraftContent(state) &&
+                                !owner._inlineComposerEditingLocked
+                            ? owner._handleInlineComposerSavePressed
+                            : null,
                         continuing: owner._principalContinuation != null,
                         onContinueAsPrincipal:
                             owner._principalContinuation == null &&
@@ -900,7 +932,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                             : null,
                         onSettings:
                             owner.widget.onExternalEmailSettingsRequested ??
-                            () => context.go(const ProfileRoute().location),
+                            () => owner._openExternalMailboxSettings(
+                              chatEntity!.accountJid!,
+                            ),
                       );
                       bottomContent = const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {

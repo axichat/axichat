@@ -18,6 +18,7 @@ _resolveTimelineMessageChromeActions({
   required RequestStatus shareRequestStatus,
   required bool resendLoading,
   required bool providerSpamUpdating,
+  required bool providerSpamFailed,
   required bool sendingAvailable,
   required bool readOnly,
   required bool self,
@@ -123,34 +124,6 @@ _resolveTimelineMessageChromeActions({
       messageModel.isEmailBacked &&
       messageModel.deltaMsgId != null &&
       chatEntity?.isDetachedArchive != true;
-  final actionBar = _MessageActionBar(
-    onReply: callbacks.onReply,
-    onForward: callbacks.onForward,
-    onCopy: callbacks.onCopy,
-    onShare: callbacks.onShare,
-    shareStatus: shareRequestStatus,
-    onAddToCalendar: callbacks.onAddToCalendar,
-    onDetails: callbacks.onDetails,
-    deleteLabel: deleteFromMailbox
-        ? l10n.chatDeleteEmail
-        : l10n.chatDeleteForMe,
-    onDelete: !canDelete || deletionPending
-        ? null
-        : () => unawaited(onDeleteRequested(messageModel)),
-    deletionPending: deletionPending,
-    replyLoading: callbacks.replyLoading,
-    onResend: callbacks.onResend,
-    resendUsesSendAgainLabel: callbacks.resendUsesSendAgainLabel,
-    resendLoading: callbacks.resendLoading,
-    onEdit: callbacks.onEdit,
-    isImportant: isImportant,
-    onAddToFolder: callbacks.onAddToFolder,
-    pinDisabled: callbacks.pinDisabled,
-    pinLoading: callbacks.pinLoading,
-    onPinToggle: callbacks.onPinToggle,
-    isPinActionActive: isPinActionActive,
-    onRevokeInvite: callbacks.onRevokeInvite,
-  );
   final reactionManager = callbacks.canShowReactionManager
       ? ChatReactionManager(
           reactions: reactions,
@@ -165,169 +138,52 @@ _resolveTimelineMessageChromeActions({
       : null;
   final contextMenuActions = multiSelectActive
       ? const <AxiMenuAction>[]
-      : <AxiMenuAction>[
-          if (!readOnly && !self && messageModel.isEmailBacked)
-            AxiMenuAction(
-              key: (detailId, 'provider-spam'),
-              label:
-                  messageModel.providerSpamMoveTarget != null &&
-                      !messageModel.providerSpamMoveFailed
-                  ? l10n.providerSpamMoveQueued
-                  : messageModel.providerSpam
-                  ? l10n.providerSpamNotSpam
-                  : l10n.providerSpamMoveToSpam,
-              icon: LucideIcons.shieldAlert,
-              loading: providerSpamUpdating,
-              enabled:
-                  !providerSpamUpdating &&
-                  messageModel.providerSpamCanMove &&
-                  (messageModel.providerSpamMoveTarget == null ||
-                      messageModel.providerSpamMoveFailed),
-              onPressed:
-                  providerSpamUpdating ||
-                      !messageModel.providerSpamCanMove ||
-                      (messageModel.providerSpamMoveTarget != null &&
-                          !messageModel.providerSpamMoveFailed)
-                  ? null
-                  : () => context.read<ChatBloc>().add(
-                      ChatProviderSpamRequested(
-                        chatId: messageModel.chatId,
-                        stanzaId: messageModel.stanzaID,
-                        spam: !messageModel.providerSpam,
-                      ),
-                    ),
-            ),
-          if (canDelete)
-            AxiMenuAction(
-              key: (detailId, 'delete-for-me'),
-              label: deleteFromMailbox
-                  ? l10n.chatDeleteEmail
-                  : l10n.chatDeleteForMe,
-              icon: LucideIcons.trash2,
-              destructive: true,
-              enabled: !deletionPending,
-              onPressed: deletionPending
-                  ? null
-                  : () => unawaited(onDeleteRequested(messageModel)),
-            ),
-          if (callbacks.onResend != null)
-            AxiMenuAction(
-              key: (detailId, 'resend'),
-              loading: callbacks.resendLoading,
-              label: callbacks.resendUsesSendAgainLabel
-                  ? l10n.chatActionSendAgain
-                  : l10n.chatActionResend,
-              icon: LucideIcons.repeat,
-              enabled: !callbacks.resendLoading,
-              leading: callbacks.resendLoading
-                  ? const AxiProgressIndicator()
-                  : null,
-              onPressed: callbacks.resendLoading ? null : callbacks.onResend,
-            ),
-          if (callbacks.onReply != null || callbacks.replyLoading)
-            AxiMenuAction(
-              key: (detailId, 'reply'),
-              loading: callbacks.replyLoading,
-              label: l10n.chatActionReply,
-              icon: LucideIcons.reply,
-              enabled: !callbacks.replyLoading && callbacks.onReply != null,
-              leading: callbacks.replyLoading
-                  ? const AxiProgressIndicator()
-                  : null,
-              onPressed: callbacks.replyLoading ? null : callbacks.onReply,
-            ),
-          if (messageModel.isEmailBacked && callbacks.onReply != null)
-            AxiMenuAction(
-              key: (detailId, 'reply-all'),
-              label: l10n.chatActionReplyAll,
-              icon: LucideIcons.replyAll,
-              enabled: !callbacks.replyLoading,
-              onPressed: callbacks.replyLoading
-                  ? null
-                  : () => onReplyRequested(messageModel, replyAll: true),
-            ),
-          if (callbacks.onForward != null)
-            AxiMenuAction(
-              key: (detailId, 'forward'),
-              label: l10n.chatActionForward,
-              icon: LucideIcons.forward,
-              onPressed: callbacks.onForward,
-            ),
-          if (callbacks.onEdit != null)
-            AxiMenuAction(
-              key: (detailId, 'edit'),
-              label: l10n.chatActionEdit,
-              icon: LucideIcons.pencilLine,
-              onPressed: callbacks.onEdit,
-            ),
-          if (callbacks.onRevokeInvite != null)
-            AxiMenuAction(
-              key: (detailId, 'revoke-invite'),
-              label: l10n.chatActionRevoke,
-              icon: LucideIcons.ban,
-              destructive: true,
-              onPressed: callbacks.onRevokeInvite,
-            ),
-          if (callbacks.onAddToFolder != null)
-            AxiMenuAction(
-              key: (detailId, 'add-to-folder'),
-              label: l10n.chatAddMessageToFolder,
-              icon: LucideIcons.folderPlus,
-              onPressed: callbacks.onAddToFolder,
-            ),
-          if (callbacks.onPinToggle != null ||
-              callbacks.pinLoading ||
-              callbacks.pinDisabled)
-            AxiMenuAction(
-              key: (detailId, 'toggle-pin'),
-              loading: callbacks.pinLoading,
-              label: isPinActionActive
-                  ? l10n.chatUnpinMessage
-                  : l10n.chatPinMessage,
-              icon: isPinActionActive ? LucideIcons.pinOff : LucideIcons.pin,
-              enabled:
-                  !callbacks.pinLoading &&
-                  !callbacks.pinDisabled &&
-                  callbacks.onPinToggle != null,
-              leading: callbacks.pinLoading
-                  ? const AxiProgressIndicator()
-                  : null,
-              onPressed: callbacks.pinLoading || callbacks.pinDisabled
-                  ? null
-                  : callbacks.onPinToggle,
-            ),
-          AxiMenuAction(
-            key: (detailId, 'copy'),
-            label: l10n.chatActionCopy,
-            icon: LucideIcons.copy,
-            onPressed: callbacks.onCopy,
-          ),
-          AxiMenuAction(
-            key: (detailId, 'share'),
-            loading: shareRequestStatus.isLoading,
-            label: l10n.chatActionShare,
-            icon: LucideIcons.share2,
-            enabled: !shareRequestStatus.isLoading,
-            leading: shareRequestStatus.isLoading
-                ? const AxiProgressIndicator()
-                : null,
-            onPressed: shareRequestStatus.isLoading ? null : callbacks.onShare,
-          ),
-          AxiMenuAction(
-            key: (detailId, 'add-to-calendar'),
-            label: l10n.chatActionAddToCalendar,
-            icon: LucideIcons.calendarPlus,
-            onPressed: callbacks.onAddToCalendar,
-          ),
-          AxiMenuAction(
-            key: (detailId, 'details'),
-            label: l10n.chatActionDetails,
-            icon: LucideIcons.info,
-            onPressed: callbacks.onDetails,
-          ),
-        ];
+      : messageActions(
+          context,
+          message: messageModel,
+          detailId: detailId,
+          self: self,
+          readOnly: readOnly,
+          canDelete: canDelete,
+          deleteFromMailbox: deleteFromMailbox,
+          deletionPending: deletionPending,
+          providerSpamUpdating: providerSpamUpdating,
+          providerSpamFailed: providerSpamFailed,
+          onSpamRequested: ({required bool spam}) =>
+              context.read<ChatBloc>().add(
+                ChatProviderSpamRequested(
+                  chatId: messageModel.chatId,
+                  stanzaId: messageModel.stanzaID,
+                  spam: spam,
+                ),
+              ),
+          onDelete: () => unawaited(onDeleteRequested(messageModel)),
+          onReply: callbacks.onReply,
+          onReplyAll:
+              messageModel.isEmailBacked &&
+                  (callbacks.onReply != null || callbacks.replyLoading)
+              ? () => onReplyRequested(messageModel, replyAll: true)
+              : null,
+          replyLoading: callbacks.replyLoading,
+          onForward: callbacks.onForward,
+          onResend: callbacks.onResend,
+          resendLoading: callbacks.resendLoading,
+          resendUsesSendAgainLabel: callbacks.resendUsesSendAgainLabel,
+          onEdit: callbacks.onEdit,
+          onAddToFolder: callbacks.onAddToFolder,
+          onPinToggle: callbacks.onPinToggle,
+          pinLoading: callbacks.pinLoading,
+          pinDisabled: callbacks.pinDisabled,
+          isPinActionActive: isPinActionActive,
+          onRevokeInvite: callbacks.onRevokeInvite,
+          onCopy: callbacks.onCopy,
+          onShare: callbacks.onShare,
+          shareLoading: shareRequestStatus.isLoading,
+          onAddToCalendar: callbacks.onAddToCalendar,
+          onDetails: callbacks.onDetails,
+        );
   return (
-    actionBar: actionBar,
+    actionBar: AxiMenu.inline(actions: contextMenuActions),
     reactionManager: reactionManager,
     onBubbleTap: callbacks.onBubbleTap,
     contextMenuActions: contextMenuActions,

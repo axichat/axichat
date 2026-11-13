@@ -526,10 +526,12 @@ class ChatsCubit extends Cubit<ChatsState> {
                   entry.chat.title.toLowerCase().contains(normalized) ||
                   entry.chat.peerJid?.toLowerCase().contains(normalized) ==
                       true ||
-                  entry.message?.subject?.toLowerCase().contains(normalized) ==
-                      true ||
-                  entry.message?.body?.toLowerCase().contains(normalized) ==
-                      true),
+                  entry.messages.any(
+                    (message) =>
+                        message.subject?.toLowerCase().contains(normalized) ==
+                            true ||
+                        message.plainText.toLowerCase().contains(normalized),
+                  )),
         )
         .toList(growable: false)
       ..sort(
@@ -578,6 +580,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     _messageRequests = chats;
     emit(
       state.copyWith(
+        messageRequestCount: chats.length,
+        spamActionChatIds: _spamActionChatIds([...?state.items, ...chats]),
         messageRequests: _deriveRequestItems(
           chats,
           query: state.requestSearchQuery,
@@ -599,6 +603,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         .where(
           (chat) =>
               chat.isMessageRequest &&
+              !chat.knownSender &&
               !chat.spam &&
               !chat.hidden &&
               !chat.archived &&
@@ -612,11 +617,13 @@ class ChatsCubit extends Cubit<ChatsState> {
         )
         .toList(growable: false)
       ..sort((a, b) {
-        final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        final comparison = byTitle == 0
+        final comparison = a.lastChangeTimestamp.compareTo(
+          b.lastChangeTimestamp,
+        );
+        final ordered = comparison == 0
             ? a.chatId.compareTo(b.chatId)
-            : byTitle;
-        return sortOrder.isNewestFirst ? comparison : -comparison;
+            : comparison;
+        return sortOrder.isNewestFirst ? -ordered : ordered;
       });
   }
 
@@ -832,6 +839,11 @@ class ChatsCubit extends Cubit<ChatsState> {
         chat.chatId,
   };
 
+  Set<String> _spamActionChatIds(Iterable<Chat> chats) => {
+    for (final chat in chats)
+      if (!chat.spam && _xmppService.canSetChatSpam(chat)) chat.chatId,
+  };
+
   void _updateChats(List<Chat> items) {
     final availableJids = items.map((chat) => chat.chatId).toSet();
     final retainedSelection = state.selectedJids
@@ -875,6 +887,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       state.copyWith(
         navigation: nextNavigation,
         items: items,
+        spamActionChatIds: _spamActionChatIds([...items, ..._messageRequests]),
         selectedJids: retainedSelection,
         visibleItems: derived.visibleItems,
         archivedItems: derived.archivedItems,
@@ -1373,6 +1386,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       if (chat == null) {
         throw StateError('Cannot update spam state for a missing chat.');
       }
+      if (!_xmppService.canSetChatSpam(chat)) return false;
       if (chat.defaultTransport.isEmail) {
         final address = chat.antiAbuseTargetAddress;
         if (address.isEmpty) {

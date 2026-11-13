@@ -1244,7 +1244,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         principalEmailActionsAvailable || principalXmppActionsAvailable;
     return _withRosterContactAvailability(
       source.copyWith(
-        canReportSpam: canManageTransportActions,
+        canReportSpam:
+            remoteActionsAvailable && xmppService.canSetChatSpam(chat),
         canManageBlock: canManageTransportActions,
       ),
       chat,

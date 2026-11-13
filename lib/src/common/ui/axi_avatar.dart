@@ -46,68 +46,83 @@ class AxiAvatar extends StatelessWidget {
   static const double paddingFraction = 0.0;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final motion = context.motion;
-    final ShapeBorder avatarShape = shape == AxiAvatarShape.circle
-        ? const CircleBorder()
-        : SquircleBorder(cornerRadius: axiAvatarSquircleRadius(context, size));
-    final resolvedAvatarBytes = avatarBytes;
-    final showLoadingOverlay = avatar.loading;
-    final overlayAlpha = motion.tapFocusAlpha + motion.tapHoverAlpha;
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.constrain(Size.square(this.size)).shortestSide;
+        final colors = context.colorScheme;
+        final motion = context.motion;
+        final ShapeBorder avatarShape = shape == AxiAvatarShape.circle
+            ? const CircleBorder()
+            : SquircleBorder(
+                cornerRadius: axiAvatarSquircleRadius(context, size),
+              );
+        final resolvedAvatarBytes = avatarBytes;
+        final showLoadingOverlay = avatar.loading;
+        final overlayAlpha = motion.tapFocusAlpha + motion.tapHoverAlpha;
 
-    Widget child = SizedBox.square(
-      dimension: size,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          BlocSelector<SettingsCubit, SettingsState, bool>(
-            selector: (state) => state.colorfulAvatars,
-            builder: (context, colorfulAvatars) {
-              final displayLabel = _displayLabelForAvatar(avatar.label);
-              final initial = displayLabel.isNotEmpty
-                  ? displayLabel.substring(0, 1).toUpperCase()
-                  : '?';
-              final avatarColorSeed = _colorSeedForAvatar(
-                label: avatar.label,
-                colorSeed: avatar.colorSeed,
-                displayLabel: displayLabel,
-              );
-              final backgroundColor = colorfulAvatars
-                  ? stringToColor(avatarColorSeed)
-                  : context.colorScheme.secondary;
-              final textColor = colorfulAvatars
-                  ? Colors.white
-                  : context.colorScheme.secondaryForeground;
-              final textStyle = context.textTheme.h2.copyWith(
-                color: textColor,
-                fontWeight: FontWeight.w600,
-              );
-              return ClipPath(
-                clipper: ShapeBorderClipper(shape: avatarShape),
-                child: resolvedAvatarBytes != null
-                    ? Padding(
-                        padding: EdgeInsets.all(
-                          size * AxiAvatar.paddingFraction,
-                        ),
-                        child: Image(
-                          image: resizeImageProviderToFit(
-                            provider: MemoryImage(resolvedAvatarBytes),
-                            width: resolveImageCacheDimension(
-                              logicalExtent: size,
-                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                context,
+        Widget child = SizedBox.square(
+          dimension: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              BlocSelector<SettingsCubit, SettingsState, bool>(
+                selector: (state) => state.colorfulAvatars,
+                builder: (context, colorfulAvatars) {
+                  final displayLabel = _displayLabelForAvatar(avatar.label);
+                  final initial = displayLabel.isNotEmpty
+                      ? displayLabel.substring(0, 1).toUpperCase()
+                      : '?';
+                  final avatarColorSeed = _colorSeedForAvatar(
+                    label: avatar.label,
+                    colorSeed: avatar.colorSeed,
+                    displayLabel: displayLabel,
+                  );
+                  final backgroundColor = colorfulAvatars
+                      ? stringToColor(avatarColorSeed)
+                      : context.colorScheme.secondary;
+                  final textColor = colorfulAvatars
+                      ? Colors.white
+                      : context.colorScheme.secondaryForeground;
+                  final textStyle = context.textTheme.h2.copyWith(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  );
+                  return ClipPath(
+                    clipper: ShapeBorderClipper(shape: avatarShape),
+                    child: resolvedAvatarBytes != null
+                        ? Padding(
+                            padding: EdgeInsets.all(
+                              size * AxiAvatar.paddingFraction,
+                            ),
+                            child: Image(
+                              image: resizeImageProviderToFit(
+                                provider: MemoryImage(resolvedAvatarBytes),
+                                width: resolveImageCacheDimension(
+                                  logicalExtent: size,
+                                  devicePixelRatio:
+                                      MediaQuery.devicePixelRatioOf(context),
+                                ),
+                                height: resolveImageCacheDimension(
+                                  logicalExtent: size,
+                                  devicePixelRatio:
+                                      MediaQuery.devicePixelRatioOf(context),
+                                ),
+                              ),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => ColoredBox(
+                                color: backgroundColor,
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.contain,
+                                    child: Text(initial, style: textStyle),
+                                  ),
+                                ),
                               ),
                             ),
-                            height: resolveImageCacheDimension(
-                              logicalExtent: size,
-                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                context,
-                              ),
-                            ),
-                          ),
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => ColoredBox(
+                          )
+                        : ColoredBox(
                             color: backgroundColor,
                             child: Center(
                               child: FittedBox(
@@ -116,68 +131,59 @@ class AxiAvatar extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ),
-                      )
-                    : ColoredBox(
-                        color: backgroundColor,
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.contain,
-                            child: Text(initial, style: textStyle),
-                          ),
-                        ),
-                      ),
-              );
-            },
-          ),
-          if (showLoadingOverlay)
-            IgnorePointer(
-              child: ClipPath(
-                clipper: ShapeBorderClipper(shape: avatarShape),
-                child: ColoredBox(
-                  color: colors.foreground.withValues(alpha: overlayAlpha),
-                  child: Center(
-                    child: AxiProgressIndicator(color: colors.background),
-                  ),
-                ),
+                  );
+                },
               ),
-            ),
-          presence == null || subscription.isNone || subscription.isFrom
-              ? const SizedBox()
-              : Positioned.fill(
-                  child: FractionallySizedBox(
-                    widthFactor:
-                        context.sizing.iconButtonIconSize /
-                        context.sizing.iconButtonTapTarget,
-                    heightFactor:
-                        context.sizing.iconButtonIconSize /
-                        context.sizing.iconButtonTapTarget,
-                    alignment: Alignment.bottomRight,
-                    child: PresenceIndicator(
-                      presence: presence!,
-                      status: status,
+              if (showLoadingOverlay)
+                IgnorePointer(
+                  child: ClipPath(
+                    clipper: ShapeBorderClipper(shape: avatarShape),
+                    child: ColoredBox(
+                      color: colors.foreground.withValues(alpha: overlayAlpha),
+                      child: Center(
+                        child: AxiProgressIndicator(color: colors.background),
+                      ),
                     ),
                   ),
                 ),
-        ],
-      ),
-    );
-    final sizedChild = SizedBox.square(dimension: size, child: child);
-    final statusText = status?.trim();
-    final presenceLabel = presence == null
-        ? null
-        : _presenceLabel(context, presence!);
-    final tooltipText = () {
-      if (statusText != null && statusText.isNotEmpty) {
-        return presenceLabel == null
-            ? statusText
-            : '$statusText ($presenceLabel)';
-      }
-      return presenceLabel;
-    }();
-    if (tooltipText == null) return sizedChild;
-    return AxiTooltip(builder: (_) => Text(tooltipText), child: sizedChild);
-  }
+              presence == null || subscription.isNone || subscription.isFrom
+                  ? const SizedBox()
+                  : Positioned.fill(
+                      child: FractionallySizedBox(
+                        widthFactor:
+                            context.sizing.iconButtonIconSize /
+                            context.sizing.iconButtonTapTarget,
+                        heightFactor:
+                            context.sizing.iconButtonIconSize /
+                            context.sizing.iconButtonTapTarget,
+                        alignment: Alignment.bottomRight,
+                        child: PresenceIndicator(
+                          presence: presence!,
+                          status: status,
+                        ),
+                      ),
+                    ),
+            ],
+          ),
+        );
+        final sizedChild = SizedBox.square(dimension: size, child: child);
+        final statusText = status?.trim();
+        final presenceLabel = presence == null
+            ? null
+            : _presenceLabel(context, presence!);
+        final tooltipText = () {
+          if (statusText != null && statusText.isNotEmpty) {
+            return presenceLabel == null
+                ? statusText
+                : '$statusText ($presenceLabel)';
+          }
+          return presenceLabel;
+        }();
+        if (tooltipText == null) return sizedChild;
+        return AxiTooltip(builder: (_) => Text(tooltipText), child: sizedChild);
+      },
+    ),
+  );
 
   String _presenceLabel(BuildContext context, Presence presence) {
     return switch (presence) {

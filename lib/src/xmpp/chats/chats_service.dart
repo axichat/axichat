@@ -180,6 +180,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
     if (chat.type != ChatType.chat ||
+        chat.knownSender ||
         chat.spam ||
         chat.isAxiImServerAnnouncementThread ||
         (chat.accountJid != null && chat.accountJid == chat.peerJid)) {
@@ -1636,6 +1637,26 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       getFunction: (db) => db.getAllChats(),
     ),
   );
+
+  Stream<EmailMessageView?> emailMessageStream({
+    required String chatId,
+    required String stanzaId,
+  }) =>
+      createSingleItemStream<EmailMessageView?, XmppDatabase>(
+        watchFunction: (db) async =>
+            db.watchEmailMessage(chatId: chatId, stanzaId: stanzaId),
+      ).asyncMap((view) async {
+        if (view == null) return null;
+        final chat = await applyStoredChatSettings(view.chat);
+        if (chat == null) return null;
+        return EmailMessageView(
+          chat: chat,
+          message: view.message,
+          parts: view.parts,
+          attachments: view.attachments,
+          attachmentMessages: view.attachmentMessages,
+        );
+      });
 
   Stream<List<SpamListEntry>> spamEntriesStream() =>
       createSingleItemStream<List<SpamListEntry>, XmppDatabase>(
@@ -3714,5 +3735,22 @@ class MUCManager extends mox.MUCManager {
     if (result == null || result.attributes['type'] != 'result') {
       throw XmppMessageException();
     }
+  }
+}
+
+extension ChatSpamActions on XmppBase {
+  bool canSetChatSpam(Chat chat) {
+    if (chat.type != ChatType.chat ||
+        chat.isAxichatWelcomeThread ||
+        chat.isAxiImServerAnnouncementThread) {
+      return false;
+    }
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (accountJid == null || peerJid == null || accountJid == peerJid) {
+      return false;
+    }
+    return chat.defaultTransport.isEmail ||
+        isPrincipalXmppChatActionTarget(chat);
   }
 }

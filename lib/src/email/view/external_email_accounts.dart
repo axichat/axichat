@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -16,7 +17,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 enum _ExternalEmailAccountsPageMode { list, form }
 
 class ExternalEmailAccountsPage extends StatefulWidget {
-  const ExternalEmailAccountsPage({super.key});
+  const ExternalEmailAccountsPage({super.key, this.initialAddress});
+
+  final String? initialAddress;
 
   @override
   State<ExternalEmailAccountsPage> createState() =>
@@ -26,6 +29,13 @@ class ExternalEmailAccountsPage extends StatefulWidget {
 class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
   _ExternalEmailAccountsPageMode _mode = _ExternalEmailAccountsPageMode.list;
   String? _selectedAddress;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedAddress = widget.initialAddress;
+    if (_selectedAddress != null) _mode = _ExternalEmailAccountsPageMode.form;
+  }
 
   void _showList() {
     setState(() {
@@ -141,6 +151,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
                 ),
             ],
           ),
+        HostedAccountAccessButton(label: context.l10n.manageSendingAccess),
         if (management.failure case final failure?)
           Semantics(
             liveRegion: true,

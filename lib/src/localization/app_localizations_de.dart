@@ -71,7 +71,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get linkedAccountsPushNotice =>
-      'Server-Push ist für verbundene Konten nicht verfügbar.';
+      'Benachrichtigungen verbundener Konten hängen davon ab, dass dieses Gerät nach neuen Nachrichten sucht.';
 
   @override
   String get meetingConferenceLabel => 'Online-Zugang';
@@ -9424,11 +9424,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Kontaktanfragen ($count)';
+    return 'Kontakteinladungen ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Kontaktanfragen';
+  String get contactsRequestsTitle => 'Kontakteinladungen';
 
   @override
   String get rosterAcceptRequest => 'Annehmen';
@@ -10180,13 +10180,13 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get messageRequestsTitle => 'Nachrichtenanfragen';
+  String get messageRequestsTitle => 'Unbekannte Absender';
 
   @override
-  String get messageRequestsEmpty => 'Keine Nachrichtenanfragen';
+  String get messageRequestsEmpty => 'Keine unbekannten Absender';
 
   @override
-  String get messageRequestMoveToChats => 'Zu Chats verschieben';
+  String get messageRequestMoveToChats => 'Annehmen';
 
   @override
   String get messageRequestMoveToRequests => 'Zu Anfragen verschieben';
@@ -10197,15 +10197,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChats =>
-      'Unbekannte Absender in Chats zulassen';
+      'Unbekannte Absender in Chats anzeigen';
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Nachrichten von neuen Absendern landen direkt im Posteingang statt unter Kontakte.';
+      'Wenn deaktiviert, erscheinen nicht angenommene Unterhaltungen unter Unbekannte Absender in Kontakte. Angenommene Unterhaltungen und einzeln gewählte Ablagen bleiben erhalten.';
 
   @override
   String messageRequestsWithCount(int count) {
-    return 'Nachrichtenanfragen ($count)';
+    return 'Unbekannte Absender ($count)';
   }
 
   @override
@@ -10302,4 +10302,53 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get hostedAccountDeletionSubscriptionNotice =>
       'Das Löschen deines Axichat-Kontos kündigt kein separates Stripe-Abonnement. Verwalte dieses Abonnement separat auf der Website. Die Kontolöschung setzt keine verfügbare Abrechnung voraus.';
+
+  @override
+  String get unknownSendersViewAll => 'Alle anzeigen';
+
+  @override
+  String get unknownSendersDescription =>
+      'Prüfe Unterhaltungen, bevor du sie zu Chats hinzufügst.';
+
+  @override
+  String get searchNoMatches => 'Keine Ergebnisse.';
+
+  @override
+  String get chatMarkSenderSpam => 'Absender als Spam markieren';
+
+  @override
+  String get unknownSenderPrivacy =>
+      'Nimm diese Unterhaltung an, um sie zu Chats zu verschieben. Eine Antwort nimmt sie ebenfalls an. Danach gelten deine normalen Datenschutzeinstellungen.';
+
+  @override
+  String get emailReaderContentUnavailable =>
+      'Die ursprüngliche E-Mail ist auf diesem Gerät nicht verfügbar. Verbinde dieses Postfach erneut oder öffne die E-Mail bei deinem Anbieter.';
+
+  @override
+  String get emailReaderDownloadRequired =>
+      'Lade die E-Mail herunter, um ihren Inhalt zu lesen.';
+
+  @override
+  String get searchClear => 'Suche löschen';
+
+  @override
+  String get checkSendingAccess => 'Sendeberechtigung prüfen';
+
+  @override
+  String get manageSendingAccess => 'Sendeberechtigung verwalten';
+
+  @override
+  String get unknownSenderReplyNotice =>
+      'Nimm diese Unterhaltung an oder antworte, um sie zu Chats zu verschieben.';
+
+  @override
+  String get spamNotSpamAxichat => 'Kein Spam in Axichat';
+
+  @override
+  String get spamRestoreAxichatDescription =>
+      'Entfernt die Spamregel von Axichat. Die Ordner des Anbieters bleiben unverändert.';
+
+  @override
+  String get spamFilterSenderDescription =>
+      'Filtert diesen Absender in Axichat für alle deine Konten. Die Ordner des Anbieters bleiben unverändert.';
 }

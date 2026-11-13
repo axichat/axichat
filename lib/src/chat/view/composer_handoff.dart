@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/storage/models.dart';
 
+enum ComposerHandoffAction { compose, reply, replyAll, forward }
+
 final class ComposerHandoff {
   ComposerHandoff({
     required this.chatId,
@@ -13,6 +15,7 @@ final class ComposerHandoff {
     required Iterable<Attachment> attachments,
     this.quotedMessage,
     this.subject,
+    this.action = ComposerHandoffAction.compose,
   }) : attachments = List<Attachment>.unmodifiable(attachments);
 
   final String chatId;
@@ -20,6 +23,7 @@ final class ComposerHandoff {
   final String? subject;
   final List<Attachment> attachments;
   final Message? quotedMessage;
+  final ComposerHandoffAction action;
 }
 
 final class ComposerHandoffQueue {
@@ -36,6 +40,7 @@ final class ComposerHandoffQueue {
     required Iterable<Attachment> attachments,
     Message? quotedMessage,
     String? subject,
+    ComposerHandoffAction action = ComposerHandoffAction.compose,
   }) {
     final normalizedChatId = chatId.trim();
     if (normalizedChatId.isEmpty) {
@@ -47,6 +52,7 @@ final class ComposerHandoffQueue {
       subject: subject,
       attachments: attachments,
       quotedMessage: quotedMessage,
+      action: action,
     );
     (_pendingByChatId[normalizedChatId] ??= <ComposerHandoff>[]).add(handoff);
     _controller.add(handoff);
