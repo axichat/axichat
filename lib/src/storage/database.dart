@@ -139,19 +139,25 @@ class MessageDeltaSnapshot {
 final class RelatedChatHistoryMessagePreview {
   const RelatedChatHistoryMessagePreview({
     required this.stanzaId,
+    required this.senderJid,
+    required this.isOutgoing,
     required this.body,
     required this.subject,
     required this.timestamp,
     required this.hasAttachment,
     required this.error,
+    this.attachments = const [],
   });
 
   final String stanzaId;
+  final String senderJid;
+  final bool isOutgoing;
   final String? body;
   final String? subject;
   final DateTime timestamp;
   final bool hasAttachment;
   final MessageError error;
+  final List<FileMetadataData> attachments;
 }
 
 final class RelatedChatHistoryPreview {
@@ -2902,6 +2908,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     required String principalChatId,
     required String principalAccountJid,
   }) {
+    const attachmentPresentSql = '''
+(messages.file_metadata_i_d IS NOT NULL OR EXISTS (
+  SELECT 1 FROM message_attachments
+  WHERE message_attachments.chat_jid = messages.chat_jid
+    AND message_attachments.message_id = messages.stanza_i_d
+))''';
+    final attachmentColumns = fileMetadata.$columns
+        .map(
+          (column) =>
+              'preview_file.${column.$name} AS "preview_file.${column.$name}"',
+        )
+        .join(', ');
     return customSelect(
       '''
 WITH principal_chat AS (
@@ -2918,10 +2936,13 @@ WITH principal_chat AS (
     chats.unread_count,
     chats.last_change_timestamp,
     messages.stanza_i_d AS message_stanza_id,
+    messages.sender_jid AS message_sender_jid,
+    messages.sender_real_jid AS message_sender_real_jid,
     messages.body AS message_body,
     messages.subject AS message_subject,
     messages.timestamp AS message_timestamp,
-    messages.file_metadata_i_d IS NOT NULL AS message_has_attachment,
+    $attachmentPresentSql AS message_has_attachment,
+    messages.file_metadata_i_d AS message_file_metadata_id,
     messages.error AS message_error,
     row_number() OVER (
       PARTITION BY chats.jid
@@ -2941,18 +2962,27 @@ WITH principal_chat AS (
     AND (
       trim(coalesce(messages.body, '')) <> ''
       OR trim(coalesce(messages.subject, '')) <> ''
-      OR messages.file_metadata_i_d IS NOT NULL
+      OR $attachmentPresentSql
       OR messages.error <> 0
     )
 )
-SELECT *
+SELECT ranked_messages.*, $attachmentColumns
 FROM ranked_messages
+LEFT JOIN message_attachments AS preview_link
+  ON preview_link.chat_jid = ranked_messages.source_chat_id
+    AND preview_link.message_id = ranked_messages.message_stanza_id
+LEFT JOIN file_metadata AS preview_file
+  ON preview_file.id = ranked_messages.message_file_metadata_id
+    OR preview_file.id = preview_link.file_metadata_id
 WHERE message_rank <= 3
 ORDER BY
   CASE WHEN unread_count > 0 THEN 0 ELSE 1 END,
   last_change_timestamp DESC,
   source_chat_id ASC,
-  message_rank DESC
+  message_rank DESC,
+  CASE WHEN preview_file.id = message_file_metadata_id THEN 0 ELSE 1 END,
+  preview_link.sort_order ASC,
+  preview_file.id ASC
 ''',
       variables: <Variable<Object>>[
         Variable<String>(principalChatId),
@@ -2962,7 +2992,7 @@ ORDER BY
         Variable<int>(ChatType.chat.index),
         Variable<String>(principalAccountJid),
       ],
-      readsFrom: {chats, messages},
+      readsFrom: {chats, messages, messageAttachments, fileMetadata},
     );
   }
 
@@ -2970,11 +3000,41 @@ ORDER BY
     List<QueryRow> rows,
   ) {
     final previews = <String, RelatedChatHistoryPreview>{};
+    final rowsByMessage = <(String, String), List<QueryRow>>{};
     for (final row in rows) {
+      final key = (
+        row.read<String>('source_chat_id'),
+        row.read<String>('message_stanza_id'),
+      );
+      rowsByMessage.putIfAbsent(key, () => []).add(row);
+    }
+    for (final messageRows in rowsByMessage.values) {
+      final row = messageRows.first;
       final chatId = row.read<String>('source_chat_id');
+      final accountJid = row.read<String>('account_jid');
+      final senderJid = row.read<String>('message_sender_jid');
+      final attachments = <String, FileMetadataData>{};
+      for (final attachmentRow in messageRows) {
+        final attachmentId = attachmentRow.readNullable<String>(
+          'preview_file.id',
+        );
+        if (attachmentId != null && !attachments.containsKey(attachmentId)) {
+          attachments[attachmentId] = fileMetadata.map(
+            attachmentRow.data,
+            tablePrefix: 'preview_file',
+          );
+        }
+      }
       final messageErrorIndex = row.read<int>('message_error');
       final message = RelatedChatHistoryMessagePreview(
         stanzaId: row.read<String>('message_stanza_id'),
+        senderJid: senderJid,
+        isOutgoing: Message(
+          stanzaID: row.read<String>('message_stanza_id'),
+          chatId: chatId,
+          senderJid: senderJid,
+          senderRealJid: row.read<String?>('message_sender_real_jid'),
+        ).isFromAccount(accountJid),
         body: row.read<String?>('message_body'),
         subject: row.read<String?>('message_subject'),
         timestamp: row.read<DateTime>('message_timestamp').toUtc(),
@@ -2984,12 +3044,13 @@ ORDER BY
                 messageErrorIndex < MessageError.values.length
             ? MessageError.values[messageErrorIndex]
             : MessageError.unknown,
+        attachments: List<FileMetadataData>.unmodifiable(attachments.values),
       );
       final existing = previews[chatId];
       if (existing == null) {
         previews[chatId] = RelatedChatHistoryPreview(
           chatId: chatId,
-          accountJid: row.read<String>('account_jid'),
+          accountJid: accountJid,
           unreadCount: row.read<int>('unread_count'),
           lastChangeTimestamp: row
               .read<DateTime>('last_change_timestamp')

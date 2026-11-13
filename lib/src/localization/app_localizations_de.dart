@@ -9341,10 +9341,19 @@ class AppLocalizationsDe extends AppLocalizations {
       'Öffne den separaten Chat des Hauptkontos mit diesem Kontakt. Dieser Chat behält sein ursprüngliches Konto und seinen Verlauf.';
 
   @override
-  String get chatLinkedRelatedHistory => 'Zugehöriger verknüpfter Verlauf';
+  String get chatLinkedRelatedHistory => 'Verlauf verknüpfter Konten';
 
   @override
-  String get chatLinkedViewHistory => 'Verknüpften Verlauf anzeigen';
+  String get chatLinkedViewHistory => 'Unterhaltung anzeigen';
+
+  @override
+  String get chatHistoryImage => 'Bild';
+
+  @override
+  String get chatHistoryVideo => 'Video';
+
+  @override
+  String get chatHistoryFile => 'Datei';
 
   @override
   String chatLinkedUnread(int count) {

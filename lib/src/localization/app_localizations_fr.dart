@@ -9370,10 +9370,19 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ouvrir la discussion distincte du compte principal avec ce contact. Cette discussion conserve son compte d’origine et son historique.';
 
   @override
-  String get chatLinkedRelatedHistory => 'Historique lié associé';
+  String get chatLinkedRelatedHistory => 'Historique des comptes liés';
 
   @override
-  String get chatLinkedViewHistory => 'Voir l’historique lié';
+  String get chatLinkedViewHistory => 'Voir la conversation';
+
+  @override
+  String get chatHistoryImage => 'Image';
+
+  @override
+  String get chatHistoryVideo => 'Vidéo';
+
+  @override
+  String get chatHistoryFile => 'Fichier';
 
   @override
   String chatLinkedUnread(int count) {

@@ -9170,10 +9170,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Open a separate chat with this contact using your main account. This chat keeps its original account and history.';
 
   @override
-  String get chatLinkedRelatedHistory => 'Related linked history';
+  String get chatLinkedRelatedHistory => 'Linked account history';
 
   @override
-  String get chatLinkedViewHistory => 'View linked history';
+  String get chatLinkedViewHistory => 'View conversation';
+
+  @override
+  String get chatHistoryImage => 'Image';
+
+  @override
+  String get chatHistoryVideo => 'Video';
+
+  @override
+  String get chatHistoryFile => 'File';
 
   @override
   String chatLinkedUnread(int count) {

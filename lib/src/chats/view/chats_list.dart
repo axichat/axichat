@@ -485,6 +485,7 @@ class _EmailChatTitle extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         _ChatAvatar(
           chat: chat,
@@ -492,7 +493,7 @@ class _EmailChatTitle extends StatelessWidget {
           size: context.sizing.iconButtonIconSize,
         ),
         SizedBox(width: spacing.xs),
-        Expanded(
+        Flexible(
           child: _ChatTitleText(
             title: title,
             favorited: chat.favorited,
@@ -523,6 +524,58 @@ class _BlockedChatTileIndicator extends StatelessWidget {
           color: context.colorScheme.destructive,
         ),
       ),
+    );
+  }
+}
+
+class _ChatTileHeading extends StatelessWidget {
+  const _ChatTileHeading({required this.title, required this.accountJid});
+
+  final Widget title;
+  final String? accountJid;
+
+  @override
+  Widget build(BuildContext context) {
+    final address = accountJid;
+    if (address == null) return title;
+    if (context.designMode.isRefined) {
+      return OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: context.spacing.s,
+        overflowSpacing: context.spacing.xxs,
+        overflowAlignment: OverflowBarAlignment.start,
+        children: [
+          title,
+          AccountAddressLabel(
+            address: address,
+            triggerMode: TooltipTriggerMode.manual,
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: title),
+        SizedBox(width: context.spacing.s),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AxiTooltip(
+              triggerMode: TooltipTriggerMode.manual,
+              builder: (context) =>
+                  Text(context.l10n.chatsLinkedThrough(address)),
+              child: Text(
+                context.l10n.chatsThruAccount(address),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                semanticsLabel: context.l10n.chatsLinkedThrough(address),
+                style: context.textTheme.muted,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1230,71 +1283,34 @@ class _ChatListTileState extends State<ChatListTile> {
               selfIdentity: widget.selfIdentity,
               size: leadingAvatarSize,
             ),
-      titleWidget: Row(
-        crossAxisAlignment: context.designMode.isRefined
-            ? CrossAxisAlignment.baseline
-            : CrossAxisAlignment.center,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(
-            child: AxiTooltip(
-              triggerMode: TooltipTriggerMode.manual,
-              builder: (context) => Text(displayName),
-              child: isEmailChatRow
-                  ? _EmailChatTitle(
-                      chat: item,
-                      selfIdentity: widget.selfIdentity,
-                      title: displayName,
-                    )
-                  : item.type == ChatType.groupChat
-                  ? _GroupChatTitle(
-                      title: displayName,
-                      favorited: item.favorited,
-                    )
-                  : item.isAxiImServerAnnouncementThread
-                  ? _VerifiedChatTitle(
-                      title: displayName,
-                      favorited: item.favorited,
-                    )
-                  : _ChatTitleText(
-                      title: displayName,
-                      favorited: item.favorited,
-                      style: context.designMode.isRefined
-                          ? (showUnreadBadge
-                                ? context.textTheme.chatTitleUnread
-                                : context.textTheme.chatTitle)
-                          : context.textTheme.small.strong,
-                    ),
-            ),
-          ),
-          if (_linkedAccountJid case final accountJid?) ...[
-            SizedBox(width: spacing.s),
-            Flexible(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: context.designMode.isRefined
-                    ? AccountAddressLabel(
-                        address: accountJid,
-                        textAlign: TextAlign.end,
-                        triggerMode: TooltipTriggerMode.manual,
-                      )
-                    : AxiTooltip(
-                        triggerMode: TooltipTriggerMode.manual,
-                        builder: (context) =>
-                            Text(l10n.chatsLinkedThrough(accountJid)),
-                        child: Text(
-                          l10n.chatsThruAccount(accountJid),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          semanticsLabel: l10n.chatsLinkedThrough(accountJid),
-                          style: context.textTheme.muted,
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        ],
+      titleWidget: _ChatTileHeading(
+        accountJid: _linkedAccountJid,
+        title: AxiTooltip(
+          triggerMode: TooltipTriggerMode.manual,
+          builder: (context) => Text(displayName),
+          child: isEmailChatRow
+              ? _EmailChatTitle(
+                  chat: item,
+                  selfIdentity: widget.selfIdentity,
+                  title: displayName,
+                )
+              : item.type == ChatType.groupChat
+              ? _GroupChatTitle(title: displayName, favorited: item.favorited)
+              : item.isAxiImServerAnnouncementThread
+              ? _VerifiedChatTitle(
+                  title: displayName,
+                  favorited: item.favorited,
+                )
+              : _ChatTitleText(
+                  title: displayName,
+                  favorited: item.favorited,
+                  style: context.designMode.isRefined
+                      ? (showUnreadBadge
+                            ? context.textTheme.chatTitleUnread
+                            : context.textTheme.chatTitle)
+                      : context.textTheme.small.strong,
+                ),
+        ),
       ),
       subtitleSpan: subtitlePreview,
       subtitlePlaceholder: l10n.chatEmptyMessages,
@@ -1354,7 +1370,7 @@ class _ChatListTileState extends State<ChatListTile> {
           final inset = scaled(iconCutoutDepth);
           final bodyWidth = (maxWidth - inset).clamp(0.0, maxWidth);
           return SizedBox(
-            width: bodyWidth,
+            width: context.designMode.isRefined ? maxWidth : bodyWidth,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

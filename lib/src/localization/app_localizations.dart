@@ -15839,14 +15839,32 @@ abstract class AppLocalizations {
   /// No description provided for @chatLinkedRelatedHistory.
   ///
   /// In en, this message translates to:
-  /// **'Related linked history'**
+  /// **'Linked account history'**
   String get chatLinkedRelatedHistory;
 
   /// No description provided for @chatLinkedViewHistory.
   ///
   /// In en, this message translates to:
-  /// **'View linked history'**
+  /// **'View conversation'**
   String get chatLinkedViewHistory;
+
+  /// No description provided for @chatHistoryImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get chatHistoryImage;
+
+  /// No description provided for @chatHistoryVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get chatHistoryVideo;
+
+  /// No description provided for @chatHistoryFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get chatHistoryFile;
 
   /// No description provided for @chatLinkedUnread.
   ///

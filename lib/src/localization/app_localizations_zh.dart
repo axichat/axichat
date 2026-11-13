@@ -8717,10 +8717,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '打开主账户与此联系人的独立聊天。当前聊天会保留原有账户和历史记录。';
 
   @override
-  String get chatLinkedRelatedHistory => '相关的已关联历史记录';
+  String get chatLinkedRelatedHistory => '关联账号的聊天记录';
 
   @override
-  String get chatLinkedViewHistory => '查看已关联历史记录';
+  String get chatLinkedViewHistory => '查看对话';
+
+  @override
+  String get chatHistoryImage => '图片';
+
+  @override
+  String get chatHistoryVideo => '视频';
+
+  @override
+  String get chatHistoryFile => '文件';
 
   @override
   String chatLinkedUnread(int count) {
@@ -18361,10 +18370,19 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '開啟主帳戶與此聯絡人的獨立聊天。目前聊天會保留原有帳戶和歷史記錄。';
 
   @override
-  String get chatLinkedRelatedHistory => '相關的已連結記錄';
+  String get chatLinkedRelatedHistory => '連結帳戶的聊天記錄';
 
   @override
-  String get chatLinkedViewHistory => '查看已連結記錄';
+  String get chatLinkedViewHistory => '查看對話';
+
+  @override
+  String get chatHistoryImage => '圖片';
+
+  @override
+  String get chatHistoryVideo => '影片';
+
+  @override
+  String get chatHistoryFile => '檔案';
 
   @override
   String chatLinkedUnread(int count) {

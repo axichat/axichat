@@ -9329,10 +9329,19 @@ class AppLocalizationsEs extends AppLocalizations {
       'Abre el chat independiente de la cuenta principal con este contacto. Este chat conserva su cuenta original y su historial.';
 
   @override
-  String get chatLinkedRelatedHistory => 'Historial vinculado relacionado';
+  String get chatLinkedRelatedHistory => 'Historial de cuentas vinculadas';
 
   @override
-  String get chatLinkedViewHistory => 'Ver historial vinculado';
+  String get chatLinkedViewHistory => 'Ver conversación';
+
+  @override
+  String get chatHistoryImage => 'Imagen';
+
+  @override
+  String get chatHistoryVideo => 'Vídeo';
+
+  @override
+  String get chatHistoryFile => 'Archivo';
 
   @override
   String chatLinkedUnread(int count) {

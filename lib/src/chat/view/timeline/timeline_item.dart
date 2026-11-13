@@ -12,6 +12,7 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
     required this.notices,
     required this.banner,
     required this.unreadDividerKey,
+    required this.peerDisplayName,
   });
 
   final ChatTimelineSpecialItem item;
@@ -21,6 +22,7 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
   final Widget? notices;
   final Widget? banner;
   final GlobalKey unreadDividerKey;
+  final String? peerDisplayName;
 
   @override
   Widget build(BuildContext context) => switch (item) {
@@ -63,21 +65,23 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
     ),
     ChatTimelineRelatedHistoryItem(:final sources) => _RelatedChatHistoryShelf(
       sources: sources,
+      peerDisplayName: peerDisplayName,
     ),
   };
 }
 
 class _RelatedChatHistoryShelf extends StatelessWidget {
-  const _RelatedChatHistoryShelf({required this.sources});
+  const _RelatedChatHistoryShelf({
+    required this.sources,
+    required this.peerDisplayName,
+  });
 
   final List<RelatedChatHistoryPreview> sources;
+  final String? peerDisplayName;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final timestampFormat = intl.DateFormat.yMMMd(
-      context.l10n.localeName,
-    ).add_jm();
     return Padding(
       padding: EdgeInsets.all(spacing.m),
       child: AxiModalSurface(
@@ -95,58 +99,215 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
                 ),
                 SizedBox(width: spacing.s),
                 Expanded(
-                  child: Text(
-                    context.l10n.chatLinkedRelatedHistory,
-                    style: context.textTheme.h4,
+                  child: AxiSelectionArea(
+                    child: Text(
+                      context.l10n.chatLinkedRelatedHistory,
+                      style: context.textTheme.fieldLabel,
+                    ),
                   ),
                 ),
               ],
             ),
-            for (final source in sources) ...[
-              Text(source.accountJid, style: context.textTheme.muted),
-              for (final message in source.messages)
-                AxiListButton(
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  onPressed: () => unawaited(
-                    context.read<ChatsCubit>().openImportantMessage(
-                      jid: source.chatId,
-                      messageReferenceId: message.stanzaId,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        message.body?.trim().isNotEmpty == true
-                            ? message.body!.trim()
-                            : message.subject?.trim().isNotEmpty == true
-                            ? message.subject!.trim()
-                            : message.hasAttachment
-                            ? context.l10n.chatAttachmentTooltip
-                            : message.error.label(context.l10n),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.small,
-                      ),
-                      Text(
-                        timestampFormat.format(message.timestamp.toLocal()),
-                        style: context.textTheme.muted,
-                      ),
-                    ],
-                  ),
-                ),
-              AxiButton.ghost(
-                onPressed: () => unawaited(
-                  context.read<ChatsCubit>().openChat(jid: source.chatId),
-                ),
-                child: Text(context.l10n.chatLinkedViewHistory),
+            for (var index = 0; index < sources.length; index++) ...[
+              if (index > 0) const AxiListDivider(),
+              _RelatedChatHistorySource(
+                source: sources[index],
+                peerDisplayName: peerDisplayName,
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RelatedChatHistorySource extends StatelessWidget {
+  const _RelatedChatHistorySource({
+    required this.source,
+    required this.peerDisplayName,
+  });
+
+  final RelatedChatHistoryPreview source;
+  final String? peerDisplayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing.xs,
+      children: [
+        Row(
+          children: [
+            AccountAxiAvatar(
+              accountJid: source.accountJid,
+              size: context.sizing.iconButtonIconSize,
+            ),
+            SizedBox(width: spacing.s),
+            Expanded(
+              child: AxiSelectionArea(
+                child: Text(
+                  source.accountJid,
+                  style: context.textTheme.supporting,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ),
+        for (var index = 0; index < source.messages.length; index++) ...[
+          if (index == 0 ||
+              !DateUtils.isSameDay(
+                source.messages[index - 1].timestamp.toLocal(),
+                source.messages[index].timestamp.toLocal(),
+              ))
+            Padding(
+              padding: EdgeInsets.only(
+                top: spacing.xs,
+                left: spacing.m,
+                right: spacing.m,
+              ),
+              child: AxiSelectionArea(
+                child: Text(
+                  intl.DateFormat.yMMMd(
+                    context.l10n.localeName,
+                  ).format(source.messages[index].timestamp.toLocal()),
+                  style: context.textTheme.metadata,
+                ),
+              ),
+            ),
+          _RelatedChatHistoryMessage(
+            chatId: source.chatId,
+            message: source.messages[index],
+            peerDisplayName: peerDisplayName,
+          ),
+        ],
+        AxiButton.ghost(
+          onPressed: () => unawaited(
+            context.read<ChatsCubit>().openChat(jid: source.chatId),
+          ),
+          child: Text(context.l10n.chatLinkedViewHistory),
+        ),
+      ],
+    );
+  }
+}
+
+class _RelatedChatHistoryMessage extends StatelessWidget {
+  const _RelatedChatHistoryMessage({
+    required this.chatId,
+    required this.message,
+    required this.peerDisplayName,
+  });
+
+  final String chatId;
+  final RelatedChatHistoryMessagePreview message;
+  final String? peerDisplayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final split = ChatSubjectCodec.splitDisplayBody(
+      body: message.body,
+      subject: message.subject,
+    );
+    final subject = split.subject?.trim() ?? '';
+    final body = ChatSubjectCodec.previewBodyText(
+      subject.isEmpty
+          ? split.body
+          : ChatSubjectCodec.stripRepeatedSubject(
+              body: split.body,
+              subject: subject,
+            ),
+    ).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final attachments = message.attachments
+        .map((attachment) {
+          if (attachment.filename.trim().isNotEmpty) {
+            return attachment.filename.trim();
+          }
+          return switch (attachment.mediaKind) {
+            FileMetadataMediaKind.image => context.l10n.chatHistoryImage,
+            FileMetadataMediaKind.video => context.l10n.chatHistoryVideo,
+            FileMetadataMediaKind.file => context.l10n.chatHistoryFile,
+          };
+        })
+        .join(' · ');
+    final sender = message.isOutgoing
+        ? context.l10n.chatSenderYou
+        : peerDisplayName?.trim().isNotEmpty == true
+        ? peerDisplayName!.trim()
+        : message.senderJid;
+    final timestamp = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(message.timestamp.toLocal()),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return AxiListButton(
+      trailing: Icon(
+        LucideIcons.chevronRight,
+        size: context.sizing.menuItemIconSize,
+      ),
+      onPressed: () => unawaited(
+        context.read<ChatsCubit>().openImportantMessage(
+          jid: chatId,
+          messageReferenceId: message.stanzaId,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing.xxs,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: sender, style: context.textTheme.fieldLabel),
+                WidgetSpan(child: SizedBox(width: spacing.s)),
+                TextSpan(text: timestamp, style: context.textTheme.metadata),
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (subject.isNotEmpty)
+                  TextSpan(
+                    text: subject,
+                    style: context.textTheme.chatPreviewSubject,
+                  ),
+                if (subject.isNotEmpty && body.isNotEmpty)
+                  const TextSpan(text: ' - '),
+                if (body.isNotEmpty) TextSpan(text: body),
+                if (attachments.isNotEmpty) ...[
+                  if (subject.isNotEmpty || body.isNotEmpty)
+                    const TextSpan(text: ' · '),
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(end: spacing.xs),
+                      child: Icon(
+                        LucideIcons.paperclip,
+                        size: context.sizing.menuItemIconSize,
+                        color: context.colorScheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                  TextSpan(text: attachments),
+                ] else if (subject.isEmpty && body.isEmpty)
+                  TextSpan(
+                    text: message.hasAttachment
+                        ? context.l10n.chatAttachmentTooltip
+                        : message.error.label(context.l10n),
+                  ),
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.supporting,
+          ),
+        ],
       ),
     );
   }
@@ -474,6 +635,7 @@ class _ChatTimelineItemView extends StatelessWidget {
         notices: overlayNotices,
         banner: composerOverlayBanner,
         unreadDividerKey: unreadDividerKey,
+        peerDisplayName: resolvedDirectChatDisplayName,
       );
     }
     if (currentItem case final ChatTimelineMessageItem timelineMessageItem) {
