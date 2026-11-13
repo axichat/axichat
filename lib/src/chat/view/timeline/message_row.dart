@@ -487,7 +487,12 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              actionBar,
+              Align(
+                alignment: alignRight
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: actionBar,
+              ),
               _MessageActionWrapBottomAnchor(
                 messageId: messageId,
                 registry: bubbleTopAnchorRegistry,

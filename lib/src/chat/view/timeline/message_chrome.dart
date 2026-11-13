@@ -1090,6 +1090,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       sendingAvailable: state.canResendMessage(messageModel),
       readOnly: readOnly,
       self: self,
+      alignRight: alignRight,
       multiSelectActive: multiSelectActive,
       canTogglePins: canTogglePins,
       canReact: canReact,

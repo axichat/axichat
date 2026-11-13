@@ -22,6 +22,7 @@ _resolveTimelineMessageChromeActions({
   required bool sendingAvailable,
   required bool readOnly,
   required bool self,
+  required bool alignRight,
   required bool multiSelectActive,
   required bool canTogglePins,
   required bool canReact,
@@ -185,7 +186,10 @@ _resolveTimelineMessageChromeActions({
   return (
     actionBar: AxiMenu.inline(
       actions: contextMenuActions,
-      inlineAlignment: WrapAlignment.center,
+      inlineAlignment:
+          alignRight == (Directionality.of(context) == TextDirection.ltr)
+          ? WrapAlignment.end
+          : WrapAlignment.start,
     ),
     reactionManager: reactionManager,
     onBubbleTap: callbacks.onBubbleTap,
