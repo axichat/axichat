@@ -114,17 +114,22 @@ class AxiMenu extends StatefulWidget {
     this.maxHeight,
     this.footer,
     this.initialItemKey,
-  }) : isInline = false;
+  }) : isInline = false,
+       inlineAlignment = WrapAlignment.start;
 
-  const AxiMenu.inline({super.key, required this.actions})
-    : isInline = true,
-      minWidth = null,
-      maxWidth = null,
-      maxHeight = null,
-      footer = null,
-      initialItemKey = null;
+  const AxiMenu.inline({
+    super.key,
+    required this.actions,
+    this.inlineAlignment = WrapAlignment.start,
+  }) : isInline = true,
+       minWidth = null,
+       maxWidth = null,
+       maxHeight = null,
+       footer = null,
+       initialItemKey = null;
 
   final bool isInline;
+  final WrapAlignment inlineAlignment;
   final List<AxiMenuAction> actions;
   final double? minWidth;
   final double? maxWidth;
@@ -235,6 +240,7 @@ class _AxiMenuState extends State<AxiMenu> {
           : AxiMenuDismissScope.maybeOf(context)?.onTraverseOutside,
       child: widget.isInline
           ? Wrap(
+              alignment: widget.inlineAlignment,
               spacing: context.spacing.s,
               runSpacing: context.spacing.s,
               children: items,

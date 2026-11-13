@@ -352,6 +352,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                               ),
                             SizedBox(height: context.spacing.m),
                             AxiMenu.inline(
+                              inlineAlignment: WrapAlignment.center,
                               actions: messageActions(
                                 context,
                                 message: view.message,

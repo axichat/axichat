@@ -183,7 +183,10 @@ _resolveTimelineMessageChromeActions({
           onDetails: callbacks.onDetails,
         );
   return (
-    actionBar: AxiMenu.inline(actions: contextMenuActions),
+    actionBar: AxiMenu.inline(
+      actions: contextMenuActions,
+      inlineAlignment: WrapAlignment.center,
+    ),
     reactionManager: reactionManager,
     onBubbleTap: callbacks.onBubbleTap,
     contextMenuActions: contextMenuActions,

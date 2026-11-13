@@ -417,6 +417,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     controller: _controller,
     child: Focus(
       focusNode: _entryNode,
+      skipTraversal: false,
       autofocus: widget.autofocus,
       includeSemantics: false,
       onKeyEvent: _handleKeyEvent,
