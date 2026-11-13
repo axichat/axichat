@@ -65,7 +65,6 @@ enum CalendarTaskListSortMode {
 }
 
 enum GlobalSettingId {
-  uiDesignMode,
   language,
   themeMode,
   colorScheme,
@@ -134,7 +133,6 @@ enum GlobalSettingId {
   };
 
   static const Set<GlobalSettingId> deviceOnlySettings = {
-    uiDesignMode,
     themeMode,
     colorScheme,
     desktopLayout,
@@ -206,10 +204,6 @@ abstract class SettingsState with _$SettingsState {
   const factory SettingsState({
     @Default(AppLanguage.english) AppLanguage language,
     @Default(ThemeMode.system) ThemeMode themeMode,
-    // ignore: invalid_annotation_target
-    @JsonKey(fromJson: UiDesignMode.fromJson)
-    @Default(UiDesignMode.current)
-    UiDesignMode uiDesignMode,
     @Default(ShadColor.neutral) ShadColor shadColor,
     @Default(0.4) double desktopPrimaryPaneFraction,
     @Default(AppIconStyle.whiteOnBlack) AppIconStyle appIconStyle,

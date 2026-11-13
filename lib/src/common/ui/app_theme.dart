@@ -152,7 +152,7 @@ class AppTheme {
     required Brightness brightness,
     required TargetPlatform platform,
     ChatNeutrals neutrals = const ChatNeutrals(),
-    UiDesignMode designMode = UiDesignMode.current,
+    UiDesignMode designMode = UiDesignMode.refined,
   }) {
     final bool useAppleSystemTypography =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;

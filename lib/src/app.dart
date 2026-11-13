@@ -908,14 +908,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         final localeOverride = state.language.locale;
         const chatNeutrals = ChatNeutrals();
         final lightTheme = AppTheme.build(
-          designMode: state.uiDesignMode,
           shadColor: state.shadColor,
           brightness: Brightness.light,
           platform: defaultTargetPlatform,
           neutrals: chatNeutrals,
         );
         final darkTheme = AppTheme.build(
-          designMode: state.uiDesignMode,
           shadColor: state.shadColor,
           brightness: Brightness.dark,
           platform: defaultTargetPlatform,
@@ -938,35 +936,29 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
             final baseSpacing = env.isDesktopPlatform
                 ? axiCompactSpacing
                 : axiSpacing;
-            final spacing = state.uiDesignMode.isRefined
-                ? baseSpacing.copyWith(xxs: 4)
-                : baseSpacing;
+            final spacing = baseSpacing.copyWith(xxs: 4);
             final baseSizing = env.isDesktopPlatform
                 ? axiCompactSizing
                 : axiSizing;
-            final sizing = state.uiDesignMode.isRefined
-                ? baseSizing.copyWith(
-                    iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
-                    chatTileMinHeight: 56,
-                    buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
-                    popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
-                    popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
-                    popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
-                    compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
-                    avatarTransportBadgeSize: 12,
-                  )
-                : baseSizing;
+            final sizing = baseSizing.copyWith(
+              iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
+              chatTileMinHeight: 56,
+              buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
+              popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
+              popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
+              popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
+              compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
+              avatarTransportBadgeSize: 12,
+            );
             final baseMotion = env.isDesktopPlatform
                 ? axiDesktopMotion
                 : axiMotion;
-            final motion = state.uiDesignMode.isRefined
-                ? baseMotion.copyWith(
-                    buttonBounceScale: 0.98,
-                    buttonCompactBounceScale: 0.97,
-                    iconButtonBounceScale: 0.97,
-                    iconButtonCompactBounceScale: 0.97,
-                  )
-                : baseMotion;
+            final motion = baseMotion.copyWith(
+              buttonBounceScale: 0.98,
+              buttonCompactBounceScale: 0.97,
+              iconButtonBounceScale: 0.97,
+              iconButtonCompactBounceScale: 0.97,
+            );
             final bool useAppleSystemTypography = theme.platform.isApple;
             final shadTheme = theme.brightness == Brightness.light
                 ? lightTheme
@@ -1024,28 +1016,8 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     fontFamily: interFontFamily,
                     fontFamilyFallback: interFontFallback,
                   );
-            final appBarTitleStyle = state.uiDesignMode.isRefined
-                ? shadTheme.textTheme.pageTitle
-                : useAppleSystemTypography
-                ? shadTheme.textTheme.h4.copyWith(
-                    color: materialColors.foreground,
-                  )
-                : shadTheme.textTheme.h4.copyWith(
-                    fontFamily: interFontFamily,
-                    fontFamilyFallback: interFontFallback,
-                    color: materialColors.foreground,
-                  );
-            final modalTitleStyle = state.uiDesignMode.isRefined
-                ? shadTheme.textTheme.sectionTitle
-                : useAppleSystemTypography
-                ? shadTheme.textTheme.large.copyWith(
-                    color: materialColors.foreground,
-                  )
-                : shadTheme.textTheme.large.copyWith(
-                    fontFamily: interFontFamily,
-                    fontFamilyFallback: interFontFallback,
-                    color: materialColors.foreground,
-                  );
+            final appBarTitleStyle = shadTheme.textTheme.pageTitle;
+            final modalTitleStyle = shadTheme.textTheme.sectionTitle;
             return theme.copyWith(
               iconTheme: const IconThemeData(size: axiIconSize),
               textTheme: textThemeWithEmojiFallback,
@@ -1160,7 +1132,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                   (extension) => extension is! ChatThemeTokens,
                 ),
                 chatTokens,
-                UiDesignTheme(state.uiDesignMode),
+                const UiDesignTheme(UiDesignMode.refined),
                 axiBorders,
                 axiRadii,
                 spacing,
@@ -1984,7 +1956,7 @@ extension ThemeExtension on BuildContext {
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;
 
   UiDesignMode get designMode =>
-      Theme.of(this).extension<UiDesignTheme>()?.mode ?? UiDesignMode.current;
+      Theme.of(this).extension<UiDesignTheme>()?.mode ?? UiDesignMode.refined;
 
   ShadTextTheme get textTheme => ShadTheme.of(this).textTheme;
 

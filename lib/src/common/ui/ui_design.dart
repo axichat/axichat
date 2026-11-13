@@ -9,14 +9,6 @@ enum UiDesignMode {
   refined;
 
   bool get isRefined => this == refined;
-
-  static UiDesignMode fromJson(String? value) => switch (value) {
-    null || 'current' => current,
-    'refined' || 'experimental' => refined,
-    _ => throw FormatException('Unknown UI design mode: $value'),
-  };
-
-  UiDesignMode withRefined(bool enabled) => enabled ? refined : current;
 }
 
 class UiDesignTheme extends ThemeExtension<UiDesignTheme> {

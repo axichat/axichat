@@ -13,7 +13,6 @@ import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
-import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -87,7 +86,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       'device_appearance_migration_pending';
   static const String _settingsEnvelopeCalendarViewMigrationKey =
       'device_calendar_view_migration_pending';
-  static const String _uiDesignModeJsonKey = 'ui_design_mode';
   static const String _themeModeJsonKey = 'theme_mode';
   static const String _shadColorJsonKey = 'shad_color';
   static const String _desktopPrimaryPaneFractionJsonKey =
@@ -178,13 +176,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _emitLocalSettingsState(
       state.copyWith(language: language),
       changedSettingIds: const {GlobalSettingId.language},
-    );
-  }
-
-  Future<void> updateUiDesignMode(UiDesignMode mode) async {
-    await _emitLocalSettingsState(
-      state.copyWith(uiDesignMode: mode),
-      changedSettingIds: const {GlobalSettingId.uiDesignMode},
     );
   }
 
@@ -1761,12 +1752,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     SettingsState nextState,
     Set<GlobalSettingId> changedSettingIds,
   ) {
-    if (changedSettingIds.contains(GlobalSettingId.uiDesignMode) ||
-        changedSettingIds.contains(GlobalSettingId.themeMode) ||
+    if (changedSettingIds.contains(GlobalSettingId.themeMode) ||
         changedSettingIds.contains(GlobalSettingId.colorScheme) ||
         changedSettingIds.contains(GlobalSettingId.desktopLayout)) {
       _bootstrapState = _bootstrapState.copyWith(
-        uiDesignMode: nextState.uiDesignMode,
         themeMode: nextState.themeMode,
         shadColor: nextState.shadColor,
         desktopPrimaryPaneFraction: nextState.desktopPrimaryPaneFraction,
@@ -1808,7 +1797,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   SettingsState _bootstrapStateFrom(SettingsState state) {
     return SettingsState(
       language: state.language,
-      uiDesignMode: state.uiDesignMode,
       themeMode: state.themeMode,
       shadColor: state.shadColor,
       desktopPrimaryPaneFraction: state.desktopPrimaryPaneFraction,
@@ -1836,8 +1824,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   SettingsState _withBootstrapDeviceSettings(SettingsState state) {
-    if (state.uiDesignMode == _bootstrapState.uiDesignMode &&
-        state.themeMode == _bootstrapState.themeMode &&
+    if (state.themeMode == _bootstrapState.themeMode &&
         state.shadColor == _bootstrapState.shadColor &&
         state.desktopPrimaryPaneFraction ==
             _bootstrapState.desktopPrimaryPaneFraction &&
@@ -1856,7 +1843,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return state;
     }
     return state.copyWith(
-      uiDesignMode: _bootstrapState.uiDesignMode,
       themeMode: _bootstrapState.themeMode,
       shadColor: _bootstrapState.shadColor,
       desktopPrimaryPaneFraction: _bootstrapState.desktopPrimaryPaneFraction,
@@ -1883,7 +1869,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   Map<String, dynamic> _accountJsonFromState(SettingsState state) {
     return Map<String, dynamic>.from(state.toJson())
-      ..remove(_uiDesignModeJsonKey)
       ..remove(_themeModeJsonKey)
       ..remove(_shadColorJsonKey)
       ..remove(_desktopPrimaryPaneFractionJsonKey)

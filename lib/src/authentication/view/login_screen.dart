@@ -20,7 +20,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
-import 'package:axichat/src/settings/view/design_preview_controls.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -272,12 +271,6 @@ class _LoginScreenState extends State<LoginScreen>
                                     child: LanguageSelector(
                                       compact: true,
                                       labelStyle: LanguageLabelStyle.compact,
-                                    ),
-                                  ),
-                                  SizedBox(width: spacing.s),
-                                  Flexible(
-                                    child: DesignPreviewButton(
-                                      compact: context.designMode.isRefined,
                                     ),
                                   ),
                                   if (kDebugMode &&

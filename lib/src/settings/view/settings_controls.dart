@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
-import 'package:axichat/src/settings/view/design_preview_controls.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -261,7 +260,7 @@ class _SettingsControlsState extends State<SettingsControls> {
           children: [
             if (emailEnabled)
               _FeedbackFormCard(
-                visible: kDebugMode || state.feedbackPromptVisible,
+                visible: state.feedbackPromptVisible,
                 recipientAddress: feedbackEmail,
                 accountJid: profileJid,
                 promptActionsVisible: true,
@@ -427,10 +426,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               label: context.l10n.settingsSectionAppearance,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
-            ),
-            Padding(
-              padding: EdgeInsets.all(spacing.m),
-              child: const DesignPreviewControls(),
             ),
             _SettingsControlRow(
               title: context.l10n.settingsLanguage,
