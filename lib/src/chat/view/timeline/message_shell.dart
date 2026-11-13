@@ -211,6 +211,7 @@ _resolveTimelineMessageRowDecorations({
   required double bubbleBottomCutoutPadding,
   required Object bubbleContentKey,
   required List<Widget> bubbleExtraChildren,
+  required bool hasBubbleText,
   required BoxConstraints bubbleExtraConstraints,
   required List<BoxShadow> bubbleShadows,
   required bool hasAvatarSlot,
@@ -249,15 +250,19 @@ _resolveTimelineMessageRowDecorations({
   );
   final extrasAligned = bubbleExtraChildren.isEmpty
       ? const SizedBox.shrink()
-      : _ChatTimelineMessageExtrasView(
-          alignRight: alignRight,
-          isSelected: isSelected,
-          bubbleBottomCutoutPadding: bubbleBottomCutoutPadding,
-          bubbleContentKey: bubbleContentKey,
-          bubbleExtraChildren: bubbleExtraChildren,
-          bubbleExtraConstraints: bubbleExtraConstraints,
-          extraShadows: bubbleShadows,
-          onTap: onBubbleTap,
+      : _ChatHistoryFocusScope(
+          highlighted:
+              !hasBubbleText && _ChatHistoryFocusScope.highlightedOf(context),
+          child: _ChatTimelineMessageExtrasView(
+            alignRight: alignRight,
+            isSelected: isSelected,
+            bubbleBottomCutoutPadding: bubbleBottomCutoutPadding,
+            bubbleContentKey: bubbleContentKey,
+            bubbleExtraChildren: bubbleExtraChildren,
+            bubbleExtraConstraints: bubbleExtraConstraints,
+            extraShadows: bubbleShadows,
+            onTap: onBubbleTap,
+          ),
         );
   final senderLabel = _senderLabelForTimelineMessage(
     context: context,
@@ -567,6 +572,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       bubbleBottomCutoutPadding: shellData.bubbleBottomCutoutPadding,
       bubbleContentKey: bubbleContentData.bubbleContentKey,
       bubbleExtraChildren: bubbleContentData.bubbleExtraChildren,
+      hasBubbleText: bubbleContentData.bubbleTextChildren.isNotEmpty,
       bubbleExtraConstraints: shellData.bubbleExtraConstraints,
       bubbleShadows: shellData.bubbleShadows,
       hasAvatarSlot: shellData.hasAvatarSlot,

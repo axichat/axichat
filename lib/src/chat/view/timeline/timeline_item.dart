@@ -86,6 +86,9 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
       padding: EdgeInsets.all(spacing.m),
       child: AxiModalSurface(
         padding: EdgeInsets.all(spacing.s),
+        borderColor: _ChatHistoryFocusScope.highlightedOf(context)
+            ? context.colorScheme.ring
+            : context.borderSide.color,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: spacing.s,

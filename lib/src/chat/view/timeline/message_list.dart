@@ -213,6 +213,25 @@ class _ChatHistoryScope extends InheritedWidget {
 bool _isKeyboardHistoryItem(ChatTimelineItem item) =>
     item is ChatTimelineMessageItem || item is ChatTimelineRelatedHistoryItem;
 
+class _ChatHistoryFocusScope extends InheritedWidget {
+  const _ChatHistoryFocusScope({
+    required this.highlighted,
+    required super.child,
+  });
+
+  final bool highlighted;
+
+  static bool highlightedOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_ChatHistoryFocusScope>()
+          ?.highlighted ??
+      false;
+
+  @override
+  bool updateShouldNotify(_ChatHistoryFocusScope oldWidget) =>
+      highlighted != oldWidget.highlighted;
+}
+
 class _ChatHistoryRow extends StatefulWidget {
   const _ChatHistoryRow({
     required this.item,
@@ -239,7 +258,10 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
   void initState() {
     super.initState();
     _contentFocusNode.addListener(_contentFocusChanged);
+    FocusManager.instance.addHighlightModeListener(_highlightModeChanged);
   }
+
+  void _highlightModeChanged(FocusHighlightMode mode) => setState(() {});
 
   void _contentFocusChanged() => setState(() {
     if (!_contentFocusNode.hasFocus) _readingContent = false;
@@ -262,6 +284,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_highlightModeChanged);
     _contentFocusNode.dispose();
     super.dispose();
   }
@@ -295,18 +318,12 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
           },
           child: AnimatedBuilder(
             animation: rowNode,
-            builder: (context, child) => DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: context.radius,
-                  side: context.borderSide.copyWith(
-                    color: rowNode.hasPrimaryFocus
-                        ? context.colorScheme.ring
-                        : Colors.transparent,
-                  ),
-                ),
-              ),
-              child: child,
+            builder: (context, child) => _ChatHistoryFocusScope(
+              highlighted:
+                  rowNode.hasPrimaryFocus &&
+                  FocusManager.instance.highlightMode ==
+                      FocusHighlightMode.traditional,
+              child: child!,
             ),
             child: Semantics(
               onTap: _enterContent,

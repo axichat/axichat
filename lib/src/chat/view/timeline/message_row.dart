@@ -383,7 +383,13 @@ class _ChatTimelineBubbleView extends StatelessWidget {
           child: ChatBubbleSurface(
             alignRight: alignRight,
             backgroundColor: bubbleSurfaceColor,
-            borderColor: bubbleSurfaceBorder,
+            borderColor:
+                showBubbleSurface &&
+                    _ChatHistoryFocusScope.highlightedOf(context)
+                ? bubbleSurfaceColor == context.colorScheme.primary
+                      ? context.colorScheme.primaryForeground
+                      : context.colorScheme.ring
+                : bubbleSurfaceBorder,
             borderRadius: bubbleBorderRadius,
             shadowOpacity: showBubbleSurface ? shadowValue : 0.0,
             shadows: bubbleShadows.isNotEmpty

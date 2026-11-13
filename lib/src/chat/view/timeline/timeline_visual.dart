@@ -392,11 +392,61 @@ class _MessageExtraShadow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(shape: shape, shadows: shadows),
-      child: child,
+    return CustomPaint(
+      foregroundPainter: _ChatHistoryFocusScope.highlightedOf(context)
+          ? _MessageExtraFocusPainter(
+              shape: shape,
+              borderSide: context.borderSide.copyWith(
+                color: context.colorScheme.ring,
+              ),
+              backingColor: context.colorScheme.background,
+              textDirection: Directionality.of(context),
+            )
+          : null,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(shape: shape, shadows: shadows),
+        child: child,
+      ),
     );
   }
+}
+
+class _MessageExtraFocusPainter extends CustomPainter {
+  const _MessageExtraFocusPainter({
+    required this.shape,
+    required this.borderSide,
+    required this.backingColor,
+    required this.textDirection,
+  });
+
+  final ShapeBorder shape;
+  final BorderSide borderSide;
+  final Color backingColor;
+  final TextDirection textDirection;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = shape.getOuterPath(
+      Offset.zero & size,
+      textDirection: textDirection,
+    );
+    canvas
+      ..save()
+      ..clipPath(path)
+      ..drawPath(
+        path,
+        borderSide.copyWith(color: backingColor).scale(4).toPaint(),
+      )
+      ..drawPath(path, borderSide.scale(2).toPaint())
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_MessageExtraFocusPainter oldDelegate) =>
+      shape != oldDelegate.shape ||
+      borderSide != oldDelegate.borderSide ||
+      backingColor != oldDelegate.backingColor ||
+      textDirection != oldDelegate.textDirection;
 }
 
 class _MessageExtrasColumn extends StatelessWidget {
