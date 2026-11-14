@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
@@ -44,6 +45,7 @@ part 'database/chat_archive_transitions.dart';
 part 'database/chat_message_accessors.dart';
 part 'database/contact_file_accessors.dart';
 part 'database/email_safety_accessors.dart';
+part 'database/email_recipient_queries.dart';
 part 'database/local_state_accessors.dart';
 part 'database/migrations.dart';
 part 'database/message_support_accessors.dart';
@@ -447,6 +449,11 @@ abstract interface class XmppDatabase implements Database {
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
     int limit,
     bool ascending,
   });
@@ -458,6 +465,11 @@ abstract interface class XmppDatabase implements Database {
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
     int limit = 200,
     bool ascending = false,
   });
@@ -834,6 +846,73 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> seedSystemMessageCollections();
 
+  Future<void> storeEmailRecipients({
+    required String accountJid,
+    required String chatId,
+    required String messageId,
+    required List<String> to,
+    required List<String> cc,
+    required DateTime? deliveredAt,
+  });
+
+  Stream<List<EmailRecipientEntry>> watchEmailRecipients({
+    required String chatId,
+    required String messageId,
+  });
+
+  Stream<List<EmailRecipientSuggestion>> watchEmailRecipientSuggestions({
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
+    String? accountJid,
+  });
+
+  Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
+    required String address,
+    String? accountJid,
+    String? chatId,
+    String? collectionId,
+    String query = '',
+    bool ascending = false,
+  });
+
+  Stream<List<RecipientFolderRule>> watchRecipientFolderRules();
+  Stream<Set<String>> watchRecipientMessageFolders({
+    required String chatId,
+    required String messageId,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+  });
+  Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+  });
+
+  Future<List<RecipientFolderRule>> getRecipientFolderRuleVersions();
+
+  Future<void> saveRecipientFolderRule(RecipientFolderRule rule);
+
+  Future<List<FolderMessageItem>> recipientRuleFolderMessageItems(
+    String collectionId, {
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
+    String? chatId,
+  });
+
   Stream<List<MessageCollectionEntry>> watchMessageCollections({
     bool includeInactive = false,
     bool includeSystem = true,
@@ -857,6 +936,11 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<FolderMessageItem>> watchFolderMessageItems(
     String collectionId, {
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
     String? chatId,
   });
 
@@ -869,6 +953,11 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<FolderMessageItem>> getFolderMessageItems(
     String collectionId, {
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
     String? chatId,
     bool includeInactive = false,
   });
@@ -1814,6 +1903,8 @@ extension SpamXmppDatabase on XmppDatabase {
     MdsDisplayedCursors,
     MessageCollections,
     MessageCollectionMemberships,
+    EmailRecipients,
+    RecipientFolderRules,
     PinnedMessages,
     MessagePins,
     MessageAttachments,
@@ -1881,6 +1972,7 @@ extension SpamXmppDatabase on XmppDatabase {
   ],
 )
 class XmppDrift extends _$XmppDrift
+    with _EmailRecipientQueries
     implements
         XmppDatabase,
         LocalPromptStateStore,
@@ -4027,6 +4119,11 @@ ORDER BY
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
     int limit = 200,
     bool ascending = false,
   }) =>
@@ -4040,6 +4137,10 @@ ORDER BY
               TableUpdateQuery.onTable(chats),
               TableUpdateQuery.onTable(privateContactRecords),
               TableUpdateQuery.onTable(messageCollections),
+              TableUpdateQuery.onTable(emailRecipients),
+              TableUpdateQuery.onTable(recipientFolderRules),
+              TableUpdateQuery.onTable(blocklist),
+              TableUpdateQuery.onTable(emailBlocklist),
             ]),
           )
           .startWith(const <TableUpdate>{})
@@ -4051,6 +4152,9 @@ ORDER BY
               excludeSubject: excludeSubject,
               filter: filter,
               collectionId: collectionId,
+              recipient: recipient,
+              unknownSenderPolicy: unknownSenderPolicy,
+              requestPlacements: requestPlacements,
               limit: limit,
               ascending: ascending,
             ),
@@ -4064,6 +4168,11 @@ ORDER BY
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
     int limit = 200,
     bool ascending = false,
   }) async {
@@ -4073,7 +4182,9 @@ ORDER BY
     final hasQuery = normalizedQuery.isNotEmpty;
     final hasSubject = normalizedSubject.isNotEmpty;
     final hasCollectionFilter = normalizedCollectionId.isNotEmpty;
-    if (!hasQuery && !hasSubject && !hasCollectionFilter) return const [];
+    if (!hasQuery && !hasSubject && !hasCollectionFilter && recipient == null) {
+      return const [];
+    }
     final ruleChat = hasCollectionFilter ? await getChat(chatId) : null;
     final ruleAddressKeys = ruleChat == null
         ? const <String>{}
@@ -4098,6 +4209,39 @@ ORDER BY
         ? 'JOIN messages_fts fts ON fts.rowid = m.rowid'
         : '';
     final ftsClause = hasQuery ? 'AND fts.body MATCH ?' : '';
+    final recipientContext = GenerationContext.fromDb(this)
+      ..hasMultipleTables = true;
+    if (recipient != null) {
+      existsQuery(
+        _recipientMessages(
+          chatId: chatId,
+          address: recipient.address,
+          accountJid: recipient.accountJid,
+          unknownSenderPolicy: unknownSenderPolicy,
+          requestPlacements: requestPlacements,
+        )..where(
+          messages.stanzaID.equalsExp(
+            const CustomExpression<String>('m.stanza_i_d'),
+          ),
+        ),
+      ).writeInto(recipientContext);
+    }
+    final ruleContext = GenerationContext.fromDb(this)
+      ..hasMultipleTables = true;
+    if (hasCollectionFilter) {
+      existsQuery(
+        _recipientMessages(
+          chatId: chatId,
+          unknownSenderPolicy: unknownSenderPolicy,
+          requestPlacements: requestPlacements,
+        )..where(
+          messages.stanzaID.equalsExp(
+                const CustomExpression<String>('m.stanza_i_d'),
+              ) &
+              _recipientRuleMembership(Variable(normalizedCollectionId)),
+        ),
+      ).writeInto(ruleContext);
+    }
     final collectionClause = hasCollectionFilter
         ? '''
         AND (EXISTS (
@@ -4129,7 +4273,8 @@ ORDER BY
                 m.delta_account_id = mcm.delta_account_id
               )
             )
-        ) OR (? = 1 AND m.retracted = 0 AND m.timestamp IS NOT NULL))
+        ) OR (? = 1 AND m.retracted = 0 AND m.timestamp IS NOT NULL)
+          OR (${ruleContext.sql}))
         '''
         : '';
     final selectable = customSelect(
@@ -4146,6 +4291,7 @@ ORDER BY
       WHERE m.chat_jid = ?
         $ftsClause
         $collectionClause
+        ${recipient == null ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
           CASE WHEN ? = 0 THEN
@@ -4163,7 +4309,7 @@ ORDER BY
           END
         )
       ORDER BY m.timestamp $orderClause, m.stanza_i_d $orderClause
-      LIMIT ?
+      ${recipient == null ? 'LIMIT ?' : ''}
       ''',
       variables: [
         Variable<String>(chatId),
@@ -4171,12 +4317,14 @@ ORDER BY
         if (hasQuery) Variable<String>(ftsQuery),
         if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
         if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
+        ...ruleContext.introducedVariables,
+        ...recipientContext.introducedVariables,
         Variable<int>(filterValue),
         Variable<int>(hasSubject ? 1 : 0),
         Variable<int>(excludeSubject ? 1 : 0),
         Variable<String>(subjectPattern),
         Variable<String>(subjectPattern),
-        Variable<int>(limit),
+        if (recipient == null) Variable<int>(limit),
       ],
       readsFrom: {
         messages,
@@ -4185,10 +4333,31 @@ ORDER BY
         messageParticipants,
         messageCollectionMemberships,
         chats,
+        emailRecipients,
+        recipientFolderRules,
+        privateContactRecords,
+        messageCollections,
+        blocklist,
+        emailBlocklist,
       },
     );
     final items = await selectable.map((row) => messages.map(row.data)).get();
-    return _filterMessagesForDisplay(items);
+    final visible = _filterMessagesForDisplay(items);
+    if (recipient == null) return visible;
+    final grouped = <(String, String), Message>{};
+    for (final message in visible) {
+      final group = message.emailRfcGroupKey;
+      final key = group == null
+          ? ('message', message.stanzaID)
+          : ('email', group);
+      final existing = grouped[key];
+      if (existing == null ||
+          message.emailContentCompletenessRank >
+              existing.emailContentCompletenessRank) {
+        grouped[key] = message;
+      }
+    }
+    return grouped.values.take(limit).toList(growable: false);
   }
 
   @override
@@ -9927,6 +10096,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   @override
   Stream<List<FolderMessageItem>> watchFolderMessageItems(
     String collectionId, {
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
     String? chatId,
   }) {
     late final StreamController<List<FolderMessageItem>> controller;
@@ -9946,6 +10120,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
           pending = false;
           final items = await getFolderMessageItems(
             collectionId,
+            unknownSenderPolicy: unknownSenderPolicy,
+            requestPlacements: requestPlacements,
             chatId: chatId,
           );
           if (!listEquals(lastItems, items)) {
@@ -9973,6 +10149,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
             ).watch().listen((_) => emitItems()),
           )
           ..add(select(messages).watch().listen((_) => emitItems()))
+          ..add(select(emailRecipients).watch().listen((_) => emitItems()))
+          ..add(select(recipientFolderRules).watch().listen((_) => emitItems()))
+          ..add(select(roster).watch().listen((_) => emitItems()))
+          ..add(select(blocklist).watch().listen((_) => emitItems()))
+          ..add(select(emailBlocklist).watch().listen((_) => emitItems()))
           ..add(select(chats).watch().listen((_) => emitItems()))
           ..add(
             select(privateContactRecords).watch().listen((_) => emitItems()),
@@ -10019,6 +10200,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   @override
   Future<List<FolderMessageItem>> getFolderMessageItems(
     String collectionId, {
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+
     String? chatId,
     bool includeInactive = false,
   }) async {
@@ -10033,7 +10219,15 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       return explicitItems;
     }
     return _mergeFolderMessageItems(
-      explicitItems,
+      _mergeFolderMessageItems(
+        explicitItems,
+        await recipientRuleFolderMessageItems(
+          collectionId,
+          chatId: chatId,
+          unknownSenderPolicy: unknownSenderPolicy,
+          requestPlacements: requestPlacements,
+        ),
+      ),
       await _contactRuleDerivedFolderMessageItems(collectionId, chatId: chatId),
     );
   }
@@ -10107,6 +10301,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return query;
   }
 
+  @override
   Expression<bool> _folderMessageJoinPredicate(
     $MessageCollectionMembershipsTable memberships,
     $MessagesTable messages,
@@ -10127,7 +10322,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   List<FolderMessageItem> _folderMessageItemsFromRows(List<TypedResult> rows) {
-    final itemsByKey = <String, FolderMessageItem>{};
+    final items = <FolderMessageItem>[];
     for (final row in rows) {
       final entry = row.readTable(messageCollectionMemberships);
       final message = row.readTableOrNull(messages);
@@ -10145,10 +10340,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         message: message,
         chat: row.readTableOrNull(chats),
       );
-      final key = _folderMessageItemKey(item);
-      itemsByKey.putIfAbsent(key, () => item);
+      items.add(item);
     }
-    return itemsByKey.values.toList(growable: false);
+    return _groupFolderMessageItems(items).values.toList(growable: false);
   }
 
   Future<List<FolderMessageItem>> _contactRuleDerivedFolderMessageItems(
@@ -10247,39 +10441,40 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return items;
   }
 
+  Map<(String, String, String, String), FolderMessageItem>
+  _groupFolderMessageItems(Iterable<FolderMessageItem> items) {
+    final grouped = <(String, String, String, String), FolderMessageItem>{};
+    for (final item in items) {
+      final existing = grouped[item.itemKey];
+      if (existing == null) {
+        grouped[item.itemKey] = item;
+        continue;
+      }
+      final message = item.message;
+      final stored = existing.message;
+      if (message != null &&
+          stored != null &&
+          message.emailContentCompletenessRank >
+              stored.emailContentCompletenessRank) {
+        grouped[item.itemKey] = item;
+      }
+    }
+    return grouped;
+  }
+
   List<FolderMessageItem> _mergeFolderMessageItems(
     List<FolderMessageItem> explicitItems,
     List<FolderMessageItem> derivedItems,
   ) {
-    final itemsByKey = <String, FolderMessageItem>{};
-    for (final item in explicitItems) {
-      itemsByKey[_folderMessageItemKey(item)] = item;
+    final itemsByKey = _groupFolderMessageItems(explicitItems);
+    for (final item in _groupFolderMessageItems(derivedItems).values) {
+      itemsByKey.putIfAbsent(item.itemKey, () => item);
     }
-    for (final item in derivedItems) {
-      itemsByKey.putIfAbsent(_folderMessageItemKey(item), () => item);
-    }
-    final items = itemsByKey.values.toList(growable: false)
-      ..sort((a, b) {
-        final addedAtOrder = b.markedAt.compareTo(a.markedAt);
-        if (addedAtOrder != 0) {
-          return addedAtOrder;
-        }
-        return b.messageReferenceId.compareTo(a.messageReferenceId);
-      });
-    return items;
-  }
-
-  String _folderMessageItemKey(FolderMessageItem item) {
-    final message = item.message;
-    final String reference;
-    if (message == null) {
-      reference = item.messageReferenceId.trim();
-    } else {
-      final stanzaId = message.trimmedStanzaId;
-      // ignore: prefer_if_null_operators
-      reference = stanzaId == null ? item.messageReferenceId.trim() : stanzaId;
-    }
-    return '${item.collectionId.trim()}\n${item.chatId.trim()}\n$reference';
+    return itemsByKey.values.toList(growable: false)..sort((a, b) {
+      final addedAtOrder = b.markedAt.compareTo(a.markedAt);
+      if (addedAtOrder != 0) return addedAtOrder;
+      return b.messageReferenceId.compareTo(a.messageReferenceId);
+    });
   }
 
   @override

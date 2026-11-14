@@ -18,6 +18,7 @@ class ChatSearchState extends Equatable {
     this.subjectFilter,
     this.excludeSubject = false,
     this.subjects = const [],
+    this.recipient,
   });
 
   final bool active;
@@ -31,6 +32,7 @@ class ChatSearchState extends Equatable {
   final String? subjectFilter;
   final bool excludeSubject;
   final List<String> subjects;
+  final EmailRecipientFilter? recipient;
 
   bool get hasResults => results.isNotEmpty;
 
@@ -46,8 +48,12 @@ class ChatSearchState extends Equatable {
     Object? subjectFilter = _unset,
     bool? excludeSubject,
     List<String>? subjects,
+    Object? recipient = _unset,
   }) {
     return ChatSearchState(
+      recipient: identical(recipient, _unset)
+          ? this.recipient
+          : recipient as EmailRecipientFilter?,
       active: active ?? this.active,
       query: query ?? this.query,
       sort: sort ?? this.sort,
@@ -66,6 +72,7 @@ class ChatSearchState extends Equatable {
 
   @override
   List<Object?> get props => [
+    recipient,
     active,
     query,
     sort,

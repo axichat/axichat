@@ -105,6 +105,7 @@ import 'package:axichat/src/draft/view/draft_composer_view.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
@@ -9014,7 +9015,9 @@ class _ChatState extends State<Chat> {
               searchState.subjectFilter?.isNotEmpty == true;
           final searchFiltering =
               searchState.active &&
-              (trimmedQuery.isNotEmpty || hasSubjectFilter);
+              (trimmedQuery.isNotEmpty ||
+                  hasSubjectFilter ||
+                  searchState.recipient != null);
           final searchResults = searchState.results;
           final profileJid = context.watch<ProfileCubit>().state.jid;
           final trimmedProfileJid = profileJid.trim();

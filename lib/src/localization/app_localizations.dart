@@ -17552,6 +17552,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This action is unavailable right now.'**
   String get commonActionUnavailable;
+
+  /// No description provided for @emailAddressedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Addressed to'**
+  String get emailAddressedTo;
+
+  /// No description provided for @emailAddressedToValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Addressed to: {address}'**
+  String emailAddressedToValue(String address);
+
+  /// No description provided for @emailRecipientSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address or +tag'**
+  String get emailRecipientSearchPlaceholder;
+
+  /// No description provided for @emailRecipientFindExact.
+  ///
+  /// In en, this message translates to:
+  /// **'Find messages addressed to {address}'**
+  String emailRecipientFindExact(String address);
+
+  /// No description provided for @emailRecipientNoSuggestions.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching addresses in downloaded mail. Enter a full email address to search.'**
+  String get emailRecipientNoSuggestions;
+
+  /// No description provided for @emailRecipientRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get emailRecipientRules;
+
+  /// No description provided for @emailRecipientRuleCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create folder rule…'**
+  String get emailRecipientRuleCreate;
+
+  /// No description provided for @emailRecipientRuleEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit folder rule'**
+  String get emailRecipientRuleEdit;
+
+  /// No description provided for @emailRecipientRuleScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to new incoming mail with this exact address in To or Cc. Adds messages to Axichat folders on this device and synced devices; it does not move mail on your email server. Existing filed messages stay when a rule changes.'**
+  String get emailRecipientRuleScope;
+
+  /// No description provided for @emailRecipientRulesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recipient rules yet.'**
+  String get emailRecipientRulesEmpty;
+
+  /// No description provided for @emailRecipientRuleDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder: {folder}'**
+  String emailRecipientRuleDestination(String folder);
+
+  /// No description provided for @emailRecipientRuleDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get emailRecipientRuleDisabled;
+
+  /// No description provided for @emailRecipientMailboxUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving mailbox is no longer configured.'**
+  String get emailRecipientMailboxUnavailable;
+
+  /// No description provided for @emailRecipientMailbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving mailbox'**
+  String get emailRecipientMailbox;
+
+  /// No description provided for @emailRecipientMailboxChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a mailbox'**
+  String get emailRecipientMailboxChoose;
+
+  /// No description provided for @emailRecipientExactAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Full recipient email address'**
+  String get emailRecipientExactAddress;
+
+  /// No description provided for @emailRecipientFolderChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get emailRecipientFolderChoose;
+
+  /// No description provided for @emailRecipientRuleEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get emailRecipientRuleEnabled;
+
+  /// No description provided for @emailRecipientAlsoAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Also add this message'**
+  String get emailRecipientAlsoAdd;
+
+  /// No description provided for @emailRecipientRuleSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add incoming mail addressed to {address} to {folder}.'**
+  String emailRecipientRuleSummary(String address, String folder);
+
+  /// No description provided for @emailRecipientRuleSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this rule. Check the address, receiving mailbox, and folder, then try again.'**
+  String get emailRecipientRuleSaveFailed;
+
+  /// No description provided for @emailRecipientFolderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder is unavailable'**
+  String get emailRecipientFolderUnavailable;
+
+  /// No description provided for @emailRecipientFindMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Find messages'**
+  String get emailRecipientFindMessages;
+
+  /// No description provided for @emailRecipientTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get emailRecipientTo;
+
+  /// No description provided for @emailRecipientCc.
+  ///
+  /// In en, this message translates to:
+  /// **'Cc'**
+  String get emailRecipientCc;
 }
 
 class _AppLocalizationsDelegate

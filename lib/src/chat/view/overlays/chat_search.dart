@@ -215,6 +215,17 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                           spacing: spacing.s,
                           runSpacing: spacing.s,
                           children: [
+                            if (emailSearchScope)
+                              EmailRecipientFilterButton(
+                                value: state.recipient,
+                                accountJid: context
+                                    .watch<ChatBloc>()
+                                    .state
+                                    .chat
+                                    ?.accountJid,
+                                onChanged: (value) => locate<ChatSearchCubit>()
+                                    .updateRecipient(value),
+                              ),
                             AxiDropdown<SearchSortOrder>(
                               value: state.sort,
                               onChanged: (value) =>
@@ -237,6 +248,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                               ),
                             ),
                             AxiDropdown<MessageTimelineFilter>(
+                              enabled: state.recipient == null,
                               value: state.filter,
                               onChanged: (value) =>
                                   locate<ChatSearchCubit>().updateFilter(value),
@@ -349,7 +361,8 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     final queryEmpty =
                         trimmedQuery.isEmpty &&
                         !hasSubject &&
-                        !state.importantOnly;
+                        !state.importantOnly &&
+                        state.recipient == null;
                     Widget? statusChild;
                     if (state.error != null) {
                       statusChild = Text(

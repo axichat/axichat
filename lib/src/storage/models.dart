@@ -4,6 +4,7 @@
 export 'models/message_models.dart';
 export 'models/message_deletion_models.dart';
 export 'models/message_collection_models.dart';
+export 'models/email_recipient_models.dart';
 export 'models/meeting_models.dart';
 export 'models/pinned_message_models.dart';
 export 'models/settings_sync_models.dart';

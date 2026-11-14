@@ -19,10 +19,12 @@ import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
 import 'package:axichat/src/contacts/view/contacts_list.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -117,7 +119,26 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
 
   @override
   Widget build(BuildContext context) {
-    return _ChatsListBody(isDesktopPlatform: widget.isDesktopPlatform);
+    final state = context.watch<ChatsCubit>().state;
+    final search = widget.searchState.stateFor(HomeTab.chats);
+    if (!widget.searchState.active ||
+        (search.filterId != null &&
+            search.filterId != SearchFilterId.all &&
+            search.filterId != SearchFilterId.email)) {
+      return _ChatsListBody(isDesktopPlatform: widget.isDesktopPlatform);
+    }
+    return EmailRecipientSearch(
+      query: search.query,
+      sort: search.sort,
+      accountJid: state.accountFilterJid,
+      onOpen: (result) => unawaited(
+        context.read<ChatsCubit>().openImportantMessage(
+          jid: result.chat.chatId,
+          messageReferenceId: result.message.stanzaID,
+        ),
+      ),
+      child: _ChatsListBody(isDesktopPlatform: widget.isDesktopPlatform),
+    );
   }
 }
 

@@ -88,6 +88,7 @@ import 'package:axichat/src/xmpp/pubsub/address_block_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
 import 'package:axichat/src/xmpp/pubsub/mds_displayed_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/message_collections_pubsub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/recipient_folder_rules_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_error_extensions.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
@@ -966,6 +967,32 @@ class XmppService extends XmppBase
   }
 
   static XmppService? _instance;
+
+  @visibleForTesting
+  factory XmppService.forTesting({
+    required XmppConnection connection,
+    required XmppDatabase database,
+    required XmppStateStore stateStore,
+    required NotificationService notificationService,
+  }) {
+    final service = XmppService._(
+      () => connection,
+      (_, _) => stateStore,
+      (_, _, _) => database,
+      notificationService,
+      const Capability(),
+      _defaultConnectingWatchdogTimeout,
+      () => AppLifecycleState.resumed,
+    ).._setConnection(connection);
+    service._myJid = connection.connectionSettings.jid;
+    service._database.complete(database);
+    service._stateStore.complete(stateStore);
+    service._synchronousConnection.complete();
+    service._streamNegotiationsDone.complete();
+    service._connectionState = ConnectionState.connected;
+    return service;
+  }
+
   static const bool _enableStreamManagement = true;
   static const String entityCapabilitiesNode = 'https://axichat.im/caps';
   static const NotificationPayloadCodec _notificationPayloadCodec =

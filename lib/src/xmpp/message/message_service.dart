@@ -1474,7 +1474,17 @@ enum _DraftReplicaPreparationStatus {
 enum _DraftSaveBasePolicy { merge, requireCurrent }
 
 mixin MessageService on XmppBase, BaseStreamService, BlockingService {
+  Stream<
+    ({
+      UnknownSenderPolicy policy,
+      Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+      placements,
+      Map<String, ChatSettingsSyncState> states,
+    })
+  >
+  _chatListQueryInputs();
   final AsyncQueue _messageDeletionOperations = AsyncQueue();
+  final AsyncQueue _messageCollectionPublicationQueue = AsyncQueue();
 
   Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
       _dbOpReturning<XmppDatabase, ChatDeletionSelection>(
@@ -1621,8 +1631,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Set<String> _scheduledDraftSyncIds = <String>{};
   ({int epoch, Future<void> future})? _messageCollectionSnapshotTask;
   String? _messageCollectionSourceId;
-  bool _pendingMessageCollectionSyncLoaded = false;
-  final Set<String> _pendingMessageCollectionPublishes = <String>{};
+  int? _pendingMessageCollectionSyncEpoch;
+  ({int epoch, Future<void> future})? _messageCollectionPendingLoad;
+  final AsyncQueue _messageCollectionPendingOperations = AsyncQueue();
+  final Map<String, ({Object version, DateTime readyAt})>
+  _pendingMessageCollectionPublishes = {};
+  Timer? _messageCollectionPublicationTimer;
+  @visibleForTesting
+  DateTime Function() messageCollectionSyncNow = DateTime.timestamp;
+  static const _recipientRulesPendingItemId = 'recipient-rules:current';
+  @visibleForTesting
+  Duration messageCollectionMembershipSyncDelay = const Duration(
+    milliseconds: 500,
+  );
   bool _mdsDisplayedSnapshotInFlight = false;
   final Map<String, MdsDisplayedPayload> _pendingMdsDisplayedByChat =
       <String, MdsDisplayedPayload>{};
@@ -3573,12 +3594,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!decision.isAllowed) {
         return;
       }
+      if (epoch != lifecycleEpoch) return;
       final manager = _messageCollectionsManager;
       if (manager == null) {
         return;
       }
       await manager.ensureNode();
+      if (epoch != lifecycleEpoch) return;
       await manager.subscribe();
+      if (epoch != lifecycleEpoch) return;
+      await _syncRecipientFolderRulesSnapshot(epoch);
+      if (epoch != lifecycleEpoch) return;
       await _flushPendingMessageCollectionSync(
         managerOverride: manager,
         managerReady: true,
@@ -3614,6 +3640,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
       manager.cacheSnapshot(snapshot.items, isComplete: snapshot.isComplete);
       for (final remote in snapshot.items) {
+        if (epoch != lifecycleEpoch) return;
         switch (remote) {
           case MessageCollectionRecordSyncPayload():
             if (SystemMessageCollection.isSystemId(remote.collectionId)) {
@@ -7268,6 +7295,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
     SearchSortOrder sortOrder = SearchSortOrder.newestFirst,
     int limit = 200,
   }) async {
@@ -7276,7 +7304,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final normalizedCollectionId = collectionId?.trim();
     if (trimmed.isEmpty &&
         trimmedSubject.isEmpty &&
-        (normalizedCollectionId == null || normalizedCollectionId.isEmpty)) {
+        (normalizedCollectionId == null || normalizedCollectionId.isEmpty) &&
+        recipient == null) {
       return const [];
     }
     return await _dbOpReturning<XmppDatabase, List<Message>>(
@@ -7287,6 +7316,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         excludeSubject: excludeSubject,
         filter: filter,
         collectionId: normalizedCollectionId,
+        recipient: recipient,
         limit: limit,
         ascending: sortOrder == SearchSortOrder.oldestFirst,
       ),
@@ -7300,18 +7330,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool excludeSubject = false,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
+    EmailRecipientFilter? recipient,
     SearchSortOrder sortOrder = SearchSortOrder.newestFirst,
     int limit = 200,
-  }) => createSingleItemStream<List<Message>, XmppDatabase>(
-    watchFunction: (db) async => db.watchSearchChatMessages(
-      chatId: chatId,
-      query: query,
-      subject: subject,
-      excludeSubject: excludeSubject,
-      filter: filter,
-      collectionId: collectionId,
-      limit: limit,
-      ascending: sortOrder == SearchSortOrder.oldestFirst,
+  }) => _chatListQueryInputs().switchMap(
+    (input) => createSingleItemStream<List<Message>, XmppDatabase>(
+      watchFunction: (db) async => db.watchSearchChatMessages(
+        chatId: chatId,
+        query: query,
+        subject: subject,
+        excludeSubject: excludeSubject,
+        filter: filter,
+        collectionId: collectionId,
+        recipient: recipient,
+        unknownSenderPolicy: input.policy,
+        requestPlacements: input.placements,
+        limit: limit,
+        ascending: sortOrder == SearchSortOrder.oldestFirst,
+      ),
     ),
   );
 
@@ -7357,10 +7393,357 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Stream<List<FolderMessageItem>> messageCollectionItemsStream(
     String collectionId, {
     String? chatId,
-  }) => createSingleItemStream<List<FolderMessageItem>, XmppDatabase>(
-    watchFunction: (db) async =>
-        db.watchFolderMessageItems(collectionId, chatId: chatId),
+  }) => _chatListQueryInputs().switchMap(
+    (input) => createSingleItemStream<List<FolderMessageItem>, XmppDatabase>(
+      watchFunction: (db) async => db.watchFolderMessageItems(
+        collectionId,
+        chatId: chatId,
+        unknownSenderPolicy: input.policy,
+        requestPlacements: input.placements,
+      ),
+    ),
   );
+
+  Stream<List<EmailRecipientSuggestion>> emailRecipientSuggestionsStream({
+    String? accountJid,
+  }) => _chatListQueryInputs().switchMap(
+    (input) =>
+        createSingleItemStream<List<EmailRecipientSuggestion>, XmppDatabase>(
+          watchFunction: (db) async => db.watchEmailRecipientSuggestions(
+            accountJid: accountJid,
+            unknownSenderPolicy: input.policy,
+            requestPlacements: input.placements,
+          ),
+        ),
+  );
+
+  Stream<List<EmailRecipientEntry>> emailRecipientsStream({
+    required String chatId,
+    required String messageId,
+  }) => createSingleItemStream<List<EmailRecipientEntry>, XmppDatabase>(
+    watchFunction: (db) async =>
+        db.watchEmailRecipients(chatId: chatId, messageId: messageId),
+  );
+
+  Stream<List<EmailRecipientSearchResult>> emailRecipientSearchStream({
+    required String address,
+    String? accountJid,
+    String? chatId,
+    String? collectionId,
+    String query = '',
+    bool ascending = false,
+  }) => _chatListQueryInputs().switchMap(
+    (input) =>
+        createSingleItemStream<List<EmailRecipientSearchResult>, XmppDatabase>(
+          watchFunction: (db) async => db.watchEmailRecipientSearch(
+            unknownSenderPolicy: input.policy,
+            requestPlacements: input.placements,
+            address: address,
+            accountJid: accountJid,
+            chatId: chatId,
+            collectionId: collectionId,
+            query: query,
+            ascending: ascending,
+          ),
+        ),
+  );
+
+  Stream<List<RecipientFolderRule>> recipientFolderRulesStream() =>
+      createSingleItemStream<List<RecipientFolderRule>, XmppDatabase>(
+        watchFunction: (db) async => db.watchRecipientFolderRules(),
+      );
+
+  Stream<Set<String>> recipientMessageFoldersStream({
+    required String chatId,
+    required String messageId,
+  }) => _chatListQueryInputs().switchMap(
+    (input) => createSingleItemStream<Set<String>, XmppDatabase>(
+      watchFunction: (db) async => db.watchRecipientMessageFolders(
+        chatId: chatId,
+        messageId: messageId,
+        unknownSenderPolicy: input.policy,
+        requestPlacements: input.placements,
+      ),
+    ),
+  );
+
+  Stream<Map<String, Set<String>>> recipientRuleFolderChatsStream() =>
+      _chatListQueryInputs().switchMap(
+        (input) =>
+            createSingleItemStream<Map<String, Set<String>>, XmppDatabase>(
+              watchFunction: (db) async => db.watchRecipientRuleFolderChats(
+                unknownSenderPolicy: input.policy,
+                requestPlacements: input.placements,
+              ),
+            ),
+      );
+
+  Future<RecipientFolderRule> saveRecipientFolderRule({
+    String? ruleId,
+    required String accountJid,
+    required String address,
+    required String collectionId,
+    required bool enabled,
+    bool deleted = false,
+    Message? initialMessage,
+  }) async {
+    final epoch = lifecycleEpoch;
+    final account = normalizedBareAddressValue(accountJid);
+    final recipient = normalizedBareAddressValue(address);
+    if (account == null || recipient == null) {
+      throw const FormatException('Invalid recipient rule address.');
+    }
+    final collection =
+        await _dbOpReturning<XmppDatabase, MessageCollectionEntry?>(
+          (db) => db.getMessageCollection(collectionId),
+        );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (!deleted && enabled && collection?.active != true) {
+      throw XmppMessageException();
+    }
+    final updated = DateTime.timestamp().toUtc();
+    final String id;
+    if (ruleId == null) {
+      id = const Uuid().v4();
+    } else {
+      id = ruleId;
+    }
+    final rule = RecipientFolderRule(
+      ruleId: id,
+      revisionId: const Uuid().v4(),
+      accountJid: account,
+      address: recipient,
+      collectionId: collectionId,
+      effectiveAtUs: updated.microsecondsSinceEpoch,
+      updatedAtUs: updated.microsecondsSinceEpoch,
+      enabled: enabled,
+      deleted: deleted,
+    );
+    MessageCollectionMembershipEntry? initialMembership;
+    await _dbOp<XmppDatabase>(
+      (db) => db.transaction(() async {
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        if (initialMessage != null) {
+          final message = await db.getMessageByStanzaID(
+            initialMessage.stanzaID,
+            chatId: initialMessage.chatId,
+          );
+          final chat = await db.getChat(initialMessage.chatId);
+          if (message == null ||
+              chat == null ||
+              chat.accountJid != account ||
+              !message.isEmailBacked) {
+            throw XmppMessageException();
+          }
+          final reference = message.collectionReference(isGroupChat: false);
+          if (reference == null) throw XmppMessageException();
+          await db.applyMessageCollectionMembershipMutation(
+            collectionId: collectionId,
+            chatId: chat.chatId,
+            messageReferenceId: reference.value,
+            messageStanzaId: null,
+            messageOriginId: reference.value,
+            messageMucStanzaId: null,
+            deltaAccountId: message.deltaAccountId,
+            deltaMsgId: message.deltaMsgId,
+            addedAt: updated,
+            active: true,
+          );
+          initialMembership = await db.getMessageCollectionMembership(
+            collectionId: collectionId,
+            chatId: chat.chatId,
+            messageReferenceId: reference.value,
+          );
+        }
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        await db.saveRecipientFolderRule(rule);
+      }),
+    );
+    await _queueMessageCollectionPublish(
+      _recipientRulesPendingItemId,
+      expectedEpoch: epoch,
+    );
+    final membership = initialMembership;
+    if (membership != null) {
+      final payload = await _buildMessageCollectionPayload(membership);
+      if (payload != null) {
+        await _queueMessageCollectionPublish(
+          payload.itemId,
+          expectedEpoch: epoch,
+          debounce: true,
+        );
+      }
+    }
+    _scheduleMessageCollectionPublication();
+    return rule;
+  }
+
+  void _scheduleMessageCollectionPublication() {
+    if (!protocolActionsReady) return;
+    final now = messageCollectionSyncNow();
+    if (_pendingMessageCollectionPublishes.values.any(
+      (pending) => !pending.readyAt.isAfter(now),
+    )) {
+      fireAndForget(
+        _flushPendingMessageCollectionSync,
+        operationName: 'MessageService.publishMessageCollections',
+      );
+    }
+    _armMessageCollectionPublicationTimer();
+  }
+
+  void _armMessageCollectionPublicationTimer() {
+    _messageCollectionPublicationTimer?.cancel();
+    _messageCollectionPublicationTimer = null;
+    if (!protocolActionsReady) return;
+    final now = messageCollectionSyncNow();
+    DateTime? earliest;
+    for (final pending in _pendingMessageCollectionPublishes.values) {
+      if (pending.readyAt.isAfter(now) &&
+          (earliest == null || pending.readyAt.isBefore(earliest))) {
+        earliest = pending.readyAt;
+      }
+    }
+    if (earliest == null) return;
+    final epoch = lifecycleEpoch;
+    _messageCollectionPublicationTimer = Timer(earliest.difference(now), () {
+      _messageCollectionPublicationTimer = null;
+      if (epoch != lifecycleEpoch) return;
+      _scheduleMessageCollectionPublication();
+    });
+  }
+
+  Future<RecipientFolderRulesSnapshot> _recipientFolderRulesSnapshot(
+    int epoch,
+  ) async {
+    final principal = validatedBareAddress(myJid);
+    if (principal == null || epoch != lifecycleEpoch) {
+      throw XmppAbortedException();
+    }
+    return _dbOpReturning<XmppDatabase, RecipientFolderRulesSnapshot>(
+      (db) => db.transaction(() async {
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        final rules = await db.getRecipientFolderRuleVersions();
+        final collections = <MessageCollectionRecordSyncPayload>[];
+        for (final id in rules.map((rule) => rule.collectionId).toSet()) {
+          if (SystemMessageCollection.isSystemId(id)) continue;
+          final collection = await db.getMessageCollection(id);
+          if (collection == null) throw XmppMessageException();
+          collections.add(_buildMessageCollectionDefinitionPayload(collection));
+        }
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        return RecipientFolderRulesSnapshot(
+          principalJid: principal,
+          rules: rules,
+          collections: collections,
+        );
+      }),
+    );
+  }
+
+  Future<bool> _mergeRecipientFolderRulesSnapshot(
+    RecipientFolderRulesSnapshot snapshot,
+    int epoch,
+  ) async {
+    if (epoch != lifecycleEpoch ||
+        snapshot.principalJid != validatedBareAddress(myJid)) {
+      return false;
+    }
+    return _dbOpReturning<XmppDatabase, bool>((db) async {
+      try {
+        await db.transaction(() async {
+          if (epoch != lifecycleEpoch) throw XmppAbortedException();
+          for (final rule in snapshot.rules) {
+            await db.saveRecipientFolderRule(rule);
+          }
+          for (final collection in snapshot.collections) {
+            await db.applyMessageCollectionDefinitionMutation(
+              collectionId: collection.collectionId,
+              updatedAt: collection.updatedAt,
+              active: collection.active,
+            );
+          }
+        });
+        return epoch == lifecycleEpoch;
+      } on FormatException {
+        _log.fine('Ignoring an inconsistent recipient rule snapshot.');
+        return false;
+      }
+    });
+  }
+
+  Future<void> _applyRecipientFolderRulesSnapshot(
+    RecipientFolderRulesSnapshot snapshot,
+  ) async {
+    final epoch = lifecycleEpoch;
+    if (!await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) return;
+    final local = await _recipientFolderRulesSnapshot(epoch);
+    if (local.toXml().toXml() != snapshot.toXml().toXml()) {
+      await _queueMessageCollectionPublish(
+        _recipientRulesPendingItemId,
+        expectedEpoch: epoch,
+      );
+      _scheduleMessageCollectionPublication();
+    }
+  }
+
+  Future<void> _syncRecipientFolderRulesSnapshot(int epoch) async {
+    final manager = _connection.getManager<RecipientFolderRulesPubSubManager>();
+    if (manager == null || epoch != lifecycleEpoch) return;
+    await manager.ensureNode();
+    if (epoch != lifecycleEpoch) return;
+    await manager.subscribe();
+    if (epoch != lifecycleEpoch) return;
+    final snapshot = await manager.fetchAllWithStatus();
+    if (epoch != lifecycleEpoch ||
+        !snapshot.isSuccess ||
+        !snapshot.isComplete) {
+      return;
+    }
+    for (final remote in snapshot.items) {
+      await _applyRecipientFolderRulesSnapshot(remote);
+    }
+    if (snapshot.items.isEmpty) {
+      final local = await _recipientFolderRulesSnapshot(epoch);
+      if (local.rules.isNotEmpty) {
+        await _queueMessageCollectionPublish(
+          _recipientRulesPendingItemId,
+          expectedEpoch: epoch,
+        );
+      }
+    }
+  }
+
+  Future<bool> _publishRecipientFolderRulesSnapshot(
+    int epoch,
+    Object version,
+  ) async {
+    final manager = _connection.getManager<RecipientFolderRulesPubSubManager>();
+    if (manager == null || epoch != lifecycleEpoch) return false;
+    await manager.ensureNode();
+    if (epoch != lifecycleEpoch) return false;
+    await manager.subscribe();
+    if (epoch != lifecycleEpoch) return false;
+    final remote = await manager.fetchAllWithStatus();
+    if (epoch != lifecycleEpoch || !remote.isSuccess || !remote.isComplete) {
+      return false;
+    }
+    for (final snapshot in remote.items) {
+      if (!await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) {
+        return false;
+      }
+    }
+    final payload = await _recipientFolderRulesSnapshot(epoch);
+    if (epoch != lifecycleEpoch ||
+        !identical(
+          _pendingMessageCollectionPublishes[_recipientRulesPendingItemId]
+              ?.version,
+          version,
+        )) {
+      return false;
+    }
+    return manager.publishSnapshot(payload);
+  }
 
   Stream<List<FolderMessageItem>> importantFolderItemsStream({
     String? chatId,
@@ -7378,6 +7761,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MessageCollectionEntry> createMessageCollection({
     required String title,
+    bool deferPublication = false,
   }) async {
     final normalizedTitle = normalizeCustomMessageCollectionTitle(title);
     if (normalizedTitle == null) {
@@ -7427,7 +7811,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (entry == null) {
       throw XmppMessageException();
     }
-    await publishMessageCollectionDefinitionSyncEntry(entry);
+    if (deferPublication) {
+      await _queueMessageCollectionPublish(
+        _buildMessageCollectionDefinitionPayload(entry).itemId,
+      );
+      _scheduleMessageCollectionPublication();
+    } else {
+      await publishMessageCollectionDefinitionSyncEntry(entry);
+    }
     return entry;
   }
 
@@ -7437,6 +7828,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String messageId,
     required bool active,
   }) async {
+    final epoch = lifecycleEpoch;
     final normalizedCollectionId = collectionId.trim();
     final normalizedChatId = chatId.trim();
     if (normalizedCollectionId.isEmpty || normalizedChatId.isEmpty) {
@@ -7445,9 +7837,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getChat(normalizedChatId),
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final message = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByStanzaID(messageId, chatId: normalizedChatId),
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final principalJid = validatedBareAddress(myJid);
     if (principalJid == null ||
         chat == null ||
@@ -7470,6 +7864,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       aliases: message.referenceIds,
       message: message,
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final addedAt = DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
@@ -7489,6 +7884,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         active: active,
       ),
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final entry =
         await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
           (db) => db.getMessageCollectionMembership(
@@ -7500,11 +7896,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (entry == null) {
       return false;
     }
-    await _publishMessageCollectionSyncEntry(entry);
+    final payload = await _buildMessageCollectionPayload(entry);
+    if (payload != null) {
+      await _queueMessageCollectionPublish(
+        payload.itemId,
+        debounce: true,
+        expectedEpoch: epoch,
+      );
+      _scheduleMessageCollectionPublication();
+    }
     return true;
   }
 
   Future<bool> removeMessageCollectionMembership(FolderMessageItem item) async {
+    final epoch = lifecycleEpoch;
     if (item.isContactRuleDerived) {
       return false;
     }
@@ -7519,6 +7924,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getChat(normalizedChatId),
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final principalJid = validatedBareAddress(myJid);
     if (chat == null || principalJid == null) {
       return false;
@@ -7534,8 +7940,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (stored == null ||
         (chat.isLinkedXmppChat(principalJid) &&
             !_isEmailMessageCollectionEntry(chat, stored))) {
-      return false;
+      final message = item.message;
+      if (stored != null || message == null || !message.isEmailBacked) {
+        return false;
+      }
+      return setMessageCollectionMembership(
+        collectionId: normalizedCollectionId,
+        chatId: normalizedChatId,
+        messageId: message.stanzaID,
+        active: false,
+      );
     }
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final removedAt = DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
@@ -7551,6 +7967,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         active: false,
       ),
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final entry =
         await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
           (db) => db.getMessageCollectionMembership(
@@ -7562,7 +7979,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (entry == null) {
       return false;
     }
-    await _publishMessageCollectionSyncEntry(entry);
+    final payload = await _buildMessageCollectionPayload(entry);
+    if (payload != null) {
+      await _queueMessageCollectionPublish(
+        payload.itemId,
+        debounce: true,
+        expectedEpoch: epoch,
+      );
+      _scheduleMessageCollectionPublication();
+    }
     return true;
   }
 
@@ -8195,46 +8620,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageCollectionsPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
-    final localItemId = _localMessageCollectionSyncItemId(entry);
+    final epoch = lifecycleEpoch;
     final payload = await _buildMessageCollectionPayload(entry);
-    if (payload == null) {
-      await _clearPendingMessageCollectionPublish(localItemId);
-      return;
-    }
-    final itemId = payload.itemId;
-    if (!_connection.hasConnectionSettings) {
-      return;
-    }
-    try {
-      final support = await refreshPubSubSupport();
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'message collection sync',
-      );
-      if (!decision.isAllowed) {
-        return;
-      }
-      final manager = managerOverride ?? _messageCollectionsManager;
-      if (manager == null) {
-        await _queueMessageCollectionPublish(itemId);
-        return;
-      }
-      if (!managerReady) {
-        await manager.ensureNode();
-        await manager.subscribe();
-      }
-      final published = await manager.publishEntry(payload);
-      if (published) {
-        await _clearPendingMessageCollectionPublish(itemId);
-        if (localItemId != itemId) {
-          await _clearPendingMessageCollectionPublish(localItemId);
-        }
-        return;
-      }
-    } on Exception {
-      await _queueMessageCollectionPublish(itemId);
-    }
-    await _queueMessageCollectionPublish(itemId);
+    if (payload == null) return;
+    await _queueMessageCollectionPublish(payload.itemId, expectedEpoch: epoch);
+    await _flushPendingMessageCollectionSync(
+      managerOverride: managerOverride,
+      managerReady: managerReady,
+    );
   }
 
   Future<void> _publishMessageCollectionDefinitionSyncEntry(
@@ -8242,43 +8635,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageCollectionsPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
-    final collectionId = entry.id.trim();
+    if (entry.isSystem) return;
     final itemId = MessageCollectionRecordSyncPayload.itemIdFor(
-      collectionId: collectionId,
+      collectionId: entry.id,
     );
-    if (itemId.isEmpty ||
-        entry.isSystem ||
-        !_connection.hasConnectionSettings) {
-      return;
-    }
-    try {
-      final support = await refreshPubSubSupport();
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'message collection sync',
+    await _queueMessageCollectionPublish(itemId);
+    await _queueRecipientRulesForCollection(entry.id);
+    await _flushPendingMessageCollectionSync(
+      managerOverride: managerOverride,
+      managerReady: managerReady,
+    );
+  }
+
+  Future<void> _queueRecipientRulesForCollection(String collectionId) async {
+    final epoch = lifecycleEpoch;
+    final rules = await _dbOpReturning<XmppDatabase, List<RecipientFolderRule>>(
+      (db) => db.getRecipientFolderRuleVersions(),
+    );
+    if (rules.any((rule) => rule.collectionId == collectionId)) {
+      await _queueMessageCollectionPublish(
+        _recipientRulesPendingItemId,
+        expectedEpoch: epoch,
       );
-      if (!decision.isAllowed) {
-        return;
-      }
-      final manager = managerOverride ?? _messageCollectionsManager;
-      if (manager == null) {
-        await _queueMessageCollectionPublish(itemId);
-        return;
-      }
-      if (!managerReady) {
-        await manager.ensureNode();
-        await manager.subscribe();
-      }
-      final published = await manager.publishEntry(
-        _buildMessageCollectionDefinitionPayload(entry),
-      );
-      if (published) {
-        await _clearPendingMessageCollectionPublish(itemId);
-        return;
-      }
-      await _queueMessageCollectionPublish(itemId);
-    } on XmppException {
-      await _queueMessageCollectionPublish(itemId);
     }
   }
 
@@ -8295,6 +8673,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         active: payload.active,
       ),
     );
+    await _queueRecipientRulesForCollection(payload.collectionId);
+    _scheduleMessageCollectionPublication();
   }
 
   _MessageCollectionSyncDecision
@@ -8619,15 +8999,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  String _localMessageCollectionSyncItemId(
-    MessageCollectionMembershipEntry entry,
-  ) => MessageCollectionSyncPayload.itemIdFor(
-    collectionId: entry.collectionId,
-    chatId: entry.chatId,
-    messageReferenceId: entry.messageReferenceId,
-  );
-
   Future<String> _ensureMessageCollectionSyncSourceId() async {
+    await _ensurePendingMessageCollectionSyncLoaded();
     final existing = _messageCollectionSourceId?.trim();
     if (existing != null && existing.isNotEmpty) {
       return existing;
@@ -8642,11 +9015,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return generated;
   }
 
-  Future<void> _ensurePendingMessageCollectionSyncLoaded() async {
-    if (_pendingMessageCollectionSyncLoaded) {
-      return;
-    }
+  Future<void> _ensurePendingMessageCollectionSyncLoaded() {
+    final epoch = lifecycleEpoch;
+    if (_pendingMessageCollectionSyncEpoch == epoch) return Future.value();
+    final pending = _messageCollectionPendingLoad;
+    if (pending != null && pending.epoch == epoch) return pending.future;
+    late final Future<void> task;
+    task = _loadPendingMessageCollectionSync(epoch).whenComplete(() {
+      if (identical(_messageCollectionPendingLoad?.future, task)) {
+        _messageCollectionPendingLoad = null;
+      }
+    });
+    _messageCollectionPendingLoad = (epoch: epoch, future: task);
+    return task;
+  }
+
+  Future<void> _loadPendingMessageCollectionSync(int epoch) async {
     await _dbOp<XmppStateStore>((ss) async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
       final rawSource = ss.read(key: _messageCollectionSyncSourceKey);
       final rawPublishes =
           (ss.read(key: _messageCollectionSyncPendingPublishesKey) as List?)
@@ -8654,9 +9040,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _messageCollectionSourceId = rawSource?.toString().trim();
       _pendingMessageCollectionPublishes
         ..clear()
-        ..addAll(_normalizePendingMessageCollectionIds(rawPublishes));
+        ..addEntries(
+          _normalizePendingMessageCollectionIds(rawPublishes).map(
+            (id) => MapEntry(id, (
+              version: Object(),
+              readyAt: messageCollectionSyncNow(),
+            )),
+          ),
+        );
     }, awaitDatabase: true);
-    _pendingMessageCollectionSyncLoaded = true;
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    _pendingMessageCollectionSyncEpoch = epoch;
   }
 
   Iterable<String> _normalizePendingMessageCollectionIds(
@@ -8674,51 +9068,87 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> _persistPendingMessageCollectionSync() async {
-    if (!_pendingMessageCollectionSyncLoaded) {
+  Future<void> _persistPendingMessageCollectionSyncNow(int epoch) async {
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (_pendingMessageCollectionSyncEpoch != epoch) {
       return;
     }
-    await _dbOp<XmppStateStore>(
-      (ss) async => ss.write(
-        key: _messageCollectionSyncPendingPublishesKey,
-        value: _pendingMessageCollectionPublishes.toList(growable: false),
-      ),
-      awaitDatabase: true,
+    final pending = _pendingMessageCollectionPublishes.keys.toList(
+      growable: false,
     );
+    await _dbOp<XmppStateStore>((ss) async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      await ss.write(
+        key: _messageCollectionSyncPendingPublishesKey,
+        value: pending,
+      );
+    }, awaitDatabase: true);
   }
 
-  Future<void> _queueMessageCollectionPublish(String itemId) async {
-    final normalized = itemId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingMessageCollectionSyncLoaded();
-    _pendingMessageCollectionPublishes.add(normalized);
-    await _persistPendingMessageCollectionSync();
+  Future<void> _queueMessageCollectionPublish(
+    String itemId, {
+    int? expectedEpoch,
+    bool debounce = false,
+  }) {
+    final epoch = lifecycleEpoch;
+    return _messageCollectionPendingOperations.run(() async {
+      if (epoch != lifecycleEpoch ||
+          (expectedEpoch != null && expectedEpoch != epoch)) {
+        throw XmppAbortedException();
+      }
+      final normalized = itemId.trim();
+      if (normalized.isEmpty) return;
+      await _ensurePendingMessageCollectionSyncLoaded();
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      _pendingMessageCollectionPublishes[normalized] = (
+        version: Object(),
+        readyAt: messageCollectionSyncNow().add(
+          debounce ? messageCollectionMembershipSyncDelay : Duration.zero,
+        ),
+      );
+      await _persistPendingMessageCollectionSyncNow(epoch);
+    });
   }
 
-  Future<void> _clearPendingMessageCollectionPublish(String itemId) async {
-    final normalized = itemId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingMessageCollectionSyncLoaded();
-    final removed = _pendingMessageCollectionPublishes.remove(normalized);
-    if (!removed) {
-      return;
-    }
-    await _persistPendingMessageCollectionSync();
-  }
+  Future<void> _clearPendingMessageCollectionPublish(
+    String itemId, {
+    required Object version,
+    required int epoch,
+  }) => _messageCollectionPendingOperations.run(() async {
+    if (epoch != lifecycleEpoch) return;
+    final pending = _pendingMessageCollectionPublishes[itemId];
+    if (pending == null || !identical(pending.version, version)) return;
+    _pendingMessageCollectionPublishes.remove(itemId);
+    await _persistPendingMessageCollectionSyncNow(epoch);
+  });
 
   Future<void> _flushPendingMessageCollectionSync({
     MessageCollectionsPubSubManager? managerOverride,
     bool managerReady = false,
+  }) {
+    final epoch = lifecycleEpoch;
+    return _messageCollectionPublicationQueue.run(() async {
+      if (epoch != lifecycleEpoch) return;
+      await _flushPendingMessageCollectionSyncNow(
+        epoch,
+        managerOverride: managerOverride,
+        managerReady: managerReady,
+      );
+    });
+  }
+
+  Future<void> _flushPendingMessageCollectionSyncNow(
+    int epoch, {
+    MessageCollectionsPubSubManager? managerOverride,
+    bool managerReady = false,
   }) async {
     await _ensurePendingMessageCollectionSyncLoaded();
+    if (epoch != lifecycleEpoch) return;
     if (_pendingMessageCollectionPublishes.isEmpty) {
       return;
     }
     final support = await refreshPubSubSupport();
+    if (epoch != lifecycleEpoch) return;
     final decision = decidePubSubSupport(
       supported: support.canUsePepNodes,
       featureLabel: 'message collection sync',
@@ -8732,8 +9162,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (!managerReady) {
       await manager.ensureNode();
+      if (epoch != lifecycleEpoch) return;
       await manager.subscribe();
+      if (epoch != lifecycleEpoch) return;
     }
+    final now = messageCollectionSyncNow();
+    final pendingPublishes = <String, Object>{
+      for (final entry in _pendingMessageCollectionPublishes.entries)
+        if (!entry.value.readyAt.isAfter(now)) entry.key: entry.value.version,
+    };
     final localEntries = await _localMessageCollectionEntries(
       includeInactive: true,
     );
@@ -8759,31 +9196,65 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         MessageCollectionRecordSyncPayload.itemIdFor(collectionId: entry.id):
             entry,
     };
-    final pendingPublishes = _pendingMessageCollectionPublishes.toList(
-      growable: false,
-    );
-    for (final itemId in pendingPublishes) {
+    for (final entry in pendingPublishes.entries) {
+      if (epoch != lifecycleEpoch) return;
+      final itemId = entry.key;
+      final version = entry.value;
+      if (!identical(
+        _pendingMessageCollectionPublishes[itemId]?.version,
+        version,
+      )) {
+        continue;
+      }
+      if (itemId == _recipientRulesPendingItemId) {
+        final published = await _publishRecipientFolderRulesSnapshot(
+          epoch,
+          version,
+        );
+        if (epoch != lifecycleEpoch) return;
+        if (published) {
+          await _clearPendingMessageCollectionPublish(
+            itemId,
+            version: version,
+            epoch: epoch,
+          );
+        }
+        continue;
+      }
       final recordEntry = localRecordsByItemId[itemId];
       if (recordEntry != null) {
         final published = await manager.publishEntry(
           _buildMessageCollectionDefinitionPayload(recordEntry),
         );
         if (published) {
-          _pendingMessageCollectionPublishes.remove(itemId);
+          await _clearPendingMessageCollectionPublish(
+            itemId,
+            version: version,
+            epoch: epoch,
+          );
         }
         continue;
       }
       final membershipPayload = localPayloadsByItemId[itemId];
       if (membershipPayload == null) {
-        _pendingMessageCollectionPublishes.remove(itemId);
+        await _clearPendingMessageCollectionPublish(
+          itemId,
+          version: version,
+          epoch: epoch,
+        );
         continue;
       }
       final published = await manager.publishEntry(membershipPayload);
       if (published) {
-        _pendingMessageCollectionPublishes.remove(itemId);
+        await _clearPendingMessageCollectionPublish(
+          itemId,
+          version: version,
+          epoch: epoch,
+        );
       }
     }
-    await _persistPendingMessageCollectionSync();
+    if (epoch != lifecycleEpoch) return;
+    _armMessageCollectionPublicationTimer();
   }
 
   @override
@@ -8917,6 +9388,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       })
       ..registerHandler<DraftSyncUpdatedEvent>((event) async {
         await _applyDraftSyncUpdate(event.payload);
+      })
+      ..registerHandler<RecipientFolderRulesUpdatedEvent>((event) async {
+        await _applyRecipientFolderRulesSnapshot(event.snapshot);
       })
       ..registerHandler<MessageCollectionSyncUpdatedEvent>((event) async {
         final payload = event.payload;
@@ -9415,6 +9889,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
       ),
       MessageCollectionsPubSubManager(),
+      RecipientFolderRulesPubSubManager(),
       MdsDisplayedPubSubManager(),
     ];
   }
@@ -9425,6 +9900,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     draftsNotifyFeature,
     DraftsPubSubManager.keyRequestsNotifyFeature,
     messageCollectionsNotifyFeature,
+    RecipientFolderRulesPubSubManager.notifyFeature,
     mdsDisplayedNotifyFeature,
   ];
 
@@ -14676,6 +15152,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   @override
   Future<void> _reset() async {
+    _messageCollectionPublicationTimer?.cancel();
+    _messageCollectionPublicationTimer = null;
     await _messageDeletionOperations.pending;
     final abort = XmppAbortedException();
     final abortStackTrace = StackTrace.current;

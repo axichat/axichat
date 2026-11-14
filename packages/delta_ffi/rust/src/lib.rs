@@ -1418,6 +1418,52 @@ pub unsafe extern "C" fn dc_get_msg_mime_headers(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
+    context: *mut dc_context_t,
+    msg_id: u32,
+) -> *mut c_char {
+    if context.is_null() {
+        return ptr::null_mut();
+    }
+    let context = &*context;
+    let id = MsgId::new(msg_id);
+    let headers = match _block_on(id.get_reply_headers(context)) {
+        Ok(Some(headers)) => headers,
+        _ => return ptr::null_mut(),
+    };
+    let parsed = match mailparse::parse_headers(headers.as_bytes()) {
+        Ok((headers, _)) => headers,
+        Err(_) => return ptr::null_mut(),
+    };
+    let mut to = Vec::new();
+    let mut cc = Vec::new();
+    for header in parsed {
+        let recipients = match header.get_key().to_ascii_lowercase().as_str() {
+            "to" => &mut to,
+            "cc" => &mut cc,
+            _ => continue,
+        };
+        let addresses = match mailparse::addrparse_header(&header) {
+            Ok(addresses) => addresses,
+            Err(_) => return ptr::null_mut(),
+        };
+        for address in addresses.iter() {
+            match address {
+                mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
+                mailparse::MailAddr::Group(group) => {
+                    recipients.extend(group.addrs.iter().map(|address| address.addr.clone()));
+                }
+            }
+        }
+    }
+    let delivered_at = match _block_on(id.get_original_delivery_time(context)) {
+        Ok(value) => value,
+        Err(_) => return ptr::null_mut(),
+    };
+    _string_to_c(json!({ "to": to, "cc": cc, "delivered_at": delivered_at }).to_string())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_get_msg_rfc724_mid(
     context: *mut dc_context_t,
     msg_id: u32,
@@ -1842,6 +1888,39 @@ mod tests {
         let headers = unsafe { CStr::from_ptr(raw) }.to_str().unwrap().to_owned();
         unsafe { dc_str_unref(raw) };
         Some(headers)
+    }
+
+    #[test]
+    fn original_recipients_preserve_literal_plus_and_exclude_bcc() {
+        let (context, ids, db_dir) = receive_reply_fixture(
+            "original-recipients",
+            "+alice@axi.im",
+            b"From: sender@example.org\r\nTo: Team: +alice+shop@axi.im, +001234+shop@axi.im;\r\nCc: Other <alice+shop@axi.im>\r\nBcc: hidden@axi.im\r\nMessage-ID: <recipients@example.org>\r\n\r\nBody.",
+        );
+        let id = ids[0];
+        _block_on(context.sql().execute(
+            "UPDATE msgs SET param=param || char(10) || '8=1794513600' WHERE id=?",
+            (id,),
+        ))
+        .unwrap();
+        let raw = unsafe {
+            axichat_dc_get_msg_original_recipients(
+                (&context as *const Context).cast_mut(),
+                id.to_u32(),
+            )
+        };
+        assert!(!raw.is_null());
+        let result: Value =
+            serde_json::from_str(unsafe { CStr::from_ptr(raw) }.to_str().unwrap()).unwrap();
+        unsafe { dc_str_unref(raw) };
+        assert_eq!(
+            result["to"],
+            json!(["+alice+shop@axi.im", "+001234+shop@axi.im"])
+        );
+        assert_eq!(result["cc"], json!(["alice+shop@axi.im"]));
+        assert_eq!(result["delivered_at"], 1794513600i64);
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
     }
 
     #[test]

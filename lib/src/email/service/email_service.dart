@@ -749,6 +749,12 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getMessageMimeHeaders(messageId, accountId: _accountId);
 
   @override
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId,
+  ) =>
+      _transport.getMessageOriginalRecipients(messageId, accountId: _accountId);
+
+  @override
   Future<String?> getMessageDebugInfo(int messageId) =>
       _transport.getMessageDebugInfo(messageId, accountId: _accountId);
 

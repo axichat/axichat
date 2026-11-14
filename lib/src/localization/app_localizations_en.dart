@@ -10180,4 +10180,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonActionUnavailable => 'This action is unavailable right now.';
+
+  @override
+  String get emailAddressedTo => 'Addressed to';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return 'Addressed to: $address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => 'Email address or +tag';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return 'Find messages addressed to $address';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions =>
+      'No matching addresses in downloaded mail. Enter a full email address to search.';
+
+  @override
+  String get emailRecipientRules => 'Rules';
+
+  @override
+  String get emailRecipientRuleCreate => 'Create folder rule…';
+
+  @override
+  String get emailRecipientRuleEdit => 'Edit folder rule';
+
+  @override
+  String get emailRecipientRuleScope =>
+      'Applies to new incoming mail with this exact address in To or Cc. Adds messages to Axichat folders on this device and synced devices; it does not move mail on your email server. Existing filed messages stay when a rule changes.';
+
+  @override
+  String get emailRecipientRulesEmpty => 'No recipient rules yet.';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return 'Folder: $folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => 'Disabled';
+
+  @override
+  String get emailRecipientMailboxUnavailable =>
+      'Receiving mailbox is no longer configured.';
+
+  @override
+  String get emailRecipientMailbox => 'Receiving mailbox';
+
+  @override
+  String get emailRecipientMailboxChoose => 'Choose a mailbox';
+
+  @override
+  String get emailRecipientExactAddress => 'Full recipient email address';
+
+  @override
+  String get emailRecipientFolderChoose => 'Choose a folder';
+
+  @override
+  String get emailRecipientRuleEnabled => 'Enabled';
+
+  @override
+  String get emailRecipientAlsoAdd => 'Also add this message';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return 'Add incoming mail addressed to $address to $folder.';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed =>
+      'Could not save this rule. Check the address, receiving mailbox, and folder, then try again.';
+
+  @override
+  String get emailRecipientFolderUnavailable => 'Folder is unavailable';
+
+  @override
+  String get emailRecipientFindMessages => 'Find messages';
+
+  @override
+  String get emailRecipientTo => 'To';
+
+  @override
+  String get emailRecipientCc => 'Cc';
 }

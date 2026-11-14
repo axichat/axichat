@@ -1,0 +1,574 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026-present Eliot Lew, Axichat Developers
+
+import 'dart:async';
+
+import 'package:axichat/src/app.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/search/search_models.dart';
+import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
+import 'package:axichat/src/folders/view/recipient_folder_rules.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+Future<EmailRecipientFilter?> showEmailRecipientPicker(
+  BuildContext context, {
+  String? accountJid,
+}) {
+  final locate = context.read;
+  final theme = ShadTheme.of(context);
+  return showAdaptiveBottomSheet<EmailRecipientFilter>(
+    context: context,
+    isScrollControlled: true,
+    showCloseButton: false,
+    surfacePadding: EdgeInsets.zero,
+    builder: (_) => ShadTheme(
+      data: theme,
+      child: BlocProvider(
+        create: (_) => EmailRecipientSearchCubit(
+          messageService: locate<XmppService>(),
+          accountJid: accountJid,
+        ),
+        child: const _EmailRecipientPicker(),
+      ),
+    ),
+  );
+}
+
+class EmailRecipientFilterButton extends StatelessWidget {
+  const EmailRecipientFilterButton({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.accountJid,
+  });
+
+  final EmailRecipientFilter? value;
+  final String? accountJid;
+  final ValueChanged<EmailRecipientFilter?> onChanged;
+
+  Future<void> _select(BuildContext context) async {
+    final selected = await showEmailRecipientPicker(
+      context,
+      accountJid: accountJid,
+    );
+    if (!context.mounted || selected == null) return;
+    onChanged(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(
+        child: AxiButton.outline(
+          leading: const Icon(LucideIcons.mail),
+          onPressed: () => unawaited(_select(context)),
+          child: Text(
+            value == null
+                ? context.l10n.emailAddressedTo
+                : context.l10n.emailAddressedToValue(value!.address),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      if (value != null)
+        AxiIconButton.ghost(
+          iconData: LucideIcons.x,
+          semanticLabel: context.l10n.commonClear,
+          onPressed: () => onChanged(null),
+        ),
+    ],
+  );
+}
+
+class _EmailRecipientPicker extends StatefulWidget {
+  const _EmailRecipientPicker();
+
+  @override
+  State<_EmailRecipientPicker> createState() => _EmailRecipientPickerState();
+}
+
+class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<EmailRecipientSearchCubit>().state;
+    final locate = context.read;
+    final l10n = context.l10n;
+    return AxiSheetScaffold.scroll(
+      header: AxiSheetHeader(
+        title: Text(l10n.emailAddressedTo),
+        onClose: () => Navigator.of(context).maybePop(),
+      ),
+      children: [
+        SearchInputField(
+          controller: _controller,
+          semanticsLabel: l10n.emailRecipientSearchPlaceholder,
+          placeholder: Text(l10n.emailRecipientSearchPlaceholder),
+          autofocus: true,
+          onChanged: (value) =>
+              locate<EmailRecipientSearchCubit>().updateSuggestionsQuery(value),
+          onClear: () {
+            _controller.clear();
+            locate<EmailRecipientSearchCubit>().updateSuggestionsQuery('');
+          },
+        ),
+        SizedBox(height: context.spacing.s),
+        if (state.exactFilter case final filter?)
+          AxiListButton(
+            leading: const Icon(LucideIcons.search),
+            onPressed: () => Navigator.of(context).pop(filter),
+            child: Text(l10n.emailRecipientFindExact(filter.address)),
+          ),
+        for (final group in state.suggestionGroups.entries) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: context.spacing.s),
+            child: Text(group.key, style: context.textTheme.muted),
+          ),
+          for (final suggestion in group.value)
+            AxiListButton(
+              onPressed: () => Navigator.of(context).pop(
+                EmailRecipientFilter(
+                  address: suggestion.address,
+                  accountJid: suggestion.accountJid,
+                ),
+              ),
+              child: Text(suggestion.address),
+            ),
+        ],
+        if (state.suggestionGroups.isEmpty)
+          Text(
+            l10n.emailRecipientNoSuggestions,
+            style: context.textTheme.muted,
+          ),
+      ],
+    );
+  }
+}
+
+class EmailRecipientSearch extends StatelessWidget {
+  const EmailRecipientSearch({
+    super.key,
+    required this.query,
+    required this.sort,
+    required this.child,
+    required this.onOpen,
+    this.accountJid,
+    this.chatId,
+    this.collectionId,
+  });
+
+  final String query;
+  final SearchSortOrder sort;
+  final String? accountJid;
+  final String? chatId;
+  final String? collectionId;
+  final Widget child;
+  final ValueChanged<EmailRecipientSearchResult> onOpen;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    key: ValueKey((accountJid, chatId, collectionId)),
+    create: (context) => EmailRecipientSearchCubit(
+      messageService: context.read<XmppService>(),
+      accountJid: accountJid,
+      chatId: chatId,
+      collectionId: collectionId,
+    ),
+    child: _EmailRecipientSearchBody(
+      query: query,
+      sort: sort,
+      accountJid: accountJid,
+      onOpen: onOpen,
+      child: child,
+    ),
+  );
+}
+
+class _EmailRecipientSearchBody extends StatefulWidget {
+  const _EmailRecipientSearchBody({
+    required this.query,
+    required this.sort,
+    required this.accountJid,
+    required this.child,
+    required this.onOpen,
+  });
+
+  final String query;
+  final SearchSortOrder sort;
+  final String? accountJid;
+  final Widget child;
+  final ValueChanged<EmailRecipientSearchResult> onOpen;
+
+  @override
+  State<_EmailRecipientSearchBody> createState() =>
+      _EmailRecipientSearchBodyState();
+}
+
+class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
+  @override
+  void didUpdateWidget(covariant _EmailRecipientSearchBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query || oldWidget.sort != widget.sort) {
+      final state = context.read<EmailRecipientSearchCubit>().state;
+      unawaited(
+        context.read<EmailRecipientSearchCubit>().search(
+          filter: state.filter,
+          query: widget.query,
+          sort: widget.sort,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<EmailRecipientSearchCubit>().state;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: EmailRecipientFilterButton(
+              value: state.filter,
+              accountJid: widget.accountJid,
+              onChanged: (filter) =>
+                  context.read<EmailRecipientSearchCubit>().search(
+                    filter: filter,
+                    query: widget.query,
+                    sort: widget.sort,
+                  ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: state.filter == null
+              ? widget.child
+              : EmailRecipientResults(
+                  state: state,
+                  onOpen: widget.onOpen,
+                  onRetry: () => unawaited(
+                    context.read<EmailRecipientSearchCubit>().search(
+                      filter: state.filter,
+                      query: widget.query,
+                      sort: widget.sort,
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class EmailRecipientResults extends StatelessWidget {
+  const EmailRecipientResults({
+    super.key,
+    required this.state,
+    required this.onOpen,
+    this.onRetry,
+  });
+
+  final EmailRecipientSearchState state;
+  final ValueChanged<EmailRecipientSearchResult> onOpen;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (state.loading) return const Center(child: AxiProgressIndicator());
+    if (state.failed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(context.l10n.chatSearchFailed),
+            SizedBox(height: context.spacing.s),
+            AxiButton.outline(
+              onPressed: onRetry,
+              child: Text(context.l10n.commonRetry),
+            ),
+          ],
+        ),
+      );
+    }
+    if (state.results.isEmpty) {
+      return Center(child: Text(context.l10n.chatSearchNoMatches));
+    }
+    return AxiCollectionListView(
+      emptyLabel: context.l10n.chatSearchNoMatches,
+      itemKeys: [
+        for (final result in state.results)
+          (result.chat.chatId, result.message.stanzaID),
+      ],
+      itemBuilder: (context, index, focusNode) {
+        final result = state.results[index];
+        return AxiListButton(
+          focusNode: focusNode,
+          onPressed: () => onOpen(result),
+          leading: const Icon(LucideIcons.mail),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                result.chat.title,
+                style: context.textTheme.small.strong,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                ChatSubjectCodec.previewEmailText(
+                      body: result.message.body,
+                      subject: result.message.subject,
+                    ) ??
+                    '',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                result.address,
+                style: context.textTheme.muted,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class EmailMessageRecipients extends StatelessWidget {
+  const EmailMessageRecipients({
+    super.key,
+    required this.chat,
+    required this.message,
+    required this.allowRuleCreation,
+  });
+
+  final Chat chat;
+  final Message message;
+  final bool allowRuleCreation;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    key: ValueKey((chat.chatId, message.stanzaID)),
+    create: (context) => EmailMessageRecipientsCubit(
+      messageService: context.read<XmppService>(),
+      chatId: chat.chatId,
+      messageId: message.stanzaID,
+    ),
+    child: _EmailMessageRecipientsBody(
+      chat: chat,
+      message: message,
+      allowRuleCreation: allowRuleCreation,
+    ),
+  );
+}
+
+class _EmailMessageRecipientsBody extends StatelessWidget {
+  const _EmailMessageRecipientsBody({
+    required this.chat,
+    required this.message,
+    required this.allowRuleCreation,
+  });
+
+  final Chat chat;
+  final Message message;
+  final bool allowRuleCreation;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = context.watch<EmailMessageRecipientsCubit>().groups;
+    final account = chat.accountJid;
+    if (groups.values.every((entries) => entries.isEmpty) || account == null) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final group in groups.entries)
+          for (final recipient in group.value)
+            _EmailRecipientActions(
+              address: recipient.address,
+              kind: group.key,
+              accountJid: account,
+              message: message,
+              allowRuleCreation: allowRuleCreation,
+            ),
+      ],
+    );
+  }
+}
+
+class _EmailRecipientActions extends StatefulWidget {
+  const _EmailRecipientActions({
+    required this.address,
+    required this.kind,
+    required this.accountJid,
+    required this.message,
+    required this.allowRuleCreation,
+  });
+
+  final String address;
+  final EmailRecipientKind kind;
+  final String accountJid;
+  final Message message;
+  final bool allowRuleCreation;
+
+  @override
+  State<_EmailRecipientActions> createState() => _EmailRecipientActionsState();
+}
+
+class _EmailRecipientActionsState extends State<_EmailRecipientActions> {
+  final _controller = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _find() async {
+    _controller.hide();
+    final locate = context.read;
+    final theme = ShadTheme.of(context);
+    final filter = EmailRecipientFilter(
+      address: widget.address,
+      accountJid: widget.accountJid,
+    );
+    await showAdaptiveBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showCloseButton: false,
+      surfacePadding: EdgeInsets.zero,
+      builder: (_) => ShadTheme(
+        data: theme,
+        child: BlocProvider(
+          create: (_) =>
+              EmailRecipientSearchCubit(
+                messageService: locate<XmppService>(),
+                accountJid: widget.accountJid,
+              )..search(
+                filter: filter,
+                query: '',
+                sort: SearchSortOrder.newestFirst,
+              ),
+          child: _EmailRecipientMatchesSheet(
+            address: widget.address,
+            onOpen: (result) {
+              unawaited(
+                locate<ChatsCubit>().openImportantMessage(
+                  jid: result.chat.chatId,
+                  messageReferenceId: result.message.stanzaID,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AxiPopover(
+      controller: _controller,
+      padding: EdgeInsets.zero,
+      popover: (_) => AxiMenu(
+        actions: [
+          AxiMenuAction(
+            key: 'find',
+            label: l10n.emailRecipientFindMessages,
+            icon: LucideIcons.search,
+            onPressed: () => unawaited(_find()),
+          ),
+          if (widget.allowRuleCreation)
+            AxiMenuAction(
+              key: 'rule',
+              label: l10n.emailRecipientRuleCreate,
+              icon: LucideIcons.listFilter,
+              onPressed: () {
+                _controller.hide();
+                unawaited(
+                  showRecipientFolderRuleEditor(
+                    context,
+                    accountJid: widget.accountJid,
+                    address: widget.address,
+                    message: widget.message,
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+      child: AxiButton.ghost(
+        onPressed: _controller.toggle,
+        child: Text(
+          l10n.commonLabeledValue(
+            widget.kind == EmailRecipientKind.to
+                ? l10n.emailRecipientTo
+                : l10n.emailRecipientCc,
+            widget.address,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmailRecipientMatchesSheet extends StatelessWidget {
+  const _EmailRecipientMatchesSheet({
+    required this.address,
+    required this.onOpen,
+  });
+
+  final String address;
+  final ValueChanged<EmailRecipientSearchResult> onOpen;
+
+  @override
+  Widget build(BuildContext context) => AxiSheetScaffold(
+    header: AxiSheetHeader(
+      title: Text(context.l10n.emailAddressedToValue(address)),
+      onClose: () => Navigator.of(context).maybePop(),
+    ),
+    body: EmailRecipientResults(
+      state: context.watch<EmailRecipientSearchCubit>().state,
+      onRetry: () {
+        final state = context.read<EmailRecipientSearchCubit>().state;
+        unawaited(
+          context.read<EmailRecipientSearchCubit>().search(
+            filter: state.filter,
+            query: '',
+            sort: SearchSortOrder.newestFirst,
+          ),
+        );
+      },
+      onOpen: (result) {
+        Navigator.of(context).pop();
+        onOpen(result);
+      },
+    ),
+  );
+}

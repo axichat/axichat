@@ -47,6 +47,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
           error: null,
           excludeSubject: false,
           subjectFilter: null,
+          recipient: null,
         ),
       );
       return;
@@ -60,7 +61,8 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     }
     if (state.query.trim().isNotEmpty ||
         state.subjectFilter?.trim().isNotEmpty == true ||
-        state.importantOnly) {
+        state.importantOnly ||
+        state.recipient != null) {
       await _scheduleSearch(immediate: true);
     }
   }
@@ -68,6 +70,16 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<void> updateQuery(String value) async {
     emit(state.copyWith(query: value));
     await _scheduleSearch();
+  }
+
+  Future<void> updateRecipient(EmailRecipientFilter? recipient) async {
+    emit(
+      state.copyWith(
+        recipient: recipient,
+        filter: MessageTimelineFilter.directOnly,
+      ),
+    );
+    await _scheduleSearch(immediate: true);
   }
 
   Future<void> updateSort(SearchSortOrder sort) async {
@@ -131,7 +143,10 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     if (generation != _searchGeneration) return;
     final hasQuery = state.query.trim().isNotEmpty;
     final hasSubject = state.subjectFilter?.isNotEmpty == true;
-    if (!hasQuery && !hasSubject && !state.importantOnly) {
+    if (!hasQuery &&
+        !hasSubject &&
+        !state.importantOnly &&
+        state.recipient == null) {
       emit(
         state.copyWith(
           status: RequestStatus.none,
@@ -157,24 +172,26 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     final subject = state.subjectFilter?.trim();
     if (query.isEmpty &&
         (subject == null || subject.isEmpty) &&
-        !state.importantOnly) {
+        !state.importantOnly &&
+        state.recipient == null) {
       return;
     }
     emit(state.copyWith(status: RequestStatus.loading, error: null));
     try {
-      _resultsSubscription = _messageService
-          .searchChatMessagesStream(
-            chatId: chatId,
-            query: query,
-            subject: subject,
-            excludeSubject: state.excludeSubject,
-            filter: state.filter,
-            collectionId: state.importantOnly
-                ? SystemMessageCollection.important.id
-                : null,
-            sortOrder: state.sort,
-            limit: resultLimit,
-          )
+      final results = _messageService.searchChatMessagesStream(
+        chatId: chatId,
+        query: query,
+        subject: subject,
+        excludeSubject: state.excludeSubject,
+        filter: state.filter,
+        collectionId: state.importantOnly
+            ? SystemMessageCollection.important.id
+            : null,
+        recipient: state.recipient,
+        sortOrder: state.sort,
+        limit: resultLimit,
+      );
+      _resultsSubscription = results
           .handleError((Object error, StackTrace stack) {
             if (generation != _searchGeneration) return;
             emit(

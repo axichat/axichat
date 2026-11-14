@@ -95,6 +95,11 @@ class FoldersState extends Equatable {
     this.actionState = const FoldersActionIdle(),
     this.loadingActions = const <FoldersActionLoading>{},
     this.actionId = 0,
+    this.recipientRules = const [],
+    this.recipientRuleChats = const {},
+    this.mailboxes = const [],
+    this.ruleSaving = false,
+    this.ruleFailed = false,
   });
 
   final String collectionId;
@@ -110,6 +115,21 @@ class FoldersState extends Equatable {
   final FoldersActionState actionState;
   final Set<FoldersActionLoading> loadingActions;
   final int actionId;
+  final List<RecipientFolderRule> recipientRules;
+  final Map<String, Set<String>> recipientRuleChats;
+  final List<String> mailboxes;
+  final bool ruleSaving;
+  final bool ruleFailed;
+
+  String collectionTitle(String id, AppLocalizations l10n) {
+    for (final collection in activeCollections) {
+      if (collection.id == id) {
+        final system = collection.systemCollection;
+        return system == null ? collection.displayTitle : system.label(l10n);
+      }
+    }
+    return l10n.emailRecipientFolderUnavailable;
+  }
 
   List<MessageCollectionEntry> get customCollections {
     final entries = collections;
@@ -199,9 +219,19 @@ class FoldersState extends Equatable {
     FoldersActionState? actionState,
     Set<FoldersActionLoading>? loadingActions,
     int? actionId,
+    List<RecipientFolderRule>? recipientRules,
+    Map<String, Set<String>>? recipientRuleChats,
+    List<String>? mailboxes,
+    bool? ruleSaving,
+    bool? ruleFailed,
   }) {
     final nextActionState = actionState ?? this.actionState;
     return FoldersState(
+      recipientRules: recipientRules ?? this.recipientRules,
+      recipientRuleChats: recipientRuleChats ?? this.recipientRuleChats,
+      mailboxes: mailboxes ?? this.mailboxes,
+      ruleSaving: ruleSaving ?? this.ruleSaving,
+      ruleFailed: ruleFailed ?? this.ruleFailed,
       collectionId: collectionId ?? this.collectionId,
       chatId: chatId ?? this.chatId,
       collections: collections ?? this.collections,
@@ -225,6 +255,11 @@ class FoldersState extends Equatable {
 
   @override
   List<Object?> get props => [
+    recipientRules,
+    recipientRuleChats,
+    mailboxes,
+    ruleSaving,
+    ruleFailed,
     collectionId,
     chatId,
     collections,

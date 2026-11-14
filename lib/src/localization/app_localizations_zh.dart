@@ -9653,6 +9653,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get commonActionUnavailable => '此操作暂不可用。';
+
+  @override
+  String get emailAddressedTo => '收件地址';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return '收件地址：$address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => '电子邮件地址或 +标签';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return '查找发往 $address 的邮件';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions => '已下载的邮件中没有匹配地址。请输入完整的电子邮件地址进行搜索。';
+
+  @override
+  String get emailRecipientRules => '规则';
+
+  @override
+  String get emailRecipientRuleCreate => '创建文件夹规则…';
+
+  @override
+  String get emailRecipientRuleEdit => '编辑文件夹规则';
+
+  @override
+  String get emailRecipientRuleScope =>
+      '适用于“收件人”或“抄送”中包含此完整地址的新邮件。在此设备及同步设备上将邮件添加到 Axichat 文件夹，不会移动邮件服务器上的邮件。更改规则不会移除已归档的邮件。';
+
+  @override
+  String get emailRecipientRulesEmpty => '暂无收件人规则。';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return '文件夹：$folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => '已停用';
+
+  @override
+  String get emailRecipientMailboxUnavailable => '接收邮箱已不再配置。';
+
+  @override
+  String get emailRecipientMailbox => '接收邮箱';
+
+  @override
+  String get emailRecipientMailboxChoose => '选择邮箱';
+
+  @override
+  String get emailRecipientExactAddress => '完整的收件人电子邮件地址';
+
+  @override
+  String get emailRecipientFolderChoose => '选择文件夹';
+
+  @override
+  String get emailRecipientRuleEnabled => '已启用';
+
+  @override
+  String get emailRecipientAlsoAdd => '同时添加此邮件';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return '将发往 $address 的新邮件添加到 $folder。';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed => '无法保存规则。请检查地址、接收邮箱和文件夹后重试。';
+
+  @override
+  String get emailRecipientFolderUnavailable => '文件夹不可用';
+
+  @override
+  String get emailRecipientFindMessages => '查找邮件';
+
+  @override
+  String get emailRecipientTo => '收件人';
+
+  @override
+  String get emailRecipientCc => '抄送';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -19306,4 +19390,88 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get commonActionUnavailable => '此操作暫時無法使用。';
+
+  @override
+  String get emailAddressedTo => '收件地址';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return '收件地址：$address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => '電郵地址或 +標籤';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return '尋找寄往 $address 的郵件';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions => '已下載的郵件中沒有符合的地址。請輸入完整電郵地址以搜尋。';
+
+  @override
+  String get emailRecipientRules => '規則';
+
+  @override
+  String get emailRecipientRuleCreate => '建立資料夾規則…';
+
+  @override
+  String get emailRecipientRuleEdit => '編輯資料夾規則';
+
+  @override
+  String get emailRecipientRuleScope =>
+      '適用於「收件人」或「副本」中包含此完整地址的新郵件。在此裝置及同步裝置上將郵件加入 Axichat 資料夾，不會移動郵件伺服器上的郵件。更改規則不會移除已歸檔的郵件。';
+
+  @override
+  String get emailRecipientRulesEmpty => '尚無收件人規則。';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return '資料夾：$folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => '已停用';
+
+  @override
+  String get emailRecipientMailboxUnavailable => '接收郵箱已不再設定。';
+
+  @override
+  String get emailRecipientMailbox => '接收郵箱';
+
+  @override
+  String get emailRecipientMailboxChoose => '選擇郵箱';
+
+  @override
+  String get emailRecipientExactAddress => '完整收件人電郵地址';
+
+  @override
+  String get emailRecipientFolderChoose => '選擇資料夾';
+
+  @override
+  String get emailRecipientRuleEnabled => '已啟用';
+
+  @override
+  String get emailRecipientAlsoAdd => '同時加入此郵件';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return '將寄往 $address 的新郵件加入 $folder。';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed => '無法儲存規則。請檢查地址、接收郵箱及資料夾後再試。';
+
+  @override
+  String get emailRecipientFolderUnavailable => '資料夾無法使用';
+
+  @override
+  String get emailRecipientFindMessages => '尋找郵件';
+
+  @override
+  String get emailRecipientTo => '收件人';
+
+  @override
+  String get emailRecipientCc => '副本';
 }
