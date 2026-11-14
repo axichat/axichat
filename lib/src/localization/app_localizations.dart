@@ -2007,6 +2007,12 @@ abstract class AppLocalizations {
   /// **'Copy'**
   String get chatActionCopy;
 
+  /// No description provided for @chatActionCopySubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy subject'**
+  String get chatActionCopySubject;
+
   /// No description provided for @chatActionShare.
   ///
   /// In en, this message translates to:

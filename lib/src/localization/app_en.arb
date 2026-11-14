@@ -435,6 +435,7 @@
   "chatActionEdit": "Edit",
   "chatActionRevoke": "Revoke",
   "chatActionCopy": "Copy",
+  "chatActionCopySubject": "Copy subject",
   "chatActionShare": "Share",
   "chatActionAddToCalendar": "Add to calendar",
   "chatCalendarTaskCopyActionLabel": "Copy to calendar",

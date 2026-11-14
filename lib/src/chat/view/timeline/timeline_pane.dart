@@ -201,6 +201,7 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.overlayNotices,
     required this.composerOverlayBanner,
     required this.shareRequestStatus,
+    required this.copyEnabled,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
@@ -283,6 +284,7 @@ class _ChatMainTimelineList extends StatelessWidget {
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
+  final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
@@ -408,6 +410,7 @@ class _ChatMainTimelineList extends StatelessWidget {
   final Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested;
   final Future<void> Function({
@@ -526,6 +529,7 @@ class _ChatMainTimelineList extends StatelessWidget {
                 overlayNotices: overlayNotices,
                 composerOverlayBanner: composerOverlayBanner,
                 shareRequestStatus: shareRequestStatus,
+                copyEnabled: copyEnabled,
                 bubbleRegionRegistry: bubbleRegionRegistry,
                 bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
                 selectionTapRegionGroup: selectionTapRegionGroup,

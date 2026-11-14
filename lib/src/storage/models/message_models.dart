@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -600,6 +601,10 @@ abstract class Message with _$Message implements Insertable<Message> {
     final boundedText = clampMessageText(event.text) ?? '';
     final resolvedText = boundedText.isNotEmpty ? boundedText : fallbackText;
     final subjectText = get<MessageSubjectData>()?.subject.trim();
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: resolvedText,
+      subject: event.encrypted ? null : subjectText,
+    );
     final stableIdData = get<mox.StableIdData>();
     final stableStanzaIds = stableIdData?.stanzaIds;
     final String? mucStanzaId = isGroupChat
@@ -646,9 +651,9 @@ abstract class Message with _$Message implements Insertable<Message> {
           ? null
           : normalizedSenderRealJid,
       chatId: chatId,
-      body: invite?.displayBody ?? (resolvedText.isEmpty ? null : resolvedText),
+      body: invite?.displayBody ?? (content.body.isEmpty ? null : content.body),
       htmlBody: normalizedHtml,
-      subject: subjectText == null || subjectText.isEmpty ? null : subjectText,
+      subject: content.subject,
       timestamp: get<mox.DelayedDeliveryData>()?.timestamp,
       archiveTimestamp: get<mox.MAMContextData>()?.isFromMAM == true
           ? get<mox.MAMContextData>()?.delay?.timestamp.toUtc()
@@ -838,7 +843,21 @@ abstract class Message with _$Message implements Insertable<Message> {
       mox.ChatState.active,
     ];
 
-    var outgoingBody = plainText;
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: plainText,
+      subject: subject,
+    );
+    final messageSubject = content.subject;
+    if (messageSubject != null &&
+        encryptionProtocol != EncryptionProtocol.omemo) {
+      extensions.add(MessageSubjectData(messageSubject));
+    }
+    var outgoingBody = encryptionProtocol == EncryptionProtocol.omemo
+        ? ChatSubjectCodec.composeXmppBody(
+            body: content.body,
+            subject: messageSubject,
+          )
+        : content.body;
     mox.ReplyData? replyData;
     if (replyId != null) {
       if (quotedBody != null) {
@@ -937,10 +956,10 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (occupantID != null) {
       map['occupant_i_d'] = Variable<String>(occupantID);
     }
-    if (body != null) {
+    if (body != null || (isEmailBacked && hasCurrentRfc822BodyContent)) {
       map['body'] = Variable<String>(body);
     }
-    if (htmlBody != null) {
+    if (htmlBody != null || (isEmailBacked && hasCurrentRfc822BodyContent)) {
       map['html_body'] = Variable<String>(htmlBody);
     }
     if (subject != null) {
@@ -1116,6 +1135,21 @@ extension MessageContent on Message {
 
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
+  bool get hasCurrentEmailBodyProjection =>
+      pseudoMessageData?['emailBodyProjectionVersion'] == 2;
+
+  Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
+      {...?pseudoMessageDataWithoutRfc822BodyStatus}
+        ..remove('emailBodyProjectionVersion');
+
+  bool get hasCurrentRfc822BodyContent =>
+      hasRfc822BodyContent && hasCurrentEmailBodyProjection;
+
+  Map<String, dynamic> get pseudoMessageDataWithCurrentEmailBodyProjection => {
+    ...?pseudoMessageDataWithoutRfc822BodyStatus,
+    'emailBodyProjectionVersion': 2,
+  };
+
   bool get rfc822BodyContentUnavailable => rfc822BodyStatus.isUnavailable;
 
   int get emailContentCompletenessRank {
@@ -1192,6 +1226,20 @@ extension MessageContent on Message {
   }
 
   String? get normalizedHtmlBody => HtmlContentCodec.normalizeHtml(htmlBody);
+
+  ({String? subject, String body}) get readableParts => isEmailBacked
+      ? ChatSubjectCodec.splitEmailBody(body: plainText, subject: subject)
+      : ChatSubjectCodec.splitDisplayBody(body: plainText, subject: subject);
+
+  String? get displaySubject => readableParts.subject;
+
+  String get readableText {
+    final parts = readableParts;
+    return ChatSubjectCodec.readableText(
+      subject: parts.subject,
+      body: parts.body,
+    );
+  }
 
   String get plainText {
     final bodyText = body;
@@ -2343,6 +2391,11 @@ final class EmailMessageView {
       .where((text) => text.isNotEmpty)
       .toSet()
       .join('\n\n');
+
+  String get readableText => ChatSubjectCodec.readableText(
+    subject: message.displaySubject,
+    body: plainText,
+  );
 
   String get body => _readableParts
       .map((part) => part.body?.trim())

@@ -2156,6 +2156,15 @@ class DeltaContextHandle implements ffi.Finalizable {
     throw const FormatException('Invalid original recipients.');
   }
 
+  Future<String?> getMessageReplyHeaders(int messageId) async {
+    _ensureState(_opened, 'get message reply headers');
+    if (messageId <= _zeroValue) return null;
+    return _takeString(
+      _bindings.axichat_dc_get_msg_reply_headers(_context, messageId),
+      bindings: _bindings,
+    );
+  }
+
   Future<String?> getMessageInfo(int messageId) async {
     _ensureState(_opened, 'get message info');
     if (messageId <= _zeroValue) return null;
@@ -3476,6 +3485,8 @@ class DeltaMessageRfc822Body {
 
   final String? plainText;
   final String? htmlBody;
+
+  bool get isAvailable => plainText != null || htmlBody != null;
 
   bool get hasBody =>
       plainText?.trim().isNotEmpty == true ||

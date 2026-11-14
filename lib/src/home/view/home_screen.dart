@@ -35,6 +35,7 @@ import 'package:axichat/src/chats/view/chats_list.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
@@ -975,6 +976,7 @@ class _HomeShellScope extends InheritedWidget {
     required this.homeTabIndex,
     required this.selectedBottomIndex,
     required this.setBottomNavIndex,
+    required this.showChatsForIntent,
     required this.setFoldersSection,
     required this.setHomeTabIndex,
     required this.tabs,
@@ -989,6 +991,7 @@ class _HomeShellScope extends InheritedWidget {
   final ValueListenable<int> homeTabIndex;
   final ValueListenable<int> selectedBottomIndex;
   final ValueChanged<int> setBottomNavIndex;
+  final VoidCallback showChatsForIntent;
   final ValueChanged<FolderHomeSection?> setFoldersSection;
   final ValueChanged<int> setHomeTabIndex;
   final List<HomeTabEntry> tabs;
@@ -1007,6 +1010,7 @@ class _HomeShellScope extends InheritedWidget {
         homeTabIndex != oldWidget.homeTabIndex ||
         selectedBottomIndex != oldWidget.selectedBottomIndex ||
         setBottomNavIndex != oldWidget.setBottomNavIndex ||
+        showChatsForIntent != oldWidget.showChatsForIntent ||
         setFoldersSection != oldWidget.setFoldersSection ||
         setHomeTabIndex != oldWidget.setHomeTabIndex ||
         tabs != oldWidget.tabs;
@@ -1296,12 +1300,6 @@ class _HomeShellState extends State<HomeShell> {
       _bottomNavIndex.value = index.clamp(0, 2).toInt();
       return;
     }
-    if (widget.navigationShell.currentIndex != _homeBranchIndex) {
-      return;
-    }
-    if (index == 0) {
-      _closeChatsForPrimaryHomeSelection();
-    }
   }
 
   int _selectedBottomNavIndex(int homeIndex) {
@@ -1326,6 +1324,15 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     _bottomNavIndex.value = safeIndex;
+    if (safeIndex == 0 &&
+        widget.navigationShell.currentIndex == _homeBranchIndex) {
+      _closeChatsForPrimaryHomeSelection();
+    }
+  }
+
+  void _showChatsForIntent() {
+    _bottomNavIndex.value = 0;
+    _syncSelectedBottomIndex(0);
   }
 
   void _setFoldersSectionValue(FolderHomeSection? section) {
@@ -1479,6 +1486,7 @@ class _HomeShellState extends State<HomeShell> {
                   homeTabIndex: _homeTabIndex,
                   selectedBottomIndex: _selectedBottomIndex,
                   setBottomNavIndex: _setBottomNavIndexValue,
+                  showChatsForIntent: _showChatsForIntent,
                   setFoldersSection: _setFoldersSectionValue,
                   setHomeTabIndex: _setHomeTabIndexValue,
                   tabs: tabs,
@@ -1702,7 +1710,6 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _railCollapsed = true;
   final StreamController<void> _shareIntentRequests = StreamController<void>();
   late final StreamSubscription<void> _shareIntentRequestSubscription;
-  bool _queuedInitialShareIntentHandling = false;
   ShareIntentState? _presentedShareFailure;
   LocalHistoryEntry? _openChatHistoryEntry;
   LocalHistoryEntry? _openCalendarHistoryEntry;
@@ -1715,11 +1722,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _shareIntentRequestSubscription = _shareIntentRequests.stream
         .asyncMap((_) => _handleShareIntent())
         .listen((_) {});
+    AndroidMessagingRuntime.instance.activityAttached.addListener(
+      _handleShareActivityChanged,
+    );
     _calendarCanHandleBack.addListener(_handleCalendarCanHandleBackChanged);
   }
 
   @override
   void dispose() {
+    AndroidMessagingRuntime.instance.activityAttached.removeListener(
+      _handleShareActivityChanged,
+    );
     unawaited(_shareIntentRequestSubscription.cancel());
     unawaited(_shareIntentRequests.close());
     _shortcutFocusNode.dispose();
@@ -1858,12 +1871,24 @@ class _HomeScreenState extends State<HomeScreen> {
     _shareIntentRequests.add(null);
   }
 
+  void _handleShareActivityChanged() {
+    if (AndroidMessagingRuntime.instance.activityAttached.value) {
+      _queueShareIntentHandling();
+    }
+  }
+
+  bool get _canHandleShareIntent =>
+      mounted &&
+      AndroidMessagingRuntime.instance.activityAttached.value &&
+      _HomeShellScope.maybeOf(context)?.homeBranchActive != false &&
+      context.read<AuthenticationCubit>().state.allowsForegroundAccess;
+
   Future<void> _handleShareIntent() async {
-    if (!mounted) {
+    if (!_canHandleShareIntent) {
       return;
     }
     final locate = context.read;
-    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+    if (!locate<AuthenticationCubit>().state.allowsForegroundAccess) {
       return;
     }
     final intent = locate<ShareIntentCubit>().state;
@@ -1884,50 +1909,39 @@ class _HomeScreenState extends State<HomeScreen> {
           smtpEnabled: locate<SettingsCubit>().state.endpointConfig.smtpEnabled,
         );
         if (!mounted ||
-            !locate<AuthenticationCubit>()
-                .state
-                .allowsAuthenticatedOperations ||
+            !_canHandleShareIntent ||
             !locate<ShareIntentCubit>().isCurrent(payload)) {
           return;
         }
         if (chat == null) {
-          ShadToaster.maybeOf(context)?.show(
-            FeedbackToast.error(
-              message: context.l10n.conversationAccountUnavailable,
-            ),
-          );
+          throw ShareIntentFailure.conversationUnavailable;
         } else {
           final attachments = await prepareSharedAttachments(
             attachments: payload.attachments,
             optimize: false,
           );
           if (!mounted ||
-              !locate<AuthenticationCubit>()
-                  .state
-                  .allowsAuthenticatedOperations ||
+              !_canHandleShareIntent ||
               !locate<ShareIntentCubit>().isCurrent(payload)) {
             return;
           }
-          if (body.isEmpty && attachments.isEmpty) {
-            await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-            return;
-          }
+          _HomeShellScope.maybeOf(context)?.showChatsForIntent();
           await locate<ChatsCubit>().openChat(
             jid: chat.chatId,
             route: ChatRouteIndex.main,
           );
           if (!mounted ||
-              !locate<AuthenticationCubit>()
-                  .state
-                  .allowsAuthenticatedOperations ||
+              !_canHandleShareIntent ||
               !locate<ShareIntentCubit>().isCurrent(payload)) {
             return;
           }
-          locate<ComposerHandoffQueue>().enqueue(
-            chatId: chat.chatId,
-            body: body,
-            attachments: attachments,
-          );
+          if (body.isNotEmpty || attachments.isNotEmpty) {
+            locate<ComposerHandoffQueue>().enqueue(
+              chatId: chat.chatId,
+              body: body,
+              attachments: attachments,
+            );
+          }
           await locate<ShareIntentCubit>().consumeIfCurrent(payload);
           return;
         }
@@ -1937,14 +1951,14 @@ class _HomeScreenState extends State<HomeScreen> {
         optimize: true,
       );
       if (!mounted ||
-          !locate<AuthenticationCubit>().state.allowsAuthenticatedOperations ||
+          !_canHandleShareIntent ||
           !locate<ShareIntentCubit>().isCurrent(payload)) {
         return;
       }
       final attachmentMetadataIds = await locate<DraftCubit>()
           .persistDraftAttachmentMetadata(preparedAttachments);
       if (!mounted ||
-          !locate<AuthenticationCubit>().state.allowsAuthenticatedOperations ||
+          !_canHandleShareIntent ||
           !locate<ShareIntentCubit>().isCurrent(payload)) {
         return;
       }
@@ -2018,10 +2032,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final locate = context.read;
     final chatsState = locate<ChatsCubit>().state;
     _syncHomeHistoryEntries(chatsState);
-    if (!_queuedInitialShareIntentHandling) {
-      _queuedInitialShareIntentHandling = true;
-      _queueShareIntentHandling();
-    }
+    _queueShareIntentHandling();
   }
 
   @override
@@ -2036,8 +2047,8 @@ class _HomeScreenState extends State<HomeScreen> {
       listeners: [
         BlocListener<AuthenticationCubit, AuthenticationState>(
           listenWhen: (previous, current) =>
-              previous is AuthenticationExplicitLogoutInProgress &&
-              current.allowsAuthenticatedOperations,
+              !previous.allowsForegroundAccess &&
+              current.allowsForegroundAccess,
           listener: (context, _) => _queueShareIntentHandling(),
         ),
         BlocListener<ShareIntentCubit, ShareIntentState>(

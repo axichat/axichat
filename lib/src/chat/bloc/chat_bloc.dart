@@ -3643,7 +3643,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   bool _messageNeedsVisibleEmailContentPreparation(Message message) {
-    if (!message.isEmailBacked || message.rfc822BodyContentUnavailable) {
+    if (!message.isEmailBacked ||
+        (message.rfc822BodyContentUnavailable &&
+            message.hasCurrentEmailBodyProjection)) {
       return false;
     }
     if (!_messageHasProjectedAttachments(message)) {
@@ -7403,8 +7405,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         hasQueuedAttachments && xmppRecipients.isNotEmpty;
     final requiresEmail = emailRecipients.isNotEmpty;
     final requiresXmpp = xmppRecipients.isNotEmpty;
-    final xmppBody = _composeXmppBody(body: trimmedText, subject: subject);
-    final hasXmppBody = xmppBody.isNotEmpty;
+    final xmppBody = trimmedText;
+    final hasXmppBody = xmppBody.isNotEmpty || hasSubject;
     final hasXmppQuote = quotedDraft != null && xmppRecipients.isNotEmpty;
     final xmppAttachmentContextRequiresSeparateMessage =
         attachmentsViaXmpp &&
@@ -7417,13 +7419,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 chatId: intent.chatId,
                 target: recipient.target,
               ) &&
-              selectedChat.requiresSeparateAttachmentText(
-                text: _xmppRecipientText(
-                  body: xmppBody,
-                  quotedDraft: quotedDraft,
-                  chatId: intent.chatId,
-                ),
-              );
+              ((hasSubject &&
+                      selectedChat.encryptionProtocol ==
+                          EncryptionProtocol.omemo) ||
+                  selectedChat.requiresSeparateAttachmentText(
+                    text: _xmppRecipientText(
+                      body: xmppBody,
+                      quotedDraft: quotedDraft,
+                      chatId: intent.chatId,
+                    ),
+                  ));
         });
     final sendsXmppQuoteSeparately =
         quotedDraft != null && xmppAttachmentContextRequiresSeparateMessage;
@@ -7520,9 +7525,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         chatId: intent.chatId,
       );
       final quotedBody = quotedDraft?.chatId == intent.chatId
-          ? quotedDraft?.body
+          ? quotedDraft?.readableText
           : null;
       if (!isXmppMessageContentWithinLimits(
+        subject: subject,
         text: targetText,
         quotedBody: quotedBody,
       )) {
@@ -7546,6 +7552,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           htmlCaption: null,
         );
         if (!isXmppMessageContentWithinLimits(
+          subject: subject,
           text: content.attachment.caption?.trim() ?? '',
           htmlBody: content.htmlCaption,
           quotedBody: index == 0 && !sendsXmppQuoteSeparately
@@ -7559,9 +7566,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     if (shouldAttemptXmppDirect &&
         !isXmppMessageContentWithinLimits(
+          subject: subject,
           text: xmppBody,
           quotedBody: quotedDraft?.chatId == chat.chatId
-              ? quotedDraft?.body
+              ? quotedDraft?.readableText
               : null,
         )) {
       contentFailure = ChatMessageKey.messageXmppContentTooLong;
@@ -7888,7 +7896,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           chat: chat,
           recipients: xmppRecipients,
           emit: emit,
-          subject: subject,
+          subject: xmppAttachmentContextRequiresSeparateMessage
+              ? null
+              : subject,
           quotedDraft: sendsXmppQuoteSeparately ? null : quotedDraft,
           draftQuotedDraft: sendsXmppQuoteSeparately ? quotedDraft : null,
           draftBody: xmppAttachmentContextRequiresSeparateMessage
@@ -7896,7 +7906,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               : _emptySignatureValue,
           saveFailureDraft: false,
           saveDraftAfterLocalStore: false,
-          caption: hasXmppBody && !xmppAttachmentContextRequiresSeparateMessage
+          caption:
+              xmppBody.isNotEmpty &&
+                  !xmppAttachmentContextRequiresSeparateMessage
               ? xmppBody
               : null,
         );
@@ -7927,6 +7939,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final result = await _sendXmppFanOut(
           recipients: xmppBodyRecipients,
           body: xmppBody,
+          subject: subject,
           quotedDraft: quotedDraft,
         );
         xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
@@ -7949,12 +7962,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           await _messageService.storeLocalMessage(
             chatId: chat.chatId,
             text: xmppBody,
+            subject: subject,
             quotedMessage: sameChatQuote,
           );
         } else {
           await _messageService.sendMessage(
             chatId: chat.chatId,
             text: xmppBody,
+            subject: subject,
             quotedMessage: sameChatQuote,
           );
         }
@@ -9300,12 +9315,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       if (normalizedHtml != null) {
         originalBody = emailHtmlVisibleBodyText(normalizedHtml);
-        if (originalSubject != null && originalSubject.isNotEmpty) {
-          originalBody = ChatSubjectCodec.stripRepeatedSubject(
-            body: originalBody,
-            subject: originalSubject,
-          ).trim();
-        }
       }
     }
     final htmlBody = HtmlContentCodec.normalizeHtml(
@@ -9455,12 +9464,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chatId: message.chatId,
           );
         }
-        final caption = message.plainText.trim();
+        final caption = message.readableParts.body.trim();
+        final subject = message.displaySubject;
         final htmlCaption = message.normalizedHtmlBody;
         final sendAttachmentContextSeparately =
             !isLocalOnlyChat &&
             chat.requiresSeparateAttachmentText(
-              text: caption,
+              text: ChatSubjectCodec.readableText(
+                subject: subject,
+                body: caption,
+              ),
               html: htmlCaption,
             );
         final sendsQuoteSeparately =
@@ -9477,15 +9490,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           final attachment = attachments[index];
           final shouldApplyCaption =
               !sendAttachmentContextSeparately &&
-              caption.isNotEmpty &&
+              (caption.isNotEmpty || subject?.isNotEmpty == true) &&
               index == 0;
-          final resolvedAttachment = shouldApplyCaption
+          final resolvedAttachment = sendAttachmentContextSeparately
+              ? attachment.copyWith(caption: '')
+              : shouldApplyCaption
               ? attachment.copyWith(caption: caption)
               : attachment;
           if (isLocalOnlyChat) {
             await _messageService.sendLocalOnlyAttachment(
               chatId: message.chatId,
               attachment: resolvedAttachment,
+              subject: !sendAttachmentContextSeparately && index == 0
+                  ? subject
+                  : null,
               quotedMessage: index == 0 && !sendsQuoteSeparately
                   ? quoted
                   : null,
@@ -9510,6 +9528,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             final upload = await _messageService.sendAttachment(
               chatId: chat.chatId,
               attachment: resolvedAttachment,
+              subject: !sendAttachmentContextSeparately && index == 0
+                  ? subject
+                  : null,
               quotedMessage: index == 0 && !sendsQuoteSeparately
                   ? quoted
                   : null,
@@ -9544,7 +9565,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
       final hasBody =
-          message.plainText.isNotEmpty || message.normalizedHtmlBody != null;
+          message.readableText.isNotEmpty || message.normalizedHtmlBody != null;
       final storedReplyId = _storedReplyId(message);
       if (!hasBody && storedReplyId == null) return;
       if (isLocalOnlyChat) {
@@ -9558,7 +9579,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (!hasBody && quoted == null) return;
         await _messageService.storeLocalMessage(
           chatId: message.chatId,
-          text: message.plainText,
+          text: message.readableParts.body,
+          subject: message.displaySubject,
           htmlBody: message.normalizedHtmlBody,
           quotedMessage: quoted,
           pseudoMessageType: message.pseudoMessageType,
@@ -9645,6 +9667,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
       }
       String? subject;
+      var body = message.plainText;
       if (message.deltaChatId != null) {
         final service = _emailService;
         if (service == null) return;
@@ -9652,10 +9675,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             state.shareContexts[message.stanzaID] ??
             await service.shareContextForMessage(message);
         subject = (shareContext?.subject ?? message.subject)?.trim();
+      } else {
+        final content = ChatSubjectCodec.splitDisplayBody(
+          body: body,
+          subject: message.subject,
+        );
+        body = content.body;
+        subject = content.subject;
       }
       final attachments = await _rehydratedPendingAttachments(message);
       event.completer.complete((
-        text: message.plainText,
+        text: body,
         subject: subject,
         attachments: List<PendingAttachment>.unmodifiable(attachments),
       ));
@@ -10708,15 +10738,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final targetHtmlCaption = content.htmlCaption;
         final separateText =
             !targetIsLocalOnly &&
-            selectedChat.requiresSeparateAttachmentText(
-              text: targetAttachment.caption,
-              html: targetHtmlCaption,
-            );
+            ((index == 0 &&
+                    subject?.trim().isNotEmpty == true &&
+                    selectedChat.encryptionProtocol ==
+                        EncryptionProtocol.omemo) ||
+                selectedChat.requiresSeparateAttachmentText(
+                  text: targetAttachment.caption,
+                  html: targetHtmlCaption,
+                ));
         try {
           if (targetIsLocalOnly) {
             localUpload = await _messageService.sendLocalOnlyAttachment(
               chatId: chatId,
               attachment: targetAttachment,
+              subject: index == 0 ? subject : null,
               quotedMessage: quote,
               groupQuotedStanzaId: groupQuotedStanzaId,
               htmlCaption: targetHtmlCaption,
@@ -10731,6 +10766,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           } else {
             networkUpload = await _messageService.sendAttachment(
               chatId: chatId,
+              subject: !separateText && index == 0 ? subject : null,
               attachment: separateText
                   ? targetAttachment.copyWith(caption: '')
                   : targetAttachment,
@@ -10753,6 +10789,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               await _messageService.sendMessage(
                 chatId: chatId,
                 text: targetAttachment.caption ?? '',
+                subject: index == 0 ? subject : null,
                 htmlBody: targetHtmlCaption,
                 quotedMessage: quote,
               );
@@ -10770,7 +10807,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   recipients: recipientsByChatId[chatId]!,
                   body: targetAttachment.caption ?? '',
                   attachments: const [],
-                  subject: null,
+                  subject: index == 0 ? subject : null,
                   quotedDraft: quote,
                   emit: emit,
                 );
@@ -11581,9 +11618,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return ChatMessageKey.chatComposerSendFailed;
   }
 
-  String _composeXmppBody({required String body, required String? subject}) =>
-      ChatSubjectCodec.composeXmppBody(body: body, subject: subject);
-
   String _xmppRecipientText({
     required String body,
     required Message? quotedDraft,
@@ -11637,6 +11671,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<_ChatXmppSendResult> _sendXmppFanOut({
     required List<ComposerRecipient> recipients,
     required String body,
+    required String? subject,
     required Message? quotedDraft,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
@@ -11678,6 +11713,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           await _messageService.storeLocalMessage(
             chatId: chatId,
             text: text,
+            subject: subject,
             quotedMessage: quote,
             onLocalMessageStored: onLocalMessageStored,
           );
@@ -11685,6 +11721,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           await _messageService.sendMessage(
             chatId: chatId,
             text: text,
+            subject: subject,
             quotedMessage: quote,
             onLocalMessageStored: onLocalMessageStored,
           );
@@ -11993,7 +12030,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final hasAttachments = attachments.isNotEmpty;
     final trimmedBody = body.trim();
-    if (trimmedBody.isEmpty && !hasAttachments && quotedDraft == null) {
+    if (trimmedBody.isEmpty &&
+        subject?.trim().isNotEmpty != true &&
+        !hasAttachments &&
+        quotedDraft == null) {
       return;
     }
     final draftRecipients = recipients.draftRecipientSelections();

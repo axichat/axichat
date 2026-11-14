@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 
 const int _maxMessageTextBytes = 128 * 1024;
@@ -44,11 +45,13 @@ bool isMessageHtmlWithinLimit(String? value) =>
 
 bool isXmppMessageContentWithinLimits({
   required String text,
+  String? subject,
   String? htmlBody,
   String? quotedBody,
 }) {
   final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
   if (!isMessageTextWithinLimit(text) ||
+      !isMessageTextWithinLimit(subject) ||
       !isMessageTextWithinLimit(quotedBody) ||
       !isMessageHtmlWithinLimit(normalizedHtml)) {
     return false;
@@ -58,10 +61,12 @@ bool isXmppMessageContentWithinLimits({
       : normalizedHtml == null
       ? ''
       : HtmlContentCodec.toPlainText(normalizedHtml);
+  final content = ChatSubjectCodec.composeXmppBody(
+    body: outgoingText,
+    subject: subject,
+  );
   return isMessageTextWithinLimit(
-    quotedBody == null
-        ? outgoingText
-        : '${xmppReplyFallback(quotedBody)}$outgoingText',
+    quotedBody == null ? content : '${xmppReplyFallback(quotedBody)}$content',
   );
 }
 

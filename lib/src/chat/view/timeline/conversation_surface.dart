@@ -265,6 +265,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onBottomPaneSizeChange,
     required this.bottomContent,
     required this.shareRequestStatus,
+    required this.copyEnabled,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
@@ -393,6 +394,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Widget bottomContent;
   final Widget? operationOverlay;
   final RequestStatus shareRequestStatus;
+  final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
@@ -561,6 +563,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested;
   final Future<void> Function({
@@ -724,6 +727,7 @@ class _ChatMainConversationSection extends StatelessWidget {
             overlayNotices: overlayNotices,
             composerOverlayBanner: composerOverlayBanner,
             shareRequestStatus: shareRequestStatus,
+            copyEnabled: copyEnabled,
             bubbleRegionRegistry: bubbleRegionRegistry,
             bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
             selectionTapRegionGroup: selectionTapRegionGroup,

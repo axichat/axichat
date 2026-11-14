@@ -656,6 +656,36 @@ fn _read_stored_mime(context: &Context, msg_id: MsgId) -> Option<Vec<u8>> {
     _decompress_stored_mime(&bytes)
 }
 
+fn _read_original_mime_headers(context: &Context, msg_id: MsgId) -> Option<Vec<u8>> {
+    let mime = _read_stored_mime(context, msg_id)?;
+    let (headers, body_start) = mailparse::parse_headers(&mime).ok()?;
+    if !headers
+        .iter()
+        .any(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
+    {
+        return None;
+    }
+    Some(mime[..body_start].to_vec())
+}
+
+fn _read_message_reply_headers(context: &Context, msg_id: MsgId) -> Option<String> {
+    match _block_on(msg_id.get_reply_headers(context)) {
+        Ok(Some(headers)) => Some(headers),
+        Ok(None) => {
+            if let Some(original) = _read_original_mime_headers(context, msg_id) {
+                return deltachat_core::message::retained_reply_headers(&original);
+            }
+            let queued: String = _block_on(context.sql().query_get_value(
+                "SELECT mime FROM smtp WHERE msg_id=? ORDER BY rowid LIMIT 1",
+                (msg_id,),
+            ))
+            .ok()??;
+            deltachat_core::message::retained_reply_headers(queued.as_bytes())
+        }
+        Err(_) => None,
+    }
+}
+
 fn _read_msg_rfc724_mid(context: &Context, msg_id: MsgId) -> Option<String> {
     let value: String =
         _block_on(context.sql().query_get_value(RFC724_MID_QUERY, (msg_id,))).ok()??;
@@ -768,20 +798,74 @@ impl _Rfc822BodyParts {
         self.plain_text.is_none() && self.html_body.is_none()
     }
 
+    fn has_content(&self) -> bool {
+        self.plain_text
+            .as_ref()
+            .is_some_and(|text| !text.is_empty())
+            || self.html_body.as_ref().is_some_and(|text| !text.is_empty())
+    }
+
     fn is_complete(&self) -> bool {
-        self.plain_text.is_some() && self.html_body.is_some()
+        self.plain_text
+            .as_ref()
+            .is_some_and(|text| !text.is_empty())
+            && self.html_body.as_ref().is_some_and(|text| !text.is_empty())
     }
 }
 
 fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
-    let Some(raw_mime) = _read_stored_mime(context, msg_id) else {
-        return json!({
-            "ok": false,
-            "reason": "missing_mime",
-        })
-        .to_string();
+    let clean_message = if _block_on(msg_id.get_subject_body_version(context)).ok() == Some(2) {
+        _block_on(deltachat_core::message::Message::load_from_db(
+            context, msg_id,
+        ))
+        .ok()
+    } else {
+        None
     };
-    _rfc822_body_json_from_raw_mime(&raw_mime)
+    let queued_mime = || {
+        _block_on(context.sql().query_get_value::<String>(
+            "SELECT mime FROM smtp WHERE msg_id=? ORDER BY rowid LIMIT 1",
+            (msg_id,),
+        ))
+        .ok()
+        .flatten()
+        .map(String::into_bytes)
+    };
+    for raw_mime in [_read_stored_mime(context, msg_id), queued_mime()]
+        .into_iter()
+        .flatten()
+    {
+        let body = _rfc822_body_json_from_raw_mime(&raw_mime);
+        if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&body) {
+            if value["ok"] == true {
+                let is_original_envelope =
+                    mailparse::parse_headers(&raw_mime)
+                        .ok()
+                        .is_some_and(|(headers, _)| {
+                            headers
+                                .iter()
+                                .any(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
+                        });
+                if !is_original_envelope && value["plainText"].is_null() {
+                    if let Some(message) = &clean_message {
+                        value["plainText"] = json!(message.get_text());
+                    }
+                }
+                return value.to_string();
+            }
+        }
+    }
+    if let Some(message) = clean_message {
+        return json!({"ok": true, "plainText": message.get_text(),
+            "htmlBody": null, "bodySeparationVersion": 2})
+        .to_string();
+    }
+    json!({"ok": false, "reason": "missing_mime"}).to_string()
+}
+
+#[no_mangle]
+pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
+    2
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
@@ -798,12 +882,13 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
     };
     let mut parts = _Rfc822BodyParts::default();
     _collect_rfc822_body_parts_without_attachment_fallback(&mail, &mut parts);
-    if parts.is_empty() {
+    if !parts.has_content() {
         _collect_attached_rfc822_body_fallback(&mail, &mut parts);
     }
     json!({
         "ok": !parts.is_empty(),
         "reason": if parts.is_empty() { Some("missing_body") } else { None },
+        "bodySeparationVersion": 2,
         "plainText": parts.plain_text,
         "htmlBody": parts.html_body,
     })
@@ -822,7 +907,7 @@ fn _collect_attached_rfc822_body_fallback(
                 if is_attachment {
                     let mut candidate = _Rfc822BodyParts::default();
                     _collect_rfc822_body_parts_without_attachment_fallback(&nested, &mut candidate);
-                    if !candidate.is_empty() {
+                    if candidate.has_content() {
                         *parts = candidate;
                         return true;
                     }
@@ -853,6 +938,15 @@ fn _collect_rfc822_body_parts_without_attachment_fallback(
     if parts.is_complete() {
         return;
     }
+    let headers = mail.get_headers();
+    let header_bytes = headers.get_raw_bytes();
+    if !header_bytes.ends_with(b"\n\n")
+        && !header_bytes.ends_with(b"\r\n\r\n")
+        && header_bytes != b"\n"
+        && header_bytes != b"\r\n"
+    {
+        return;
+    }
     if mail.get_content_disposition().disposition == DispositionType::Attachment {
         return;
     }
@@ -874,21 +968,17 @@ fn _collect_rfc822_body_parts_without_attachment_fallback(
         }
         return;
     }
-    if mimetype == "text/plain" && parts.plain_text.is_none() {
-        parts.plain_text = mail.get_body().ok().and_then(_clean_rfc822_body_part);
+    if mimetype == "text/plain" && parts.plain_text.as_ref().is_none_or(String::is_empty) {
+        parts.plain_text = mail.get_body().ok().map(_clean_rfc822_body_part);
         return;
     }
-    if mimetype == "text/html" && parts.html_body.is_none() {
-        parts.html_body = mail.get_body().ok().and_then(_clean_rfc822_body_part);
+    if mimetype == "text/html" && parts.html_body.as_ref().is_none_or(String::is_empty) {
+        parts.html_body = mail.get_body().ok().map(_clean_rfc822_body_part);
     }
 }
 
-fn _clean_rfc822_body_part(value: String) -> Option<String> {
-    let cleaned = value.replace('\0', "").trim().to_string();
-    if cleaned.is_empty() {
-        return None;
-    }
-    Some(cleaned)
+fn _clean_rfc822_body_part(value: String) -> String {
+    value.replace('\0', "").trim().to_string()
 }
 
 fn _debug_optional_string_stats(value: Option<&str>) -> serde_json::Value {
@@ -1407,7 +1497,7 @@ pub unsafe extern "C" fn dc_get_msg_mime_headers(
         return ptr::null_mut();
     }
     let ctx = &*context;
-    let headers = match _read_stored_mime(ctx, MsgId::new(msg_id)) {
+    let headers = match _read_original_mime_headers(ctx, MsgId::new(msg_id)) {
         Some(headers) => headers,
         None => match _block_on(MsgId::new(msg_id).get_reply_headers(ctx)) {
             Ok(Some(headers)) => headers.into_bytes(),
@@ -1457,6 +1547,20 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
         }
     }
     _string_to_c(json!({ "to": to, "cc": cc }).to_string())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_msg_reply_headers(
+    context: *mut dc_context_t,
+    msg_id: u32,
+) -> *mut c_char {
+    if context.is_null() || msg_id <= deltachat_core::constants::DC_MSG_ID_LAST_SPECIAL {
+        return ptr::null_mut();
+    }
+    match _read_message_reply_headers(&*context, MsgId::new(msg_id)) {
+        Some(headers) => _headers_to_c_string(headers.as_bytes()),
+        None => ptr::null_mut(),
+    }
 }
 
 #[no_mangle]

@@ -364,7 +364,13 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         existsQuery(
           selectOnly(messages)
             ..addColumns([const Constant(1)])
-            ..where(messages.chatId.equalsExp(table.chatId)),
+            ..where(
+              messages.chatId.equalsExp(table.chatId) &
+                  (messages.pseudoMessageType.isNull() |
+                      messages.pseudoMessageType
+                          .equalsValue(PseudoMessageType.emailEncryptionStatus)
+                          .not()),
+            ),
         ).not();
   }
 
@@ -422,17 +428,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                       subject: subject,
                     ) ==
                     chat.lastMessage
-            ? (
-                subject: subject,
-                body: ChatSubjectCodec.previewBodyText(
-                  subject == null || subject.trim().isEmpty
-                      ? body
-                      : ChatSubjectCodec.stripRepeatedSubject(
-                          body: body,
-                          subject: subject,
-                        ),
-                ),
-              )
+            ? (subject: subject, body: ChatSubjectCodec.previewBodyText(body))
             : null,
       );
     });

@@ -407,10 +407,16 @@ final class MessageSubjectData implements mox.StanzaHandlerExtension {
   static MessageSubjectData? fromStanza(mox.Stanza stanza) {
     final type = (stanza.type ?? stanza.attributes[_iqTypeAttr]?.toString())
         ?.trim();
-    if (type == _messageTypeGroupchat) return null;
-    final subject = clampMessageText(
-      stanza.firstTag(_subjectTag)?.innerText(),
-    )?.trim();
+    if (type == _messageTypeGroupchat &&
+        stanza.firstTag('body') == null &&
+        stanza.firstTag('thread') == null) {
+      return null;
+    }
+    final subjectElement = stanza.firstTag(_subjectTag);
+    if (subjectElement == null) return null;
+    final rawSubject = subjectElement.innerText();
+    if (rawSubject.trim().isEmpty) return const MessageSubjectData('');
+    final subject = clampMessageText(rawSubject)?.trim();
     if (subject == null || subject.isEmpty) return null;
     return MessageSubjectData(subject);
   }
@@ -783,6 +789,11 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     mox.TypedMap<mox.StanzaHandlerExtension> extensions,
   ) {
     final nodes = <mox.XMLNode>[];
+    final subject = extensions.get<MessageSubjectData>();
+    if (subject != null &&
+        extensions.get<LegacyOmemoEncryptionData>() == null) {
+      nodes.add(mox.XMLNode(tag: _subjectTag, text: subject.subject));
+    }
     final directInvite = extensions.get<DirectMucInviteData>();
     if (directInvite != null) {
       nodes.add(directInvite.toXml());
@@ -963,7 +974,10 @@ class MessageStanzaManager extends mox.XmppManagerBase {
 
     final subjectNode = stanza.firstTag(_subjectTag);
     final type = stanza.type ?? stanza.attributes[_iqTypeAttr]?.toString();
-    if (type == _messageTypeGroupchat && subjectNode != null) {
+    if (type == _messageTypeGroupchat &&
+        subjectNode != null &&
+        stanza.firstTag('body') == null &&
+        stanza.firstTag('thread') == null) {
       final fromAttr = stanza.from?.trim();
       if (fromAttr?.isNotEmpty == true) {
         final subject = _normalizeInviteText(

@@ -281,6 +281,8 @@ uint32_t dc_lookup_contact_id_by_addr(dc_context_t* ctx, const char* addr);
 dc_msg_t* dc_get_msg(dc_context_t* ctx, uint32_t msg_id);
 uint32_t dc_msg_get_from_id(const dc_msg_t* msg);
 char* dc_get_msg_mime_headers(dc_context_t* ctx, uint32_t msg_id);
+char* axichat_dc_get_msg_reply_headers(dc_context_t* ctx, uint32_t msg_id);
+uint32_t axichat_dc_subject_body_version(void);
 char* dc_get_msg_html(dc_context_t* ctx, uint32_t msg_id);
 void dc_msg_unref(dc_msg_t* msg);
 char* dc_msg_get_text(dc_msg_t* msg);

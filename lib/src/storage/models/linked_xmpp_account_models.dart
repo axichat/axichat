@@ -107,6 +107,8 @@ class LinkedXmppPendingMutations extends Table {
 
   TextColumn get body => text().nullable()();
 
+  TextColumn get subject => text().nullable()();
+
   TextColumn get omemoFingerprint => text().nullable()();
 
   TextColumn get emojisJson => text().nullable()();

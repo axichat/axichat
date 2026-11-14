@@ -389,6 +389,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.messageRowMaxWidth,
     required this.selectionExtrasPreferredMaxWidth,
     required this.shareRequestStatus,
+    required this.copyEnabled,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
@@ -465,6 +466,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final double messageRowMaxWidth;
   final double selectionExtrasPreferredMaxWidth;
   final RequestStatus shareRequestStatus;
+  final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
@@ -588,6 +590,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested;
   final Future<void> Function({
@@ -758,6 +761,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       selectedMessageId: selectedMessageId,
       canTogglePins: canTogglePins,
       shareRequestStatus: shareRequestStatus,
+      copyEnabled: copyEnabled,
       resendLoading: state.isMessageResendLoading(messageModel.stanzaID),
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
@@ -852,6 +856,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.selectedMessageId,
     required this.canTogglePins,
     required this.shareRequestStatus,
+    required this.copyEnabled,
     required this.resendLoading,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
@@ -911,6 +916,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final String? selectedMessageId;
   final bool canTogglePins;
   final RequestStatus shareRequestStatus;
+  final bool copyEnabled;
   final bool resendLoading;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
@@ -968,6 +974,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested;
   final Future<void> Function({
@@ -1079,6 +1086,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       chatEntity: chatEntity,
       roomState: roomState,
       shareRequestStatus: shareRequestStatus,
+      copyEnabled: copyEnabled,
       resendLoading: resendLoading,
       providerSpamUpdating: state.providerSpamUpdating.contains((
         chatId: messageModel.chatId,
@@ -1889,6 +1897,7 @@ _resolveTimelineMessagePreviews({
   VoidCallback? onReply,
   VoidCallback? onForward,
   VoidCallback onCopy,
+  VoidCallback onCopySubject,
   VoidCallback onShare,
   VoidCallback onAddToCalendar,
   VoidCallback onDetails,
@@ -1936,6 +1945,7 @@ _resolveTimelineMessageActionCallbacks({
   required Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested,
   required Future<void> Function({
@@ -1997,6 +2007,10 @@ _resolveTimelineMessageActionCallbacks({
 
   void onCopy() =>
       unawaited(onCopyRequested(fallbackText: rowText, model: messageModel));
+
+  void onCopySubject() => unawaited(
+    onCopyRequested(fallbackText: '', model: messageModel, subjectOnly: true),
+  );
 
   void onShare() =>
       unawaited(onShareRequested(fallbackText: rowText, model: messageModel));
@@ -2062,6 +2076,7 @@ _resolveTimelineMessageActionCallbacks({
     onReply: onReply,
     onForward: onForward,
     onCopy: onCopy,
+    onCopySubject: onCopySubject,
     onShare: onShare,
     onAddToCalendar: onAddToCalendar,
     onDetails: onDetails,

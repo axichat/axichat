@@ -65,6 +65,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
         'axichat_dc_get_provider_spam_state',
         'axichat_dc_get_provider_spam_states',
         'axichat_dc_queue_provider_spam_move',
+        'axichat_dc_get_msg_reply_headers',
       ]) {
         library.lookup<ffi.Void>(symbol);
       }
@@ -81,6 +82,12 @@ ffi.DynamicLibrary _openDeltaLibrary() {
         library.lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
           'axichat_dc_get_msg_rfc822_body',
         );
+      }
+      final subjectBodyVersion =
+          library.lookupFunction<ffi.Uint32 Function(), int Function()>(
+              'axichat_dc_subject_body_version');
+      if (subjectBodyVersion() != 2) {
+        throw UnsupportedError('Unsupported email subject/body contract');
       }
       recordTrace('loaded: $label');
       return library;

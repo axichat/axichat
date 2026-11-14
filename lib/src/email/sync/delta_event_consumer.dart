@@ -4523,8 +4523,8 @@ class DeltaEventConsumer {
     }
     if (previous.rfc822BodyContentUnavailable) {
       return message.copyWith(
-        body: null,
-        htmlBody: null,
+        body: previous.body,
+        htmlBody: previous.htmlBody,
         rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
         pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
       );
@@ -4555,14 +4555,8 @@ class DeltaEventConsumer {
         : (normalizedHtml == null
               ? ''
               : HtmlContentCodec.toPlainText(normalizedHtml));
-    final normalizedBody = sanitizedSubject?.isNotEmpty == true
-        ? ChatSubjectCodec.stripRepeatedSubject(
-            body: resolvedBody,
-            subject: sanitizedSubject!,
-          )
-        : resolvedBody;
     return (
-      body: normalizedBody.trim().isEmpty ? null : normalizedBody,
+      body: resolvedBody.trim().isEmpty ? null : resolvedBody,
       htmlBody: normalizedHtml,
       normalizedHtml: normalizedHtml,
       rawHtml: rawHtml,
@@ -4583,14 +4577,6 @@ class DeltaEventConsumer {
         message: message,
       );
     }
-    if (previous.rfc822BodyContentUnavailable && !msg.needsDownload) {
-      return message.copyWith(
-        body: null,
-        htmlBody: null,
-        rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-        pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
-      );
-    }
     final rfc822Body = await _timedDeltaTraceStep(
       () => _core.getMessageRfc822Body(msg.id),
       (elapsedMs) {
@@ -4599,11 +4585,21 @@ class DeltaEventConsumer {
         }
       },
     );
-    if (rfc822Body == null || !rfc822Body.hasBody) {
+    if (rfc822Body == null || !rfc822Body.isAvailable) {
       return _preserveOrMarkUnavailableRfc822BodyContent(
         previous: previous,
         message: message,
         pendingDownload: msg.needsDownload,
+      );
+    }
+    if (rfc822Body.plainText?.trim().isNotEmpty != true &&
+        rfc822Body.htmlBody?.trim().isNotEmpty != true) {
+      return message.copyWith(
+        body: null,
+        htmlBody: null,
+        rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
+        pseudoMessageData:
+            message.pseudoMessageDataWithCurrentEmailBodyProjection,
       );
     }
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
@@ -4631,18 +4627,12 @@ class DeltaEventConsumer {
         normalizedHtml != null &&
         (visibleHtmlText?.isNotEmpty == true ||
             HtmlContentCodec.containsRenderableRemoteImages(normalizedHtml));
-    if (resolvedBody.isEmpty && !hasRenderableHtml) {
-      return _preserveOrMarkUnavailableRfc822BodyContent(
-        previous: previous,
-        message: message,
-        pendingDownload: msg.needsDownload,
-      );
-    }
     return message.copyWith(
       body: resolvedBody.isEmpty ? null : resolvedBody,
       htmlBody: hasRenderableHtml ? normalizedHtml : null,
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-      pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+      pseudoMessageData:
+          message.pseudoMessageDataWithCurrentEmailBodyProjection,
     );
   }
 
@@ -4688,17 +4678,22 @@ class DeltaEventConsumer {
     required Message message,
     required bool pendingDownload,
   }) {
-    if (previous.hasRfc822BodyContent) {
+    if (previous.hasRfc822BodyContent &&
+        previous.hasCurrentEmailBodyProjection) {
       return _preserveExistingRfc822BodyContent(
         previous: previous,
         message: message,
       );
     }
     return message.copyWith(
+      body: previous.body,
+      htmlBody: previous.htmlBody,
       rfc822BodyStatus: pendingDownload
           ? EmailRfc822BodyStatus.pendingDownload
+          : previous.hasRfc822BodyContent
+          ? previous.rfc822BodyStatus
           : EmailRfc822BodyStatus.unavailable,
-      pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+      pseudoMessageData: message.pseudoMessageDataWithoutEmailBodyProjection,
     );
   }
 

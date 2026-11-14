@@ -303,13 +303,7 @@ String _plainEmailBodyCandidate(Message message) {
 
 String _plainEmailBodyCandidateFromValues({String? body, String? subject}) {
   final split = ChatSubjectCodec.splitEmailBody(body: body, subject: subject);
-  final splitSubject = split.subject?.trim();
-  final resolvedBody = splitSubject?.isNotEmpty == true
-      ? ChatSubjectCodec.stripRepeatedSubject(
-          body: split.body,
-          subject: splitSubject!,
-        )
-      : split.body;
+  final resolvedBody = split.body;
   final previewBody = ChatSubjectCodec.previewBodyText(resolvedBody).trim();
   final forwardedContent = splitForwardedBodyContent(
     resolvedBody,
@@ -318,14 +312,7 @@ String _plainEmailBodyCandidateFromValues({String? body, String? subject}) {
   if (forwardedContent.body.trim().isEmpty) {
     return previewBody;
   }
-  final forwardedSubject = forwardedContent.subject?.trim();
-  final forwardedBody = forwardedSubject?.isNotEmpty == true
-      ? ChatSubjectCodec.stripRepeatedSubject(
-          body: forwardedContent.body,
-          subject: forwardedSubject!,
-        )
-      : forwardedContent.body;
-  return ChatSubjectCodec.previewBodyText(forwardedBody).trim();
+  return ChatSubjectCodec.previewBodyText(forwardedContent.body).trim();
 }
 
 String? _displayTextForGeneratedHtmlBody({

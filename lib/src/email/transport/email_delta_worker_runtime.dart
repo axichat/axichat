@@ -2261,6 +2261,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
+  Future<String?> getMessageReplyHeaders(
+    int messageId, {
+    required int accountId,
+  }) => _invoke<String?>('getMessageReplyHeaders', {
+    'messageId': messageId,
+    'accountId': accountId,
+  });
+
+  @override
   Future<String?> getMessageRfc724Mid(int messageId, {int? accountId}) =>
       _invoke<String?>('getMessageRfc724Mid', {
         'messageId': messageId,
@@ -3053,6 +3062,11 @@ final class _EmailDeltaWorkerServer {
         return _transport.getMessageOriginalRecipients(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
+        );
+      case 'getMessageReplyHeaders':
+        return _transport.getMessageReplyHeaders(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int,
         );
       case 'getMessageRfc724Mid':
         return _transport.getMessageRfc724Mid(

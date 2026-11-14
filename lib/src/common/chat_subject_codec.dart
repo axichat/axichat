@@ -46,6 +46,10 @@ class ChatSubjectCodec {
   }) {
     final explicitSubject = subject?.trim();
     if (explicitSubject?.isNotEmpty == true) {
+      final legacy = splitXmppBody(body);
+      if (legacy.subject == explicitSubject) {
+        return legacy;
+      }
       return (subject: explicitSubject, body: body ?? '');
     }
     return splitXmppBody(body);
@@ -62,21 +66,18 @@ class ChatSubjectCodec {
     );
   }
 
+  static String readableText({required String? subject, required String body}) {
+    final title = subject?.trim();
+    final text = body.trim();
+    if (title == null || title.isEmpty) return text;
+    return text.isEmpty ? title : '$title\n\n$text';
+  }
+
   static String? previewText({
     required String? body,
     required String? subject,
   }) {
-    final explicitSubject = subject?.trim();
-    if (explicitSubject?.isNotEmpty == true) {
-      final trimmedBody = previewBodyText(
-        stripRepeatedSubject(body: body, subject: explicitSubject!),
-      ).trim();
-      if (trimmedBody.isNotEmpty) {
-        return '$explicitSubject — $trimmedBody';
-      }
-      return explicitSubject;
-    }
-    final split = splitXmppBody(body);
+    final split = splitDisplayBody(body: body, subject: subject);
     final trimmedSubject = split.subject?.trim();
     final trimmedBody = previewBodyText(split.body).trim();
     if (trimmedSubject?.isNotEmpty == true && trimmedBody.isNotEmpty) {
@@ -97,11 +98,7 @@ class ChatSubjectCodec {
   }) {
     final split = splitEmailBody(body: body, subject: subject);
     final explicitSubject = split.subject?.trim();
-    final trimmedBody = previewBodyText(
-      explicitSubject?.isNotEmpty == true
-          ? stripRepeatedSubject(body: split.body, subject: explicitSubject!)
-          : split.body,
-    ).trim();
+    final trimmedBody = previewBodyText(split.body).trim();
     if (explicitSubject?.isNotEmpty == true && trimmedBody.isNotEmpty) {
       return '$explicitSubject — $trimmedBody';
     }
@@ -112,24 +109,6 @@ class ChatSubjectCodec {
       return trimmedBody;
     }
     return null;
-  }
-
-  static String stripRepeatedSubject({
-    required String? body,
-    required String subject,
-  }) {
-    final rawBody = body ?? '';
-    final trimmedSubject = subject.trim();
-    if (rawBody.isEmpty || trimmedSubject.isEmpty) {
-      return rawBody;
-    }
-    final leadingTrimmed = rawBody.trimLeft();
-    if (!_startsWithIgnoreCase(leadingTrimmed, trimmedSubject)) {
-      return rawBody;
-    }
-    var remainder = leadingTrimmed.substring(trimmedSubject.length);
-    remainder = remainder.replaceFirst(RegExp(r'^\s*(?:[:\-–—]\s*)?'), '');
-    return remainder;
   }
 
   static String previewBodyText(String? body) {
@@ -177,8 +156,4 @@ class ChatSubjectCodec {
     }
     return normalized.split('\n').any((line) => line.trim().startsWith(prefix));
   }
-
-  static bool _startsWithIgnoreCase(String value, String prefix) =>
-      value.length >= prefix.length &&
-      value.substring(0, prefix.length).toLowerCase() == prefix.toLowerCase();
 }

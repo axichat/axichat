@@ -1116,6 +1116,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatActionCopy => 'Copier';
 
   @override
+  String get chatActionCopySubject => 'Copier l’objet';
+
+  @override
   String get chatActionShare => 'Partager';
 
   @override

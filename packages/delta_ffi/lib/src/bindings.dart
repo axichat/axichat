@@ -1230,6 +1230,34 @@ class DeltaChatBindings {
   late final _dc_get_msg_mime_headers = _dc_get_msg_mime_headersPtr.asFunction<
       ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>();
 
+  ffi.Pointer<ffi.Char> axichat_dc_get_msg_reply_headers(
+    ffi.Pointer<dc_context_t> ctx,
+    int msg_id,
+  ) {
+    return _axichat_dc_get_msg_reply_headers(
+      ctx,
+      msg_id,
+    );
+  }
+
+  late final _axichat_dc_get_msg_reply_headersPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>,
+              ffi.Uint32)>>('axichat_dc_get_msg_reply_headers');
+  late final _axichat_dc_get_msg_reply_headers =
+      _axichat_dc_get_msg_reply_headersPtr.asFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>();
+
+  int axichat_dc_subject_body_version() {
+    return _axichat_dc_subject_body_version();
+  }
+
+  late final _axichat_dc_subject_body_versionPtr =
+      _lookup<ffi.NativeFunction<ffi.Uint32 Function()>>(
+          'axichat_dc_subject_body_version');
+  late final _axichat_dc_subject_body_version =
+      _axichat_dc_subject_body_versionPtr.asFunction<int Function()>();
+
   ffi.Pointer<ffi.Char> dc_get_msg_html(
     ffi.Pointer<dc_context_t> ctx,
     int msg_id,

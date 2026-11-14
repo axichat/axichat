@@ -1315,6 +1315,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       onBottomPaneSizeChange: owner._updateBottomSectionHeight,
                       bottomContent: composerContent,
                       shareRequestStatus: owner._shareRequestStatus,
+                      copyEnabled: owner._copyOperation == null,
                       bubbleRegionRegistry: owner._bubbleRegionRegistry,
                       bubbleTopAnchorRegistry: owner._bubbleTopAnchorRegistry,
                       selectionTapRegionGroup: owner._selectionTapRegionGroup,

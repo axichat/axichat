@@ -1111,6 +1111,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatActionCopy => 'Kopieren';
 
   @override
+  String get chatActionCopySubject => 'Betreff kopieren';
+
+  @override
   String get chatActionShare => 'Teilen';
 
   @override

@@ -1105,6 +1105,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatActionCopy => 'Copiar';
 
   @override
+  String get chatActionCopySubject => 'Copiar asunto';
+
+  @override
   String get chatActionShare => 'Compartir';
 
   @override

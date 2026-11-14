@@ -915,13 +915,6 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     }
   }
   if (isEmailMessage) {
-    final trimmedSubject = subjectLabel?.trim();
-    if (trimmedSubject?.isNotEmpty == true) {
-      bodyText = ChatSubjectCodec.stripRepeatedSubject(
-        body: bodyText,
-        subject: trimmedSubject!,
-      );
-    }
     bodyText = ChatSubjectCodec.previewBodyText(bodyText);
     if (message.hasRfc822BodyContent &&
         HtmlContentCodec.looksLikeCssBodyText(bodyText)) {

@@ -362,6 +362,7 @@
   "chatActionEdit": "編輯",
   "chatActionRevoke": "撤銷",
   "chatActionCopy": "複製",
+  "chatActionCopySubject": "複製主旨",
   "chatActionShare": "分享",
   "chatActionAddToCalendar": "加入行事曆",
   "chatCalendarTaskCopyActionLabel": "複製到行事曆",

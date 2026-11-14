@@ -218,12 +218,7 @@ class _RelatedChatHistoryMessage extends StatelessWidget {
     );
     final subject = split.subject?.trim() ?? '';
     final body = ChatSubjectCodec.previewBodyText(
-      subject.isEmpty
-          ? split.body
-          : ChatSubjectCodec.stripRepeatedSubject(
-              body: split.body,
-              subject: subject,
-            ),
+      split.body,
     ).replaceAll(RegExp(r'\s+'), ' ').trim();
     final attachments = message.attachments
         .map((attachment) {
@@ -358,6 +353,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.overlayNotices,
     required this.composerOverlayBanner,
     required this.shareRequestStatus,
+    required this.copyEnabled,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
@@ -437,6 +433,7 @@ class _ChatTimelineItemView extends StatelessWidget {
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
+  final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
@@ -559,6 +556,7 @@ class _ChatTimelineItemView extends StatelessWidget {
   final Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested;
   final Future<void> Function({
@@ -679,6 +677,7 @@ class _ChatTimelineItemView extends StatelessWidget {
         messageRowMaxWidth: messageRowMaxWidth,
         selectionExtrasPreferredMaxWidth: selectionExtrasPreferredMaxWidth,
         shareRequestStatus: shareRequestStatus,
+        copyEnabled: copyEnabled,
         bubbleRegionRegistry: bubbleRegionRegistry,
         bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
         selectionTapRegionGroup: selectionTapRegionGroup,

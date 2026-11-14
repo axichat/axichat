@@ -6078,11 +6078,7 @@ class EmailService {
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     await _ensureReady();
     final normalizedSubject = _normalizeSubject(subject);
-    final payload = _outgoingTextPayload(
-      body: body,
-      htmlBody: htmlBody,
-      subject: normalizedSubject,
-    );
+    final payload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
     String? shareId;
     if (normalizedSubject != null) {
       shareId = ShareTokenCodec.generateShareId();
@@ -6239,7 +6235,6 @@ class EmailService {
     final payload = _outgoingTextPayload(
       body: effectiveAttachment.caption,
       htmlBody: effectiveHtmlCaption,
-      subject: normalizedSubject,
     );
     String? shareId;
     if (normalizedSubject != null) {
@@ -6368,11 +6363,7 @@ class EmailService {
     final normalizedSubject = _normalizeSubject(subject);
     final hasSubject = normalizedSubject != null;
     final hasAttachment = attachment != null;
-    final bodyPayload = _outgoingTextPayload(
-      body: body,
-      htmlBody: htmlBody,
-      subject: normalizedSubject,
-    );
+    final bodyPayload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
     final hasBody = bodyPayload.displayText.isNotEmpty;
     if (!hasBody && !hasAttachment && !hasSubject) {
       throw const FanOutEmptyMessageException();
@@ -6456,7 +6447,6 @@ class EmailService {
     final effectiveBodyPayload = _outgoingTextPayload(
       body: bodyPayload.displayText,
       htmlBody: bodyPayload.htmlBody,
-      subject: effectiveSubject,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
     );
@@ -6467,7 +6457,6 @@ class EmailService {
       htmlBody: calendarMethod == null
           ? htmlCaption
           : effectiveBodyPayload.htmlBody,
-      subject: effectiveSubject,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
     );
@@ -6754,11 +6743,7 @@ class EmailService {
       throw const FanOutTooManyRecipientsException(composeRecipientLimit);
     }
     final normalizedSubject = _normalizeSubject(subject);
-    final bodyPayload = _outgoingTextPayload(
-      body: body,
-      htmlBody: htmlBody,
-      subject: normalizedSubject,
-    );
+    final bodyPayload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
     if (bodyPayload.displayText.isEmpty &&
         attachment == null &&
         normalizedSubject == null) {
@@ -6896,7 +6881,6 @@ class EmailService {
   ({String displayText, String transmitText, String? htmlBody})
   _outgoingTextPayload({
     required String? body,
-    required String? subject,
     String? htmlBody,
     String? shareToken,
     bool tokenAsSignature = true,
@@ -6914,15 +6898,11 @@ class EmailService {
             : HtmlContentCodec.normalizeHtml(
                 HtmlContentCodec.fromPlainText(displayText),
               ));
-    final envelope = _composeSubjectEnvelope(
-      subject: subject,
-      body: displayText,
-    );
     final transmitText = shareToken == null
-        ? envelope
+        ? displayText
         : ShareTokenCodec.injectToken(
             token: shareToken,
-            body: envelope,
+            body: displayText,
             asSignature: tokenAsSignature,
             footerLabel: _l10n.shareTokenFooterLabel,
           );
@@ -7001,11 +6981,7 @@ class EmailService {
   }
 
   String? _normalizeDraftHtml({required String text, String? htmlBody}) {
-    return _outgoingTextPayload(
-      body: text,
-      htmlBody: htmlBody,
-      subject: null,
-    ).htmlBody;
+    return _outgoingTextPayload(body: text, htmlBody: htmlBody).htmlBody;
   }
 
   EmailAttachment? _draftAttachmentForCore(List<EmailAttachment> attachments) {
@@ -7019,21 +6995,6 @@ class EmailService {
     if (attachment.isVideo) return DeltaMessageType.video;
     if (attachment.isAudio) return DeltaMessageType.audio;
     return DeltaMessageType.file;
-  }
-
-  String _composeSubjectEnvelope({
-    required String? subject,
-    required String? body,
-  }) {
-    final trimmedBody = body?.trim();
-    if (trimmedBody?.isNotEmpty == true) {
-      return trimmedBody!;
-    }
-    final trimmedSubject = subject?.trim();
-    if (trimmedSubject?.isNotEmpty == true) {
-      return trimmedSubject!;
-    }
-    return '';
   }
 
   String _shareTokenForShare(String shareId) {
@@ -12723,11 +12684,7 @@ class EmailService {
     String? quotedStanzaId,
   }) async {
     final normalizedSubject = _normalizeSubject(subject);
-    final payload = _outgoingTextPayload(
-      body: body,
-      htmlBody: htmlBody,
-      subject: normalizedSubject,
-    );
+    final payload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
     const generator = Uuid();
     final stanzaId = 'demo-email-${generator.v4()}';
     final forwardedFromNormalized = forwardedFromJid?.trim();
@@ -12794,7 +12751,6 @@ class EmailService {
     final payload = _outgoingTextPayload(
       body: attachment.caption,
       htmlBody: htmlCaption,
-      subject: normalizedSubject,
     );
     const generator = Uuid();
     final metadataId = attachment.metadataId ?? generator.v4();
@@ -15238,7 +15194,8 @@ class EmailService {
     if (key == null) {
       return false;
     }
-    if (effectiveMessage.rfc822BodyContentUnavailable) {
+    if (effectiveMessage.rfc822BodyContentUnavailable &&
+        effectiveMessage.hasCurrentEmailBodyProjection) {
       return false;
     }
     if (_emailContentPreparationComplete(effectiveMessage)) {
@@ -15544,7 +15501,8 @@ class EmailService {
   }) async {
     String? fullHtml;
     var transientFailure = false;
-    if (!message.hasRfc822BodyContent) {
+    if (!message.hasRfc822BodyContent ||
+        !message.hasCurrentEmailBodyProjection) {
       ({String? html, bool settled, bool timedOut}) rfc822Hydration = (
         html: null,
         settled: false,
@@ -15681,7 +15639,8 @@ class EmailService {
     if (key == null) {
       return false;
     }
-    if (message.rfc822BodyContentUnavailable) {
+    if (message.rfc822BodyContentUnavailable &&
+        message.hasCurrentEmailBodyProjection) {
       return false;
     }
     if (_emailContentPreparationComplete(message)) {
@@ -15842,7 +15801,8 @@ class EmailService {
         result = 'alreadyStored';
         return;
       }
-      if (currentBeforeHydration.rfc822BodyContentUnavailable) {
+      if (currentBeforeHydration.rfc822BodyContentUnavailable &&
+          currentBeforeHydration.hasCurrentEmailBodyProjection) {
         retryFailure = false;
         result = 'alreadyUnavailable';
         return;
@@ -15866,12 +15826,29 @@ class EmailService {
       }
       task.loadingIndicatorVisible = true;
       _emitEmailContentPreparationSnapshot();
-      final hydration = await downloadAndHydrateFullMessage(
-        currentBeforeHydration,
-        deadline: deadline,
-        pendingHydrationGeneration: task.generation,
-        isCanceled: () => _emailContentBodyTaskCanceled(task),
-      );
+      final EmailFullMessageHydrationResult hydration;
+      if (currentBeforeHydration.rfc822BodyStatus.isPendingDownload) {
+        hydration = await downloadAndHydrateFullMessage(
+          currentBeforeHydration,
+          deadline: deadline,
+          pendingHydrationGeneration: task.generation,
+          isCanceled: () => _emailContentBodyTaskCanceled(task),
+        );
+      } else {
+        final cached = await hydrateStoredRfc822BodyContent(
+          currentBeforeHydration,
+          deadline: deadline,
+          pendingHydrationGeneration: task.generation,
+          isCanceled: () => _emailContentBodyTaskCanceled(task),
+        );
+        hydration = EmailFullMessageHydrationResult(
+          accepted: true,
+          html: cached.html,
+          settled: cached.settled,
+          timedOut: cached.timedOut,
+          bodyAvailable: cached.settled,
+        );
+      }
       if (hydration.timedOut) {
         result = 'timeout';
       } else if (!hydration.accepted) {
@@ -16216,15 +16193,12 @@ class EmailService {
     );
   }
 
-  bool _emailContentNeedsBodyHydration(Message message) {
-    if (!message.rfc822BodyStatus.isPendingDownload ||
-        message.rfc822BodyContentUnavailable) {
-      return false;
-    }
-    return true;
-  }
+  bool _emailContentNeedsBodyHydration(Message message) =>
+      !message.hasCurrentEmailBodyProjection ||
+      message.rfc822BodyStatus.isPendingDownload;
 
   bool _emailContentPreparationComplete(Message message) {
+    if (!message.hasCurrentEmailBodyProjection) return false;
     if (message.rfc822BodyContentUnavailable) {
       return false;
     }
@@ -16240,6 +16214,9 @@ class EmailService {
   }
 
   bool _emailContentBodyUsable(Message message) {
+    if (message.hasCurrentEmailBodyProjection && message.hasRfc822BodyContent) {
+      return true;
+    }
     if (_emailContentHasSafePlainBody(message)) {
       return true;
     }
@@ -16671,7 +16648,7 @@ class EmailService {
         return _storedFullMessageMaterialAvailableForMessage(message);
       }
       final body = rfc822Body.value;
-      if (body != null && body.hasBody) {
+      if (body != null && body.isAvailable) {
         final current = await _trackAppDatabaseOperation(() async {
           final db = await _databaseBuilder();
           return db.getMessageByStanzaID(
@@ -16918,7 +16895,7 @@ class EmailService {
         return (body: null, timedOut: true);
       }
       final body = rfc822Body.value;
-      if (body != null && body.hasBody) {
+      if (body != null && body.isAvailable) {
         return (body: body, timedOut: false);
       }
       if (!DateTime.timestamp().isBefore(effectiveDeadline)) {
@@ -17168,7 +17145,12 @@ class EmailService {
     return sanitizeRawEmailHeaders(headers);
   }
 
-  Future<List<String>> replyAllAddressesForMessage(Message message) async {
+  Future<List<String>> replyAllAddressesForMessage(Message message) =>
+      _replyAllAddressesForMessage(
+        message,
+      ).timeout(const Duration(seconds: 15));
+
+  Future<List<String>> _replyAllAddressesForMessage(Message message) async {
     final source = await _storedReplySource(message);
     final accountJid = validatedAccountAddress(source.chat.accountJid);
     if (accountJid == null) {
@@ -17176,12 +17158,31 @@ class EmailService {
     }
     final String? headers;
     try {
-      headers = await getMessageRawHeadersForMessage(
+      await _ensureReady();
+      final accountId = await _storedDeltaAccountIdForBodyHydration(
         source.message,
-      ).timeout(const Duration(seconds: 15));
+      );
+      final messageId = source.message.deltaMsgId;
+      if (accountId == null ||
+          messageId == null ||
+          messageId <= _deltaMessageIdUnset) {
+        throw const FormatException('Reply account is unavailable.');
+      }
+      final nativeAccountJid = await _validatedDeltaAccountAddress(accountId);
+      if (!sameBareAddress(accountJid, nativeAccountJid)) {
+        throw const FormatException('Reply account does not own the message.');
+      }
+      headers = await _transport.getMessageReplyHeaders(
+        messageId,
+        accountId: accountId,
+      );
     } on DeltaSafeException {
       throw const FormatException('Reply headers are unavailable.');
     } on EmailDeltaWorkerRuntimeException {
+      throw const FormatException('Reply headers are unavailable.');
+    } on EmailProvisioningException {
+      throw const FormatException('Reply account is unavailable.');
+    } on DeltaChatException {
       throw const FormatException('Reply headers are unavailable.');
     }
     if (headers == null) {
@@ -17621,10 +17622,12 @@ class EmailService {
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
       return (html: null, settled: false, timedOut: false);
     }
-    if (message.hasRfc822BodyContent) {
+    if (message.hasRfc822BodyContent && message.hasCurrentEmailBodyProjection) {
       return (html: message.normalizedHtmlBody, settled: true, timedOut: false);
     }
-    if (message.rfc822BodyContentUnavailable) {
+    if (message.rfc822BodyContentUnavailable &&
+        message.hasCurrentEmailBodyProjection &&
+        rfc822Body?.isAvailable != true) {
       return (html: null, settled: true, timedOut: false);
     }
     final traceId = _nextTraceId('email.rfc822BodyHydration');
@@ -17718,7 +17721,7 @@ class EmailService {
       return (html: null, settled: false, timedOut: true);
     }
     final resolvedRfc822Body = resolvedRfc822BodyResult.value;
-    if (resolvedRfc822Body == null || !resolvedRfc822Body.hasBody) {
+    if (resolvedRfc822Body == null || !resolvedRfc822Body.isAvailable) {
       if (message.rfc822BodyStatus.isPendingDownload) {
         _traceEmailOperation(
           'email.rfc822BodyHydration',
@@ -17775,7 +17778,7 @@ class EmailService {
       );
       return (html: null, settled: false, timedOut: false);
     }
-    if (current.hasRfc822BodyContent) {
+    if (current.hasRfc822BodyContent && current.hasCurrentEmailBodyProjection) {
       _traceEmailOperation(
         'email.rfc822BodyHydration',
         'end',
@@ -17788,7 +17791,9 @@ class EmailService {
       );
       return (html: current.normalizedHtmlBody, settled: true, timedOut: false);
     }
-    if (current.rfc822BodyContentUnavailable) {
+    if (current.rfc822BodyContentUnavailable &&
+        current.hasCurrentEmailBodyProjection &&
+        rfc822Body?.isAvailable != true) {
       _traceEmailOperation(
         'email.rfc822BodyHydration',
         'end',
@@ -17929,15 +17934,33 @@ class EmailService {
     DateTime? deadline,
     int? pendingHydrationGeneration,
   }) async {
-    if (rfc822Body == null || !rfc822Body.hasBody) {
+    if (rfc822Body == null || !rfc822Body.isAvailable) {
       return (
         message: message.copyWith(
-          rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          rfc822BodyStatus: message.hasRfc822BodyContent
+              ? message.rfc822BodyStatus
+              : EmailRfc822BodyStatus.unavailable,
+          pseudoMessageData:
+              message.pseudoMessageDataWithoutEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
+      );
+    }
+    if (rfc822Body.plainText?.trim().isNotEmpty != true &&
+        rfc822Body.htmlBody?.trim().isNotEmpty != true) {
+      return (
+        message: message.copyWith(
+          body: null,
+          htmlBody: null,
+          rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+        ),
+        timedOut: false,
+        linkMediaAction:
+            _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
       );
     }
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
@@ -17961,7 +17984,8 @@ class EmailService {
               ? normalizedHtml
               : null,
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
@@ -17975,7 +17999,8 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
@@ -17988,7 +18013,8 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18001,7 +18027,8 @@ class EmailService {
           body: null,
           htmlBody: normalizedHtml,
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18019,7 +18046,8 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+          pseudoMessageData:
+              message.pseudoMessageDataWithCurrentEmailBodyProjection,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18031,7 +18059,8 @@ class EmailService {
         body: resolvedBody.isEmpty ? null : resolvedBody,
         htmlBody: hasRenderableHtml ? normalizedHtml : null,
         rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-        pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+        pseudoMessageData:
+            message.pseudoMessageDataWithCurrentEmailBodyProjection,
       ),
       timedOut: false,
       linkMediaAction:

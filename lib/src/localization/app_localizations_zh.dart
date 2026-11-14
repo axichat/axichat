@@ -1026,6 +1026,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatActionCopy => '复制';
 
   @override
+  String get chatActionCopySubject => '复制主题';
+
+  @override
   String get chatActionShare => '分享';
 
   @override
@@ -10777,6 +10780,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatActionCopy => '複製';
+
+  @override
+  String get chatActionCopySubject => '複製主旨';
 
   @override
   String get chatActionShare => '分享';

@@ -984,6 +984,7 @@ class _ChatState extends State<Chat> {
       StreamController<void>();
   late final StreamSubscription<void> _composerSeedConsumptionSubscription;
   RequestStatus _shareRequestStatus = RequestStatus.none;
+  Future<void>? _copyOperation;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
   ({chat_models.Chat chat, List<ComposerRecipient> recipients})?
@@ -10066,16 +10067,32 @@ class _ChatState extends State<Chat> {
   Future<void> _copyMessage({
     required String fallbackText,
     required Message model,
+    bool subjectOnly = false,
   }) async {
+    final pending = _copyOperation;
+    if (pending != null) {
+      await pending;
+      return;
+    }
     final successMessage = context.l10n.chatCopySuccessMessage;
-    final copiedText = plainTextForMessage(
-      fallbackText: fallbackText,
-      model: model,
-    );
+    final copiedText = subjectOnly
+        ? model.displaySubject ?? ''
+        : plainTextForMessage(fallbackText: fallbackText, model: model);
     if (copiedText.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: copiedText));
-    if (!mounted) return;
-    FeedbackSystem.showSuccess(context, successMessage);
+    final operation = Clipboard.setData(ClipboardData(text: copiedText));
+    setState(() {
+      _copyOperation = operation;
+    });
+    try {
+      await operation;
+      if (mounted) FeedbackSystem.showSuccess(context, successMessage);
+    } finally {
+      if (mounted) {
+        setState(() => _copyOperation = null);
+      } else {
+        _copyOperation = null;
+      }
+    }
   }
 
   Future<void> _handleAddToCalendar({
@@ -10168,7 +10185,7 @@ class _ChatState extends State<Chat> {
   }
 
   String displayTextForMessage(Message message) {
-    final body = message.plainText.trim();
+    final body = message.readableText;
     if (message.error.isNotNone) {
       final l10n = context.l10n;
       final label = message.error.label(l10n);
@@ -10181,7 +10198,7 @@ class _ChatState extends State<Chat> {
     required String fallbackText,
     required Message model,
   }) {
-    final plainText = model.plainText.trim();
+    final plainText = model.readableText;
     if (plainText.isNotEmpty) return plainText;
     return fallbackText.trim();
   }

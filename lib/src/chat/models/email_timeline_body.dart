@@ -5,7 +5,6 @@ import 'dart:collection';
 
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
@@ -654,18 +653,7 @@ final class EmailTimelineBody {
             hasForwardedBodyHeader(normalized)
         ? splitForwardedBodyContent(normalized, decodeQuotedPrintable: false)
         : (subject: null, body: normalized);
-    final forwardedSubject = forwarded.subject;
-    final displaySubject =
-        forwardedSubject != null && forwardedSubject.trim().isNotEmpty
-        ? forwardedSubject
-        : message.subject;
-    if (displaySubject == null || displaySubject.trim().isEmpty) {
-      return forwarded.body.trim();
-    }
-    return ChatSubjectCodec.stripRepeatedSubject(
-      body: forwarded.body,
-      subject: displaySubject,
-    ).trim();
+    return forwarded.body.trim();
   }
 
   static String _normalizeLineEndings(String text) =>

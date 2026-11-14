@@ -90,6 +90,28 @@ class EmailMessageReader extends StatefulWidget {
 
 class _EmailMessageReaderState extends State<EmailMessageReader> {
   Future<void>? _sharing;
+  Future<void>? _copyOperation;
+
+  Future<void> _copyText(String text) async {
+    final pending = _copyOperation;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final operation = Clipboard.setData(ClipboardData(text: text));
+    setState(() {
+      _copyOperation = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) {
+        setState(() => _copyOperation = null);
+      } else {
+        _copyOperation = null;
+      }
+    }
+  }
 
   void _navigate(Message message, ComposerHandoffAction action) =>
       Navigator.of(context).pop(_ReaderDestination(message, action));
@@ -122,12 +144,14 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
         .share(
           shareParamsForContext(
             context,
-            text: view.plainText,
+            text: view.readableText,
             subject: view.message.subject,
           ),
         )
         .then<void>((_) {});
-    setState(() => _sharing = work);
+    setState(() {
+      _sharing = work;
+    });
     try {
       await work;
     } on PlatformException {
@@ -251,11 +275,13 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                view.message.subject?.isNotEmpty == true
-                                    ? view.message.subject!
-                                    : context.l10n.draftNoSubject,
-                                style: context.textTheme.h3,
+                              AxiSelectionArea(
+                                child: Text(
+                                  view.message.subject?.isNotEmpty == true
+                                      ? view.message.subject!
+                                      : context.l10n.draftNoSubject,
+                                  style: context.textTheme.h3,
+                                ),
                               ),
                               SizedBox(height: context.spacing.s),
                               Text(
@@ -393,14 +419,16 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                     view.message,
                                     ComposerHandoffAction.forward,
                                   ),
-                                  onCopy: view.plainText.isEmpty
+                                  copyEnabled: _copyOperation == null,
+                                  onCopySubject: () => _copyText(
+                                    view.message.displaySubject ?? '',
+                                  ),
+                                  onCopy: view.readableText.isEmpty
                                       ? null
-                                      : () => Clipboard.setData(
-                                          ClipboardData(text: view.plainText),
-                                        ),
+                                      : () => _copyText(view.readableText),
                                   onShare:
                                       _sharing == null &&
-                                          view.plainText.isNotEmpty
+                                          view.readableText.isNotEmpty
                                       ? () => _share(view)
                                       : null,
                                   shareLoading: _sharing != null,

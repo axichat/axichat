@@ -16,6 +16,7 @@ _resolveTimelineMessageChromeActions({
   required chat_models.Chat? chatEntity,
   required RoomState? roomState,
   required RequestStatus shareRequestStatus,
+  required bool copyEnabled,
   required bool resendLoading,
   required bool providerSpamUpdating,
   required bool providerSpamFailed,
@@ -44,6 +45,7 @@ _resolveTimelineMessageChromeActions({
   required Future<void> Function({
     required String fallbackText,
     required Message model,
+    bool subjectOnly,
   })
   onCopyRequested,
   required Future<void> Function({
@@ -178,6 +180,8 @@ _resolveTimelineMessageChromeActions({
           isPinActionActive: isPinActionActive,
           onRevokeInvite: callbacks.onRevokeInvite,
           onCopy: callbacks.onCopy,
+          onCopySubject: callbacks.onCopySubject,
+          copyEnabled: copyEnabled,
           onShare: callbacks.onShare,
           shareLoading: shareRequestStatus.isLoading,
           onAddToCalendar: callbacks.onAddToCalendar,

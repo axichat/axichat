@@ -783,6 +783,7 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
     required String messageId,
     required String? body,
+    Value<String?> subject = const Value.absent(),
     EncryptionProtocol? encryptionProtocol,
     String? correctionStanzaId,
   });
@@ -4200,6 +4201,8 @@ ORDER BY
         contactDirectoryAddressKey(record.addressKey),
       ),
     );
+    const subjectExpression =
+        "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
     final ftsQuery = hasQuery ? _escapeFtsQuery(normalizedQuery) : '';
     final filterValue = filter.index;
     final orderClause = ascending ? 'ASC' : 'DESC';
@@ -4207,9 +4210,9 @@ ORDER BY
         ? '%${_escapeLikePattern(normalizedSubject)}%'
         : '%';
     final ftsJoin = hasQuery
-        ? 'JOIN messages_fts fts ON fts.rowid = m.rowid'
+        ? 'JOIN messages_fts ON messages_fts.rowid = m.rowid'
         : '';
-    final ftsClause = hasQuery ? 'AND fts.body MATCH ?' : '';
+    final ftsClause = hasQuery ? 'AND messages_fts MATCH ?' : '';
     final recipientContext = GenerationContext.fromDb(this)
       ..hasMultipleTables = true;
     if (recipient != null) {
@@ -4304,9 +4307,9 @@ ORDER BY
         AND (
           CASE WHEN ? = 0 THEN 1
                WHEN ? = 1 THEN
-                 COALESCE(LOWER(TRIM(ms.subject)), '') NOT LIKE ? ESCAPE '\\'
+                 COALESCE(LOWER(TRIM($subjectExpression)), '') NOT LIKE ? ESCAPE '\\'
                ELSE
-                 LOWER(TRIM(ms.subject)) LIKE ? ESCAPE '\\'
+                 LOWER(TRIM($subjectExpression)) LIKE ? ESCAPE '\\'
           END
         )
       ORDER BY m.timestamp $orderClause, m.stanza_i_d $orderClause
@@ -4363,18 +4366,20 @@ ORDER BY
 
   @override
   Future<List<String>> subjectsForChat(String chatId) async {
+    const subjectExpression =
+        "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
     final selectable = customSelect(
       '''
-      SELECT DISTINCT TRIM(ms.subject) AS subject
-      FROM message_shares ms
-      JOIN message_copies mc ON mc.share_id = ms.share_id
-      JOIN messages m
+      SELECT DISTINCT TRIM($subjectExpression) AS subject
+      FROM messages m
+      LEFT JOIN message_copies mc
         ON m.delta_msg_id = mc.dc_msg_id
        AND m.delta_account_id = mc.dc_account_id
+      LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       WHERE m.chat_jid = ?
-        AND ms.subject IS NOT NULL
-        AND TRIM(ms.subject) <> ''
-      ORDER BY LOWER(TRIM(ms.subject)) ASC
+        AND $subjectExpression IS NOT NULL
+        AND TRIM($subjectExpression) <> ''
+      ORDER BY LOWER(TRIM($subjectExpression)) ASC
       ''',
       variables: [Variable<String>(chatId)],
       readsFrom: {messageShares, messageCopies, messages},
@@ -7156,6 +7161,7 @@ ORDER BY timestamp ASC, rowid ASC
     required String chatId,
     required String messageId,
     required String? body,
+    Value<String?> subject = const Value.absent(),
     EncryptionProtocol? encryptionProtocol,
     String? correctionStanzaId,
   }) async {
@@ -7170,6 +7176,10 @@ ORDER BY timestamp ASC, rowid ASC
         stanzaId: messageId,
       ));
       if (message == null || message.retracted) return;
+      final original = message.readableParts;
+      final updatedSubject = subject.present
+          ? subject.value?.trim()
+          : original.subject;
       await messagesAccessor.updateOne(
         MessagesCompanion(
           chatId: Value(chatId),
@@ -7182,6 +7192,9 @@ ORDER BY timestamp ASC, rowid ASC
               correctionId,
           ]),
           body: Value(body),
+          subject: Value(
+            updatedSubject?.isEmpty == true ? null : updatedSubject,
+          ),
           encryptionProtocol: encryptionProtocol == null
               ? const Value.absent()
               : Value(encryptionProtocol),
@@ -7815,22 +7828,11 @@ WHERE delta_account_id = ?
   Future<void> _refreshChatSummaryAfterMessageRemoval({
     required String jid,
   }) async {
-    const int summaryStartOffset = 0;
-    const int summaryPageSize = 1;
     const int emptyUnreadCount = 0;
     const summaryFilter = MessageTimelineFilter.allWithContact;
     final chat = await getChat(jid);
     if (chat == null) return;
     final lastMessage = await getLastMessageForChat(jid, filter: summaryFilter);
-    final bool hasVisibleMessage = lastMessage != null;
-    final bool hasAnyMessages =
-        hasVisibleMessage ||
-        (await getChatMessages(
-          jid,
-          start: summaryStartOffset,
-          end: summaryPageSize,
-          filter: summaryFilter,
-        )).isNotEmpty;
     final String? trimmedBody = lastMessage?.body?.trim();
     final bool hasAttachment = lastMessage?.fileMetadataID?.isNotEmpty == true;
     final String? lastMessagePreview = lastMessage == null
@@ -7845,12 +7847,8 @@ WHERE delta_account_id = ?
             pseudoMessageType: lastMessage.pseudoMessageType,
             pseudoMessageData: lastMessage.pseudoMessageData,
           );
-    final DateTime emptyTimestamp = DateTime.fromMillisecondsSinceEpoch(
-      _emptyTimestampMillis,
-    );
     final DateTime nextTimestamp =
-        lastMessage?.timestamp ??
-        (hasAnyMessages ? chat.lastChangeTimestamp : emptyTimestamp);
+        lastMessage?.timestamp ?? chat.lastChangeTimestamp;
     final int nextUnreadCount = lastMessage == null
         ? emptyUnreadCount
         : await countUnreadMessagesForChat(jid);

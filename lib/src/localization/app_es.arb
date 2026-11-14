@@ -363,6 +363,7 @@
   "chatActionEdit": "Editar",
   "chatActionRevoke": "Revocar",
   "chatActionCopy": "Copiar",
+  "chatActionCopySubject": "Copiar asunto",
   "chatActionShare": "Compartir",
   "chatActionAddToCalendar": "Agregar al calendario",
   "chatCalendarTaskCopyActionLabel": "Copiar al calendario",

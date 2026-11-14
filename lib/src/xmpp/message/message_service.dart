@@ -5945,6 +5945,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await db.saveMessageEdit(
               messageId: message.stanzaID,
               body: mutation.body,
+              subject: mutation.subject == null
+                  ? const Value.absent()
+                  : Value(mutation.subject),
               correctionStanzaId: mutation.stanzaId,
               encryptionProtocol: mutation.omemoFingerprint == null
                   ? EncryptionProtocol.none
@@ -9875,7 +9878,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     return message.toMox(
       replyId: message.storedReplyId,
-      quotedBody: quotedMessage?.body,
+      quotedBody: quotedMessage?.readableText,
       quotedJid: quotedJid,
       extraExtensions: extraExtensions,
       toJid: toJid,
@@ -10428,6 +10431,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> storeLocalMessage({
     required String chatId,
     required String text,
+    String? subject,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10485,13 +10489,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       manager: context.connection.getManager<LegacyOmemoManager>(),
     );
     final stanzaId = context.connection.generateId();
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: messageText,
+      subject: subject,
+    );
     var message = Message(
       stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
       chatId: context.chatId,
       occupantID: senderIdentity.occupantId,
-      body: messageText,
+      body: content.body,
+      subject: content.subject,
       htmlBody: normalizedHtml,
       encryptionProtocol: encryptionProtocol,
       omemoFingerprint: omemoFingerprint,
@@ -10532,6 +10541,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> sendMessage({
     required String chatId,
     required String text,
+    String? subject,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10548,6 +10558,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _sendOutboundMessage(
         chatId: chatId,
         text: text,
+        subject: subject,
         htmlBody: htmlBody,
         forwarded: forwarded,
         forwardedFromJid: forwardedFromJid,
@@ -10595,6 +10606,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _sendOutboundMessage({
     required String chatId,
     required String text,
+    String? subject,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10610,6 +10622,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _sendOutboundMessageWithContext(
       context: context,
       text: text,
+      subject: subject,
       htmlBody: htmlBody,
       forwarded: forwarded,
       forwardedFromJid: forwardedFromJid,
@@ -10626,6 +10639,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _sendOutboundMessageWithContext({
     required _XmppChatSendContext context,
     required String text,
+    String? subject,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10639,9 +10653,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final operationEpoch = lifecycleEpoch;
     if (!isXmppMessageContentWithinLimits(
+      subject: subject,
       text: text,
       htmlBody: htmlBody,
-      quotedBody: quotedMessage?.body,
+      quotedBody: quotedMessage?.readableText,
     )) {
       throw XmppMessageException();
     }
@@ -10695,13 +10710,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       manager: connection.getManager<LegacyOmemoManager>(),
     );
     final stanzaId = connection.generateId();
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: messageText,
+      subject: subject,
+    );
     var message = Message(
       stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
       chatId: chatId,
       occupantID: senderIdentity.occupantId,
-      body: messageText,
+      body: content.body,
+      subject: content.subject,
       htmlBody: normalizedHtml,
       encryptionProtocol: resolvedEncryptionProtocol,
       omemoFingerprint: omemoFingerprint,
@@ -10845,6 +10865,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<XmppAttachmentUpload> sendLocalOnlyAttachment({
     required String chatId,
     required Attachment attachment,
+    String? subject,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10860,6 +10881,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _sendAttachmentInternal(
       chatId: chatId,
       attachment: attachment,
+      subject: subject,
       htmlCaption: htmlCaption,
       forwarded: forwarded,
       forwardedFromJid: forwardedFromJid,
@@ -10878,6 +10900,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<XmppAttachmentUpload?> sendAttachment({
     required String chatId,
     required Attachment attachment,
+    String? subject,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -10895,6 +10918,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return await _sendAttachmentInternal(
         chatId: chatId,
         attachment: attachment,
+        subject: subject,
         htmlCaption: htmlCaption,
         forwarded: forwarded,
         forwardedFromJid: forwardedFromJid,
@@ -10920,6 +10944,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<XmppAttachmentUpload> _sendAttachmentInternal({
     required String chatId,
     required Attachment attachment,
+    String? subject,
     required bool localOnly,
     String? htmlCaption,
     bool forwarded = false,
@@ -10937,6 +10962,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _sendAttachmentWithContext(
       context: context,
       attachment: attachment,
+      subject: subject,
       localOnly: localOnly,
       htmlCaption: htmlCaption,
       forwarded: forwarded,
@@ -10955,6 +10981,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<XmppAttachmentUpload> _sendAttachmentWithContext({
     required _XmppChatSendContext context,
     required Attachment attachment,
+    String? subject,
     required bool localOnly,
     String? htmlCaption,
     bool forwarded = false,
@@ -10971,9 +10998,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final operationEpoch = lifecycleEpoch;
     if (!localOnly &&
         !isXmppMessageContentWithinLimits(
+          subject: subject,
           text: attachment.caption?.trim() ?? '',
           htmlBody: htmlCaption,
-          quotedBody: quotedMessage?.body,
+          quotedBody: quotedMessage?.readableText,
         )) {
       throw XmppMessageException();
     }
@@ -10998,7 +11026,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
         resolvedChatType == ChatType.chat &&
         (attachment.caption?.trim().isNotEmpty == true ||
-            normalizedHtmlCaption != null)) {
+            normalizedHtmlCaption != null ||
+            subject?.trim().isNotEmpty == true)) {
       throw XmppMessageException();
     }
     final encryptUploadForLegacyOmemo =
@@ -11053,7 +11082,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : (normalizedHtmlCaption == null
               ? ''
               : HtmlContentCodec.toPlainText(normalizedHtmlCaption));
-    final body = caption.isNotEmpty ? caption : null;
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: caption,
+      subject: subject,
+    );
+    final body = content.body.isNotEmpty ? content.body : null;
     final String? resolvedForwardedFrom = forwardedFromJid?.trim();
     final String? resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
     final DateTime timestamp = demoOfflineMode
@@ -11076,6 +11109,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: chatId,
       occupantID: senderIdentity.occupantId,
       body: body,
+      subject: content.subject,
       htmlBody: normalizedHtmlCaption,
       encryptionProtocol: resolvedEncryptionProtocol,
       omemoFingerprint: omemoFingerprint,
@@ -12839,12 +12873,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: message.chatId,
       );
     }
-    if (messageBody.isEmpty && normalizedHtml == null && quoted == null) {
+    if (messageBody.isEmpty &&
+        message.subject?.trim().isNotEmpty != true &&
+        normalizedHtml == null &&
+        quoted == null) {
       return false;
     }
     await _sendOutboundMessage(
       chatId: chat.chatId,
       text: messageBody,
+      subject: message.subject,
       htmlBody: normalizedHtml,
       quotedMessage: quoted,
       forwarded: message.isForwarded,
@@ -15364,6 +15402,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String referenceId,
     required LinkedXmppPendingMutationKind kind,
     String? body,
+    String? subject,
     String? omemoFingerprint,
     List<String>? emojis,
   }) async {
@@ -15401,6 +15440,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       stableEventId?.trim() ?? '',
       delayedAt?.toIso8601String() ?? '',
       body ?? '',
+      subject == null ? 'subject:absent' : 'subject:$subject',
       omemoFingerprint ?? '',
       ...?emojis,
     ].join('\u0000');
@@ -15420,6 +15460,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           senderJid: senderJid,
           kind: kind,
           body: body,
+          subject: subject,
           omemoFingerprint: omemoFingerprint,
           emojisJson: emojis == null ? null : jsonEncode(emojis),
           occurredAt: occurredAt,
@@ -15441,7 +15482,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (normalizeWireMessageReferenceValue(correction.id) == null) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
-    final correctedBody = event.extensions.get<mox.MessageBodyData>()?.body;
+    final rawCorrectedBody = event.extensions.get<mox.MessageBodyData>()?.body;
+    final corrected = ChatSubjectCodec.splitXmppBody(rawCorrectedBody);
+    final correctedBody = rawCorrectedBody == null ? null : corrected.body;
+    final declaredSubject = event.encrypted
+        ? null
+        : event.extensions.get<MessageSubjectData>();
+    final String? correctedSubject;
+    if (declaredSubject != null) {
+      correctedSubject = declaredSubject.subject;
+    } else if (rawCorrectedBody != null && corrected.body != rawCorrectedBody) {
+      correctedSubject = corrected.subject ?? '';
+    } else {
+      correctedSubject = null;
+    }
     final correctionFingerprint = _legacyOmemoFingerprintForEvent(event);
     if (correctedBody == null ||
         event.encryptionError != null ||
@@ -15506,6 +15560,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await db.saveMessageEdit(
               messageId: message.stanzaID,
               body: correctedBody,
+              subject: correctedSubject == null
+                  ? const Value.absent()
+                  : Value(correctedSubject),
               correctionStanzaId: normalizeWireMessageReferenceValue(event.id),
               encryptionProtocol: event.encrypted
                   ? EncryptionProtocol.omemo
@@ -15555,6 +15612,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       referenceId: correction.id,
       kind: LinkedXmppPendingMutationKind.correction,
       body: correctedBody,
+      subject: correctedSubject,
       omemoFingerprint: correctionFingerprint,
     );
   }

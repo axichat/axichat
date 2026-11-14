@@ -362,6 +362,7 @@
   "chatActionEdit": "Bearbeiten",
   "chatActionRevoke": "Widerrufen",
   "chatActionCopy": "Kopieren",
+  "chatActionCopySubject": "Betreff kopieren",
   "chatActionShare": "Teilen",
   "chatActionAddToCalendar": "Zum Kalender hinzufügen",
   "chatCalendarTaskCopyActionLabel": "In den Kalender kopieren",
