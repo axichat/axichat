@@ -248,7 +248,6 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                               ),
                             ),
                             AxiDropdown<MessageTimelineFilter>(
-                              enabled: state.recipient == null,
                               value: state.filter,
                               onChanged: (value) =>
                                   locate<ChatSearchCubit>().updateFilter(value),

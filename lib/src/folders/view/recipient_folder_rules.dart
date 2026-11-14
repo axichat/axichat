@@ -165,7 +165,22 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
     setState(() => _collection = collection.id);
   }
 
-  Future<void> _save({bool deleted = false}) async {
+  Future<void> _delete() async {
+    final rule = widget.rule;
+    if (rule == null) return;
+    final deleted = await context.read<FoldersCubit>().saveRecipientRule(
+      ruleId: rule.ruleId,
+      accountJid: rule.accountJid,
+      address: rule.address,
+      collectionId: rule.collectionId,
+      enabled: rule.enabled,
+      deleted: true,
+    );
+    if (!mounted || !deleted) return;
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _save() async {
     final account = _account;
     final collection = _collection;
     if (account == null || collection == null) return;
@@ -175,7 +190,6 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       address: _address.text,
       collectionId: collection,
       enabled: _enabled,
-      deleted: deleted,
     );
     if (!mounted || !saved) return;
     Navigator.of(context).pop();
@@ -205,7 +219,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         children: [
           if (widget.rule != null)
             AxiButton.destructiveGhost(
-              onPressed: busy ? null : () => unawaited(_save(deleted: true)),
+              onPressed: busy ? null : () => unawaited(_delete()),
               child: Text(l10n.commonDelete),
             ),
           const Spacer(),

@@ -73,12 +73,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   }
 
   Future<void> updateRecipient(EmailRecipientFilter? recipient) async {
-    emit(
-      state.copyWith(
-        recipient: recipient,
-        filter: MessageTimelineFilter.directOnly,
-      ),
-    );
+    emit(state.copyWith(recipient: recipient));
     await _scheduleSearch(immediate: true);
   }
 
