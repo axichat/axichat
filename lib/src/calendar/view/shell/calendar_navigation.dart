@@ -1987,33 +1987,35 @@ class _DateLabelState extends State<_DateLabel>
             return SafeArea(
               top: false,
               bottom: false,
-              child: _CalendarDropdown(
-                monthFormat: _monthFormat,
-                useSurface: false,
-                margin: EdgeInsets.zero,
-                month: sheetMonth,
-                selectedWeekStart: widget.state.viewMode == CalendarView.week
-                    ? widget.state.weekStart
-                    : null,
-                selectedDate: widget.state.selectedDate,
-                onClose: () {
-                  _handleBottomSheetClosed();
-                  closeSheetWithKeyboardDismiss(
-                    context,
-                    () => Navigator.of(sheetContext).maybePop(),
-                  );
-                },
-                onMonthChanged: (month) {
-                  setSheetState(() => sheetMonth = month);
-                  if (mounted) {
-                    setState(() => _visibleMonth = month);
-                  }
-                },
-                onDateSelected: (date) {
-                  widget.onDateSelected(date);
-                  _handleBottomSheetClosed();
-                  Navigator.of(sheetContext).maybePop();
-                },
+              child: SingleChildScrollView(
+                child: _CalendarDropdown(
+                  monthFormat: _monthFormat,
+                  useSurface: false,
+                  margin: EdgeInsets.zero,
+                  month: sheetMonth,
+                  selectedWeekStart: widget.state.viewMode == CalendarView.week
+                      ? widget.state.weekStart
+                      : null,
+                  selectedDate: widget.state.selectedDate,
+                  onClose: () {
+                    _handleBottomSheetClosed();
+                    closeSheetWithKeyboardDismiss(
+                      context,
+                      () => Navigator.of(sheetContext).maybePop(),
+                    );
+                  },
+                  onMonthChanged: (month) {
+                    setSheetState(() => sheetMonth = month);
+                    if (mounted) {
+                      setState(() => _visibleMonth = month);
+                    }
+                  },
+                  onDateSelected: (date) {
+                    widget.onDateSelected(date);
+                    _handleBottomSheetClosed();
+                    Navigator.of(sheetContext).maybePop();
+                  },
+                ),
               ),
             );
           },

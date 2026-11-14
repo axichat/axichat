@@ -6164,7 +6164,11 @@ class _ChatState extends State<Chat> {
         recipients.includedRecipients.visibleRecipientAddresses;
     final decision = await confirmEmailSend(
       context,
-      requestFocus: !FocusManager.instance.isTextInputFocused,
+      requestFocus:
+          EnvScope.of(context).isDesktopPlatform ||
+          FocusManager.instance.highlightMode ==
+              FocusHighlightMode.traditional ||
+          !FocusManager.instance.isTextInputFocused,
       recipients: draftRecipients,
       body: body,
       attachmentNames: attachmentNames,

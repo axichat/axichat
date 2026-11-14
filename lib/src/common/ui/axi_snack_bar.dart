@@ -76,10 +76,7 @@ class _AxiSnackBarExpiryState extends State<_AxiSnackBarExpiry> {
     final remaining = _remaining - _elapsed.elapsed;
     _remaining = remaining.isNegative ? Duration.zero : remaining;
     _elapsed.reset();
-    if (widget.persist ||
-        _hovered ||
-        _focusNode.hasFocus ||
-        MediaQuery.accessibleNavigationOf(context)) {
+    if (widget.persist || _hovered || _focusNode.hasFocus) {
       return;
     }
     _elapsed.start();
