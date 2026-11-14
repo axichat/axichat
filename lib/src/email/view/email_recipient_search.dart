@@ -379,7 +379,6 @@ class EmailMessageRecipients extends StatelessWidget {
     ),
     child: _EmailMessageRecipientsBody(
       chat: chat,
-      message: message,
       allowRuleCreation: allowRuleCreation,
     ),
   );
@@ -388,12 +387,10 @@ class EmailMessageRecipients extends StatelessWidget {
 class _EmailMessageRecipientsBody extends StatelessWidget {
   const _EmailMessageRecipientsBody({
     required this.chat,
-    required this.message,
     required this.allowRuleCreation,
   });
 
   final Chat chat;
-  final Message message;
   final bool allowRuleCreation;
 
   @override
@@ -413,7 +410,6 @@ class _EmailMessageRecipientsBody extends StatelessWidget {
               address: recipient.address,
               kind: group.key,
               accountJid: account,
-              message: message,
               allowRuleCreation: allowRuleCreation,
             ),
       ],
@@ -426,14 +422,12 @@ class _EmailRecipientActions extends StatefulWidget {
     required this.address,
     required this.kind,
     required this.accountJid,
-    required this.message,
     required this.allowRuleCreation,
   });
 
   final String address;
   final EmailRecipientKind kind;
   final String accountJid;
-  final Message message;
   final bool allowRuleCreation;
 
   @override
@@ -516,7 +510,6 @@ class _EmailRecipientActionsState extends State<_EmailRecipientActions> {
                     context,
                     accountJid: widget.accountJid,
                     address: widget.address,
-                    message: widget.message,
                   ),
                 );
               },

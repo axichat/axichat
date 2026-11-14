@@ -852,7 +852,6 @@ abstract interface class XmppDatabase implements Database {
     required String messageId,
     required List<String> to,
     required List<String> cc,
-    required DateTime? deliveredAt,
   });
 
   Stream<List<EmailRecipientEntry>> watchEmailRecipients({
@@ -899,7 +898,9 @@ abstract interface class XmppDatabase implements Database {
         const {},
   });
 
-  Future<List<RecipientFolderRule>> getRecipientFolderRuleVersions();
+  Future<List<RecipientFolderRule>> getRecipientFolderRules({
+    bool includeDeleted = false,
+  });
 
   Future<void> saveRecipientFolderRule(RecipientFolderRule rule);
 

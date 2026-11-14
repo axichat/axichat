@@ -19,8 +19,6 @@ class EmailRecipients extends Table {
   TextColumn get address => text()();
   IntColumn get kind => intEnum<EmailRecipientKind>()();
 
-  IntColumn get deliveredAtUs => integer().nullable()();
-
   @override
   Set<Column<Object>> get primaryKey => {chatId, messageId, address, kind};
 
@@ -33,22 +31,21 @@ class EmailRecipients extends Table {
 
 @DataClassName('RecipientFolderRule')
 @TableIndex(
-  name: 'idx_recipient_folder_rules_account_effective',
-  columns: {#accountJid, #effectiveAtUs, #ruleId},
+  name: 'idx_recipient_folder_rules_match',
+  columns: {#accountJid, #address, #collectionId},
 )
 class RecipientFolderRules extends Table {
   TextColumn get ruleId => text()();
-  TextColumn get revisionId => text()();
+  TextColumn get updateId => text()();
   TextColumn get accountJid => text()();
   TextColumn get address => text()();
   TextColumn get collectionId => text()();
-  IntColumn get effectiveAtUs => integer()();
   IntColumn get updatedAtUs => integer()();
   BoolColumn get enabled => boolean()();
   BoolColumn get deleted => boolean()();
 
   @override
-  Set<Column<Object>> get primaryKey => {ruleId, revisionId};
+  Set<Column<Object>> get primaryKey => {ruleId};
 }
 
 class EmailRecipientSuggestion extends Equatable {

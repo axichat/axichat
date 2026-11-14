@@ -10381,7 +10381,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Se aplica al correo entrante nuevo con esta dirección exacta en Para o Cc. Añade mensajes a carpetas de Axichat en este dispositivo y los sincronizados; no mueve el correo en el servidor. Los mensajes archivados se conservan al cambiar una regla.';
+      'Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en Para o Cc. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.';
 
   @override
   String get emailRecipientRulesEmpty => 'Aún no hay reglas de destinatarios.';
@@ -10415,11 +10415,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get emailRecipientRuleEnabled => 'Activada';
 
   @override
-  String get emailRecipientAlsoAdd => 'Añadir también este mensaje';
-
-  @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return 'Añadir el correo entrante dirigido a $address a $folder.';
+    return 'Mostrar el correo dirigido a $address en $folder.';
   }
 
   @override

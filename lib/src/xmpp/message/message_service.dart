@@ -7485,7 +7485,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    Message? initialMessage,
   }) async {
     final epoch = lifecycleEpoch;
     final account = normalizedBareAddressValue(accountJid);
@@ -7510,70 +7509,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final rule = RecipientFolderRule(
       ruleId: id,
-      revisionId: const Uuid().v4(),
+      updateId: const Uuid().v4(),
       accountJid: account,
       address: recipient,
       collectionId: collectionId,
-      effectiveAtUs: updated.microsecondsSinceEpoch,
       updatedAtUs: updated.microsecondsSinceEpoch,
       enabled: enabled,
       deleted: deleted,
     );
-    MessageCollectionMembershipEntry? initialMembership;
-    await _dbOp<XmppDatabase>(
-      (db) => db.transaction(() async {
-        if (epoch != lifecycleEpoch) throw XmppAbortedException();
-        if (initialMessage != null) {
-          final message = await db.getMessageByStanzaID(
-            initialMessage.stanzaID,
-            chatId: initialMessage.chatId,
-          );
-          final chat = await db.getChat(initialMessage.chatId);
-          if (message == null ||
-              chat == null ||
-              chat.accountJid != account ||
-              !message.isEmailBacked) {
-            throw XmppMessageException();
-          }
-          final reference = message.collectionReference(isGroupChat: false);
-          if (reference == null) throw XmppMessageException();
-          await db.applyMessageCollectionMembershipMutation(
-            collectionId: collectionId,
-            chatId: chat.chatId,
-            messageReferenceId: reference.value,
-            messageStanzaId: null,
-            messageOriginId: reference.value,
-            messageMucStanzaId: null,
-            deltaAccountId: message.deltaAccountId,
-            deltaMsgId: message.deltaMsgId,
-            addedAt: updated,
-            active: true,
-          );
-          initialMembership = await db.getMessageCollectionMembership(
-            collectionId: collectionId,
-            chatId: chat.chatId,
-            messageReferenceId: reference.value,
-          );
-        }
-        if (epoch != lifecycleEpoch) throw XmppAbortedException();
-        await db.saveRecipientFolderRule(rule);
-      }),
-    );
+    await _dbOp<XmppDatabase>((db) async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      await db.saveRecipientFolderRule(rule);
+    });
     await _queueMessageCollectionPublish(
       _recipientRulesPendingItemId,
       expectedEpoch: epoch,
     );
-    final membership = initialMembership;
-    if (membership != null) {
-      final payload = await _buildMessageCollectionPayload(membership);
-      if (payload != null) {
-        await _queueMessageCollectionPublish(
-          payload.itemId,
-          expectedEpoch: epoch,
-          debounce: true,
-        );
-      }
-    }
     _scheduleMessageCollectionPublication();
     return rule;
   }
@@ -7623,7 +7574,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _dbOpReturning<XmppDatabase, RecipientFolderRulesSnapshot>(
       (db) => db.transaction(() async {
         if (epoch != lifecycleEpoch) throw XmppAbortedException();
-        final rules = await db.getRecipientFolderRuleVersions();
+        final rules = await db.getRecipientFolderRules(includeDeleted: true);
         final collections = <MessageCollectionRecordSyncPayload>[];
         for (final id in rules.map((rule) => rule.collectionId).toSet()) {
           if (SystemMessageCollection.isSystemId(id)) continue;
@@ -8650,7 +8601,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _queueRecipientRulesForCollection(String collectionId) async {
     final epoch = lifecycleEpoch;
     final rules = await _dbOpReturning<XmppDatabase, List<RecipientFolderRule>>(
-      (db) => db.getRecipientFolderRuleVersions(),
+      (db) => db.getRecipientFolderRules(includeDeleted: true),
     );
     if (rules.any((rule) => rule.collectionId == collectionId)) {
       await _queueMessageCollectionPublish(

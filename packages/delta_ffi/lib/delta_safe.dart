@@ -2143,24 +2143,14 @@ class DeltaContextHandle implements ffi.Finalizable {
     final raw = _takeString(read(_context, messageId), bindings: _bindings);
     if (raw == null) return null;
     final json = jsonDecode(raw);
-    if (json
-        case {
-          'to': final List to,
-          'cc': final List cc,
-          'delivered_at': final Object? seconds
-        }) {
+    if (json case {'to': final List to, 'cc': final List cc}) {
       if (to.any((value) => value is! String) ||
-          cc.any((value) => value is! String) ||
-          (seconds != null && (seconds is! int || seconds <= 0))) {
+          cc.any((value) => value is! String)) {
         throw const FormatException('Invalid original recipients.');
       }
       return DeltaOriginalRecipients(
         to: List<String>.unmodifiable(to.cast<String>()),
         cc: List<String>.unmodifiable(cc.cast<String>()),
-        deliveredAt: seconds == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch((seconds as int) * 1000,
-                isUtc: true),
       );
     }
     throw const FormatException('Invalid original recipients.');
@@ -3386,12 +3376,10 @@ class DeltaOriginalRecipients {
   const DeltaOriginalRecipients({
     required this.to,
     required this.cc,
-    required this.deliveredAt,
   });
 
   final List<String> to;
   final List<String> cc;
-  final DateTime? deliveredAt;
 }
 
 class DeltaMessage {

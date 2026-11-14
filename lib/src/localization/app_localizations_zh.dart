@@ -9684,7 +9684,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      '适用于“收件人”或“抄送”中包含此完整地址的新邮件。在此设备及同步设备上将邮件添加到 Axichat 文件夹，不会移动邮件服务器上的邮件。更改规则不会移除已归档的邮件。';
+      '在此 Axichat 文件夹中显示已下载且“收件人”或“抄送”包含此完整地址的来信。更改、停用或删除规则会更新匹配的邮件。邮件仍保留在原对话中；邮件服务器上的邮件保持不变。';
 
   @override
   String get emailRecipientRulesEmpty => '暂无收件人规则。';
@@ -9716,11 +9716,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientRuleEnabled => '已启用';
 
   @override
-  String get emailRecipientAlsoAdd => '同时添加此邮件';
-
-  @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return '将发往 $address 的新邮件添加到 $folder。';
+    return '在 $folder 中显示发往 $address 的邮件。';
   }
 
   @override
@@ -19421,7 +19418,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailRecipientRuleScope =>
-      '適用於「收件人」或「副本」中包含此完整地址的新郵件。在此裝置及同步裝置上將郵件加入 Axichat 資料夾，不會移動郵件伺服器上的郵件。更改規則不會移除已歸檔的郵件。';
+      '在此 Axichat 資料夾中顯示已下載且「收件人」或「副本」包含此完整地址的來信。更改、停用或刪除規則會更新符合的郵件。郵件仍保留在原對話中；郵件伺服器上的郵件維持不變。';
 
   @override
   String get emailRecipientRulesEmpty => '尚無收件人規則。';
@@ -19453,11 +19450,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailRecipientRuleEnabled => '已啟用';
 
   @override
-  String get emailRecipientAlsoAdd => '同時加入此郵件';
-
-  @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return '將寄往 $address 的新郵件加入 $folder。';
+    return '在 $folder 中顯示寄往 $address 的郵件。';
   }
 
   @override

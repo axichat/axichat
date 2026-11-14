@@ -17604,7 +17604,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleScope.
   ///
   /// In en, this message translates to:
-  /// **'Applies to new incoming mail with this exact address in To or Cc. Adds messages to Axichat folders on this device and synced devices; it does not move mail on your email server. Existing filed messages stay when a rule changes.'**
+  /// **'Shows downloaded incoming mail with this exact address in To or Cc in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.'**
   String get emailRecipientRuleScope;
 
   /// No description provided for @emailRecipientRulesEmpty.
@@ -17661,16 +17661,10 @@ abstract class AppLocalizations {
   /// **'Enabled'**
   String get emailRecipientRuleEnabled;
 
-  /// No description provided for @emailRecipientAlsoAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Also add this message'**
-  String get emailRecipientAlsoAdd;
-
   /// No description provided for @emailRecipientRuleSummary.
   ///
   /// In en, this message translates to:
-  /// **'Add incoming mail addressed to {address} to {folder}.'**
+  /// **'Show mail addressed to {address} in {folder}.'**
   String emailRecipientRuleSummary(String address, String folder);
 
   /// No description provided for @emailRecipientRuleSaveFailed.

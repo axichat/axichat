@@ -129,7 +129,6 @@ class FoldersCubit extends Cubit<FoldersState> {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    Message? initialMessage,
   }) {
     if (!allowMutations || _ruleSaveTask != null) return Future.value(false);
     late final Future<bool> task;
@@ -141,7 +140,6 @@ class FoldersCubit extends Cubit<FoldersState> {
           collectionId: collectionId,
           enabled: enabled,
           deleted: deleted,
-          initialMessage: initialMessage,
         ).whenComplete(() {
           if (identical(task, _ruleSaveTask)) _ruleSaveTask = null;
         });
@@ -156,7 +154,6 @@ class FoldersCubit extends Cubit<FoldersState> {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    Message? initialMessage,
   }) async {
     final recipient = normalizedBareAddressValue(address);
     if ((!deleted && enabled && !state.mailboxes.contains(accountJid)) ||
@@ -175,7 +172,6 @@ class FoldersCubit extends Cubit<FoldersState> {
         collectionId: collectionId,
         enabled: enabled,
         deleted: deleted,
-        initialMessage: initialMessage,
       );
       if (generation != _ruleGeneration) return false;
       emit(state.copyWith(ruleSaving: false, ruleFailed: false));

@@ -1456,11 +1456,7 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
             }
         }
     }
-    let delivered_at = match _block_on(id.get_original_delivery_time(context)) {
-        Ok(value) => value,
-        Err(_) => return ptr::null_mut(),
-    };
-    _string_to_c(json!({ "to": to, "cc": cc, "delivered_at": delivered_at }).to_string())
+    _string_to_c(json!({ "to": to, "cc": cc }).to_string())
 }
 
 #[no_mangle]
@@ -1898,11 +1894,6 @@ mod tests {
             b"From: sender@example.org\r\nTo: Team: +alice+shop@axi.im, +001234+shop@axi.im;\r\nCc: Other <alice+shop@axi.im>\r\nBcc: hidden@axi.im\r\nMessage-ID: <recipients@example.org>\r\n\r\nBody.",
         );
         let id = ids[0];
-        _block_on(context.sql().execute(
-            "UPDATE msgs SET param=param || char(10) || '8=1794513600' WHERE id=?",
-            (id,),
-        ))
-        .unwrap();
         let raw = unsafe {
             axichat_dc_get_msg_original_recipients(
                 (&context as *const Context).cast_mut(),
@@ -1918,7 +1909,6 @@ mod tests {
             json!(["+alice+shop@axi.im", "+001234+shop@axi.im"])
         );
         assert_eq!(result["cc"], json!(["alice+shop@axi.im"]));
-        assert_eq!(result["delivered_at"], 1794513600i64);
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();
     }

@@ -19,7 +19,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
   );
 
   Expression<bool> _recipientRuleMembership(Expression<String> collectionId) =>
-      emailRecipients.deliveredAtUs.isNotNull() &
       existsQuery(
         select(recipientFolderRules)..where(
           (rule) =>
@@ -27,11 +26,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
               rule.accountJid.equalsExp(chats.accountJid) &
               rule.address.equalsExp(emailRecipients.address) &
               rule.enabled.equals(true) &
-              rule.deleted.equals(false) &
-              rule.effectiveAtUs.isSmallerOrEqual(
-                emailRecipients.deliveredAtUs,
-              ) &
-              _ruleAtDelivery,
+              rule.deleted.equals(false),
         ),
       ) &
       notExistsQuery(
@@ -96,7 +91,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     required String messageId,
     required List<String> to,
     required List<String> cc,
-    required DateTime? deliveredAt,
   }) async {
     final account = _recipientAddress(accountJid);
     final chat = await getChat(chatId);
@@ -119,34 +113,16 @@ mixin _EmailRecipientQueries on _$XmppDrift {
             messageId: messageId,
             address: address,
             kind: kind,
-            deliveredAtUs: deliveredAt?.microsecondsSinceEpoch,
           ),
     ];
     await transaction(() async {
-      final previous =
-          await (select(emailRecipients)..where(
-                (row) =>
-                    row.chatId.equals(chatId) & row.messageId.equals(messageId),
-              ))
-              .get();
-      int? confirmedDelivery;
-      for (final entry in previous) {
-        if (entry.deliveredAtUs != null) {
-          confirmedDelivery = entry.deliveredAtUs;
-          break;
-        }
-      }
       await (delete(emailRecipients)..where(
             (row) =>
                 row.chatId.equals(chatId) & row.messageId.equals(messageId),
           ))
           .go();
       for (final entry in recipients) {
-        await into(emailRecipients).insertOnConflictUpdate(
-          confirmedDelivery == null
-              ? entry
-              : entry.copyWith(deliveredAtUs: Value(confirmedDelivery)),
-        );
+        await into(emailRecipients).insertOnConflictUpdate(entry);
       }
     });
   }
@@ -314,27 +290,19 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     });
   }
 
-  static const _currentRule = CustomExpression<bool>('''
-NOT EXISTS (
-  SELECT 1 FROM recipient_folder_rules newer
-  WHERE newer.rule_id = recipient_folder_rules.rule_id
-    AND (newer.effective_at_us > recipient_folder_rules.effective_at_us
-      OR (newer.effective_at_us = recipient_folder_rules.effective_at_us
-        AND newer.updated_at_us > recipient_folder_rules.updated_at_us)
-      OR (newer.effective_at_us = recipient_folder_rules.effective_at_us
-        AND newer.updated_at_us = recipient_folder_rules.updated_at_us
-        AND newer.revision_id > recipient_folder_rules.revision_id))
-)
-''');
-
   Stream<List<RecipientFolderRule>> watchRecipientFolderRules() =>
       (select(recipientFolderRules)
-            ..where((rule) => _currentRule & rule.deleted.equals(false))
+            ..where((rule) => rule.deleted.equals(false))
             ..orderBy([(rule) => OrderingTerm(expression: rule.address)]))
           .watch();
 
-  Future<List<RecipientFolderRule>> getRecipientFolderRuleVersions() =>
-      select(recipientFolderRules).get();
+  Future<List<RecipientFolderRule>> getRecipientFolderRules({
+    bool includeDeleted = false,
+  }) {
+    final query = select(recipientFolderRules);
+    if (!includeDeleted) query.where((rule) => rule.deleted.equals(false));
+    return query.get();
+  }
 
   Stream<Set<String>> watchRecipientMessageFolders({
     required String chatId,
@@ -400,11 +368,6 @@ NOT EXISTS (
         )..where(
           recipientFolderRules.enabled.equals(true) &
               recipientFolderRules.deleted.equals(false) &
-              emailRecipients.deliveredAtUs.isNotNull() &
-              recipientFolderRules.effectiveAtUs.isSmallerOrEqual(
-                emailRecipients.deliveredAtUs,
-              ) &
-              _ruleAtDelivery &
               notExistsQuery(
                 select(messageCollectionMemberships)..where(
                   (entry) =>
@@ -433,41 +396,37 @@ NOT EXISTS (
 
   Future<void> saveRecipientFolderRule(RecipientFolderRule rule) async {
     if (rule.ruleId.isEmpty ||
-        rule.revisionId.isEmpty ||
+        rule.updateId.isEmpty ||
         rule.accountJid != _recipientAddress(rule.accountJid) ||
         rule.address != _recipientAddress(rule.address) ||
         rule.collectionId.isEmpty ||
-        rule.effectiveAtUs > rule.updatedAtUs) {
+        rule.updatedAtUs < 0) {
       throw const FormatException('Invalid recipient folder rule.');
     }
-    final existing =
-        await (select(recipientFolderRules)..where(
-              (entry) =>
-                  entry.ruleId.equals(rule.ruleId) &
-                  entry.revisionId.equals(rule.revisionId),
-            ))
-            .getSingleOrNull();
-    if (existing != null && existing != rule) {
-      throw const FormatException('Inconsistent recipient rule revision.');
-    }
-    await into(
-      recipientFolderRules,
-    ).insert(rule, mode: InsertMode.insertOrIgnore);
+    await transaction(() async {
+      final existing = await (select(
+        recipientFolderRules,
+      )..where((entry) => entry.ruleId.equals(rule.ruleId))).getSingleOrNull();
+      if (existing != null) {
+        if (existing.updateId == rule.updateId) {
+          if (existing != rule) {
+            throw const FormatException('Inconsistent recipient rule update.');
+          }
+          return;
+        }
+        final order = rule.updatedAtUs.compareTo(existing.updatedAtUs);
+        if (order < 0) return;
+        if (order == 0) {
+          if (existing.deleted && !rule.deleted) return;
+          if (existing.deleted == rule.deleted &&
+              rule.updateId.compareTo(existing.updateId) <= 0) {
+            return;
+          }
+        }
+      }
+      await into(recipientFolderRules).insertOnConflictUpdate(rule);
+    });
   }
-
-  static const _ruleAtDelivery = CustomExpression<bool>('''
-NOT EXISTS (
-  SELECT 1 FROM recipient_folder_rules newer
-  WHERE newer.rule_id = recipient_folder_rules.rule_id
-    AND newer.effective_at_us <= email_recipients.delivered_at_us
-    AND (newer.effective_at_us > recipient_folder_rules.effective_at_us
-      OR (newer.effective_at_us = recipient_folder_rules.effective_at_us
-        AND newer.updated_at_us > recipient_folder_rules.updated_at_us)
-      OR (newer.effective_at_us = recipient_folder_rules.effective_at_us
-        AND newer.updated_at_us = recipient_folder_rules.updated_at_us
-        AND newer.revision_id > recipient_folder_rules.revision_id))
-)
-''');
 
   Future<List<FolderMessageItem>> recipientRuleFolderMessageItems(
     String collectionId, {
@@ -504,13 +463,13 @@ NOT EXISTS (
           continue;
         }
       }
-      final received = row.readTable(emailRecipients).deliveredAtUs;
-      if (received == null) continue;
+      final timestamp = message.timestamp;
+      if (timestamp == null) continue;
       items[key] = FolderMessageItem(
         collectionId: collectionId,
         chatId: chat.chatId,
         messageReferenceId: reference.value,
-        addedAt: DateTime.fromMicrosecondsSinceEpoch(received, isUtc: true),
+        addedAt: timestamp.toUtc(),
         active: true,
         message: message,
         chat: chat,

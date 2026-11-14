@@ -2333,7 +2333,6 @@ class DeltaEventConsumer {
         messageId: message.stanzaID,
         to: recipients.to,
         cc: recipients.cc,
-        deliveredAt: recipients.deliveredAt,
       );
     } on DeltaSafeException {
       return;

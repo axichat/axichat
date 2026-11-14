@@ -9,7 +9,6 @@ import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/database.dart';
-import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -19,7 +18,6 @@ Future<void> showRecipientFolderRuleEditor(
   RecipientFolderRule? rule,
   String? accountJid,
   String? address,
-  Message? message,
 }) {
   final locate = context.read;
   locate<FoldersCubit>().clearRuleFailure();
@@ -37,7 +35,6 @@ Future<void> showRecipientFolderRuleEditor(
           rule: rule,
           accountJid: accountJid,
           address: address,
-          message: message,
         ),
       ),
     ),
@@ -125,17 +122,11 @@ class _RecipientRulesList extends StatelessWidget {
 }
 
 class _RecipientRuleEditor extends StatefulWidget {
-  const _RecipientRuleEditor({
-    this.rule,
-    this.accountJid,
-    this.address,
-    this.message,
-  });
+  const _RecipientRuleEditor({this.rule, this.accountJid, this.address});
 
   final RecipientFolderRule? rule;
   final String? accountJid;
   final String? address;
-  final Message? message;
 
   @override
   State<_RecipientRuleEditor> createState() => _RecipientRuleEditorState();
@@ -146,7 +137,6 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
   String? _account;
   String? _collection;
   bool _enabled = true;
-  bool _alsoAdd = true;
 
   @override
   void initState() {
@@ -186,7 +176,6 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       collectionId: collection,
       enabled: _enabled,
       deleted: deleted,
-      initialMessage: _alsoAdd ? widget.message : null,
     );
     if (!mounted || !saved) return;
     Navigator.of(context).pop();
@@ -234,7 +223,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         SizedBox(height: context.spacing.s),
         AxiDropdown<String?>(
           value: _account,
-          enabled: !busy && widget.message == null,
+          enabled: !busy,
           semanticLabel: l10n.emailRecipientMailbox,
           options: [
             AxiDropdownOption(
@@ -302,20 +291,6 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             ),
           ],
         ),
-        if (widget.message != null) ...[
-          SizedBox(height: context.spacing.s),
-          Row(
-            children: [
-              Expanded(child: Text(l10n.emailRecipientAlsoAdd)),
-              AxiSwitch(
-                value: _alsoAdd,
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() => _alsoAdd = value),
-              ),
-            ],
-          ),
-        ],
         SizedBox(height: context.spacing.m),
         Text(l10n.emailRecipientRuleScope, style: context.textTheme.muted),
         if (_collection case final collection?) ...[

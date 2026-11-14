@@ -10399,7 +10399,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Gilt für neue eingehende E-Mails mit dieser genauen Adresse in An oder Cc. Fügt Nachrichten zu Axichat-Ordnern auf diesem und synchronisierten Geräten hinzu, ohne E-Mails auf dem Server zu verschieben. Bereits abgelegte Nachrichten bleiben bei Regeländerungen erhalten.';
+      'Zeigt heruntergeladene eingehende E-Mails mit dieser genauen Adresse in An oder Cc in diesem Axichat-Ordner an. Ändern, Deaktivieren oder Löschen der Regel aktualisiert die Treffer. Nachrichten bleiben in ihren Unterhaltungen; E-Mails auf dem Server bleiben unverändert.';
 
   @override
   String get emailRecipientRulesEmpty => 'Noch keine Empfängerregeln.';
@@ -10432,11 +10432,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailRecipientRuleEnabled => 'Aktiviert';
 
   @override
-  String get emailRecipientAlsoAdd => 'Auch diese Nachricht hinzufügen';
-
-  @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return 'Eingehende E-Mails an $address zu $folder hinzufügen.';
+    return 'E-Mails an $address in $folder anzeigen.';
   }
 
   @override

@@ -1,26 +1,21 @@
 diff --git a/src/param.rs b/src/param.rs
 --- a/src/param.rs
 +++ b/src/param.rs
-@@ -88,4 +88,9 @@
+@@ -88,4 +88,8 @@
      /// 1=forwarded from unknown msg_id, >9 forwarded from msg_id
      Forwarded = b'a',
 +
 +
 +
 +    ReplyHeaders = b'6',
-+    OriginalDeliveryTime = b'8',
 
      /// For Messages: quoted text.
 diff --git a/src/message.rs b/src/message.rs
 --- a/src/message.rs
 +++ b/src/message.rs
-@@ -111,4 +111,18 @@
+@@ -111,4 +111,14 @@
              .map(|s| s.parse().unwrap_or_default())
              .unwrap_or_default())
-+    }
-+
-+    pub async fn get_original_delivery_time(self, context: &Context) -> Result<Option<i64>> {
-+        Ok(self.get_param(context).await?.get_i64(Param::OriginalDeliveryTime))
 +    }
 +
 +
@@ -36,7 +31,7 @@ diff --git a/src/message.rs b/src/message.rs
 diff --git a/src/receive_imf.rs b/src/receive_imf.rs
 --- a/src/receive_imf.rs
 +++ b/src/receive_imf.rs
-@@ -1577,4 +1577,36 @@
+@@ -1579,4 +1579,36 @@
  }
 
 +
@@ -73,7 +68,7 @@ diff --git a/src/receive_imf.rs b/src/receive_imf.rs
 +
  /// Creates a `ReceivedMsg` from given parts which might consist of
  /// multiple messages (if there are multiple attachments).
-@@ -1597,4 +1629,9 @@
+@@ -1599,4 +1631,9 @@
      is_dc_message: MessengerMessage,
  ) -> Result<ReceivedMsg> {
 +    let reply_headers = retained_reply_headers(if mime_parser.decoded_data.is_empty() {
@@ -83,7 +78,7 @@ diff --git a/src/receive_imf.rs b/src/receive_imf.rs
 +    });
      let to_id = if mime_parser.incoming {
          ContactId::SELF
-@@ -1989,4 +2026,7 @@
+@@ -1991,4 +2028,7 @@
          // also change `MsgId::trash()` and `delete_expired_messages()`
          let trash = chat_id.is_trash() || (is_location_kml && part_is_empty && !save_mime_modified);
 +        if !trash && !hidden {
@@ -94,57 +89,11 @@ diff --git a/src/receive_imf.rs b/src/receive_imf.rs
 diff --git a/src/chat.rs b/src/chat.rs
 --- a/src/chat.rs
 +++ b/src/chat.rs
-@@ -1717,4 +1717,8 @@
+@@ -1717,4 +1717,7 @@
          update_msg_id: Option<MsgId>,
      ) -> Result<()> {
 +
 +
 +        msg.param.remove(Param::ReplyHeaders);
-+        msg.param.remove(Param::OriginalDeliveryTime);
          let mut to_id = 0;
          let mut location_id = 0;
-diff --git a/src/imap.rs b/src/imap.rs
---- a/src/imap.rs
-+++ b/src/imap.rs
-@@ -42,4 +42,5 @@
- use crate::net::session::SessionStream;
- use crate::oauth2::get_oauth2_access_token;
-+use crate::param::Param;
- use crate::push::encrypt_device_token;
- use crate::receive_imf::{
-@@ -68,6 +69,6 @@
-                              X-MICROSOFT-ORIGINAL-MESSAGE-ID\
-                              )])";
--const BODY_FULL: &str = "(FLAGS BODY.PEEK[])";
--const BODY_PARTIAL: &str = "(FLAGS RFC822.SIZE BODY.PEEK[HEADER])";
-+const BODY_FULL: &str = "(FLAGS INTERNALDATE BODY.PEEK[])";
-+const BODY_PARTIAL: &str = "(FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER])";
-
- #[derive(Debug)]
-@@ -1555,4 +1556,26 @@
-                     res?
-                 };
-+                if let (Some(received), Some(delivered_at)) =
-+                    (received_msg.as_ref(), fetch_response.internal_date())
-+                {
-+                    for msg_id in &received.msg_ids {
-+                        let Ok(mut message) = Message::load_from_db(context, *msg_id).await else {
-+                            continue;
-+                        };
-+                        if message.param.get(Param::OriginalDeliveryTime).is_none() {
-+                            message.param.set_i64(
-+                                Param::OriginalDeliveryTime,
-+                                delivered_at.timestamp(),
-+                            );
-+                            if message.update_param(context).await.is_err() {
-+                                continue;
-+                            }
-+                            context.emit_event(EventType::MsgsChanged {
-+                                chat_id: message.chat_id,
-+                                msg_id: *msg_id,
-+                            });
-+                        }
-+                    }
-+                }
-                 if context.get_config_bool(Config::FetchSpam).await? {
-                     let spam_folder = context.get_config(Config::ConfiguredSpamFolder).await?;

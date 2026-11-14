@@ -19,10 +19,7 @@ final class RecipientFolderRulesSnapshot {
     required Iterable<RecipientFolderRule> rules,
     required Iterable<MessageCollectionRecordSyncPayload> collections,
   }) : rules = List.unmodifiable(
-         rules.toList()..sort((a, b) {
-           final order = a.ruleId.compareTo(b.ruleId);
-           return order == 0 ? a.revisionId.compareTo(b.revisionId) : order;
-         }),
+         rules.toList()..sort((a, b) => a.ruleId.compareTo(b.ruleId)),
        ),
        collections = List.unmodifiable(
          collections.toList()
@@ -49,15 +46,15 @@ final class RecipientFolderRulesSnapshot {
       node.attributes['principal']?.toString(),
     );
     if (principal == null) return null;
-    final rules = <(String, String), RecipientFolderRule>{};
+    final rules = <String, RecipientFolderRule>{};
     final collections = <String, MessageCollectionRecordSyncPayload>{};
     for (final child in node.children) {
       if (child.tag == 'recipient-rule') {
         final rule = _readRule(child);
-        if (rule == null || rules.containsKey((rule.ruleId, rule.revisionId))) {
+        if (rule == null || rules.containsKey(rule.ruleId)) {
           return null;
         }
-        rules[(rule.ruleId, rule.revisionId)] = rule;
+        rules[rule.ruleId] = rule;
       } else if (child.tag == 'collection') {
         final collection = MessageCollectionRecordSyncPayload.fromXml(child);
         if (collection == null ||
@@ -89,7 +86,7 @@ final class RecipientFolderRulesSnapshot {
       return null;
     }
     final ruleId = node.attributes['rule_id']?.toString();
-    final revisionId = node.attributes['revision_id']?.toString();
+    final updateId = node.attributes['update_id']?.toString();
     final account = normalizedBareAddressValue(
       node.attributes['account']?.toString(),
     );
@@ -97,9 +94,6 @@ final class RecipientFolderRulesSnapshot {
       node.attributes['address']?.toString(),
     );
     final collection = node.attributes['collection_id']?.toString();
-    final effective = int.tryParse(
-      node.attributes['effective_at_us']?.toString() ?? '',
-    );
     final updated = int.tryParse(
       node.attributes['updated_at_us']?.toString() ?? '',
     );
@@ -108,18 +102,16 @@ final class RecipientFolderRulesSnapshot {
     final idShape = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
     if (ruleId == null ||
         !idShape.hasMatch(ruleId) ||
-        revisionId == null ||
-        !idShape.hasMatch(revisionId) ||
+        updateId == null ||
+        !idShape.hasMatch(updateId) ||
         account == null ||
         !account.isValidEmailAddress ||
         address == null ||
         !address.isValidEmailAddress ||
         collection == null ||
         collection.trim().isEmpty ||
-        effective == null ||
         updated == null ||
-        effective < 0 ||
-        updated < effective ||
+        updated < 0 ||
         updated > 8640000000000000000 ||
         (enabled != '1' && enabled != '0') ||
         (deleted != '1' && deleted != '0')) {
@@ -127,11 +119,10 @@ final class RecipientFolderRulesSnapshot {
     }
     return RecipientFolderRule(
       ruleId: ruleId,
-      revisionId: revisionId,
+      updateId: updateId,
       accountJid: account,
       address: address,
       collectionId: collection,
-      effectiveAtUs: effective,
       updatedAtUs: updated,
       enabled: enabled == '1',
       deleted: deleted == '1',
@@ -149,11 +140,10 @@ final class RecipientFolderRulesSnapshot {
           xmlns: RecipientFolderRulesPubSubManager.node,
           attributes: {
             'rule_id': rule.ruleId,
-            'revision_id': rule.revisionId,
+            'update_id': rule.updateId,
             'account': rule.accountJid,
             'address': rule.address,
             'collection_id': rule.collectionId,
-            'effective_at_us': rule.effectiveAtUs.toString(),
             'updated_at_us': rule.updatedAtUs.toString(),
             'enabled': rule.enabled ? '1' : '0',
             'deleted': rule.deleted ? '1' : '0',
@@ -227,19 +217,33 @@ final class RecipientFolderRulesPubSubManager
       payload.toXml().toXml(),
       maxBytes: maxMessageHtmlBytes,
     )) {
-      getAttributes().sendEvent(
-        XmppOperationEvent(
-          kind: XmppOperationKind.pubSubFetch,
-          stage: XmppOperationStage.end,
-          isSuccess: false,
-          accountJid: validatedBareAddress(
-            getAttributes().getConnectionSettings().jid.toString(),
-          ),
-          error: const FormatException(
-            'Recipient rule snapshot exceeds the sync payload limit.',
-          ),
-        ),
+      final attributes = getAttributes();
+      final account = validatedBareAddress(
+        attributes.getConnectionSettings().jid.toString(),
       );
+      if (account == null) return false;
+      final token = Object();
+      attributes
+        ..sendEvent(
+          XmppOperationEvent(
+            kind: XmppOperationKind.pubSubFetch,
+            stage: XmppOperationStage.start,
+            accountJid: account,
+            operationToken: token,
+          ),
+        )
+        ..sendEvent(
+          XmppOperationEvent(
+            kind: XmppOperationKind.pubSubFetch,
+            stage: XmppOperationStage.end,
+            isSuccess: false,
+            accountJid: account,
+            operationToken: token,
+            error: const FormatException(
+              'Recipient rule snapshot exceeds the sync payload limit.',
+            ),
+          ),
+        );
       return false;
     }
     return publishItem(payload);

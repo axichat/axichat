@@ -373,7 +373,6 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       _emailDeltaRpcTypeKey: 'DeltaOriginalRecipients',
       'to': value.to,
       'cc': value.cc,
-      'deliveredAt': _encodeEmailDeltaRpcValue(value.deliveredAt),
     };
   }
   if (value is DeltaMessage) {
@@ -560,7 +559,6 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
     'DeltaOriginalRecipients' => DeltaOriginalRecipients(
       to: _stringListValue(map['to']),
       cc: _stringListValue(map['cc']),
-      deliveredAt: map['deliveredAt'] as DateTime?,
     ),
     'DeltaMessage' => DeltaMessage(
       id: _intValue(map['id']),
