@@ -1248,6 +1248,7 @@ LIMIT 1
     migrations.Schema77 schema, {
     required int releasedFrom,
   }) async {
+    await _dropMessageSearchInfrastructure();
     await m.addColumn(schema.chats, schema.chats.accountJid);
     await m.addColumn(schema.chats, schema.chats.peerJid);
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
@@ -1273,6 +1274,8 @@ LIMIT 1
       schema.linkedXmppAccounts,
       schema.linkedXmppMamSyncStates,
       schema.linkedXmppPendingMutations,
+      schema.emailRecipients,
+      schema.recipientFolderRules,
       schema.messageDeletions,
       schema.meetings,
       schema.meetingParticipants,
@@ -1312,107 +1315,42 @@ LIMIT 1
       await m.drop(index);
       await m.createIndex(index);
     }
+    await _canonicalizeReleasedXmppSubjects();
     await _createMessageSearchInfrastructure();
     await _createRecipientAddressTriggers();
   }
 
-  Future<Map<(String, String, String), String>>
-  _unreleasedSchemaLayout() async {
-    final rows = await customSelect('''
-WITH tables AS (
-  SELECT name FROM sqlite_schema
-  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'day_events'
-)
-SELECT 'table' AS kind, t.name AS owner, '' AS member,
-  json_array(p.type, p.wr, p.strict) AS definition
-FROM tables t JOIN pragma_table_list p ON p.name = t.name AND p.schema = 'main'
-UNION ALL
-SELECT 'column', t.name, p.name,
-  json_array(p.type, p."notnull", p.dflt_value, p.pk, p.hidden)
-FROM tables t, pragma_table_xinfo(t.name) p
-UNION ALL
-SELECT 'foreign_key', t.name, json_array(p."table", p."from", p."to", p.seq),
-  json_array(p.on_update, p.on_delete, p.match)
-FROM tables t, pragma_foreign_key_list(t.name) p
-UNION ALL
-SELECT 'index', t.name, p.name, json_array(p."unique", p.origin, p.partial)
-FROM tables t, pragma_index_list(t.name) p
-UNION ALL
-SELECT 'index_column', t.name, json_array(i.name, p.seqno),
-  json_array(p.name, p.desc, p.coll, p.key)
-FROM tables t, pragma_index_list(t.name) i, pragma_index_xinfo(i.name) p
-UNION ALL
-SELECT type, tbl_name, name, sql FROM sqlite_schema
-WHERE type IN ('trigger', 'view') AND tbl_name != 'day_events'
-''').get();
-    final layout = <(String, String, String), String>{
-      for (final row in rows)
-        (
-          row.read<String>('kind'),
-          row.read<String>('owner'),
-          row.read<String>('member'),
-        ): row.read<String>(
-          'definition',
-        ),
-    };
-    if (layout.length != rows.length) {
-      throw StateError('Ambiguous unreleased database schema.');
-    }
-    return layout;
-  }
-
-  Future<void> _repairUnreleasedSchema77() async {
-    final reference = XmppDrift.inMemory(
-      principalAccountJid: principalAccountJid,
-    );
-    try {
-      final expected = await reference._unreleasedSchemaLayout();
-      final actual = await _unreleasedSchemaLayout();
-      const archiveColumn = ('column', 'messages', 'archive_timestamp');
-      const provisionalColumn = ('column', 'chats', 'provisional');
-      const deletionTable = ('table', 'message_deletions', '');
-      const deletionIndex = (
-        'index',
-        'message_deletions',
-        'message_deletions_conversation',
+  Future<void> _canonicalizeReleasedXmppSubjects() async {
+    final rows = await customSelect(
+      'SELECT m.* FROM messages m JOIN chats c ON c.jid = m.chat_jid '
+      'WHERE c.transport = ? AND m.delta_chat_id IS NULL '
+      'AND m.delta_msg_id IS NULL AND substr(m.body, 1, 1) = ?',
+      variables: [
+        Variable<int>(MessageTransport.xmpp.index),
+        Variable<String>('\u2060'),
+      ],
+      readsFrom: {messages},
+    ).get();
+    for (final row in rows) {
+      final message = messages.map(row.data);
+      final content = ChatSubjectCodec.splitDisplayBody(
+        body: message.body,
+        subject: message.subject,
       );
-      final missing = expected.keys
-          .where((key) => !actual.containsKey(key))
-          .toSet();
-      if (actual.entries.any((entry) => expected[entry.key] != entry.value) ||
-          missing.any(
-            (key) =>
-                key != archiveColumn &&
-                key != provisionalColumn &&
-                !(key.$2 == deletionTable.$2 &&
-                    (!actual.containsKey(deletionTable) ||
-                        (!actual.containsKey(deletionIndex) &&
-                            (key.$1 == 'index' || key.$1 == 'index_column')))),
-          )) {
-        throw StateError('Unsupported unreleased database schema.');
+      if (content.body == message.body && content.subject == message.subject) {
+        continue;
       }
-      if (missing.isEmpty) return;
-      await transaction(() async {
-        final migrator = Migrator(this);
-        if (missing.contains(provisionalColumn)) {
-          await migrator.addColumn(chats, chats.provisional);
-        }
-        if (missing.contains(archiveColumn)) {
-          await migrator.addColumn(messages, messages.archiveTimestamp);
-        }
-        if (missing.contains(deletionTable)) {
-          await migrator.createTable(messageDeletions);
-        }
-        if (missing.contains(deletionIndex)) {
-          await migrator.createIndex(messageDeletionsConversation);
-        }
-        if (!mapEquals(await _unreleasedSchemaLayout(), expected)) {
-          throw StateError('Unreleased database schema repair failed.');
-        }
-        await _validateMigratedDatabase();
-      });
-    } finally {
-      await reference.close();
+      await (update(messages)..where(
+            (table) =>
+                table.chatId.equals(message.chatId) &
+                table.stanzaID.equals(message.stanzaID),
+          ))
+          .write(
+            MessagesCompanion(
+              subject: Value(content.subject),
+              body: Value(content.body),
+            ),
+          );
     }
   }
 
@@ -1454,9 +1392,6 @@ WHERE type IN ('trigger', 'view') AND tbl_name != 'day_events'
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON');
-        if (details.versionBefore == 77 && !details.hadUpgrade) {
-          await _repairUnreleasedSchema77();
-        }
       },
     );
   }

@@ -15620,11 +15620,20 @@ FROM $oldTableName
     );
   }
 
+  Future<void> _dropMessageSearchInfrastructure() async {
+    for (final trigger in ['messages_ai', 'messages_ad', 'messages_au']) {
+      await customStatement('DROP TRIGGER IF EXISTS $trigger');
+    }
+    await customStatement('DROP TABLE IF EXISTS messages_fts');
+  }
+
   Future<void> _createMessageSearchInfrastructure() async {
+    await _dropMessageSearchInfrastructure();
     await customStatement('''
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts
 USING fts5(
   body,
+  subject,
   content='messages',
   content_rowid='rowid'
 )
@@ -15633,26 +15642,26 @@ USING fts5(
 CREATE TRIGGER IF NOT EXISTS messages_ai
 AFTER INSERT ON messages
 BEGIN
-  INSERT INTO messages_fts(rowid, body)
-  VALUES (new.rowid, new.body);
+  INSERT INTO messages_fts(rowid, body, subject)
+  VALUES (new.rowid, new.body, new.subject);
 END
 ''');
     await customStatement('''
 CREATE TRIGGER IF NOT EXISTS messages_ad
 AFTER DELETE ON messages
 BEGIN
-  INSERT INTO messages_fts(messages_fts, rowid, body)
-  VALUES ('delete', old.rowid, old.body);
+  INSERT INTO messages_fts(messages_fts, rowid, body, subject)
+  VALUES ('delete', old.rowid, old.body, old.subject);
 END
 ''');
     await customStatement('''
 CREATE TRIGGER IF NOT EXISTS messages_au
 AFTER UPDATE ON messages
 BEGIN
-  INSERT INTO messages_fts(messages_fts, rowid, body)
-  VALUES ('delete', old.rowid, old.body);
-  INSERT INTO messages_fts(rowid, body)
-  VALUES (new.rowid, new.body);
+  INSERT INTO messages_fts(messages_fts, rowid, body, subject)
+  VALUES ('delete', old.rowid, old.body, old.subject);
+  INSERT INTO messages_fts(rowid, body, subject)
+  VALUES (new.rowid, new.body, new.subject);
 END
 ''');
     await customStatement(
