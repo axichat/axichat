@@ -69,6 +69,7 @@ class ChatSessionProviders extends StatelessWidget {
         BlocProvider(
           create: (_) => FoldersCubit(
             xmppService: xmppService,
+            emailService: emailService,
             chatId: chatId,
             allowMutations: sessionMode.allowsRemoteActivity,
           ),

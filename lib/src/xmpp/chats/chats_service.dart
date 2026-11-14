@@ -1539,6 +1539,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
+  @override
   Stream<
     ({
       UnknownSenderPolicy policy,

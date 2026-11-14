@@ -335,6 +335,7 @@ abstract interface class DeltaEventCore {
   });
   Future<String?> getMessageInfo(int messageId);
   Future<String?> getMessageMimeHeaders(int messageId);
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId);
   Future<int?> getMessageParentId(int messageId);
@@ -463,6 +464,11 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<String?> getMessageMimeHeaders(int messageId) =>
       _context.getMessageMimeHeaders(messageId);
+
+  @override
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId,
+  ) => _context.getMessageOriginalRecipients(messageId);
 
   @override
   Future<String?> getMessageDebugInfo(int messageId) =>
@@ -2296,6 +2302,47 @@ class DeltaEventConsumer {
     }
   }
 
+  Future<void> _storeOriginalRecipients(
+    XmppDatabase db,
+    Message message,
+    Chat chat,
+  ) async {
+    final accountJid = normalizedAddressValue(chat.accountJid);
+    final messageId = message.deltaMsgId;
+    final principal = _xmppSelfJid;
+    if (accountJid == null ||
+        messageId == null ||
+        message.deltaAccountId != _core.accountId ||
+        accountJid != normalizedAddressValue(_selfJidProvider?.call()) ||
+        message.isFromAccount(accountJid)) {
+      return;
+    }
+    try {
+      final recipients = await _core
+          .getMessageOriginalRecipients(messageId)
+          .timeout(const Duration(seconds: 15));
+      if (recipients == null ||
+          principal != _xmppSelfJid ||
+          accountJid != normalizedAddressValue(_selfJidProvider?.call()) ||
+          message.deltaAccountId != _core.accountId) {
+        return;
+      }
+      await db.storeEmailRecipients(
+        accountJid: accountJid,
+        chatId: message.chatId,
+        messageId: message.stanzaID,
+        to: recipients.to,
+        cc: recipients.cc,
+      );
+    } on DeltaSafeException {
+      return;
+    } on TimeoutException {
+      return;
+    } on FormatException {
+      return;
+    }
+  }
+
   Future<_DeltaIngestOutcome> _ingestDeltaMessage({
     required int eventChatId,
     required DeltaMessage msg,
@@ -2476,6 +2523,11 @@ class DeltaEventConsumer {
           deltaAccountId: deltaAccountId,
         );
         if (updatedStoredMessage != null) {
+          await _storeOriginalRecipients(
+            db,
+            updatedStoredMessage,
+            resolvedChat,
+          );
           await _reconcileReconnectedEmailRfcGroup(
             db: db,
             message: updatedStoredMessage,
@@ -2630,6 +2682,7 @@ class DeltaEventConsumer {
         () => _storeMessage(db: db, message: message, chat: resolvedChat),
         (elapsedMs) => timing.storeMs += elapsedMs,
       );
+      await _storeOriginalRecipients(db, message, resolvedChat);
       await _reconcileReconnectedEmailRfcGroup(db: db, message: message);
       unreadStateResolved = true;
       await _timedDeltaTraceStep(

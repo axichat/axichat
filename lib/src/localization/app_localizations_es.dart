@@ -10371,4 +10371,90 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get commonActionUnavailable => 'Esta acción no está disponible ahora.';
+
+  @override
+  String get emailAddressedTo => 'Dirigido a';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return 'Dirigido a: $address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder =>
+      'Correo electrónico o +etiqueta';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return 'Buscar mensajes dirigidos a $address';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions =>
+      'No hay direcciones coincidentes en el correo descargado. Introduce una dirección completa para buscar.';
+
+  @override
+  String get emailRecipientRules => 'Reglas';
+
+  @override
+  String get emailRecipientRuleCreate => 'Crear regla de carpeta…';
+
+  @override
+  String get emailRecipientRuleEdit => 'Editar regla de carpeta';
+
+  @override
+  String get emailRecipientRuleScope =>
+      'Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en Para o Cc. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.';
+
+  @override
+  String get emailRecipientRulesEmpty => 'Aún no hay reglas de destinatarios.';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return 'Carpeta: $folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => 'Desactivada';
+
+  @override
+  String get emailRecipientMailboxUnavailable =>
+      'El buzón receptor ya no está configurado.';
+
+  @override
+  String get emailRecipientMailbox => 'Buzón receptor';
+
+  @override
+  String get emailRecipientMailboxChoose => 'Elige un buzón';
+
+  @override
+  String get emailRecipientExactAddress =>
+      'Dirección completa del destinatario';
+
+  @override
+  String get emailRecipientFolderChoose => 'Elige una carpeta';
+
+  @override
+  String get emailRecipientRuleEnabled => 'Activada';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return 'Mostrar el correo dirigido a $address en $folder.';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed =>
+      'No se pudo guardar la regla. Comprueba la dirección, el buzón y la carpeta e inténtalo de nuevo.';
+
+  @override
+  String get emailRecipientFolderUnavailable => 'Carpeta no disponible';
+
+  @override
+  String get emailRecipientFindMessages => 'Buscar mensajes';
+
+  @override
+  String get emailRecipientTo => 'Para';
+
+  @override
+  String get emailRecipientCc => 'Cc';
 }

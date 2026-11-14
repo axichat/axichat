@@ -10421,4 +10421,88 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get commonActionUnavailable =>
       'Cette action est indisponible pour le moment.';
+
+  @override
+  String get emailAddressedTo => 'Adressé à';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return 'Adressé à : $address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => 'Adresse e-mail ou +étiquette';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return 'Rechercher les messages adressés à $address';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions =>
+      'Aucune adresse correspondante dans le courrier téléchargé. Saisissez une adresse complète pour rechercher.';
+
+  @override
+  String get emailRecipientRules => 'Règles';
+
+  @override
+  String get emailRecipientRuleCreate => 'Créer une règle de dossier…';
+
+  @override
+  String get emailRecipientRuleEdit => 'Modifier la règle de dossier';
+
+  @override
+  String get emailRecipientRuleScope =>
+      'Affiche dans ce dossier Axichat les e-mails reçus et téléchargés avec cette adresse exacte dans À ou Cc. Modifier, désactiver ou supprimer la règle actualise les messages correspondants. Les messages restent dans leurs conversations ; le courrier sur votre serveur est inchangé.';
+
+  @override
+  String get emailRecipientRulesEmpty => 'Aucune règle de destinataire.';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return 'Dossier : $folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => 'Désactivée';
+
+  @override
+  String get emailRecipientMailboxUnavailable =>
+      'La boîte de réception n’est plus configurée.';
+
+  @override
+  String get emailRecipientMailbox => 'Boîte de réception';
+
+  @override
+  String get emailRecipientMailboxChoose => 'Choisir une boîte';
+
+  @override
+  String get emailRecipientExactAddress => 'Adresse complète du destinataire';
+
+  @override
+  String get emailRecipientFolderChoose => 'Choisir un dossier';
+
+  @override
+  String get emailRecipientRuleEnabled => 'Activée';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return 'Afficher les e-mails adressés à $address dans $folder.';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed =>
+      'Impossible d’enregistrer la règle. Vérifiez l’adresse, la boîte et le dossier, puis réessayez.';
+
+  @override
+  String get emailRecipientFolderUnavailable => 'Dossier indisponible';
+
+  @override
+  String get emailRecipientFindMessages => 'Rechercher des messages';
+
+  @override
+  String get emailRecipientTo => 'À';
+
+  @override
+  String get emailRecipientCc => 'Cc';
 }

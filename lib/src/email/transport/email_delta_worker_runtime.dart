@@ -368,6 +368,13 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       'name': value.name,
     };
   }
+  if (value is DeltaOriginalRecipients) {
+    return {
+      _emailDeltaRpcTypeKey: 'DeltaOriginalRecipients',
+      'to': value.to,
+      'cc': value.cc,
+    };
+  }
   if (value is DeltaMessage) {
     return {
       _emailDeltaRpcTypeKey: 'DeltaMessage',
@@ -548,6 +555,10 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       id: _intValue(map['id']),
       address: _nullableStringValue(map['address']),
       name: _nullableStringValue(map['name']),
+    ),
+    'DeltaOriginalRecipients' => DeltaOriginalRecipients(
+      to: _stringListValue(map['to']),
+      cc: _stringListValue(map['cc']),
     ),
     'DeltaMessage' => DeltaMessage(
       id: _intValue(map['id']),
@@ -2235,6 +2246,21 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId, {
+    int? accountId,
+  }) async {
+    try {
+      return await _invoke<DeltaOriginalRecipients?>(
+        'getMessageOriginalRecipients',
+        {'messageId': messageId, 'accountId': accountId},
+      );
+    } on EmailDeltaWorkerRuntimeException {
+      return null;
+    }
+  }
+
+  @override
   Future<String?> getMessageRfc724Mid(int messageId, {int? accountId}) =>
       _invoke<String?>('getMessageRfc724Mid', {
         'messageId': messageId,
@@ -3020,6 +3046,11 @@ final class _EmailDeltaWorkerServer {
         );
       case 'getMessageMimeHeaders':
         return _transport.getMessageMimeHeaders(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int?,
+        );
+      case 'getMessageOriginalRecipients':
+        return _transport.getMessageOriginalRecipients(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );

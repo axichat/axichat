@@ -184,6 +184,19 @@ class FolderMessageItem extends Equatable {
 
   bool get hasMessage => message != null;
 
+  (String, String, String, String) get itemKey {
+    final stored = message;
+    if (stored == null) {
+      return (collectionId, chatId, 'reference', messageReferenceId);
+    }
+    final group = stored.emailRfcGroupKey;
+    if (group != null) return (collectionId, chatId, 'email', group);
+    if (stored.stanzaID.trim().isEmpty) {
+      throw StateError('Folder message has no stanza ID.');
+    }
+    return (collectionId, chatId, 'message', stored.stanzaID);
+  }
+
   @override
   List<Object?> get props => [
     collectionId,

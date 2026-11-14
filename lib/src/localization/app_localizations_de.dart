@@ -10389,4 +10389,88 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get commonActionUnavailable =>
       'Diese Aktion ist derzeit nicht verfügbar.';
+
+  @override
+  String get emailAddressedTo => 'Adressiert an';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return 'Adressiert an: $address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => 'E-Mail-Adresse oder +Tag';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return 'Nachrichten an $address suchen';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions =>
+      'Keine passenden Adressen in heruntergeladenen E-Mails. Gib eine vollständige E-Mail-Adresse ein.';
+
+  @override
+  String get emailRecipientRules => 'Regeln';
+
+  @override
+  String get emailRecipientRuleCreate => 'Ordnerregel erstellen…';
+
+  @override
+  String get emailRecipientRuleEdit => 'Ordnerregel bearbeiten';
+
+  @override
+  String get emailRecipientRuleScope =>
+      'Zeigt heruntergeladene eingehende E-Mails mit dieser genauen Adresse in An oder Cc in diesem Axichat-Ordner an. Ändern, Deaktivieren oder Löschen der Regel aktualisiert die Treffer. Nachrichten bleiben in ihren Unterhaltungen; E-Mails auf dem Server bleiben unverändert.';
+
+  @override
+  String get emailRecipientRulesEmpty => 'Noch keine Empfängerregeln.';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return 'Ordner: $folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => 'Deaktiviert';
+
+  @override
+  String get emailRecipientMailboxUnavailable =>
+      'Das Empfangspostfach ist nicht mehr eingerichtet.';
+
+  @override
+  String get emailRecipientMailbox => 'Empfangspostfach';
+
+  @override
+  String get emailRecipientMailboxChoose => 'Postfach auswählen';
+
+  @override
+  String get emailRecipientExactAddress => 'Vollständige Empfängeradresse';
+
+  @override
+  String get emailRecipientFolderChoose => 'Ordner auswählen';
+
+  @override
+  String get emailRecipientRuleEnabled => 'Aktiviert';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return 'E-Mails an $address in $folder anzeigen.';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed =>
+      'Regel konnte nicht gespeichert werden. Prüfe Adresse, Postfach und Ordner und versuche es erneut.';
+
+  @override
+  String get emailRecipientFolderUnavailable => 'Ordner nicht verfügbar';
+
+  @override
+  String get emailRecipientFindMessages => 'Nachrichten suchen';
+
+  @override
+  String get emailRecipientTo => 'An';
+
+  @override
+  String get emailRecipientCc => 'Cc';
 }

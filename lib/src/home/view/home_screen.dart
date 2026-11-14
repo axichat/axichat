@@ -55,6 +55,7 @@ import 'package:axichat/src/email/view/email_forwarding_guide.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_messages_list.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
+import 'package:axichat/src/folders/view/recipient_folder_rules.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -199,6 +200,7 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
   required List<db.MessageCollectionEntry> collections,
   required List<db.MessageCollectionMembershipEntry> memberships,
   required Map<String, String> contactFolderRules,
+  Map<String, Set<String>> recipientRuleChats = const {},
 }) {
   final activeCollectionIds = collections
       .where((collection) => collection.active)
@@ -236,6 +238,10 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
     }
     final collectionIds = <String>{
       ...?explicitCollectionIdsByChat[chat.chatId],
+      for (final entry in recipientRuleChats.entries)
+        if (activeCollectionIds.contains(entry.key) &&
+            entry.value.contains(chat.chatId))
+          entry.key,
     };
     for (final collectionId in activeCollectionIds) {
       if (chatMatchesContactFolderRule(
@@ -464,6 +470,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
     return BlocListener<HomeBloc, HomeState>(
       listener: _syncSearchState,
       child: FolderMessagesList(
+        showRecipientFilter: context.watch<HomeBloc>().state.active,
         emptyLabel: widget.folder.isImportant
             ? context.l10n.importantMessagesEmpty
             : context.l10n.folderMessagesEmpty,
@@ -664,6 +671,7 @@ class _FoldersOverviewPage extends StatelessWidget {
           folderState.memberships ??
           const <db.MessageCollectionMembershipEntry>[],
       contactFolderRules: folderState.contactFolderRules,
+      recipientRuleChats: folderState.recipientRuleChats,
     );
     final messageCollectionRows = collections
         .where((collection) => collection.active)
@@ -689,6 +697,11 @@ class _FoldersOverviewPage extends StatelessWidget {
           ],
           SizedBox(height: spacing.s),
           const _FoldersCreateListItem(),
+          AxiListButton(
+            leading: const Icon(LucideIcons.listFilter),
+            onPressed: () => unawaited(showRecipientFolderRules(context)),
+            child: Text(context.l10n.emailRecipientRules),
+          ),
         ],
       ),
     );
@@ -756,6 +769,10 @@ class _FoldersListItem extends StatelessWidget {
               BlocProvider(
                 create: (context) => FoldersCubit(
                   xmppService: locate<XmppService>(),
+                  emailService:
+                      locate<SettingsCubit>().state.endpointConfig.smtpEnabled
+                      ? locate<EmailService>()
+                      : null,
                   collectionId:
                       collectionId ?? m.SystemMessageCollection.important.id,
                 ),
@@ -818,6 +835,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           folderState.memberships ??
           const <db.MessageCollectionMembershipEntry>[],
       contactFolderRules: folderState.contactFolderRules,
+      recipientRuleChats: folderState.recipientRuleChats,
     );
     final collectionId = folder.collectionId;
     final badgeCount =
@@ -1013,8 +1031,12 @@ class HomeRouteHost extends StatelessWidget {
     final shell = MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (context) =>
-              FoldersCubit(xmppService: context.read<XmppService>()),
+          create: (context) => FoldersCubit(
+            xmppService: context.read<XmppService>(),
+            emailService: meetingSchedulingEnabled
+                ? context.read<EmailService>()
+                : null,
+          ),
         ),
         BlocProvider(
           create: (context) {

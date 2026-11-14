@@ -4,6 +4,10 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/search/search_models.dart';
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -12,13 +16,35 @@ import 'package:equatable/equatable.dart';
 
 part 'folders_state.dart';
 
+class RecipientMessageFoldersCubit extends Cubit<Set<String>> {
+  RecipientMessageFoldersCubit({
+    required MessageService messageService,
+    required String chatId,
+    required String messageId,
+  }) : super(const {}) {
+    _subscription = messageService
+        .recipientMessageFoldersStream(chatId: chatId, messageId: messageId)
+        .listen(emit);
+  }
+
+  late final StreamSubscription<Set<String>> _subscription;
+
+  @override
+  Future<void> close() async {
+    await _subscription.cancel();
+    return super.close();
+  }
+}
+
 class FoldersCubit extends Cubit<FoldersState> {
   FoldersCubit({
     required XmppService xmppService,
+    EmailService? emailService,
     String collectionId = 'important',
     this.chatId,
     this.allowMutations = true,
   }) : _xmppService = xmppService,
+       _emailService = emailService,
        collectionId = collectionId.trim().isEmpty
            ? SystemMessageCollection.important.id
            : collectionId.trim(),
@@ -51,9 +77,116 @@ class FoldersCubit extends Cubit<FoldersState> {
     _unreadChatsSubscription = _xmppService
         .unreadChatsForFolderBadgesStream()
         .listen(_handleUnreadChats);
+    _rulesSubscription = _xmppService.recipientFolderRulesStream().listen(
+      (rules) => emit(state.copyWith(recipientRules: rules)),
+    );
+    _ruleChatsSubscription = _xmppService
+        .recipientRuleFolderChatsStream()
+        .listen((folders) => emit(state.copyWith(recipientRuleChats: folders)));
+    _mailboxSubscription = emailService?.externalAccountsStream.listen(
+      (_) => _updateMailboxes(),
+    );
+    _emailSyncSubscription = emailService?.syncStateStream.listen(
+      (_) => _updateMailboxes(),
+    );
+    _updateMailboxes();
   }
 
   final XmppService _xmppService;
+  final EmailService? _emailService;
+  late final StreamSubscription<List<RecipientFolderRule>> _rulesSubscription;
+  late final StreamSubscription<Map<String, Set<String>>>
+  _ruleChatsSubscription;
+  StreamSubscription<Object?>? _mailboxSubscription;
+  StreamSubscription<Object?>? _emailSyncSubscription;
+  int _ruleGeneration = 0;
+  Future<bool>? _ruleSaveTask;
+
+  void clearRuleFailure() {
+    if (state.ruleFailed) emit(state.copyWith(ruleFailed: false));
+  }
+
+  void _updateMailboxes() {
+    final addresses = <String>{};
+    final primary = normalizedBareAddressValue(
+      _emailService?.activeAccount?.address,
+    );
+    if (primary != null) addresses.add(primary);
+    final external = _emailService?.externalAccounts;
+    if (external != null) {
+      for (final account in external.accounts) {
+        final address = normalizedBareAddressValue(account.address);
+        if (address != null) addresses.add(address);
+      }
+    }
+    emit(state.copyWith(mailboxes: addresses.toList()..sort()));
+  }
+
+  Future<bool> saveRecipientRule({
+    String? ruleId,
+    required String accountJid,
+    required String address,
+    required String collectionId,
+    required bool enabled,
+    bool deleted = false,
+  }) {
+    if (!allowMutations || _ruleSaveTask != null) return Future.value(false);
+    late final Future<bool> task;
+    task =
+        _saveRecipientRule(
+          ruleId: ruleId,
+          accountJid: accountJid,
+          address: address,
+          collectionId: collectionId,
+          enabled: enabled,
+          deleted: deleted,
+        ).whenComplete(() {
+          if (identical(task, _ruleSaveTask)) _ruleSaveTask = null;
+        });
+    _ruleSaveTask = task;
+    return task;
+  }
+
+  Future<bool> _saveRecipientRule({
+    String? ruleId,
+    required String accountJid,
+    required String address,
+    required String collectionId,
+    required bool enabled,
+    bool deleted = false,
+  }) async {
+    final recipient = normalizedBareAddressValue(address);
+    if ((!deleted && enabled && !state.mailboxes.contains(accountJid)) ||
+        recipient == null ||
+        !recipient.isValidEmailAddress) {
+      emit(state.copyWith(ruleFailed: true));
+      return false;
+    }
+    final generation = ++_ruleGeneration;
+    emit(state.copyWith(ruleSaving: true, ruleFailed: false));
+    try {
+      await _xmppService.saveRecipientFolderRule(
+        ruleId: ruleId,
+        accountJid: accountJid,
+        address: recipient,
+        collectionId: collectionId,
+        enabled: enabled,
+        deleted: deleted,
+      );
+      if (generation != _ruleGeneration) return false;
+      emit(state.copyWith(ruleSaving: false, ruleFailed: false));
+      return true;
+    } on XmppException {
+      if (generation != _ruleGeneration) return false;
+      emit(state.copyWith(ruleSaving: false, ruleFailed: true));
+      return false;
+    } on FormatException {
+      if (generation != _ruleGeneration) return false;
+      emit(state.copyWith(ruleSaving: false, ruleFailed: true));
+      return false;
+    }
+  }
+
   final String collectionId;
   final String? chatId;
   final bool allowMutations;
@@ -170,6 +303,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     try {
       final collection = await _xmppService.createMessageCollection(
         title: title,
+        deferPublication: true,
       );
       emit(
         state
@@ -281,6 +415,11 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   @override
   Future<void> close() async {
+    _ruleGeneration++;
+    await _rulesSubscription.cancel();
+    await _ruleChatsSubscription.cancel();
+    await _mailboxSubscription?.cancel();
+    await _emailSyncSubscription?.cancel();
     await _itemsSubscription.cancel();
     await _collectionsSubscription.cancel();
     await _membershipsSubscription.cancel();

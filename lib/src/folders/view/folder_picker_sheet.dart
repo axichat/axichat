@@ -12,6 +12,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -29,7 +30,16 @@ Future<void> showAddToFolderSheet(
       value: locate<FoldersCubit>(),
       child: BlocProvider.value(
         value: locate<ChatBloc>(),
-        child: _AddToFolderSheet(message: message, chat: chat),
+        child: message.isEmailBacked
+            ? BlocProvider(
+                create: (_) => RecipientMessageFoldersCubit(
+                  messageService: locate<XmppService>(),
+                  chatId: chat.chatId,
+                  messageId: message.stanzaID,
+                ),
+                child: _AddToFolderSheet(message: message, chat: chat),
+              )
+            : _AddToFolderSheet(message: message, chat: chat),
       ),
     ),
   );
@@ -209,7 +219,11 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
                   final actionState = chatState.collectionActionState;
                   return _FolderCollectionList(
                     collections: collections,
-                    explicitActiveCollectionIds: explicitCollectionIds,
+                    explicitActiveCollectionIds: {
+                      ...explicitCollectionIds,
+                      if (widget.message.isEmailBacked)
+                        ...context.watch<RecipientMessageFoldersCubit>().state,
+                    },
                     ruleDerivedCollectionIds: ruleDerivedCollectionIds,
                     loadingCollectionId:
                         actionState is ChatCollectionActionLoading &&

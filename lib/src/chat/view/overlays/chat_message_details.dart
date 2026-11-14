@@ -442,6 +442,13 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         sender: state.chat?.displayName,
                         recipients: shareParticipants,
                       ),
+                    if (isEmailMessage)
+                      EmailMessageRecipients(
+                        chat: chat,
+                        message: message,
+                        allowRuleCreation:
+                            state.sessionMode.allowsRemoteActivity,
+                      ),
                     if (showReactions)
                       _ReactionsRow(reactions: message.reactionsPreview),
                     if (isFromSelf)

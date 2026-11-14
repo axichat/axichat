@@ -4570,5 +4570,60 @@
   "spamRestoreAxichatDescription": "Removes Axichat’s spam rule. Provider folders are unchanged.",
   "spamFilterSenderDescription": "Filters this sender in Axichat across your accounts. Provider folders are unchanged.",
   "commonActionInProgress": "Please wait for the current action to finish.",
-  "commonActionUnavailable": "This action is unavailable right now."
+  "commonActionUnavailable": "This action is unavailable right now.",
+  "emailAddressedTo": "Addressed to",
+  "emailAddressedToValue": "Addressed to: {address}",
+  "emailRecipientSearchPlaceholder": "Email address or +tag",
+  "emailRecipientFindExact": "Find messages addressed to {address}",
+  "emailRecipientNoSuggestions": "No matching addresses in downloaded mail. Enter a full email address to search.",
+  "emailRecipientRules": "Rules",
+  "emailRecipientRuleCreate": "Create folder rule…",
+  "emailRecipientRuleEdit": "Edit folder rule",
+  "emailRecipientRuleScope": "Shows downloaded incoming mail with this exact address in To or Cc in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.",
+  "emailRecipientRulesEmpty": "No recipient rules yet.",
+  "emailRecipientRuleDestination": "Folder: {folder}",
+  "emailRecipientRuleDisabled": "Disabled",
+  "emailRecipientMailboxUnavailable": "Receiving mailbox is no longer configured.",
+  "emailRecipientMailbox": "Receiving mailbox",
+  "emailRecipientMailboxChoose": "Choose a mailbox",
+  "emailRecipientExactAddress": "Full recipient email address",
+  "emailRecipientFolderChoose": "Choose a folder",
+  "emailRecipientRuleEnabled": "Enabled",
+  "emailRecipientRuleSummary": "Show mail addressed to {address} in {folder}.",
+  "emailRecipientRuleSaveFailed": "Could not save this rule. Check the address, receiving mailbox, and folder, then try again.",
+  "emailRecipientFolderUnavailable": "Folder is unavailable",
+  "emailRecipientFindMessages": "Find messages",
+  "emailRecipientTo": "To",
+  "emailRecipientCc": "Cc",
+  "@emailAddressedToValue": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "@emailRecipientFindExact": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "@emailRecipientRuleDestination": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "@emailRecipientRuleSummary": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "folder": {
+        "type": "String"
+      }
+    }
+  }
 }

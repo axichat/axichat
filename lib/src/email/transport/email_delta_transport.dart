@@ -380,6 +380,10 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
   });
   Future<String?> getMessageMimeHeaders(int messageId, {int? accountId});
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId, {
+    int? accountId,
+  });
   Future<String?> getMessageRfc724Mid(int messageId, {int? accountId});
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId, {int? accountId});
   Future<Map<String, Object?>> getProviderSpamState(
@@ -3460,6 +3464,19 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session?.context;
     if (context == null) return null;
     return context.getMessageMimeHeaders(messageId);
+  }
+
+  @override
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId, {
+    int? accountId,
+  }) async {
+    if (messageId <= _deltaMessageIdUnset) return null;
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    if (context == null) return null;
+    return context.getMessageOriginalRecipients(messageId);
   }
 
   @override

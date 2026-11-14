@@ -2130,6 +2130,32 @@ class DeltaContextHandle implements ffi.Finalizable {
     return _deltaOptionalMimeHeaders.read(_context, messageId, _bindings);
   }
 
+  Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(
+    int messageId,
+  ) async {
+    _ensureState(_opened, 'get original recipients');
+    if (messageId <= _zeroValue) return null;
+    final read = loadDeltaLibrary().lookupFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32),
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>(
+      'axichat_dc_get_msg_original_recipients',
+    );
+    final raw = _takeString(read(_context, messageId), bindings: _bindings);
+    if (raw == null) return null;
+    final json = jsonDecode(raw);
+    if (json case {'to': final List to, 'cc': final List cc}) {
+      if (to.any((value) => value is! String) ||
+          cc.any((value) => value is! String)) {
+        throw const FormatException('Invalid original recipients.');
+      }
+      return DeltaOriginalRecipients(
+        to: List<String>.unmodifiable(to.cast<String>()),
+        cc: List<String>.unmodifiable(cc.cast<String>()),
+      );
+    }
+    throw const FormatException('Invalid original recipients.');
+  }
+
   Future<String?> getMessageInfo(int messageId) async {
     _ensureState(_opened, 'get message info');
     if (messageId <= _zeroValue) return null;
@@ -3344,6 +3370,16 @@ class DeltaContact {
   final int id;
   final String? address;
   final String? name;
+}
+
+class DeltaOriginalRecipients {
+  const DeltaOriginalRecipients({
+    required this.to,
+    required this.cc,
+  });
+
+  final List<String> to;
+  final List<String> cc;
 }
 
 class DeltaMessage {

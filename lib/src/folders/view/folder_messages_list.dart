@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/email/view/email_recipient_search.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chat/view/timeline/message/bubble_surface.dart';
@@ -26,6 +27,7 @@ class FolderMessagesList extends StatelessWidget {
     this.collapseLongEmails = false,
     this.onPressed,
     this.onRemovePressed,
+    this.showRecipientFilter = false,
   });
 
   final String emptyLabel;
@@ -34,6 +36,7 @@ class FolderMessagesList extends StatelessWidget {
   final bool collapseLongEmails;
   final ValueChanged<FolderMessageItem>? onPressed;
   final Future<bool> Function(FolderMessageItem item)? onRemovePressed;
+  final bool showRecipientFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +74,7 @@ class FolderMessagesList extends StatelessWidget {
               ),
             );
           }
-          return AxiCollectionListView(
+          final list = AxiCollectionListView(
             emptyLabel: emptyLabel,
             empty: ExcludeSemantics(
               child: Center(
@@ -82,10 +85,7 @@ class FolderMessagesList extends StatelessWidget {
               top: context.spacing.m,
               bottom: context.spacing.xxl,
             ),
-            itemKeys: [
-              for (final item in items)
-                (item.collectionId, item.chatId, item.messageReferenceId),
-            ],
+            itemKeys: [for (final item in items) item.itemKey],
             itemBuilder: (context, index, focusNode) {
               final item = items[index];
               return _FolderMessageTile(
@@ -112,6 +112,32 @@ class FolderMessagesList extends StatelessWidget {
                     : onRemovePressed,
               );
             },
+          );
+          if (!showRecipientFilter) return list;
+          return EmailRecipientSearch(
+            query: state.query,
+            sort: state.sortOrder,
+            collectionId: state.collectionId,
+            chatId: state.chatId,
+            onOpen: (result) {
+              final message = result.message;
+              final timestamp = message.timestamp;
+              if (timestamp == null) return;
+              final reference = message.collectionReference(isGroupChat: false);
+              if (reference == null) return;
+              onPressed?.call(
+                FolderMessageItem(
+                  collectionId: state.collectionId,
+                  chatId: result.chat.chatId,
+                  messageReferenceId: reference.value,
+                  addedAt: timestamp,
+                  active: true,
+                  message: message,
+                  chat: result.chat,
+                ),
+              );
+            },
+            child: list,
           );
         },
       ),

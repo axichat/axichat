@@ -10202,4 +10202,88 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonActionUnavailable => 'This action is unavailable right now.';
+
+  @override
+  String get emailAddressedTo => 'Addressed to';
+
+  @override
+  String emailAddressedToValue(String address) {
+    return 'Addressed to: $address';
+  }
+
+  @override
+  String get emailRecipientSearchPlaceholder => 'Email address or +tag';
+
+  @override
+  String emailRecipientFindExact(String address) {
+    return 'Find messages addressed to $address';
+  }
+
+  @override
+  String get emailRecipientNoSuggestions =>
+      'No matching addresses in downloaded mail. Enter a full email address to search.';
+
+  @override
+  String get emailRecipientRules => 'Rules';
+
+  @override
+  String get emailRecipientRuleCreate => 'Create folder rule…';
+
+  @override
+  String get emailRecipientRuleEdit => 'Edit folder rule';
+
+  @override
+  String get emailRecipientRuleScope =>
+      'Shows downloaded incoming mail with this exact address in To or Cc in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.';
+
+  @override
+  String get emailRecipientRulesEmpty => 'No recipient rules yet.';
+
+  @override
+  String emailRecipientRuleDestination(String folder) {
+    return 'Folder: $folder';
+  }
+
+  @override
+  String get emailRecipientRuleDisabled => 'Disabled';
+
+  @override
+  String get emailRecipientMailboxUnavailable =>
+      'Receiving mailbox is no longer configured.';
+
+  @override
+  String get emailRecipientMailbox => 'Receiving mailbox';
+
+  @override
+  String get emailRecipientMailboxChoose => 'Choose a mailbox';
+
+  @override
+  String get emailRecipientExactAddress => 'Full recipient email address';
+
+  @override
+  String get emailRecipientFolderChoose => 'Choose a folder';
+
+  @override
+  String get emailRecipientRuleEnabled => 'Enabled';
+
+  @override
+  String emailRecipientRuleSummary(String address, String folder) {
+    return 'Show mail addressed to $address in $folder.';
+  }
+
+  @override
+  String get emailRecipientRuleSaveFailed =>
+      'Could not save this rule. Check the address, receiving mailbox, and folder, then try again.';
+
+  @override
+  String get emailRecipientFolderUnavailable => 'Folder is unavailable';
+
+  @override
+  String get emailRecipientFindMessages => 'Find messages';
+
+  @override
+  String get emailRecipientTo => 'To';
+
+  @override
+  String get emailRecipientCc => 'Cc';
 }
