@@ -21,6 +21,7 @@ class AxiTextFormField extends StatefulWidget {
     this.keyboardType,
     this.enabled,
     this.readOnly = false,
+    this.retainInputConnectionOnReadOnly = false,
     this.obscureText,
     this.validator,
     this.onChanged,
@@ -63,6 +64,7 @@ class AxiTextFormField extends StatefulWidget {
   final TextInputType? keyboardType;
   final bool? enabled;
   final bool readOnly;
+  final bool retainInputConnectionOnReadOnly;
   final bool? obscureText;
   final String? Function(String)? validator;
   final ValueChanged<String>? onChanged;
@@ -135,6 +137,7 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       keyboardType: widget.keyboardType,
       enabled: widget.enabled ?? true,
       readOnly: widget.readOnly,
+      retainInputConnectionOnReadOnly: widget.retainInputConnectionOnReadOnly,
       obscureText: widget.obscureText ?? false,
       validator: widget.validator,
       onChanged: widget.onChanged,

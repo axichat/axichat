@@ -3104,6 +3104,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pauses decorative animations. Also follows your system setting.';
 
   @override
+  String get settingsSyncNotices => 'Bottom-left progress overlays';
+
+  @override
+  String get settingsSyncNoticesDescription =>
+      'Background sync updates. Encryption and action feedback stays visible.';
+
+  @override
+  String get settingsSyncNoticesAll => 'Show all';
+
+  @override
+  String get settingsSyncNoticesErrors => 'Errors only';
+
+  @override
+  String get settingsSyncNoticesHidden => 'Hide all';
+
+  @override
   String get settingsSectionChats => 'Chat preferences';
 
   @override
@@ -4218,6 +4234,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatsRoomNamePlaceholder => 'Name';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return 'This group will use $account. Linked accounts can’t create groups.';
+  }
 
   @override
   String get chatsRoomNameRequiredError => 'Room name cannot be empty.';
@@ -10027,7 +10048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'When off, unaccepted conversations appear in Unknown senders in Contacts. Accepted conversations and individual placement choices are kept.';
+      'When off, these appear in Contacts → Unknown senders.';
 
   @override
   String messageRequestsWithCount(int count) {

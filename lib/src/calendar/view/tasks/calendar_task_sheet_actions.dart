@@ -16,6 +16,7 @@ import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
+import 'package:axichat/src/common/ui/feedback_toast.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -139,9 +140,10 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
       ClipboardData(text: task.toShareText(context.l10n)),
     );
     if (context.mounted) {
-      FeedbackSystem.showSuccess(
+      FeedbackSystem.showExplanation(
         context,
         context.l10n.calendarTaskCopiedClipboard,
+        tone: FeedbackTone.success,
       );
     }
   }

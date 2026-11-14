@@ -132,6 +132,9 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
     return AxiPopover(
       controller: _controller,
       padding: EdgeInsets.zero,
+      decoration: const ShadDecoration(),
+      shadows: const [],
+      preserveTextInputFocus: true,
       semanticsLabel: context.l10n.conversationSendingAccount,
       anchor: ShadAnchorAuto(
         targetAnchor: Alignment.topRight,
@@ -146,6 +149,9 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
       popover: (context) => BlocProvider<ProfileCubit>.value(
         value: locate<ProfileCubit>(),
         child: AxiMenuDismissScope(
+          autofocus: AxiMenuDismissScope.maybeOf(context)?.autofocus ?? true,
+          requestFocus:
+              AxiMenuDismissScope.maybeOf(context)?.requestFocus ?? true,
           dismiss: () => _finish(null),
           onTraverseOutside: _controller.traverseOutside,
           child: AxiMenu(

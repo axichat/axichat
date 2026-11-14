@@ -47,7 +47,7 @@ class FeedbackSystem {
       TargetPlatform.windows =>
         context.l10n.calendarTaskCopiedPasteInstructionPointer,
     };
-    showSuccess(context, message);
+    showExplanation(context, message, tone: FeedbackTone.success);
   }
 
   static void showSuccess(
@@ -98,14 +98,22 @@ class FeedbackSystem {
     );
   }
 
-  static void showExplanation(BuildContext context, String message) {
+  static void showExplanation(
+    BuildContext context,
+    String message, {
+    FeedbackTone tone = FeedbackTone.info,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     _showSnackBar(
       context,
       FeedbackMessage(
         message: message,
-        tone: FeedbackTone.info,
+        tone: tone,
         duration: context.motion.shortSnackBarDuration,
+        actionLabel: actionLabel,
+        onAction: onAction,
       ),
     );
   }
@@ -285,7 +293,7 @@ class FeedbackSystem {
     }
 
     messenger.showSnackBar(
-      SnackBar(
+      AxiSnackBar(
         content: _FeedbackSnackBarContent(
           feedback: feedback,
           foreground: colorsForTone.foreground,

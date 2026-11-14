@@ -183,9 +183,11 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
   required List<String> recipients,
   required String body,
   required List<String> attachmentNames,
+  bool? requestFocus,
 }) {
   return showFadeScaleDialog<EmailSendConfirmationDecision>(
     context: context,
+    requestFocus: requestFocus,
     builder: (dialogContext) => _EmailSendConfirmationDialog(
       recipients: recipients,
       body: body,

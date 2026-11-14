@@ -8,23 +8,43 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-class OperationOverlay extends StatefulWidget {
+class OperationOverlay extends StatelessWidget {
   const OperationOverlay({super.key, this.visibleKinds, this.padding});
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
 
   @override
-  State<OperationOverlay> createState() => _OperationOverlayState();
+  Widget build(BuildContext context) => _OperationOverlay(
+    visibleKinds: visibleKinds,
+    padding: padding,
+    visibility: context.watch<SettingsCubit>().state.reconnectOverlayVisibility,
+  );
 }
 
-class _OperationOverlayState extends State<OperationOverlay>
-    with TickerProviderStateMixin, AxiVisibilityState<OperationOverlay> {
+class _OperationOverlay extends StatefulWidget {
+  const _OperationOverlay({
+    required this.visibleKinds,
+    required this.padding,
+    required this.visibility,
+  });
+
+  final Set<XmppOperationKind>? visibleKinds;
+  final EdgeInsetsGeometry? padding;
+  final ReconnectOverlayVisibility visibility;
+
+  @override
+  State<_OperationOverlay> createState() => _OperationOverlayState();
+}
+
+class _OperationOverlayState extends State<_OperationOverlay>
+    with TickerProviderStateMixin, AxiVisibilityState<_OperationOverlay> {
   static const _completionExitDelay = Duration(seconds: 1);
   static const _toastSlideOffset = Offset(0.22, 0.0);
 
@@ -61,9 +81,10 @@ class _OperationOverlayState extends State<OperationOverlay>
   }
 
   @override
-  void didUpdateWidget(OperationOverlay oldWidget) {
+  void didUpdateWidget(_OperationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visibleKinds != widget.visibleKinds) {
+    if (oldWidget.visibleKinds != widget.visibleKinds ||
+        oldWidget.visibility != widget.visibility) {
       _syncOperations(context.read<XmppActivityCubit>().state.operations);
     }
   }
@@ -180,7 +201,8 @@ class _OperationOverlayState extends State<OperationOverlay>
 
   bool _insertEntry(_PendingInsertion pending) {
     final operation = pending.operation;
-    if (operation.status != XmppOperationStatus.inProgress) {
+    if (operation.status != XmppOperationStatus.inProgress &&
+        operation.status != XmppOperationStatus.failure) {
       return true;
     }
     if (_entries.any((entry) => entry.operation.id == operation.id)) {
@@ -244,7 +266,13 @@ class _OperationOverlayState extends State<OperationOverlay>
       _pendingInsertions[pendingIndex].updateFrom(operation);
       return;
     }
-    _pendingInsertions.add(_PendingInsertion.fromOperation(operation));
+    _pendingInsertions.add(
+      _PendingInsertion.fromOperation(
+        operation,
+        showFailureProgress:
+            widget.visibility != ReconnectOverlayVisibility.errorsOnly,
+      ),
+    );
     _processInsertQueue();
   }
 
@@ -542,6 +570,25 @@ class _OperationOverlayState extends State<OperationOverlay>
     if (visibleKinds != null && !visibleKinds.contains(operation.kind)) {
       return false;
     }
+    switch (operation.kind) {
+      case XmppOperationKind.pubSubBookmarks:
+      case XmppOperationKind.pubSubConversations:
+      case XmppOperationKind.pubSubDrafts:
+      case XmppOperationKind.pubSubSpam:
+      case XmppOperationKind.pubSubAddressBlock:
+      case XmppOperationKind.pubSubCalendarSnapshot:
+      case XmppOperationKind.pubSubAvatarMetadata:
+      case XmppOperationKind.pubSubFetch:
+      case XmppOperationKind.mamGlobalSync:
+      case XmppOperationKind.mamMucSync:
+        if (widget.visibility == ReconnectOverlayVisibility.hidden ||
+            (widget.visibility == ReconnectOverlayVisibility.errorsOnly &&
+                operation.status != XmppOperationStatus.failure)) {
+          return false;
+        }
+      default:
+        break;
+    }
     if (operation.status == XmppOperationStatus.failure) {
       return true;
     }
@@ -747,23 +794,40 @@ class _OperationStatusIcon extends StatelessWidget {
 }
 
 class _PendingInsertion {
-  _PendingInsertion({required this.operation, required this.finalOperation});
+  _PendingInsertion({
+    required this.operation,
+    required this.finalOperation,
+    required this.showFailureProgress,
+  });
 
-  factory _PendingInsertion.fromOperation(XmppOperation operation) {
-    if (operation.status == XmppOperationStatus.inProgress) {
-      return _PendingInsertion(operation: operation, finalOperation: null);
+  factory _PendingInsertion.fromOperation(
+    XmppOperation operation, {
+    bool showFailureProgress = true,
+  }) {
+    if (operation.status == XmppOperationStatus.inProgress ||
+        (!showFailureProgress &&
+            operation.status == XmppOperationStatus.failure)) {
+      return _PendingInsertion(
+        operation: operation,
+        finalOperation: null,
+        showFailureProgress: showFailureProgress,
+      );
     }
     return _PendingInsertion(
       operation: operation.copyWith(status: XmppOperationStatus.inProgress),
       finalOperation: operation,
+      showFailureProgress: showFailureProgress,
     );
   }
 
   XmppOperation operation;
   XmppOperation? finalOperation;
+  final bool showFailureProgress;
 
   void updateFrom(XmppOperation updated) {
-    if (updated.status == XmppOperationStatus.inProgress) {
+    if (updated.status == XmppOperationStatus.inProgress ||
+        (!showFailureProgress &&
+            updated.status == XmppOperationStatus.failure)) {
       operation = updated;
       finalOperation = null;
       return;

@@ -35,6 +35,9 @@ class MeetingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.colorScheme.background,
+      floatingActionButtonAnimator: context.reduceOrnamentalMotion
+          ? FloatingActionButtonAnimator.noAnimation
+          : const AxiFabAnimator(),
       floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
           ? null
           : BlocSelector<MeetingBloc, MeetingState, bool>(

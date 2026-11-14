@@ -265,12 +265,11 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: AxiButton.outline(
-                            onPressed: _saving ? null : _dismiss,
-                            child: Text(l10n.commonDone),
-                          ),
+                        AxiButton.primary(
+                          busy: _saving,
+                          widthBehavior: AxiButtonWidth.expand,
+                          onPressed: _saving ? null : _dismiss,
+                          child: Text(l10n.commonDone),
                         ),
                       ],
                     ),

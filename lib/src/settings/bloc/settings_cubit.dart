@@ -1193,6 +1193,15 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> setReconnectOverlayVisibility(
+    ReconnectOverlayVisibility visibility,
+  ) async {
+    await _emitLocalSettingsState(
+      state.copyWith(reconnectOverlayVisibility: visibility),
+      changedSettingIds: const {GlobalSettingId.reconnectOverlayVisibility},
+    );
+  }
+
   Future<void> setIndicateTyping(bool indicateTyping) async {
     await _emitLocalSettingsState(
       state.copyWith(indicateTyping: indicateTyping),
@@ -1752,6 +1761,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     SettingsState nextState,
     Set<GlobalSettingId> changedSettingIds,
   ) {
+    if (changedSettingIds.contains(
+      GlobalSettingId.reconnectOverlayVisibility,
+    )) {
+      _bootstrapState = _bootstrapState.copyWith(
+        reconnectOverlayVisibility: nextState.reconnectOverlayVisibility,
+      );
+    }
     if (changedSettingIds.contains(GlobalSettingId.themeMode) ||
         changedSettingIds.contains(GlobalSettingId.colorScheme) ||
         changedSettingIds.contains(GlobalSettingId.desktopLayout)) {
@@ -1803,6 +1819,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       endpointConfig: state.endpointConfig,
       appIconStyle: state.appIconStyle,
       lowMotion: state.lowMotion,
+      reconnectOverlayVisibility: state.reconnectOverlayVisibility,
       hideCompletedScheduled: state.hideCompletedScheduled,
       hideCompletedUnscheduled: state.hideCompletedUnscheduled,
       hideCompletedReminders: state.hideCompletedReminders,
@@ -1830,6 +1847,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
             _bootstrapState.desktopPrimaryPaneFraction &&
         state.endpointConfig == _bootstrapState.endpointConfig &&
         state.appIconStyle == _bootstrapState.appIconStyle &&
+        state.reconnectOverlayVisibility ==
+            _bootstrapState.reconnectOverlayVisibility &&
         state.hideCompletedScheduled ==
             _bootstrapState.hideCompletedScheduled &&
         state.hideCompletedUnscheduled ==
@@ -1848,6 +1867,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       desktopPrimaryPaneFraction: _bootstrapState.desktopPrimaryPaneFraction,
       endpointConfig: _bootstrapState.endpointConfig,
       appIconStyle: _bootstrapState.appIconStyle,
+      reconnectOverlayVisibility: _bootstrapState.reconnectOverlayVisibility,
       hideCompletedScheduled: _bootstrapState.hideCompletedScheduled,
       hideCompletedUnscheduled: _bootstrapState.hideCompletedUnscheduled,
       hideCompletedReminders: _bootstrapState.hideCompletedReminders,
@@ -1874,6 +1894,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       ..remove(_desktopPrimaryPaneFractionJsonKey)
       ..remove(_endpointConfigJsonKey)
       ..remove(_appIconStyleJsonKey)
+      ..remove('reconnect_overlay_visibility')
       ..remove(_hideCompletedScheduledJsonKey)
       ..remove(_hideCompletedUnscheduledJsonKey)
       ..remove(_hideCompletedRemindersJsonKey)

@@ -415,26 +415,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                   ? () => updateVisibleMonth(nextMonth)
                   : null;
 
-              final sheetHeader = AxiSheetHeader(
-                title: Center(child: Text(_monthLabel(_visibleMonth))),
-                leading: _DeadlineNavigationButton(
-                  semanticLabel: context.l10n.calendarPreviousUnit(
-                    context.l10n.calendarViewMonth,
-                  ),
-                  icon: Icons.chevron_left,
-                  onPressed: handlePrevious,
-                ),
-                actions: [
-                  _DeadlineNavigationButton(
-                    semanticLabel: context.l10n.calendarNextUnit(
-                      context.l10n.calendarViewMonth,
-                    ),
-                    icon: Icons.chevron_right,
-                    onPressed: handleNext,
-                  ),
-                ],
-                showCloseButton: false,
-                onClose: closeSheet,
+              final sheetHeader = CalendarDatePickerHeader(
+                label: _monthLabel(_visibleMonth),
+                onPrevious: handlePrevious,
+                onNext: handleNext,
+                onClose: handleCancel,
               );
               final calendarGrid = CalendarDatePickerGrid(
                 visibleMonth: _visibleMonth,
@@ -469,7 +454,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 header: sheetHeader,
                 footer: actions,
                 sections: [
-                  AxiSheetSection(child: calendarGrid),
+                  AxiSheetSection.edge(child: calendarGrid),
                   if (widget.showTimeSelectors)
                     AxiSheetSection(child: timeSelectors),
                 ],
@@ -820,10 +805,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         final VoidCallback? handleNext = _canNavigateToMonth(nextMonth)
             ? () => _updateVisibleMonth(nextMonth)
             : null;
-        final header = _DeadlineMonthHeader(
+        final header = CalendarDatePickerHeader(
           label: _monthLabel(_visibleMonth),
           onPrevious: handlePrevious,
           onNext: handleNext,
+          onClose: _handleCancel,
         );
         final calendarGrid = CalendarDatePickerGrid(
           visibleMonth: _visibleMonth,
@@ -1193,60 +1179,42 @@ class _DeadlineFieldContent extends StatelessWidget {
   }
 }
 
-class _DeadlineMonthHeader extends StatelessWidget {
-  const _DeadlineMonthHeader({
+class CalendarDatePickerHeader extends StatelessWidget {
+  const CalendarDatePickerHeader({
+    super.key,
     required this.label,
+    required this.onClose,
     this.onPrevious,
     this.onNext,
   });
 
   final String label;
+  final VoidCallback onClose;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.s),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: calendarBorderColor,
-            width: context.borderSide.width,
+    return AxiModalHeader(
+      title: Text(label),
+      onClose: onClose,
+      includeBottomDivider: false,
+      actions: [
+        _DeadlineNavigationButton(
+          semanticLabel: context.l10n.calendarPreviousUnit(
+            context.l10n.calendarViewMonth,
           ),
+          icon: Icons.chevron_left,
+          onPressed: onPrevious,
         ),
-      ),
-      child: Row(
-        children: [
-          _DeadlineNavigationButton(
-            semanticLabel: context.l10n.calendarPreviousUnit(
-              context.l10n.calendarViewMonth,
-            ),
-            icon: Icons.chevron_left,
-            onPressed: onPrevious,
+        _DeadlineNavigationButton(
+          semanticLabel: context.l10n.calendarNextUnit(
+            context.l10n.calendarViewMonth,
           ),
-          Expanded(
-            child: Center(
-              child: Text(
-                label,
-                style: context.designMode.isRefined
-                    ? context.textTheme.sectionTitle
-                    : context.textTheme.small.strong.copyWith(
-                        color: calendarTitleColor,
-                      ),
-              ),
-            ),
-          ),
-          _DeadlineNavigationButton(
-            semanticLabel: context.l10n.calendarNextUnit(
-              context.l10n.calendarViewMonth,
-            ),
-            icon: Icons.chevron_right,
-            onPressed: onNext,
-          ),
-        ],
-      ),
+          icon: Icons.chevron_right,
+          onPressed: onNext,
+        ),
+      ],
     );
   }
 }
@@ -1264,10 +1232,6 @@ class _DeadlineNavigationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final iconColor = enabled
-        ? calendarTitleColor
-        : calendarSubtitleColor.withValues(alpha: 0.4);
     final double buttonSize = context.sizing.buttonHeightRegular;
 
     return AxiIconButton.raw(
@@ -1281,7 +1245,7 @@ class _DeadlineNavigationButton extends StatelessWidget {
       iconSize: context.sizing.iconButtonIconSize,
       buttonSize: buttonSize,
       tapTargetSize: context.sizing.iconButtonTapTarget,
-      color: iconColor,
+      color: context.colorScheme.mutedForeground,
     );
   }
 }
@@ -1297,11 +1261,9 @@ class CalendarDatePickerGrid extends StatefulWidget {
     required this.isDateWithinBounds,
     required this.onDaySelected,
     required this.onVisibleMonthChanged,
-    this.showAdjacentDates = false,
     this.highlightedWeekStart,
   });
 
-  final bool showAdjacentDates;
   final DateTime? highlightedWeekStart;
   final DateTime visibleMonth;
   final DateTime? selectedDate;
@@ -1450,34 +1412,20 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     final month = widget.visibleMonth.month;
     final firstOfMonth = DateTime(year, month, 1);
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
-    final daysInMonth = DateTime(year, month + 1, 0).day;
+    final today = DateTime.now();
     final spacing = context.spacing;
     final EdgeInsets datePadding = context.designMode.isRefined
         ? EdgeInsets.zero
         : AxiButtonSize.sm.padding(spacing);
 
-    final days = <DateTime?>[];
-    for (var i = 0; i < firstWeekday; i++) {
-      days.add(
-        widget.showAdjacentDates
-            ? DateTime(year, month, 1 - firstWeekday + i)
-            : null,
-      );
-    }
-    for (var day = 1; day <= daysInMonth; day++) {
-      days.add(DateTime(year, month, day));
-    }
-    while (days.length % 7 != 0 ||
-        (widget.showAdjacentDates && days.length < 42)) {
-      days.add(
-        widget.showAdjacentDates
-            ? DateTime(year, month, 1 - firstWeekday + days.length)
-            : null,
-      );
-    }
+    final days = List<DateTime>.generate(
+      DateTime.daysPerWeek * 6,
+      (index) => DateTime(year, month, 1 - firstWeekday + index),
+      growable: false,
+    );
 
     return Padding(
-      padding: EdgeInsets.all(spacing.s),
+      padding: EdgeInsets.symmetric(vertical: spacing.s),
       child: CalendarDateGridViewport(
         dateStyle: context.designMode.isRefined
             ? context.textTheme.body
@@ -1485,7 +1433,6 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
         horizontalDatePadding: datePadding.horizontal,
         verticalDatePadding: datePadding.vertical,
         columnGap: spacing.xs,
-        preferredColumnWidth: context.sizing.buttonHeightRegular,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final double maxWidth = constraints.maxWidth.isFinite
@@ -1525,6 +1472,12 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
+                    SizedBox(height: spacing.xs),
+                    Divider(
+                      height: context.borderSide.width,
+                      thickness: context.borderSide.width,
+                      color: context.borderSide.color,
+                    ),
                     SizedBox(height: spacing.s),
                     GridView.builder(
                       padding: EdgeInsets.zero,
@@ -1538,9 +1491,6 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                       itemCount: days.length,
                       itemBuilder: (context, index) {
                         final date = days[index];
-                        if (date == null) {
-                          return const SizedBox.shrink();
-                        }
                         final selectedDate = widget.selectedDate;
                         final isSelected =
                             selectedDate != null &&
@@ -1568,6 +1518,8 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                               ).formatFullDate(date),
                               variant: isSelected
                                   ? AxiButtonVariant.primary
+                                  : _isSameDay(date, today)
+                                  ? AxiButtonVariant.outline
                                   : weekStart != null &&
                                         !date.isBefore(weekStart) &&
                                         date.isBefore(
@@ -1595,7 +1547,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                                             ? context
                                                   .colorScheme
                                                   .primaryForeground
-                                            : isDisabled
+                                            : isDisabled || date.month != month
                                             ? context
                                                   .colorScheme
                                                   .mutedForeground

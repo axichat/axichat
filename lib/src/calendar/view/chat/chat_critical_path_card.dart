@@ -74,7 +74,7 @@ class _ChatCalendarCriticalPathCardState
 
   Future<void> _handleCopy(BuildContext context) async {
     if (!widget.canAddToPersonal && !widget.canAddToChat) {
-      FeedbackSystem.showInfo(
+      FeedbackSystem.showExplanation(
         context,
         context.l10n.chatCriticalPathCopyUnavailableMessage,
       );
@@ -161,7 +161,7 @@ class _ChatCalendarCriticalPathCardState
     required CalendarModel model,
   }) async {
     if (_pendingImportCompleter != null || bloc.state.isLoading) {
-      FeedbackSystem.showInfo(
+      FeedbackSystem.showExplanation(
         context,
         context.l10n.chatCriticalPathCopyUnavailableMessage,
       );

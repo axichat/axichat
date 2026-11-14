@@ -277,6 +277,7 @@ class DraftComposerView extends StatelessWidget {
                           controller: subjectController,
                           focusNode: subjectFocusNode,
                           readOnly: !enabled,
+                          retainInputConnectionOnReadOnly: true,
                           maxLines: 1,
                           padding: context.designMode.isRefined
                               ? null
@@ -388,6 +389,7 @@ class DraftComposerView extends StatelessWidget {
               focusNode: bodyFocusNode,
               undoController: bodyUndoController,
               readOnly: !enabled,
+              retainInputConnectionOnReadOnly: true,
               minLines: presentation.bodyMinLines,
               maxLines: null,
               padding: fieldPadding,

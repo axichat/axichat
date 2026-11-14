@@ -336,6 +336,9 @@ abstract class CalendarExperienceState<
               ? sidebar
               : Scaffold(
                   backgroundColor: context.colorScheme.background,
+                  floatingActionButtonAnimator: context.reduceOrnamentalMotion
+                      ? FloatingActionButtonAnimator.noAnimation
+                      : const AxiFabAnimator(),
                   body: sidebar,
                   floatingActionButton:
                       context.designMode.isRefined &&
@@ -608,7 +611,7 @@ abstract class CalendarExperienceState<
     _lastFocusedCriticalPathNoticePathId = focusedPath.id;
     _lastFocusedCriticalPathNoticeTabIndex = tabIndex;
     final void Function(CalendarEvent) dispatchCalendarEvent = calendarBloc.add;
-    FeedbackSystem.showInfo(
+    FeedbackSystem.showExplanation(
       context,
       context.l10n.calendarCriticalPathFocusedNotice(focusedPath.name),
       actionLabel: context.l10n.calendarCriticalPathUnfocus,

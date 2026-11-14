@@ -274,6 +274,7 @@ class AxiPopover extends StatefulWidget {
     this.groupId,
     this.areaGroupId,
     this.useSameGroupIdForChild = true,
+    this.preserveTextInputFocus = false,
   });
 
   final WidgetBuilder popover;
@@ -293,13 +294,18 @@ class AxiPopover extends StatefulWidget {
   final Object? groupId;
   final Object? areaGroupId;
   final bool useSameGroupIdForChild;
+  final bool preserveTextInputFocus;
 
   @override
   State<AxiPopover> createState() => _AxiPopoverState();
 }
 
 final class _AxiPopoverState extends State<AxiPopover>
-    with AxiSurfaceRegistration<AxiPopover> {
+    with SingleTickerProviderStateMixin, AxiSurfaceRegistration<AxiPopover> {
+  late final AnimationController _inputPopoverAnimation = AnimationController(
+    vsync: this,
+    value: widget.controller.isOpen ? 1 : 0,
+  );
   final Object _surfaceGroupId = Object();
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
@@ -333,6 +339,9 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _inputPopoverAnimation.duration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : context.motion.composerBannerTransitionDuration;
     widget.controller._ownerView = View.of(context);
     _outsideTouchTapRecognizer.gestureSettings =
         MediaQuery.maybeGestureSettingsOf(context);
@@ -351,6 +360,10 @@ final class _AxiPopoverState extends State<AxiPopover>
         .._ownerView = View.of(context)
         ..addListener(_handleControllerChanged);
     }
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.preserveTextInputFocus != widget.preserveTextInputFocus) {
+      _inputPopoverAnimation.value = widget.controller.isOpen ? 1 : 0;
+    }
     syncAxiSurfaceRegistration();
   }
 
@@ -361,6 +374,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     widget.controller._detachFocusScope(_popoverFocusScopeNode);
     _outsideTouchTapRecognizer.dispose();
     _popoverFocusScopeNode.dispose();
+    _inputPopoverAnimation.dispose();
     super.dispose();
     _localSurfaceController.dispose();
   }
@@ -368,6 +382,13 @@ final class _AxiPopoverState extends State<AxiPopover>
   void _handleControllerChanged() {
     if (!mounted) {
       return;
+    }
+    if (widget.preserveTextInputFocus) {
+      if (widget.controller.isOpen) {
+        _inputPopoverAnimation.forward();
+      } else {
+        _inputPopoverAnimation.reverse();
+      }
     }
     syncAxiSurfaceRegistration();
     setState(() {});
@@ -403,6 +424,11 @@ final class _AxiPopoverState extends State<AxiPopover>
   }
 
   Object get _groupId => widget.groupId ?? _surfaceGroupId;
+
+  bool get _shouldRequestFocus =>
+      widget.controller._openedWithKeyboard ||
+      !widget.preserveTextInputFocus ||
+      widget.controller._openerFocusNode?.isTextInputFocused != true;
 
   void _handleTapOutside(PointerDownEvent event) {
     if (!widget.controller.isOpen ||
@@ -448,12 +474,14 @@ final class _AxiPopoverState extends State<AxiPopover>
           focusScopeNode: _popoverFocusScopeNode,
           initialFocusNode: widget.initialFocusNode,
           isOpen: widget.controller.isOpen,
+          requestFocus: _shouldRequestFocus,
           semanticsLabel: widget.semanticsLabel,
           onKeyEvent: _handleEscape,
           child: _AxiTransientSurfaceScope(
             groupIds: surfaceGroupIds,
             child: AxiMenuDismissScope(
               autofocus: widget.controller._openedWithKeyboard,
+              requestFocus: _shouldRequestFocus,
               dismiss: widget.controller.hide,
               onTraverseOutside: widget.controller.traverseOutside,
               child: Builder(builder: widget.popover),
@@ -484,33 +512,48 @@ final class _AxiPopoverState extends State<AxiPopover>
     final List<Object> childGroupIds = widget.useSameGroupIdForChild
         ? surfaceGroupIds
         : ancestorGroupIds;
-    Widget popoverWidget = ShadPopover(
-      popover: resolvedPopoverBuilder,
-      controller: widget.controller,
-      closeOnTapOutside: false,
-      focusNode: widget.focusNode,
-      anchor: widget.anchor,
-      effects: effects,
-      shadows: shouldWrapSurface ? const <BoxShadow>[] : widget.shadows,
-      padding: shouldWrapSurface ? EdgeInsets.zero : widget.padding,
-      decoration: shouldWrapSurface
-          ? const ShadDecoration()
-          : widget.decoration,
-      filter: widget.filter,
-      reverseDuration: widget.reverseDuration,
-      groupId: _groupId,
-      areaGroupId: widget.areaGroupId,
-      useSameGroupIdForChild: false,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: _handleEscape,
-        child: _AxiTapRegionGroups(
-          groupIds: childGroupIds,
-          child: widget.child,
-        ),
-      ),
+    final trigger = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _handleEscape,
+      child: _AxiTapRegionGroups(groupIds: childGroupIds, child: widget.child),
     );
+    Widget popoverWidget = widget.preserveTextInputFocus
+        ? AnimatedBuilder(
+            animation: _inputPopoverAnimation,
+            builder: (context, _) => ShadPortal(
+              visible: !_inputPopoverAnimation.isDismissed,
+              anchor:
+                  widget.anchor ??
+                  ShadAnchorAuto(offset: Offset(0, context.spacing.xs)),
+              portalBuilder: (context) => ShadAnimate(
+                controller: _inputPopoverAnimation,
+                effects: effects,
+                autoPlay: false,
+                child: Builder(builder: resolvedPopoverBuilder),
+              ),
+              child: trigger,
+            ),
+          )
+        : ShadPopover(
+            popover: resolvedPopoverBuilder,
+            controller: widget.controller,
+            closeOnTapOutside: false,
+            focusNode: widget.focusNode,
+            anchor: widget.anchor,
+            effects: effects,
+            shadows: shouldWrapSurface ? const <BoxShadow>[] : widget.shadows,
+            padding: shouldWrapSurface ? EdgeInsets.zero : widget.padding,
+            decoration: shouldWrapSurface
+                ? const ShadDecoration()
+                : widget.decoration,
+            filter: widget.filter,
+            reverseDuration: widget.reverseDuration,
+            groupId: _groupId,
+            areaGroupId: widget.areaGroupId,
+            useSameGroupIdForChild: false,
+            child: trigger,
+          );
     if (AxiSurfaceScope.maybeControllerOf(context) != null) {
       return popoverWidget;
     }
@@ -542,6 +585,7 @@ class _AxiPopoverFocus extends StatefulWidget {
     required this.focusScopeNode,
     required this.initialFocusNode,
     required this.isOpen,
+    required this.requestFocus,
     required this.semanticsLabel,
     required this.onKeyEvent,
     required this.child,
@@ -550,6 +594,7 @@ class _AxiPopoverFocus extends StatefulWidget {
   final FocusScopeNode focusScopeNode;
   final FocusNode? initialFocusNode;
   final bool isOpen;
+  final bool requestFocus;
   final String? semanticsLabel;
   final FocusOnKeyEventCallback onKeyEvent;
   final Widget child;
@@ -562,7 +607,7 @@ class _AxiPopoverFocusState extends State<_AxiPopoverFocus> {
   @override
   void initState() {
     super.initState();
-    if (widget.isOpen) {
+    if (widget.isOpen && widget.requestFocus) {
       widget.initialFocusNode?.requestFocus();
     }
   }
@@ -571,7 +616,7 @@ class _AxiPopoverFocusState extends State<_AxiPopoverFocus> {
   Widget build(BuildContext context) {
     return FocusScope(
       node: widget.focusScopeNode,
-      autofocus: widget.isOpen,
+      autofocus: widget.isOpen && widget.requestFocus,
       canRequestFocus: widget.isOpen,
       descendantsAreFocusable: widget.isOpen,
       descendantsAreTraversable: widget.isOpen,

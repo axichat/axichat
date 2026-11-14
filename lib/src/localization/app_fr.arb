@@ -1,4 +1,9 @@
 {
+  "settingsSyncNotices": "Indicateurs de progression en bas à gauche",
+  "settingsSyncNoticesDescription": "État de la synchronisation en arrière-plan. Les indications de chiffrement et d’actions restent visibles.",
+  "settingsSyncNoticesAll": "Tout afficher",
+  "settingsSyncNoticesErrors": "Erreurs uniquement",
+  "settingsSyncNoticesHidden": "Tout masquer",
   "chatAxichatInviteAddCompact": "Ajouter une invitation Axichat",
   "conversationAccountXmppOnly": "XMPP uniquement",
   "conversationAccountEmailOnly": "E-mail uniquement",
@@ -1494,6 +1499,7 @@
   "chatsCreateChatRoomTitle": "Créer une salle de chat",
   "chatsCreateChatRoomAction": "Créer la salle",
   "chatsRoomNamePlaceholder": "Nom",
+  "chatsRoomAccountHint": "Ce groupe utilisera {account}. Les comptes associés ne peuvent pas créer de groupes.",
   "chatsRoomNameRequiredError": "Le nom de la salle ne peut pas être vide.",
   "chatsRoomNameInvalidCharacterError": "Les noms de salle ne peuvent pas contenir {character}.",
   "@chatsRoomNameInvalidCharacterError": {
@@ -4263,7 +4269,7 @@
   "messageRequestMoveToRequests": "Déplacer vers Demandes",
   "messageRequestUpdateFailed": "Impossible de mettre à jour cette demande de message.",
   "settingsUnknownSendersChats": "Afficher les expéditeurs inconnus dans les discussions",
-  "settingsUnknownSendersChatsDescription": "Sinon, les conversations non acceptées apparaissent dans Expéditeurs inconnus, dans Contacts. Les conversations acceptées et les emplacements choisis individuellement sont conservés.",
+  "settingsUnknownSendersChatsDescription": "Si désactivé : Contacts → Expéditeurs inconnus.",
   "messageRequestsWithCount": "Expéditeurs inconnus ({count})",
   "providerSpamNotSpam": "Non indésirable",
   "providerSpamPreview": "Lire le message",

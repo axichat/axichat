@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/material.dart';
+import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 
 class AxiModalFeedback extends StatefulWidget {
   const AxiModalFeedback({super.key, required this.child});
@@ -25,7 +27,12 @@ class _AxiModalFeedbackState extends State<AxiModalFeedback> {
   void _showMessage(String message) {
     _messenger.currentState!
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        AxiSnackBar(
+          content: Text(message),
+          duration: context.motion.shortSnackBarDuration,
+        ),
+      );
   }
 
   @override

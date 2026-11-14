@@ -35,3 +35,26 @@ class AxiFab extends StatelessWidget {
     );
   }
 }
+
+class AxiFabAnimator extends FloatingActionButtonAnimator {
+  const AxiFabAnimator();
+
+  @override
+  Offset getOffset({
+    required Offset begin,
+    required Offset end,
+    required double progress,
+  }) => Offset.lerp(begin, end, Curves.easeInOutCubic.transform(progress))!;
+
+  @override
+  Animation<double> getScaleAnimation({required Animation<double> parent}) =>
+      FloatingActionButtonAnimator.scaling.getScaleAnimation(parent: parent);
+
+  @override
+  Animation<double> getRotationAnimation({required Animation<double> parent}) =>
+      const AlwaysStoppedAnimation<double>(0);
+
+  @override
+  double getAnimationRestart(double previousValue) =>
+      FloatingActionButtonAnimator.scaling.getAnimationRestart(previousValue);
+}

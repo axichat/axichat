@@ -441,7 +441,9 @@ class _AccountMenuAddress extends StatelessWidget {
         address,
         textDirection: TextDirection.ltr,
         style: context.textTheme.menuLabel,
-        softWrap: true,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -490,13 +492,17 @@ class _AccountConnectionStatus extends StatelessWidget {
       children: [
         if (linkedAccounts?.principalJid == accountJid)
           AxiStatusChip(
-            label: '${l10n.authEndpointXmppLabel}: ${principalStatus.$1}',
+            label: principalStatus.$1,
+            prefix: l10n.authEndpointXmppLabel,
+            style: context.textTheme.metadata,
             tone: principalStatus.$2,
             maxLines: null,
           )
         else if (linkedStatus != null)
           AxiStatusChip(
-            label: '${l10n.authEndpointXmppLabel}: ${linkedStatus.label(l10n)}',
+            label: linkedStatus.label(l10n),
+            prefix: l10n.authEndpointXmppLabel,
+            style: context.textTheme.metadata,
             tone: linkedStatus == LinkedXmppAccountStatus.error
                 ? AxiStatusChipTone.error
                 : linkedStatus.tone,
@@ -504,8 +510,9 @@ class _AccountConnectionStatus extends StatelessWidget {
           ),
         if (emailAccount case final account?)
           AxiStatusChip(
-            label:
-                '${l10n.sessionCapabilityEmail}: ${account.status.label(l10n)}',
+            label: account.status.label(l10n),
+            prefix: l10n.sessionCapabilityEmail,
+            style: context.textTheme.metadata,
             tone: switch (account.status) {
               ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
               ExternalEmailAccountStatus.connecting => AxiStatusChipTone.info,

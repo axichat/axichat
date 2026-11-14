@@ -22,7 +22,10 @@ enum FeedbackTone {
   };
 
   Duration readingDuration(BuildContext context) => context.designMode.isRefined
-      ? context.motion.longSnackBarDuration
+      ? switch (this) {
+          success => context.motion.shortSnackBarDuration,
+          info || warning || error => context.motion.longSnackBarDuration,
+        }
       : switch (this) {
           success || info => const Duration(seconds: 3),
           warning => const Duration(seconds: 4),

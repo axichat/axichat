@@ -939,7 +939,8 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                           for (final accessory in accessories)
                             if (accessory.edge == CutoutEdge.left)
                               accessory.child,
-                          if (_subjectController.text.trim().isEmpty)
+                          if (!widget.isEmailComposer &&
+                              _subjectController.text.trim().isEmpty)
                             AxiButton.ghost(
                               size: AxiButtonSize.toolbar,
                               semanticLabel: _subjectExpanded
@@ -1009,6 +1010,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                       groupId: widget.tapRegionGroup,
                       header:
                           !context.designMode.isRefined ||
+                              widget.isEmailComposer ||
                               _subjectExpanded ||
                               _subjectFocusNode.hasFocus ||
                               _subjectController.text.trim().isNotEmpty

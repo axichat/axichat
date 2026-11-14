@@ -1,4 +1,9 @@
 {
+  "settingsSyncNotices": "左下角進度浮層",
+  "settingsSyncNoticesDescription": "背景同步狀態。加密和操作回饋仍會顯示。",
+  "settingsSyncNoticesAll": "顯示全部",
+  "settingsSyncNoticesErrors": "僅顯示錯誤",
+  "settingsSyncNoticesHidden": "全部隱藏",
   "chatAxichatInviteAddCompact": "加入 Axichat 邀請",
   "conversationAccountXmppOnly": "僅限 XMPP",
   "conversationAccountEmailOnly": "僅限電郵",
@@ -1491,6 +1496,7 @@
   "chatsCreateChatRoomTitle": "建立聊天室",
   "chatsCreateChatRoomAction": "建立聊天室",
   "chatsRoomNamePlaceholder": "名稱",
+  "chatsRoomAccountHint": "此群組將使用 {account}。連結帳戶無法建立群組。",
   "chatsRoomNameRequiredError": "聊天室名稱不能為空。",
   "chatsRoomNameInvalidCharacterError": "聊天室名稱不能包含{character}。",
   "@chatsRoomNameInvalidCharacterError": {
@@ -4263,7 +4269,7 @@
   "messageRequestMoveToRequests": "移至請求",
   "messageRequestUpdateFailed": "無法更新此訊息請求。",
   "settingsUnknownSendersChats": "在聊天中顯示未知寄件者",
-  "settingsUnknownSendersChatsDescription": "關閉時，未接受的對話會顯示在聯絡人中的未知寄件者內。已接受的對話及個別選擇的位置維持不變。",
+  "settingsUnknownSendersChatsDescription": "關閉時，這些對話顯示在聯絡人 → 未知寄件者中。",
   "messageRequestsWithCount": "未知寄件者（{count}）",
   "providerSpamNotSpam": "不是垃圾郵件",
   "providerSpamPreview": "閱讀訊息",

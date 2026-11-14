@@ -1,4 +1,9 @@
 {
+  "settingsSyncNotices": "Fortschrittsanzeigen unten links",
+  "settingsSyncNoticesDescription": "Status der Hintergrundsynchronisierung. Hinweise zu Verschlüsselung und Aktionen bleiben sichtbar.",
+  "settingsSyncNoticesAll": "Alle anzeigen",
+  "settingsSyncNoticesErrors": "Nur Fehler",
+  "settingsSyncNoticesHidden": "Alle ausblenden",
   "chatAxichatInviteAddCompact": "Axichat-Einladung hinzufügen",
   "conversationAccountXmppOnly": "Nur XMPP",
   "conversationAccountEmailOnly": "Nur E-Mail",
@@ -1498,6 +1503,7 @@
   "chatsCreateChatRoomTitle": "Chatraum erstellen",
   "chatsCreateChatRoomAction": "Raum erstellen",
   "chatsRoomNamePlaceholder": "Raumname",
+  "chatsRoomAccountHint": "Diese Gruppe verwendet {account}. Verknüpfte Konten können keine Gruppen erstellen.",
   "chatsRoomNameRequiredError": "Der Raumname darf nicht leer sein.",
   "chatsRoomNameInvalidCharacterError": "Raumnamen dürfen das Zeichen {character} nicht enthalten.",
   "@chatsRoomNameInvalidCharacterError": {
@@ -4263,7 +4269,7 @@
   "messageRequestMoveToRequests": "Zu Anfragen verschieben",
   "messageRequestUpdateFailed": "Diese Nachrichtenanfrage konnte nicht aktualisiert werden.",
   "settingsUnknownSendersChats": "Unbekannte Absender in Chats anzeigen",
-  "settingsUnknownSendersChatsDescription": "Wenn deaktiviert, erscheinen nicht angenommene Unterhaltungen unter Unbekannte Absender in Kontakte. Angenommene Unterhaltungen und einzeln gewählte Ablagen bleiben erhalten.",
+  "settingsUnknownSendersChatsDescription": "Wenn deaktiviert: Kontakte → Unbekannte Absender.",
   "messageRequestsWithCount": "Unbekannte Absender ({count})",
   "providerSpamNotSpam": "Kein Spam",
   "providerSpamPreview": "Nachricht lesen",

@@ -225,6 +225,14 @@ class _AxiToasterState extends State<ShadToaster>
                   end: 0,
                   duration: context.motion.composerBannerTransitionDuration,
                 ),
+                SlideEffect(
+                  begin: Offset.zero,
+                  end: alignment.y <= 0
+                      ? -context.motion.pageVerticalSlideOffset
+                      : context.motion.pageVerticalSlideOffset,
+                  duration: context.motion.composerBannerTransitionDuration,
+                  curve: Curves.easeInCubic,
+                ),
               ];
 
     return ShadToasterScope(

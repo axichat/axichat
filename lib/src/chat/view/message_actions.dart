@@ -184,7 +184,7 @@ List<AxiMenuAction> messageActions(
     if (canDelete)
       AxiMenuAction(
         key: (detailId, 'delete-for-me'),
-        label: deleteFromMailbox ? l10n.chatDeleteEmail : l10n.commonDelete,
+        label: l10n.commonDelete,
         icon: LucideIcons.trash2,
         destructive: true,
         enabled: !deletionPending && onDelete != null,

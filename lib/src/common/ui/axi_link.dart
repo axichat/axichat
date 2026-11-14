@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
@@ -119,7 +120,12 @@ void _showSnackbar(BuildContext context, String message) {
   if (messenger == null) return;
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(
+      AxiSnackBar(
+        content: Text(message),
+        duration: context.motion.shortSnackBarDuration,
+      ),
+    );
 }
 
 class AxiLinkDetector extends StatelessWidget {

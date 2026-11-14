@@ -716,7 +716,9 @@ class _NexusTabViews extends StatelessWidget {
             resizeToAvoidBottomInset: false,
             extendBodyBehindAppBar: true,
             body: tab.body,
-            floatingActionButtonAnimator: const _ScaleOnlyFabAnimator(),
+            floatingActionButtonAnimator: context.reduceOrnamentalMotion
+                ? FloatingActionButtonAnimator.noAnimation
+                : const AxiFabAnimator(),
             floatingActionButton: floatingActionButton == null
                 ? null
                 : Padding(

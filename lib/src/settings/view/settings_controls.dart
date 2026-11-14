@@ -276,6 +276,21 @@ class _SettingsControlsState extends State<SettingsControls> {
             if (canRequestNotifications &&
                 context.watch<Capability>().canForegroundService)
               const NotificationRequest(),
+            _SettingsSwitchRow(
+              title: context.l10n.settingsUnknownSendersChats,
+              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
+              state: state,
+              settingId: GlobalSettingId.unknownSenderPolicy,
+              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
+              chats: chatItems,
+              contentPadding: switchPadding,
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setUnknownSenderPolicy(
+                    enabled
+                        ? UnknownSenderPolicy.chats
+                        : UnknownSenderPolicy.requests,
+                  ),
+            ),
             if (!context.designMode.isRefined) ...[
               _SettingsActionButton(
                 iconData: LucideIcons.link,
@@ -592,6 +607,34 @@ class _SettingsControlsState extends State<SettingsControls> {
               onChanged: (lowMotion) =>
                   context.read<SettingsCubit>().setLowMotion(lowMotion),
             ),
+            _SettingsControlRow(
+              title: context.l10n.settingsSyncNotices,
+              subtitle: context.l10n.settingsSyncNoticesDescription,
+              state: state,
+              settingId: GlobalSettingId.reconnectOverlayVisibility,
+              chats: chatItems,
+              contentPadding: compactTilePadding,
+              trailing: AxiDropdown<ReconnectOverlayVisibility>(
+                value: state.reconnectOverlayVisibility,
+                maxWidth: sizing.menuMaxWidth,
+                busy: state.isGlobalSettingLoading(
+                  GlobalSettingId.reconnectOverlayVisibility,
+                ),
+                onChanged: (visibility) => context
+                    .read<SettingsCubit>()
+                    .setReconnectOverlayVisibility(visibility),
+                options: [
+                  for (final visibility in ReconnectOverlayVisibility.values)
+                    AxiDropdownOption(
+                      value: visibility,
+                      label: visibility.label(context.l10n),
+                      child: Text(visibility.label(context.l10n)),
+                    ),
+                ],
+                selectedBuilder: (context, visibility) =>
+                    Text(visibility.label(context.l10n)),
+              ),
+            ),
             _SettingsSwitchRow(
               title: context.l10n.settingsColorfulAvatars,
               subtitle: context.l10n.settingsColorfulAvatarsDescription,
@@ -700,6 +743,13 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            OfflineAccessSetting(contentPadding: switchPadding),
+            _EmailEncryptionBetaRow(
+              settingsState: state,
+              emailEnabled: emailEnabled,
+              chats: chatItems,
+              contentPadding: switchPadding,
+            ),
             _SettingsActionButton(
               iconData: LucideIcons.userX,
               label: context.l10n.profileBlocklistTitle,
@@ -707,34 +757,12 @@ class _SettingsControlsState extends State<SettingsControls> {
                   widget.onBlocklist ??
                   () => context.push(const BlocklistRoute().location),
             ),
-            OfflineAccessSetting(contentPadding: switchPadding),
             const ProfileFingerprint(),
-            _EmailEncryptionBetaRow(
-              settingsState: state,
-              emailEnabled: emailEnabled,
-              chats: chatItems,
-              contentPadding: switchPadding,
-            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.chatPreferences,
               label: context.l10n.settingsSectionChats,
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsUnknownSendersChats,
-              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
-              state: state,
-              settingId: GlobalSettingId.unknownSenderPolicy,
-              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setUnknownSenderPolicy(
-                    enabled
-                        ? UnknownSenderPolicy.chats
-                        : UnknownSenderPolicy.requests,
-                  ),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsChatSendOnEnter,
@@ -1600,7 +1628,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
                 ),
           state: widget.settingsState,
           settingId: GlobalSettingId.emailEncryptionBeta,
-          keepControlInline: true,
           chats: widget.chats,
           contentPadding: widget.contentPadding,
           trailing: Semantics(
@@ -1935,7 +1962,6 @@ class _SettingsControlRow extends StatelessWidget {
     this.subtitle,
     this.contentPadding,
     this.minTileHeight,
-    this.keepControlInline = false,
   });
 
   final String title;
@@ -1948,11 +1974,9 @@ class _SettingsControlRow extends StatelessWidget {
   final String? subtitle;
   final EdgeInsetsGeometry? contentPadding;
   final double? minTileHeight;
-  final bool keepControlInline;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
     final chatSettingId = _chatOverrideSettingFor(settingId);
     final overrideChats = chatSettingId == null
         ? const <Chat>[]
@@ -1967,33 +1991,17 @@ class _SettingsControlRow extends StatelessWidget {
       onRetry: statusKind == _SettingsStatusKind.notSaved
           ? () => context.read<SettingsCubit>().retrySettingSave(settingId)
           : null,
-    );
-    final control = _SettingsTrailingControl(
-      loading: state.isGlobalSettingLoading(settingId),
-      child: trailing,
+      trailing: _SettingsTrailingControl(
+        loading: state.isGlobalSettingLoading(settingId),
+        child: trailing,
+      ),
     );
     return AxiListTile(
       paintSurface: false,
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MergeSemantics(
-            child: keepControlInline
-                ? Row(
-                    children: [
-                      Expanded(child: text),
-                      SizedBox(width: spacing.m),
-                      control,
-                    ],
-                  )
-                : OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: spacing.m,
-                    overflowSpacing: spacing.s,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    children: [text, control],
-                  ),
-          ),
+          MergeSemantics(child: text),
           if (chatSettingId != null)
             _SettingsOverrideSummary(
               chats: overrideChats,
@@ -2014,6 +2022,7 @@ class _SettingsControlText extends StatelessWidget {
   const _SettingsControlText({
     required this.title,
     required this.statusKind,
+    required this.trailing,
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
@@ -2026,54 +2035,60 @@ class _SettingsControlText extends StatelessWidget {
   final String? subtitle;
   final _SettingsStatusKind? statusKind;
   final VoidCallback? onRetry;
+  final Widget trailing;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final trimmedSubtitle = subtitle?.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AxiSelectionArea(
-          child: Wrap(
-            spacing: spacing.s,
-            runSpacing: spacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(title, style: context.textTheme.small.strong),
-              if (titleChipLabel != null) ...[
-                AxiStatusChip(
-                  label: titleChipLabel!,
-                  tone: titleChipTone,
-                  maxLines: null,
-                ),
+    final heading = AxiSelectionArea(
+      child: Wrap(
+        spacing: spacing.s,
+        runSpacing: spacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(title, style: context.textTheme.small.strong),
+          if (titleChipLabel != null)
+            AxiStatusChip(
+              label: titleChipLabel!,
+              tone: titleChipTone,
+              maxLines: null,
+            ),
+        ],
+      ),
+    );
+    return AxiAdaptiveRow(
+      wrapWhenNeeded: false,
+      trailing: trailing,
+      leading: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading,
+          if (trimmedSubtitle != null && trimmedSubtitle.isNotEmpty) ...[
+            SizedBox(height: spacing.xs),
+            AxiSelectionArea(
+              child: Text(trimmedSubtitle, style: context.textTheme.muted),
+            ),
+          ],
+          if (statusKind != null) ...[
+            SizedBox(height: spacing.s),
+            Wrap(
+              spacing: spacing.s,
+              runSpacing: spacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _SettingsStatusChip(kind: statusKind!),
+                if (onRetry != null)
+                  AxiButton.outline(
+                    onPressed: onRetry,
+                    child: Text(context.l10n.commonRetry),
+                  ),
               ],
-            ],
-          ),
-        ),
-        if (trimmedSubtitle != null && trimmedSubtitle.isNotEmpty) ...[
-          SizedBox(height: spacing.xs),
-          AxiSelectionArea(
-            child: Text(trimmedSubtitle, style: context.textTheme.muted),
-          ),
+            ),
+          ],
         ],
-        if (statusKind != null) ...[
-          SizedBox(height: spacing.s),
-          Wrap(
-            spacing: spacing.s,
-            runSpacing: spacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _SettingsStatusChip(kind: statusKind!),
-              if (onRetry != null)
-                AxiButton.outline(
-                  onPressed: onRetry,
-                  child: Text(context.l10n.commonRetry),
-                ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -2260,19 +2275,11 @@ class _SettingsShortcutSwitchRow extends StatelessWidget {
     return AxiListTile(
       paintSurface: false,
       titleWidget: MergeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: _SettingsControlText(
-                title: title,
-                subtitle: subtitle,
-                statusKind: statusKind,
-              ),
-            ),
-            SizedBox(width: context.spacing.m),
-            AxiSwitch(value: value, onChanged: onChanged),
-          ],
+        child: _SettingsControlText(
+          title: title,
+          subtitle: subtitle,
+          statusKind: statusKind,
+          trailing: AxiSwitch(value: value, onChanged: onChanged),
         ),
       ),
       minTileHeight: context.sizing.listButtonHeight,
@@ -2310,7 +2317,6 @@ class _SettingsSwitchRow extends StatelessWidget {
     return _SettingsControlRow(
       title: title,
       subtitle: subtitle,
-      keepControlInline: true,
       state: state,
       settingId: settingId,
       chats: chats,
@@ -2794,7 +2800,14 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   }
 
   void _handleSent() {
-    if (_formFocus.hasFocus) _actionFocus.requestFocus();
+    if (_formFocus.hasFocus) {
+      if (FocusManager.instance.highlightMode ==
+          FocusHighlightMode.traditional) {
+        _actionFocus.requestFocus();
+      } else {
+        _formFocus.unfocus();
+      }
+    }
     setState(() {
       _expanded = false;
     });
@@ -2811,14 +2824,35 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
           onPressed: _toggleFeedback,
           focusNode: _actionFocus,
         ),
-        FocusScope(
-          node: _formFocus,
-          child: _FeedbackFormCard(
-            visible: _expanded,
-            recipientAddress: widget.recipientAddress,
-            accountJid: widget.accountJid,
-            promptActionsVisible: false,
-            onSent: _handleSent,
+        AnimatedSize(
+          duration: context.reduceOrnamentalMotion
+              ? Duration.zero
+              : context.motion.composerBannerTransitionDuration,
+          alignment: Alignment.topCenter,
+          onEnd: () {
+            final formContext = _formFocus.context;
+            if (_expanded && formContext != null) {
+              unawaited(
+                Scrollable.ensureVisible(
+                  formContext,
+                  duration: context.reduceOrnamentalMotion
+                      ? Duration.zero
+                      : context.motion.composerBannerTransitionDuration,
+                  alignmentPolicy:
+                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                ),
+              );
+            }
+          },
+          child: FocusScope(
+            node: _formFocus,
+            child: _FeedbackFormCard(
+              visible: _expanded,
+              recipientAddress: widget.recipientAddress,
+              accountJid: widget.accountJid,
+              promptActionsVisible: false,
+              onSent: _handleSent,
+            ),
           ),
         ),
       ],

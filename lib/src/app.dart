@@ -1383,7 +1383,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                             return;
                           }
                           scaffoldMessenger?.showSnackBar(
-                            SnackBar(
+                            AxiSnackBar(
                               duration: context.motion.longSnackBarDuration,
                               content: Text(noticeText),
                             ),

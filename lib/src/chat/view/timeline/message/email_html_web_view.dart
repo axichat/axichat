@@ -1856,8 +1856,12 @@ String _buildEmailWebViewThemeStyle({
   required Color backgroundColor,
   required double baseFontSize,
   double textScaleFactor = 1,
+  Color? textColor,
+  Color? linkColor,
 }) {
-  final fallbackBackgroundColor = brightness == Brightness.dark
+  final fallbackBackgroundColor = textColor != null
+      ? backgroundColor
+      : brightness == Brightness.dark
       ? const Color(0xFFFFFFFF)
       : backgroundColor;
   final baseFontSizeCss = _emailWebViewCssPixels(baseFontSize);
@@ -1928,6 +1932,20 @@ html, body {
   box-sizing: border-box !important;
 }
 $layoutStyle
+${textColor == null ? '' : '''
+body, body * {
+  color: ${_emailWebViewCssColor(textColor)} !important;
+  background-color: transparent !important;
+}
+html, body {
+  background-color: ${_emailWebViewCssColor(backgroundColor)} !important;
+}
+'''}
+${linkColor == null ? '' : '''
+a, a * {
+  color: ${_emailWebViewCssColor(linkColor)} !important;
+}
+'''}
 </style>
 ''';
 }
@@ -1937,11 +1955,15 @@ String buildEmailWebViewThemeStyle({
   required Color backgroundColor,
   required double baseFontSize,
   double textScaleFactor = 1,
+  Color? textColor,
+  Color? linkColor,
 }) => _buildEmailWebViewThemeStyle(
   brightness: brightness,
   backgroundColor: backgroundColor,
   baseFontSize: baseFontSize,
   textScaleFactor: textScaleFactor,
+  textColor: textColor,
+  linkColor: linkColor,
 );
 
 @visibleForTesting
@@ -1950,11 +1972,15 @@ String buildEmailWebViewThemeStyleForTesting({
   required Color backgroundColor,
   required double baseFontSize,
   double textScaleFactor = 1,
+  Color? textColor,
+  Color? linkColor,
 }) => buildEmailWebViewThemeStyle(
   brightness: brightness,
   backgroundColor: backgroundColor,
   baseFontSize: baseFontSize,
   textScaleFactor: textScaleFactor,
+  textColor: textColor,
+  linkColor: linkColor,
 );
 
 enum _EmailHtmlWebViewMode { embedded, scrollable }
@@ -2119,6 +2145,8 @@ final class _PreparedEmailHtmlInput {
     required this.simplifyLayout,
     required this.brightness,
     required this.backgroundColor,
+    required this.textColor,
+    required this.linkColor,
     required this.baseFontSize,
     required this.textScaleFactor,
   });
@@ -2130,6 +2158,8 @@ final class _PreparedEmailHtmlInput {
   final bool simplifyLayout;
   final Brightness brightness;
   final Color backgroundColor;
+  final Color textColor;
+  final Color linkColor;
   final double baseFontSize;
   final double textScaleFactor;
 
@@ -2141,6 +2171,8 @@ final class _PreparedEmailHtmlInput {
     simplifyLayout,
     brightness,
     backgroundColor.toARGB32(),
+    textColor.toARGB32(),
+    linkColor.toARGB32(),
     baseFontSize,
     textScaleFactor,
   );
@@ -2155,6 +2187,8 @@ final class _PreparedEmailHtmlInput {
         other.simplifyLayout == simplifyLayout &&
         other.brightness == brightness &&
         other.backgroundColor == backgroundColor &&
+        other.textColor == textColor &&
+        other.linkColor == linkColor &&
         other.baseFontSize == baseFontSize &&
         other.textScaleFactor == textScaleFactor;
   }
@@ -2668,6 +2702,8 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       simplifyLayout: widget.simplifyLayout,
       brightness: brightness,
       backgroundColor: widget.backgroundColor,
+      textColor: widget.textColor,
+      linkColor: widget.linkColor,
       baseFontSize: widget.baseFontSize,
       textScaleFactor: _textScaleFactor,
     );
@@ -4143,6 +4179,16 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       backgroundColor: widget.backgroundColor,
       baseFontSize: widget.baseFontSize,
       textScaleFactor: _textScaleFactor,
+      textColor:
+          widget.simplifyLayout &&
+              widget.contentMode == EmailHtmlContentMode.safe
+          ? widget.textColor
+          : null,
+      linkColor:
+          widget.simplifyLayout &&
+              widget.contentMode == EmailHtmlContentMode.safe
+          ? widget.linkColor
+          : null,
     );
   }
 

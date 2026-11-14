@@ -742,6 +742,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           )
                         : null;
                     final composerErrorMessage =
+                        owner._inlineComposerError ??
                         composerErrorKey?.label(context.l10n) ??
                         providerConnectionMessage;
                     final encryptionErrorMessage =
@@ -758,13 +759,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                             chatEntity!.chatId,
                           )
                         : null;
-                    final onComposerErrorCleared =
-                        composerErrorKey == null ||
-                            (!isLinkedEmailChat &&
-                                state.emailSyncState.requiresAttention &&
-                                composerErrorKey ==
-                                    ChatMessageKey
-                                        .messageErrorServiceUnavailable)
+                    final VoidCallback? onComposerErrorCleared =
+                        owner._inlineComposerError != null
+                        ? owner._clearInlineComposerError
+                        : composerErrorKey == null ||
+                              (!isLinkedEmailChat &&
+                                  state.emailSyncState.requiresAttention &&
+                                  composerErrorKey ==
+                                      ChatMessageKey
+                                          .messageErrorServiceUnavailable)
                         ? null
                         : () => locate<ChatBloc>().add(
                             const ChatComposerErrorCleared(),

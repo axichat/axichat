@@ -5538,6 +5538,36 @@ abstract class AppLocalizations {
   /// **'Pauses decorative animations. Also follows your system setting.'**
   String get settingsLowMotionDescription;
 
+  /// No description provided for @settingsSyncNotices.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom-left progress overlays'**
+  String get settingsSyncNotices;
+
+  /// No description provided for @settingsSyncNoticesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Background sync updates. Encryption and action feedback stays visible.'**
+  String get settingsSyncNoticesDescription;
+
+  /// No description provided for @settingsSyncNoticesAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get settingsSyncNoticesAll;
+
+  /// No description provided for @settingsSyncNoticesErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'Errors only'**
+  String get settingsSyncNoticesErrors;
+
+  /// No description provided for @settingsSyncNoticesHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide all'**
+  String get settingsSyncNoticesHidden;
+
   /// No description provided for @settingsSectionChats.
   ///
   /// In en, this message translates to:
@@ -7517,6 +7547,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Name'**
   String get chatsRoomNamePlaceholder;
+
+  /// No description provided for @chatsRoomAccountHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This group will use {account}. Linked accounts can’t create groups.'**
+  String chatsRoomAccountHint(String account);
 
   /// No description provided for @chatsRoomNameRequiredError.
   ///
@@ -17292,7 +17328,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnknownSendersChatsDescription.
   ///
   /// In en, this message translates to:
-  /// **'When off, unaccepted conversations appear in Unknown senders in Contacts. Accepted conversations and individual placement choices are kept.'**
+  /// **'When off, these appear in Contacts → Unknown senders.'**
   String get settingsUnknownSendersChatsDescription;
 
   /// No description provided for @messageRequestsWithCount.

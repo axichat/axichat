@@ -19,12 +19,14 @@ class AxiStatusChip extends StatelessWidget {
     this.tone = AxiStatusChipTone.neutral,
     this.maxLines = 1,
     this.style,
+    this.prefix,
   });
 
   final String label;
   final AxiStatusChipTone tone;
   final int? maxLines;
   final TextStyle? style;
+  final String? prefix;
 
   @override
   Widget build(BuildContext context) {
@@ -37,8 +39,19 @@ class AxiStatusChip extends StatelessWidget {
       AxiStatusChipTone.error => colors.destructive,
       AxiStatusChipTone.neutral => colors.mutedForeground,
     };
-    return Text(
-      label,
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (prefix != null)
+            TextSpan(
+              text: '$prefix: ',
+              style: (style ?? context.textTheme.small).copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+          TextSpan(text: label),
+        ],
+      ),
       maxLines: maxLines,
       overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
       style: (style ?? context.textTheme.small).copyWith(color: foreground),

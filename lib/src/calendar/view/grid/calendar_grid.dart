@@ -1215,9 +1215,10 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!mounted) {
       return;
     }
-    FeedbackSystem.showSuccess(
+    FeedbackSystem.showExplanation(
       context,
       context.l10n.calendarTaskCopiedToClipboard,
+      tone: FeedbackTone.success,
     );
   }
 

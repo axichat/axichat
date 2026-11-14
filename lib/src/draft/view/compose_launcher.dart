@@ -273,7 +273,7 @@ class _ComposeSourceReturnButtonState extends State<ComposeSourceReturnButton> {
   }
 
   @override
-  Widget build(BuildContext context) => AxiButton.outline(
+  Widget build(BuildContext context) => AxiButton.ghost(
     busy: _returning,
     onPressed: _returning ? null : _returnToSource,
     child: Text(context.l10n.chatHistoryReturnToMessage),

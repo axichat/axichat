@@ -69,11 +69,13 @@ class AxiMenuDismissScope extends InheritedWidget {
     required this.dismiss,
     this.onTraverseOutside,
     this.autofocus = true,
+    this.requestFocus = true,
     required super.child,
   });
 
   final VoidCallback dismiss;
   final bool autofocus;
+  final bool requestFocus;
   final ValueChanged<bool>? onTraverseOutside;
 
   static AxiMenuDismissScope? maybeOf(BuildContext context) =>
@@ -82,6 +84,7 @@ class AxiMenuDismissScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AxiMenuDismissScope oldWidget) =>
       autofocus != oldWidget.autofocus ||
+      requestFocus != oldWidget.requestFocus ||
       dismiss != oldWidget.dismiss ||
       onTraverseOutside != oldWidget.onTraverseOutside;
 }
@@ -282,7 +285,9 @@ class _AxiMenuState extends State<AxiMenu> {
           borderColor: context.colorScheme.border,
           child: Focus(
             focusNode: _menuFocusNode,
-            autofocus: !autofocus,
+            autofocus:
+                !autofocus &&
+                (AxiMenuDismissScope.maybeOf(context)?.requestFocus ?? true),
             onKeyEvent: _enterMenu,
             onFocusChange: (focused) {
               if (!focused ||

@@ -375,8 +375,25 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }) {
     final knownSender = _knownSender;
     final hasNonSpamMessages = _hasNonSpamMessages;
-    final query = select(table).join(const [])
-      ..addColumns([knownSender, hasNonSpamMessages]);
+    final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
+    const previewRowId = CustomExpression<int>(
+      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid AND timestamp = chats.last_change_timestamp ORDER BY rowid DESC LIMIT 1)',
+    );
+    final query =
+        select(table).join([
+          leftOuterJoin(
+            previewMessage,
+            previewMessage.rowId.equalsExp(previewRowId),
+            useColumns: false,
+          ),
+        ])..addColumns([
+          knownSender,
+          hasNonSpamMessages,
+          previewMessage.subject,
+          previewMessage.body,
+          previewMessage.deltaMsgId,
+          previewMessage.deltaChatId,
+        ]);
     if (predicate != null) {
       query.where(predicate);
     }
@@ -390,14 +407,35 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     if (limit != null) {
       query.limit(limit, offset: offset);
     }
-    return query.map(
-      (row) => row
-          .readTable(table)
-          .copyWith(
-            knownSender: row.read(knownSender) == true,
-            hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-          ),
-    );
+    return query.map((row) {
+      final chat = row.readTable(table);
+      final subject = row.read(previewMessage.subject);
+      final body = row.read(previewMessage.body);
+      return chat.copyWith(
+        knownSender: row.read(knownSender) == true,
+        hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
+        lastMessagePreview:
+            (row.read(previewMessage.deltaMsgId) != null ||
+                    row.read(previewMessage.deltaChatId) != null) &&
+                ChatSubjectCodec.previewEmailText(
+                      body: body?.trim(),
+                      subject: subject,
+                    ) ==
+                    chat.lastMessage
+            ? (
+                subject: subject,
+                body: ChatSubjectCodec.previewBodyText(
+                  subject == null || subject.trim().isEmpty
+                      ? body
+                      : ChatSubjectCodec.stripRepeatedSubject(
+                          body: body,
+                          subject: subject,
+                        ),
+                ),
+              )
+            : null,
+      );
+    });
   }
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {

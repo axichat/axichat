@@ -973,6 +973,7 @@ class _ChatState extends State<Chat> {
       _savingInlineDraft ||
       _discardingInlineDraft;
   var _inlineComposerRevision = 0;
+  String? _inlineComposerError;
   Set<String> _inlineSubmittedStagedPaths = const <String>{};
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
   CancelableCompleter<void>? _inlineAttachmentPreparationCancellation;
@@ -1149,6 +1150,7 @@ class _ChatState extends State<Chat> {
 
   void _handleComposerTextChanged(String text) {
     _composerEditRequest = null;
+    _clearInlineComposerError();
     final hasText = text.isNotEmpty;
     final chatState = context.read<ChatBloc>().state;
     final settings = context.read<SettingsCubit>().state;
@@ -1179,6 +1181,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _resetRecipientsForChat(chat_models.Chat? chat) {
+    _inlineComposerError = null;
     final jid = chat?.chatId;
     final pinnedTarget = chat == null
         ? null
@@ -1260,9 +1263,7 @@ class _ChatState extends State<Chat> {
     if (_inlineComposerEditingLocked) return false;
     final addError = _recipientAddError(target);
     if (addError != null) {
-      ShadToaster.maybeOf(
-        context,
-      )?.show(FeedbackToast.warning(message: addError));
+      _showInlineComposerError(addError);
       return false;
     }
     final index = _recipients.indexWhere((recipient) {
@@ -1274,6 +1275,7 @@ class _ChatState extends State<Chat> {
         ..[index] = recipient.withIncluded(true);
       setState(() {
         _recipients = updated;
+        _inlineComposerError = null;
         _clearInlineRetryTransportOverride();
       });
       _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
@@ -1284,6 +1286,7 @@ class _ChatState extends State<Chat> {
         ..._recipients,
         ComposerRecipient(target: target, included: true),
       ];
+      _inlineComposerError = null;
       _clearInlineRetryTransportOverride();
     });
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
@@ -1300,6 +1303,7 @@ class _ChatState extends State<Chat> {
     if (updated.length == _recipients.length) return;
     setState(() {
       _recipients = updated;
+      _inlineComposerError = null;
       _clearInlineRetryTransportOverride();
     });
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
@@ -5336,6 +5340,7 @@ class _ChatState extends State<Chat> {
     }
     _lastSubjectValue = text;
     _composerEditRequest = null;
+    _clearInlineComposerError();
     if (mounted) {
       setState(_clearInlineRetryTransportOverride);
     }
@@ -5787,7 +5792,22 @@ class _ChatState extends State<Chat> {
     if (messenger == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        AxiSnackBar(
+          content: Text(message),
+          duration: context.motion.shortSnackBarDuration,
+        ),
+      );
+  }
+
+  void _showInlineComposerError(String message) {
+    if (!mounted) return;
+    setState(() => _inlineComposerError = message);
+  }
+
+  void _clearInlineComposerError() {
+    if (!mounted || _inlineComposerError == null) return;
+    setState(() => _inlineComposerError = null);
   }
 
   Future<void> _awaitInlineAttachmentPreparationIfNeeded() async {
@@ -5868,6 +5888,7 @@ class _ChatState extends State<Chat> {
     required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
   }) {
+    _clearInlineComposerError();
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
     }
@@ -5927,7 +5948,7 @@ class _ChatState extends State<Chat> {
     if (pendingAttachments.any(
       (attachment) => attachment.status != PendingAttachmentStatus.queued,
     )) {
-      _showSnackbar(l10n.chatAttachmentFailed);
+      _showInlineComposerError(l10n.chatAttachmentFailed);
       return;
     }
     final hasPreparingAttachments = pendingAttachments.any(
@@ -5966,7 +5987,7 @@ class _ChatState extends State<Chat> {
           quotedMessage: submittedQuote,
         ) >
         composeRecipientLimit) {
-      _showSnackbar(
+      _showInlineComposerError(
         context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
       );
       return;
@@ -5993,7 +6014,7 @@ class _ChatState extends State<Chat> {
       submittedSignature,
       _currentInlineDraftSignature(chatState),
     )) {
-      _showSnackbar(l10n.chatComposerSendFailed);
+      _showInlineComposerError(l10n.chatComposerSendFailed);
       return;
     }
     final inlineComposerDraftId = _inlineComposerDraftId;
@@ -6067,7 +6088,9 @@ class _ChatState extends State<Chat> {
     });
     if (outcome.completed) {
       if (outcome.remainingDraft != null) {
-        _showSnackbar(context.l10n.draftSentClearFailed);
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.draftSentClearFailed),
+        );
       }
       await _handleInlineComposerSendComplete(
         preserveTextInputFocus: composerHadInputFocus,
@@ -6140,6 +6163,7 @@ class _ChatState extends State<Chat> {
         recipients.includedRecipients.visibleRecipientAddresses;
     final decision = await confirmEmailSend(
       context,
+      requestFocus: !FocusManager.instance.isTextInputFocused,
       recipients: draftRecipients,
       body: body,
       attachmentNames: attachmentNames,
@@ -6159,7 +6183,7 @@ class _ChatState extends State<Chat> {
     if (_recipientInputController.text.trim().isEmpty) {
       return true;
     }
-    _showSnackbar(context.l10n.composerPendingRecipientRequired);
+    _showInlineComposerError(context.l10n.composerPendingRecipientRequired);
     FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
       _recipientInputFocusNode,
     );
@@ -6241,6 +6265,7 @@ class _ChatState extends State<Chat> {
   }
 
   Future<bool> _saveComposerAsDraft() async {
+    _clearInlineComposerError();
     if (!_recipients.canSaveDraft) return false;
     if (!_requireResolvedRecipientInput()) {
       return false;
@@ -6254,7 +6279,7 @@ class _ChatState extends State<Chat> {
     final chatState = context.read<ChatBloc>().state;
     final chat = chatState.chat;
     if (chat == null) {
-      _showSnackbar(l10n.chatDraftUnavailable);
+      _showInlineComposerError(l10n.chatDraftUnavailable);
       return false;
     }
     final body = _normalizedInlineDraftBody(
@@ -6270,7 +6295,7 @@ class _ChatState extends State<Chat> {
         .map((pending) => pending.attachment)
         .toList();
     if (pendingAttachments.any((pending) => pending.isPreparing)) {
-      _showSnackbar(l10n.chatAttachmentFailed);
+      _showInlineComposerError(l10n.chatAttachmentFailed);
       return false;
     }
     final quotedDraft = _quotedDraft;
@@ -6281,7 +6306,7 @@ class _ChatState extends State<Chat> {
           );
     if (!mounted) return false;
     if (quotedDraft != null && quoteTarget == null) {
-      _showSnackbar(context.l10n.chatDraftUnavailable);
+      _showInlineComposerError(context.l10n.chatDraftUnavailable);
       return false;
     }
     final recipients = _recipients.includedRecipients.recipientKeys;
@@ -6292,7 +6317,7 @@ class _ChatState extends State<Chat> {
         attachments.isEmpty &&
         quoteTarget == null) {
       if (!allowRecipientOnlyDraft) {
-        _showSnackbar(l10n.chatDraftMissingContent);
+        _showInlineComposerError(l10n.chatDraftMissingContent);
         return false;
       }
     }
@@ -6326,25 +6351,25 @@ class _ChatState extends State<Chat> {
       if (!mounted) {
         return false;
       }
-      _showSnackbar(l10n.chatDraftSaveFailed);
+      _showInlineComposerError(l10n.chatDraftSaveFailed);
       return false;
     } on ComposerAttachmentStagingException {
       if (!mounted) {
         return false;
       }
-      _showSnackbar(l10n.chatDraftSaveFailed);
+      _showInlineComposerError(l10n.chatDraftSaveFailed);
       return false;
     } on FileSystemException {
       if (!mounted) {
         return false;
       }
-      _showSnackbar(l10n.chatDraftSaveFailed);
+      _showInlineComposerError(l10n.chatDraftSaveFailed);
       return false;
     } on DraftMutationException catch (error) {
       if (!mounted) {
         return false;
       }
-      _showSnackbar(
+      _showInlineComposerError(
         error == DraftMutationException.sendInProgress
             ? l10n.draftSendInProgress
             : l10n.draftConflictChanged,
@@ -6382,7 +6407,7 @@ class _ChatState extends State<Chat> {
       await _discardInlineComposer();
     } on XmppException {
       if (mounted) {
-        _showSnackbar(context.l10n.draftDiscardFailed);
+        _showInlineComposerError(context.l10n.draftDiscardFailed);
       }
     } finally {
       if (mounted) {
@@ -6430,6 +6455,7 @@ class _ChatState extends State<Chat> {
   }) {
     _cancelInlineAttachmentPreparation();
     _inlineComposerRevision += 1;
+    _inlineComposerError = null;
     unawaited(
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
     );

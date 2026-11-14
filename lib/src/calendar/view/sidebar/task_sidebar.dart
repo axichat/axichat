@@ -1271,7 +1271,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (!mounted) return Future<void>.value();
     if (_selectionExport case final pending?) return pending;
     if (tasks.isEmpty) {
-      FeedbackSystem.showInfo(context, context.l10n.calendarSelectionNone);
+      FeedbackSystem.showExplanation(
+        context,
+        context.l10n.calendarSelectionNone,
+      );
       return Future<void>.value();
     }
     final operation = _completeSelectionExport(List.of(tasks));

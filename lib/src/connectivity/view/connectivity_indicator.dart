@@ -257,29 +257,30 @@ class _ConnectivityIndicatorContainer extends StatelessWidget {
             key: hiddenKey,
             height: reserveTopInsetWhenHidden ? topInset : 0.0,
           );
-    return AnimatedSize(
-      duration: baseAnimationDuration,
-      curve: Curves.easeInOutCubic,
-      alignment: Alignment.topCenter,
-      child: AnimatedSlide(
-        offset: hasBanner ? Offset.zero : motion.statusBannerSlideOffset,
-        duration: baseAnimationDuration,
-        curve: Curves.easeInOutCubic,
-        child: AnimatedSwitcher(
-          duration: baseAnimationDuration,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (currentChild, previousChildren) => Stack(
-            alignment: Alignment.topCenter,
-            children: currentChild == null
-                ? previousChildren
-                : <Widget>[...previousChildren, currentChild],
-          ),
-          transitionBuilder: (child, animation) =>
-              FadeTransition(opacity: animation, child: child),
+    return AnimatedSwitcher(
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.topCenter,
+        children: currentChild == null
+            ? previousChildren
+            : <Widget>[...previousChildren, currentChild],
+      ),
+      transitionBuilder: (child, animation) => SizeTransition(
+        sizeFactor: animation,
+        alignment: Alignment.topCenter,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: -motion.pageVerticalSlideOffset,
+            end: Offset.zero,
+          ).animate(animation),
           child: child,
         ),
       ),
+      child: child,
     );
   }
 }

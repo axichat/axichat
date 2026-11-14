@@ -3170,6 +3170,22 @@ class AppLocalizationsDe extends AppLocalizations {
       'Pausiert dekorative Animationen und berücksichtigt die Systemeinstellung.';
 
   @override
+  String get settingsSyncNotices => 'Fortschrittsanzeigen unten links';
+
+  @override
+  String get settingsSyncNoticesDescription =>
+      'Status der Hintergrundsynchronisierung. Hinweise zu Verschlüsselung und Aktionen bleiben sichtbar.';
+
+  @override
+  String get settingsSyncNoticesAll => 'Alle anzeigen';
+
+  @override
+  String get settingsSyncNoticesErrors => 'Nur Fehler';
+
+  @override
+  String get settingsSyncNoticesHidden => 'Alle ausblenden';
+
+  @override
   String get settingsSectionChats => 'Chat-Einstellungen';
 
   @override
@@ -4307,6 +4323,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatsRoomNamePlaceholder => 'Raumname';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return 'Diese Gruppe verwendet $account. Verknüpfte Konten können keine Gruppen erstellen.';
+  }
 
   @override
   String get chatsRoomNameRequiredError => 'Der Raumname darf nicht leer sein.';
@@ -10210,7 +10231,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Wenn deaktiviert, erscheinen nicht angenommene Unterhaltungen unter Unbekannte Absender in Kontakte. Angenommene Unterhaltungen und einzeln gewählte Ablagen bleiben erhalten.';
+      'Wenn deaktiviert: Kontakte → Unbekannte Absender.';
 
   @override
   String messageRequestsWithCount(int count) {

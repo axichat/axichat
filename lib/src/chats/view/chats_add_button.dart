@@ -239,12 +239,6 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const PrincipalAccountActionNotice(),
-                      SizedBox(
-                        height: context.designMode.isRefined
-                            ? spacing.m
-                            : spacing.s,
-                      ),
                       Padding(
                         padding: fieldPadding,
                         child: Row(
@@ -283,6 +277,15 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.all(spacing.s),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: PrincipalAccountActionNotice(
+                            messageForAccount: l10n.chatsRoomAccountHint,
+                          ),
                         ),
                       ),
                       if (avatarErrorText != null)

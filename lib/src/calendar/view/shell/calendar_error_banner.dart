@@ -122,7 +122,8 @@ class ErrorSnackBar {
     final scheme = context.colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
-      SnackBar(
+      AxiSnackBar(
+        duration: context.motion.longSnackBarDuration,
         content: Row(
           children: [
             Icon(

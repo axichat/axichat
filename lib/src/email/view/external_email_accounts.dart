@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -151,7 +150,6 @@ class _ExternalEmailAccountList extends StatelessWidget {
                 ),
             ],
           ),
-        HostedAccountAccessButton(label: context.l10n.manageSendingAccess),
         if (management.failure case final failure?)
           Semantics(
             liveRegion: true,

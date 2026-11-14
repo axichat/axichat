@@ -3173,6 +3173,23 @@ class AppLocalizationsFr extends AppLocalizations {
       'Met en pause les animations décoratives et respecte le réglage du système.';
 
   @override
+  String get settingsSyncNotices =>
+      'Indicateurs de progression en bas à gauche';
+
+  @override
+  String get settingsSyncNoticesDescription =>
+      'État de la synchronisation en arrière-plan. Les indications de chiffrement et d’actions restent visibles.';
+
+  @override
+  String get settingsSyncNoticesAll => 'Tout afficher';
+
+  @override
+  String get settingsSyncNoticesErrors => 'Erreurs uniquement';
+
+  @override
+  String get settingsSyncNoticesHidden => 'Tout masquer';
+
+  @override
   String get settingsSectionChats => 'Préférences de chat';
 
   @override
@@ -4313,6 +4330,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatsRoomNamePlaceholder => 'Nom';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return 'Ce groupe utilisera $account. Les comptes associés ne peuvent pas créer de groupes.';
+  }
 
   @override
   String get chatsRoomNameRequiredError =>
@@ -10240,7 +10262,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Sinon, les conversations non acceptées apparaissent dans Expéditeurs inconnus, dans Contacts. Les conversations acceptées et les emplacements choisis individuellement sont conservés.';
+      'Si désactivé : Contacts → Expéditeurs inconnus.';
 
   @override
   String messageRequestsWithCount(int count) {

@@ -1,4 +1,9 @@
 {
+  "settingsSyncNotices": "Indicadores de progreso abajo a la izquierda",
+  "settingsSyncNoticesDescription": "Estado de la sincronización en segundo plano. Los avisos de cifrado y acciones siguen visibles.",
+  "settingsSyncNoticesAll": "Mostrar todos",
+  "settingsSyncNoticesErrors": "Solo errores",
+  "settingsSyncNoticesHidden": "Ocultar todos",
   "chatAxichatInviteAddCompact": "Añadir invitación de Axichat",
   "conversationAccountXmppOnly": "Solo XMPP",
   "conversationAccountEmailOnly": "Solo correo",
@@ -1494,6 +1499,7 @@
   "chatsCreateChatRoomTitle": "Crear sala de chat",
   "chatsCreateChatRoomAction": "Crear sala",
   "chatsRoomNamePlaceholder": "Nombre",
+  "chatsRoomAccountHint": "Este grupo usará {account}. Las cuentas vinculadas no pueden crear grupos.",
   "chatsRoomNameRequiredError": "El nombre de la sala no puede estar vacío.",
   "chatsRoomNameInvalidCharacterError": "Los nombres de sala no pueden contener {character}.",
   "@chatsRoomNameInvalidCharacterError": {
@@ -4263,7 +4269,7 @@
   "messageRequestMoveToRequests": "Mover a Solicitudes",
   "messageRequestUpdateFailed": "No se pudo actualizar esta solicitud de mensaje.",
   "settingsUnknownSendersChats": "Mostrar remitentes desconocidos en Chats",
-  "settingsUnknownSendersChatsDescription": "Si está desactivado, las conversaciones sin aceptar aparecen en Remitentes desconocidos, dentro de Contactos. Se conservan las conversaciones aceptadas y las ubicaciones elegidas individualmente.",
+  "settingsUnknownSendersChatsDescription": "Si está desactivado: Contactos → Remitentes desconocidos.",
   "messageRequestsWithCount": "Remitentes desconocidos ({count})",
   "providerSpamNotSpam": "No es spam",
   "providerSpamPreview": "Leer mensaje",

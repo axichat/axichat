@@ -3155,6 +3155,23 @@ class AppLocalizationsEs extends AppLocalizations {
       'Pausa las animaciones decorativas y respeta el ajuste del sistema.';
 
   @override
+  String get settingsSyncNotices =>
+      'Indicadores de progreso abajo a la izquierda';
+
+  @override
+  String get settingsSyncNoticesDescription =>
+      'Estado de la sincronización en segundo plano. Los avisos de cifrado y acciones siguen visibles.';
+
+  @override
+  String get settingsSyncNoticesAll => 'Mostrar todos';
+
+  @override
+  String get settingsSyncNoticesErrors => 'Solo errores';
+
+  @override
+  String get settingsSyncNoticesHidden => 'Ocultar todos';
+
+  @override
   String get settingsSectionChats => 'Preferencias de chat';
 
   @override
@@ -4293,6 +4310,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatsRoomNamePlaceholder => 'Nombre';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return 'Este grupo usará $account. Las cuentas vinculadas no pueden crear grupos.';
+  }
 
   @override
   String get chatsRoomNameRequiredError =>
@@ -10193,7 +10215,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      'Si está desactivado, las conversaciones sin aceptar aparecen en Remitentes desconocidos, dentro de Contactos. Se conservan las conversaciones aceptadas y las ubicaciones elegidas individualmente.';
+      'Si está desactivado: Contactos → Remitentes desconocidos.';
 
   @override
   String messageRequestsWithCount(int count) {

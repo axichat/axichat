@@ -389,6 +389,9 @@ class _ProfilePageScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final hideLogoutButton = context.select<AuthenticationCubit, bool>(
+      (cubit) => cubit.passwordWasSkipped,
+    );
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -426,6 +429,11 @@ class _ProfilePageScaffold extends StatelessWidget {
         scrolledUnderElevation: 0,
         shape: Border(bottom: context.borderSide),
         actions: [
+          if (onBack == null && !hideLogoutButton)
+            Padding(
+              padding: EdgeInsets.only(right: spacing.m),
+              child: const LogoutButton(),
+            ),
           if (kEnableDemoChats && demoOffline)
             Padding(
               padding: EdgeInsets.only(right: spacing.m),
@@ -652,9 +660,6 @@ class _ProfileCardSection extends StatelessWidget {
     final l10n = context.l10n;
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, profileState) {
-        final hideLogoutButton = context.select<AuthenticationCubit, bool>(
-          (cubit) => cubit.passwordWasSkipped,
-        );
         final ConnectionState connectionState = _xmppStateFor(
           connectivityState,
           demoOffline: demoOffline,
@@ -734,10 +739,6 @@ class _ProfileCardSection extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (!hideLogoutButton) ...[
-                      SizedBox(width: headerSpacing),
-                      const LogoutButton(),
-                    ],
                   ],
                 ),
               ),

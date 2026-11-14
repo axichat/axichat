@@ -2,7 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -19,7 +21,12 @@ extension AxiDisabledActionFeedback on BuildContext {
     if (messenger == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        AxiSnackBar(
+          content: Text(message),
+          duration: motion.shortSnackBarDuration,
+        ),
+      );
   }
 }
 

@@ -55,7 +55,10 @@ class FolderMessagesList extends StatelessWidget {
           return;
         }
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.l10n.folderRemoveMessageFailed)),
+          AxiSnackBar(
+            content: Text(context.l10n.folderRemoveMessageFailed),
+            duration: context.motion.longSnackBarDuration,
+          ),
         );
       },
       child: BlocBuilder<FoldersCubit, FoldersState>(

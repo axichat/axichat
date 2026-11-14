@@ -20,7 +20,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 enum AddressTransportHintBehavior { autoAcceptHint, promptWithHint }
 
 class PrincipalAccountActionNotice extends StatelessWidget {
-  const PrincipalAccountActionNotice({super.key});
+  const PrincipalAccountActionNotice({super.key, this.messageForAccount});
+
+  final String Function(String account)? messageForAccount;
 
   @override
   Widget build(BuildContext context) =>
@@ -32,6 +34,8 @@ class PrincipalAccountActionNotice extends StatelessWidget {
             child: Text(
               account == null
                   ? context.l10n.conversationAccountUnavailable
+                  : messageForAccount != null
+                  ? messageForAccount!(account)
                   : context.l10n.conversationPrincipalOnly(account),
               style: context.textTheme.muted,
             ),

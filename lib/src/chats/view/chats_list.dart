@@ -1169,7 +1169,10 @@ class _ChatListTileState extends State<ChatListTile> {
                 unreadCutoutVerticalClearance,
           )
         : 0.0;
-    final subtitlePreview = _subtitlePreview(item.lastMessage);
+    final subtitlePreview = _subtitlePreview(
+      item.lastMessage,
+      preview: item.lastMessagePreview,
+    );
     final timestampLabel = item.lastMessage == null
         ? null
         : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
@@ -1491,7 +1494,10 @@ class _ChatListTileState extends State<ChatListTile> {
     return painter.size;
   }
 
-  TextSpan? _subtitlePreview(String? rawMessage) {
+  TextSpan? _subtitlePreview(
+    String? rawMessage, {
+    ({String? subject, String body})? preview,
+  }) {
     final String? trimmed = rawMessage?.trim();
     if (trimmed == null || trimmed.isEmpty) {
       return null;
@@ -1502,7 +1508,7 @@ class _ChatListTileState extends State<ChatListTile> {
     if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
       return TextSpan(text: context.l10n.chatInviteRevokedLabel);
     }
-    final split = ChatSubjectCodec.splitXmppBody(trimmed);
+    final split = preview ?? ChatSubjectCodec.splitXmppBody(trimmed);
     final subject = _collapsePreviewText(split.subject);
     final body = _collapsePreviewText(
       ChatSubjectCodec.previewBodyText(split.body),
@@ -1618,26 +1624,65 @@ class _ChatListTileState extends State<ChatListTile> {
         deleteMessages: deleteMessages,
       );
       if (mounted) {
-        _showMessage(
+        _showConversationFeedback(
+          chat,
           deleteMessages
               ? context.l10n.chatsDeleteSuccess
               : context.l10n.chatsHiddenNotice,
         );
       }
     } on XmppMessageException {
-      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
+      if (mounted) {
+        _showConversationFeedback(
+          chat,
+          context.l10n.chatDeletionFailed,
+          tone: FeedbackTone.error,
+        );
+      }
     } on XmppAbortedException {
-      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
+      if (mounted) {
+        _showConversationFeedback(
+          chat,
+          context.l10n.chatDeletionFailed,
+          tone: FeedbackTone.error,
+        );
+      }
     } on FormatException {
-      if (mounted) _showMessage(context.l10n.chatDeletionFailed);
+      if (mounted) {
+        _showConversationFeedback(
+          chat,
+          context.l10n.chatDeletionFailed,
+          tone: FeedbackTone.error,
+        );
+      }
     }
   }
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
+    ScaffoldMessenger.of(context).showSnackBar(
+      AxiSnackBar(
+        content: Text(message),
+        duration: context.motion.shortSnackBarDuration,
+      ),
+    );
+  }
+
+  void _showConversationFeedback(
+    Chat chat,
+    String message, {
+    FeedbackTone tone = FeedbackTone.success,
+  }) {
+    if (!mounted) return;
+    if (chat.type == ChatType.note ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread) {
+      _showMessage(message);
+      return;
+    }
+    ShadToaster.maybeOf(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    )?.show(FeedbackToast(tone: tone, message: message));
   }
 
   Future<void> _exportChatFromContextMenu(Chat chat) async {
@@ -1796,7 +1841,8 @@ class _ChatListTileState extends State<ChatListTile> {
                     favorited: !chat.favorited,
                   );
                   if (!mounted) return;
-                  _showMessage(
+                  _showConversationFeedback(
+                    chat,
                     chat.favorited
                         ? context.l10n.chatsFavoriteRemoved
                         : context.l10n.chatsFavoriteAdded,
@@ -1818,7 +1864,8 @@ class _ChatListTileState extends State<ChatListTile> {
                     archived: !chat.archived,
                   );
                   if (!mounted) return;
-                  _showMessage(
+                  _showConversationFeedback(
+                    chat,
                     chat.archived
                         ? l10n.chatsArchivedRestored
                         : l10n.chatsArchivedHint,
@@ -1845,7 +1892,11 @@ class _ChatListTileState extends State<ChatListTile> {
                         );
                       } on XmppException {
                         if (mounted) {
-                          _showMessage(context.l10n.messageRequestUpdateFailed);
+                          _showConversationFeedback(
+                            chat,
+                            context.l10n.messageRequestUpdateFailed,
+                            tone: FeedbackTone.error,
+                          );
                         }
                       }
                     },
@@ -1858,9 +1909,7 @@ class _ChatListTileState extends State<ChatListTile> {
       ))
         AxiMenuAction(
           key: (chat.chatId, 'mark-spam'),
-          label: chat.defaultTransport.isEmail
-              ? l10n.chatMarkSenderSpam
-              : l10n.chatReportSpam,
+          label: l10n.providerSpamMoveToSpam,
           description: chat.defaultTransport.isEmail
               ? l10n.spamFilterSenderDescription
               : l10n.spamSourceAxichat,
@@ -1874,7 +1923,11 @@ class _ChatListTileState extends State<ChatListTile> {
                     spam: true,
                   );
                   if (mounted && result == false) {
-                    _showMessage(context.l10n.chatSpamUpdateFailed);
+                    _showConversationFeedback(
+                      chat,
+                      context.l10n.chatSpamUpdateFailed,
+                      tone: FeedbackTone.error,
+                    );
                   }
                 })
               : null,
@@ -1914,7 +1967,8 @@ class _ChatListTileState extends State<ChatListTile> {
                       hidden: !chat.hidden,
                     );
                     if (!mounted) return;
-                    _showMessage(
+                    _showConversationFeedback(
+                      chat,
                       chat.hidden
                           ? l10n.chatsVisibleNotice
                           : l10n.chatsHiddenNotice,

@@ -649,7 +649,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
     if (messenger == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        AxiSnackBar(
+          content: Text(message),
+          duration: context.motion.shortSnackBarDuration,
+        ),
+      );
   }
 }
 
@@ -1122,7 +1127,8 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
             messenger
               ..hideCurrentSnackBar()
               ..showSnackBar(
-                SnackBar(
+                AxiSnackBar(
+                  duration: context.motion.shortSnackBarDuration,
                   content: Text(
                     context.l10n.chatMessageAddRecipientSuccess(recipientName),
                   ),

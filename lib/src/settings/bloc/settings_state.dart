@@ -64,6 +64,18 @@ enum CalendarTaskListSortMode {
   bool get allowsManualReorder => this == CalendarTaskListSortMode.manual;
 }
 
+enum ReconnectOverlayVisibility {
+  all,
+  errorsOnly,
+  hidden;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    all => l10n.settingsSyncNoticesAll,
+    errorsOnly => l10n.settingsSyncNoticesErrors,
+    hidden => l10n.settingsSyncNoticesHidden,
+  };
+}
+
 enum GlobalSettingId {
   language,
   themeMode,
@@ -85,6 +97,7 @@ enum GlobalSettingId {
   emailSendConfirmation,
   typingIndicators,
   lowMotion,
+  reconnectOverlayVisibility,
   colorfulAvatars,
   emailForwardingGuideSeen,
   shareSignature,
@@ -133,6 +146,7 @@ enum GlobalSettingId {
   };
 
   static const Set<GlobalSettingId> deviceOnlySettings = {
+    reconnectOverlayVisibility,
     themeMode,
     colorScheme,
     desktopLayout,
@@ -230,6 +244,8 @@ abstract class SettingsState with _$SettingsState {
     @Default(true) bool emailSendConfirmationEnabled,
     @Default(true) bool indicateTyping,
     @Default(false) bool lowMotion,
+    @Default(ReconnectOverlayVisibility.all)
+    ReconnectOverlayVisibility reconnectOverlayVisibility,
     @Default(true) bool colorfulAvatars,
     @Default(false) bool emailForwardingGuideSeen,
     @Default(true) bool shareTokenSignatureEnabled,

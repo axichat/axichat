@@ -218,11 +218,21 @@ class _ServiceStatusButtonState extends State<_ServiceStatusButton> {
         mode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {
+        final toaster = ShadToaster.maybeOf(context);
+        if (toaster != null) {
+          toaster.show(
+            FeedbackToast.error(
+              message: context.l10n.chatUnableToOpenHost('status.axi.chat'),
+            ),
+          );
+          return;
+        }
         final messenger = ScaffoldMessenger.maybeOf(context);
         messenger
           ?..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
+            AxiSnackBar(
+              duration: context.motion.longSnackBarDuration,
               content: Text(
                 context.l10n.chatUnableToOpenHost('status.axi.chat'),
               ),

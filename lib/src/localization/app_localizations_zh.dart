@@ -2957,6 +2957,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLowMotionDescription => '暂停装饰性动画，同时遵循系统设置。';
 
   @override
+  String get settingsSyncNotices => '左下角进度浮层';
+
+  @override
+  String get settingsSyncNoticesDescription => '后台同步状态。加密和操作反馈仍会显示。';
+
+  @override
+  String get settingsSyncNoticesAll => '显示全部';
+
+  @override
+  String get settingsSyncNoticesErrors => '仅显示错误';
+
+  @override
+  String get settingsSyncNoticesHidden => '全部隐藏';
+
+  @override
   String get settingsSectionChats => '聊天偏好';
 
   @override
@@ -4031,6 +4046,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatsRoomNamePlaceholder => '名称';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return '此群组将使用 $account。关联账户无法创建群组。';
+  }
 
   @override
   String get chatsRoomNameRequiredError => '房间名称不能为空。';
@@ -9517,7 +9537,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      '关闭时，未接受的会话将显示在联系人中的未知发件人里。已接受的会话和单独选择的位置保持不变。';
+      '关闭时，这些会话显示在联系人 → 未知发件人中。';
 
   @override
   String messageRequestsWithCount(int count) {
@@ -12609,6 +12629,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsLowMotionDescription => '暫停裝飾性動畫，同時遵循系統設定。';
 
   @override
+  String get settingsSyncNotices => '左下角進度浮層';
+
+  @override
+  String get settingsSyncNoticesDescription => '背景同步狀態。加密和操作回饋仍會顯示。';
+
+  @override
+  String get settingsSyncNoticesAll => '顯示全部';
+
+  @override
+  String get settingsSyncNoticesErrors => '僅顯示錯誤';
+
+  @override
+  String get settingsSyncNoticesHidden => '全部隱藏';
+
+  @override
   String get settingsSectionChats => '聊天偏好';
 
   @override
@@ -13684,6 +13719,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatsRoomNamePlaceholder => '名稱';
+
+  @override
+  String chatsRoomAccountHint(String account) {
+    return '此群組將使用 $account。連結帳戶無法建立群組。';
+  }
 
   @override
   String get chatsRoomNameRequiredError => '聊天室名稱不能為空。';
@@ -19170,7 +19210,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsUnknownSendersChatsDescription =>
-      '關閉時，未接受的對話會顯示在聯絡人中的未知寄件者內。已接受的對話及個別選擇的位置維持不變。';
+      '關閉時，這些對話顯示在聯絡人 → 未知寄件者中。';
 
   @override
   String messageRequestsWithCount(int count) {

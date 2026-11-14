@@ -254,7 +254,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                         ? l10n.calendarTaskSortTooltip
                         : null,
                     label: mode.label(l10n),
-                    icon: Icons.swap_vert,
+                    icon: LucideIcons.arrowDownWideNarrow,
                     trailing: mode == settings.calendarTaskListSortMode
                         ? const Icon(Icons.check)
                         : null,
@@ -391,7 +391,7 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
       popover: (context) => AxiMenu(actions: actions),
       child: widget.iconOnly
           ? AxiIconButton.outline(
-              iconData: Icons.swap_vert,
+              iconData: LucideIcons.arrowDownWideNarrow,
               semanticLabel: l10n.calendarTaskSortTooltip,
               tooltip: l10n.calendarTaskSortTooltip,
               selected: widget.mode != CalendarTaskListSortMode.manual,
@@ -406,7 +406,7 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
                   ? null
                   : _controller.toggle,
               leading: Icon(
-                Icons.swap_vert,
+                LucideIcons.arrowDownWideNarrow,
                 size: context.sizing.menuItemIconSize,
               ),
               trailing: Icon(
@@ -1025,29 +1025,6 @@ class _CompactNavButton extends StatelessWidget {
       iconSize: iconSize,
       buttonSize: buttonSize,
       tapTargetSize: tapTargetSize ?? tapTarget,
-    );
-  }
-}
-
-class _CalendarDropdownNavButton extends StatelessWidget {
-  const _CalendarDropdownNavButton({
-    required this.semanticLabel,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiIconButton.outline(
-      semanticLabel: semanticLabel,
-      tooltip: semanticLabel,
-      iconData: icon,
-      onPressed: onPressed,
-      color: calendarSubtitleColor,
     );
   }
 }
@@ -1936,7 +1913,10 @@ class _DateLabelState extends State<_DateLabel>
                           child: _CalendarDropdown(
                             monthFormat: _monthFormat,
                             month: _visibleMonth,
-                            selectedWeekStart: widget.state.weekStart,
+                            selectedWeekStart:
+                                widget.state.viewMode == CalendarView.week
+                                ? widget.state.weekStart
+                                : null,
                             selectedDate: widget.state.selectedDate,
                             onClose: _removeOverlay,
                             onMonthChanged: (month) {
@@ -2012,7 +1992,9 @@ class _DateLabelState extends State<_DateLabel>
                 useSurface: false,
                 margin: EdgeInsets.zero,
                 month: sheetMonth,
-                selectedWeekStart: widget.state.weekStart,
+                selectedWeekStart: widget.state.viewMode == CalendarView.week
+                    ? widget.state.weekStart
+                    : null,
                 selectedDate: widget.state.selectedDate,
                 onClose: () {
                   _handleBottomSheetClosed();
@@ -2083,7 +2065,7 @@ class _CalendarDropdown extends StatelessWidget {
 
   final DateFormat monthFormat;
   final DateTime month;
-  final DateTime selectedWeekStart;
+  final DateTime? selectedWeekStart;
   final DateTime selectedDate;
   final VoidCallback onClose;
   final ValueChanged<DateTime> onMonthChanged;
@@ -2100,61 +2082,27 @@ class _CalendarDropdown extends StatelessWidget {
         spec.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth;
     final double width = fillWidth ? double.infinity : dropdownWidth;
 
-    final Widget content = Padding(
-      padding: spec.contentPadding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  monthFormat.format(month),
-                  style: context.textTheme.h4.copyWith(
-                    color: calendarTitleColor,
-                  ),
-                ),
-              ),
-              _CalendarDropdownNavButton(
-                semanticLabel: context.l10n.calendarPreviousUnit(
-                  context.l10n.calendarViewMonth,
-                ),
-                icon: Icons.chevron_left,
-                onPressed: () => onMonthChanged(_addMonths(month, -1)),
-              ),
-              SizedBox(width: spacing.s),
-              _CalendarDropdownNavButton(
-                semanticLabel: context.l10n.calendarNextUnit(
-                  context.l10n.calendarViewMonth,
-                ),
-                icon: Icons.chevron_right,
-                onPressed: () => onMonthChanged(_addMonths(month, 1)),
-              ),
-              SizedBox(width: spacing.s),
-              ModalCloseButton(
-                tooltip: context.l10n.commonClose,
-                color: calendarSubtitleColor,
-                backgroundColor: Colors.transparent,
-                borderColor: Colors.transparent,
-                onPressed: onClose,
-              ),
-            ],
-          ),
-          SizedBox(height: spacing.m),
-          CalendarDatePickerGrid(
-            visibleMonth: month,
-            selectedDate: selectedDate,
-            initialDate: selectedDate,
-            minDate: null,
-            maxDate: null,
-            isDateWithinBounds: (_) => true,
-            onDaySelected: onDateSelected,
-            onVisibleMonthChanged: onMonthChanged,
-            showAdjacentDates: true,
-            highlightedWeekStart: selectedWeekStart,
-          ),
-        ],
-      ),
+    final Widget content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CalendarDatePickerHeader(
+          label: monthFormat.format(month),
+          onPrevious: () => onMonthChanged(_addMonths(month, -1)),
+          onNext: () => onMonthChanged(_addMonths(month, 1)),
+          onClose: onClose,
+        ),
+        CalendarDatePickerGrid(
+          visibleMonth: month,
+          selectedDate: selectedDate,
+          initialDate: selectedDate,
+          minDate: null,
+          maxDate: null,
+          isDateWithinBounds: (_) => true,
+          onDaySelected: onDateSelected,
+          onVisibleMonthChanged: onMonthChanged,
+          highlightedWeekStart: selectedWeekStart,
+        ),
+      ],
     );
 
     if (!useSurface) {
