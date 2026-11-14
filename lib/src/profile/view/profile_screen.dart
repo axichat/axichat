@@ -128,6 +128,7 @@ class ProfileScreen extends StatelessWidget {
         ],
         child: _ProfileBody(
           locate: locate,
+          onVisibilityChanged: locate<ProfileCubit>().setProfileVisible,
           initialPage: switch (initialPage) {
             ProfilePage.linkedXmppAccounts when !linkedXmppAccountsAvailable =>
               ProfilePage.main,
@@ -145,11 +146,13 @@ class ProfileScreen extends StatelessWidget {
 class _ProfileBody extends StatefulWidget {
   const _ProfileBody({
     required this.locate,
+    required this.onVisibilityChanged,
     required this.initialPage,
     required this.linkedXmppAccountsAvailable,
   });
 
   final T Function<T>() locate;
+  final ValueChanged<bool> onVisibilityChanged;
   final ProfilePage initialPage;
   final bool linkedXmppAccountsAvailable;
 
@@ -227,11 +230,11 @@ class _ProfileBodyState extends State<_ProfileBody>
 
   @override
   void onAxiVisibilityChanged(bool visible) =>
-      widget.locate<ProfileCubit>().setProfileVisible(visible);
+      widget.onVisibilityChanged(visible);
 
   @override
   void dispose() {
-    widget.locate<ProfileCubit>().setProfileVisible(false);
+    widget.onVisibilityChanged(false);
     _settingsScrollController.dispose();
     _settingsScrollOffset.dispose();
     _settingsAnchors.dispose();
