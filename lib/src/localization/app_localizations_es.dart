@@ -10214,8 +10214,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Mostrar remitentes desconocidos en Chats';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      'Si está desactivado: Contactos → Remitentes desconocidos.';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return 'Permitir que los mensajes de remitentes desconocidos lleguen directamente a la bandeja de entrada; si no, a $destination.';
+  }
 
   @override
   String messageRequestsWithCount(int count) {

@@ -10047,8 +10047,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsUnknownSendersChats => 'Show unknown senders in Chats';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      'When off, these appear in Contacts → Unknown senders.';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return 'Allow messages from unknown senders straight to inbox; otherwise, $destination.';
+  }
 
   @override
   String messageRequestsWithCount(int count) {

@@ -4269,7 +4269,7 @@
   "messageRequestMoveToRequests": "Zu Anfragen verschieben",
   "messageRequestUpdateFailed": "Diese Nachrichtenanfrage konnte nicht aktualisiert werden.",
   "settingsUnknownSendersChats": "Unbekannte Absender in Chats anzeigen",
-  "settingsUnknownSendersChatsDescription": "Wenn deaktiviert: Kontakte → Unbekannte Absender.",
+  "settingsUnknownSendersChatsDescription": "Nachrichten unbekannter Absender direkt im Posteingang zulassen; sonst unter {destination}.",
   "messageRequestsWithCount": "Unbekannte Absender ({count})",
   "providerSpamNotSpam": "Kein Spam",
   "providerSpamPreview": "Nachricht lesen",

@@ -18,6 +18,63 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 enum TaskSectionLabelSize { small, medium, large }
 
+class TaskFormSection extends StatelessWidget {
+  const TaskFormSection({
+    super.key,
+    required this.label,
+    required this.child,
+    this.trailing,
+  });
+
+  final String label;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Divider(
+        color: context.borderSide.color,
+        thickness: context.borderSide.width,
+        height: context.borderSide.width,
+      ),
+      Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.m,
+          vertical: context.spacing.s,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: AxiSelectionArea(
+                child: Text(
+                  context.designMode.isRefined ? label : label.toUpperCase(),
+                  style: context.designMode.isRefined
+                      ? context.textTheme.sectionTitle
+                      : context.textTheme.sectionLabelM,
+                ),
+              ),
+            ),
+            if (trailing != null) ...[
+              SizedBox(width: context.spacing.s),
+              trailing!,
+            ],
+          ],
+        ),
+      ),
+      Padding(
+        padding: EdgeInsets.only(
+          left: context.spacing.m,
+          right: context.spacing.m,
+          bottom: context.spacing.m,
+        ),
+        child: child,
+      ),
+    ],
+  );
+}
+
 class CalendarTaskPasteSheet extends StatefulWidget {
   const CalendarTaskPasteSheet({
     super.key,

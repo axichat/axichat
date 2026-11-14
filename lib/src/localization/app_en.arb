@@ -4513,7 +4513,14 @@
   "messageRequestMoveToRequests": "Move to Requests",
   "messageRequestUpdateFailed": "Failed to update this message request.",
   "settingsUnknownSendersChats": "Show unknown senders in Chats",
-  "settingsUnknownSendersChatsDescription": "When off, these appear in Contacts → Unknown senders.",
+  "settingsUnknownSendersChatsDescription": "Allow messages from unknown senders straight to inbox; otherwise, {destination}.",
+  "@settingsUnknownSendersChatsDescription": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
   "messageRequestsWithCount": "Unknown senders ({count})",
   "providerSpamNotSpam": "Not spam",
   "providerSpamPreview": "Read message",

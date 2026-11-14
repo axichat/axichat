@@ -599,175 +599,228 @@ class _QuickAddModalContent extends StatelessWidget {
           header: header,
           footer: actions,
           sections: [
-            AxiSheetSection(
+            AxiSheetSection.edge(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: AnimatedSwitcher(
-                      duration: baseAnimationDuration,
-                      child: formError == null
-                          ? const SizedBox.shrink()
-                          : Container(
-                              key: const ValueKey('quick-add-error'),
-                              margin: EdgeInsets.only(bottom: spacing.s),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: spacing.m,
-                                vertical: spacing.xs,
-                              ),
-                              decoration: BoxDecoration(
-                                color: calendarDangerColor.withValues(
-                                  alpha: context.motion.tapHoverAlpha,
-                                ),
-                                borderRadius: context.radius,
-                                border: Border.fromBorderSide(
-                                  context.borderSide.copyWith(
-                                    color: calendarDangerColor.withValues(
-                                      alpha: context.motion.tapFocusAlpha,
+                  Padding(
+                    padding: EdgeInsets.all(spacing.m),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: AnimatedSwitcher(
+                            duration: baseAnimationDuration,
+                            child: formError == null
+                                ? const SizedBox.shrink()
+                                : Container(
+                                    key: const ValueKey('quick-add-error'),
+                                    margin: EdgeInsets.only(bottom: spacing.s),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: spacing.m,
+                                      vertical: spacing.xs,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: calendarDangerColor.withValues(
+                                        alpha: context.motion.tapHoverAlpha,
+                                      ),
+                                      borderRadius: context.radius,
+                                      border: Border.fromBorderSide(
+                                        context.borderSide.copyWith(
+                                          color: calendarDangerColor.withValues(
+                                            alpha: context.motion.tapFocusAlpha,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.error_outline,
+                                          color: calendarDangerColor,
+                                          size: context.sizing.menuItemIconSize,
+                                        ),
+                                        SizedBox(width: spacing.xxs),
+                                        Expanded(
+                                          child: Text(
+                                            formError!,
+                                            style: context
+                                                .textTheme
+                                                .label
+                                                .strong
+                                                .copyWith(
+                                                  color: calendarDangerColor,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    color: calendarDangerColor,
-                                    size: context.sizing.menuItemIconSize,
-                                  ),
-                                  SizedBox(width: spacing.xxs),
-                                  Expanded(
-                                    child: Text(
-                                      formError!,
-                                      style: context.textTheme.label.strong
-                                          .copyWith(color: calendarDangerColor),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          ),
+                        ),
+                        _QuickAddTaskNameField(
+                          readOnly: isSubmitting,
+                          controller: taskNameController,
+                          focusNode: taskNameFocusNode,
+                          validator: titleValidator,
+                          autovalidateMode: titleAutovalidateMode,
+                          onChanged: onTaskNameChanged,
+                        ),
+                      ],
                     ),
                   ),
-                  _QuickAddTaskNameField(
-                    readOnly: isSubmitting,
-                    controller: taskNameController,
-                    focusNode: taskNameFocusNode,
-                    validator: titleValidator,
-                    autovalidateMode: titleAutovalidateMode,
-                    onChanged: onTaskNameChanged,
+                  TaskFormSection(
+                    label: context.l10n.calendarPriorityLabel,
+                    child: _QuickAddPriorityToggles(
+                      enabled: !isSubmitting,
+                      formController: formController,
+                      onImportantChanged: onImportantChanged,
+                      onUrgentChanged: onUrgentChanged,
+                    ),
                   ),
-                  SizedBox(height: spacing.m),
-                  _QuickAddPriorityToggles(
-                    enabled: !isSubmitting,
-                    formController: formController,
-                    onImportantChanged: onImportantChanged,
-                    onUrgentChanged: onUrgentChanged,
+                  TaskFormSection(
+                    label: context.l10n.calendarTaskDetailsSection,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _QuickAddDescriptionField(
+                          controller: descriptionController,
+                          readOnly: isSubmitting,
+                        ),
+                        SizedBox(height: spacing.m),
+                        _QuickAddLocationField(
+                          readOnly: isSubmitting,
+                          controller: locationController,
+                          helper: locationHelper,
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: spacing.m),
-                  _QuickAddDescriptionField(
-                    controller: descriptionController,
-                    readOnly: isSubmitting,
+                  TaskFormSection(
+                    label: context.l10n.calendarFragmentChecklistLabel,
+                    child: TaskChecklist(
+                      enabled: !isSubmitting,
+                      controller: checklistController,
+                      showDivider: false,
+                      showHeader: false,
+                    ),
                   ),
-                  SizedBox(height: spacing.m),
-                  _QuickAddLocationField(
-                    readOnly: isSubmitting,
-                    controller: locationController,
-                    helper: locationHelper,
+                  TaskFormSection(
+                    label: context.l10n.calendarScheduleLabel,
+                    trailing:
+                        formController.startTime != null ||
+                            formController.endTime != null
+                        ? AxiButton.ghost(
+                            size: AxiButtonSize.sm,
+                            onPressed: isSubmitting ? null : onScheduleCleared,
+                            child: Text(context.l10n.commonClear),
+                          )
+                        : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _QuickAddScheduleSection(
+                          enabled: !isSubmitting,
+                          formController: formController,
+                          onStartChanged: onStartChanged,
+                          onEndChanged: onEndChanged,
+                          onClear: onScheduleCleared,
+                        ),
+                        SizedBox(height: spacing.m),
+                        _QuickAddDeadlineSection(
+                          enabled: !isSubmitting,
+                          formController: formController,
+                          onChanged: onDeadlineChanged,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (formController.canHaveReminders)
+                    TaskFormSection(
+                      label: context.l10n.calendarRemindersSection,
+                      child: ReminderPreferencesField(
+                        enabled: !isSubmitting,
+                        value: formController.reminders,
+                        onChanged: onRemindersChanged,
+                        onPermissionRequested: onReminderPermissionsRequested,
+                        advancedAlarms: formController.advancedAlarms,
+                        referenceStart: formController.startTime,
+                        startAvailable: formController.startTime != null,
+                        deadlineAvailable: formController.deadline != null,
+                        title: context.l10n.calendarRemindersSection,
+                        showHeader: false,
+                        anchor: formController.reminderAnchor,
+                        showBothAnchors: formController.showBothReminderAnchors,
+                      ),
+                    ),
+                  TaskFormSection(
+                    label: context.l10n.calendarRepeatLabel,
+                    child: AnimatedBuilder(
+                      animation: formController,
+                      builder: (context, _) {
+                        return TaskRecurrenceSection(
+                          enabled: !isSubmitting,
+                          title: context.l10n.calendarRepeatLabel,
+                          showHeader: false,
+                          value: formController.recurrence,
+                          intervalController:
+                              formController.recurrenceIntervalController,
+                          countController:
+                              formController.recurrenceCountController,
+                          autovalidateMode: AutovalidateMode.always,
+                          onChanged: onRecurrenceChanged,
+                          referenceStart: formController.startTime,
+                          fallbackWeekday:
+                              formController.startTime?.weekday ??
+                              fallbackDate?.weekday ??
+                              DateTime.now().weekday,
+                          chipSpacing: spacing.s,
+                          chipRunSpacing: spacing.s,
+                          weekdaySpacing: spacing.m,
+                          advancedSectionSpacing: spacing.m,
+                          endSpacing: spacing.m,
+                          fieldGap: spacing.m,
+                        );
+                      },
+                    ),
+                  ),
+                  TaskFormSection(
+                    label: context.l10n.calendarOptionalDetails,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CalendarCategoriesField(
+                          enabled: !isSubmitting,
+                          controller: formController.metadata,
+                          headerSize: TaskSectionLabelSize.small,
+                        ),
+                        SizedBox(height: spacing.m),
+                        CalendarLinkGeoFields(
+                          enabled: !isSubmitting,
+                          controller: formController.metadata,
+                          headerSize: TaskSectionLabelSize.small,
+                          inputVariant: AxiInputVariant.ghost,
+                        ),
+                      ],
+                    ),
+                  ),
+                  TaskFormSection(
+                    label: context.l10n.calendarFragmentCriticalPathLabel,
+                    child: CriticalPathMembershipControls(
+                      addButton: TaskSecondaryButton(
+                        label: context.l10n.calendarAddToCriticalPath,
+                        icon: Icons.route,
+                        widthBehavior: AxiButtonWidth.expand,
+                        onPressed: isSubmitting || !hasCalendarBloc
+                            ? null
+                            : onAddToCriticalPath,
+                      ),
+                      paths: queuedPaths,
+                      onRemovePath: isSubmitting ? null : onRemoveQueuedPath,
+                    ),
                   ),
                 ],
-              ),
-            ),
-            AxiSheetSection(
-              child: TaskChecklist(
-                enabled: !isSubmitting,
-                controller: checklistController,
-                showDivider: false,
-              ),
-            ),
-            AxiSheetSection(
-              child: _QuickAddScheduleSection(
-                enabled: !isSubmitting,
-                formController: formController,
-                onStartChanged: onStartChanged,
-                onEndChanged: onEndChanged,
-                onClear: onScheduleCleared,
-              ),
-            ),
-            AxiSheetSection(
-              child: _QuickAddDeadlineSection(
-                enabled: !isSubmitting,
-                formController: formController,
-                onChanged: onDeadlineChanged,
-              ),
-            ),
-            if (formController.canHaveReminders)
-              AxiSheetSection(
-                child: ReminderPreferencesField(
-                  enabled: !isSubmitting,
-                  value: formController.reminders,
-                  onChanged: onRemindersChanged,
-                  onPermissionRequested: onReminderPermissionsRequested,
-                  advancedAlarms: formController.advancedAlarms,
-                  referenceStart: formController.startTime,
-                  startAvailable: formController.startTime != null,
-                  deadlineAvailable: formController.deadline != null,
-                  title: context.l10n.calendarRemindersSection,
-                  anchor: formController.reminderAnchor,
-                  showBothAnchors: formController.showBothReminderAnchors,
-                ),
-              ),
-            AxiSheetSection(
-              child: AnimatedBuilder(
-                animation: formController,
-                builder: (context, _) {
-                  return TaskRecurrenceSection(
-                    enabled: !isSubmitting,
-                    title: context.l10n.calendarRepeatLabel,
-                    value: formController.recurrence,
-                    intervalController:
-                        formController.recurrenceIntervalController,
-                    countController: formController.recurrenceCountController,
-                    autovalidateMode: AutovalidateMode.always,
-                    onChanged: onRecurrenceChanged,
-                    referenceStart: formController.startTime,
-                    fallbackWeekday:
-                        formController.startTime?.weekday ??
-                        fallbackDate?.weekday ??
-                        DateTime.now().weekday,
-                    chipSpacing: spacing.s,
-                    chipRunSpacing: spacing.s,
-                    weekdaySpacing: spacing.s,
-                    advancedSectionSpacing: spacing.m,
-                    endSpacing: spacing.m,
-                    fieldGap: spacing.m,
-                  );
-                },
-              ),
-            ),
-            AxiSheetSection(
-              child: CalendarCategoriesField(
-                enabled: !isSubmitting,
-                controller: formController.metadata,
-              ),
-            ),
-            AxiSheetSection(
-              child: CalendarLinkGeoFields(
-                enabled: !isSubmitting,
-                controller: formController.metadata,
-              ),
-            ),
-            AxiSheetSection(
-              child: CriticalPathMembershipControls(
-                addButton: TaskSecondaryButton(
-                  label: context.l10n.calendarAddToCriticalPath,
-                  icon: Icons.route,
-                  onPressed: isSubmitting || !hasCalendarBloc
-                      ? null
-                      : onAddToCriticalPath,
-                ),
-                paths: queuedPaths,
-                onRemovePath: isSubmitting ? null : onRemoveQueuedPath,
               ),
             ),
           ],
@@ -832,9 +885,11 @@ class _QuickAddDescriptionField extends StatelessWidget {
     return TaskDescriptionField(
       readOnly: readOnly,
       controller: controller,
-      hintText: context.designMode.isRefined
-          ? l10n.calendarDescriptionLabel
-          : l10n.calendarDescriptionHint,
+      labelText: l10n.calendarDescriptionLabel,
+      hintText: '',
+      minLines: 2,
+      maxLines: 4,
+      variant: AxiInputVariant.outlined,
       validator: (value) =>
           TaskTitleValidation.validateDescription(value, l10n),
       textCapitalization: TextCapitalization.sentences,
@@ -859,9 +914,9 @@ class _QuickAddLocationField extends StatelessWidget {
     return TaskLocationField(
       readOnly: readOnly,
       controller: controller,
-      hintText: context.designMode.isRefined
-          ? l10n.calendarLocationLabel
-          : l10n.calendarLocationHint,
+      labelText: l10n.calendarLocationLabel,
+      hintText: '',
+      variant: AxiInputVariant.outlined,
       textCapitalization: TextCapitalization.words,
       autocomplete: helper,
     );
@@ -889,7 +944,6 @@ class _QuickAddPriorityToggles extends StatelessWidget {
         return TaskPriorityToggles(
           isImportant: formController.isImportant,
           isUrgent: formController.isUrgent,
-          spacing: context.spacing.s,
           onImportantChanged: enabled ? onImportantChanged : null,
           onUrgentChanged: enabled ? onUrgentChanged : null,
         );
@@ -922,7 +976,8 @@ class _QuickAddScheduleSection extends StatelessWidget {
         return TaskScheduleSection(
           enabled: enabled,
           title: l10n.calendarScheduleLabel,
-          headerSize: TaskSectionLabelSize.medium,
+          headerSize: TaskSectionLabelSize.small,
+          showHeader: false,
           spacing: context.spacing.s,
           start: formController.startTime,
           end: formController.endTime,
@@ -957,7 +1012,7 @@ class _QuickAddDeadlineSection extends StatelessWidget {
           children: [
             TaskSectionHeader(
               title: l10n.calendarDeadlineLabel,
-              size: TaskSectionLabelSize.medium,
+              size: TaskSectionLabelSize.small,
             ),
             SizedBox(height: context.spacing.s),
             CalendarDateTimeField(

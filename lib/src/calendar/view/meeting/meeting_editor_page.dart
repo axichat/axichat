@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
@@ -161,8 +162,8 @@ Future<void> showMeetingQuickAddModal(
 }) => showAdaptiveBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  preferDialogOnMobile: true,
   enableDrag: false,
+  useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
   dialogMaxWidth: context.sizing.dialogMaxWidth,
   surfacePadding: EdgeInsets.zero,
   showCloseButton: false,

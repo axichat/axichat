@@ -10261,8 +10261,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'Afficher les expéditeurs inconnus dans les discussions';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      'Si désactivé : Contacts → Expéditeurs inconnus.';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return 'Autoriser les messages d’expéditeurs inconnus directement dans la boîte de réception ; sinon, dans $destination.';
+  }
 
   @override
   String messageRequestsWithCount(int count) {

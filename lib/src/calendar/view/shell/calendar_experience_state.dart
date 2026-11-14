@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'package:axichat/src/calendar/models/calendar_acl.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
@@ -624,9 +626,23 @@ abstract class CalendarExperienceState<
     );
   }
 
-  void _onEmptySlotTapped(DateTime time, Offset position) {
+  Future<void> _onEmptySlotTapped(DateTime time, Offset position) async {
     if (!meetingSchedulingEnabled) {
       _showQuickAddTask(time);
+      return;
+    }
+    if (resolveCommandSurface(context) == CommandSurface.sheet) {
+      final choice = await showFadeScaleDialog<CalendarQuickAddKind>(
+        context: calendarModalContext,
+        builder: (_) => CalendarQuickAddDialog(time: time),
+      );
+      if (!mounted || choice == null) return;
+      switch (choice) {
+        case CalendarQuickAddKind.task:
+          _showQuickAddTask(time);
+        case CalendarQuickAddKind.meeting:
+          _showQuickAddMeeting(time);
+      }
       return;
     }
     setState(() {
@@ -1177,6 +1193,44 @@ abstract class CalendarExperienceState<
         return DateTime(targetMonth.year, targetMonth.month, clampedDay);
     }
   }
+}
+
+enum CalendarQuickAddKind { task, meeting }
+
+class CalendarQuickAddDialog extends StatelessWidget {
+  const CalendarQuickAddDialog({super.key, required this.time});
+
+  final DateTime time;
+
+  @override
+  Widget build(BuildContext context) => AxiDialog(
+    title: Text(context.l10n.calendarQuickAddTitle),
+    description: Text(TimeFormatter.formatFriendlyDateTime(context.l10n, time)),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AxiListButton(
+          leading: Icon(
+            Icons.check_box_outlined,
+            size: context.sizing.menuItemIconSize,
+          ),
+          onPressed: () => Navigator.of(context).pop(CalendarQuickAddKind.task),
+          child: Text(context.l10n.meetingTypeTask),
+        ),
+        SizedBox(height: context.spacing.xs),
+        AxiListButton(
+          leading: Icon(
+            Icons.groups_outlined,
+            size: context.sizing.menuItemIconSize,
+          ),
+          onPressed: () =>
+              Navigator.of(context).pop(CalendarQuickAddKind.meeting),
+          child: Text(context.l10n.meetingTypeMeeting),
+        ),
+      ],
+    ),
+  );
 }
 
 class _CalendarBottomNavBadgeIcon extends StatelessWidget {

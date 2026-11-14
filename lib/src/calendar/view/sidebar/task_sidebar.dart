@@ -6946,91 +6946,6 @@ class _AdvancedOptionsTransitionState extends State<_AdvancedOptionsTransition>
   }
 }
 
-class _AdvancedSettingsSectionHeader extends StatelessWidget {
-  const _AdvancedSettingsSectionHeader({required this.label, this.trailing});
-
-  final String label;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ShadSeparator.horizontal(
-          color: context.borderSide.color,
-          thickness: context.borderSide.width,
-          margin: EdgeInsets.zero,
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.s,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.designMode.isRefined ? label : label.toUpperCase(),
-                  style: context.designMode.isRefined
-                      ? context.textTheme.sectionTitle
-                      : context.textTheme.sectionLabelM,
-                ),
-              ),
-              if (trailing != null) ...[
-                SizedBox(width: context.spacing.s),
-                trailing!,
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AdvancedOptionsInset extends StatelessWidget {
-  const _AdvancedOptionsInset({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
-      child: child,
-    );
-  }
-}
-
-class _AdvancedOptionsSection extends StatelessWidget {
-  const _AdvancedOptionsSection({
-    required this.label,
-    required this.child,
-    this.trailing,
-  });
-
-  final String label;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _AdvancedSettingsSectionHeader(label: label, trailing: trailing),
-        _AdvancedOptionsInset(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.m),
-            child: child,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _AdvancedOptions extends StatelessWidget {
   const _AdvancedOptions({
     required this.locationHelper,
@@ -7077,7 +6992,7 @@ class _AdvancedOptions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: context.spacing.m),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarPriorityLabel,
           child: _PriorityToggles(
             draftController: draftController,
@@ -7085,7 +7000,7 @@ class _AdvancedOptions extends StatelessWidget {
             onUrgentChanged: onUrgentChanged,
           ),
         ),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarTaskDetailsSection,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7123,7 +7038,7 @@ class _AdvancedOptions extends StatelessWidget {
             ],
           ),
         ),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarFragmentChecklistLabel,
           child: TaskChecklist(
             controller: checklistController,
@@ -7136,7 +7051,7 @@ class _AdvancedOptions extends StatelessWidget {
         AnimatedBuilder(
           animation: draftController,
           builder: (context, _) {
-            return _AdvancedOptionsSection(
+            return TaskFormSection(
               label: l10n.calendarScheduleLabel,
               trailing:
                   draftController.startTime != null ||
@@ -7177,7 +7092,7 @@ class _AdvancedOptions extends StatelessWidget {
             if (!draftController.canHaveReminders) {
               return const SizedBox.shrink();
             }
-            return _AdvancedOptionsSection(
+            return TaskFormSection(
               label: l10n.calendarRemindersSection,
               child: ReminderPreferencesField(
                 value: draftController.reminders,
@@ -7193,7 +7108,7 @@ class _AdvancedOptions extends StatelessWidget {
             );
           },
         ),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarRepeatLabel,
           child: AnimatedBuilder(
             animation: draftController,
@@ -7222,7 +7137,7 @@ class _AdvancedOptions extends StatelessWidget {
             },
           ),
         ),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarOptionalDetails,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7240,7 +7155,7 @@ class _AdvancedOptions extends StatelessWidget {
             ],
           ),
         ),
-        _AdvancedOptionsSection(
+        TaskFormSection(
           label: l10n.calendarFragmentCriticalPathLabel,
           child: CriticalPathMembershipControls(
             addButton: SizedBox(

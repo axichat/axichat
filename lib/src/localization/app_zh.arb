@@ -4269,7 +4269,7 @@
   "messageRequestMoveToRequests": "移至请求",
   "messageRequestUpdateFailed": "无法更新此消息请求。",
   "settingsUnknownSendersChats": "在聊天中显示未知发件人",
-  "settingsUnknownSendersChatsDescription": "关闭时，这些会话显示在联系人 → 未知发件人中。",
+  "settingsUnknownSendersChatsDescription": "允许未知发件人的消息直接进入收件箱；否则显示在{destination}中。",
   "messageRequestsWithCount": "未知发件人（{count}）",
   "providerSpamNotSpam": "不是垃圾邮件",
   "providerSpamPreview": "阅读消息",

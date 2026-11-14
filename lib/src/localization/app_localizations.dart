@@ -17328,8 +17328,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnknownSendersChatsDescription.
   ///
   /// In en, this message translates to:
-  /// **'When off, these appear in Contacts → Unknown senders.'**
-  String get settingsUnknownSendersChatsDescription;
+  /// **'Allow messages from unknown senders straight to inbox; otherwise, {destination}.'**
+  String settingsUnknownSendersChatsDescription(String destination);
 
   /// No description provided for @messageRequestsWithCount.
   ///

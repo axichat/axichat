@@ -63,6 +63,7 @@ class AxiContextMenu extends StatelessWidget {
       useSameGroupIdForChild: false,
       reverseDuration: popoverReverseDuration,
       popover: (context) {
+        final focusPolicy = AxiMenuDismissScope.maybeOf(context);
         Widget popover;
         if (items.length == 1 && items.single is AxiMenu) {
           popover = items.single;
@@ -81,6 +82,8 @@ class AxiContextMenu extends StatelessWidget {
         return AxiMenuDismissScope(
           dismiss: controller.hide,
           onTraverseOutside: controller.traverseOutside,
+          autofocus: focusPolicy?.autofocus ?? false,
+          requestFocus: focusPolicy?.requestFocus ?? true,
           child: ShadMouseArea(
             groupId: groupId,
             onEnter: (_) => onHoverArea?.call(true),

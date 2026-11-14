@@ -9536,8 +9536,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsUnknownSendersChats => '在聊天中显示未知发件人';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      '关闭时，这些会话显示在联系人 → 未知发件人中。';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return '允许未知发件人的消息直接进入收件箱；否则显示在$destination中。';
+  }
 
   @override
   String messageRequestsWithCount(int count) {
@@ -19209,8 +19210,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsUnknownSendersChats => '在聊天中顯示未知寄件者';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      '關閉時，這些對話顯示在聯絡人 → 未知寄件者中。';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return '允許未知寄件者的訊息直接進入收件匣；否則顯示於$destination中。';
+  }
 
   @override
   String messageRequestsWithCount(int count) {

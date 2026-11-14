@@ -10230,8 +10230,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Unbekannte Absender in Chats anzeigen';
 
   @override
-  String get settingsUnknownSendersChatsDescription =>
-      'Wenn deaktiviert: Kontakte → Unbekannte Absender.';
+  String settingsUnknownSendersChatsDescription(String destination) {
+    return 'Nachrichten unbekannter Absender direkt im Posteingang zulassen; sonst unter $destination.';
+  }
 
   @override
   String messageRequestsWithCount(int count) {

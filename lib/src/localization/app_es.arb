@@ -4269,7 +4269,7 @@
   "messageRequestMoveToRequests": "Mover a Solicitudes",
   "messageRequestUpdateFailed": "No se pudo actualizar esta solicitud de mensaje.",
   "settingsUnknownSendersChats": "Mostrar remitentes desconocidos en Chats",
-  "settingsUnknownSendersChatsDescription": "Si está desactivado: Contactos → Remitentes desconocidos.",
+  "settingsUnknownSendersChatsDescription": "Permitir que los mensajes de remitentes desconocidos lleguen directamente a la bandeja de entrada; si no, a {destination}.",
   "messageRequestsWithCount": "Remitentes desconocidos ({count})",
   "providerSpamNotSpam": "No es spam",
   "providerSpamPreview": "Leer mensaje",

@@ -253,6 +253,8 @@ class _SettingsControlsState extends State<SettingsControls> {
         final canRequestNotifications = context
             .watch<Capability>()
             .canRequestNotificationPermission;
+        final unknownSenderDestination =
+            '${context.l10n.homeTabContacts} → ${context.l10n.messageRequestsTitle}';
         return Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.start,
@@ -278,7 +280,10 @@ class _SettingsControlsState extends State<SettingsControls> {
               const NotificationRequest(),
             _SettingsSwitchRow(
               title: context.l10n.settingsUnknownSendersChats,
-              subtitle: context.l10n.settingsUnknownSendersChatsDescription,
+              subtitle: context.l10n.settingsUnknownSendersChatsDescription(
+                unknownSenderDestination,
+              ),
+              subtitleHighlight: unknownSenderDestination,
               state: state,
               settingId: GlobalSettingId.unknownSenderPolicy,
               value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
@@ -1960,6 +1965,7 @@ class _SettingsControlRow extends StatelessWidget {
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
+    this.subtitleHighlight,
     this.contentPadding,
     this.minTileHeight,
   });
@@ -1972,6 +1978,7 @@ class _SettingsControlRow extends StatelessWidget {
   final String? titleChipLabel;
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
+  final String? subtitleHighlight;
   final EdgeInsetsGeometry? contentPadding;
   final double? minTileHeight;
 
@@ -1987,6 +1994,7 @@ class _SettingsControlRow extends StatelessWidget {
       titleChipLabel: titleChipLabel,
       titleChipTone: titleChipTone,
       subtitle: subtitle,
+      subtitleHighlight: subtitleHighlight,
       statusKind: statusKind,
       onRetry: statusKind == _SettingsStatusKind.notSaved
           ? () => context.read<SettingsCubit>().retrySettingSave(settingId)
@@ -2026,6 +2034,7 @@ class _SettingsControlText extends StatelessWidget {
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
+    this.subtitleHighlight,
     this.onRetry,
   });
 
@@ -2033,6 +2042,7 @@ class _SettingsControlText extends StatelessWidget {
   final String? titleChipLabel;
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
+  final String? subtitleHighlight;
   final _SettingsStatusKind? statusKind;
   final VoidCallback? onRetry;
   final Widget trailing;
@@ -2068,7 +2078,14 @@ class _SettingsControlText extends StatelessWidget {
           if (trimmedSubtitle != null && trimmedSubtitle.isNotEmpty) ...[
             SizedBox(height: spacing.xs),
             AxiSelectionArea(
-              child: Text(trimmedSubtitle, style: context.textTheme.muted),
+              child: subtitleHighlight == null
+                  ? Text(trimmedSubtitle, style: context.textTheme.muted)
+                  : AxiHighlightedSubstringText(
+                      text: trimmedSubtitle,
+                      substring: subtitleHighlight!,
+                      style: context.textTheme.muted,
+                      highlightStyle: context.textTheme.muted.strong,
+                    ),
             ),
           ],
           if (statusKind != null) ...[
@@ -2297,6 +2314,7 @@ class _SettingsSwitchRow extends StatelessWidget {
     required this.onChanged,
     required this.chats,
     this.subtitle,
+    this.subtitleHighlight,
     this.enabled = true,
     this.contentPadding,
   });
@@ -2308,6 +2326,7 @@ class _SettingsSwitchRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final List<Chat> chats;
   final String? subtitle;
+  final String? subtitleHighlight;
   final bool enabled;
   final EdgeInsetsGeometry? contentPadding;
 
@@ -2317,6 +2336,7 @@ class _SettingsSwitchRow extends StatelessWidget {
     return _SettingsControlRow(
       title: title,
       subtitle: subtitle,
+      subtitleHighlight: subtitleHighlight,
       state: state,
       settingId: settingId,
       chats: chats,
