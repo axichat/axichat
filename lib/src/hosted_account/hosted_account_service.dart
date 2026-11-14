@@ -153,6 +153,12 @@ class HostedAccountService {
   );
   HostedAccountSnapshot _snapshot = const HostedAccountSnapshot();
   HostedAccountSnapshot get snapshot => _snapshot;
+
+  bool get refreshRateLimited {
+    final retryAt = snapshot.retryAt;
+    return retryAt != null && _now().isBefore(retryAt);
+  }
+
   Stream<HostedAccountSnapshot> get changes => _changes.stream;
   int _generation = 0;
   Future<({String password, String? xmppPassword})?> Function(
@@ -356,7 +362,7 @@ class HostedAccountService {
       }();
     }
     if (_refresh case final pending?) return pending;
-    if (snapshot.retryAt case final retryAt? when _now().isBefore(retryAt)) {
+    if (refreshRateLimited) {
       return Future<void>.value();
     }
     _retryTimer?.cancel();

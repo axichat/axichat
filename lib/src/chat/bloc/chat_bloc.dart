@@ -3340,9 +3340,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
       }
     }
-    final previousSpamFailures = {
+    final previousMessagesWithoutSpamFailure = {
       for (final message in state.items)
-        if (message.providerSpamMoveFailed)
+        if (!message.providerSpamMoveFailed)
           (chatId: message.chatId, stanzaId: message.stanzaID),
     };
     var nextMessageState = _withEmailContentPreparationProjection(
@@ -3372,7 +3372,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         filteredItems.any(
           (message) =>
               message.providerSpamMoveFailed &&
-              !previousSpamFailures.contains((
+              previousMessagesWithoutSpamFailure.contains((
                 chatId: message.chatId,
                 stanzaId: message.stanzaID,
               )),

@@ -160,20 +160,24 @@ class ProfileCubit extends Cubit<ProfileState> {
     _scheduleGithubStars();
   }
 
-  Future<void> refreshHostedAccess({
+  Future<HostedRefreshFailure?> refreshHostedAccess({
     String? password,
     String? xmppPassword,
   }) async {
-    if (!_profileMatchesPrincipal ||
-        _hostedAccountService?.snapshot.accountJid !=
+    final service = _hostedAccountService;
+    if (service == null ||
+        !_profileMatchesPrincipal ||
+        service.snapshot.accountJid !=
             HostedAccountService.normalizedAccountJid(state.jid)) {
-      return;
+      return null;
     }
-    await _hostedAccountService?.refresh(
+    if (service.refreshRateLimited) return HostedRefreshFailure.rateLimited;
+    await service.refresh(
       accountJid: state.jid,
       password: password,
       xmppPassword: xmppPassword,
     );
+    return null;
   }
 
   Future<({int? count, Duration? retryAfter})>? _githubStarsRequest;

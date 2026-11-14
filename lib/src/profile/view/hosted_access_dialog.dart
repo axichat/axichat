@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -81,6 +82,17 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
   final _password = TextEditingController();
   final _xmppPassword = TextEditingController();
 
+  Future<void> _refresh() async {
+    final restriction = await context.read<ProfileCubit>().refreshHostedAccess(
+      password: _password.text.isEmpty ? null : _password.text,
+      xmppPassword: _xmppPassword.text.isEmpty ? null : _xmppPassword.text,
+    );
+    if (!mounted || restriction == null) return;
+    context.showDisabledActionFeedback(
+      reason: restriction.resolve(context.l10n),
+    );
+  }
+
   @override
   void dispose() {
     _password.clear();
@@ -126,14 +138,7 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           if (state.usesHostedPolicy)
             AxiButton.primary(
               loading: state.hostedAccount.refreshing,
-              onPressed: state.hostedAccount.refreshing
-                  ? null
-                  : () => context.read<ProfileCubit>().refreshHostedAccess(
-                      password: _password.text.isEmpty ? null : _password.text,
-                      xmppPassword: _xmppPassword.text.isEmpty
-                          ? null
-                          : _xmppPassword.text,
-                    ),
+              onPressed: state.hostedAccount.refreshing ? null : _refresh,
               child: Text(context.l10n.hostedAccessRefresh),
             ),
           AxiButton.secondary(

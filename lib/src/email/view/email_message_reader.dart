@@ -177,24 +177,28 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
   );
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
-    listenWhen: (previous, current) =>
-        (current.failure != null && previous.failure != current.failure) ||
-        (current.view?.message.providerSpamMoveFailed == true &&
-            previous.view?.message.providerSpamMoveFailed != true),
-    listener: (context, state) {
-      if (state.failure case final failure?) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
-      } else if (state.view?.message.providerSpamMoveFailed == true) {
-        ShadToaster.maybeOf(context)?.show(
+  Widget build(BuildContext context) => MultiBlocListener(
+    listeners: [
+      BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
+        listenWhen: (previous, current) =>
+            current.failure != null && previous.failure != current.failure,
+        listener: (context, state) {
+          if (state.failure case final failure?) {
+            ShadToaster.maybeOf(context)?.show(
+              FeedbackToast.error(message: failure.resolve(context.l10n)),
+            );
+          }
+        },
+      ),
+      BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
+        listenWhen: (previous, current) =>
+            previous.view?.message.providerSpamMoveFailed == false &&
+            current.view?.message.providerSpamMoveFailed == true,
+        listener: (context, state) => ShadToaster.maybeOf(context)?.show(
           FeedbackToast.warning(message: context.l10n.providerSpamMoveFailed),
-        );
-      }
-    },
+        ),
+      ),
+    ],
     child: BlocConsumer<EmailMessageReaderCubit, EmailMessageReaderState>(
       listenWhen: (previous, current) =>
           current.view?.hasReadableContent == true &&
