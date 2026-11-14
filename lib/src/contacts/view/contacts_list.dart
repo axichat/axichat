@@ -720,7 +720,6 @@ class _MessageRequestRow extends StatefulWidget {
 class _MessageRequestRowState extends State<_MessageRequestRow> {
   final AxiPopoverController _menu = AxiPopoverController();
   _RequestRowAction? _pending;
-  String? _failure;
 
   @override
   void dispose() {
@@ -729,10 +728,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   }
 
   Future<void> _act(_RequestRowAction action) async {
-    setState(() {
-      _pending = action;
-      _failure = null;
-    });
+    setState(() => _pending = action);
     try {
       switch (action) {
         case _RequestRowAction.open:
@@ -748,12 +744,16 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
             spam: true,
           );
           if (result == false && mounted) {
-            setState(() => _failure = context.l10n.chatSpamUpdateFailed);
+            ShadToaster.maybeOf(context)?.show(
+              FeedbackToast.error(message: context.l10n.chatSpamUpdateFailed),
+            );
           }
       }
     } on XmppException {
       if (mounted) {
-        setState(() => _failure = context.l10n.messageRequestUpdateFailed);
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.messageRequestUpdateFailed),
+        );
       }
     } finally {
       if (mounted) setState(() => _pending = null);
@@ -874,11 +874,6 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                   ),
                   if (chat.accountJid case final String accountJid)
                     AccountAddressLabel(address: accountJid),
-                  if (_failure case final String failure)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(failure, style: context.textTheme.muted),
-                    ),
                   if (!inline)
                     Padding(
                       padding: EdgeInsets.only(top: spacing.s),

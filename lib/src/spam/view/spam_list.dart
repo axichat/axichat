@@ -193,7 +193,6 @@ class _SpamEntryRow extends StatefulWidget {
 
 class _SpamEntryRowState extends State<_SpamEntryRow> {
   final AxiPopoverController _menu = AxiPopoverController();
-  String? _failure;
 
   @override
   void dispose() {
@@ -203,12 +202,13 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
 
   Future<void> _restore() async {
     _menu.hide();
-    setState(() => _failure = null);
     final result = await context.read<ChatsCubit>().moveSpamToInbox(
       chatId: widget.entry.chat.chatId,
     );
     if (mounted && result == false) {
-      setState(() => _failure = context.l10n.chatSpamUpdateFailed);
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.chatSpamUpdateFailed));
     }
   }
 
@@ -284,18 +284,6 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.muted,
             ),
-            if (message?.providerSpamMoveTarget != null)
-              Text(
-                message!.providerSpamMoveFailed
-                    ? context.l10n.providerSpamMoveFailed
-                    : context.l10n.providerSpamMoveQueued,
-                style: context.textTheme.muted,
-              ),
-            if (_failure case final String failure)
-              Semantics(
-                liveRegion: true,
-                child: Text(failure, style: context.textTheme.muted),
-              ),
           ],
         ),
         actions: entry.isProviderSpam

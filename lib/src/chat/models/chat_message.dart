@@ -102,6 +102,8 @@ enum ChatMessageKey {
   fanOutErrorEmptyMessage,
   fanOutErrorInvalidShareToken,
   calendarTaskShareSendFailed,
+  chatSpamUpdateFailed,
+  providerSpamMoveFailed,
 }
 
 extension ChatMessageKeyL10n on ChatMessageKey {
@@ -110,6 +112,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     String? moderationAction,
     String? moderationTarget,
   }) => switch (this) {
+    ChatMessageKey.chatSpamUpdateFailed => l10n.chatSpamUpdateFailed,
+    ChatMessageKey.providerSpamMoveFailed => l10n.providerSpamMoveFailed,
     ChatMessageKey.emailSubmissionUnknown => l10n.emailSubmissionUnknown,
     ChatMessageKey.emailSubmissionLocalRecordFailed =>
       l10n.emailSubmissionLocalRecordFailed,

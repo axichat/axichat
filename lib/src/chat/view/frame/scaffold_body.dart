@@ -125,7 +125,13 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
   @override
   Widget build(BuildContext context) {
     if (widget.readOnly || widget.isSelfChat) return const SizedBox.shrink();
-    return BlocBuilder<ChatBloc, ChatState>(
+    return BlocConsumer<ChatBloc, ChatState>(
+      listenWhen: (previous, current) =>
+          previous.requestAcceptanceStatus != current.requestAcceptanceStatus &&
+          current.requestAcceptanceStatus == RequestStatus.failure,
+      listener: (context, state) => ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(message: context.l10n.messageRequestUpdateFailed),
+      ),
       builder: (context, state) {
         if (!state.canAddContact && state.chat?.isMessageRequest != true) {
           return const SizedBox.shrink();
@@ -165,14 +171,6 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       : l10n.chatAttachmentBlockedDescription,
                   style: context.textTheme.muted,
                 ),
-                if (state.requestAcceptanceStatus == RequestStatus.failure)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      l10n.messageRequestUpdateFailed,
-                      style: context.textTheme.muted,
-                    ),
-                  ),
                 SizedBox(height: context.spacing.s),
                 Wrap(
                   spacing: context.spacing.s,

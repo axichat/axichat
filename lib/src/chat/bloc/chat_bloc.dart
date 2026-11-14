@@ -3340,31 +3340,52 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
       }
     }
-    emit(
-      _withEmailContentPreparationProjection(
-        state.copyWith(
-          items: filteredItems,
-          focused: focusedMessage,
-          messagesLoaded:
-              chat != null &&
-              (state.messagesLoaded || !shouldAwaitPageEnrichment),
-          hasMoreLocalMessages: hasMoreLocalMessages,
-          attachmentMetadataIdsByMessageId: prepared.attachmentsByMessageId,
-          attachmentGroupLeaderByMessageId: prepared.groupLeaderByMessageId,
-          fileMetadataById: nextFileMetadataById,
-          quotedMessagesById: updatedQuotedMessages,
-          unreadBoundaryMessageId: unreadBoundary,
-          scrollTargetMessageId: shouldRequestUnreadScroll
-              ? unreadDividerScrollTargetMessageId
-              : nextScrollTargetMessageId,
-          scrollTargetRequestId:
-              shouldRequestUnreadScroll || shouldEmitScrollTarget
-              ? state.scrollTargetRequestId + 1
-              : state.scrollTargetRequestId,
-          initialUnreadBootstrapStatus: nextInitialUnreadBootstrapStatus,
-        ),
+    final previousSpamFailures = {
+      for (final message in state.items)
+        if (message.providerSpamMoveFailed)
+          (chatId: message.chatId, stanzaId: message.stanzaID),
+    };
+    var nextMessageState = _withEmailContentPreparationProjection(
+      state.copyWith(
+        items: filteredItems,
+        focused: focusedMessage,
+        messagesLoaded:
+            chat != null &&
+            (state.messagesLoaded || !shouldAwaitPageEnrichment),
+        hasMoreLocalMessages: hasMoreLocalMessages,
+        attachmentMetadataIdsByMessageId: prepared.attachmentsByMessageId,
+        attachmentGroupLeaderByMessageId: prepared.groupLeaderByMessageId,
+        fileMetadataById: nextFileMetadataById,
+        quotedMessagesById: updatedQuotedMessages,
+        unreadBoundaryMessageId: unreadBoundary,
+        scrollTargetMessageId: shouldRequestUnreadScroll
+            ? unreadDividerScrollTargetMessageId
+            : nextScrollTargetMessageId,
+        scrollTargetRequestId:
+            shouldRequestUnreadScroll || shouldEmitScrollTarget
+            ? state.scrollTargetRequestId + 1
+            : state.scrollTargetRequestId,
+        initialUnreadBootstrapStatus: nextInitialUnreadBootstrapStatus,
       ),
     );
+    if (chat != null &&
+        filteredItems.any(
+          (message) =>
+              message.providerSpamMoveFailed &&
+              !previousSpamFailures.contains((
+                chatId: message.chatId,
+                stanzaId: message.stanzaID,
+              )),
+        )) {
+      nextMessageState = _attachToast(
+        nextMessageState,
+        const ChatToast(
+          message: ChatMessageKey.providerSpamMoveFailed,
+          variant: ChatToastVariant.warning,
+        ),
+      );
+    }
+    emit(nextMessageState);
     emittedState = true;
     if (chat == null) {
       result = 'noChat';
@@ -9939,6 +9960,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     if (_isClosing || state.chat?.chatId != event.chatId) return;
     final key = (chatId: event.chatId, stanzaId: event.stanzaId);
+    const failureToast = ChatToast(
+      message: ChatMessageKey.chatSpamUpdateFailed,
+      variant: ChatToastVariant.destructive,
+    );
     emit(
       state.copyWith(
         providerSpamUpdating: {...state.providerSpamUpdating, key},
@@ -9954,13 +9979,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         spam: event.spam,
       );
     } on EmailServiceException {
-      emit(state.copyWith(providerSpamFailure: key));
+      emit(
+        _attachToast(state.copyWith(providerSpamFailure: key), failureToast),
+      );
     } on DeltaChatException {
-      emit(state.copyWith(providerSpamFailure: key));
+      emit(
+        _attachToast(state.copyWith(providerSpamFailure: key), failureToast),
+      );
     } on DeltaSafeException {
-      emit(state.copyWith(providerSpamFailure: key));
+      emit(
+        _attachToast(state.copyWith(providerSpamFailure: key), failureToast),
+      );
     } on EmailDeltaWorkerRuntimeException {
-      emit(state.copyWith(providerSpamFailure: key));
+      emit(
+        _attachToast(state.copyWith(providerSpamFailure: key), failureToast),
+      );
     } finally {
       emit(
         state.copyWith(

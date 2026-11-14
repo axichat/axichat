@@ -93,11 +93,20 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<ProfileCubit, ProfileState>(
+      listenWhen: (previous, current) =>
+          previous.jid != current.jid ||
+          previous.hostedAccount.failure != current.hostedAccount.failure,
       listener: (context, state) {
         if (state.jid != widget.accountJid) {
           _password.clear();
           _xmppPassword.clear();
           Navigator.of(context).pop();
+          return;
+        }
+        if (state.hostedAccount.failure case final failure?) {
+          ShadToaster.maybeOf(
+            context,
+          )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
         }
       },
       builder: (context, state) => AxiDialog(
@@ -137,10 +146,6 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(state.hostedAccount.statusLabel(context.l10n)),
-            if (state.hostedAccount.failure case final failure?) ...[
-              SizedBox(height: context.spacing.s),
-              Text(failure.resolve(context.l10n)),
-            ],
             if (state.hostedAccount.entitlement?.billingSynced == false) ...[
               SizedBox(height: context.spacing.s),
               Text(context.l10n.hostedAccessSyncPending),
