@@ -855,6 +855,14 @@ abstract interface class XmppDatabase implements Database {
     required List<String> cc,
   });
 
+  Future<List<({Chat chat, Message message})>>
+  getEmailMessagesMissingRecipients({
+    required String accountJid,
+    required int deltaAccountId,
+    int? afterMessageId,
+    int limit = 32,
+  });
+
   Stream<List<EmailRecipientEntry>> watchEmailRecipients({
     required String chatId,
     required String messageId,

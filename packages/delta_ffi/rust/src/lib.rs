@@ -1518,10 +1518,16 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
     let context = &*context;
     let id = MsgId::new(msg_id);
     let headers = match _block_on(id.get_reply_headers(context)) {
-        Ok(Some(headers)) => headers,
-        _ => return ptr::null_mut(),
+        Ok(Some(headers)) => headers.into_bytes(),
+        Ok(None) => match _read_original_mime_headers(context, id)
+            .and_then(|headers| deltachat_core::message::retained_reply_headers(&headers))
+        {
+            Some(headers) => headers.into_bytes(),
+            None => return ptr::null_mut(),
+        },
+        Err(_) => return ptr::null_mut(),
     };
-    let parsed = match mailparse::parse_headers(headers.as_bytes()) {
+    let parsed = match mailparse::parse_headers(&headers) {
         Ok((headers, _)) => headers,
         Err(_) => return ptr::null_mut(),
     };
@@ -2017,6 +2023,141 @@ mod tests {
         std::fs::remove_dir_all(db_dir).unwrap();
     }
 
+    fn fixture_original_recipients(context: &Context, id: MsgId) -> Option<Value> {
+        let raw = unsafe {
+            axichat_dc_get_msg_original_recipients(
+                (context as *const Context).cast_mut(),
+                id.to_u32(),
+            )
+        };
+        if raw.is_null() {
+            return None;
+        }
+        let result =
+            serde_json::from_str(unsafe { CStr::from_ptr(raw) }.to_str().unwrap()).unwrap();
+        unsafe { dc_str_unref(raw) };
+        Some(result)
+    }
+
+    #[test]
+    fn original_recipients_use_legacy_original_mime() {
+        let original = b"From: sender@example.org\r\nTo: Team: +alice+shop@axi.im, +001234+shop@axi.im;\r\nCc: other@example.org\r\nBcc: hidden@example.org\r\nMessage-ID: <legacy-recipients@example.org>\r\n\r\nBody.";
+        for compressed in [false, true] {
+            let (context, ids, db_dir) =
+                receive_reply_fixture("legacy-original-recipients", "+alice@axi.im", original);
+            let id = ids[0];
+            let mut stored = Vec::new();
+            if compressed {
+                let mut writer = brotli::CompressorWriter::new(&mut stored, 4096, 5, 22);
+                writer.write_all(original).unwrap();
+            } else {
+                stored.extend_from_slice(original);
+            }
+            _block_on(context.sql().execute(
+                "UPDATE msgs SET param='', mime_headers=?, mime_compressed=? WHERE id=?",
+                (stored, compressed, id),
+            ))
+            .unwrap();
+            assert_eq!(_block_on(id.get_reply_headers(&context)).unwrap(), None);
+            let recipients = fixture_original_recipients(&context, id).unwrap();
+            assert_eq!(
+                recipients["to"],
+                json!(["+alice+shop@axi.im", "+001234+shop@axi.im"])
+            );
+            assert_eq!(recipients["cc"], json!(["other@example.org"]));
+            drop(context);
+            std::fs::remove_dir_all(db_dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn original_recipients_reject_oversized_mime_headers() {
+        let cc = (0..6000)
+            .map(|index| format!("recipient{index}@example.org"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let raw = format!(
+            "From: sender@example.org\r\nTo: +alice@axi.im\r\nCc: {cc}\r\n\
+             Message-ID: <oversized-original-recipients@example.org>\r\n\
+             MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+             <p>Oversized recipient fixture.</p>\r\n",
+        );
+        let (context, ids, db_dir) = receive_reply_fixture(
+            "oversized-original-recipients",
+            "+alice@axi.im",
+            raw.as_bytes(),
+        );
+        let id = ids[0];
+        assert_eq!(_block_on(id.get_reply_headers(&context)).unwrap(), None);
+        let original = _read_original_mime_headers(&context, id).unwrap();
+        assert!(original.len() > 64 * 1024);
+        assert_eq!(
+            deltachat_core::message::retained_reply_headers(&original),
+            None
+        );
+        let recipients = fixture_original_recipients(&context, id);
+        assert!(
+            recipients.is_none(),
+            "oversized recipients must be rejected"
+        );
+        let message =
+            _block_on(deltachat_core::message::Message::load_from_db(&context, id)).unwrap();
+        assert!(message.get_text().contains("Oversized recipient fixture."));
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn original_recipients_do_not_guess_missing_legacy_headers() {
+        let (context, ids, db_dir) = receive_reply_fixture(
+            "missing-original-recipients",
+            "+alice@axi.im",
+            b"From: sender@example.org\r\nTo: +alice+shop@axi.im\r\nMessage-ID: <missing-recipients@example.org>\r\n\r\nBody.",
+        );
+        let id = ids[0];
+        _block_on(
+            context
+                .sql()
+                .execute("UPDATE msgs SET param='' WHERE id=?", (id,)),
+        )
+        .unwrap();
+        assert!(_read_stored_mime(&context, id).is_none());
+        assert_eq!(fixture_original_recipients(&context, id), None);
+        _block_on(context.sql().execute(
+            "UPDATE msgs SET mime_headers=?, mime_compressed=0 WHERE id=?",
+            (
+                b"Content-Type: text/html\r\n\r\n<p>To: wrong@example.org</p>".as_slice(),
+                id,
+            ),
+        ))
+        .unwrap();
+        assert_eq!(fixture_original_recipients(&context, id), None);
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
+    #[test]
+    fn original_recipients_prefer_retained_headers() {
+        let (context, ids, db_dir) = receive_reply_fixture(
+            "retained-original-recipients",
+            "+alice@axi.im",
+            b"From: sender@example.org\r\nTo: +alice+shop@axi.im\r\nMessage-ID: <retained-recipients@example.org>\r\n\r\nBody.",
+        );
+        let id = ids[0];
+        _block_on(context.sql().execute(
+            "UPDATE msgs SET mime_headers=?, mime_compressed=0 WHERE id=?",
+            (
+                b"From: other@example.org\r\nTo: wrong@example.org\r\n\r\nBody.".as_slice(),
+                id,
+            ),
+        ))
+        .unwrap();
+        let recipients = fixture_original_recipients(&context, id).unwrap();
+        assert_eq!(recipients["to"], json!(["+alice+shop@axi.im"]));
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
+    }
+
     #[test]
     fn reply_headers_survive_plaintext_ingestion_without_stored_mime() {
         let (context, msg_ids, db_dir) = receive_reply_fixture(
@@ -2047,10 +2188,9 @@ mod tests {
         .unwrap();
         assert_eq!(message.get_text(), "Plaintext reply fixture.");
         assert!(!message.has_html());
-        assert_eq!(
-            decode_rfc822_body_json(_read_msg_rfc822_body_json(&context, msg_id))["reason"],
-            "missing_mime"
-        );
+        let body = decode_rfc822_body_json(_read_msg_rfc822_body_json(&context, msg_id));
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["plainText"], "Plaintext reply fixture.");
         drop(context);
         let reopened = _block_on(ContextBuilder::new(db_dir.join("db.sqlite")).open()).unwrap();
         assert_eq!(fixture_mime_headers(&reopened, msg_id), Some(headers));
@@ -2159,7 +2299,16 @@ mod tests {
                 (chat_id,),
             ).await.unwrap().unwrap()
             });
-        assert_eq!(fixture_mime_headers(&context, forwarded_id), None);
+        let retained = _block_on(forwarded_id.get_reply_headers(&context))
+            .unwrap()
+            .unwrap();
+        assert!(retained.contains("forward-target@example.org"));
+        assert!(!retained.contains("bob@example.org"));
+        assert!(!retained.contains("sender@example.org"));
+        let forwarded = fixture_mime_headers(&context, forwarded_id).unwrap();
+        assert!(forwarded.contains("forward-target@example.org"));
+        assert!(!forwarded.contains("bob@example.org"));
+        assert!(!forwarded.contains("sender@example.org"));
         assert_eq!(fixture_mime_headers(&context, original_id), Some(original));
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();

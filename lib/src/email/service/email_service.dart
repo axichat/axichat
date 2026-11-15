@@ -9841,6 +9841,11 @@ class EmailService {
           await consumer.reconcileProviderSpamStates(isCurrent: isCurrent);
           if (!isCurrent()) return;
           await consumer.refreshChatlistSnapshot(isCurrent: isCurrent);
+          if (!isCurrent()) return;
+          fireAndForget(
+            () => consumer.hydrateStoredRecipientMetadata(isCurrent: isCurrent),
+            operationName: 'EmailService.hydrateStoredRecipientMetadata',
+          );
           _traceEmailOperation(
             'email.chatlistSnapshot.account',
             'end',

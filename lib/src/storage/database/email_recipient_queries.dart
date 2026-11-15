@@ -85,6 +85,44 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       !message.providerSpam &&
       message.warning != MessageWarning.emailSpamQuarantined;
 
+  Future<List<({Chat chat, Message message})>>
+  getEmailMessagesMissingRecipients({
+    required String accountJid,
+    required int deltaAccountId,
+    int? afterMessageId,
+    int limit = 32,
+  }) {
+    final account = _recipientAddress(accountJid);
+    final query =
+        select(messages).join([
+          innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
+        ])..where(
+          chats.accountJid.equals(account) &
+              messages.deltaAccountId.equals(deltaAccountId) &
+              messages.deltaMsgId.isBiggerThanValue(0) &
+              messages.senderJid.lower().equals(account).not() &
+              messages.retracted.equals(false) &
+              notExistsQuery(
+                select(emailRecipients)..where(
+                  (row) =>
+                      row.chatId.equalsExp(messages.chatId) &
+                      row.messageId.equalsExp(messages.stanzaID),
+                ),
+              ),
+        );
+    if (afterMessageId != null) {
+      query.where(messages.deltaMsgId.isBiggerThanValue(afterMessageId));
+    }
+    return (query
+          ..orderBy([OrderingTerm.asc(messages.deltaMsgId)])
+          ..limit(limit))
+        .map(
+          (row) =>
+              (chat: row.readTable(chats), message: row.readTable(messages)),
+        )
+        .get();
+  }
+
   Future<void> storeEmailRecipients({
     required String accountJid,
     required String chatId,

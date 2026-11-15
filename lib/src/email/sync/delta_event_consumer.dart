@@ -901,6 +901,7 @@ class DeltaEventConsumer {
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
+  Future<void>? _recipientMetadataHydration;
   final AsyncQueue _eventQueue = AsyncQueue();
   final AsyncQueue _originIdHydrationQueue = AsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
@@ -2302,15 +2303,78 @@ class DeltaEventConsumer {
     }
   }
 
+  Future<void> hydrateStoredRecipientMetadata({bool Function()? isCurrent}) {
+    final active = _recipientMetadataHydration;
+    if (active != null) return active;
+    late final Future<void> task;
+    task = _hydrateStoredRecipientMetadata(isCurrent: isCurrent).whenComplete(
+      () {
+        if (identical(_recipientMetadataHydration, task)) {
+          _recipientMetadataHydration = null;
+        }
+      },
+    );
+    _recipientMetadataHydration = task;
+    return task;
+  }
+
+  Future<void> _hydrateStoredRecipientMetadata({
+    bool Function()? isCurrent,
+  }) async {
+    final accountJid = normalizedAddressValue(_selfJidProvider?.call());
+    final principal = _xmppSelfJid;
+    final deltaAccountId = _deltaAccountId;
+    if (accountJid == null || principal == null) return;
+    bool current() =>
+        isCurrent?.call() != false &&
+        principal == _xmppSelfJid &&
+        accountJid == normalizedAddressValue(_selfJidProvider?.call()) &&
+        deltaAccountId == _deltaAccountId;
+    int? afterMessageId;
+    while (current()) {
+      final batch = await _trackDatabaseOperation(() async {
+        final db = await _db();
+        if (!current()) return <({Chat chat, Message message})>[];
+        return db.getEmailMessagesMissingRecipients(
+          accountJid: accountJid,
+          deltaAccountId: deltaAccountId,
+          afterMessageId: afterMessageId,
+        );
+      });
+      if (!current() || batch.isEmpty) return;
+      for (final entry in batch) {
+        if (!current()) return;
+        await _trackDatabaseOperation(() async {
+          final db = await _db();
+          await _storeOriginalRecipients(
+            db,
+            entry.message,
+            entry.chat,
+            isCurrent: current,
+          );
+        });
+      }
+      final lastMessageId = batch.last.message.deltaMsgId;
+      if (lastMessageId == null) {
+        throw StateError(
+          'Recipient metadata query returned no native message id.',
+        );
+      }
+      afterMessageId = lastMessageId;
+    }
+  }
+
   Future<void> _storeOriginalRecipients(
     XmppDatabase db,
     Message message,
-    Chat chat,
-  ) async {
+    Chat chat, {
+    bool Function()? isCurrent,
+  }) async {
     final accountJid = normalizedAddressValue(chat.accountJid);
     final messageId = message.deltaMsgId;
     final principal = _xmppSelfJid;
-    if (accountJid == null ||
+    if (isCurrent?.call() == false ||
+        accountJid == null ||
         messageId == null ||
         message.deltaAccountId != _core.accountId ||
         accountJid != normalizedAddressValue(_selfJidProvider?.call()) ||
@@ -2321,7 +2385,8 @@ class DeltaEventConsumer {
       final recipients = await _core
           .getMessageOriginalRecipients(messageId)
           .timeout(const Duration(seconds: 15));
-      if (recipients == null ||
+      if (isCurrent?.call() == false ||
+          recipients == null ||
           principal != _xmppSelfJid ||
           accountJid != normalizedAddressValue(_selfJidProvider?.call()) ||
           message.deltaAccountId != _core.accountId) {
