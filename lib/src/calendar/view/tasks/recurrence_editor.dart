@@ -1472,9 +1472,6 @@ class _RecurrenceEndControls extends StatelessWidget {
         : context.textTheme.labelSm.strong.copyWith(
             color: calendarSubtitleColor,
           );
-    final TextStyle suffixStyle = context.designMode.isRefined
-        ? context.textTheme.supporting
-        : context.textTheme.label.copyWith(color: calendarSubtitleColor);
     final DateTime? derivedUntil = _deriveUntilForCount(
       start: referenceStart,
       value: value,
@@ -1528,59 +1525,50 @@ class _RecurrenceEndControls extends StatelessWidget {
           ],
         ] else if (mode.isCount) ...[
           SizedBox(height: context.spacing.s),
-          SizedBox(
-            width: context.sizing.buttonHeightRegular * 4,
-            child: AxiFormField<String>(
-              focusNode: countFocusNode,
-              initialValue: countController.text,
-              validator: (_) => value.isValidCountInput(countController.text)
-                  ? null
-                  : l10n.calendarErrorInputInvalid,
-              autovalidateMode: autovalidateMode,
-              builder: (state) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AxiTextInput(
-                    key: const ValueKey('calendar-recurrence-count-input'),
-                    semanticsLabel: l10n.calendarRepeatTimes,
-                    controller: countController,
-                    focusNode: countFocusNode,
-                    enabled: enabled,
-                    keyboardType: TextInputType.number,
-                    variant: context.designMode.isRefined
-                        ? AxiInputVariant.outlined
-                        : AxiInputVariant.ghost,
-                    placeholder: Text(l10n.calendarRepeatTimes),
-                    placeholderStyle: context.designMode.isRefined
-                        ? context.textTheme.fieldInput.copyWith(
-                            color: context.colorScheme.mutedForeground,
-                          )
-                        : context.textTheme.label.copyWith(
-                            color: calendarSubtitleColor.withValues(
-                              alpha: 0.55,
-                            ),
-                          ),
-                    padding: context.designMode.isRefined
-                        ? null
-                        : EdgeInsets.symmetric(
-                            horizontal: context.spacing.xs,
-                            vertical: context.spacing.s,
-                          ),
-                    style: context.designMode.isRefined
-                        ? context.textTheme.fieldInput
-                        : context.textTheme.label,
-                    trailing: Text(
-                      l10n.calendarRecurrenceOccurrences,
-                      style: suffixStyle,
-                    ),
-                    onChanged: (value) {
-                      state.didChange(value);
-                      onCountChanged(value);
-                    },
-                  ),
-                  if (state.errorText case final error?) AxiErrorText(error),
-                ],
-              ),
+          AxiFormField<String>(
+            focusNode: countFocusNode,
+            initialValue: countController.text,
+            validator: (_) => value.isValidCountInput(countController.text)
+                ? null
+                : l10n.calendarErrorInputInvalid,
+            autovalidateMode: autovalidateMode,
+            builder: (state) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AxiTextInput(
+                  key: const ValueKey('calendar-recurrence-count-input'),
+                  semanticsLabel: l10n.calendarRepeatTimes,
+                  controller: countController,
+                  focusNode: countFocusNode,
+                  enabled: enabled,
+                  keyboardType: TextInputType.number,
+                  variant: context.designMode.isRefined
+                      ? AxiInputVariant.outlined
+                      : AxiInputVariant.ghost,
+                  placeholder: Text(l10n.calendarRepeatTimes),
+                  placeholderStyle: context.designMode.isRefined
+                      ? context.textTheme.fieldInput.copyWith(
+                          color: context.colorScheme.mutedForeground,
+                        )
+                      : context.textTheme.label.copyWith(
+                          color: calendarSubtitleColor.withValues(alpha: 0.55),
+                        ),
+                  padding: context.designMode.isRefined
+                      ? null
+                      : EdgeInsets.symmetric(
+                          horizontal: context.spacing.xs,
+                          vertical: context.spacing.s,
+                        ),
+                  style: context.designMode.isRefined
+                      ? context.textTheme.fieldInput
+                      : context.textTheme.label,
+                  onChanged: (value) {
+                    state.didChange(value);
+                    onCountChanged(value);
+                  },
+                ),
+                if (state.errorText case final error?) AxiErrorText(error),
+              ],
             ),
           ),
           if (derivedUntil != null) ...[

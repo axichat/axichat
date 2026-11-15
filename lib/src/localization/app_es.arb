@@ -4230,7 +4230,7 @@
   "designPreviewDescription": "Compara la interfaz refinada con el diseño actual en este dispositivo.",
   "designPreviewRefined": "Interfaz refinada",
   "chatAddSubject": "Añadir asunto",
-  "chatHideSubject": "Ocultar asunto vacío",
+  "chatHideSubject": "Ocultar asunto",
   "recoverySendCodeAction": "Enviar código de recuperación",
   "recoveryVerifyCodeAction": "Verificar código",
   "recoveryResetPasswordAction": "Restablecer contraseña",

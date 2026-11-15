@@ -20,6 +20,7 @@ class ScheduleRangeFields extends StatelessWidget {
     this.startPlaceholder,
     this.endPlaceholder,
     this.showTimeSelectors = true,
+    this.timeSelectionEnabled = true,
     this.minDate,
     this.maxDate,
     this.enabled = true,
@@ -37,6 +38,7 @@ class ScheduleRangeFields extends StatelessWidget {
   final String? startPlaceholder;
   final String? endPlaceholder;
   final bool showTimeSelectors;
+  final bool timeSelectionEnabled;
   final DateTime? minDate;
   final DateTime? maxDate;
   final bool enabled;
@@ -65,6 +67,7 @@ class ScheduleRangeFields extends StatelessWidget {
           value: start,
           onChanged: onStartChanged,
           showTimeSelectors: showTimeSelectors,
+          timeSelectionEnabled: timeSelectionEnabled,
           minDate: minDate,
           maxDate: maxDate,
           enabled: enabled,
@@ -77,6 +80,7 @@ class ScheduleRangeFields extends StatelessWidget {
           value: end,
           onChanged: onEndChanged,
           showTimeSelectors: showTimeSelectors,
+          timeSelectionEnabled: timeSelectionEnabled,
           minDate: start ?? minDate,
           maxDate: maxDate,
           enabled: enabled,
@@ -112,6 +116,7 @@ class _ScheduleField extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.showTimeSelectors,
+    required this.timeSelectionEnabled,
     this.minDate,
     this.maxDate,
     required this.enabled,
@@ -124,6 +129,7 @@ class _ScheduleField extends StatelessWidget {
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
   final bool showTimeSelectors;
+  final bool timeSelectionEnabled;
   final DateTime? minDate;
   final DateTime? maxDate;
   final bool enabled;
@@ -150,6 +156,7 @@ class _ScheduleField extends StatelessWidget {
           placeholder: placeholder,
           showStatusColors: false,
           showTimeSelectors: showTimeSelectors,
+          timeSelectionEnabled: timeSelectionEnabled,
           minDate: minDate,
           maxDate: maxDate,
           onChanged: onChanged,

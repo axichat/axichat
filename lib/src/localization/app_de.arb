@@ -4230,7 +4230,7 @@
   "designPreviewDescription": "Vergleiche die verfeinerte Oberfläche mit dem aktuellen Design auf diesem Gerät.",
   "designPreviewRefined": "Verfeinerte Oberfläche",
   "chatAddSubject": "Betreff hinzufügen",
-  "chatHideSubject": "Leeren Betreff ausblenden",
+  "chatHideSubject": "Betreff ausblenden",
   "recoverySendCodeAction": "Wiederherstellungscode senden",
   "recoveryVerifyCodeAction": "Code bestätigen",
   "recoveryResetPasswordAction": "Passwort zurücksetzen",

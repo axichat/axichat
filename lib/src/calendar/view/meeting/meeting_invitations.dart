@@ -920,38 +920,40 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           organizer: widget.details.scheduling?.organizer,
           address: widget.details.organizerAddress,
         ),
-        SizedBox(height: context.spacing.m),
-        if (context.designMode.isRefined)
-          _MeetingSummaryLine(
-            iconData: Icons.alternate_email,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.meetingLocalAccountLabel,
-                  style: context.textTheme.metadata,
-                ),
-                SizedBox(height: context.spacing.xs),
-                SelectableText(
-                  widget.details.localAccountAddress,
-                  style: context.textTheme.accountLabel,
-                ),
-              ],
+        if (!widget.details.role.canManage) ...[
+          SizedBox(height: context.spacing.m),
+          if (context.designMode.isRefined)
+            _MeetingSummaryLine(
+              iconData: Icons.alternate_email,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.meetingLocalAccountLabel,
+                    style: context.textTheme.metadata,
+                  ),
+                  SizedBox(height: context.spacing.xs),
+                  SelectableText(
+                    widget.details.localAccountAddress,
+                    style: context.textTheme.accountLabel,
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            AxiSelectionArea(
+              child: Text(
+                context.l10n.meetingLocalAccountLabel,
+                style: context.textTheme.small.strong,
+              ),
             ),
-          )
-        else ...[
-          AxiSelectionArea(
-            child: Text(
-              context.l10n.meetingLocalAccountLabel,
-              style: context.textTheme.small.strong,
+            AxiSelectionArea(
+              child: Text(
+                widget.details.localAccountAddress,
+                style: context.textTheme.small,
+              ),
             ),
-          ),
-          AxiSelectionArea(
-            child: Text(
-              widget.details.localAccountAddress,
-              style: context.textTheme.small,
-            ),
-          ),
+          ],
         ],
         if (widget.attendees.isNotEmpty) ...[
           SizedBox(height: context.spacing.m),
@@ -966,7 +968,12 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           visibleCount,
         )) ...[
           SizedBox(height: context.spacing.s),
-          _MeetingAttendeeSummary(attendee: attendee),
+          _MeetingAttendeeSummary(
+            attendee: attendee,
+            showStatus:
+                widget.details.lifecycle != MeetingLifecycle.cancelled ||
+                attendee.status != CalendarParticipantStatus.needsAction,
+          ),
         ],
         if (widget.attendees.length > 5) ...[
           SizedBox(height: context.spacing.s),

@@ -141,7 +141,9 @@ class TaskTextField extends StatelessWidget {
           field,
         if (errorText case final String error)
           Padding(
-            padding: inputSubtextInsets,
+            padding: variant == AxiInputVariant.outlined
+                ? EdgeInsets.only(top: context.spacing.xs)
+                : inputSubtextInsets,
             child: Text(
               error,
               style:
@@ -153,7 +155,9 @@ class TaskTextField extends StatelessWidget {
           )
         else if (helperText case final String helper)
           Padding(
-            padding: inputSubtextInsets,
+            padding: variant == AxiInputVariant.outlined
+                ? EdgeInsets.only(top: context.spacing.xs)
+                : inputSubtextInsets,
             child: Text(
               helper,
               style:

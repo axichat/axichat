@@ -17136,7 +17136,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatHideSubject.
   ///
   /// In en, this message translates to:
-  /// **'Hide empty subject'**
+  /// **'Hide subject'**
   String get chatHideSubject;
 
   /// No description provided for @recoverySendCodeAction.

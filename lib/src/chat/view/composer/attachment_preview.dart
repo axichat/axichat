@@ -908,16 +908,8 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     return FutureBuilder<({bool allowed, Size? size})>(
       future: previewValidationFuture,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return _ImageAttachmentFrame(
-            metadata: metadata,
-            galleryTapMode: widget.galleryTapMode,
-            builder: (context, {required aspectRatio, required targetWidth}) =>
-                Center(child: AxiProgressIndicator(color: colors.primary)),
-          );
-        }
-        final allowed = snapshot.data?.allowed ?? false;
-        if (!allowed) {
+        if (snapshot.connectionState == ConnectionState.done &&
+            snapshot.data?.allowed != true) {
           return _FileAttachment(
             metadata: metadata,
             hasLocalFile: hasLocalFile,
@@ -939,6 +931,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
         );
         final frame = _ImageAttachmentFrame(
           metadata: metadata,
+          intrinsicSize: snapshot.data?.size,
           galleryTapMode: widget.galleryTapMode,
           useIntrinsicImageSize:
               !widget.galleryTapMode || context.designMode.isRefined,
@@ -953,29 +946,41 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                   snapshot.data?.size?.height.toInt() ?? metadata.height,
               cover: widget.galleryTapMode,
             );
-            final image = Image(
-              width: targetWidth,
-              image: cacheDimensions == null
-                  ? FileImage(previewFile)
-                  : ResizeImage(
-                      FileImage(previewFile),
-                      width: cacheDimensions.width,
-                      height: cacheDimensions.height,
-                      policy: ResizeImagePolicy.fit,
+            final image = snapshot.connectionState != ConnectionState.done
+                ? AspectRatio(
+                    aspectRatio: aspectRatio,
+                    child: Center(
+                      child: AxiProgressIndicator(color: colors.primary),
                     ),
-              fit: widget.galleryTapMode ? BoxFit.cover : BoxFit.contain,
-              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
-                  frame != null || wasSynchronouslyLoaded
-                  ? child
-                  : AspectRatio(
+                  )
+                : Image(
+                    width: targetWidth,
+                    image: cacheDimensions == null
+                        ? FileImage(previewFile)
+                        : ResizeImage(
+                            FileImage(previewFile),
+                            width: cacheDimensions.width,
+                            height: cacheDimensions.height,
+                            policy: ResizeImagePolicy.fit,
+                          ),
+                    fit: widget.galleryTapMode ? BoxFit.cover : BoxFit.contain,
+                    frameBuilder:
+                        (context, child, frame, wasSynchronouslyLoaded) =>
+                            frame != null || wasSynchronouslyLoaded
+                            ? child
+                            : AspectRatio(
+                                aspectRatio: aspectRatio,
+                                child: const Center(
+                                  child: AxiProgressIndicator(),
+                                ),
+                              ),
+                    errorBuilder: (_, _, _) => AspectRatio(
                       aspectRatio: aspectRatio,
-                      child: const Center(child: AxiProgressIndicator()),
+                      child: const Center(
+                        child: Icon(Icons.broken_image_outlined),
+                      ),
                     ),
-              errorBuilder: (_, _, _) => AspectRatio(
-                aspectRatio: aspectRatio,
-                child: const Center(child: Icon(Icons.broken_image_outlined)),
-              ),
-            );
+                  );
             final vignette = _AttachmentMetadataVignette(
               metadata: metadata,
               hasLocalFile: hasLocalFile,
@@ -1006,14 +1011,18 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                           : null,
                       semanticLabel: context.l10n.chatAttachmentPreview,
                       tooltip: context.l10n.chatAttachmentPreview,
-                      onPressed: openPreview,
+                      onPressed:
+                          snapshot.connectionState == ConnectionState.done
+                          ? openPreview
+                          : null,
                     ),
             );
             if (context.designMode.isRefined) {
               return _AttachmentImageLayers(
-                image: widget.galleryTapMode
-                    ? AspectRatio(aspectRatio: aspectRatio, child: image)
-                    : image,
+                image: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: targetWidth),
+                  child: AspectRatio(aspectRatio: aspectRatio, child: image),
+                ),
                 vignette: vignette,
               );
             }
@@ -1027,7 +1036,10 @@ class _ImageAttachmentState extends State<_ImageAttachment>
           return frame;
         }
         return AttachmentPreviewTapTarget(
-          onTap: openPreview,
+          onTap: snapshot.connectionState == ConnectionState.done
+              ? openPreview
+              : null,
+          busy: snapshot.connectionState != ConnectionState.done,
           label: context.l10n.chatAttachmentPreview,
           child: frame,
         );
@@ -1039,20 +1051,16 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     File file, {
     required FileMetadataData metadata,
   }) {
-    final requestKey = (
-      _imagePreviewValidationRequestKey(file: file, metadata: metadata),
-      widget.galleryTapMode,
+    final requestKey = _imagePreviewValidationRequestKey(
+      file: file,
+      metadata: metadata,
     );
     final cachedFuture = _previewValidation;
     if (cachedFuture != null && _previewValidationRequestKey == requestKey) {
       return cachedFuture;
     }
     _previewValidationRequestKey = requestKey;
-    final nextFuture = _validatePreview(
-      file,
-      metadata: metadata,
-      galleryTapMode: widget.galleryTapMode,
-    );
+    final nextFuture = _validatePreview(file, metadata: metadata);
     _previewValidation = nextFuture;
     return nextFuture;
   }
@@ -1060,10 +1068,9 @@ class _ImageAttachmentState extends State<_ImageAttachment>
   Future<({bool allowed, Size? size})> _validatePreview(
     File file, {
     required FileMetadataData metadata,
-    required bool galleryTapMode,
   }) async {
     final allowed = await _isImagePreviewAllowed(file, metadata: metadata);
-    final size = allowed && galleryTapMode
+    final size = allowed
         ? await readEncodedImageSize(
             file,
             maxBytes: _attachmentImagePreviewMaxBytes,
@@ -1304,12 +1311,14 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
 class _ImageAttachmentFrame extends StatelessWidget {
   const _ImageAttachmentFrame({
     required this.metadata,
+    this.intrinsicSize,
     this.galleryTapMode = false,
     this.useIntrinsicImageSize = false,
     required this.builder,
   });
 
   final FileMetadataData metadata;
+  final Size? intrinsicSize;
   final bool galleryTapMode;
   final bool useIntrinsicImageSize;
   final _ImageAttachmentFrameBuilder builder;
@@ -1326,9 +1335,19 @@ class _ImageAttachmentFrame extends StatelessWidget {
         );
         final aspectRatio = galleryTapMode
             ? context.sizing.attachmentGalleryTileAspectRatio
-            : _attachmentImageAspectRatio(metadata);
+            : switch (intrinsicSize) {
+                final size? when !size.isEmpty => size.aspectRatio,
+                _ => _attachmentImageAspectRatio(metadata),
+              };
         return _AttachmentMediaFrame(
-          targetWidth: targetWidth,
+          targetWidth: context.designMode.isRefined
+              ? _resolveAttachmentWidth(
+                  constraints,
+                  context,
+                  intrinsicWidth: null,
+                  minimumWidth: _attachmentMetadataOverlayMinWidth(context),
+                )
+              : targetWidth,
           aspectRatio: useIntrinsicImageSize ? null : aspectRatio,
           child: builder(
             context,
@@ -1386,6 +1405,7 @@ class _AttachmentImageLayers extends MultiChildRenderObjectWidget {
         captionColor: context.chatTheme.mediaOverlay,
         maxVignetteHeightFraction:
             context.sizing.attachmentVignetteMaxHeightFraction,
+        maxImageHeight: context.sizing.attachmentImageMaxHeight,
       );
 
   @override
@@ -1399,7 +1419,8 @@ class _AttachmentImageLayers extends MultiChildRenderObjectWidget {
           context.spacing.l + context.spacing.m - context.spacing.s
       ..captionColor = context.chatTheme.mediaOverlay
       ..maxVignetteHeightFraction =
-          context.sizing.attachmentVignetteMaxHeightFraction;
+          context.sizing.attachmentVignetteMaxHeightFraction
+      ..maxImageHeight = context.sizing.attachmentImageMaxHeight;
   }
 }
 
@@ -1414,15 +1435,18 @@ class _AttachmentImageLayersRenderObject extends RenderBox
     required double vignetteTopInset,
     required Color captionColor,
     required double maxVignetteHeightFraction,
+    required double maxImageHeight,
   }) : _painter = painter,
        _vignetteTopInset = vignetteTopInset,
        _captionColor = captionColor,
-       _maxVignetteHeightFraction = maxVignetteHeightFraction;
+       _maxVignetteHeightFraction = maxVignetteHeightFraction,
+       _maxImageHeight = maxImageHeight;
 
   _AttachmentVignettePainter _painter;
   double _vignetteTopInset;
   Color _captionColor;
   double _maxVignetteHeightFraction;
+  double _maxImageHeight;
 
   set painter(_AttachmentVignettePainter value) {
     if (!value.shouldRepaint(_painter)) return;
@@ -1447,6 +1471,12 @@ class _AttachmentImageLayersRenderObject extends RenderBox
   set maxVignetteHeightFraction(double value) {
     if (_maxVignetteHeightFraction == value) return;
     _maxVignetteHeightFraction = value;
+    markNeedsLayout();
+  }
+
+  set maxImageHeight(double value) {
+    if (_maxImageHeight == value) return;
+    _maxImageHeight = value;
     markNeedsLayout();
   }
 
@@ -1483,7 +1513,9 @@ class _AttachmentImageLayersRenderObject extends RenderBox
   double computeMaxIntrinsicHeight(double width) {
     final imageHeight = firstChild!.getMaxIntrinsicHeight(width);
     final vignetteHeight = lastChild!.getMaxIntrinsicHeight(width);
-    return _vignetteTop(imageHeight, vignetteHeight) + vignetteHeight;
+    return imageHeight > _maxImageHeight
+        ? _maxImageHeight + vignetteHeight
+        : _vignetteTop(imageHeight, vignetteHeight) + vignetteHeight;
   }
 
   @override
@@ -1498,16 +1530,42 @@ class _AttachmentImageLayersRenderObject extends RenderBox
   void performLayout() {
     final image = firstChild!;
     final vignette = lastChild!;
-    image.layout(constraints.loosen(), parentUsesSize: true);
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : computeMaxIntrinsicWidth(constraints.maxHeight);
     vignette.layout(
-      BoxConstraints.tightFor(width: image.size.width),
+      BoxConstraints.tightFor(width: width),
       parentUsesSize: true,
     );
-    final vignetteTop = _vignetteTop(image.size.height, vignette.size.height);
-    size = constraints.constrain(
-      Size(image.size.width, vignetteTop + vignette.size.height),
+    image.layout(
+      constraints.loosen().copyWith(
+        maxWidth: width,
+        maxHeight: math.min(_maxImageHeight, constraints.maxHeight),
+      ),
+      parentUsesSize: true,
     );
-    (image.parentData! as _AttachmentImageParentData).offset = Offset.zero;
+    var vignetteTop = image.size.width < width
+        ? image.size.height
+        : _vignetteTop(image.size.height, vignette.size.height);
+    if (vignetteTop == image.size.height && constraints.hasBoundedHeight) {
+      image.layout(
+        constraints.loosen().copyWith(
+          maxHeight: math.min(
+            _maxImageHeight,
+            math.max(0, constraints.maxHeight - vignette.size.height),
+          ),
+        ),
+        parentUsesSize: true,
+      );
+      vignetteTop = image.size.height;
+    }
+    size = constraints.constrain(
+      Size(width, vignetteTop + vignette.size.height),
+    );
+    (image.parentData! as _AttachmentImageParentData).offset = Offset(
+      (size.width - image.size.width) / 2,
+      0,
+    );
     (vignette.parentData! as _AttachmentImageParentData).offset = Offset(
       0,
       vignetteTop,
@@ -1518,9 +1576,11 @@ class _AttachmentImageLayersRenderObject extends RenderBox
   void paint(PaintingContext context, Offset offset) {
     final image = firstChild!;
     final vignette = lastChild!;
+    final imageOffset =
+        (image.parentData! as _AttachmentImageParentData).offset;
     final vignetteOffset =
         (vignette.parentData! as _AttachmentImageParentData).offset;
-    context.paintChild(image, offset);
+    context.paintChild(image, offset + imageOffset);
     if (vignetteOffset.dy < image.size.height) {
       context.canvas
         ..save()
@@ -2436,7 +2496,8 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
         );
         final double minimumPreviewWidth = math.max(
           _attachmentMetadataOverlayMinWidth(context),
-          actionRowMinWidth,
+          actionRowMinWidth +
+              (context.designMode.isRefined ? spacing.s * 2 : 0),
         );
         final double metadataHeight = messageDetails.isEmpty
             ? sizing.attachmentPreviewMetadataHeight

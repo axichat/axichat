@@ -55,6 +55,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.inputController,
     this.inputFocusNode,
     this.inputError,
+    this.inputHint,
   });
 
   final RecipientChipsBarPresentation presentation;
@@ -83,6 +84,7 @@ class RecipientChipsBar extends StatefulWidget {
   final TextEditingController? inputController;
   final FocusNode? inputFocusNode;
   final String? inputError;
+  final String? inputHint;
 
   @override
   State<RecipientChipsBar> createState() => _RecipientChipsBarState();
@@ -534,6 +536,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                               _AnimatedChipWrapper(
                                 key: const ValueKey('autocomplete-field'),
                                 child: _RecipientAutocompleteField(
+                                  inputHint: widget.inputHint,
                                   autofocus: widget.autofocus,
                                   editingEnabled: widget.editingEnabled,
                                   controller: _controller,
@@ -1881,6 +1884,7 @@ class _AnimatedChipWrapper extends StatelessWidget {
 
 class _RecipientAutocompleteField extends StatelessWidget {
   const _RecipientAutocompleteField({
+    this.inputHint,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -1899,6 +1903,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.onRecipientAdded,
   });
 
+  final String? inputHint;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -1920,6 +1925,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
   Widget build(BuildContext context) {
     return AutofillGroup(
       child: _RecipientAutocompleteOverlay(
+        inputHint: inputHint,
         autofocus: autofocus,
         editingEnabled: editingEnabled,
         controller: controller,
@@ -1943,6 +1949,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
 
 class _RecipientAutocompleteOverlay extends StatefulWidget {
   const _RecipientAutocompleteOverlay({
+    this.inputHint,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -1961,6 +1968,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.onRecipientAdded,
   });
 
+  final String? inputHint;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -2187,7 +2195,7 @@ final class _RecipientAutocompleteOverlayState
     final colors = context.colorScheme;
     final hintColor = colors.mutedForeground.withValues(alpha: 0.8);
     final textStyle = context.textTheme.p;
-    final hintText = context.l10n.recipientsAddHint;
+    final hintText = widget.inputHint ?? context.l10n.recipientsAddHint;
     final Widget child = OverlayPortal.overlayChildLayoutBuilder(
       controller: _portalController,
       overlayChildBuilder: (overlayContext, info) {

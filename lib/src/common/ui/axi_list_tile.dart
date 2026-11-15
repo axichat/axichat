@@ -17,6 +17,7 @@ class AxiListTile extends StatefulWidget {
     this.titleWidget,
     this.subtitle,
     this.subtitleSpan,
+    this.subtitleWidget,
     this.subtitlePlaceholder,
     this.actions,
     this.selected = false,
@@ -46,6 +47,10 @@ class AxiListTile extends StatefulWidget {
        assert(
          subtitle == null || subtitleSpan == null,
          'Provide either subtitle or subtitleSpan, not both.',
+       ),
+       assert(
+         subtitleWidget == null || (subtitle == null && subtitleSpan == null),
+         'Provide either subtitleWidget or subtitle text, not both.',
        );
 
   final Widget? leading;
@@ -54,6 +59,7 @@ class AxiListTile extends StatefulWidget {
   final Widget? titleWidget;
   final String? subtitle;
   final InlineSpan? subtitleSpan;
+  final Widget? subtitleWidget;
   final String? subtitlePlaceholder;
   final List<Widget>? actions;
   final bool selected;
@@ -133,6 +139,7 @@ class _AxiListTileState extends State<AxiListTile> {
         widget.minTileHeight ??
         (widget.subtitle == null &&
                 widget.subtitleSpan == null &&
+                widget.subtitleWidget == null &&
                 widget.subtitlePlaceholder == null
             ? sizing.listTileOneLineMinHeight
             : sizing.listTileTwoLineMinHeight);
@@ -183,32 +190,34 @@ class _AxiListTileState extends State<AxiListTile> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 )),
-      subtitle: widget.subtitle == null && widget.subtitleSpan == null
-          ? widget.subtitlePlaceholder == null
-                ? null
-                : Text(
-                    widget.subtitlePlaceholder!,
-                    style: context.textTheme.muted.copyWith(
-                      fontStyle: FontStyle.italic,
-                      color: colors.mutedForeground,
-                    ),
+      subtitle:
+          widget.subtitleWidget ??
+          (widget.subtitle == null && widget.subtitleSpan == null
+              ? widget.subtitlePlaceholder == null
+                    ? null
+                    : Text(
+                        widget.subtitlePlaceholder!,
+                        style: context.textTheme.muted.copyWith(
+                          fontStyle: FontStyle.italic,
+                          color: colors.mutedForeground,
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      )
+              : AxiSelectionArea(
+                  child: Text.rich(
+                    widget.subtitleSpan ?? TextSpan(text: widget.subtitle),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                  )
-          : AxiSelectionArea(
-              child: Text.rich(
-                widget.subtitleSpan ?? TextSpan(text: widget.subtitle),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: context.designMode.isRefined
-                    ? context.textTheme.supporting
-                    : context.textTheme.muted.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-              ),
-            ),
+                    style: context.designMode.isRefined
+                        ? context.textTheme.supporting
+                        : context.textTheme.muted.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                  ),
+                )),
       trailing: widget.actions == null || widget.actions!.isEmpty
           ? null
           : Row(

@@ -1989,27 +1989,43 @@ class _SettingsControlRow extends StatelessWidget {
         ? const <Chat>[]
         : _chatOverridesFor(chatSettingId, chats);
     final statusKind = _settingsStatusKind(state, settingId);
-    final text = _SettingsControlText(
+    final text = AxiSettingsRow(
       title: title,
-      titleChipLabel: titleChipLabel,
-      titleChipTone: titleChipTone,
-      subtitle: subtitle,
-      subtitleHighlight: subtitleHighlight,
-      statusKind: statusKind,
-      onRetry: statusKind == _SettingsStatusKind.notSaved
-          ? () => context.read<SettingsCubit>().retrySettingSave(settingId)
-          : null,
-      trailing: _SettingsTrailingControl(
-        loading: state.isGlobalSettingLoading(settingId),
-        child: trailing,
-      ),
+      titleAccessory: titleChipLabel == null
+          ? null
+          : AxiStatusChip(
+              label: titleChipLabel!,
+              tone: titleChipTone,
+              maxLines: null,
+            ),
+      description: subtitle,
+      descriptionHighlight: subtitleHighlight,
+      loading: state.isGlobalSettingLoading(settingId),
+      control: trailing,
+      status: statusKind == null
+          ? null
+          : Wrap(
+              spacing: context.spacing.s,
+              runSpacing: context.spacing.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _SettingsStatusChip(kind: statusKind),
+                if (statusKind == _SettingsStatusKind.notSaved)
+                  AxiButton.outline(
+                    onPressed: () => context
+                        .read<SettingsCubit>()
+                        .retrySettingSave(settingId),
+                    child: Text(context.l10n.commonRetry),
+                  ),
+              ],
+            ),
     );
     return AxiListTile(
       paintSurface: false,
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MergeSemantics(child: text),
+          text,
           if (chatSettingId != null)
             _SettingsOverrideSummary(
               chats: overrideChats,
@@ -2022,90 +2038,6 @@ class _SettingsControlRow extends StatelessWidget {
       ),
       minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
       contentPadding: contentPadding,
-    );
-  }
-}
-
-class _SettingsControlText extends StatelessWidget {
-  const _SettingsControlText({
-    required this.title,
-    required this.statusKind,
-    required this.trailing,
-    this.titleChipLabel,
-    this.titleChipTone = AxiStatusChipTone.neutral,
-    this.subtitle,
-    this.subtitleHighlight,
-    this.onRetry,
-  });
-
-  final String title;
-  final String? titleChipLabel;
-  final AxiStatusChipTone titleChipTone;
-  final String? subtitle;
-  final String? subtitleHighlight;
-  final _SettingsStatusKind? statusKind;
-  final VoidCallback? onRetry;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final trimmedSubtitle = subtitle?.trim();
-    final heading = AxiSelectionArea(
-      child: Wrap(
-        spacing: spacing.s,
-        runSpacing: spacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(title, style: context.textTheme.small.strong),
-          if (titleChipLabel != null)
-            AxiStatusChip(
-              label: titleChipLabel!,
-              tone: titleChipTone,
-              maxLines: null,
-            ),
-        ],
-      ),
-    );
-    return AxiAdaptiveRow(
-      wrapWhenNeeded: false,
-      trailing: trailing,
-      leading: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          heading,
-          if (trimmedSubtitle != null && trimmedSubtitle.isNotEmpty) ...[
-            SizedBox(height: spacing.xs),
-            AxiSelectionArea(
-              child: subtitleHighlight == null
-                  ? Text(trimmedSubtitle, style: context.textTheme.muted)
-                  : AxiHighlightedSubstringText(
-                      text: trimmedSubtitle,
-                      substring: subtitleHighlight!,
-                      style: context.textTheme.muted,
-                      highlightStyle: context.textTheme.muted.strong,
-                    ),
-            ),
-          ],
-          if (statusKind != null) ...[
-            SizedBox(height: spacing.s),
-            Wrap(
-              spacing: spacing.s,
-              runSpacing: spacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _SettingsStatusChip(kind: statusKind!),
-                if (onRetry != null)
-                  AxiButton.outline(
-                    onPressed: onRetry,
-                    child: Text(context.l10n.commonRetry),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -2139,7 +2071,9 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
-    final chatNames = widget.chats.map(_chatOverrideLabel).join(', ');
+    final chatNames = widget.chats
+        .map((chat) => _chatOverrideLabel(chat, context.l10n))
+        .join(', ');
     return Padding(
       padding: EdgeInsets.only(top: spacing.s),
       child: Wrap(
@@ -2212,35 +2146,6 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
   }
 }
 
-class _SettingsTrailingControl extends StatelessWidget {
-  const _SettingsTrailingControl({required this.loading, required this.child});
-
-  final bool loading;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeFocusTraversal(
-      excluding: loading,
-      child: Stack(
-        alignment: AlignmentDirectional.centerEnd,
-        children: [
-          Offstage(offstage: loading, child: child),
-          if (loading)
-            SizedBox.square(
-              dimension: context.sizing.iconButtonSize,
-              child: Center(
-                child: AxiProgressIndicator(
-                  semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SettingsStatusChip extends StatelessWidget {
   const _SettingsStatusChip({required this.kind});
 
@@ -2292,11 +2197,13 @@ class _SettingsShortcutSwitchRow extends StatelessWidget {
     return AxiListTile(
       paintSurface: false,
       titleWidget: MergeSemantics(
-        child: _SettingsControlText(
+        child: AxiSettingsRow(
           title: title,
-          subtitle: subtitle,
-          statusKind: statusKind,
-          trailing: AxiSwitch(value: value, onChanged: onChanged),
+          description: subtitle,
+          status: statusKind == null
+              ? null
+              : _SettingsStatusChip(kind: statusKind!),
+          control: AxiSwitch(value: value, onChanged: onChanged),
         ),
       ),
       minTileHeight: context.sizing.listButtonHeight,
@@ -2411,12 +2318,15 @@ List<Chat> _chatOverridesFor(ChatSettingId settingId, List<Chat> chats) {
   return overrides;
 }
 
-String _chatOverrideLabel(Chat chat) {
+String _chatOverrideLabel(Chat chat, AppLocalizations l10n) {
   final displayName = chat.displayName.trim();
-  if (displayName.isNotEmpty) {
-    return displayName;
-  }
-  return chat.chatId;
+  final peer = chat.peerJid?.trim();
+  final account = chat.accountJid?.trim();
+  return [
+    if (displayName.isNotEmpty) displayName,
+    if (peer != null && peer.isNotEmpty && peer != displayName) '<$peer>',
+    if (account != null && account.isNotEmpty) l10n.chatsLinkedThrough(account),
+  ].join(' · ');
 }
 
 class _FeedbackFormCard extends StatefulWidget {

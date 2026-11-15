@@ -10095,7 +10095,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatAddSubject => 'Añadir asunto';
 
   @override
-  String get chatHideSubject => 'Ocultar asunto vacío';
+  String get chatHideSubject => 'Ocultar asunto';
 
   @override
   String get recoverySendCodeAction => 'Enviar código de recuperación';

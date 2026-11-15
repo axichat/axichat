@@ -19,6 +19,8 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/models/email_sync_state.dart';
+import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -404,11 +406,24 @@ class AttachmentGalleryControls extends StatelessWidget {
           onSourceFilterChanged: onSourceFilterChanged,
         ),
         if (showEmailHistoryHint)
-          AxiHighlightedSubstringText(
-            text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
-            substring: historyLocation,
-            style: context.textTheme.muted,
-            highlightStyle: context.textTheme.muted.strong,
+          BlocSelector<
+            ConnectivityCubit,
+            ConnectivityState,
+            EmailHistoryImportPromptStatus
+          >(
+            selector: (state) => state.emailEnabled
+                ? state.emailState.historyImportPromptStatus
+                : EmailHistoryImportPromptStatus.hidden,
+            builder: (context, status) =>
+                status == EmailHistoryImportPromptStatus.visible ||
+                    status.isFailed
+                ? AxiHighlightedSubstringText(
+                    text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
+                    substring: historyLocation,
+                    style: context.textTheme.muted,
+                    highlightStyle: context.textTheme.muted.strong,
+                  )
+                : const SizedBox.shrink(),
           ),
       ],
     );

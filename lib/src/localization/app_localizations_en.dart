@@ -9930,7 +9930,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatAddSubject => 'Add subject';
 
   @override
-  String get chatHideSubject => 'Hide empty subject';
+  String get chatHideSubject => 'Hide subject';
 
   @override
   String get recoverySendCodeAction => 'Send recovery code';

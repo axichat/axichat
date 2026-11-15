@@ -10141,7 +10141,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatAddSubject => 'Ajouter un objet';
 
   @override
-  String get chatHideSubject => 'Masquer l’objet vide';
+  String get chatHideSubject => 'Masquer l’objet';
 
   @override
   String get recoverySendCodeAction => 'Envoyer le code de récupération';

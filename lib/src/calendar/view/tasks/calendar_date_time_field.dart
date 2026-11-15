@@ -31,6 +31,7 @@ class CalendarDateTimeField extends StatefulWidget {
     this.placeholder = '',
     this.showStatusColors = true,
     this.showTimeSelectors = true,
+    this.timeSelectionEnabled = true,
     this.overlayWidth = _deadlinePickerOverlayWidth,
     this.minDate,
     this.maxDate,
@@ -44,6 +45,7 @@ class CalendarDateTimeField extends StatefulWidget {
   final String placeholder;
   final bool showStatusColors;
   final bool showTimeSelectors;
+  final bool timeSelectionEnabled;
   final double overlayWidth;
   final DateTime? minDate;
   final DateTime? maxDate;
@@ -340,7 +342,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleHourSelected(int hour) {
-                if (!widget.showTimeSelectors) return;
+                if (!widget.enabled ||
+                    !widget.showTimeSelectors ||
+                    !widget.timeSelectionEnabled) {
+                  return;
+                }
                 final value = _currentValue ?? DateTime.now();
                 final updated = DateTime(
                   value.year,
@@ -353,7 +359,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleMinuteSelected(int minute) {
-                if (!widget.showTimeSelectors) return;
+                if (!widget.enabled ||
+                    !widget.showTimeSelectors ||
+                    !widget.timeSelectionEnabled) {
+                  return;
+                }
                 final value = _currentValue ?? DateTime.now();
                 final updated = DateTime(
                   value.year,
@@ -434,6 +444,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               final DateTime selectedTime = _currentValue ?? DateTime.now();
               final timeSelectors = _DeadlineTimeSelectors(
                 showTimeSelectors: widget.showTimeSelectors,
+                enabled: widget.enabled && widget.timeSelectionEnabled,
                 selectedHour: selectedTime.hour,
                 selectedMinute: selectedTime.minute,
                 hourValues: _hourValues,
@@ -577,7 +588,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   void _onHourSelected(int hour) {
-    if (!widget.showTimeSelectors) return;
+    if (!widget.enabled ||
+        !widget.showTimeSelectors ||
+        !widget.timeSelectionEnabled) {
+      return;
+    }
     final value = _currentValue ?? DateTime.now();
     final updated = DateTime(
       value.year,
@@ -592,7 +607,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   void _onMinuteSelected(int minute) {
-    if (!widget.showTimeSelectors) return;
+    if (!widget.enabled ||
+        !widget.showTimeSelectors ||
+        !widget.timeSelectionEnabled) {
+      return;
+    }
     final value = _currentValue ?? DateTime.now();
     final updated = DateTime(
       value.year,
@@ -684,7 +703,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     final iconColor = _iconColor(widget.value);
     final DateTime? value = widget.value;
     final String? displayDate = value != null
-        ? (widget.showTimeSelectors
+        ? (widget.showTimeSelectors && widget.timeSelectionEnabled
               ? TimeFormatter.formatFriendlyDateTime(context.l10n, value)
               : TimeFormatter.formatFriendlyDate(value))
         : null;
@@ -824,6 +843,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         final DateTime selectedTime = _currentValue ?? DateTime.now();
         final timeSelectors = _DeadlineTimeSelectors(
           showTimeSelectors: widget.showTimeSelectors,
+          enabled: widget.enabled && widget.timeSelectionEnabled,
           selectedHour: selectedTime.hour,
           selectedMinute: selectedTime.minute,
           hourValues: _hourValues,
@@ -1529,7 +1549,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                                   : context.designMode.isRefined
                                   ? AxiButtonVariant.ghost
                                   : AxiButtonVariant.outline,
-                              size: AxiButtonSize.sm,
+                              size: AxiButtonSize.regular,
                               padding: datePadding,
                               widthBehavior: AxiButtonWidth.expand,
                               selected: isSelected,
@@ -1578,6 +1598,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
 class _DeadlineTimeSelectors extends StatelessWidget {
   const _DeadlineTimeSelectors({
     required this.showTimeSelectors,
+    required this.enabled,
     required this.selectedHour,
     required this.selectedMinute,
     required this.hourValues,
@@ -1588,6 +1609,7 @@ class _DeadlineTimeSelectors extends StatelessWidget {
   });
 
   final bool showTimeSelectors;
+  final bool enabled;
   final int selectedHour;
   final int selectedMinute;
   final List<int> hourValues;
@@ -1637,6 +1659,7 @@ class _DeadlineTimeSelectors extends StatelessWidget {
               Expanded(
                 child: _DeadlineTimeDropdown(
                   label: context.l10n.calendarHour,
+                  enabled: enabled,
                   values: hourValues,
                   selectedValue: selectedHour,
                   onSelected: onHourSelected,
@@ -1647,6 +1670,7 @@ class _DeadlineTimeSelectors extends StatelessWidget {
               Expanded(
                 child: _DeadlineTimeDropdown(
                   label: context.l10n.calendarMinute,
+                  enabled: enabled,
                   values: minuteValues,
                   selectedValue: selectedMinute,
                   onSelected: onMinuteSelected,
@@ -1664,6 +1688,7 @@ class _DeadlineTimeSelectors extends StatelessWidget {
 class _DeadlineTimeDropdown extends StatelessWidget {
   const _DeadlineTimeDropdown({
     required this.label,
+    required this.enabled,
     required this.values,
     required this.selectedValue,
     required this.onSelected,
@@ -1671,6 +1696,7 @@ class _DeadlineTimeDropdown extends StatelessWidget {
   });
 
   final String label;
+  final bool enabled;
   final List<int> values;
   final int selectedValue;
   final ValueChanged<int> onSelected;
@@ -1711,6 +1737,7 @@ class _DeadlineTimeDropdown extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) => AxiDropdown<int>(
             value: selectedValue,
+            enabled: enabled,
             semanticLabel: label,
             buttonSize: context.designMode.isRefined
                 ? AxiButtonSize.regular

@@ -754,55 +754,16 @@ class _ChatSettingsRow extends StatelessWidget {
   final bool loading;
 
   @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final String? resolvedSubtitle = subtitle;
-    final Color? resolvedTitleColor = titleColor;
-    final TextStyle mutedStyle = context.textTheme.muted;
-    final TextStyle subtitleStyle = context.designMode.isRefined
-        ? context.textTheme.supporting
-        : mutedStyle;
-    final List<Widget> textChildren = [
-      Text(
-        title,
-        style: context.textTheme.small.strong.copyWith(
-          color: resolvedTitleColor ?? context.colorScheme.foreground,
-        ),
-      ),
-      if (resolvedSubtitle != null)
-        Padding(
-          padding: EdgeInsets.only(top: spacing.xs),
-          child: Text(resolvedSubtitle, style: subtitleStyle),
-        ),
-      if (statusKind != null)
-        Padding(
-          padding: EdgeInsets.only(top: spacing.s),
-          child: _ChatSettingStatusText(kind: statusKind!),
-        ),
-    ];
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: context.sizing.listButtonHeight),
-      child: MergeSemantics(
-        child: OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          spacing: spacing.m,
-          overflowSpacing: spacing.s,
-          overflowAlignment: context.designMode.isRefined
-              ? OverflowBarAlignment.start
-              : OverflowBarAlignment.end,
-          children: [
-            AxiSelectionArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: textChildren,
-              ),
-            ),
-            _ChatSettingTrailingControl(loading: loading, child: trailing),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AxiSettingsRow(
+    title: title,
+    description: subtitle,
+    titleColor: titleColor,
+    loading: loading,
+    control: trailing,
+    status: statusKind == null
+        ? null
+        : _ChatSettingStatusText(kind: statusKind!),
+  );
 }
 
 enum _ChatSettingStatusKind { notSynced, notSaved }
@@ -821,29 +782,6 @@ class _ChatSettingStatusText extends StatelessWidget {
         context.l10n.settingsSaveStatusNotSaved,
     };
     return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
-  }
-}
-
-class _ChatSettingTrailingControl extends StatelessWidget {
-  const _ChatSettingTrailingControl({
-    required this.loading,
-    required this.child,
-  });
-
-  final bool loading;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!loading) return child;
-    return SizedBox.square(
-      dimension: context.sizing.iconButtonSize,
-      child: Center(
-        child: AxiProgressIndicator(
-          semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-        ),
-      ),
-    );
   }
 }
 

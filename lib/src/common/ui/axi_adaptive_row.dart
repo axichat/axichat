@@ -15,6 +15,7 @@ class AxiAdaptiveRow extends StatelessWidget {
     this.allowLeadingWrap = false,
     this.wrapWhenNeeded = true,
     this.mainAxisSize = MainAxisSize.max,
+    this.spacing,
   });
 
   final Widget leading;
@@ -22,10 +23,11 @@ class AxiAdaptiveRow extends StatelessWidget {
   final bool allowLeadingWrap;
   final bool wrapWhenNeeded;
   final MainAxisSize mainAxisSize;
+  final double? spacing;
 
   @override
   Widget build(BuildContext context) => _AdaptiveRowLayout(
-    spacing: context.spacing.s,
+    spacing: spacing ?? context.spacing.s,
     allowLeadingWrap: allowLeadingWrap,
     wrapWhenNeeded: wrapWhenNeeded,
     mainAxisSize: mainAxisSize,

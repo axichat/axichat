@@ -36,6 +36,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.compactControlSize = 32,
     this.compactControlTapTarget = 32,
     this.attachmentVignetteMaxHeightFraction = 0.3,
+    this.attachmentImageMaxHeight = 512,
 
     required this.iconButtonSize,
     required this.iconButtonTapTarget,
@@ -123,6 +124,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double inlineButtonHeight;
   final double contentTabHeight;
   final double attachmentVignetteMaxHeightFraction;
+  final double attachmentImageMaxHeight;
 
   final double iconButtonSize;
   final double iconButtonTapTarget;
@@ -271,6 +273,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? compactControlSize,
     double? compactControlTapTarget,
     double? attachmentVignetteMaxHeightFraction,
+    double? attachmentImageMaxHeight,
     double? dialogMaxHeightFraction,
     double? composeWindowWidth,
     double? composeWindowExpandedWidth,
@@ -397,6 +400,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       attachmentVignetteMaxHeightFraction:
           attachmentVignetteMaxHeightFraction ??
           this.attachmentVignetteMaxHeightFraction,
+      attachmentImageMaxHeight:
+          attachmentImageMaxHeight ?? this.attachmentImageMaxHeight,
       dialogMaxHeightFraction:
           dialogMaxHeightFraction ?? this.dialogMaxHeightFraction,
       composeWindowWidth: composeWindowWidth ?? this.composeWindowWidth,

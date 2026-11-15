@@ -4455,7 +4455,7 @@
   "designPreviewDescription": "Compare the refined interface with the current design on this device.",
   "designPreviewRefined": "Refined UI",
   "chatAddSubject": "Add subject",
-  "chatHideSubject": "Hide empty subject",
+  "chatHideSubject": "Hide subject",
   "recoverySendCodeAction": "Send recovery code",
   "recoveryVerifyCodeAction": "Verify code",
   "recoveryResetPasswordAction": "Reset password",

@@ -4230,7 +4230,7 @@
   "designPreviewDescription": "在此设备上比较优化后的界面与当前设计。",
   "designPreviewRefined": "优化界面",
   "chatAddSubject": "添加主题",
-  "chatHideSubject": "隐藏空主题",
+  "chatHideSubject": "隐藏主题",
   "recoverySendCodeAction": "发送恢复验证码",
   "recoveryVerifyCodeAction": "验证验证码",
   "recoveryResetPasswordAction": "重置密码",

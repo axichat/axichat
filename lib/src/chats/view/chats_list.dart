@@ -661,6 +661,54 @@ class _FavoriteChatIndicator extends StatelessWidget {
   );
 }
 
+class _ChatSubtitlePreview extends StatelessWidget {
+  const _ChatSubtitlePreview({required this.preview});
+
+  final ({String subject, String body}) preview;
+
+  @override
+  Widget build(BuildContext context) {
+    if (preview.subject.isEmpty || preview.body.isEmpty) {
+      return AxiSelectionArea(
+        child: Text(
+          preview.subject.isEmpty ? preview.body : preview.subject,
+          style: preview.subject.isEmpty
+              ? context.textTheme.supporting
+              : context.textTheme.chatPreviewSubject,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+    return AxiSelectionArea(
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        child: AxiAdaptiveRow(
+          wrapWhenNeeded: false,
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.xs,
+          leading: Text(
+            preview.subject,
+            style: context.textTheme.chatPreviewSubject,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Text(
+            ' - ${preview.body}',
+            style: context.textTheme.supporting,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ChatListTile extends StatefulWidget {
   const ChatListTile({
     super.key,
@@ -1336,7 +1384,9 @@ class _ChatListTileState extends State<ChatListTile> {
                 ),
         ),
       ),
-      subtitleSpan: subtitlePreview,
+      subtitleWidget: subtitlePreview == null
+          ? null
+          : _ChatSubtitlePreview(preview: subtitlePreview),
       subtitlePlaceholder: l10n.chatEmptyMessages,
       actions: tileActions.isEmpty ? null : tileActions,
     );
@@ -1515,7 +1565,7 @@ class _ChatListTileState extends State<ChatListTile> {
     return painter.size;
   }
 
-  TextSpan? _subtitlePreview(
+  ({String subject, String body})? _subtitlePreview(
     String? rawMessage, {
     ({String? subject, String body})? preview,
   }) {
@@ -1524,26 +1574,19 @@ class _ChatListTileState extends State<ChatListTile> {
       return null;
     }
     if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {
-      return TextSpan(text: context.l10n.chatInviteBodyLabel);
+      return (subject: '', body: context.l10n.chatInviteBodyLabel);
     }
     if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
-      return TextSpan(text: context.l10n.chatInviteRevokedLabel);
+      return (subject: '', body: context.l10n.chatInviteRevokedLabel);
     }
     final split = preview ?? ChatSubjectCodec.splitXmppBody(trimmed);
     final subject = _collapsePreviewText(split.subject);
     final body = _collapsePreviewText(
       ChatSubjectCodec.previewBodyText(split.body),
     );
-    if (subject.isEmpty) {
-      return body.isEmpty ? null : TextSpan(text: body);
-    }
-    return TextSpan(
-      style: context.textTheme.supporting,
-      children: [
-        TextSpan(text: subject, style: context.textTheme.chatPreviewSubject),
-        if (body.isNotEmpty) TextSpan(text: ' - $body'),
-      ],
-    );
+    return subject.isEmpty && body.isEmpty
+        ? null
+        : (subject: subject, body: body);
   }
 
   String _collapsePreviewText(String? value) {

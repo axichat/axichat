@@ -9431,7 +9431,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAddSubject => '添加主题';
 
   @override
-  String get chatHideSubject => '隐藏空主题';
+  String get chatHideSubject => '隐藏主题';
 
   @override
   String get recoverySendCodeAction => '发送恢复验证码';
@@ -19189,7 +19189,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAddSubject => '新增主旨';
 
   @override
-  String get chatHideSubject => '隱藏空白主旨';
+  String get chatHideSubject => '隱藏主旨';
 
   @override
   String get recoverySendCodeAction => '傳送復原驗證碼';

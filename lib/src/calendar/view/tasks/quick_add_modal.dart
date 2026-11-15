@@ -861,7 +861,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
           onChanged: onChanged,
           validator: validator,
           autovalidateMode: autovalidateMode,
-          hintText: l10n.calendarTaskNameHint,
+          hintText: l10n.calendarTaskEntryHint,
           textInputAction: TextInputAction.done,
         ),
         TaskFieldCharacterHint(controller: controller),

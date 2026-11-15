@@ -439,6 +439,14 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                     ? context.textTheme.menuLabel
                     : context.textTheme.small)
                 .copyWith(color: foreground);
+        final titlePainter = TextPainter(
+          text: TextSpan(text: widget.action.label, style: textStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        );
+        final titleLineHeight = titlePainter.preferredLineHeight;
+        titlePainter.dispose();
         final Widget leadingIcon = widget.action.loading
             ? Padding(
                 padding: EdgeInsets.only(right: context.spacing.s),
@@ -496,12 +504,28 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
               vertical: context.spacing.s,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment:
+                  widget.action.leading == null &&
+                      (widget.action.description != null ||
+                          widget.action.descriptionChild != null)
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 if (widget.action.loading ||
                     widget.action.leading != null ||
                     widget.action.icon != null)
-                  leadingIcon,
+                  if (widget.action.leading == null &&
+                      (widget.action.description != null ||
+                          widget.action.descriptionChild != null))
+                    SizedBox(
+                      height: titleLineHeight,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: leadingIcon,
+                      ),
+                    )
+                  else
+                    leadingIcon,
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -526,7 +550,20 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                     ],
                   ),
                 ),
-                if (widget.action.trailing != null) trailing,
+                if (widget.action.trailing != null)
+                  if (widget.action.leading == null &&
+                      widget.action.trailing is Icon &&
+                      (widget.action.description != null ||
+                          widget.action.descriptionChild != null))
+                    SizedBox(
+                      height: titleLineHeight,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: trailing,
+                      ),
+                    )
+                  else
+                    trailing,
               ],
             ),
           ),

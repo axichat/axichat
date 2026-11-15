@@ -646,6 +646,12 @@ class _SignupFormState extends State<SignupForm>
             final captchaWidth = _captchaFrameSize.width;
             final captchaHeight = _captchaFrameSize.height;
             final errorText = _errorText?.trim();
+            if (!_signupEndpointConfigured) {
+              return _SignupServerSelection(
+                config: _signupEndpointConfig,
+                onChanged: _handleSignupEndpointChanged,
+              );
+            }
             final destructiveTextStyle = context.textTheme.small.copyWith(
               color: context.colorScheme.destructive,
             );
@@ -1488,6 +1494,49 @@ class _SignupFormState extends State<SignupForm>
 
   @override
   bool get wantKeepAlive => true;
+}
+
+class _SignupServerSelection extends StatelessWidget {
+  const _SignupServerSelection({required this.config, required this.onChanged});
+
+  final EndpointConfig? config;
+  final ValueChanged<EndpointConfig> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: context.sizing.authFormMaxWidth),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AxiSelectionArea(
+            child: Text(
+              context.l10n.signupTitle,
+              style: context.textTheme.authTitle,
+            ),
+          ),
+          SizedBox(height: context.spacing.m),
+          SignupRegisterLink(suffix: context.l10n.signupRegisterSheetSuffix),
+          SizedBox(height: context.spacing.l),
+          AxiAdaptiveRow(
+            wrapWhenNeeded: false,
+            leading: AxiSelectionArea(
+              child: Text(
+                context.l10n.authCustomServerTitle,
+                style: context.textTheme.fieldLabel,
+              ),
+            ),
+            trailing: SignupEndpointSuffix(
+              config: config,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SignupProgressMeter extends StatelessWidget {

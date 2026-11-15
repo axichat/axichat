@@ -708,8 +708,13 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                   SizedBox(height: context.spacing.m),
                                   Semantics(
                                     liveRegion: true,
-                                    child: AxiErrorText(
-                                      failure.resolve(context.l10n),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: context.spacing.m,
+                                      ),
+                                      child: AxiErrorText(
+                                        failure.resolve(context.l10n),
+                                      ),
                                     ),
                                   ),
                                 ] else if (presentation
@@ -718,20 +723,25 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         .isFailure ==
                                     true) ...[
                                   SizedBox(height: context.spacing.m),
-                                  MeetingActionFailure(
-                                    action: presentation.action!,
-                                    recipientLabels:
-                                        meetingComposerRecipientLabels(
-                                          <ComposerRecipient>[
-                                            ..._guests,
-                                            ..._removedGuests,
-                                          ],
-                                        ),
-                                    message:
-                                        presentation.action?.failure ==
-                                            MeetingFailure.invalidMeeting
-                                        ? context.l10n.meetingScheduleRequired
-                                        : null,
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: context.spacing.m,
+                                    ),
+                                    child: MeetingActionFailure(
+                                      action: presentation.action!,
+                                      recipientLabels:
+                                          meetingComposerRecipientLabels(
+                                            <ComposerRecipient>[
+                                              ..._guests,
+                                              ..._removedGuests,
+                                            ],
+                                          ),
+                                      message:
+                                          presentation.action?.failure ==
+                                              MeetingFailure.invalidMeeting
+                                          ? context.l10n.meetingScheduleRequired
+                                          : null,
+                                    ),
                                   ),
                                 ],
                               ],
@@ -1377,7 +1387,11 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           ),
           if (field.errorText != null)
             Padding(
-              padding: inputSubtextInsets,
+              padding: EdgeInsets.only(
+                left: context.spacing.m,
+                right: context.spacing.m,
+                top: context.spacing.xs,
+              ),
               child: AxiErrorText(field.errorText!),
             ),
           if (_guests.isNotEmpty) ...[
@@ -1643,7 +1657,7 @@ class _MeetingRecipientSources extends StatelessWidget {
                         hydrating: profile.avatarHydrating,
                       ),
                       latestStatuses: const {},
-                      visibilityLabel: context.l10n.meetingGuestAddressHint,
+                      inputHint: context.l10n.externalEmailAccountAddressLabel,
                       collapsedByDefault: false,
                       allowAddressTargets: true,
                       showSuggestionsWhenEmpty: true,
@@ -1779,14 +1793,14 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                 start: _start,
                 end: _end,
                 allowClear: false,
-                showTimeSelectors: !_allDay,
+                timeSelectionEnabled: !_allDay,
                 enabled: widget.enabled,
                 onStartChanged: (value) => _setStart(value, field),
                 onEndChanged: (value) => _setEnd(value, field),
               ),
               if (field.errorText != null)
                 Padding(
-                  padding: inputSubtextInsets,
+                  padding: EdgeInsets.only(top: context.spacing.xs),
                   child: AxiErrorText(field.errorText!),
                 ),
             ],
@@ -1810,13 +1824,13 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                 fallbackWeekday: _start.weekday,
                 enabled: widget.enabled,
               ),
-              if (!_allDay) ...[
+              ...[
                 SizedBox(height: context.spacing.m),
                 if (context.designMode.isRefined)
                   CalendarTimeZoneField(
                     controller: widget.timeZoneController,
                     wallTime: _start,
-                    enabled: widget.enabled,
+                    enabled: widget.enabled && !_allDay,
                     validator: _timeZoneError,
                   )
                 else ...[
@@ -1827,7 +1841,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                       horizontal: context.spacing.m,
                       vertical: context.spacing.s,
                     ),
-                    enabled: widget.enabled,
+                    enabled: widget.enabled && !_allDay,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: _timeZoneError,
                   ),

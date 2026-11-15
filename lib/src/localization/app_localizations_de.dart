@@ -10109,7 +10109,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatAddSubject => 'Betreff hinzufügen';
 
   @override
-  String get chatHideSubject => 'Leeren Betreff ausblenden';
+  String get chatHideSubject => 'Betreff ausblenden';
 
   @override
   String get recoverySendCodeAction => 'Wiederherstellungscode senden';

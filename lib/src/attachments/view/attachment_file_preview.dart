@@ -978,21 +978,27 @@ class AttachmentImageViewer extends StatefulWidget {
         sizing.iconButtonTapTarget * 3 + spacing.xs * 2 + spacing.s * 2,
       ),
     );
+    return Size(
+      width,
+      math.max(
+        imageSize.height,
+        sizing.iconButtonTapTarget + _controlsHeight(context, width),
+      ),
+    );
+  }
+
+  static double _controlsHeight(BuildContext context, double width) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
     final columns =
         ((width - spacing.s * 2 + spacing.xs) /
                 (sizing.iconButtonTapTarget + spacing.xs))
             .floor()
             .clamp(1, 3);
     final rows = (3 / columns).ceil();
-    return Size(
-      width,
-      math.max(
-        imageSize.height,
-        sizing.iconButtonTapTarget * rows +
-            spacing.xs * (rows - 1) +
-            spacing.s * 2,
-      ),
-    );
+    return sizing.iconButtonTapTarget * rows +
+        spacing.xs * (rows - 1) +
+        spacing.s * 2;
   }
 
   @override
@@ -1089,7 +1095,17 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final viewport = constraints.biggest;
+      final viewport = Size(
+        constraints.maxWidth,
+        math.max(
+          0.0,
+          constraints.maxHeight -
+              AttachmentImageViewer._controlsHeight(
+                context,
+                constraints.maxWidth,
+              ),
+        ),
+      );
       final l10n = context.l10n;
       final spacing = context.spacing;
       final ghostColors = AttachmentPreviewGhostColors.resolve(context);
@@ -1098,80 +1114,80 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
         builder: (context, child) {
           final scale = _transform.value.getMaxScaleOnAxis();
           final translation = _transform.value.getTranslation();
-          return Stack(
-            fit: StackFit.expand,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Focus(
-                focusNode: _imageFocus,
-                onKeyEvent: (_, event) => _handleKey(event, viewport),
-                child: Semantics(
-                  container: true,
-                  image: true,
-                  label: widget.label,
-                  hint: l10n.attachmentImageNavigationHint,
-                  value: l10n.commonPercentLabel((scale * 100).round()),
-                  increasedValue: l10n.commonPercentLabel(
-                    ((scale * _zoomStep).clamp(
-                              1.0,
-                              context.sizing.mediaPreviewMaxScale,
-                            ) *
-                            100)
-                        .round(),
-                  ),
-                  decreasedValue: l10n.commonPercentLabel(
-                    ((scale / _zoomStep).clamp(
-                              1.0,
-                              context.sizing.mediaPreviewMaxScale,
-                            ) *
-                            100)
-                        .round(),
-                  ),
-                  focusable: true,
-                  focused: _imageFocus.hasPrimaryFocus,
-                  onFocus: _imageFocus.requestFocus,
-                  onIncrease: scale < context.sizing.mediaPreviewMaxScale
-                      ? () => _zoom(viewport, _zoomStep)
-                      : null,
-                  onDecrease: scale > 1
-                      ? () => _zoom(viewport, 1 / _zoomStep)
-                      : null,
-                  onScrollLeft: translation.x < 0
-                      ? () => _pan(viewport, const Offset(1, 0))
-                      : null,
-                  onScrollRight: translation.x > viewport.width * (1 - scale)
-                      ? () => _pan(viewport, const Offset(-1, 0))
-                      : null,
-                  onScrollUp: translation.y < 0
-                      ? () => _pan(viewport, const Offset(0, 1))
-                      : null,
-                  onScrollDown: translation.y > viewport.height * (1 - scale)
-                      ? () => _pan(viewport, const Offset(0, -1))
-                      : null,
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: ShapeDecoration(
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: context.radius,
-                        side: context.borderSide.copyWith(
-                          color: _imageFocus.hasPrimaryFocus
-                              ? context.colorScheme.ring
-                              : Colors.transparent,
+              Expanded(
+                child: Focus(
+                  focusNode: _imageFocus,
+                  onKeyEvent: (_, event) => _handleKey(event, viewport),
+                  child: Semantics(
+                    container: true,
+                    image: true,
+                    label: widget.label,
+                    hint: l10n.attachmentImageNavigationHint,
+                    value: l10n.commonPercentLabel((scale * 100).round()),
+                    increasedValue: l10n.commonPercentLabel(
+                      ((scale * _zoomStep).clamp(
+                                1.0,
+                                context.sizing.mediaPreviewMaxScale,
+                              ) *
+                              100)
+                          .round(),
+                    ),
+                    decreasedValue: l10n.commonPercentLabel(
+                      ((scale / _zoomStep).clamp(
+                                1.0,
+                                context.sizing.mediaPreviewMaxScale,
+                              ) *
+                              100)
+                          .round(),
+                    ),
+                    focusable: true,
+                    focused: _imageFocus.hasPrimaryFocus,
+                    onFocus: _imageFocus.requestFocus,
+                    onIncrease: scale < context.sizing.mediaPreviewMaxScale
+                        ? () => _zoom(viewport, _zoomStep)
+                        : null,
+                    onDecrease: scale > 1
+                        ? () => _zoom(viewport, 1 / _zoomStep)
+                        : null,
+                    onScrollLeft: translation.x < 0
+                        ? () => _pan(viewport, const Offset(1, 0))
+                        : null,
+                    onScrollRight: translation.x > viewport.width * (1 - scale)
+                        ? () => _pan(viewport, const Offset(-1, 0))
+                        : null,
+                    onScrollUp: translation.y < 0
+                        ? () => _pan(viewport, const Offset(0, 1))
+                        : null,
+                    onScrollDown: translation.y > viewport.height * (1 - scale)
+                        ? () => _pan(viewport, const Offset(0, -1))
+                        : null,
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: ShapeDecoration(
+                        shape: RoundedSuperellipseBorder(
+                          borderRadius: context.radius,
+                          side: context.borderSide.copyWith(
+                            color: _imageFocus.hasPrimaryFocus
+                                ? context.colorScheme.ring
+                                : Colors.transparent,
+                          ),
                         ),
                       ),
-                    ),
-                    child: InteractiveViewer(
-                      transformationController: _transform,
-                      minScale: 1,
-                      maxScale: context.sizing.mediaPreviewMaxScale,
-                      child: widget.child,
+                      child: InteractiveViewer(
+                        transformationController: _transform,
+                        minScale: 1,
+                        maxScale: context.sizing.mediaPreviewMaxScale,
+                        child: widget.child,
+                      ),
                     ),
                   ),
                 ),
               ),
-              Positioned(
-                left: spacing.s,
-                right: spacing.s,
-                bottom: spacing.s,
+              Padding(
+                padding: EdgeInsets.all(spacing.s),
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   spacing: spacing.xs,
