@@ -744,6 +744,148 @@ StanzaErrorConditionData? _parseStanzaErrorCondition(mox.Stanza stanza) {
   return StanzaErrorConditionData(condition: condition, type: normalizedType);
 }
 
+final class MessageRetractionTombstoneData
+    implements mox.StanzaHandlerExtension {
+  const MessageRetractionTombstoneData({this.legacyOriginId});
+
+  final String? legacyOriginId;
+}
+
+final class MessageRetractionManager extends mox.XmppManagerBase {
+  MessageRetractionManager() : super(mox.messageRetractionManager);
+
+  static const xmlns = 'urn:xmpp:message-retract:1';
+
+  static bool containsRetraction(mox.Stanza stanza) =>
+      stanza.firstTag('retract', xmlns: xmlns) != null ||
+      stanza.firstTag('retracted', xmlns: xmlns) != null ||
+      stanza.firstTag('retracted', xmlns: mox.messageRetractionXmlns) != null ||
+      stanza
+          .findTags('apply-to', xmlns: mox.fasteningXmlns)
+          .any(
+            (node) =>
+                node.firstTag('retract', xmlns: mox.messageRetractionXmlns) !=
+                null,
+          );
+
+  @override
+  List<String> getDiscoFeatures() => [xmlns, mox.messageRetractionXmlns];
+
+  @override
+  List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
+    mox.StanzaHandler(
+      stanzaTag: 'message',
+      priority: -99,
+      callback: _onMessage,
+    ),
+  ];
+
+  @override
+  Future<bool> isSupported() async => true;
+
+  Future<mox.StanzaHandlerData> _onMessage(
+    mox.Stanza stanza,
+    mox.StanzaHandlerData state,
+  ) async {
+    if (stanza.type == 'error' || !containsRetraction(stanza)) return state;
+    final current = stanza.findTags('retract', xmlns: xmlns);
+    final legacy = stanza
+        .findTags('apply-to', xmlns: mox.fasteningXmlns)
+        .where(
+          (node) =>
+              node.firstTag('retract', xmlns: mox.messageRetractionXmlns) !=
+              null,
+        )
+        .toList(growable: false);
+    final tombstones = [
+      ...stanza.findTags('retracted', xmlns: xmlns),
+      ...stanza.findTags('retracted', xmlns: mox.messageRetractionXmlns),
+    ];
+    if (current.length + legacy.length + tombstones.length != 1 ||
+        stanza.firstTag('replace', xmlns: mox.lmcXmlns) != null ||
+        stanza.firstTag('reactions', xmlns: mox.messageReactionsXmlns) !=
+            null) {
+      return state..done = true;
+    }
+    if (tombstones.isNotEmpty) {
+      final tombstone = tombstones.single;
+      if (tombstone.attributes['xmlns'] == xmlns) {
+        if (_reference(tombstone) == null) return state..done = true;
+        state.extensions.set(const MessageRetractionTombstoneData());
+      } else {
+        final origin = tombstone.firstTag(
+          'origin-id',
+          xmlns: mox.stableIdXmlns,
+        );
+        final originId = origin == null ? null : _reference(origin);
+        if (originId == null) return state..done = true;
+        state.extensions.set(
+          MessageRetractionTombstoneData(legacyOriginId: originId),
+        );
+      }
+      return state;
+    }
+    final mox.XMLNode referenceNode;
+    if (current.isNotEmpty) {
+      referenceNode = current.single;
+    } else {
+      referenceNode = legacy.single;
+      if (referenceNode
+              .findTags('retract', xmlns: mox.messageRetractionXmlns)
+              .length !=
+          1) {
+        return state..done = true;
+      }
+    }
+    final referenceId = _reference(referenceNode);
+    if (referenceId == null) return state..done = true;
+    state.extensions.set(mox.MessageRetractionData(referenceId, null));
+    return state;
+  }
+
+  String? _reference(mox.XMLNode node) {
+    final raw = node.attributes['id'];
+    if (raw is! String) return null;
+    final reference = normalizeWireMessageReferenceValue(raw);
+    return reference == raw ? reference : null;
+  }
+
+  List<mox.XMLNode> _messageSendingCallback(
+    mox.TypedMap<mox.StanzaHandlerExtension> extensions,
+  ) {
+    final retraction = extensions.get<mox.MessageRetractionData>();
+    if (retraction == null) return const [];
+    final reference = normalizeWireMessageReferenceValue(retraction.id);
+    if (reference == null || reference != retraction.id) {
+      throw const FormatException('Retraction has no valid message reference.');
+    }
+    return [
+      mox.XMLNode.xmlns(
+        tag: 'retract',
+        xmlns: xmlns,
+        attributes: {'id': reference},
+      ),
+      if (retraction.fallback != null) ...[
+        mox.XMLNode(tag: 'body', text: retraction.fallback),
+        mox.XMLNode.xmlns(
+          tag: 'fallback',
+          xmlns: _fallbackXmlns,
+          attributes: {'for': xmlns},
+        ),
+      ],
+      mox.XMLNode.xmlns(tag: 'store', xmlns: 'urn:xmpp:hints'),
+    ];
+  }
+
+  @override
+  Future<void> postRegisterCallback() async {
+    await super.postRegisterCallback();
+    getAttributes()
+        .getManagerById<mox.MessageManager>(mox.messageManager)
+        ?.registerMessageSendingCallback(_messageSendingCallback);
+  }
+}
+
 class MessageStanzaManager extends mox.XmppManagerBase {
   MessageStanzaManager() : super('axi.message.stanza');
 
@@ -913,6 +1055,8 @@ class MessageStanzaManager extends mox.XmppManagerBase {
       state.done = true;
       return state;
     }
+
+    if (MessageRetractionManager.containsRetraction(stanza)) return state;
 
     final normalizedReactionNamespace = normalizeReactionNamespace(stanza);
     final reactionNode = stanza.firstTag(

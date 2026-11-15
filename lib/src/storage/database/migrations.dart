@@ -1316,6 +1316,12 @@ LIMIT 1
       await m.createIndex(index);
     }
     await _canonicalizeReleasedXmppSubjects();
+    final retractedMessages = await (select(
+      messages,
+    )..where((row) => row.retracted.equals(true))).get();
+    for (final message in retractedMessages) {
+      await markMessageRetracted(message.stanzaID, chatId: message.chatId);
+    }
     await _createMessageSearchInfrastructure();
     await _createRecipientAddressTriggers();
   }

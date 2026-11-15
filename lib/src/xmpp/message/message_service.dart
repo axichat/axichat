@@ -1427,7 +1427,7 @@ List<mox.XmppManagerBase> buildDirectMessageManagers() => <mox.XmppManagerBase>[
   mox.ChatStateManager(),
   mox.StableIdManager(),
   mox.DelayedDeliveryManager(),
-  mox.MessageRetractionManager(),
+  MessageRetractionManager(),
   mox.LastMessageCorrectionManager(),
   mox.MessageReactionsManager(),
   mox.MessageProcessingHintManager(),
@@ -5469,6 +5469,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return LinkedXmppIngestionOutcome.durableMessage;
     }
 
+    if (event.extensions.get<MessageRetractionTombstoneData>() != null) {
+      final applied = await _handleArchivedRetractionTombstone(
+        event,
+        accountJid: accountJid,
+        chat: chat,
+      );
+      if (applied && isPrincipalAccount) {
+        await _acknowledgeMessage(event, chatId: chat.chatId);
+      }
+      return applied
+          ? LinkedXmppIngestionOutcome.durableMessage
+          : LinkedXmppIngestionOutcome.protocolOnly;
+    }
+
     final reactionDisposition = await _handleReactions(
       event,
       accountJid: accountJid,
@@ -5561,16 +5575,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _acknowledgeMessage(event, chatId: chat.chatId);
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
-    if (event.isCarbon || event.isFromMAM) {
-      final isSelfDirectMessage =
-          !isGroupChat && sameBareAddress(event.from.toString(), accountJid);
-      final isSelfGroupMessage =
-          isPrincipalAccount &&
-          _isSelfArchivedMessageEvent(event: event, chatType: chatType);
-      if (isSelfDirectMessage || isSelfGroupMessage) {
-        message = message.copyWith(acked: true);
-      }
-    }
+    message = _applyArchivedSelfAcknowledgement(
+      message,
+      event,
+      accountJid: accountJid,
+      chatType: chatType,
+    );
     if (persistedMetadata != null) {
       message = message.copyWith(fileMetadataID: persistedMetadata.id);
     }
@@ -5707,17 +5717,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           .get<mox.LastMessageCorrectionData>()
           ?.id;
       await _storeMessage(message, correctionTargetId: correctionTargetId);
-      if (correctionTargetId != null &&
-          await loadMessageByStanzaId(
-                message.stanzaID,
-                chatId: message.chatId,
-              ) ==
-              null) {
+      final storedMessage = await loadMessageByStanzaId(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
+      if (storedMessage?.retracted == true) message = storedMessage!;
+      if (correctionTargetId != null && storedMessage == null) {
         return LinkedXmppIngestionOutcome.durableMutation;
       }
     }
     if (persistedMetadata == null &&
         !message.noStore &&
+        !message.retracted &&
         message.pseudoMessageType == null) {
       _scheduleStoredLinkMediaResolution(
         messageId: message.stanzaID,
@@ -5727,6 +5738,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     if (persistedMetadata != null &&
+        !message.retracted &&
         delivery != LinkedXmppMessageDelivery.historical &&
         _allowInboundAttachmentAutoDownload(message.chatId)) {
       fireAndForget(
@@ -6733,7 +6745,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             (incoming.senderJid == chatAccountJid ||
                 incoming.senderJid == chat?.peerJid);
         final canHydrateContent =
-            !existing.isUndecryptedOmemoPlaceholder || recoverOmemo;
+            !existing.retracted &&
+            (!existing.isUndecryptedOmemoPlaceholder || recoverOmemo);
         final shouldUpdateDisplayed =
             !recoverOmemo &&
             !preserveReadState &&
@@ -15655,6 +15668,148 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       messageId: message.stanzaID,
       metadata: metadata,
       chatId: message.chatId,
+    );
+  }
+
+  Message _applyArchivedSelfAcknowledgement(
+    Message message,
+    mox.MessageEvent event, {
+    required String accountJid,
+    required ChatType chatType,
+  }) {
+    if (!event.isCarbon && !event.isFromMAM) return message;
+    if (chatType == ChatType.groupChat) {
+      if (accountJid != myJid ||
+          !_isSelfArchivedMessageEvent(event: event, chatType: chatType)) {
+        return message;
+      }
+    } else if (!sameBareAddress(event.from.toString(), accountJid)) {
+      return message;
+    }
+    return message.copyWith(acked: true);
+  }
+
+  bool _archivedTombstoneAuthorizesRetraction({
+    required Chat chat,
+    required Message stored,
+    required mox.MessageEvent event,
+    required String? actorRealJid,
+  }) {
+    if (chat.type != ChatType.groupChat) {
+      return event.type != _messageTypeGroupchat &&
+          stored.authorizedForMutation(
+            from: event.from,
+            actorRealJid: actorRealJid,
+          );
+    }
+    final roomJid = validatedBareAddress(chat.peerJid);
+    if (roomJid == null ||
+        event.type != _messageTypeGroupchat ||
+        event.from.toBare().toString() != roomJid) {
+      return false;
+    }
+    final roomReferences = event.extensions
+        .get<mox.StableIdData>()
+        ?.stanzaIds
+        ?.where((reference) => reference.by.toBare().toString() == roomJid)
+        .toList(growable: false);
+    if (roomReferences != null && roomReferences.length > 1) return false;
+    final roomReference = roomReferences?.singleOrNull;
+    String? roomStanzaId;
+    if (roomReference != null) {
+      final referenceId = normalizeWireMessageReferenceValue(roomReference.id);
+      if (roomReference.by.toString() != roomJid ||
+          referenceId == null ||
+          referenceId != roomReference.id ||
+          (stored.trimmedMucStanzaId != null &&
+              referenceId != stored.trimmedMucStanzaId)) {
+        return false;
+      }
+      roomStanzaId = referenceId;
+    }
+    if (stored.authorizedForMutation(
+      from: event.from,
+      actorRealJid: actorRealJid,
+    )) {
+      return true;
+    }
+    if (actorRealJid != null ||
+        roomStanzaId == null ||
+        roomStanzaId != stored.trimmedMucStanzaId) {
+      return false;
+    }
+    return _messageAuthorizedForMutation(
+      message: stored,
+      event: event,
+      targetId: roomStanzaId,
+      actorRealJid: actorRealJid,
+    );
+  }
+
+  Future<bool> _handleArchivedRetractionTombstone(
+    mox.MessageEvent event, {
+    required String accountJid,
+    required Chat chat,
+  }) async {
+    final tombstone = event.extensions.get<MessageRetractionTombstoneData>();
+    if (tombstone == null ||
+        !event.isFromMAM ||
+        normalizeWireMessageReferenceValue(event.id) == null) {
+      return false;
+    }
+    final actorRealJid = _senderRealJidForInboundMessageEvent(
+      event,
+      chatType: chat.type,
+    );
+    var message = _applyArchivedSelfAcknowledgement(
+      Message.fromMox(
+        event,
+        chatId: chat.chatId,
+        accountJid: accountJid,
+        senderRealJid: actorRealJid,
+      ),
+      event,
+      accountJid: accountJid,
+      chatType: chat.type,
+    ).retractedCopy;
+    final legacyOriginId = tombstone.legacyOriginId;
+    if (legacyOriginId != null) {
+      if (message.originID != null && message.originID != legacyOriginId) {
+        return false;
+      }
+      message = message.copyWith(originID: legacyOriginId);
+    }
+    return _dbOpReturning<XmppDatabase, bool>(
+      (db) => db.transaction(() async {
+        if (await db.isMessageDeleted(message, chat: chat)) return true;
+        final existing = chat.type == ChatType.groupChat
+            ? await db.getMessageByStanzaID(
+                message.stanzaID,
+                chatId: chat.chatId,
+              )
+            : await _storedXmppDuplicate(db: db, message: message);
+        if (existing != null) {
+          if (!_archivedTombstoneAuthorizesRetraction(
+            chat: chat,
+            stored: existing,
+            event: event,
+            actorRealJid: actorRealJid,
+          )) {
+            return false;
+          }
+          await db.markMessageRetracted(existing.stanzaID, chatId: chat.chatId);
+          if (message.acked && !existing.acked) {
+            await db.markMessageAcked(existing.stanzaID, chatId: chat.chatId);
+          }
+        } else {
+          await db.saveMessage(
+            message,
+            chatType: chat.type,
+            selfJid: accountJid,
+          );
+        }
+        return true;
+      }),
     );
   }
 

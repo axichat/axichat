@@ -715,6 +715,27 @@ abstract class Message with _$Message implements Insertable<Message> {
 
   const Message._();
 
+  Message get retractedCopy => copyWith(
+    retracted: true,
+    body: null,
+    htmlBody: null,
+    subject: null,
+    fileMetadataID: null,
+    fileDownloading: false,
+    fileUploading: false,
+    isFileUploadNotification: false,
+    replyStanzaId: null,
+    replyOriginId: null,
+    replyMucStanzaId: null,
+    stickerPackID: null,
+    pseudoMessageType: null,
+    pseudoMessageData: null,
+    manualSendAgainStanzaID: null,
+    reactionsPreview: const [],
+    error: MessageError.none,
+    warning: MessageWarning.none,
+  );
+
   bool authorized(mox.JID jid) {
     final sender = senderJid.trim();
     if (sender.isEmpty) {
@@ -811,6 +832,7 @@ abstract class Message with _$Message implements Insertable<Message> {
   }
 
   bool get editable =>
+      !retracted &&
       error.isNone &&
       (fileMetadataID == null || isLinkMediaFileMetadata(fileMetadataID)) &&
       !isFileUploadNotification &&
@@ -828,6 +850,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     required mox.JID toJid,
     String? type,
   }) {
+    if (retracted) {
+      throw const FormatException('Retracted messages cannot be sent.');
+    }
     if (normalizeWireMessageReferenceValue(stanzaID) == null) {
       throw const FormatException(
         'Outbound XMPP message has no valid stanza ID.',
@@ -956,14 +981,18 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (occupantID != null) {
       map['occupant_i_d'] = Variable<String>(occupantID);
     }
-    if (body != null || (isEmailBacked && hasCurrentRfc822BodyContent)) {
-      map['body'] = Variable<String>(body);
+    if (retracted ||
+        body != null ||
+        (isEmailBacked && hasCurrentRfc822BodyContent)) {
+      map['body'] = Variable<String>(retracted ? null : body);
     }
-    if (htmlBody != null || (isEmailBacked && hasCurrentRfc822BodyContent)) {
-      map['html_body'] = Variable<String>(htmlBody);
+    if (retracted ||
+        htmlBody != null ||
+        (isEmailBacked && hasCurrentRfc822BodyContent)) {
+      map['html_body'] = Variable<String>(retracted ? null : htmlBody);
     }
-    if (subject != null) {
-      map['subject'] = Variable<String>(subject);
+    if (subject != null || retracted) {
+      map['subject'] = Variable<String>(retracted ? null : subject);
     }
     if (timestamp != null) {
       map['timestamp'] = Variable<DateTime>(timestamp!);
@@ -983,30 +1012,42 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (omemoFingerprint != null) {
       map['omemo_fingerprint'] = Variable<String>(omemoFingerprint);
     }
-    if (replyStanzaId != null) {
-      map['reply_stanza_id'] = Variable<String>(replyStanzaId);
+    if (replyStanzaId != null || retracted) {
+      map['reply_stanza_id'] = Variable<String>(
+        retracted ? null : replyStanzaId,
+      );
     }
-    if (replyOriginId != null) {
-      map['reply_origin_id'] = Variable<String>(replyOriginId);
+    if (replyOriginId != null || retracted) {
+      map['reply_origin_id'] = Variable<String>(
+        retracted ? null : replyOriginId,
+      );
     }
-    if (replyMucStanzaId != null) {
-      map['reply_muc_stanza_id'] = Variable<String>(replyMucStanzaId);
+    if (replyMucStanzaId != null || retracted) {
+      map['reply_muc_stanza_id'] = Variable<String>(
+        retracted ? null : replyMucStanzaId,
+      );
     }
-    if (stickerPackID != null) {
-      map['sticker_pack_i_d'] = Variable<String>(stickerPackID);
+    if (stickerPackID != null || retracted) {
+      map['sticker_pack_i_d'] = Variable<String>(
+        retracted ? null : stickerPackID,
+      );
     }
-    if (pseudoMessageType != null) {
-      map['pseudo_message_type'] = Variable<int>(pseudoMessageType!.index);
+    if (pseudoMessageType != null || retracted) {
+      map['pseudo_message_type'] = Variable<int>(
+        retracted ? null : pseudoMessageType!.index,
+      );
     }
-    if (pseudoMessageData != null) {
+    if (pseudoMessageData != null || retracted) {
       map['pseudo_message_data'] = Variable<String>(
-        const MapStringDynamicConverter().toSql(pseudoMessageData!),
+        retracted
+            ? null
+            : const MapStringDynamicConverter().toSql(pseudoMessageData!),
       );
     }
     map['rfc822_body_status'] = Variable<int>(rfc822BodyStatus.index);
-    if (manualSendAgainStanzaID != null) {
+    if (manualSendAgainStanzaID != null || retracted) {
       map['manual_send_again_stanza_i_d'] = Variable<String>(
-        manualSendAgainStanzaID,
+        retracted ? null : manualSendAgainStanzaID,
       );
     }
     if (deltaChatId != null) {
@@ -1183,7 +1224,7 @@ extension MessageContent on Message {
     required DateTime staleBefore,
   }) {
     final messageTimestamp = timestamp;
-    if (messageTimestamp == null) {
+    if (retracted || messageTimestamp == null) {
       return false;
     }
     final sendAgainStanzaId = manualSendAgainStanzaID?.trim();
@@ -1225,9 +1266,12 @@ extension MessageContent on Message {
     return addressLocalPart(senderKey)?.toLowerCase() == 'mail-notify';
   }
 
-  String? get normalizedHtmlBody => HtmlContentCodec.normalizeHtml(htmlBody);
+  String? get normalizedHtmlBody =>
+      retracted ? null : HtmlContentCodec.normalizeHtml(htmlBody);
 
-  ({String? subject, String body}) get readableParts => isEmailBacked
+  ({String? subject, String body}) get readableParts => retracted
+      ? (subject: null, body: '')
+      : isEmailBacked
       ? ChatSubjectCodec.splitEmailBody(body: plainText, subject: subject)
       : ChatSubjectCodec.splitDisplayBody(body: plainText, subject: subject);
 
@@ -1242,6 +1286,7 @@ extension MessageContent on Message {
   }
 
   String get plainText {
+    if (retracted) return '';
     final bodyText = body;
     if (bodyText?.isNotEmpty == true) return bodyText!;
     final html = normalizedHtmlBody;

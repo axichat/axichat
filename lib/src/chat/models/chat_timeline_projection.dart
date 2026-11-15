@@ -22,6 +22,7 @@ import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
   Message message, {
   required bool isEmailMessage,
 }) {
+  if (message.retracted) return (subject: null, body: '');
   if (isEmailMessage) {
     return ChatSubjectCodec.splitEmailBody(
       body: message.body,
@@ -38,6 +39,7 @@ String? previewTextForMessage(
   Message message, {
   String? attachmentPreviewFallback,
 }) {
+  if (message.retracted) return null;
   if (message.isEmailBacked) {
     return ChatSubjectCodec.previewEmailText(
           body: message.body,
@@ -788,6 +790,10 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   required String Function(MessageError error) errorLabel,
   required String Function(MessageError error, String body) errorLabelWithBody,
 }) {
+  if (message.retracted) {
+    message = message.retractedCopy;
+    rfcEmailGroup = null;
+  }
   if (message.pseudoMessageType?.isHiddenInviteLifecycle == true) {
     return null;
   }
@@ -817,7 +823,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   );
   final replyId = message.storedReplyId;
   final quotedMessage = replyId == null ? null : messageById[replyId];
-  final shareContext = shareContexts[message.stanzaID];
+  final shareContext = message.retracted
+      ? null
+      : shareContexts[message.stanzaID];
   final bannerParticipants = List<chat_models.Chat>.of(
     participantsForBanner(shareContext, chat?.chatId, currentUserId),
   );
@@ -875,11 +883,13 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final rawSubjectLabel = subjectLabel;
   final rawBodyText = bodyText;
   final deltaMessageId = message.deltaMsgId;
-  final resolvedForwardHtml = _resolvedEmailHtmlBodyForProjection(
-    message: message,
-    emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-    deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-  );
+  final resolvedForwardHtml = message.retracted
+      ? null
+      : _resolvedEmailHtmlBodyForProjection(
+          message: message,
+          emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
+          deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
+        );
   final emailFullHtmlIsUnavailable =
       deltaMessageId != null &&
       emailFullHtmlUnavailable.contains(deltaMessageId);
@@ -930,7 +940,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     subjectLabel = null;
     bodyText = '';
   }
-  final attachmentIds = attachmentsForMessage(message);
+  final attachmentIds = message.retracted
+      ? const <String>[]
+      : attachmentsForMessage(message);
   final hasAttachment = attachmentIds.isNotEmpty;
   final hasRealEmailAttachment = attachmentIds.any(
     (id) => !isLinkMediaFileMetadata(id),
@@ -1098,7 +1110,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     calendarTaskIcs: message.calendarTaskIcs,
     availabilityMessage: validatedAvailabilityMessage,
     quotedMessage: quotedMessage,
-    reactions: reactionPreviewsForMessage(message),
+    reactions: message.retracted
+        ? const []
+        : reactionPreviewsForMessage(message),
     shareParticipants: bannerParticipants,
     replyParticipants:
         shareReplies[message.stanzaID] ?? const <chat_models.Chat>[],

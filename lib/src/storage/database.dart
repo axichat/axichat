@@ -4303,6 +4303,7 @@ ORDER BY
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
       WHERE m.chat_jid = ?
         $ftsClause
+        AND m.retracted = 0
         $collectionClause
         ${recipient == null ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
@@ -4387,6 +4388,7 @@ ORDER BY
        AND m.delta_account_id = mc.dc_account_id
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       WHERE m.chat_jid = ?
+        AND m.retracted = 0
         AND $subjectExpression IS NOT NULL
         AND TRIM($subjectExpression) <> ''
       ORDER BY LOWER(TRIM($subjectExpression)) ASC
@@ -6472,6 +6474,11 @@ ORDER BY timestamp ASC, rowid ASC
     required bool identityVerified,
   }) async {
     await transaction(() async {
+      final owner = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
+      if (owner?.retracted == true) return;
       await reactionsAccessor.deleteByMessageAndSender(
         messageId: messageId,
         senderJid: senderJid,
@@ -6535,6 +6542,7 @@ ORDER BY timestamp ASC, rowid ASC
         'Only a direct chat can receive an initial XMPP encryption policy.',
       );
     }
+    if (message.retracted) message = message.retractedCopy;
     message.requireValidDeltaLocator();
     _log.fine('Persisting message');
     final messageId = message.stanzaID.trim();
@@ -7336,34 +7344,22 @@ LIMIT 1
     required String chatId,
   }) async {
     _log.info('Retracting message');
-    final existing = await messagesAccessor.selectOne((
-      chatId: chatId,
-      stanzaId: messageId,
-    ));
-    if (existing == null) return;
     final metadataIds = <String>{};
-    final directMetadataId = existing.fileMetadataID?.trim();
-    if (directMetadataId != null && directMetadataId.isNotEmpty) {
-      metadataIds.add(directMetadataId);
-    }
     await transaction(() async {
-      await (update(messages)..where(
-            (messages) =>
-                (messages.chatId.equals(chatId) &
-                messages.stanzaID.equals(messageId)),
-          ))
-          .write(
-            const MessagesCompanion(
-              retracted: Value(true),
-              body: Value(null),
-              fileMetadataID: Value(null),
-              error: Value(MessageError.none),
-              warning: Value(MessageWarning.none),
-            ),
-          );
+      final existing = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
+      if (existing == null) return;
+      final directMetadataId = existing.fileMetadataID;
+      if (directMetadataId != null) metadataIds.add(directMetadataId);
+      await update(messages).replace(existing.retractedCopy);
       metadataIds.addAll(
         await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
       );
+      await reactionsAccessor.deleteByMessage(messageId, chatId: chatId);
+      await reactionsAccessor.deleteStatesByMessage(messageId, chatId: chatId);
+      await _refreshChatSummaryAfterMessageRemoval(jid: chatId);
     });
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
@@ -7891,11 +7887,23 @@ WHERE delta_account_id = ?
   @override
   Future<void> updateMessage(Message message) async {
     _log.fine('Updating message');
-    await update(messages).replace(
-      message.copyWith(
-        fileMetadataID: _normalizedFileMetadataId(message.fileMetadataID),
-      ),
-    );
+    await transaction(() async {
+      final existing = await messagesAccessor.selectOne((
+        chatId: message.chatId,
+        stanzaId: message.stanzaID,
+      ));
+      if (existing == null) return;
+      if (existing.retracted || message.retracted) {
+        await markMessageRetracted(message.stanzaID, chatId: message.chatId);
+        await update(messages).replace(message.retractedCopy);
+        return;
+      }
+      await update(messages).replace(
+        message.copyWith(
+          fileMetadataID: _normalizedFileMetadataId(message.fileMetadataID),
+        ),
+      );
+    });
   }
 
   @override
@@ -9927,64 +9935,71 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     String? groupQuotedStanzaId,
   }) async {
     final normalizedMetadataId = _requiredFileMetadataId(fileMetadataId);
-    await _ensureFileMetadataRowsExist(<String>[normalizedMetadataId]);
-    final existing =
-        await (select(messageAttachments)..where(
-              (tbl) =>
-                  (tbl.chatId.equals(chatId) &
-                      tbl.messageId.equals(messageId)) &
-                  tbl.fileMetadataId.equals(normalizedMetadataId),
-            ))
-            .getSingleOrNull();
-    if (existing != null) {
-      final shouldUpdateGroup =
-          transportGroupId != null &&
-          existing.transportGroupId != transportGroupId;
-      final shouldUpdateOrder =
-          sortOrder != null && existing.sortOrder != sortOrder;
-      final shouldUpdateGroupQuote =
-          groupQuotedStanzaId != null &&
-          existing.groupQuotedReference != groupQuotedStanzaId;
-      if (shouldUpdateGroup || shouldUpdateOrder || shouldUpdateGroupQuote) {
-        await (update(
-          messageAttachments,
-        )..where((tbl) => tbl.id.equals(existing.id))).write(
-          MessageAttachmentsCompanion(
-            transportGroupId: shouldUpdateGroup
-                ? Value(transportGroupId)
-                : const Value.absent(),
-            sortOrder: shouldUpdateOrder
-                ? Value(sortOrder)
-                : const Value.absent(),
-            groupQuotedReference: shouldUpdateGroupQuote
-                ? Value(groupQuotedStanzaId)
-                : const Value.absent(),
-          ),
-        );
-      }
-      return;
-    }
-    final nextOrder =
-        sortOrder ??
-        await messageAttachmentsAccessor.nextSortOrder(
-          messageId,
-          chatId: chatId,
-        );
-    if (nextOrder >= _messageAttachmentMaxCount) {
-      _log.warning('Skipping attachment insert after reaching max count.');
-      return;
-    }
-    await into(messageAttachments).insert(
-      MessageAttachmentsCompanion.insert(
+    await transaction(() async {
+      final owner = await messagesAccessor.selectOne((
         chatId: chatId,
-        messageId: messageId,
-        fileMetadataId: normalizedMetadataId,
-        sortOrder: Value(nextOrder),
-        transportGroupId: Value.absentIfNull(transportGroupId),
-        groupQuotedReference: Value.absentIfNull(groupQuotedStanzaId),
-      ),
-      mode: InsertMode.insertOrIgnore,
-    );
+        stanzaId: messageId,
+      ));
+      if (owner?.retracted == true) return;
+      await _ensureFileMetadataRowsExist(<String>[normalizedMetadataId]);
+      final existing =
+          await (select(messageAttachments)..where(
+                (tbl) =>
+                    (tbl.chatId.equals(chatId) &
+                        tbl.messageId.equals(messageId)) &
+                    tbl.fileMetadataId.equals(normalizedMetadataId),
+              ))
+              .getSingleOrNull();
+      if (existing != null) {
+        final shouldUpdateGroup =
+            transportGroupId != null &&
+            existing.transportGroupId != transportGroupId;
+        final shouldUpdateOrder =
+            sortOrder != null && existing.sortOrder != sortOrder;
+        final shouldUpdateGroupQuote =
+            groupQuotedStanzaId != null &&
+            existing.groupQuotedReference != groupQuotedStanzaId;
+        if (shouldUpdateGroup || shouldUpdateOrder || shouldUpdateGroupQuote) {
+          await (update(
+            messageAttachments,
+          )..where((tbl) => tbl.id.equals(existing.id))).write(
+            MessageAttachmentsCompanion(
+              transportGroupId: shouldUpdateGroup
+                  ? Value(transportGroupId)
+                  : const Value.absent(),
+              sortOrder: shouldUpdateOrder
+                  ? Value(sortOrder)
+                  : const Value.absent(),
+              groupQuotedReference: shouldUpdateGroupQuote
+                  ? Value(groupQuotedStanzaId)
+                  : const Value.absent(),
+            ),
+          );
+        }
+        return;
+      }
+      final nextOrder =
+          sortOrder ??
+          await messageAttachmentsAccessor.nextSortOrder(
+            messageId,
+            chatId: chatId,
+          );
+      if (nextOrder >= _messageAttachmentMaxCount) {
+        _log.warning('Skipping attachment insert after reaching max count.');
+        return;
+      }
+      await into(messageAttachments).insert(
+        MessageAttachmentsCompanion.insert(
+          chatId: chatId,
+          messageId: messageId,
+          fileMetadataId: normalizedMetadataId,
+          sortOrder: Value(nextOrder),
+          transportGroupId: Value.absentIfNull(transportGroupId),
+          groupQuotedReference: Value.absentIfNull(groupQuotedStanzaId),
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+    });
   }
 
   @override
@@ -10002,8 +10017,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     if (limitedIds.length < normalizedIds.length) {
       _log.warning('Dropping message attachments beyond max count.');
     }
-    await _ensureFileMetadataRowsExist(limitedIds);
     await transaction(() async {
+      final owner = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
+      if (owner?.retracted == true) return;
+      await _ensureFileMetadataRowsExist(limitedIds);
       await messageAttachmentsAccessor.deleteForMessage(
         messageId,
         chatId: chatId,
