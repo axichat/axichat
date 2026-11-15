@@ -901,7 +901,8 @@ class DeltaEventConsumer {
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
-  Future<void>? _recipientMetadataHydration;
+  ({Future<void> future, bool retryUnavailable, bool Function() isCurrent})?
+  _recipientMetadataHydration;
   final AsyncQueue _eventQueue = AsyncQueue();
   final AsyncQueue _originIdHydrationQueue = AsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
@@ -2303,54 +2304,100 @@ class DeltaEventConsumer {
     }
   }
 
-  Future<void> hydrateStoredRecipientMetadata({bool Function()? isCurrent}) {
+  Future<void> hydrateStoredRecipientMetadata({
+    bool Function()? isCurrent,
+    bool retryUnavailable = false,
+  }) {
+    final accountJid = normalizedAddressValue(_selfJidProvider?.call());
+    final principal = _xmppSelfJid;
+    final deltaAccountId = _deltaAccountId;
+    bool current() =>
+        accountJid != null &&
+        principal != null &&
+        isCurrent?.call() != false &&
+        accountJid == normalizedAddressValue(_selfJidProvider?.call()) &&
+        principal == _xmppSelfJid &&
+        deltaAccountId == _deltaAccountId;
+    if (!current()) return Future<void>.value();
     final active = _recipientMetadataHydration;
-    if (active != null) return active;
+    if (active != null &&
+        active.isCurrent() &&
+        (!retryUnavailable || active.retryUnavailable)) {
+      return active.future;
+    }
     late final Future<void> task;
-    task = _hydrateStoredRecipientMetadata(isCurrent: isCurrent).whenComplete(
-      () {
-        if (identical(_recipientMetadataHydration, task)) {
-          _recipientMetadataHydration = null;
-        }
-      },
+    task =
+        () async {
+          if (active != null) {
+            await active.future;
+          }
+          if (!current()) return;
+          await _hydrateStoredRecipientMetadata(
+            isCurrent: current,
+            retryUnavailable: retryUnavailable,
+          );
+        }().whenComplete(() {
+          if (identical(_recipientMetadataHydration?.future, task)) {
+            _recipientMetadataHydration = null;
+          }
+        });
+    _recipientMetadataHydration = (
+      future: task,
+      retryUnavailable: retryUnavailable,
+      isCurrent: current,
     );
-    _recipientMetadataHydration = task;
     return task;
   }
 
   Future<void> _hydrateStoredRecipientMetadata({
-    bool Function()? isCurrent,
+    required bool Function() isCurrent,
+    required bool retryUnavailable,
   }) async {
+    if (!isCurrent()) return;
     final accountJid = normalizedAddressValue(_selfJidProvider?.call());
     final principal = _xmppSelfJid;
     final deltaAccountId = _deltaAccountId;
     if (accountJid == null || principal == null) return;
-    bool current() =>
-        isCurrent?.call() != false &&
-        principal == _xmppSelfJid &&
-        accountJid == normalizedAddressValue(_selfJidProvider?.call()) &&
-        deltaAccountId == _deltaAccountId;
+    final db = await _trackDatabaseOperation(_db);
+    if (!isCurrent() || db is! LocalPromptStateStore) return;
+    final progressStore = db as LocalPromptStateStore;
+    final progressId =
+        'email_recipient_metadata_v1_${jsonEncode([accountJid, deltaAccountId])}';
     int? afterMessageId;
-    while (current()) {
+    if (!retryUnavailable) {
+      final stored = await _trackDatabaseOperation(
+        () => progressStore.getLocalPromptState(
+          accountJid: principal,
+          promptId: progressId,
+        ),
+      );
+      if (stored != null) {
+        afterMessageId = int.tryParse(stored);
+        if (afterMessageId == null || afterMessageId <= 0) {
+          throw const FormatException('Invalid recipient metadata progress.');
+        }
+      }
+    }
+    while (isCurrent()) {
       final batch = await _trackDatabaseOperation(() async {
         final db = await _db();
-        if (!current()) return <({Chat chat, Message message})>[];
+        if (!isCurrent()) return <({Chat chat, Message message})>[];
         return db.getEmailMessagesMissingRecipients(
           accountJid: accountJid,
           deltaAccountId: deltaAccountId,
           afterMessageId: afterMessageId,
         );
       });
-      if (!current() || batch.isEmpty) return;
+      if (!isCurrent() || batch.isEmpty) return;
       for (final entry in batch) {
-        if (!current()) return;
+        if (!isCurrent()) return;
         await _trackDatabaseOperation(() async {
           final db = await _db();
           await _storeOriginalRecipients(
             db,
             entry.message,
             entry.chat,
-            isCurrent: current,
+            isCurrent: isCurrent,
           );
         });
       }
@@ -2361,6 +2408,14 @@ class DeltaEventConsumer {
         );
       }
       afterMessageId = lastMessageId;
+      await _trackDatabaseOperation(() async {
+        if (!isCurrent()) return;
+        await progressStore.saveLocalPromptState(
+          accountJid: principal,
+          promptId: progressId,
+          status: lastMessageId.toString(),
+        );
+      });
     }
   }
 

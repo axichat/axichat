@@ -7543,6 +7543,11 @@ class EmailService {
       return;
     }
     final caller = _traceCaller(StackTrace.current);
+    final retryRecipientMetadata =
+        source == 'explicit' ||
+        source == _EmailCatchUpReason.homeUnreadRefresh.name ||
+        source == _EmailCatchUpReason.homeHistoryRefresh.name;
+    final epoch = _deltaOperationQueueEpoch;
     final activeRefresh = _chatlistRefreshTask;
     if (activeRefresh != null) {
       _traceEmailOperation(
@@ -7555,6 +7560,9 @@ class EmailService {
         },
       );
       await activeRefresh;
+      if (retryRecipientMetadata) {
+        await _retryStoredRecipientMetadata(epoch: epoch, accountId: accountId);
+      }
       return;
     }
     final forceProjection = force || source == 'explicit';
@@ -7571,6 +7579,9 @@ class EmailService {
           'caller': caller,
         },
       );
+      if (retryRecipientMetadata) {
+        await _retryStoredRecipientMetadata(epoch: epoch, accountId: accountId);
+      }
       return;
     }
     final traceId = _nextTraceId('email.chatlistRefresh');
@@ -7606,6 +7617,7 @@ class EmailService {
         }
         await _refreshChatlistSnapshotOnMain(
           accountId: accountId,
+          retryRecipientMetadata: retryRecipientMetadata,
           allowExistingHistoryImportProjection:
               allowExistingHistoryImportProjection,
         );
@@ -7716,12 +7728,34 @@ class EmailService {
   }
 
   Future<bool> _refreshHomeEmailSnapshot({required String source}) async {
+    final epoch = _deltaOperationQueueEpoch;
     final reason = source == 'homeHistoryRefresh'
         ? _EmailCatchUpReason.homeHistoryRefresh
         : _EmailCatchUpReason.homeUnreadRefresh;
     final result = await _requestEmailCatchUp(reason);
     await _repairLocalEmailChatSummariesBestEffort();
+    await _retryStoredRecipientMetadata(epoch: epoch);
     return result.fetched && result.projected;
+  }
+
+  Future<void> _retryStoredRecipientMetadata({
+    required int epoch,
+    int? accountId,
+  }) async {
+    bool current() =>
+        epoch == _deltaOperationQueueEpoch && _canProcessDeltaWork;
+    if (!current()) return;
+    final accountIds = await _deltaAccountIdsForScope(accountId);
+    for (final id in accountIds) {
+      if (!current()) return;
+      fireAndForget(
+        () => _deltaConsumerForAccount(id).hydrateStoredRecipientMetadata(
+          retryUnavailable: true,
+          isCurrent: current,
+        ),
+        operationName: 'EmailService.retryStoredRecipientMetadata',
+      );
+    }
   }
 
   Future<void> _repairLocalEmailChatSummariesBestEffort({
@@ -9792,6 +9826,7 @@ class EmailService {
 
   Future<void> _refreshChatlistSnapshotOnMain({
     int? accountId,
+    bool retryRecipientMetadata = false,
     bool allowExistingHistoryImportProjection = false,
   }) async {
     final epoch = _deltaOperationQueueEpoch;
@@ -9843,7 +9878,10 @@ class EmailService {
           await consumer.refreshChatlistSnapshot(isCurrent: isCurrent);
           if (!isCurrent()) return;
           fireAndForget(
-            () => consumer.hydrateStoredRecipientMetadata(isCurrent: isCurrent),
+            () => consumer.hydrateStoredRecipientMetadata(
+              isCurrent: isCurrent,
+              retryUnavailable: retryRecipientMetadata,
+            ),
             operationName: 'EmailService.hydrateStoredRecipientMetadata',
           );
           _traceEmailOperation(
