@@ -3609,6 +3609,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         managerOverride: manager,
         managerReady: true,
       );
+      if (epoch != lifecycleEpoch) return;
       final snapshot = await manager.fetchAllWithStatus();
       if (epoch != lifecycleEpoch || !snapshot.isSuccess) {
         return;
@@ -3660,8 +3661,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
               await _publishMessageCollectionDefinitionSyncEntry(
                 local,
-                managerOverride: manager,
-                managerReady: true,
+                deferPublication: true,
               );
             }
           case MessageCollectionSyncPayload():
@@ -3685,27 +3685,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
               await _publishMessageCollectionSyncEntry(
                 local,
-                managerOverride: manager,
-                managerReady: true,
+                deferPublication: true,
               );
             }
         }
       }
 
       for (final local in localRecordsByItemId.values) {
+        if (epoch != lifecycleEpoch) return;
         await _publishMessageCollectionDefinitionSyncEntry(
           local,
-          managerOverride: manager,
-          managerReady: true,
+          deferPublication: true,
         );
       }
       for (final local in localByItemId.values) {
-        await _publishMessageCollectionSyncEntry(
-          local,
-          managerOverride: manager,
-          managerReady: true,
-        );
+        if (epoch != lifecycleEpoch) return;
+        await _publishMessageCollectionSyncEntry(local, deferPublication: true);
       }
+      if (epoch != lifecycleEpoch) return;
       await _flushPendingMessageCollectionSync(
         managerOverride: manager,
         managerReady: true,
@@ -8571,34 +8568,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _publishMessageCollectionSyncEntry(
     MessageCollectionMembershipEntry entry, {
-    MessageCollectionsPubSubManager? managerOverride,
-    bool managerReady = false,
+    bool deferPublication = false,
   }) async {
     final epoch = lifecycleEpoch;
     final payload = await _buildMessageCollectionPayload(entry);
     if (payload == null) return;
     await _queueMessageCollectionPublish(payload.itemId, expectedEpoch: epoch);
-    await _flushPendingMessageCollectionSync(
-      managerOverride: managerOverride,
-      managerReady: managerReady,
-    );
+    if (deferPublication) return;
+    await _flushPendingMessageCollectionSync();
   }
 
   Future<void> _publishMessageCollectionDefinitionSyncEntry(
     MessageCollectionEntry entry, {
-    MessageCollectionsPubSubManager? managerOverride,
-    bool managerReady = false,
+    bool deferPublication = false,
   }) async {
+    final epoch = lifecycleEpoch;
     if (entry.isSystem) return;
     final itemId = MessageCollectionRecordSyncPayload.itemIdFor(
       collectionId: entry.id,
     );
-    await _queueMessageCollectionPublish(itemId);
+    await _queueMessageCollectionPublish(itemId, expectedEpoch: epoch);
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     await _queueRecipientRulesForCollection(entry.id);
-    await _flushPendingMessageCollectionSync(
-      managerOverride: managerOverride,
-      managerReady: managerReady,
-    );
+    if (deferPublication) return;
+    await _flushPendingMessageCollectionSync();
   }
 
   Future<void> _queueRecipientRulesForCollection(String collectionId) async {

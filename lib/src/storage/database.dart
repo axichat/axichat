@@ -4143,6 +4143,7 @@ ORDER BY
               TableUpdateQuery.onTable(recipientFolderRules),
               TableUpdateQuery.onTable(blocklist),
               TableUpdateQuery.onTable(emailBlocklist),
+              TableUpdateQuery.onTable(roster),
             ]),
           )
           .startWith(const <TableUpdate>{})
@@ -4343,6 +4344,7 @@ ORDER BY
         messageCollections,
         blocklist,
         emailBlocklist,
+        roster,
       },
     );
     final items = await selectable.map((row) => messages.map(row.data)).get();

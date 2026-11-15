@@ -263,30 +263,28 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       selection.where(_recipientFolderScope(Variable(collectionId)));
     }
     return selection.watch().map((rows) {
-      final results = <EmailRecipientSearchResult>[];
+      final results = <(String, String, String), EmailRecipientSearchResult>{};
       for (final row in rows) {
         final chat = row.readTable(chats);
         final message = row.readTable(messages);
         if (!_visibleRecipientMail(chat, message)) continue;
-        final existing = results.indexWhere(
-          (result) =>
-              result.message.chatId == message.chatId &&
-              (result.message.stanzaID == message.stanzaID ||
-                  result.message.hasSameEmailRfcGroup(message)),
-        );
+        final group = message.emailRfcGroupKey;
+        final key = group == null
+            ? (chat.chatId, 'message', message.stanzaID)
+            : (chat.chatId, 'email', group);
+        final existing = results[key];
         final result = EmailRecipientSearchResult(
           chat: chat,
           message: message,
           address: row.readTable(emailRecipients).address,
         );
-        if (existing < 0) {
-          results.add(result);
-        } else if (message.emailContentCompletenessRank >
-            results[existing].message.emailContentCompletenessRank) {
-          results[existing] = result;
+        if (existing == null ||
+            message.emailContentCompletenessRank >
+                existing.message.emailContentCompletenessRank) {
+          results[key] = result;
         }
       }
-      return results;
+      return results.values.toList(growable: false);
     });
   }
 
