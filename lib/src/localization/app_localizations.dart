@@ -17744,6 +17744,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cc'**
   String get emailRecipientCc;
+
+  /// No description provided for @folderLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get folderLoadMore;
+
+  /// No description provided for @folderLoadMessagesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages could not be loaded. Try again.'**
+  String get folderLoadMessagesFailed;
 }
 
 class _AppLocalizationsDelegate

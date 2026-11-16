@@ -63,6 +63,9 @@ final class Schema77 extends i0.VersionedSchema {
     linkedXmppPendingMutationTarget,
     idxMessagesChatTimestamp,
     idxMessagesStanzaId,
+    idxMessagesChatSenderPseudo,
+    idxMessagesChatOrigin,
+    idxMessagesChatMucStanza,
     messagesDeltaLocator,
     messageDeletionsConversation,
     idxMessageCollectionMembershipsCollectionAdded,
@@ -1058,6 +1061,18 @@ final class Schema77 extends i0.VersionedSchema {
   final i1.Index idxMessagesStanzaId = i1.Index(
     'idx_messages_stanza_id',
     'CREATE INDEX idx_messages_stanza_id ON messages (stanza_i_d)',
+  );
+  final i1.Index idxMessagesChatSenderPseudo = i1.Index(
+    'idx_messages_chat_sender_pseudo',
+    'CREATE INDEX idx_messages_chat_sender_pseudo ON messages (chat_jid, sender_jid, pseudo_message_type)',
+  );
+  final i1.Index idxMessagesChatOrigin = i1.Index(
+    'idx_messages_chat_origin',
+    'CREATE INDEX idx_messages_chat_origin ON messages (chat_jid, origin_i_d)',
+  );
+  final i1.Index idxMessagesChatMucStanza = i1.Index(
+    'idx_messages_chat_muc_stanza',
+    'CREATE INDEX idx_messages_chat_muc_stanza ON messages (chat_jid, muc_stanza_id)',
   );
   final i1.Index messagesDeltaLocator = i1.Index(
     'messages_delta_locator',

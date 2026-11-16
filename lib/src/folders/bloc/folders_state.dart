@@ -89,7 +89,9 @@ class FoldersState extends Equatable {
     required this.contactFolderRules,
     required this.unreadChats,
     required this.items,
-    required this.visibleItems,
+    this.hasMoreItems = false,
+    this.itemsLoading = true,
+    this.itemsFailed = false,
     this.query = '',
     this.sortOrder = SearchSortOrder.newestFirst,
     this.actionState = const FoldersActionIdle(),
@@ -109,7 +111,9 @@ class FoldersState extends Equatable {
   final Map<String, String> contactFolderRules;
   final List<Chat>? unreadChats;
   final List<FolderMessageItem>? items;
-  final List<FolderMessageItem>? visibleItems;
+  final bool hasMoreItems;
+  final bool itemsLoading;
+  final bool itemsFailed;
   final String query;
   final SearchSortOrder sortOrder;
   final FoldersActionState actionState;
@@ -213,7 +217,10 @@ class FoldersState extends Equatable {
     Map<String, String>? contactFolderRules,
     List<Chat>? unreadChats,
     List<FolderMessageItem>? items,
-    List<FolderMessageItem>? visibleItems,
+    bool clearItems = false,
+    bool? hasMoreItems,
+    bool? itemsLoading,
+    bool? itemsFailed,
     String? query,
     SearchSortOrder? sortOrder,
     FoldersActionState? actionState,
@@ -238,8 +245,10 @@ class FoldersState extends Equatable {
       memberships: memberships ?? this.memberships,
       contactFolderRules: contactFolderRules ?? this.contactFolderRules,
       unreadChats: unreadChats ?? this.unreadChats,
-      items: items ?? this.items,
-      visibleItems: visibleItems ?? this.visibleItems,
+      items: clearItems ? null : items ?? this.items,
+      hasMoreItems: hasMoreItems ?? this.hasMoreItems,
+      itemsLoading: itemsLoading ?? this.itemsLoading,
+      itemsFailed: itemsFailed ?? this.itemsFailed,
       query: query ?? this.query,
       sortOrder: sortOrder ?? this.sortOrder,
       actionState: nextActionState,
@@ -267,7 +276,9 @@ class FoldersState extends Equatable {
     contactFolderRules,
     unreadChats,
     items,
-    visibleItems,
+    hasMoreItems,
+    itemsLoading,
+    itemsFailed,
     query,
     sortOrder,
     actionState,

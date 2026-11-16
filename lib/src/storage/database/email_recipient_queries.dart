@@ -13,11 +13,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     required String chatId,
   });
   Future<MessageCollectionEntry?> getMessageCollection(String collectionId);
-  Expression<bool> _folderMessageJoinPredicate(
-    $MessageCollectionMembershipsTable memberships,
-    $MessagesTable messages,
-  );
-
   Expression<bool> _recipientRuleMembership(Expression<String> collectionId) =>
       existsQuery(
         select(recipientFolderRules)..where(
@@ -29,16 +24,27 @@ mixin _EmailRecipientQueries on _$XmppDrift {
               rule.deleted.equals(false),
         ),
       ) &
-      notExistsQuery(
-        select(messageCollectionMemberships)..where(
-          (entry) =>
-              entry.collectionId.equalsExp(collectionId) &
-              _folderMessageJoinPredicate(
-                messageCollectionMemberships,
-                messages,
-              ),
-        ),
-      );
+      _hasExplicitFolderMembership(collectionId).not();
+
+  Expression<bool> _hasExplicitFolderMembership(
+    Expression<String> collectionId, {
+    bool activeOnly = false,
+  }) {
+    final entries = messageCollectionMemberships;
+    final scope =
+        entries.collectionId.equalsExp(collectionId) &
+        entries.chatId.equalsExp(messages.chatId) &
+        (activeOnly ? entries.active.equals(true) : const Constant(true));
+    Expression<bool> matches(Expression<bool> reference) =>
+        existsQuery(select(entries)..where((_) => scope & reference));
+    return matches(entries.messageReferenceId.equalsExp(messages.stanzaID)) |
+        matches(entries.messageReferenceId.equalsExp(messages.originID)) |
+        matches(entries.messageReferenceId.equalsExp(messages.mucStanzaId)) |
+        matches(
+          entries.deltaAccountId.equalsExp(messages.deltaAccountId) &
+              entries.deltaMsgId.equalsExp(messages.deltaMsgId),
+        );
+  }
 
   Expression<bool> _recipientFolderScope(Expression<String> collectionId) =>
       existsQuery(
@@ -47,17 +53,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
               entry.id.equalsExp(collectionId) & entry.active.equals(true),
         ),
       ) &
-      (existsQuery(
-            select(messageCollectionMemberships)..where(
-              (entry) =>
-                  entry.collectionId.equalsExp(collectionId) &
-                  entry.active.equals(true) &
-                  _folderMessageJoinPredicate(
-                    messageCollectionMemberships,
-                    messages,
-                  ),
-            ),
-          ) |
+      (_hasExplicitFolderMembership(collectionId, activeOnly: true) |
           _recipientRuleMembership(collectionId) |
           existsQuery(
             select(privateContactRecords)..where(
@@ -84,6 +80,57 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       !message.retracted &&
       !message.providerSpam &&
       message.warning != MessageWarning.emailSpamQuarantined;
+
+  Set<ResultSetImplementation> get _recipientReadTables => {
+    messages,
+    chats,
+    emailRecipients,
+    recipientFolderRules,
+    messageCollectionMemberships,
+    messageCollections,
+    privateContactRecords,
+    roster,
+    blocklist,
+    emailBlocklist,
+  };
+
+  Stream<T> _watchRecipientReadModel<T>(Future<T> Function() read) =>
+      tableUpdates(
+        TableUpdateQuery.onAllTables(_recipientReadTables),
+      ).startWith(const <TableUpdate>{}).asyncMapSample((_) => read());
+
+  Future<String> _canonicalMessageCandidates(
+    String sql, {
+    required List<Variable> variables,
+    String? timestampColumn,
+  }) async {
+    final rows = await customSelect(
+      sql,
+      variables: variables,
+      readsFrom: _recipientReadTables,
+    ).get();
+    final origins = <String, String?>{};
+    final senders = <String, String?>{};
+    final candidates = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final candidate = Map<String, Object?>.of(row.data);
+      final origin = candidate.remove('raw_origin') as String?;
+      final sender = candidate.remove('raw_sender') as String?;
+      candidate['canonical_origin_id'] = origin == null
+          ? null
+          : origins.putIfAbsent(origin, () => genuineEmailMessageId(origin));
+      candidate['canonical_sender_key'] = sender == null
+          ? null
+          : senders.putIfAbsent(sender, () => normalizedAddressKey(sender));
+      if (timestampColumn != null) {
+        candidate['timestamp_us'] = row
+            .readNullable<DateTime>(timestampColumn)
+            ?.microsecondsSinceEpoch;
+      }
+      candidates.add(candidate);
+    }
+    return jsonEncode(candidates);
+  }
 
   Future<List<({Chat chat, Message message})>>
   getEmailMessagesMissingRecipients({
@@ -186,16 +233,25 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     String? address,
     String query = '',
     List<Join> additionalJoins = const [],
+    bool includeMessageData = true,
   }) {
-    final result = select(messages).join([
-      innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
+    final joins = [
       innerJoin(
-        emailRecipients,
+        messages,
         emailRecipients.chatId.equalsExp(messages.chatId) &
             emailRecipients.messageId.equalsExp(messages.stanzaID),
+        useColumns: includeMessageData,
+      ),
+      innerJoin(
+        chats,
+        chats.chatId.equalsExp(messages.chatId),
+        useColumns: includeMessageData,
       ),
       ...additionalJoins,
-    ]);
+    ];
+    final result = includeMessageData
+        ? select(emailRecipients).join(joins)
+        : selectOnly(emailRecipients).join(joins);
     result.where(
       chatsAccessor
               ._requestExpression(
@@ -241,33 +297,32 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
-
     String? accountJid,
-  }) =>
-      _recipientMessages(
-        accountJid: accountJid,
-        unknownSenderPolicy: unknownSenderPolicy,
-        requestPlacements: requestPlacements,
-      ).watch().map((rows) {
-        final suggestions = <EmailRecipientSuggestion>{};
-        for (final row in rows) {
-          final chat = row.readTable(chats);
-          final message = row.readTable(messages);
-          if (!_visibleRecipientMail(chat, message)) continue;
-          final account = chat.accountJid;
-          if (account == null) continue;
-          suggestions.add(
-            EmailRecipientSuggestion(
-              accountJid: account,
-              address: row.readTable(emailRecipients).address,
-            ),
-          );
-        }
-        return suggestions.toList(growable: false)..sort((a, b) {
-          final address = a.address.compareTo(b.address);
-          return address == 0 ? a.accountJid.compareTo(b.accountJid) : address;
-        });
-      });
+  }) {
+    final selection =
+        _recipientMessages(
+            accountJid: accountJid,
+            unknownSenderPolicy: unknownSenderPolicy,
+            requestPlacements: requestPlacements,
+            includeMessageData: false,
+          )
+          ..where(chats.accountJid.isNotNull())
+          ..addColumns([chats.accountJid, emailRecipients.address])
+          ..groupBy([chats.accountJid, emailRecipients.address])
+          ..orderBy([
+            OrderingTerm.asc(emailRecipients.address),
+            OrderingTerm.asc(chats.accountJid),
+          ]);
+    return selection.watch().map(
+      (rows) => [
+        for (final row in rows)
+          EmailRecipientSuggestion(
+            accountJid: row.read(chats.accountJid)!,
+            address: row.read(emailRecipients.address)!,
+          ),
+      ],
+    );
+  }
 
   Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
@@ -281,6 +336,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     String? collectionId,
     String query = '',
     bool ascending = false,
+    int? limit,
   }) {
     final selection = _recipientMessages(
       unknownSenderPolicy: unknownSenderPolicy,
@@ -290,6 +346,17 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       address: address,
       query: query,
     );
+    if (collectionId != null) {
+      selection.where(_recipientFolderScope(Variable(collectionId)));
+    }
+    if (limit != null) {
+      return _pagedRecipientSearch(
+        selection,
+        address: address,
+        ascending: ascending,
+        limit: limit,
+      );
+    }
     selection.orderBy([
       OrderingTerm(
         expression: messages.timestamp,
@@ -297,9 +364,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       ),
       OrderingTerm(expression: messages.stanzaID),
     ]);
-    if (collectionId != null) {
-      selection.where(_recipientFolderScope(Variable(collectionId)));
-    }
     return selection.watch().map((rows) {
       final results = <(String, String, String), EmailRecipientSearchResult>{};
       for (final row in rows) {
@@ -324,6 +388,90 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       }
       return results.values.toList(growable: false);
     });
+  }
+
+  Stream<List<EmailRecipientSearchResult>> _pagedRecipientSearch(
+    JoinedSelectStatement<HasResultSet, dynamic> selection, {
+    required String address,
+    required bool ascending,
+    required int limit,
+  }) {
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit', 'Must be positive.');
+    }
+    final context = _selectSourceContext(this, selection);
+    final grouping = _messageGroupingSql(
+      messages,
+      (column) => 'messages."${column.$name}"',
+    );
+    final completeness = _messageContentRankSql(
+      messages,
+      (column) => 'messages."${column.$name}"',
+    );
+    final order = ascending ? 'ASC' : 'DESC';
+    final messageColumns = messages.$columns.map(
+      (column) => 'messages."${column.$name}" AS "messages.${column.$name}"',
+    );
+    final chatColumns = chats.$columns.map(
+      (column) => 'chats."${column.$name}" AS "chats.${column.$name}"',
+    );
+    return _watchRecipientReadModel(
+      () => transaction(() async {
+        final candidates = await _canonicalMessageCandidates('''
+SELECT DISTINCT "messages.chat_jid" AS chat_id, "messages.stanza_i_d" AS message_id,
+  "messages.origin_i_d" AS raw_origin, "messages.sender_jid" AS raw_sender
+FROM (${context.sql})
+''', variables: context.introducedVariables);
+        final rows = await customSelect(
+          '''
+WITH candidates AS (
+  ${_messageCandidatesSql(['chat_id', 'message_id', 'canonical_origin_id', 'canonical_sender_key'])}
+), matching AS (
+  SELECT candidates.chat_id, candidates.message_id,
+    messages.timestamp AS timestamp,
+    ${grouping.kind} AS group_kind, ${grouping.sender} AS group_sender,
+    ${grouping.reference} AS group_reference, $completeness AS completeness
+  FROM candidates
+  -- Keep candidate metadata outermost and use the composite message key.
+  CROSS JOIN messages
+  WHERE messages.chat_jid = candidates.chat_id AND messages.stanza_i_d = candidates.message_id
+), ranked AS (
+  SELECT matching.*,
+    ROW_NUMBER() OVER (
+      PARTITION BY chat_id, group_kind, group_sender, group_reference
+      ORDER BY completeness DESC, timestamp $order, message_id ASC
+    ) AS content_rank,
+    FIRST_VALUE(timestamp) OVER (
+      PARTITION BY chat_id, group_kind, group_sender, group_reference
+      ORDER BY timestamp $order, message_id ASC
+    ) AS first_match_timestamp,
+    FIRST_VALUE(message_id) OVER (
+      PARTITION BY chat_id, group_kind, group_sender, group_reference
+      ORDER BY timestamp $order, message_id ASC
+    ) AS first_match_id
+  FROM matching
+)
+SELECT ${messageColumns.join(', ')}, ${chatColumns.join(', ')}
+FROM ranked
+JOIN messages ON messages.chat_jid = ranked.chat_id AND messages.stanza_i_d = ranked.message_id
+JOIN chats ON chats.jid = ranked.chat_id
+WHERE content_rank = 1
+ORDER BY first_match_timestamp $order, first_match_id ASC
+LIMIT ?
+''',
+          variables: [Variable<String>(candidates), Variable<int>(limit)],
+          readsFrom: _recipientReadTables,
+        ).get();
+        return [
+          for (final row in rows)
+            EmailRecipientSearchResult(
+              chat: chats.map(row.data, tablePrefix: 'chats'),
+              message: messages.map(row.data, tablePrefix: 'messages'),
+              address: _recipientAddress(address),
+            ),
+        ];
+      }),
+    );
   }
 
   Stream<List<RecipientFolderRule>> watchRecipientFolderRules() =>
@@ -383,48 +531,43 @@ mixin _EmailRecipientQueries on _$XmppDrift {
   }) {
     final selection =
         _recipientMessages(
-          unknownSenderPolicy: unknownSenderPolicy,
-          requestPlacements: requestPlacements,
-          additionalJoins: [
-            innerJoin(
-              recipientFolderRules,
-              recipientFolderRules.accountJid.equalsExp(chats.accountJid) &
-                  recipientFolderRules.address.equalsExp(
-                    emailRecipients.address,
-                  ),
-            ),
-            innerJoin(
-              messageCollections,
-              messageCollections.id.equalsExp(
-                    recipientFolderRules.collectionId,
-                  ) &
-                  messageCollections.active.equals(true),
-            ),
-          ],
-        )..where(
-          recipientFolderRules.enabled.equals(true) &
-              recipientFolderRules.deleted.equals(false) &
-              notExistsQuery(
-                select(messageCollectionMemberships)..where(
-                  (entry) =>
-                      entry.collectionId.equalsExp(
-                        recipientFolderRules.collectionId,
-                      ) &
-                      _folderMessageJoinPredicate(
-                        messageCollectionMemberships,
-                        messages,
-                      ),
-                ),
+            unknownSenderPolicy: unknownSenderPolicy,
+            requestPlacements: requestPlacements,
+            includeMessageData: false,
+            additionalJoins: [
+              innerJoin(
+                recipientFolderRules,
+                recipientFolderRules.accountJid.equalsExp(chats.accountJid) &
+                    recipientFolderRules.address.equalsExp(
+                      emailRecipients.address,
+                    ),
+                useColumns: false,
               ),
-        );
+              innerJoin(
+                messageCollections,
+                messageCollections.id.equalsExp(
+                      recipientFolderRules.collectionId,
+                    ) &
+                    messageCollections.active.equals(true),
+                useColumns: false,
+              ),
+            ],
+          )
+          ..where(
+            recipientFolderRules.enabled.equals(true) &
+                recipientFolderRules.deleted.equals(false) &
+                _hasExplicitFolderMembership(
+                  recipientFolderRules.collectionId,
+                ).not(),
+          )
+          ..addColumns([recipientFolderRules.collectionId, chats.chatId])
+          ..groupBy([recipientFolderRules.collectionId, chats.chatId]);
     return selection.watch().map((rows) {
       final result = <String, Set<String>>{};
       for (final row in rows) {
-        final chat = row.readTable(chats);
-        final message = row.readTable(messages);
-        if (!_visibleRecipientMail(chat, message)) continue;
-        final rule = row.readTable(recipientFolderRules);
-        result.putIfAbsent(rule.collectionId, () => {}).add(chat.chatId);
+        final collectionId = row.read(recipientFolderRules.collectionId)!;
+        final chatId = row.read(chats.chatId)!;
+        result.putIfAbsent(collectionId, () => {}).add(chatId);
       }
       return result;
     });
@@ -463,57 +606,41 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       await into(recipientFolderRules).insertOnConflictUpdate(rule);
     });
   }
-
-  Future<List<FolderMessageItem>> recipientRuleFolderMessageItems(
-    String collectionId, {
-    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
-        requestPlacements =
-        const {},
-
-    String? chatId,
-  }) async {
-    final collection = await getMessageCollection(collectionId);
-    if (collection?.active != true) return const [];
-    final selection = _recipientMessages(
-      chatId: chatId,
-      unknownSenderPolicy: unknownSenderPolicy,
-      requestPlacements: requestPlacements,
-    )..where(_recipientRuleMembership(Variable(collectionId)));
-    final items = <(String, String), FolderMessageItem>{};
-    for (final row in await selection.get()) {
-      final chat = row.readTable(chats);
-      final message = row.readTable(messages);
-      if (!_visibleRecipientMail(chat, message)) continue;
-      final reference = message.collectionReference(isGroupChat: false);
-      if (reference == null) continue;
-      final key = (chat.chatId, reference.value);
-      final existing = items[key];
-      if (existing != null) {
-        final stored = existing.message;
-        if (stored == null) {
-          throw StateError('Derived folder entry has no message.');
-        }
-        if (stored.emailContentCompletenessRank >=
-            message.emailContentCompletenessRank) {
-          continue;
-        }
-      }
-      final timestamp = message.timestamp;
-      if (timestamp == null) continue;
-      items[key] = FolderMessageItem(
-        collectionId: collectionId,
-        chatId: chat.chatId,
-        messageReferenceId: reference.value,
-        addedAt: timestamp.toUtc(),
-        active: true,
-        message: message,
-        chat: chat,
-        messageOriginId: reference.value,
-        deltaAccountId: message.deltaAccountId,
-        deltaMsgId: message.deltaMsgId,
-      );
-    }
-    return items.values.toList(growable: false);
-  }
 }
+
+GenerationContext _selectSourceContext(
+  DatabaseConnectionUser database,
+  JoinedSelectStatement<HasResultSet, dynamic> query,
+) {
+  final context = GenerationContext.fromDb(database)..hasMultipleTables = true;
+  query.writeInto(context);
+  return context;
+}
+
+String _messageCandidatesSql(List<String> columns) =>
+    'SELECT ${columns.map((column) => "json_extract(value, '\$.$column') AS $column").join(', ')} FROM json_each(?)';
+
+({String kind, String sender, String reference}) _messageGroupingSql(
+  $MessagesTable messages,
+  String Function(GeneratedColumn<Object>) column,
+) {
+  final email =
+      '(${column(messages.deltaChatId)} IS NOT NULL OR ${column(messages.deltaMsgId)} IS NOT NULL)';
+  final grouped =
+      '$email AND canonical_origin_id IS NOT NULL AND canonical_sender_key IS NOT NULL';
+  return (
+    kind: "CASE WHEN $grouped THEN 'email' ELSE 'message' END",
+    sender: "CASE WHEN $grouped THEN canonical_sender_key ELSE '' END",
+    reference:
+        'CASE WHEN $grouped THEN canonical_origin_id ELSE ${column(messages.stanzaID)} END',
+  );
+}
+
+String _messageContentRankSql(
+  $MessagesTable messages,
+  String Function(GeneratedColumn<Object>) column,
+) =>
+    '''CASE WHEN ${column(messages.rfc822BodyStatus)} = ${EmailRfc822BodyStatus.hydrated.index} THEN 3
+  WHEN LENGTH(TRIM(${column(messages.htmlBody)}, CHAR(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0 THEN 2
+  WHEN LENGTH(TRIM(${column(messages.body)}, CHAR(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0 THEN 1
+  ELSE 0 END''';

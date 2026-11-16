@@ -4345,5 +4345,7 @@
   "emailRecipientFolderUnavailable": "文件夹不可用",
   "emailRecipientFindMessages": "查找邮件",
   "emailRecipientTo": "收件人",
-  "emailRecipientCc": "抄送"
+  "emailRecipientCc": "抄送",
+  "folderLoadMore": "加载更多",
+  "folderLoadMessagesFailed": "无法加载消息，请重试。"
 }

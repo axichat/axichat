@@ -4627,5 +4627,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "folderLoadMore": "Load more",
+  "folderLoadMessagesFailed": "Messages could not be loaded. Try again."
 }

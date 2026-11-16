@@ -10480,4 +10480,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailRecipientCc => 'Cc';
+
+  @override
+  String get folderLoadMore => 'Mehr laden';
+
+  @override
+  String get folderLoadMessagesFailed =>
+      'Nachrichten konnten nicht geladen werden. Versuche es erneut.';
 }

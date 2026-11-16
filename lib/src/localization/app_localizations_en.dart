@@ -10292,4 +10292,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientCc => 'Cc';
+
+  @override
+  String get folderLoadMore => 'Load more';
+
+  @override
+  String get folderLoadMessagesFailed =>
+      'Messages could not be loaded. Try again.';
 }

@@ -11,6 +11,7 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 part 'email_recipient_search_state.dart';
 
@@ -34,6 +35,8 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
   late final StreamSubscription<List<EmailRecipientSuggestion>> _suggestions;
   StreamSubscription<List<EmailRecipientSearchResult>>? _results;
   int _generation = 0;
+  static const int _pageSize = 100;
+  int _resultLimit = _pageSize;
 
   void updateSuggestionsQuery(String query) =>
       emit(state.copyWith(suggestionsQuery: query));
@@ -42,6 +45,41 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     required EmailRecipientFilter? filter,
     required String query,
     required SearchSortOrder sort,
+  }) {
+    _resultLimit = _pageSize;
+    return _search(
+      filter: filter,
+      query: query,
+      sort: sort,
+      clearResults: true,
+    );
+  }
+
+  Future<void> loadMore() async {
+    if (!state.hasMore) return;
+    final nextLimit = state.results.length + _pageSize;
+    if (nextLimit == _resultLimit) return;
+    _resultLimit = nextLimit;
+    await _search(
+      filter: state.filter,
+      query: state.query,
+      sort: state.sort,
+      clearResults: false,
+    );
+  }
+
+  Future<void> retry() => _search(
+    filter: state.filter,
+    query: state.query,
+    sort: state.sort,
+    clearResults: false,
+  );
+
+  Future<void> _search({
+    required EmailRecipientFilter? filter,
+    required String query,
+    required SearchSortOrder sort,
+    required bool clearResults,
   }) async {
     final generation = ++_generation;
     final previous = _results;
@@ -49,7 +87,10 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     emit(
       state.copyWith(
         filter: filter,
-        results: const [],
+        results: clearResults ? const [] : state.results,
+        query: query,
+        sort: sort,
+        hasMore: clearResults ? false : state.hasMore,
         loading: filter != null,
         failed: false,
       ),
@@ -68,16 +109,24 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
           collectionId: collectionId,
           query: query,
           ascending: !sort.isNewestFirst,
+          limit: _resultLimit + 1,
         )
         .handleError((Object error) {
           if (generation != _generation) return;
           emit(state.copyWith(loading: false, failed: true));
-        }, test: (error) => error is XmppException)
+        }, test: (error) => error is XmppException || error is SqliteException)
         .listen(
           (results) {
             if (generation != _generation) return;
             emit(
-              state.copyWith(results: results, loading: false, failed: false),
+              state.copyWith(
+                results: List<EmailRecipientSearchResult>.unmodifiable(
+                  results.take(_resultLimit),
+                ),
+                hasMore: results.length > _resultLimit,
+                loading: false,
+                failed: false,
+              ),
             );
           },
           onDone: () {

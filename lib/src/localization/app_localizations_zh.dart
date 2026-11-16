@@ -9761,6 +9761,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailRecipientCc => '抄送';
+
+  @override
+  String get folderLoadMore => '加载更多';
+
+  @override
+  String get folderLoadMessagesFailed => '无法加载消息，请重试。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -19522,4 +19528,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailRecipientCc => '副本';
+
+  @override
+  String get folderLoadMore => '載入更多';
+
+  @override
+  String get folderLoadMessagesFailed => '無法載入訊息，請重試。';
 }

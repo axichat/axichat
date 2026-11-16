@@ -4345,5 +4345,7 @@
   "emailRecipientFolderUnavailable": "Carpeta no disponible",
   "emailRecipientFindMessages": "Buscar mensajes",
   "emailRecipientTo": "Para",
-  "emailRecipientCc": "Cc"
+  "emailRecipientCc": "Cc",
+  "folderLoadMore": "Cargar más",
+  "folderLoadMessagesFailed": "No se pudieron cargar los mensajes. Inténtalo de nuevo."
 }

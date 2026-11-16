@@ -4345,5 +4345,7 @@
   "emailRecipientFolderUnavailable": "Dossier indisponible",
   "emailRecipientFindMessages": "Rechercher des messages",
   "emailRecipientTo": "À",
-  "emailRecipientCc": "Cc"
+  "emailRecipientCc": "Cc",
+  "folderLoadMore": "Charger plus",
+  "folderLoadMessagesFailed": "Impossible de charger les messages. Réessayez."
 }

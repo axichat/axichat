@@ -4345,5 +4345,7 @@
   "emailRecipientFolderUnavailable": "資料夾無法使用",
   "emailRecipientFindMessages": "尋找郵件",
   "emailRecipientTo": "收件人",
-  "emailRecipientCc": "副本"
+  "emailRecipientCc": "副本",
+  "folderLoadMore": "載入更多",
+  "folderLoadMessagesFailed": "無法載入訊息，請重試。"
 }

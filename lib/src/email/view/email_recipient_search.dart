@@ -267,11 +267,10 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
                   state: state,
                   onOpen: widget.onOpen,
                   onRetry: () => unawaited(
-                    context.read<EmailRecipientSearchCubit>().search(
-                      filter: state.filter,
-                      query: widget.query,
-                      sort: widget.sort,
-                    ),
+                    context.read<EmailRecipientSearchCubit>().retry(),
+                  ),
+                  onLoadMore: () => unawaited(
+                    context.read<EmailRecipientSearchCubit>().loadMore(),
                   ),
                 ),
         ),
@@ -285,17 +284,21 @@ class EmailRecipientResults extends StatelessWidget {
     super.key,
     required this.state,
     required this.onOpen,
+    required this.onLoadMore,
     this.onRetry,
   });
 
   final EmailRecipientSearchState state;
   final ValueChanged<EmailRecipientSearchResult> onOpen;
   final VoidCallback? onRetry;
+  final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context) {
-    if (state.loading) return const Center(child: AxiProgressIndicator());
-    if (state.failed) {
+    if (state.loading && state.results.isEmpty) {
+      return const Center(child: AxiProgressIndicator());
+    }
+    if (state.failed && state.results.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -313,46 +316,76 @@ class EmailRecipientResults extends StatelessWidget {
     if (state.results.isEmpty) {
       return Center(child: Text(context.l10n.chatSearchNoMatches));
     }
-    return AxiCollectionListView(
-      emptyLabel: context.l10n.chatSearchNoMatches,
-      itemKeys: [
-        for (final result in state.results)
-          (result.chat.chatId, result.message.stanzaID),
-      ],
-      itemBuilder: (context, index, focusNode) {
-        final result = state.results[index];
-        return AxiListButton(
-          focusNode: focusNode,
-          onPressed: () => onOpen(result),
-          leading: const Icon(LucideIcons.mail),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                result.chat.title,
-                style: context.textTheme.small.strong,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                ChatSubjectCodec.previewEmailText(
-                      body: result.message.body,
-                      subject: result.message.subject,
-                    ) ??
-                    '',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                result.address,
-                style: context.textTheme.muted,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+    return Column(
+      children: [
+        Expanded(
+          child: AxiCollectionListView(
+            onLoadMore: state.hasMore && !state.loading && !state.failed
+                ? onLoadMore
+                : null,
+            emptyLabel: context.l10n.chatSearchNoMatches,
+            itemKeys: [
+              for (final result in state.results)
+                (result.chat.chatId, result.message.stanzaID),
             ],
+            itemBuilder: (context, index, focusNode) {
+              final result = state.results[index];
+              return AxiListButton(
+                focusNode: focusNode,
+                onPressed: () => onOpen(result),
+                leading: const Icon(LucideIcons.mail),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      result.chat.title,
+                      style: context.textTheme.small.strong,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      ChatSubjectCodec.previewEmailText(
+                            body: result.message.body,
+                            subject: result.message.subject,
+                          ) ??
+                          '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      result.address,
+                      style: context.textTheme.muted,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+        if (state.loading || state.failed)
+          Padding(
+            padding: EdgeInsets.all(context.spacing.m),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (state.failed) ...[
+                  Text(
+                    context.l10n.chatSearchFailed,
+                    style: context.textTheme.muted,
+                  ),
+                  SizedBox(height: context.spacing.s),
+                  AxiButton.outline(
+                    onPressed: state.loading ? null : onRetry,
+                    child: Text(context.l10n.commonRetry),
+                  ),
+                ] else
+                  const AxiProgressIndicator(),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -548,16 +581,10 @@ class _EmailRecipientMatchesSheet extends StatelessWidget {
     ),
     body: EmailRecipientResults(
       state: context.watch<EmailRecipientSearchCubit>().state,
-      onRetry: () {
-        final state = context.read<EmailRecipientSearchCubit>().state;
-        unawaited(
-          context.read<EmailRecipientSearchCubit>().search(
-            filter: state.filter,
-            query: '',
-            sort: SearchSortOrder.newestFirst,
-          ),
-        );
-      },
+      onRetry: () =>
+          unawaited(context.read<EmailRecipientSearchCubit>().retry()),
+      onLoadMore: () =>
+          unawaited(context.read<EmailRecipientSearchCubit>().loadMore()),
       onOpen: (result) {
         Navigator.of(context).pop();
         onOpen(result);

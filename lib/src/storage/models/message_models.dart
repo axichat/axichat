@@ -2076,6 +2076,15 @@ class _ParsedInvite {
 @TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
 @TableIndex(name: 'idx_messages_stanza_id', columns: {#stanzaID})
 @TableIndex(
+  name: 'idx_messages_chat_sender_pseudo',
+  columns: {#chatId, #senderJid, #pseudoMessageType},
+)
+@TableIndex(name: 'idx_messages_chat_origin', columns: {#chatId, #originID})
+@TableIndex(
+  name: 'idx_messages_chat_muc_stanza',
+  columns: {#chatId, #mucStanzaId},
+)
+@TableIndex(
   name: 'messages_delta_locator',
   columns: {#deltaAccountId, #deltaMsgId},
   unique: true,

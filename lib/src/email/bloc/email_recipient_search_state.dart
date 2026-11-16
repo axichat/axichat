@@ -7,6 +7,9 @@ class EmailRecipientSearchState extends Equatable {
   const EmailRecipientSearchState({
     this.suggestions = const [],
     this.suggestionsQuery = '',
+    this.query = '',
+    this.sort = SearchSortOrder.newestFirst,
+    this.hasMore = false,
     this.filter,
     this.results = const [],
     this.loading = false,
@@ -17,6 +20,9 @@ class EmailRecipientSearchState extends Equatable {
   static const _unset = Object();
   final List<EmailRecipientSuggestion> suggestions;
   final String suggestionsQuery;
+  final String query;
+  final SearchSortOrder sort;
+  final bool hasMore;
   final EmailRecipientFilter? filter;
   final List<EmailRecipientSearchResult> results;
   final bool loading;
@@ -43,6 +49,9 @@ class EmailRecipientSearchState extends Equatable {
   EmailRecipientSearchState copyWith({
     List<EmailRecipientSuggestion>? suggestions,
     String? suggestionsQuery,
+    String? query,
+    SearchSortOrder? sort,
+    bool? hasMore,
     Object? filter = _unset,
     List<EmailRecipientSearchResult>? results,
     bool? loading,
@@ -51,6 +60,9 @@ class EmailRecipientSearchState extends Equatable {
     scopeAccountJid: scopeAccountJid,
     suggestions: suggestions ?? this.suggestions,
     suggestionsQuery: suggestionsQuery ?? this.suggestionsQuery,
+    query: query ?? this.query,
+    sort: sort ?? this.sort,
+    hasMore: hasMore ?? this.hasMore,
     filter: identical(filter, _unset)
         ? this.filter
         : filter as EmailRecipientFilter?,
@@ -64,6 +76,9 @@ class EmailRecipientSearchState extends Equatable {
     scopeAccountJid,
     suggestions,
     suggestionsQuery,
+    query,
+    sort,
+    hasMore,
     filter,
     results,
     loading,

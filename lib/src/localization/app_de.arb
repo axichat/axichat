@@ -4345,5 +4345,7 @@
   "emailRecipientFolderUnavailable": "Ordner nicht verfügbar",
   "emailRecipientFindMessages": "Nachrichten suchen",
   "emailRecipientTo": "An",
-  "emailRecipientCc": "Cc"
+  "emailRecipientCc": "Cc",
+  "folderLoadMore": "Mehr laden",
+  "folderLoadMessagesFailed": "Nachrichten konnten nicht geladen werden. Versuche es erneut."
 }

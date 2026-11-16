@@ -10512,4 +10512,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientCc => 'Cc';
+
+  @override
+  String get folderLoadMore => 'Charger plus';
+
+  @override
+  String get folderLoadMessagesFailed =>
+      'Impossible de charger les messages. Réessayez.';
 }

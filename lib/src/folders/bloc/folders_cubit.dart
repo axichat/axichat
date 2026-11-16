@@ -13,6 +13,8 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
+import 'package:stream_transform/stream_transform.dart';
 
 part 'folders_state.dart';
 
@@ -59,12 +61,23 @@ class FoldersCubit extends Cubit<FoldersState> {
            contactFolderRules: const <String, String>{},
            unreadChats: null,
            items: null,
-           visibleItems: null,
          ),
        ) {
-    _itemsSubscription = _xmppService
-        .messageCollectionItemsStream(this.collectionId, chatId: chatId)
-        .listen(_handleItems);
+    _itemsSubscription = _itemQueries.stream
+        .switchMap(
+          (request) => _watchItems(
+            request,
+          ).map((items) => (request: request, items: items)),
+        )
+        .listen((result) {
+          if (result.request.query != state.query ||
+              result.request.sortOrder != state.sortOrder ||
+              result.request.limit != _itemLimit) {
+            return;
+          }
+          _handleItems(result.items);
+        }, onError: _handleItemsError);
+    _requestItems();
     _collectionsSubscription = _xmppService.messageCollectionsStream().listen(
       _handleCollections,
     );
@@ -190,7 +203,19 @@ class FoldersCubit extends Cubit<FoldersState> {
   final String collectionId;
   final String? chatId;
   final bool allowMutations;
-  late final StreamSubscription<List<FolderMessageItem>> _itemsSubscription;
+  static const int _itemPageSize = 100;
+  int _itemLimit = _itemPageSize;
+  final _itemQueries =
+      StreamController<({String query, SearchSortOrder sortOrder, int limit})>(
+        sync: true,
+      );
+  late final StreamSubscription<
+    ({
+      ({String query, SearchSortOrder sortOrder, int limit}) request,
+      List<FolderMessageItem> items,
+    })
+  >
+  _itemsSubscription;
   late final StreamSubscription<List<MessageCollectionEntry>>
   _collectionsSubscription;
   late final StreamSubscription<List<MessageCollectionMembershipEntry>>
@@ -203,17 +228,70 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(state.copyWith(collections: collections));
   }
 
+  Stream<List<FolderMessageItem>> _watchItems(
+    ({String query, SearchSortOrder sortOrder, int limit}) request,
+  ) {
+    var receivedSnapshot = false;
+    return _xmppService
+        .messageCollectionItemsStream(
+          collectionId,
+          chatId: chatId,
+          query: request.query,
+          ascending: !request.sortOrder.isNewestFirst,
+          limit: request.limit + 1,
+        )
+        .transform(
+          StreamTransformer.fromHandlers(
+            handleData: (items, sink) {
+              receivedSnapshot = true;
+              sink.add(items);
+            },
+            handleError: (error, stackTrace, sink) {
+              sink.addError(error, stackTrace);
+            },
+            handleDone: (sink) {
+              if (!receivedSnapshot) sink.addError(XmppMessageException());
+              sink.close();
+            },
+          ),
+        );
+  }
+
   void _handleItems(List<FolderMessageItem> items) {
     emit(
       state.copyWith(
-        items: items,
-        visibleItems: _applyCriteria(
-          items,
-          query: state.query,
-          sortOrder: state.sortOrder,
-        ),
+        items: List<FolderMessageItem>.unmodifiable(items.take(_itemLimit)),
+        hasMoreItems: items.length > _itemLimit,
+        itemsLoading: false,
+        itemsFailed: false,
       ),
     );
+  }
+
+  void _handleItemsError(Object error, StackTrace stackTrace) {
+    if (error is! XmppException && error is! SqliteException) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    emit(state.copyWith(itemsLoading: false, itemsFailed: true));
+  }
+
+  void loadMoreItems() {
+    if (!state.hasMoreItems) return;
+    final nextLimit = (state.items?.length ?? 0) + _itemPageSize;
+    if (nextLimit == _itemLimit) return;
+    _itemLimit = nextLimit;
+    _requestItems();
+  }
+
+  void retryItems() => _requestItems();
+
+  void _requestItems() {
+    emit(state.copyWith(itemsLoading: true, itemsFailed: false));
+    _itemQueries.add((
+      query: state.query,
+      sortOrder: state.sortOrder,
+      limit: _itemLimit,
+    ));
   }
 
   void _handleMemberships(List<MessageCollectionMembershipEntry> memberships) {
@@ -236,20 +314,16 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (state.query == normalizedQuery && state.sortOrder == sortOrder) {
       return;
     }
-    final items = state.items;
+    _itemLimit = _itemPageSize;
     emit(
       state.copyWith(
         query: normalizedQuery,
         sortOrder: sortOrder,
-        visibleItems: items == null
-            ? null
-            : _applyCriteria(
-                items,
-                query: normalizedQuery,
-                sortOrder: sortOrder,
-              ),
+        clearItems: true,
+        hasMoreItems: false,
       ),
     );
+    _requestItems();
   }
 
   void clearActionState() {
@@ -257,38 +331,6 @@ class FoldersCubit extends Cubit<FoldersState> {
       return;
     }
     emit(state.copyWith(actionState: const FoldersActionIdle()));
-  }
-
-  List<FolderMessageItem> _applyCriteria(
-    List<FolderMessageItem> items, {
-    required String query,
-    required SearchSortOrder sortOrder,
-  }) {
-    final filtered = items
-        .where((item) {
-          if (query.isEmpty) {
-            return true;
-          }
-          final message = item.message;
-          final chat = item.chat;
-          final subject = message?.subject?.trim().toLowerCase() ?? '';
-          final body = message?.body?.trim().toLowerCase() ?? '';
-          final chatTitle = chat?.title.trim().toLowerCase() ?? '';
-          final chatId = item.chatId.trim().toLowerCase();
-          final referenceId = item.messageReferenceId.trim().toLowerCase();
-          return subject.contains(query) ||
-              body.contains(query) ||
-              chatTitle.contains(query) ||
-              chatId.contains(query) ||
-              referenceId.contains(query);
-        })
-        .toList(growable: false);
-    final ordered = List<FolderMessageItem>.of(filtered)
-      ..sort((a, b) => a.markedAt.compareTo(b.markedAt));
-    if (sortOrder.isNewestFirst) {
-      return ordered.reversed.toList(growable: false);
-    }
-    return ordered;
   }
 
   Future<MessageCollectionEntry?> createFolder(String title) async {
@@ -421,6 +463,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     await _mailboxSubscription?.cancel();
     await _emailSyncSubscription?.cancel();
     await _itemsSubscription.cancel();
+    await _itemQueries.close();
     await _collectionsSubscription.cancel();
     await _membershipsSubscription.cancel();
     await _contactFolderRulesSubscription.cancel();

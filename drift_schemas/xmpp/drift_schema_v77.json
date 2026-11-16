@@ -5772,6 +5772,79 @@
       "type": "index",
       "data": {
         "on": 4,
+        "name": "idx_messages_chat_sender_pseudo",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "chat_jid",
+            "order_by": null
+          },
+          {
+            "column": "sender_jid",
+            "order_by": null
+          },
+          {
+            "column": "pseudo_message_type",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 55,
+      "references": [
+        4
+      ],
+      "type": "index",
+      "data": {
+        "on": 4,
+        "name": "idx_messages_chat_origin",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "chat_jid",
+            "order_by": null
+          },
+          {
+            "column": "origin_i_d",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 56,
+      "references": [
+        4
+      ],
+      "type": "index",
+      "data": {
+        "on": 4,
+        "name": "idx_messages_chat_muc_stanza",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "chat_jid",
+            "order_by": null
+          },
+          {
+            "column": "muc_stanza_id",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 57,
+      "references": [
+        4
+      ],
+      "type": "index",
+      "data": {
+        "on": 4,
         "name": "messages_delta_locator",
         "sql": null,
         "unique": true,
@@ -5788,7 +5861,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 58,
       "references": [
         5
       ],
@@ -5811,7 +5884,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 59,
       "references": [
         8
       ],
@@ -5842,7 +5915,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 60,
       "references": [
         8
       ],
@@ -5873,7 +5946,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 61,
       "references": [
         8
       ],
@@ -5896,7 +5969,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 62,
       "references": [
         9
       ],
@@ -5923,7 +5996,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 63,
       "references": [
         10
       ],
@@ -5950,7 +6023,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 64,
       "references": [
         11
       ],
@@ -5981,7 +6054,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 65,
       "references": [
         12
       ],
@@ -6004,7 +6077,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 66,
       "references": [
         12
       ],
@@ -6035,7 +6108,7 @@
       }
     },
     {
-      "id": 64,
+      "id": 67,
       "references": [
         18
       ],
@@ -6058,7 +6131,7 @@
       }
     },
     {
-      "id": 65,
+      "id": 68,
       "references": [
         32
       ],
@@ -6077,7 +6150,7 @@
       }
     },
     {
-      "id": 66,
+      "id": 69,
       "references": [
         32
       ],
@@ -6100,7 +6173,7 @@
       }
     },
     {
-      "id": 67,
+      "id": 70,
       "references": [
         33
       ],
@@ -6119,7 +6192,7 @@
       }
     },
     {
-      "id": 68,
+      "id": 71,
       "references": [
         47
       ],
@@ -6142,7 +6215,7 @@
       }
     },
     {
-      "id": 69,
+      "id": 72,
       "references": [
         49
       ],
@@ -6657,6 +6730,33 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE INDEX idx_messages_stanza_id ON messages (stanza_i_d)"
+        }
+      ]
+    },
+    {
+      "name": "idx_messages_chat_sender_pseudo",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_messages_chat_sender_pseudo ON messages (chat_jid, sender_jid, pseudo_message_type)"
+        }
+      ]
+    },
+    {
+      "name": "idx_messages_chat_origin",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_messages_chat_origin ON messages (chat_jid, origin_i_d)"
+        }
+      ]
+    },
+    {
+      "name": "idx_messages_chat_muc_stanza",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_messages_chat_muc_stanza ON messages (chat_jid, muc_stanza_id)"
         }
       ]
     },

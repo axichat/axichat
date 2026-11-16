@@ -417,22 +417,39 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       final chat = row.readTable(table);
       final subject = row.read(previewMessage.subject);
       final body = row.read(previewMessage.body);
-      return chat.copyWith(
+      return _withReadModel(
+        chat: chat,
         knownSender: row.read(knownSender) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-        lastMessagePreview:
-            (row.read(previewMessage.deltaMsgId) != null ||
-                    row.read(previewMessage.deltaChatId) != null) &&
-                ChatSubjectCodec.previewEmailText(
-                      body: body?.trim(),
-                      subject: subject,
-                    ) ==
-                    chat.lastMessage
-            ? (subject: subject, body: ChatSubjectCodec.previewBodyText(body))
-            : null,
+        subject: subject,
+        body: body,
+        previewDeltaMsgId: row.read(previewMessage.deltaMsgId),
+        previewDeltaChatId: row.read(previewMessage.deltaChatId),
       );
     });
   }
+
+  Chat _withReadModel({
+    required Chat chat,
+    required bool knownSender,
+    required bool hasNonSpamMessages,
+    required String? subject,
+    required String? body,
+    required int? previewDeltaMsgId,
+    required int? previewDeltaChatId,
+  }) => chat.copyWith(
+    knownSender: knownSender,
+    hasNonSpamMessages: hasNonSpamMessages,
+    lastMessagePreview:
+        (previewDeltaMsgId != null || previewDeltaChatId != null) &&
+            ChatSubjectCodec.previewEmailText(
+                  body: body?.trim(),
+                  subject: subject,
+                ) ==
+                chat.lastMessage
+        ? (subject: subject, body: ChatSubjectCodec.previewBodyText(body))
+        : null,
+  );
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {
     if (end > start) {

@@ -81,6 +81,7 @@ class AxiCollectionListView extends StatefulWidget {
     this.padding,
     this.physics,
     this.autofocus = false,
+    this.onLoadMore,
   });
 
   final List<Object> itemKeys;
@@ -94,6 +95,7 @@ class AxiCollectionListView extends StatefulWidget {
   final EdgeInsetsGeometry? padding;
   final ScrollPhysics? physics;
   final bool autofocus;
+  final VoidCallback? onLoadMore;
 
   @override
   State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
@@ -136,6 +138,13 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     scrollController: _scrollController,
   );
 
+  void _loadMoreIfNeeded(ScrollMetrics metrics) {
+    if (metrics.viewportDimension > 0 &&
+        metrics.extentAfter <= metrics.viewportDimension) {
+      widget.onLoadMore?.call();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final indexes = <Key, int>{
@@ -168,29 +177,43 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
               ),
             ),
     );
-    return NotificationListener<UserScrollNotification>(
+    return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
-        if (notification.direction != ScrollDirection.idle) {
-          _controller.cancelPendingReveal();
+        if (notification.depth == 0) {
+          _loadMoreIfNeeded(notification.metrics);
         }
         return false;
       },
-      child: CustomScrollView(
-        controller: _scrollController,
-        physics: widget.physics,
-        slivers: [
-          ...widget.leadingSlivers,
-          if (widget.header != null)
-            SliverToBoxAdapter(
-              key: const ValueKey('collection-header'),
-              child: widget.header,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is UserScrollNotification &&
+              notification.direction != ScrollDirection.idle) {
+            _controller.cancelPendingReveal();
+          }
+          if (notification.depth == 0 &&
+              (notification is ScrollUpdateNotification ||
+                  notification is OverscrollNotification)) {
+            _loadMoreIfNeeded(notification.metrics);
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          controller: _scrollController,
+          physics: widget.physics,
+          slivers: [
+            ...widget.leadingSlivers,
+            if (widget.header != null)
+              SliverToBoxAdapter(
+                key: const ValueKey('collection-header'),
+                child: widget.header,
+              ),
+            SliverPadding(
+              key: const ValueKey('collection-list'),
+              padding: widget.padding ?? EdgeInsets.zero,
+              sliver: list,
             ),
-          SliverPadding(
-            key: const ValueKey('collection-list'),
-            padding: widget.padding ?? EdgeInsets.zero,
-            sliver: list,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

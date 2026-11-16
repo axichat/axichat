@@ -7406,11 +7406,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Stream<List<FolderMessageItem>> messageCollectionItemsStream(
     String collectionId, {
     String? chatId,
+    String query = '',
+    bool ascending = false,
+    int? limit,
   }) => _chatListQueryInputs().switchMap(
     (input) => createSingleItemStream<List<FolderMessageItem>, XmppDatabase>(
       watchFunction: (db) async => db.watchFolderMessageItems(
         collectionId,
         chatId: chatId,
+        query: query,
+        ascending: ascending,
+        limit: limit,
         unknownSenderPolicy: input.policy,
         requestPlacements: input.placements,
       ),
@@ -7445,6 +7451,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? collectionId,
     String query = '',
     bool ascending = false,
+    int? limit,
   }) => _chatListQueryInputs().switchMap(
     (input) =>
         createSingleItemStream<List<EmailRecipientSearchResult>, XmppDatabase>(
@@ -7457,6 +7464,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             collectionId: collectionId,
             query: query,
             ascending: ascending,
+            limit: limit,
           ),
         ),
   );

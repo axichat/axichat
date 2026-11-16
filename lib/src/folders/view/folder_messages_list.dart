@@ -66,52 +66,96 @@ class FolderMessagesList extends StatelessWidget {
       },
       child: BlocBuilder<FoldersCubit, FoldersState>(
         builder: (context, state) {
-          final items = state.visibleItems;
-          if (items == null) {
-            return Center(
-              child: AxiProgressIndicator(
-                color: context.colorScheme.foreground,
+          final items = state.items;
+          final list = Column(
+            children: [
+              Expanded(
+                child: items == null && !state.itemsFailed
+                    ? Center(
+                        child: AxiProgressIndicator(
+                          color: context.colorScheme.foreground,
+                        ),
+                      )
+                    : AxiCollectionListView(
+                        onLoadMore:
+                            state.hasMoreItems &&
+                                !state.itemsLoading &&
+                                !state.itemsFailed
+                            ? () => context.read<FoldersCubit>().loadMoreItems()
+                            : null,
+                        emptyLabel: emptyLabel,
+                        empty: ExcludeSemantics(
+                          child: Center(
+                            child: Text(
+                              emptyLabel,
+                              style: context.textTheme.muted,
+                            ),
+                          ),
+                        ),
+                        padding: EdgeInsets.only(
+                          top: context.spacing.m,
+                          bottom: context.spacing.xxl,
+                        ),
+                        itemKeys: [
+                          for (final item
+                              in items ?? const <FolderMessageItem>[])
+                            item.itemKey,
+                        ],
+                        itemBuilder: (context, index, focusNode) {
+                          final item = items![index];
+                          return _FolderMessageTile(
+                            focusNode: focusNode,
+                            item: item,
+                            showChatLabel: showChatLabel,
+                            showImportantMarker: showImportantMarker,
+                            collapseLongEmails: collapseLongEmails,
+                            timestampLabel: _folderTimestampLabel(
+                              context,
+                              item.markedAt.toLocal(),
+                            ),
+                            removing: state.isFolderActionLoading(
+                              FoldersActionLoading(
+                                action: FoldersActionType.removeMembership,
+                                collectionId: item.collectionId.trim(),
+                                chatId: item.chatId.trim(),
+                                messageReferenceId: item.messageReferenceId
+                                    .trim(),
+                              ),
+                            ),
+                            onPressed: onPressed == null
+                                ? null
+                                : () => onPressed!(item),
+                            onRemovePressed: item.isContactRuleDerived
+                                ? null
+                                : onRemovePressed,
+                          );
+                        },
+                      ),
               ),
-            );
-          }
-          final list = AxiCollectionListView(
-            emptyLabel: emptyLabel,
-            empty: ExcludeSemantics(
-              child: Center(
-                child: Text(emptyLabel, style: context.textTheme.muted),
-              ),
-            ),
-            padding: EdgeInsets.only(
-              top: context.spacing.m,
-              bottom: context.spacing.xxl,
-            ),
-            itemKeys: [for (final item in items) item.itemKey],
-            itemBuilder: (context, index, focusNode) {
-              final item = items[index];
-              return _FolderMessageTile(
-                focusNode: focusNode,
-                item: item,
-                showChatLabel: showChatLabel,
-                showImportantMarker: showImportantMarker,
-                collapseLongEmails: collapseLongEmails,
-                timestampLabel: _folderTimestampLabel(
-                  context,
-                  item.markedAt.toLocal(),
-                ),
-                removing: state.isFolderActionLoading(
-                  FoldersActionLoading(
-                    action: FoldersActionType.removeMembership,
-                    collectionId: item.collectionId.trim(),
-                    chatId: item.chatId.trim(),
-                    messageReferenceId: item.messageReferenceId.trim(),
+              if (state.itemsFailed || items != null && state.itemsLoading)
+                Padding(
+                  padding: EdgeInsets.all(context.spacing.m),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (state.itemsFailed) ...[
+                        Text(
+                          context.l10n.folderLoadMessagesFailed,
+                          style: context.textTheme.muted,
+                        ),
+                        SizedBox(height: context.spacing.s),
+                        AxiButton.outline(
+                          onPressed: state.itemsLoading
+                              ? null
+                              : () => context.read<FoldersCubit>().retryItems(),
+                          child: Text(context.l10n.commonRetry),
+                        ),
+                      ] else
+                        const AxiProgressIndicator(),
+                    ],
                   ),
                 ),
-                onPressed: onPressed == null ? null : () => onPressed!(item),
-                onRemovePressed: item.isContactRuleDerived
-                    ? null
-                    : onRemovePressed,
-              );
-            },
+            ],
           );
           if (!showRecipientFilter) return list;
           return EmailRecipientSearch(

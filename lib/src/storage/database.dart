@@ -46,6 +46,7 @@ part 'database/chat_message_accessors.dart';
 part 'database/contact_file_accessors.dart';
 part 'database/email_safety_accessors.dart';
 part 'database/email_recipient_queries.dart';
+part 'database/folder_message_queries.dart';
 part 'database/local_state_accessors.dart';
 part 'database/migrations.dart';
 part 'database/message_support_accessors.dart';
@@ -889,6 +890,7 @@ abstract interface class XmppDatabase implements Database {
     String? collectionId,
     String query = '',
     bool ascending = false,
+    int? limit,
   });
 
   Stream<List<RecipientFolderRule>> watchRecipientFolderRules();
@@ -912,16 +914,6 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> saveRecipientFolderRule(RecipientFolderRule rule);
-
-  Future<List<FolderMessageItem>> recipientRuleFolderMessageItems(
-    String collectionId, {
-    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
-        requestPlacements =
-        const {},
-
-    String? chatId,
-  });
 
   Stream<List<MessageCollectionEntry>> watchMessageCollections({
     bool includeInactive = false,
@@ -952,6 +944,9 @@ abstract interface class XmppDatabase implements Database {
         const {},
 
     String? chatId,
+    String query = '',
+    bool ascending = false,
+    int? limit,
   });
 
   Future<List<MessageCollectionMembershipEntry>>
@@ -1982,7 +1977,7 @@ extension SpamXmppDatabase on XmppDatabase {
   ],
 )
 class XmppDrift extends _$XmppDrift
-    with _EmailRecipientQueries
+    with _EmailRecipientQueries, _FolderMessageQueries
     implements
         XmppDatabase,
         LocalPromptStateStore,
@@ -10129,76 +10124,21 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
-
     String? chatId,
-  }) {
-    late final StreamController<List<FolderMessageItem>> controller;
-    final subscriptions = <StreamSubscription<Object?>>[];
-    List<FolderMessageItem>? lastItems;
-    var emitting = false;
-    var pending = false;
-
-    Future<void> emitItems() async {
-      if (emitting) {
-        pending = true;
-        return;
-      }
-      emitting = true;
-      try {
-        do {
-          pending = false;
-          final items = await getFolderMessageItems(
-            collectionId,
-            unknownSenderPolicy: unknownSenderPolicy,
-            requestPlacements: requestPlacements,
-            chatId: chatId,
-          );
-          if (!listEquals(lastItems, items)) {
-            lastItems = items;
-            if (!controller.isClosed) {
-              controller.add(items);
-            }
-          }
-        } while (pending);
-      } catch (error, stackTrace) {
-        if (!controller.isClosed) {
-          controller.addError(error, stackTrace);
-        }
-      } finally {
-        emitting = false;
-      }
-    }
-
-    controller = StreamController<List<FolderMessageItem>>(
-      onListen: () {
-        subscriptions
-          ..add(
-            select(
-              messageCollectionMemberships,
-            ).watch().listen((_) => emitItems()),
-          )
-          ..add(select(messages).watch().listen((_) => emitItems()))
-          ..add(select(emailRecipients).watch().listen((_) => emitItems()))
-          ..add(select(recipientFolderRules).watch().listen((_) => emitItems()))
-          ..add(select(roster).watch().listen((_) => emitItems()))
-          ..add(select(blocklist).watch().listen((_) => emitItems()))
-          ..add(select(emailBlocklist).watch().listen((_) => emitItems()))
-          ..add(select(chats).watch().listen((_) => emitItems()))
-          ..add(
-            select(privateContactRecords).watch().listen((_) => emitItems()),
-          )
-          ..add(select(messageCollections).watch().listen((_) => emitItems()));
-        unawaited(emitItems());
-      },
-      onCancel: () async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        subscriptions.clear();
-      },
-    );
-    return controller.stream;
-  }
+    String query = '',
+    bool ascending = false,
+    int? limit,
+  }) => _watchRecipientReadModel(
+    () => _folderMessageItemsSnapshot(
+      collectionId,
+      unknownSenderPolicy: unknownSenderPolicy,
+      requestPlacements: requestPlacements,
+      chatId: chatId,
+      query: query,
+      ascending: ascending,
+      limit: limit,
+    ),
+  ).distinct(listEquals);
 
   @override
   Future<List<MessageCollectionMembershipEntry>>
@@ -10237,27 +10177,21 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     String? chatId,
     bool includeInactive = false,
   }) async {
-    final explicitItems = _folderMessageItemsFromRows(
+    if (!includeInactive) {
+      return _folderMessageItemsSnapshot(
+        collectionId,
+        unknownSenderPolicy: unknownSenderPolicy,
+        requestPlacements: requestPlacements,
+        chatId: chatId,
+      );
+    }
+    return _folderMessageItemsFromRows(
       await _folderMessageItemsQuery(
         collectionId,
         chatId: chatId,
-        includeInactive: includeInactive,
+        includeInactive: true,
+        ordered: true,
       ).get(),
-    );
-    if (includeInactive) {
-      return explicitItems;
-    }
-    return _mergeFolderMessageItems(
-      _mergeFolderMessageItems(
-        explicitItems,
-        await recipientRuleFolderMessageItems(
-          collectionId,
-          chatId: chatId,
-          unknownSenderPolicy: unknownSenderPolicy,
-          requestPlacements: requestPlacements,
-        ),
-      ),
-      await _contactRuleDerivedFolderMessageItems(collectionId, chatId: chatId),
     );
   }
 
@@ -10302,10 +10236,12 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return query.watch();
   }
 
+  @override
   JoinedSelectStatement<HasResultSet, dynamic> _folderMessageItemsQuery(
     String collectionId, {
     String? chatId,
-    bool includeInactive = false,
+    required bool includeInactive,
+    required bool ordered,
   }) {
     final memberships = messageCollectionMemberships;
     final query = select(memberships).join([
@@ -10323,31 +10259,31 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
       query.where(memberships.chatId.equals(normalizedChatJid));
     }
-    query.orderBy([
-      OrderingTerm.desc(memberships.addedAt),
-      OrderingTerm.desc(memberships.messageReferenceId),
-    ]);
+    if (ordered) {
+      query.orderBy([
+        OrderingTerm.desc(memberships.addedAt),
+        OrderingTerm.desc(memberships.messageReferenceId),
+      ]);
+    }
     return query;
   }
 
-  @override
   Expression<bool> _folderMessageJoinPredicate(
     $MessageCollectionMembershipsTable memberships,
     $MessagesTable messages,
   ) {
-    final normalizedDeltaAccountId = coalesce<int>([
-      memberships.deltaAccountId,
-      const Constant(DeltaAccountDefaults.legacyId),
-    ]);
-    return messages.chatId.equalsExp(memberships.chatId) &
-        ((messages.stanzaID.equalsExp(memberships.messageReferenceId) |
-                messages.originID.equalsExp(memberships.messageReferenceId) |
-                messages.mucStanzaId.equalsExp(
-                  memberships.messageReferenceId,
-                )) |
-            (memberships.deltaMsgId.isNotNull() &
-                messages.deltaMsgId.equalsExp(memberships.deltaMsgId) &
-                messages.deltaAccountId.equalsExp(normalizedDeltaAccountId)));
+    final sameChat = messages.chatId.equalsExp(memberships.chatId);
+    return (sameChat &
+            messages.stanzaID.equalsExp(memberships.messageReferenceId)) |
+        (sameChat &
+            messages.originID.equalsExp(memberships.messageReferenceId)) |
+        (sameChat &
+            messages.mucStanzaId.equalsExp(memberships.messageReferenceId)) |
+        (sameChat &
+            memberships.deltaMsgId.isNotNull() &
+            memberships.deltaAccountId.isNotNull() &
+            messages.deltaMsgId.equalsExp(memberships.deltaMsgId) &
+            messages.deltaAccountId.equalsExp(memberships.deltaAccountId));
   }
 
   List<FolderMessageItem> _folderMessageItemsFromRows(List<TypedResult> rows) {
@@ -10374,102 +10310,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return _groupFolderMessageItems(items).values.toList(growable: false);
   }
 
-  Future<List<FolderMessageItem>> _contactRuleDerivedFolderMessageItems(
-    String collectionId, {
-    String? chatId,
-  }) async {
-    final normalizedCollectionId = collectionId.trim();
-    if (normalizedCollectionId.isEmpty) {
-      return const <FolderMessageItem>[];
-    }
-    final collection = await getMessageCollection(normalizedCollectionId);
-    if (collection?.active != true) {
-      return const <FolderMessageItem>[];
-    }
-    final ruleRecords = await _activeContactFolderRuleRecords(
-      collectionId: normalizedCollectionId,
-    );
-    if (ruleRecords.isEmpty) {
-      return const <FolderMessageItem>[];
-    }
-    final recordsByAddressKey = <String, PrivateContactRecord>{
-      for (final record in ruleRecords)
-        contactDirectoryAddressKey(record.addressKey): record,
-    };
-    final normalizedChatJid = chatId?.trim();
-    final candidateChats = <String, Chat>{};
-    for (final chat in await getChats(start: 0, end: 0)) {
-      if (normalizedChatJid != null &&
-          normalizedChatJid.isNotEmpty &&
-          chat.chatId != normalizedChatJid) {
-        continue;
-      }
-      final matchesRule = chat.contactFolderAddressKeys.any(
-        recordsByAddressKey.containsKey,
-      );
-      if (matchesRule) {
-        candidateChats[chat.chatId] = chat;
-      }
-    }
-    if (candidateChats.isEmpty) {
-      return const <FolderMessageItem>[];
-    }
-    final messageRows =
-        await (select(messages)
-              ..where(
-                (tbl) =>
-                    tbl.chatId.isIn(candidateChats.keys) &
-                    tbl.retracted.equals(false),
-              )
-              ..orderBy([
-                (tbl) => OrderingTerm(
-                  expression: tbl.timestamp,
-                  mode: OrderingMode.desc,
-                ),
-                (tbl) => OrderingTerm(
-                  expression: tbl.stanzaID,
-                  mode: OrderingMode.desc,
-                ),
-              ]))
-            .get();
-    final items = <FolderMessageItem>[];
-    for (final message in messageRows) {
-      final reference = message.collectionReference(isGroupChat: false);
-      if (reference == null) {
-        continue;
-      }
-      final timestamp = message.timestamp;
-      if (timestamp == null) {
-        continue;
-      }
-      final chat = candidateChats[message.chatId];
-      items.add(
-        FolderMessageItem(
-          collectionId: normalizedCollectionId,
-          chatId: message.chatId,
-          messageReferenceId: reference.value,
-          messageStanzaId: message.isEmailBacked
-              ? null
-              : message.trimmedStanzaId,
-          messageOriginId: message.isEmailBacked
-              ? reference.value
-              : message.trimmedOriginId,
-          messageMucStanzaId: message.trimmedMucStanzaId,
-          deltaAccountId: message.deltaMsgId == null
-              ? null
-              : message.deltaAccountId,
-          deltaMsgId: message.deltaMsgId,
-          addedAt: timestamp.toUtc(),
-          active: true,
-          message: message,
-          chat: chat,
-          isContactRuleDerived: true,
-        ),
-      );
-    }
-    return items;
-  }
-
   Map<(String, String, String, String), FolderMessageItem>
   _groupFolderMessageItems(Iterable<FolderMessageItem> items) {
     final grouped = <(String, String, String, String), FolderMessageItem>{};
@@ -10489,21 +10329,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
     }
     return grouped;
-  }
-
-  List<FolderMessageItem> _mergeFolderMessageItems(
-    List<FolderMessageItem> explicitItems,
-    List<FolderMessageItem> derivedItems,
-  ) {
-    final itemsByKey = _groupFolderMessageItems(explicitItems);
-    for (final item in _groupFolderMessageItems(derivedItems).values) {
-      itemsByKey.putIfAbsent(item.itemKey, () => item);
-    }
-    return itemsByKey.values.toList(growable: false)..sort((a, b) {
-      final addedAtOrder = b.markedAt.compareTo(a.markedAt);
-      if (addedAtOrder != 0) return addedAtOrder;
-      return b.messageReferenceId.compareTo(a.messageReferenceId);
-    });
   }
 
   @override
@@ -14643,66 +14468,19 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries() {
-    late final StreamController<List<ContactDirectoryEntry>> controller;
-    final subscriptions = <StreamSubscription<Object?>>[];
-    List<ContactDirectoryEntry>? lastItems;
-    var emitting = false;
-    var pending = false;
-
-    Future<void> emitDirectory() async {
-      if (emitting) {
-        pending = true;
-        return;
-      }
-      emitting = true;
-      try {
-        do {
-          pending = false;
-          final items = await getContactDirectoryEntries();
-          if (!listEquals(lastItems, items)) {
-            lastItems = items;
-            if (!controller.isClosed) {
-              controller.add(items);
-            }
-          }
-        } while (pending);
-      } catch (error, stackTrace) {
-        if (!controller.isClosed) {
-          controller.addError(error, stackTrace);
-        }
-      } finally {
-        emitting = false;
-      }
-    }
-
-    controller = StreamController<List<ContactDirectoryEntry>>(
-      onListen: () {
-        subscriptions
-          ..add(select(roster).watch().listen((_) => emitDirectory()))
-          ..add(select(contacts).watch().listen((_) => emitDirectory()))
-          ..add(
-            select(
+  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries() =>
+      tableUpdates(
+            TableUpdateQuery.onAllTables([
+              roster,
+              contacts,
               privateContactRecords,
-            ).watch().listen((_) => emitDirectory()),
-          )
-          ..add(
-            select(
               privateContactDetailFields,
-            ).watch().listen((_) => emitDirectory()),
+              chats,
+            ]),
           )
-          ..add(select(chats).watch().listen((_) => emitDirectory()));
-        unawaited(emitDirectory());
-      },
-      onCancel: () async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        subscriptions.clear();
-      },
-    );
-    return controller.stream;
-  }
+          .startWith(const <TableUpdate>{})
+          .asyncMapSample((_) => getContactDirectoryEntries())
+          .distinct(listEquals);
 
   @override
   Future<List<ContactDirectoryEntry>> getContactDirectoryEntries() async {
@@ -14711,7 +14489,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await contactsAccessor.selectAll(),
       await getPrivateContactRecords(),
       await _getPrivateContactDetailFieldsByAddress(),
-      await getChats(start: 0, end: 0),
+      await (select(chats)
+            ..where((entry) => entry.provisional.equals(false))
+            ..orderBy([
+              (entry) => OrderingTerm.desc(entry.lastChangeTimestamp),
+              (entry) => OrderingTerm.asc(entry.chatId),
+            ]))
+          .get(),
     );
   }
 
@@ -14774,55 +14558,33 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   @override
   Stream<Map<String, String>> watchActiveContactFolderRules() {
-    late final StreamController<Map<String, String>> controller;
-    final subscriptions = <StreamSubscription<Object?>>[];
-    Map<String, String>? lastRules;
-    var emitting = false;
-    var pending = false;
-
-    Future<void> emitRules() async {
-      if (emitting) {
-        pending = true;
-        return;
-      }
-      emitting = true;
-      try {
-        do {
-          pending = false;
-          final rules = await getActiveContactFolderRules();
-          if (!mapEquals(lastRules, rules)) {
-            lastRules = rules;
-            if (!controller.isClosed) {
-              controller.add(rules);
-            }
-          }
-        } while (pending);
-      } catch (error, stackTrace) {
-        if (!controller.isClosed) {
-          controller.addError(error, stackTrace);
-        }
-      } finally {
-        emitting = false;
-      }
-    }
-
-    controller = StreamController<Map<String, String>>(
-      onListen: () {
-        subscriptions
-          ..add(
-            select(privateContactRecords).watch().listen((_) => emitRules()),
-          )
-          ..add(select(messageCollections).watch().listen((_) => emitRules()));
-        unawaited(emitRules());
-      },
-      onCancel: () async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        subscriptions.clear();
-      },
-    );
-    return controller.stream;
+    final query =
+        selectOnly(privateContactRecords).join([
+            innerJoin(
+              messageCollections,
+              messageCollections.id.equalsExp(
+                    privateContactRecords.folderCollectionId,
+                  ) &
+                  messageCollections.active.equals(true),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([
+            privateContactRecords.addressKey,
+            privateContactRecords.folderCollectionId,
+          ])
+          ..where(privateContactRecords.active.equals(true));
+    return query
+        .watch()
+        .map(
+          (rows) => Map<String, String>.unmodifiable({
+            for (final row in rows)
+              row.read(privateContactRecords.addressKey)!: row.read(
+                privateContactRecords.folderCollectionId,
+              )!,
+          }),
+        )
+        .distinct(mapEquals);
   }
 
   @override
