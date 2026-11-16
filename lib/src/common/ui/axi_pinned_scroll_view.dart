@@ -11,6 +11,7 @@ class AxiPinnedScrollView extends StatefulWidget {
     required this.body,
     this.footer,
     this.physics,
+    this.fillViewport = false,
     super.key,
   });
 
@@ -18,6 +19,7 @@ class AxiPinnedScrollView extends StatefulWidget {
   final Widget body;
   final Widget? footer;
   final ScrollPhysics? physics;
+  final bool fillViewport;
 
   @override
   State<AxiPinnedScrollView> createState() => _AxiPinnedScrollViewState();
@@ -46,6 +48,7 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
           child: _PinnedScrollLayout(
             viewportHeight: constraints.maxHeight,
             minimumBodyHeight: context.sizing.iconButtonTapTarget,
+            fillViewport: widget.fillViewport,
             children: [
               widget.header,
               Scrollbar(
@@ -70,15 +73,21 @@ class _PinnedScrollLayout extends MultiChildRenderObjectWidget {
   const _PinnedScrollLayout({
     required this.viewportHeight,
     required this.minimumBodyHeight,
+    required this.fillViewport,
     required super.children,
   });
 
   final double viewportHeight;
   final double minimumBodyHeight;
+  final bool fillViewport;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderPinnedScrollLayout(viewportHeight, minimumBodyHeight);
+      _RenderPinnedScrollLayout(
+        viewportHeight,
+        minimumBodyHeight,
+        fillViewport,
+      );
 
   @override
   void updateRenderObject(
@@ -87,7 +96,8 @@ class _PinnedScrollLayout extends MultiChildRenderObjectWidget {
   ) {
     renderObject
       ..viewportHeight = viewportHeight
-      ..minimumBodyHeight = minimumBodyHeight;
+      ..minimumBodyHeight = minimumBodyHeight
+      ..fillViewport = fillViewport;
   }
 }
 
@@ -103,7 +113,11 @@ class _RenderPinnedScrollLayout extends RenderBox
           RenderBox,
           ContainerBoxParentData<RenderBox>
         > {
-  _RenderPinnedScrollLayout(this._viewportHeight, this._minimumBodyHeight);
+  _RenderPinnedScrollLayout(
+    this._viewportHeight,
+    this._minimumBodyHeight,
+    this._fillViewport,
+  );
 
   double _viewportHeight;
   set viewportHeight(double value) {
@@ -116,6 +130,13 @@ class _RenderPinnedScrollLayout extends RenderBox
   set minimumBodyHeight(double value) {
     if (_minimumBodyHeight == value) return;
     _minimumBodyHeight = value;
+    markNeedsLayout();
+  }
+
+  bool _fillViewport;
+  set fillViewport(bool value) {
+    if (_fillViewport == value) return;
+    _fillViewport = value;
     markNeedsLayout();
   }
 
@@ -140,7 +161,10 @@ class _RenderPinnedScrollLayout extends RenderBox
         _viewportHeight - header.size.height - footer.size.height;
     body.layout(
       remainingHeight >= _minimumBodyHeight
-          ? childConstraints.copyWith(maxHeight: remainingHeight)
+          ? childConstraints.copyWith(
+              minHeight: _fillViewport ? remainingHeight : 0,
+              maxHeight: remainingHeight,
+            )
           : childConstraints,
       parentUsesSize: true,
     );

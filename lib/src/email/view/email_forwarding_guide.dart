@@ -249,22 +249,40 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                 constraints: BoxConstraints(
                   maxWidth: context.sizing.dialogMaxWidth,
                 ),
-                child: AxiSheetScaffold.scroll(
-                  header: AxiSheetHeader(
-                    title: Text(l10n.emailForwardingWelcomeTitle),
-                    onClose: _saving ? null : _close,
+                child: AxiPinnedScrollView(
+                  fillViewport: true,
+                  header: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+                        child: AxiSheetHeader(
+                          title: Text(l10n.emailForwardingWelcomeTitle),
+                          onClose: _saving ? null : _close,
+                          includeBottomDivider: false,
+                        ),
+                      ),
+                      const AxiModalEdgeDivider(),
+                    ],
                   ),
                   footer: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      spacing.m,
-                      0,
-                      spacing.m,
-                      spacing.m,
-                    ),
+                    padding: EdgeInsets.all(spacing.m),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_saveFailed)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: spacing.s),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                l10n.settingsSaveStatusNotSaved,
+                                style: context.textTheme.muted,
+                              ),
+                            ),
+                          ),
                         AxiButton.primary(
                           busy: _saving,
                           widthBehavior: AxiButtonWidth.expand,
@@ -274,8 +292,9 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                       ],
                     ),
                   ),
-                  children: [
-                    ExcludeFocus(
+                  body: Padding(
+                    padding: EdgeInsets.only(bottom: spacing.m),
+                    child: ExcludeFocus(
                       excluding: _saving,
                       child: IgnorePointer(
                         ignoring: _saving,
@@ -283,27 +302,26 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             OfflineAccessSetting(enabled: !_saving),
-                            SizedBox(height: spacing.l),
-                            if (_saveFailed)
-                              Text(
-                                l10n.settingsSaveStatusNotSaved,
-                                style: context.textTheme.muted,
-                              ),
                             if (widget.showNotifications)
                               const NotificationRequest(),
-                            if (widget.showRecoveryPrompt) ...[
-                              if (widget.showNotifications)
-                                SizedBox(height: spacing.xl),
-                              AccountRecoveryWelcomeContent(
-                                accountJid: widget.accountJid,
-                                onRecoveryConfigured: _save,
+                            if (widget.showRecoveryPrompt)
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  spacing.m,
+                                  spacing.l,
+                                  spacing.m,
+                                  0,
+                                ),
+                                child: AccountRecoveryWelcomeContent(
+                                  accountJid: widget.accountJid,
+                                  onRecoveryConfigured: _save,
+                                ),
                               ),
-                            ],
                           ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
