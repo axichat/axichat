@@ -15504,11 +15504,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _InboundMutationDisposition.permanentlyRejected;
     }
     final rawCorrectedBody = event.extensions.get<mox.MessageBodyData>()?.body;
-    final corrected = ChatSubjectCodec.splitXmppBody(rawCorrectedBody);
-    final correctedBody = rawCorrectedBody == null ? null : corrected.body;
     final declaredSubject = event.encrypted
         ? null
         : event.extensions.get<MessageSubjectData>();
+    final corrected = ChatSubjectCodec.splitDisplayBody(
+      body: rawCorrectedBody,
+      subject: declaredSubject?.subject,
+    );
+    final correctedBody = rawCorrectedBody == null ? null : corrected.body;
     final String? correctedSubject;
     if (declaredSubject != null) {
       correctedSubject = declaredSubject.subject;

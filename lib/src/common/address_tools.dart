@@ -9,6 +9,7 @@ import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:punycoder/punycoder.dart' as idn;
+import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 String xmppDomainToAscii(String raw) {
   var domain = raw.trim().toLowerCase();
@@ -224,7 +225,10 @@ String _emailDomainToAscii(String domain) {
   if (utf8.encode(domain).length > 1023) {
     throw const FormatException('The email domain exceeds its length limit.');
   }
-  for (final label in domain.split(RegExp(r'[.\u3002\uFF0E\uFF61]'))) {
+  final normalizedDomain = unorm.nfc(domain.toLowerCase());
+  for (final label in normalizedDomain.split(
+    RegExp(r'[.\u3002\uFF0E\uFF61]'),
+  )) {
     final runes = label.runes.toList(growable: false);
     if (label.startsWith('-') ||
         label.endsWith('-') ||
@@ -238,7 +242,7 @@ String _emailDomainToAscii(String domain) {
       );
     }
   }
-  final ascii = idn.domainToAscii(domain);
+  final ascii = idn.domainToAscii(normalizedDomain);
   if (ascii.isEmpty) {
     throw const FormatException('The email domain is empty.');
   }
