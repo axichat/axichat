@@ -939,57 +939,64 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                           for (final accessory in accessories)
                             if (accessory.edge == CutoutEdge.left)
                               accessory.child,
-                          if (!widget.isEmailComposer &&
-                              _subjectController.text.trim().isEmpty)
-                            AxiButton.ghost(
-                              size: AxiButtonSize.toolbar,
-                              semanticLabel: _subjectExpanded
-                                  ? context.l10n.chatHideSubject
-                                  : context.l10n.chatAddSubject,
-                              tooltip: _subjectExpanded
-                                  ? context.l10n.chatHideSubject
-                                  : context.l10n.chatAddSubject,
-                              onPressed: widget.enabled
-                                  ? () {
-                                      setState(
-                                        () => _subjectExpanded =
-                                            !_subjectExpanded,
-                                      );
-                                      if (_subjectExpanded) {
-                                        _subjectFocusNode.requestFocus();
-                                      } else {
-                                        _textFocusNode.requestFocus();
-                                      }
-                                    }
-                                  : null,
-                              child: Text(
-                                _subjectExpanded
-                                    ? context.l10n.chatHideSubject
-                                    : context.l10n.chatAddSubject,
-                                style: context.textTheme.secondaryControl,
-                              ),
-                            ),
-                          if (sendingFromAddress != null &&
-                              sendingFromAddress.isNotEmpty) ...[
-                            SizedBox(width: spacing.s),
-                            Expanded(
-                              child: Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: widget.onSelectAccount != null
-                                    ? ConversationAccountButton(
-                                        address: sendingFromAddress,
-                                        singleLine: true,
-                                        onSelectAccount: widget.enabled
-                                            ? widget.onSelectAccount
-                                            : null,
-                                      )
-                                    : AccountAddressLabel(
-                                        address: sendingFromAddress,
-                                        textAlign: TextAlign.end,
+                          Expanded(
+                            child: AxiAdaptiveRow(
+                              spacing: spacing.s,
+                              wrapWhenNeeded: false,
+                              leading:
+                                  !widget.isEmailComposer &&
+                                      _subjectController.text.trim().isEmpty
+                                  ? AxiButton.ghost(
+                                      size: AxiButtonSize.toolbar,
+                                      semanticLabel: _subjectExpanded
+                                          ? context.l10n.chatHideSubject
+                                          : context.l10n.chatAddSubject,
+                                      tooltip: _subjectExpanded
+                                          ? context.l10n.chatHideSubject
+                                          : context.l10n.chatAddSubject,
+                                      onPressed: widget.enabled
+                                          ? () {
+                                              setState(
+                                                () => _subjectExpanded =
+                                                    !_subjectExpanded,
+                                              );
+                                              if (_subjectExpanded) {
+                                                _subjectFocusNode
+                                                    .requestFocus();
+                                              } else {
+                                                _textFocusNode.requestFocus();
+                                              }
+                                            }
+                                          : null,
+                                      child: Text(
+                                        _subjectExpanded
+                                            ? context.l10n.chatHideSubject
+                                            : context.l10n.chatAddSubject,
+                                        style:
+                                            context.textTheme.secondaryControl,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                              ),
+                                    )
+                                  : const SizedBox.shrink(),
+                              trailing:
+                                  sendingFromAddress != null &&
+                                      sendingFromAddress.isNotEmpty
+                                  ? widget.onSelectAccount != null
+                                        ? ConversationAccountButton(
+                                            address: sendingFromAddress,
+                                            singleLine: true,
+                                            onSelectAccount: widget.enabled
+                                                ? widget.onSelectAccount
+                                                : null,
+                                          )
+                                        : AccountAddressLabel(
+                                            address: sendingFromAddress,
+                                            textAlign: TextAlign.end,
+                                          )
+                                  : const SizedBox.shrink(),
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     ),
