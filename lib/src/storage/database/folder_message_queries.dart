@@ -105,6 +105,9 @@ FROM (${contactContext.sql})
     final knownSenderContext = GenerationContext.fromDb(this)
       ..hasMultipleTables = true;
     chatsAccessor._knownSender.writeInto(knownSenderContext);
+    final savedContactContext = GenerationContext.fromDb(this)
+      ..hasMultipleTables = true;
+    chatsAccessor._savedContact.writeInto(savedContactContext);
     final nonSpamContext = GenerationContext.fromDb(this)
       ..hasMultipleTables = true;
     chatsAccessor._hasNonSpamMessages.writeInto(nonSpamContext);
@@ -177,6 +180,7 @@ SELECT ranked.*,
   ${messageColumns.join(', ')},
   ${chatColumns.join(', ')},
   CASE WHEN ranked.source = 2 THEN (${knownSenderContext.sql}) END AS contact_known_sender,
+  CASE WHEN ranked.source = 2 THEN (${savedContactContext.sql}) END AS contact_saved,
   CASE WHEN ranked.source = 2 THEN (${nonSpamContext.sql}) END AS contact_has_non_spam,
   folder_preview.subject AS preview_subject, folder_preview.body AS preview_body,
   folder_preview.delta_msg_id AS preview_delta_msg_id,
@@ -201,6 +205,7 @@ ${limit == null ? '' : 'LIMIT ?'}
       variables: [
         Variable<String>(candidates),
         ...knownSenderContext.introducedVariables,
+        ...savedContactContext.introducedVariables,
         ...nonSpamContext.introducedVariables,
         if (search.isNotEmpty)
           for (var index = 0; index < 5; index++) Variable<String>(search),
@@ -262,6 +267,7 @@ ${limit == null ? '' : 'LIMIT ?'}
                 chat: chat,
                 knownSender:
                     row.readNullable<bool>('contact_known_sender') == true,
+                savedContact: row.readNullable<bool>('contact_saved') == true,
                 hasNonSpamMessages:
                     row.readNullable<bool>('contact_has_non_spam') == true,
                 subject: row.readNullable<String>('preview_subject'),

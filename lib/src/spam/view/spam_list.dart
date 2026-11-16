@@ -113,7 +113,7 @@ class _SpamListBody extends StatelessWidget {
       return AxiCollectionListView(
         itemKeys: [
           for (final entry in items)
-            entry.isProviderSpam
+            entry.isProviderEntry
                 ? ('email', entry.chat.chatId, entry.message!.stanzaID)
                 : ('chat', entry.chat.chatId),
         ],
@@ -153,7 +153,7 @@ class _SpamListBody extends StatelessWidget {
           restoring: updatingJids.contains(items[index].chat.chatId),
           onOpen: () async {
             final entry = items[index];
-            if (entry.isProviderSpam) {
+            if (entry.isProviderEntry) {
               final message = entry.message;
               if (message == null) {
                 throw StateError('Provider spam has no exact email identity.');
@@ -224,6 +224,8 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
       ),
       child: AxiListTile(
         focusNode: widget.focusNode,
+        paintSurface: false,
+        titleAlignment: ListTileTitleAlignment.top,
         leading: AxiTooltip(
           builder: (context) => Column(
             mainAxisSize: MainAxisSize.min,
@@ -231,13 +233,16 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
               if (chat.accountJid case final String account)
                 AccountAddressLabel(address: account),
               Text(
-                entry.isProviderSpam
+                entry.isProviderEntry
                     ? context.l10n.spamSourceProvider
                     : context.l10n.spamSourceAxichat,
               ),
             ],
           ),
-          child: HydratedAxiAvatar(avatar: chat.avatarPresentation()),
+          child: HydratedAxiAvatar(
+            avatar: chat.avatarPresentation(),
+            size: context.sizing.iconButtonSize,
+          ),
         ),
         onTap: widget.onOpen,
         titleWidget: Column(
@@ -248,7 +253,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
               children: [
                 Expanded(
                   child: Text(
-                    entry.isProviderSpam ? message!.senderJid : chat.title,
+                    entry.isProviderEntry ? message!.senderJid : chat.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: entry.unreadCount > 0
@@ -256,10 +261,17 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                         : context.textTheme.small,
                   ),
                 ),
+                SizedBox(width: context.spacing.s),
                 Text(
-                  MaterialLocalizations.of(
-                    context,
-                  ).formatShortDate(entry.timestamp.toLocal()),
+                  entry.timestamp.toLocal().year == DateTime.now().year
+                      ? MaterialLocalizations.of(
+                          context,
+                        ).formatShortMonthDay(entry.timestamp.toLocal())
+                      : MaterialLocalizations.of(
+                          context,
+                        ).formatShortDate(entry.timestamp.toLocal()),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: context.textTheme.metadata,
                 ),
                 if (entry.unreadCount > 0)
@@ -269,7 +281,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                   ),
               ],
             ),
-            if (entry.isProviderSpam)
+            if (entry.isProviderEntry)
               Text(
                 message!.subject?.isNotEmpty == true
                     ? message.subject!
@@ -279,14 +291,35 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                 style: context.textTheme.small,
               ),
             Text(
-              entry.isProviderSpam ? entry.previewText : chat.lastMessage ?? '',
+              entry.isProviderEntry
+                  ? entry.previewText
+                  : chat.lastMessage ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.muted,
             ),
+            if (chat.accountJid case final String account)
+              AccountAddressLabel(address: account),
+            Wrap(
+              spacing: context.spacing.s,
+              children: [
+                if (entry.isProviderSpam)
+                  AxiStatusChip(
+                    label: context.l10n.spamSourceProvider,
+                    tone: AxiStatusChipTone.warning,
+                    style: context.textTheme.metadata,
+                  ),
+                if (chat.spam)
+                  AxiStatusChip(
+                    label: context.l10n.spamSourceAxichat,
+                    tone: AxiStatusChipTone.warning,
+                    style: context.textTheme.metadata,
+                  ),
+              ],
+            ),
           ],
         ),
-        actions: entry.isProviderSpam
+        actions: entry.isProviderEntry
             ? null
             : [
                 AxiPopover(
@@ -303,8 +336,28 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                         description: context.l10n.spamRestoreAxichatDescription,
                         enabled: widget.canRestore && !widget.restoring,
                         loading: widget.restoring,
+                        disabledReason: widget.canRestore
+                            ? null
+                            : context.l10n.senderActionUnavailable,
                         onPressed: _restore,
                       ),
+                      for (final parts in entry.providerSpamGroups)
+                        AxiMenuAction(
+                          key: (chat.chatId, parts.first.stanzaID),
+                          label: context.l10n.providerSpamNotSpam,
+                          description:
+                              parts.first.displaySubject ??
+                              context.l10n.draftNoSubject,
+                          icon: LucideIcons.mail,
+                          onPressed: () {
+                            _menu.hide();
+                            showEmailMessageReader(
+                              context,
+                              chatId: chat.chatId,
+                              stanzaId: parts.first.stanzaID,
+                            );
+                          },
+                        ),
                     ],
                   ),
                   child: AxiIconButton.ghost(

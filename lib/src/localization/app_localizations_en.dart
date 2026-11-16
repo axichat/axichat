@@ -9,6 +9,54 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get senderNotSaved => 'Not in your contacts';
+
+  @override
+  String get senderSaved => 'Saved in Contacts';
+
+  @override
+  String get senderInChats => 'In Chats';
+
+  @override
+  String get senderActionUnavailable =>
+      'This action is unavailable for this account.';
+
+  @override
+  String get senderContactRequired =>
+      'Remove this contact before moving the conversation to Unknown senders.';
+
+  @override
+  String get senderContactUpdateFailed => 'Could not update this contact.';
+
+  @override
+  String get providerSpamMovedToInbox => 'Moved to the mailbox’s Inbox.';
+
+  @override
+  String get providerSpamMovedToSpam =>
+      'Moved to the mailbox’s Spam/Junk folder.';
+
+  @override
+  String get spamProviderStillFiltered =>
+      'This conversation is still filtered in Axichat.';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    String _temp0 = intl.Intl.pluralLogic(
+      conversations,
+      locale: localeName,
+      other: '$conversations conversations',
+      one: '1 conversation',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      unread,
+      locale: localeName,
+      other: '$unread unread messages',
+      one: '1 unread message',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
   String get chatAxichatInviteAddCompact => 'Add Axichat invitation';
 
   @override
@@ -573,7 +621,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return 'Returned $chatTitle to inbox.';
+    return 'Removed the sender filter for $chatTitle.';
   }
 
   @override
@@ -9302,11 +9350,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Contact invitations ($count)';
+    return 'XMPP contact invitations ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Contact invitations';
+  String get contactsRequestsTitle => 'XMPP contact invitations';
 
   @override
   String get rosterAcceptRequest => 'Accept';
@@ -10053,10 +10101,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageRequestsEmpty => 'No unknown senders';
 
   @override
-  String get messageRequestMoveToChats => 'Accept';
+  String get messageRequestMoveToChats => 'Move to Chats';
 
   @override
-  String get messageRequestMoveToRequests => 'Move to Requests';
+  String get messageRequestMoveToRequests => 'Move to Unknown senders';
 
   @override
   String get messageRequestUpdateFailed =>
@@ -10099,7 +10147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get providerSpamMoveToSpam => 'Spam';
 
   @override
-  String get spamSourceAxichat => 'Marked as spam in Axichat';
+  String get spamSourceAxichat => 'Axichat sender filter';
 
   @override
   String get spamSourceProvider => 'In your provider’s Spam/Junk folder';
@@ -10181,7 +10229,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Accept to move this conversation to Chats. Replying also accepts it. Your usual privacy settings apply after acceptance.';
+      'Move to Chats or reply to accept. Your privacy settings apply.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -10205,7 +10253,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Accept or reply to move this conversation into Chats.';
 
   @override
-  String get spamNotSpamAxichat => 'Not spam in Axichat';
+  String get spamNotSpamAxichat => 'Remove sender filter';
 
   @override
   String get spamRestoreAxichatDescription =>
@@ -10213,7 +10261,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spamFilterSenderDescription =>
-      'Filters this sender in Axichat across your accounts. Provider folders are unchanged.';
+      'Filters this sender for your main account in Axichat. Provider folders are unchanged.';
 
   @override
   String get commonActionInProgress =>

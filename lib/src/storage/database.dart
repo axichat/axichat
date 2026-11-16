@@ -603,6 +603,8 @@ abstract interface class XmppDatabase implements Database {
     int limit = 100,
   });
 
+  Stream<List<Message>> watchPendingProviderSpamMoves();
+
   Future<int> markDeltaMessagesSeenSynced({
     required int deltaAccountId,
     required Iterable<int> deltaMsgIds,
@@ -5066,6 +5068,16 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
+  Stream<List<Message>> watchPendingProviderSpamMoves() =>
+      (select(messages)..where(
+            (message) =>
+                message.deltaAccountId.isNotNull() &
+                message.deltaMsgId.isNotNull() &
+                message.providerSpamMoveTarget.isNotNull(),
+          ))
+          .watch();
+
+  @override
   Future<List<Message>> getDisplayedEmailMessagesPendingDeltaSeen({
     Iterable<String> chatJids = const <String>[],
     int limit = 100,
@@ -5808,6 +5820,16 @@ ORDER BY timestamp ASC, rowid ASC
       const Constant<String>(' <>'),
     ]);
     final knownSender = chatsAccessor._knownSender;
+    final savedContact = chatsAccessor._savedContact;
+    final canReplyAll = existsQuery(
+      select(emailRecipients)..where(
+        (recipient) =>
+            recipient.chatId.equalsExp(selected.chatId) &
+            recipient.messageId.equalsExp(selected.stanzaID) &
+            recipient.address.equalsExp(chats.accountJid).not() &
+            recipient.address.equalsExp(selected.senderJid).not(),
+      ),
+    );
     final query =
         select(selected).join([
             innerJoin(chats, chats.chatId.equalsExp(selected.chatId)),
@@ -5829,7 +5851,7 @@ ORDER BY timestamp ASC, rowid ASC
                   fileMetadata.id.equalsExp(messageAttachments.fileMetadataId),
             ),
           ])
-          ..addColumns([knownSender])
+          ..addColumns([knownSender, savedContact, canReplyAll])
           ..where(
             selected.chatId.equals(chatId) & selected.stanzaID.equals(stanzaId),
           )
@@ -5845,7 +5867,10 @@ ORDER BY timestamp ASC, rowid ASC
       if (!message.isEmailBacked) return null;
       final chat = rows.first
           .readTable(chats)
-          .copyWith(knownSender: rows.first.read(knownSender) == true);
+          .copyWith(
+            knownSender: rows.first.read(knownSender) == true,
+            savedContact: rows.first.read(savedContact) == true,
+          );
       final parts = <String, Message>{};
       final attachments = <String, FileMetadataData>{};
       final attachmentMessages = <String, Message>{};
@@ -5868,6 +5893,7 @@ ORDER BY timestamp ASC, rowid ASC
         parts: parts.values,
         attachments: attachments,
         attachmentMessages: attachmentMessages,
+        canReplyAll: rows.first.read(canReplyAll) == true,
       );
     });
   }
@@ -14071,10 +14097,24 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     });
   }
 
+  Future<void> _ensureRosterContactChat(RosterItem item) async {
+    final chat = await ensureXmppChat(
+      accountJid: principalAccountJid,
+      peerJid: item.jid,
+    );
+    if (chat.provisional) {
+      await updateChat(
+        chatId: chat.chatId,
+        changes: const ChatsCompanion(provisional: Value(false)),
+      );
+    }
+  }
+
   @override
   Future<void> saveRosterItemOnly(RosterItem item) async {
-    _log.info('Saving roster item without creating chat');
+    _log.info('Saving contact and conversation');
     await transaction(() async {
+      await _ensureRosterContactChat(item);
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
@@ -14087,6 +14127,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> saveRosterItemsOnly(List<RosterItem> items) async {
     if (items.isEmpty) return;
     await transaction(() async {
+      for (final item in items) {
+        await _ensureRosterContactChat(item);
+      }
       final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);

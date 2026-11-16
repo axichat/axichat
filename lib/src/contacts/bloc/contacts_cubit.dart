@@ -212,109 +212,27 @@ class ContactsCubit extends Cubit<ContactsState> {
       );
       return;
     }
-    final EmailService? emailService;
-    if (contact.hasEmailContact) {
-      emailService = _emailService;
-      if (emailService == null) {
-        emit(
-          state.copyWith(
-            actionState: ContactActionFailure(
-              action: ContactActionType.removeContact,
-              address: normalized,
-              reason: ContactFailureReason.unavailable,
-            ),
-          ),
-        );
-        return;
-      }
-    } else {
-      emailService = null;
-    }
     final loading = ContactActionLoading(
       action: ContactActionType.removeContact,
       address: normalized,
     );
     if (state.isContactAddressLoading(normalized)) return;
     emit(state.markContactActionLoading(loading));
-    if (contact.hasXmppRoster) {
-      try {
-        await _xmppService.removeFromRoster(jid: normalized);
-      } on XmppRosterException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.removeContact,
-                  address: normalized,
-                  reason: ContactFailureReason.removeFailed,
-                ),
+    try {
+      await _xmppService.removeSavedContact(address: normalized);
+    } on XmppException {
+      emit(
+        state
+            .clearContactActionLoading(loading)
+            .copyWith(
+              actionState: ContactActionFailure(
+                action: ContactActionType.removeContact,
+                address: normalized,
+                reason: ContactFailureReason.removeFailed,
               ),
-        );
-        return;
-      }
-    }
-    if (emailService != null) {
-      try {
-        await emailService.deleteContactsByNativeIds(contact.emailNativeIds);
-      } on EmailServiceException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.removeContact,
-                  address: normalized,
-                  reason: ContactFailureReason.removeFailed,
-                ),
-              ),
-        );
-        return;
-      } on EmailProvisioningException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.removeContact,
-                  address: normalized,
-                  reason: ContactFailureReason.removeFailed,
-                ),
-              ),
-        );
-        return;
-      } on DeltaChatException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.removeContact,
-                  address: normalized,
-                  reason: ContactFailureReason.removeFailed,
-                ),
-              ),
-        );
-        return;
-      }
-    }
-    if (contact.hasPrivateContact) {
-      try {
-        await _xmppService.deactivatePrivateContact(address: normalized);
-      } on XmppContactDirectoryException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.removeContact,
-                  address: normalized,
-                  reason: ContactFailureReason.removeFailed,
-                ),
-              ),
-        );
-        return;
-      }
+            ),
+      );
+      return;
     }
     emit(
       state
@@ -1086,7 +1004,9 @@ class ContactsCubit extends Cubit<ContactsState> {
     List<ContactDirectoryEntry> items,
     ContactsViewCriteria criteria,
   ) {
-    Iterable<ContactDirectoryEntry> filtered = items;
+    Iterable<ContactDirectoryEntry> filtered = items.where(
+      (item) => item.isSavedContact,
+    );
     filtered = switch (criteria.filterId ?? SearchFilterId.all) {
       SearchFilterId.favorites => filtered.where((item) => item.favorited),
       SearchFilterId.xmpp => filtered.where((item) => item.hasXmppRoster),

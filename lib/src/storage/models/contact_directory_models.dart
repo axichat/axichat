@@ -78,6 +78,14 @@ class ContactDirectoryEntry extends Equatable {
 
   bool get hasManualState => hasPrivateContact && isManualContact;
 
+  bool get isSavedContact =>
+      hasXmppRoster ||
+      (hasPrivateContact &&
+          (isManualContact ||
+              favorited ||
+              displayNameOverride?.trim().isNotEmpty == true ||
+              detailFields.any((field) => field.active)));
+
   String get displayName {
     final name = preferredDisplayName();
     if (name != null) {

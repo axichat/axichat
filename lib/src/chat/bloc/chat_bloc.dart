@@ -547,10 +547,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     on<ChatCapabilitiesRequested>(_onChatCapabilitiesRequested);
     on<ChatAlertHidden>(_onChatAlertHidden);
-    on<ChatContactAddRequested>(
-      _onChatContactAddRequested,
-      transformer: droppable(),
-    );
+    on<ChatContactChanged>(_onChatContactChanged, transformer: sequential());
+    on<ChatContactBannerDismissed>(_onChatContactBannerDismissed);
     on<ChatRecipientEmailChatRequested>(_onChatRecipientEmailChatRequested);
     on<ChatMessagePinRequested>(
       _onChatMessagePinRequested,
@@ -1292,28 +1290,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   ChatState _withRosterContactAvailability(ChatState source, Chat chat) {
-    var canAddContact = false;
-    final rosterItems = _rosterItems;
-    if (source.canManageBlock &&
-        chat.defaultTransport.isXmpp &&
-        chat.type == ChatType.chat &&
-        !chat.spam &&
-        !chat.isAxichatWelcomeThread &&
-        !chat.isAxiImServerAnnouncementThread &&
-        rosterItems != null) {
-      final peerJid = chat.peerJid;
-      final parsedPeerJid = parseJid(peerJid);
-      if (peerJid == null ||
-          parsedPeerJid == null ||
-          !parsedPeerJid.isBare() ||
-          normalizedBareAddressValue(peerJid) != peerJid) {
-        throw StateError('Chat ${chat.chatId} has inconsistent XMPP identity.');
-      }
-      canAddContact = !rosterItems.any(
-        (entry) => sameBareAddress(entry.jid, peerJid),
-      );
+    final xmppService = _xmppService;
+    if (xmppService == null || !sessionMode.allowsRemoteActivity) {
+      return source.copyWith(canAddContact: false, canRemoveContact: false);
     }
-    return source.copyWith(canAddContact: canAddContact);
+    return source.copyWith(
+      canAddContact:
+          !chat.savedContact && xmppService.canManageChatContact(chat),
+      canRemoveContact:
+          chat.savedContact &&
+          xmppService.canManageChatContact(chat) &&
+          (_rosterItems?.any(
+                    (entry) => sameBareAddress(entry.jid, chat.peerJid),
+                  ) !=
+                  true ||
+              sameBareAddress(chat.accountJid, xmppService.myJid)),
+    );
   }
 
   bool _xmppAllowedForChat(Chat chat) {
@@ -2375,6 +2367,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               add(_ChatEncryptionFailed(error.failure));
             },
           );
+    }
+    if (state.contactBannerVisible == null &&
+        sessionMode.allowsRemoteActivity) {
+      try {
+        final visible = await _chatsService.chatContactBannerVisible(
+          chatId: chat.chatId,
+        );
+        emit(state.copyWith(contactBannerVisible: visible));
+      } on XmppException {
+        emit(state.copyWith(contactBannerVisible: !chat.savedContact));
+      }
     }
     final chatWasUninitialized = state.chat == null;
     if (chatWasUninitialized || state.chat?.chatId != chat.chatId) {
@@ -8630,79 +8633,46 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  Future<void> _onChatContactAddRequested(
-    ChatContactAddRequested event,
+  Future<void> _onChatContactChanged(
+    ChatContactChanged event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
+    if (!sessionMode.allowsRemoteActivity ||
+        state.chat?.chatId != event.chatId) {
       return;
     }
+    final xmppService = _xmppService;
+    if (xmppService == null) return;
     emit(state.copyWith(contactAddStatus: RequestStatus.loading));
     try {
-      final chat = state.chat;
-      final requestedChatId = event.chatId.trim();
-      if (chat == null ||
-          requestedChatId.isEmpty ||
-          chat.chatId != requestedChatId) {
-        throw StateError('Cannot add a contact for an unavailable chat.');
-      }
-      final storedChat = await _messageService.loadChat(requestedChatId);
-      if (storedChat == null) {
-        throw StateError('Cannot add a contact for a missing chat.');
-      }
-      if (storedChat.defaultTransport.isEmail) {
-        final remoteJid = storedChat.emailAddress?.trim();
-        if (remoteJid == null || remoteJid.isEmpty) {
-          throw StateError('Email chat ${storedChat.chatId} has no address.');
-        }
-        final emailService = _emailService;
-        if (emailService == null) {
-          return;
-        }
-        final rosterTitle =
-            storedChat.contactDisplayName?.trim().isNotEmpty == true
-            ? storedChat.contactDisplayName!.trim()
-            : storedChat.title;
-        await emailService.ensureChatForAddress(
-          address: remoteJid,
-          displayName: rosterTitle,
-        );
-      } else {
-        final xmppService = _xmppService;
-        if (xmppService == null) {
-          return;
-        }
-        final performed = await xmppService.addXmppChatPeerToRoster(
-          chatId: requestedChatId,
-        );
-        if (!performed) {
-          return;
-        }
-      }
-    } on EmailServiceException catch (error, stackTrace) {
-      _log.safeWarning('Failed to add contact', error, stackTrace);
+      await xmppService.setChatContact(
+        chatId: event.chatId,
+        contact: event.contact,
+      );
+      emit(state.copyWith(contactAddStatus: RequestStatus.success));
+    } on XmppException {
       emit(
         _attachToast(
-          state,
+          state.copyWith(contactAddStatus: RequestStatus.failure),
           ChatToast(
             messageText: event.failureMessage,
             variant: ChatToastVariant.destructive,
           ),
         ),
       );
-    } on XmppRosterException catch (error, stackTrace) {
-      _log.safeWarning('Failed to add contact', error, stackTrace);
-      emit(
-        _attachToast(
-          state,
-          ChatToast(
-            messageText: event.failureMessage,
-            variant: ChatToastVariant.destructive,
-          ),
-        ),
-      );
-    } finally {
-      emit(state.copyWith(contactAddStatus: RequestStatus.none));
+    }
+  }
+
+  Future<void> _onChatContactBannerDismissed(
+    ChatContactBannerDismissed event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (state.chat?.chatId != event.chatId) return;
+    emit(state.copyWith(contactBannerVisible: false));
+    try {
+      await _chatsService.hideChatContactBanner(chatId: event.chatId);
+    } on XmppException {
+      emit(state.copyWith(contactBannerVisible: true));
     }
   }
 
@@ -10037,15 +10007,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatRequestAccepted event,
     Emitter<ChatState> emit,
   ) async {
-    if (state.chat?.chatId != event.chatId ||
-        state.chat?.isMessageRequest != true) {
-      return;
-    }
+    if (state.chat?.chatId != event.chatId) return;
     emit(state.copyWith(requestAcceptanceStatus: RequestStatus.loading));
     try {
       await _chatsService.setChatRequestPlacement(
         chatId: event.chatId,
-        placement: ChatRequestPlacement.chats,
+        placement: event.placement,
       );
       emit(state.copyWith(requestAcceptanceStatus: RequestStatus.success));
     } on XmppException {

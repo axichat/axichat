@@ -294,6 +294,8 @@ abstract class ChatState with _$ChatState {
     LegacyOmemoFailure? encryptionFailure,
     String? encryptionRepairMessageId,
     @Default(false) bool canAddContact,
+    @Default(false) bool canRemoveContact,
+    bool? contactBannerVisible,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
     @Default(false) bool canReportSpam,
@@ -314,6 +316,9 @@ abstract class ChatState with _$ChatState {
 }
 
 extension ChatStateEmailSending on ChatState {
+  bool get senderActionPending =>
+      contactAddStatus.isLoading || requestAcceptanceStatus.isLoading;
+
   bool get emailChatSendingAvailable =>
       emailSendingAvailability == EmailSendingAvailability.available;
 }

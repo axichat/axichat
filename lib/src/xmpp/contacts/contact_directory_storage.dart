@@ -50,10 +50,106 @@ mixin ContactDirectoryStorage
     );
   }
 
+  final AsyncQueue _contactMembershipOperations = AsyncQueue();
+
+  bool canManageChatContact(Chat chat) {
+    if (validatedBareAddress(myJid) == null ||
+        chat.type != ChatType.chat ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread ||
+        chat.isAxiImServerAnnouncementThread ||
+        validatedBareAddress(chat.accountJid) == null ||
+        validatedBareAddress(chat.peerJid) == null ||
+        chat.accountJid == chat.peerJid) {
+      return false;
+    }
+    return chat.defaultTransport.isEmail ||
+        isPrincipalXmppChatActionTarget(chat);
+  }
+
+  Future<void> setChatContact({required String chatId, required bool contact}) {
+    final operationEpoch = lifecycleEpoch;
+    return _contactMembershipOperations.run(() async {
+      _requireChatSettingsSession(operationEpoch);
+      final chat = await applyStoredChatSettings(
+        await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
+      );
+      _requireChatSettingsSession(operationEpoch);
+      if (chat == null || !canManageChatContact(chat)) {
+        throw XmppContactDirectoryException();
+      }
+      if (contact == chat.savedContact) return;
+      final peerJid = validatedBareAddress(chat.peerJid);
+      if (peerJid == null) throw XmppContactDirectoryException();
+      if (contact) {
+        if (chat.defaultTransport.isXmpp) {
+          if (!await addXmppChatPeerToRoster(chatId: chatId)) {
+            throw XmppContactDirectoryException();
+          }
+          _requireChatSettingsSession(operationEpoch);
+        }
+        await addManualContact(address: peerJid, displayName: chat.title);
+        return;
+      }
+      final rosterItem = await _dbOpReturning<XmppDatabase, RosterItem?>(
+        (db) => db.getRosterItem(peerJid),
+      );
+      _requireChatSettingsSession(operationEpoch);
+      if (rosterItem != null && !sameBareAddress(chat.accountJid, myJid)) {
+        throw XmppContactDirectoryException();
+      }
+      await _removeSavedContact(peerJid, operationEpoch);
+    });
+  }
+
+  Future<void> removeSavedContact({required String address}) {
+    final operationEpoch = lifecycleEpoch;
+    final peerJid = validatedBareAddress(address);
+    if (peerJid == null) throw XmppContactDirectoryException();
+    return _contactMembershipOperations.run(
+      () => _removeSavedContact(peerJid, operationEpoch),
+    );
+  }
+
+  Future<void> _removeSavedContact(String peerJid, int operationEpoch) async {
+    _requireChatSettingsSession(operationEpoch);
+    final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+      (db) => db.getAllChats(),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    for (final chat in chats) {
+      if (chat.type != ChatType.chat ||
+          chat.isDetachedArchive ||
+          chat.isAxichatWelcomeThread ||
+          chat.isAxiImServerAnnouncementThread ||
+          chat.accountJid == chat.peerJid ||
+          !sameBareAddress(chat.peerJid, peerJid) ||
+          !chat.savedContact) {
+        continue;
+      }
+      await setChatRequestPlacement(
+        chatId: chat.chatId,
+        placement: ChatRequestPlacement.chats,
+      );
+      _requireChatSettingsSession(operationEpoch);
+    }
+    final rosterItem = await _dbOpReturning<XmppDatabase, RosterItem?>(
+      (db) => db.getRosterItem(peerJid),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    if (rosterItem != null) {
+      await removeFromRoster(jid: peerJid);
+      _requireChatSettingsSession(operationEpoch);
+    }
+    await deactivatePrivateContact(address: peerJid);
+  }
+
   Future<void> addManualContact({
     required String address,
     String? displayName,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    _requireChatSettingsSession(operationEpoch);
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) {
       throw XmppContactDirectoryException();
@@ -64,6 +160,7 @@ mixin ContactDirectoryStorage
         displayName: displayName,
       ),
     );
+    _requireChatSettingsSession(operationEpoch);
     if (record != null) {
       await _queueContactPublish(
         ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
@@ -76,6 +173,8 @@ mixin ContactDirectoryStorage
   }
 
   Future<void> deactivatePrivateContact({required String address}) async {
+    final operationEpoch = lifecycleEpoch;
+    _requireChatSettingsSession(operationEpoch);
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) {
       throw XmppContactDirectoryException();
@@ -83,6 +182,7 @@ mixin ContactDirectoryStorage
     final record = await _dbOpReturning<XmppDatabase, PrivateContactRecord?>(
       (db) => db.deactivateManualPrivateContact(addressKey: key),
     );
+    _requireChatSettingsSession(operationEpoch);
     if (record != null) {
       await _queueContactPublish(
         ContactSyncPayload.itemIdFor(addressKey: record.addressKey),

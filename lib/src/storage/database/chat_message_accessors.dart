@@ -84,8 +84,30 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Stream<List<SpamListEntry>> watchSpamEntries() {
     final message = alias(attachedDatabase.messages, 'spam_message');
-    final latest = const CustomExpression<int>(
-      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid ORDER BY timestamp DESC, rowid DESC LIMIT 1)',
+    final providerPart = alias(attachedDatabase.messages, 'provider_spam_part');
+    final originId = FunctionCallExpression<String>('trim', [
+      message.originID,
+      const Constant<String>(' <>'),
+    ]);
+    final providerGroup =
+        message.providerSpam.equals(true) |
+        existsQuery(
+          select(providerPart)..where(
+            (part) =>
+                part.chatId.equalsExp(message.chatId) &
+                part.providerSpam.equals(true) &
+                part.originID.isInExp([
+                  message.originID,
+                  originId,
+                  const Constant<String>('<') +
+                      originId +
+                      const Constant<String>('>'),
+                ]) &
+                part.senderJid.lower().equalsExp(message.senderJid.lower()),
+          ),
+        );
+    final latest = CustomExpression<int>(
+      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid AND ${attachedDatabase._visibleMessageSqlPredicate('messages')} ORDER BY timestamp DESC, rowid DESC LIMIT 1)',
     );
     final query =
         select(table).join([
@@ -93,11 +115,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               message,
               message.chatId.equalsExp(table.chatId) &
                   ((table.spam.equals(true) & message.rowId.equalsExp(latest)) |
-                      (table.spam.equals(false) &
-                          message.providerSpam.equals(true))),
+                      providerGroup) &
+                  CustomExpression<bool>(
+                    attachedDatabase._visibleMessageSqlPredicate(
+                      'spam_message',
+                    ),
+                  ),
             ),
           ])
-          ..where(table.spam.equals(true) | message.providerSpam.equals(true))
+          ..where(table.spam.equals(true) | providerGroup)
           ..orderBy([
             OrderingTerm(
               expression: coalesce<DateTime>([
@@ -106,6 +132,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               ]),
               mode: OrderingMode.desc,
             ),
+            OrderingTerm(expression: message.rowId, mode: OrderingMode.desc),
           ]);
     return query
         .map((row) {
@@ -122,13 +149,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           final grouped = <Object, SpamListEntry>{};
           for (final entry in entries) {
             final message = entry.message;
-            if (!entry.isProviderSpam || message == null) {
-              grouped[(chatId: entry.chat.chatId)] = entry;
-              continue;
-            }
-            final rfcGroupKey = message.emailRfcGroupKey;
+            final rfcGroupKey = message?.emailRfcGroupKey;
             final Object key;
-            if (rfcGroupKey == null) {
+            if (entry.chat.spam || message == null) {
+              key = (chatId: entry.chat.chatId);
+            } else if (rfcGroupKey == null) {
               key = (chatId: message.chatId, stanzaId: message.stanzaID);
             } else {
               key = rfcGroupKey;
@@ -139,11 +164,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             } else {
               grouped[key] = SpamListEntry(
                 chat: entry.chat,
-                messages: [...previous.messages, message],
+                messages: [...previous.messages, ...entry.messages],
               );
             }
           }
-          return List<SpamListEntry>.unmodifiable(grouped.values);
+          return List<SpamListEntry>.unmodifiable(
+            grouped.values.where(
+              (entry) => entry.chat.spam || entry.isProviderSpam,
+            ),
+          );
         });
   }
 
@@ -197,7 +226,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           FunctionCallExpression<String>('json_quote', [table.peerJid]),
     ]);
     return table.type.equals(ChatType.chat.index) &
-        _knownSender.not() &
+        _savedContact.not() &
         table.spam.equals(false) &
         coalesce<bool>([
           table.peerJid.equals(EndpointConfig.axiImDomain),
@@ -212,6 +241,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               const Constant(false),
             ]) |
             (placement.isNull() &
+                _knownSender.not() &
                 Constant(unknownSenderPolicy == UnknownSenderPolicy.requests)));
   }
 
@@ -318,10 +348,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectUnreadForFolderBadges() =>
       _unreadFolderBadgeQuery().get();
 
-  Expression<bool> get _knownSender {
+  Expression<bool> get _savedContact {
     final roster = attachedDatabase.roster;
     final contacts = attachedDatabase.privateContactRecords;
-    final messages = attachedDatabase.messages;
+    final fields = attachedDatabase.privateContactDetailFields;
     return existsQuery(
           selectOnly(roster)
             ..addColumns([const Constant(1)])
@@ -333,9 +363,27 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             ..where(
               contacts.addressKey.equalsExp(table.peerJid) &
                   contacts.active.equals(true) &
-                  contacts.manual.equals(true),
+                  (contacts.manual.equals(true) |
+                      contacts.favorited.equals(true) |
+                      (contacts.displayNameOverride.isNotNull() &
+                          contacts.displayNameOverride.length.isBiggerThanValue(
+                            0,
+                          )) |
+                      existsQuery(
+                        selectOnly(fields)
+                          ..addColumns([const Constant(1)])
+                          ..where(
+                            fields.addressKey.equalsExp(contacts.addressKey) &
+                                fields.active.equals(true),
+                          ),
+                      )),
             ),
-        ) |
+        );
+  }
+
+  Expression<bool> get _knownSender {
+    final messages = attachedDatabase.messages;
+    return _savedContact |
         existsQuery(
           selectOnly(messages)
             ..addColumns([const Constant(1)])
@@ -380,6 +428,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     int? offset,
   }) {
     final knownSender = _knownSender;
+    final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
     final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
     const previewRowId = CustomExpression<int>(
@@ -394,6 +443,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           ),
         ])..addColumns([
           knownSender,
+          savedContact,
           hasNonSpamMessages,
           previewMessage.subject,
           previewMessage.body,
@@ -420,6 +470,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       return _withReadModel(
         chat: chat,
         knownSender: row.read(knownSender) == true,
+        savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
         subject: subject,
         body: body,
@@ -432,6 +483,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Chat _withReadModel({
     required Chat chat,
     required bool knownSender,
+    required bool savedContact,
     required bool hasNonSpamMessages,
     required String? subject,
     required String? body,
@@ -439,6 +491,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required int? previewDeltaChatId,
   }) => chat.copyWith(
     knownSender: knownSender,
+    savedContact: savedContact,
     hasNonSpamMessages: hasNonSpamMessages,
     lastMessagePreview:
         (previewDeltaMsgId != null || previewDeltaChatId != null) &&

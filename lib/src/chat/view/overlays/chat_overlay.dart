@@ -289,7 +289,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
     required this.state,
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
-    required this.onSpamToggle,
     required this.onRenameContact,
     required this.isChatBlocked,
     required this.blocklistEntry,
@@ -300,7 +299,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
   final bool isChatBlocked;
   final BlocklistEntry? blocklistEntry;
@@ -320,11 +318,7 @@ class _ChatSettingsOverlay extends StatelessWidget {
             state: state,
             onViewFilterChanged: onViewFilterChanged,
             onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-            onSpamToggle: onSpamToggle,
             onRenameContact: onRenameContact,
-            isChatBlocked: isChatBlocked,
-            blocklistEntry: blocklistEntry,
-            blockAddress: blockAddress,
           ),
         ),
       ),
@@ -569,7 +563,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
-    required this.onSpamToggle,
     required this.onRenameContact,
     required this.onImportantMessageSelected,
     required this.chatCalendarSurfaceActive,
@@ -596,7 +589,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
   final ValueChanged<String> onImportantMessageSelected;
   final bool chatCalendarSurfaceActive;
@@ -644,7 +636,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
             onAddRecipientFromChat: onAddRecipientFromChat,
             onViewFilterChanged: onViewFilterChanged,
             onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-            onSpamToggle: onSpamToggle,
             onRenameContact: onRenameContact,
             onImportantMessageSelected: onImportantMessageSelected,
             chatRouteKey: chatRouteKey,
@@ -695,7 +686,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
-    required this.onSpamToggle,
     required this.onRenameContact,
     required this.onImportantMessageSelected,
   });
@@ -717,7 +707,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
   final ValueChanged<String> onImportantMessageSelected;
 
@@ -740,7 +729,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
         state: state,
         onViewFilterChanged: onViewFilterChanged,
         onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-        onSpamToggle: (sendToSpam) => onSpamToggle(sendToSpam: sendToSpam),
         onRenameContact: canRenameContact ? onRenameContact : null,
         isChatBlocked: isChatBlocked,
         blocklistEntry: chatBlocklistEntry,
@@ -777,7 +765,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
-    required this.onSpamToggle,
     required this.onRenameContact,
     required this.onImportantMessageSelected,
     required this.chatRouteKey,
@@ -806,7 +793,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
   final ValueChanged<String> onImportantMessageSelected;
   final ValueKey<ChatRouteIndex> chatRouteKey;
@@ -858,7 +844,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
           onAddRecipientFromChat: onAddRecipientFromChat,
           onViewFilterChanged: onViewFilterChanged,
           onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-          onSpamToggle: onSpamToggle,
           onRenameContact: onRenameContact,
           onImportantMessageSelected: onImportantMessageSelected,
         ),

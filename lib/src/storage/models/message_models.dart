@@ -2412,7 +2412,28 @@ final class SpamListEntry {
   final List<Message> messages;
 
   Message? get message => messages.firstOrNull;
-  bool get isProviderSpam => !chat.spam;
+  bool get isProviderEntry => !chat.spam;
+  bool get isProviderSpam => messages.any((message) => message.providerSpam);
+
+  List<List<Message>> get providerSpamGroups {
+    final groups = <Object, List<Message>>{};
+    for (final message in messages) {
+      final group = message.emailRfcGroupKey;
+      final Object key;
+      if (group == null) {
+        key = (chatId: message.chatId, stanzaId: message.stanzaID);
+      } else {
+        key = group;
+      }
+      groups.putIfAbsent(key, () => []).add(message);
+    }
+    return List.unmodifiable(
+      groups.values
+          .where((parts) => parts.any((part) => part.providerSpam))
+          .map((parts) => List<Message>.unmodifiable(parts)),
+    );
+  }
+
   int get unreadCount => chat.spam
       ? chat.unreadCount
       : messages.any((message) => !message.displayed && message.received)
@@ -2433,6 +2454,7 @@ final class EmailMessageView {
     required Iterable<Message> parts,
     required Map<String, FileMetadataData> attachments,
     Map<String, Message> attachmentMessages = const {},
+    this.canReplyAll = false,
   }) : parts = List<Message>.unmodifiable(parts),
        attachments = Map<String, FileMetadataData>.unmodifiable(attachments),
        attachmentMessages = Map<String, Message>.unmodifiable(
@@ -2444,6 +2466,7 @@ final class EmailMessageView {
   final List<Message> parts;
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
+  final bool canReplyAll;
 
   Iterable<Message> get _readableParts => parts.where(
     (part) =>

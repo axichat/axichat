@@ -35,7 +35,9 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/localization/app_locale_resolution.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
@@ -660,7 +662,10 @@ class _AxichatState extends State<Axichat> {
                           );
                           if (!context.mounted) return;
                           blocklistCubit.updateEmailService(activeEmailService);
-                          chatsCubit.updateEmailService(activeEmailService);
+                          await chatsCubit.updateEmailService(
+                            activeEmailService,
+                          );
+                          if (!context.mounted) return;
                           draftCubit.updateEmailService(activeEmailService);
                           emailService.updateEndpointConfig(config);
                           await connectivityCubit.updateEmailContext(
@@ -1253,6 +1258,71 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         operationName: 'App.emailNetworkAvailable',
                       );
                     }
+                  },
+                ),
+                BlocListener<ChatsCubit, ChatsState>(
+                  listenWhen: (previous, current) =>
+                      previous.removedSpamFilter != current.removedSpamFilter &&
+                      current.removedSpamFilter != null,
+                  listener: (context, state) {
+                    final removed = state.removedSpamFilter;
+                    if (removed == null ||
+                        !context
+                            .read<AuthenticationCubit>()
+                            .state
+                            .allowsAuthenticatedOperations) {
+                      return;
+                    }
+                    ShadToaster.maybeOf(context)?.show(
+                      FeedbackToast.success(
+                        message: context.l10n.chatSpamRestored(removed.title),
+                        actionLabel: context.l10n.chatMessageOpenChat,
+                        onAction: () => context.read<ChatsCubit>().openChat(
+                          jid: removed.chatId,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                BlocListener<ChatsCubit, ChatsState>(
+                  listenWhen: (previous, current) =>
+                      previous.providerSpamMoveUpdate !=
+                          current.providerSpamMoveUpdate &&
+                      current.providerSpamMoveUpdate != null,
+                  listener: (context, state) {
+                    if (!context
+                        .read<AuthenticationCubit>()
+                        .state
+                        .allowsAuthenticatedOperations) {
+                      return;
+                    }
+                    final update = state.providerSpamMoveUpdate;
+                    if (update == null) return;
+                    final message = switch (update.phase) {
+                      ProviderSpamMovePhase.queued =>
+                        context.l10n.providerSpamMoveQueued,
+                      ProviderSpamMovePhase.failed =>
+                        context.l10n.providerSpamMoveFailed,
+                      ProviderSpamMovePhase.confirmed =>
+                        update.spam
+                            ? context.l10n.providerSpamMovedToSpam
+                            : context.l10n.providerSpamMovedToInbox,
+                    };
+                    final toast = FeedbackToast(
+                      tone: switch (update.phase) {
+                        ProviderSpamMovePhase.queued => FeedbackTone.info,
+                        ProviderSpamMovePhase.failed => FeedbackTone.warning,
+                        ProviderSpamMovePhase.confirmed => FeedbackTone.success,
+                      },
+                      message: message,
+                      actionLabel: context.l10n.providerSpamPreview,
+                      onAction: () => showEmailMessageReader(
+                        context,
+                        chatId: update.message.chatId,
+                        stanzaId: update.message.stanzaID,
+                      ),
+                    );
+                    ShadToaster.maybeOf(context)?.show(toast);
                   },
                 ),
                 BlocListener<ChatsCubit, ChatsState>(

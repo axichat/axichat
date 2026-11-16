@@ -195,6 +195,26 @@ sealed class BlocklistState extends Equatable {
   final List<BlocklistEntry>? visibleItems;
   final List<Chat> candidateChats;
 
+  BlocklistEntry? entryForConversation(Chat chat) {
+    final peerJid = validatedBareAddress(chat.peerJid);
+    if (peerJid == null) return null;
+    for (final entry in items ?? const <BlocklistEntry>[]) {
+      if (entry.transport == chat.defaultTransport &&
+          entry.matchesAddress(peerJid)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  bool isUpdatingConversation(Chat chat) => switch (this) {
+    BlocklistLoading(:final operation) => operation.matches(
+      address: chat.peerJid,
+      transport: chat.defaultTransport,
+    ),
+    _ => false,
+  };
+
   bool canManageBlockForChat(String chatId) =>
       candidateChats.any((chat) => chat.chatId == chatId);
 

@@ -31,6 +31,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(<SpamListEntry>[]) List<SpamListEntry> spamEntries,
 
     @Default(<Chat>[]) List<Chat> messageRequests,
+    @Default(<Chat>[]) List<Chat> allMessageRequests,
     @Default(0) int messageRequestCount,
     @Default(0) int chatsUnreadCount,
     @Default(0) int requestsUnreadCount,
@@ -41,12 +42,33 @@ abstract class ChatsState with _$ChatsState {
     SearchFilterId? requestSearchFilter,
     @Default(<String>{}) Set<String> manageableSpamChatIds,
     @Default(<String>{}) Set<String> spamActionChatIds,
+    @Default(<String>{}) Set<String> contactActionChatIds,
+    @Default(<String>{}) Set<String> blockActionChatIds,
     @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,
+    ProviderSpamMoveUpdate? providerSpamMoveUpdate,
+    ({String chatId, String title})? removedSpamFilter,
   }) = _ChatsState;
 
   const ChatsState._();
+
+  int get totalChatsUnreadCount => chatsUnreadCount + requestsUnreadCount;
+
+  int get scopedRequestCount => scopedMessageRequests.length;
+
+  int get scopedRequestsUnreadCount =>
+      scopedMessageRequests.fold(0, (count, chat) => count + chat.unreadCount);
+
+  Iterable<Chat> get scopedMessageRequests => allMessageRequests.where(
+    (chat) =>
+        (accountFilterJid == null || chat.accountJid == accountFilterJid) &&
+        (searchFilter != SearchFilterId.email || chat.transport.isEmail) &&
+        (searchFilter != SearchFilterId.xmpp || chat.transport.isXmpp),
+  );
+
+  int get matchingRequestsUnreadCount =>
+      messageRequests.fold(0, (count, chat) => count + chat.unreadCount);
 
   bool get isSpamFiltered =>
       spamSearchQuery.isNotEmpty ||

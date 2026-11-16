@@ -21,10 +21,14 @@ final class ChatProviderSpamRequested extends ChatEvent {
 }
 
 final class ChatRequestAccepted extends ChatEvent {
-  const ChatRequestAccepted({required this.chatId});
+  const ChatRequestAccepted({
+    required this.chatId,
+    this.placement = ChatRequestPlacement.chats,
+  });
+  final ChatRequestPlacement placement;
   final String chatId;
   @override
-  List<Object?> get props => [chatId];
+  List<Object?> get props => [chatId, placement];
 }
 
 final class _ChatEmailTimelineBodiesRequested extends ChatEvent {
@@ -802,17 +806,26 @@ final class ChatAlertHidden extends ChatEvent {
   List<Object?> get props => [chatId, forever];
 }
 
-final class ChatContactAddRequested extends ChatEvent {
-  const ChatContactAddRequested({
+final class ChatContactChanged extends ChatEvent {
+  const ChatContactChanged({
     required this.chatId,
+    required this.contact,
     required this.failureMessage,
   });
 
   final String chatId;
+  final bool contact;
   final String failureMessage;
 
   @override
-  List<Object?> get props => [chatId, failureMessage];
+  List<Object?> get props => [chatId, contact, failureMessage];
+}
+
+final class ChatContactBannerDismissed extends ChatEvent {
+  const ChatContactBannerDismissed({required this.chatId});
+  final String chatId;
+  @override
+  List<Object?> get props => [chatId];
 }
 
 final class ChatRecipientEmailChatRequested extends ChatEvent {

@@ -178,6 +178,40 @@ class BlocklistCubit extends Cubit<BlocklistState>
     await blockSelections(xmppChatIds: const <String>[], targets: targets);
   }
 
+  Future<void> setConversationBlocked({
+    required String chatId,
+    required bool blocked,
+  }) async {
+    final operationEpoch = _xmppService.lifecycleEpoch;
+    final chat = await _xmppService.loadChat(chatId);
+    if (operationEpoch != _xmppService.lifecycleEpoch) return;
+    if (chat == null) throw StateError('Cannot block a missing conversation.');
+    if (!_xmppService.canManageChatBlock(chat)) {
+      _emitFailure(
+        const BlocklistNotice(BlocklistNoticeType.blockUnsupported),
+        operation: const BlocklistOperation.blockMany(targets: []),
+      );
+      return;
+    }
+    final peerJid = validatedBareAddress(chat.peerJid);
+    if (peerJid == null) throw StateError('Conversation has no peer.');
+    if (blocked) {
+      if (chat.defaultTransport.isXmpp) {
+        await blockChat(chatId: chatId);
+      } else {
+        await block(address: peerJid, transport: MessageTransport.email);
+      }
+      return;
+    }
+    final entry = state.entryForConversation(chat);
+    if (entry == null) return;
+    if (chat.defaultTransport.isXmpp) {
+      await unblockChat(chatId: chatId);
+    } else {
+      await unblock(entry: entry);
+    }
+  }
+
   Future<void> blockChat({required String chatId}) async {
     await blockSelections(
       xmppChatIds: <String>[chatId],

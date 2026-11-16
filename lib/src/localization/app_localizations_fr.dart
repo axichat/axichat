@@ -9,6 +9,56 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get senderNotSaved => 'Absent de vos contacts';
+
+  @override
+  String get senderSaved => 'Enregistré dans Contacts';
+
+  @override
+  String get senderInChats => 'Dans Discussions';
+
+  @override
+  String get senderActionUnavailable =>
+      'Cette action n’est pas disponible pour ce compte.';
+
+  @override
+  String get senderContactRequired =>
+      'Supprimez ce contact avant de déplacer la conversation vers Expéditeurs inconnus.';
+
+  @override
+  String get senderContactUpdateFailed =>
+      'Impossible de mettre à jour ce contact.';
+
+  @override
+  String get providerSpamMovedToInbox =>
+      'Déplacé vers la boîte de réception du compte.';
+
+  @override
+  String get providerSpamMovedToSpam =>
+      'Déplacé vers le dossier indésirables du compte.';
+
+  @override
+  String get spamProviderStillFiltered =>
+      'Cette conversation reste filtrée dans Axichat.';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    String _temp0 = intl.Intl.pluralLogic(
+      conversations,
+      locale: localeName,
+      other: '$conversations conversations',
+      one: '1 conversation',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      unread,
+      locale: localeName,
+      other: '$unread messages non lus',
+      one: '1 message non lu',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
   String get chatAxichatInviteAddCompact => 'Ajouter une invitation Axichat';
 
   @override
@@ -590,7 +640,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '$chatTitle renvoyé dans la boîte de réception.';
+    return 'Filtre de l’expéditeur supprimé pour $chatTitle.';
   }
 
   @override
@@ -9504,11 +9554,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Invitations de contact ($count)';
+    return 'Invitations de contact XMPP ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Invitations de contact';
+  String get contactsRequestsTitle => 'Invitations de contact XMPP';
 
   @override
   String get rosterAcceptRequest => 'Accepter';
@@ -10267,10 +10317,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get messageRequestsEmpty => 'Aucun expéditeur inconnu';
 
   @override
-  String get messageRequestMoveToChats => 'Accepter';
+  String get messageRequestMoveToChats => 'Déplacer vers Discussions';
 
   @override
-  String get messageRequestMoveToRequests => 'Déplacer vers Demandes';
+  String get messageRequestMoveToRequests =>
+      'Déplacer vers Expéditeurs inconnus';
 
   @override
   String get messageRequestUpdateFailed =>
@@ -10401,7 +10452,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Acceptez pour déplacer cette conversation vers les discussions. Répondre l’accepte également. Vos réglages de confidentialité habituels s’appliquent ensuite.';
+      'Déplacez vers les discussions ou répondez pour accepter. Vos réglages de confidentialité s’appliquent.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -10425,7 +10476,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Acceptez ou répondez pour déplacer cette conversation vers les discussions.';
 
   @override
-  String get spamNotSpamAxichat => 'Pas du spam dans Axichat';
+  String get spamNotSpamAxichat => 'Supprimer le filtre de l’expéditeur';
 
   @override
   String get spamRestoreAxichatDescription =>
@@ -10433,7 +10484,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get spamFilterSenderDescription =>
-      'Filtre cet expéditeur dans Axichat pour tous vos comptes. Les dossiers du fournisseur restent inchangés.';
+      'Filtre cet expéditeur pour votre compte principal dans Axichat. Les dossiers du fournisseur restent inchangés.';
 
   @override
   String get commonActionInProgress => 'Attendez la fin de l’action en cours.';

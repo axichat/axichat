@@ -89,6 +89,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     messageCollectionMemberships,
     messageCollections,
     privateContactRecords,
+    privateContactDetailFields,
     roster,
     blocklist,
     emailBlocklist,

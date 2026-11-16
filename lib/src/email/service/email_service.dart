@@ -391,6 +391,20 @@ final class EmailSendSuccess {
   final String principalAddress;
 }
 
+enum ProviderSpamMovePhase { queued, failed, confirmed }
+
+final class ProviderSpamMoveUpdate {
+  const ProviderSpamMoveUpdate({
+    required this.message,
+    required this.spam,
+    required this.phase,
+  });
+
+  final Message message;
+  final bool spam;
+  final ProviderSpamMovePhase phase;
+}
+
 final class EmailEncryptionAccountInfo {
   const EmailEncryptionAccountInfo({
     required this.normalizedAddress,
@@ -1255,6 +1269,9 @@ class EmailService {
     });
     _registerForegroundEmailFetchListener();
     _attachTransportListener();
+    _providerSpamMoveReadySubscription = readyTransitionStream
+        .asyncMap((_) => _observeProviderSpamMoves())
+        .listen((_) {});
   }
 
   final CredentialStore _credentialStore;
@@ -1395,6 +1412,14 @@ class EmailService {
   );
   final _successfulEmailSendController =
       StreamController<EmailSendSuccess>.broadcast(sync: true);
+  final _providerSpamMoveController =
+      StreamController<ProviderSpamMoveUpdate>.broadcast(sync: true);
+  StreamSubscription<void>? _providerSpamMoveSubscription;
+  late final StreamSubscription<void> _providerSpamMoveReadySubscription;
+  Future<void>? _providerSpamMoveObserverStart;
+  Completer<void>? _providerSpamMoveObserverReady;
+  Map<Object, List<Message>> _pendingProviderSpamMoves = {};
+  final Map<Object, ProviderSpamMoveUpdate> _providerSpamMoveUpdates = {};
   final _readyTransitionController = StreamController<void>.broadcast(
     sync: true,
   );
@@ -2904,6 +2929,9 @@ class EmailService {
 
   Stream<EmailSendSuccess> get successfulEmailSendStream =>
       _successfulEmailSendController.stream;
+
+  Stream<ProviderSpamMoveUpdate> get providerSpamMoveStream =>
+      _providerSpamMoveController.stream;
 
   Stream<void> get readyTransitionStream => _readyTransitionController.stream;
 
@@ -4965,7 +4993,7 @@ class EmailService {
     _channelOverflowRecoveryQueue.reset();
     _credentialSession.invalidateBootstrapOperations();
     await _drainDeltaOperationQueueForShutdown();
-    _resetDeltaOperationQueue();
+    await _resetDeltaOperationQueue();
     final stopTransport = _transport;
     if (!identical(stopTransport, transport)) {
       _detachTransportListener(transport: stopTransport);
@@ -5139,6 +5167,7 @@ class EmailService {
     await _mailPushHintSubscription?.cancel();
     _mailPushHintSubscription = null;
     await shutdown();
+    await _providerSpamMoveReadySubscription.cancel();
     _foregroundBridge?.unregisterListener(foregroundClientEmailDelta);
   }
 
@@ -5172,7 +5201,7 @@ class EmailService {
     _clearNotificationQueue();
     _resetRuntimeQueues();
     _credentialSession.invalidateBootstrapOperations();
-    _resetDeltaOperationQueue();
+    await _resetDeltaOperationQueue();
     _resetImapCapabilities();
 
     await _runLogoutStep(
@@ -10737,9 +10766,18 @@ class EmailService {
     }
   }
 
-  void _resetDeltaOperationQueue() {
+  Future<void> _resetDeltaOperationQueue() async {
     _deltaOperationQueueEpoch += 1;
     _deltaOperationQueue = Future<void>.value();
+    final subscription = _providerSpamMoveSubscription;
+    _providerSpamMoveSubscription = null;
+    _providerSpamMoveObserverStart = null;
+    final ready = _providerSpamMoveObserverReady;
+    _providerSpamMoveObserverReady = null;
+    if (ready != null && !ready.isCompleted) ready.complete();
+    _pendingProviderSpamMoves = {};
+    _providerSpamMoveUpdates.clear();
+    await subscription?.cancel();
   }
 
   void _queueNotification({
@@ -17576,6 +17614,186 @@ class EmailService {
     });
   }
 
+  Future<void> _observeProviderSpamMoves() {
+    final starting = _providerSpamMoveObserverStart;
+    if (starting != null) return starting;
+    if (_providerSpamMoveSubscription != null) return Future<void>.value();
+    final epoch = _deltaOperationQueueEpoch;
+    late final Future<void> operation;
+    operation = () async {
+      final ready = Completer<void>();
+      try {
+        final db = await _databaseBuilder();
+        if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+        _providerSpamMoveObserverReady = ready;
+        _providerSpamMoveSubscription = db
+            .watchPendingProviderSpamMoves()
+            .asyncMap(
+              (messages) => _trackAppDatabaseOperation(
+                () => _providerSpamMovesUpdated(db, messages, epoch),
+              ),
+            )
+            .listen(
+              (_) {
+                if (!ready.isCompleted) ready.complete();
+              },
+              onError: (Object error, StackTrace stack) {
+                if (!ready.isCompleted) {
+                  ready.completeError(error, stack);
+                } else {
+                  Error.throwWithStackTrace(error, stack);
+                }
+              },
+            );
+        await ready.future;
+      } finally {
+        if (identical(_providerSpamMoveObserverReady, ready)) {
+          _providerSpamMoveObserverReady = null;
+        }
+        if (identical(_providerSpamMoveObserverStart, operation)) {
+          _providerSpamMoveObserverStart = null;
+        }
+      }
+    }();
+    _providerSpamMoveObserverStart = operation;
+    return operation;
+  }
+
+  Object _providerSpamMoveKey(Message message) {
+    final accountId = message.deltaAccountId;
+    final messageId = message.deltaMsgId;
+    if (accountId == null || messageId == null || message.chatId.isEmpty) {
+      throw StateError('Provider move has no exact native owner.');
+    }
+    final group = message.emailRfcGroupKey;
+    if (group != null) return (accountId: accountId, group: group);
+    return (accountId: accountId, chatId: message.chatId, messageId: messageId);
+  }
+
+  Future<void> _providerSpamMovesUpdated(
+    XmppDatabase db,
+    List<Message> messages,
+    int epoch,
+  ) async {
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    final next = <Object, List<Message>>{};
+    for (final message in messages) {
+      next.putIfAbsent(_providerSpamMoveKey(message), () => []).add(message);
+    }
+    final previous = _pendingProviderSpamMoves;
+    _pendingProviderSpamMoves = next;
+    for (final entry in next.entries) {
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+      final parts = entry.value;
+      final spam = parts.first.providerSpamMoveTarget;
+      if (spam == null ||
+          parts.any((part) => part.providerSpamMoveTarget != spam)) {
+        continue;
+      }
+      final old = previous[entry.key];
+      final failed = parts.any((part) => part.providerSpamMoveFailed);
+      if (old != null &&
+          old.first.providerSpamMoveTarget == spam &&
+          old.any((part) => part.providerSpamMoveFailed) == failed) {
+        continue;
+      }
+      _publishProviderSpamMove(
+        ProviderSpamMoveUpdate(
+          message: parts.first,
+          spam: spam,
+          phase: failed
+              ? ProviderSpamMovePhase.failed
+              : ProviderSpamMovePhase.queued,
+        ),
+      );
+    }
+    for (final entry in previous.entries) {
+      if (next.containsKey(entry.key)) continue;
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+      final selected = entry.value.first;
+      final spam = selected.providerSpamMoveTarget;
+      if (spam == null) continue;
+      await _confirmProviderSpamMove(db, selected, spam, epoch);
+    }
+  }
+
+  void _publishProviderSpamMove(ProviderSpamMoveUpdate update) {
+    final key = _providerSpamMoveKey(update.message);
+    final previous = _providerSpamMoveUpdates[key];
+    if (previous?.phase == update.phase && previous?.spam == update.spam) {
+      return;
+    }
+    _providerSpamMoveUpdates[key] = update;
+    _providerSpamMoveController.add(update);
+  }
+
+  Future<void> _confirmProviderSpamMove(
+    XmppDatabase db,
+    Message selected,
+    bool spam,
+    int epoch,
+  ) async {
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    final stored = await db.getMessageByStanzaID(
+      selected.stanzaID,
+      chatId: selected.chatId,
+    );
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    if (stored == null ||
+        stored.deltaAccountId != selected.deltaAccountId ||
+        stored.deltaMsgId != selected.deltaMsgId) {
+      return;
+    }
+    final List<Message> parts;
+    if (stored.emailRfcGroupKey == null) {
+      parts = [stored];
+    } else {
+      final originId = stored.originID;
+      if (originId == null) throw StateError('Email group has no message ID.');
+      parts =
+          (await db.getEmailMessagesByRfcGroup(
+                chatId: stored.chatId,
+                originID: originId,
+              ))
+              .where(
+                (part) =>
+                    stored.hasSameEmailRfcGroup(part) &&
+                    part.deltaAccountId == stored.deltaAccountId,
+              )
+              .toList();
+    }
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    if (parts.any(
+      (part) =>
+          part.providerSpamMoveFailed && part.providerSpamMoveTarget == spam,
+    )) {
+      _publishProviderSpamMove(
+        ProviderSpamMoveUpdate(
+          message: stored,
+          spam: spam,
+          phase: ProviderSpamMovePhase.failed,
+        ),
+      );
+      return;
+    }
+    if (parts.isEmpty ||
+        parts.any(
+          (part) =>
+              part.providerSpamMoveTarget != null ||
+              part.providerSpamMoveFailed ||
+              part.providerSpam != spam,
+        )) {
+      return;
+    }
+    _publishProviderSpamMove(
+      ProviderSpamMoveUpdate(
+        message: stored,
+        spam: spam,
+        phase: ProviderSpamMovePhase.confirmed,
+      ),
+    );
+  }
+
   Future<void> setProviderMessageSpam({
     required String chatId,
     required String stanzaId,
@@ -17619,6 +17837,12 @@ class EmailService {
       if (accountId == null || messageId == null) {
         throw DeltaOperationException('Email message is unavailable');
       }
+      await _observeProviderSpamMoves();
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
+        throw const EmailServiceStoppingException();
+      }
+      final moveKey = _providerSpamMoveKey(stored);
+      final previousUpdate = _providerSpamMoveUpdates[moveKey];
       await _guardDeltaOperation(
         operation: 'queue provider spam move',
         body: () => _transport.queueProviderSpamMove(
@@ -17630,7 +17854,17 @@ class EmailService {
       if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) {
         throw const EmailServiceStoppingException();
       }
+      if (identical(_providerSpamMoveUpdates[moveKey], previousUpdate)) {
+        _publishProviderSpamMove(
+          ProviderSpamMoveUpdate(
+            message: stored,
+            spam: spam,
+            phase: ProviderSpamMovePhase.queued,
+          ),
+        );
+      }
       await _deltaConsumerForAccount(accountId).hydrateMessage(messageId);
+      await _confirmProviderSpamMove(db, stored, spam, epoch);
     });
   }
 

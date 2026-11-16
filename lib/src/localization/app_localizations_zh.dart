@@ -9,6 +9,38 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get senderNotSaved => '不在你的联系人中';
+
+  @override
+  String get senderSaved => '已保存到联系人';
+
+  @override
+  String get senderInChats => '在聊天中';
+
+  @override
+  String get senderActionUnavailable => '此账户无法使用此操作。';
+
+  @override
+  String get senderContactRequired => '请先移除此联系人，再将对话移至未知发件人。';
+
+  @override
+  String get senderContactUpdateFailed => '无法更新此联系人。';
+
+  @override
+  String get providerSpamMovedToInbox => '已移至邮箱的收件箱。';
+
+  @override
+  String get providerSpamMovedToSpam => '已移至邮箱的垃圾邮件文件夹。';
+
+  @override
+  String get spamProviderStillFiltered => '此对话仍被 Axichat 过滤。';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    return '$conversations 个对话 · $unread 条未读消息';
+  }
+
+  @override
   String get chatAxichatInviteAddCompact => '添加 Axichat 邀请';
 
   @override
@@ -543,7 +575,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '已将 $chatTitle 移回收件箱。';
+    return '已移除 $chatTitle 的发件人过滤规则。';
   }
 
   @override
@@ -8837,11 +8869,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return '联系人邀请（$count）';
+    return 'XMPP 联系人邀请（$count）';
   }
 
   @override
-  String get contactsRequestsTitle => '联系人邀请';
+  String get contactsRequestsTitle => 'XMPP 联系人邀请';
 
   @override
   String get rosterAcceptRequest => '接受';
@@ -9543,10 +9575,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageRequestsEmpty => '没有未知发件人';
 
   @override
-  String get messageRequestMoveToChats => '接受';
+  String get messageRequestMoveToChats => '移至聊天';
 
   @override
-  String get messageRequestMoveToRequests => '移至请求';
+  String get messageRequestMoveToRequests => '移至未知发件人';
 
   @override
   String get messageRequestUpdateFailed => '无法更新此消息请求。';
@@ -9657,7 +9689,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMarkSenderSpam => '将发件人标记为垃圾邮件';
 
   @override
-  String get unknownSenderPrivacy => '接受后，此会话将移至聊天。回复也会接受此会话。之后将使用你通常的隐私设置。';
+  String get unknownSenderPrivacy => '移至聊天或回复即可接受。你的隐私设置仍然适用。';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -9679,14 +9711,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unknownSenderReplyNotice => '接受或回复后，此会话将移至聊天。';
 
   @override
-  String get spamNotSpamAxichat => '在 Axichat 中标记为非垃圾信息';
+  String get spamNotSpamAxichat => '移除发件人过滤规则';
 
   @override
   String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾信息规则。服务商的文件夹保持不变。';
 
   @override
   String get spamFilterSenderDescription =>
-      '在 Axichat 的所有账户中筛选此发件人。服务商的文件夹保持不变。';
+      '在 Axichat 中为你的主账户过滤此发件人，不会更改服务商文件夹。';
 
   @override
   String get commonActionInProgress => '请等待当前操作完成。';
@@ -9785,6 +9817,38 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get senderNotSaved => '不在你的聯絡人中';
+
+  @override
+  String get senderSaved => '已儲存至聯絡人';
+
+  @override
+  String get senderInChats => '在聊天中';
+
+  @override
+  String get senderActionUnavailable => '此帳戶無法使用此操作。';
+
+  @override
+  String get senderContactRequired => '請先移除此聯絡人，再將對話移至未知寄件者。';
+
+  @override
+  String get senderContactUpdateFailed => '無法更新此聯絡人。';
+
+  @override
+  String get providerSpamMovedToInbox => '已移至郵箱的收件匣。';
+
+  @override
+  String get providerSpamMovedToSpam => '已移至郵箱的垃圾郵件資料夾。';
+
+  @override
+  String get spamProviderStillFiltered => '此對話仍被 Axichat 篩選。';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    return '$conversations 個對話 · $unread 則未讀訊息';
+  }
 
   @override
   String get chatAxichatInviteAddCompact => '加入 Axichat 邀請';
@@ -10321,7 +10385,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '已將 $chatTitle 移回收件箱。';
+    return '已移除 $chatTitle 的寄件者篩選規則。';
   }
 
   @override
@@ -18617,11 +18681,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String contactsRequestsAction(int count) {
-    return '聯絡人邀請（$count）';
+    return 'XMPP 聯絡人邀請（$count）';
   }
 
   @override
-  String get contactsRequestsTitle => '聯絡人邀請';
+  String get contactsRequestsTitle => 'XMPP 聯絡人邀請';
 
   @override
   String get rosterAcceptRequest => '接受';
@@ -19323,10 +19387,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageRequestsEmpty => '沒有未知寄件者';
 
   @override
-  String get messageRequestMoveToChats => '接受';
+  String get messageRequestMoveToChats => '移至聊天';
 
   @override
-  String get messageRequestMoveToRequests => '移至請求';
+  String get messageRequestMoveToRequests => '移至未知寄件者';
 
   @override
   String get messageRequestUpdateFailed => '無法更新此訊息請求。';
@@ -19437,7 +19501,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatMarkSenderSpam => '將寄件者標示為垃圾郵件';
 
   @override
-  String get unknownSenderPrivacy => '接受後，此對話將移至聊天。回覆亦會接受此對話。之後將使用你一般的私隱設定。';
+  String get unknownSenderPrivacy => '移至聊天或回覆即可接受。你的私隱設定仍然適用。';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -19459,14 +19523,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get unknownSenderReplyNotice => '接受或回覆後，此對話將移至聊天。';
 
   @override
-  String get spamNotSpamAxichat => '在 Axichat 中標記為非垃圾訊息';
+  String get spamNotSpamAxichat => '移除寄件者篩選規則';
 
   @override
   String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾訊息規則。服務商的資料夾保持不變。';
 
   @override
   String get spamFilterSenderDescription =>
-      '在 Axichat 的所有帳戶中篩選此寄件者。服務商的資料夾保持不變。';
+      '在 Axichat 中為你的主要帳戶篩選此寄件者，不會更改服務供應商資料夾。';
 
   @override
   String get commonActionInProgress => '請等待目前的操作完成。';

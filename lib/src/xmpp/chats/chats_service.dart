@@ -180,7 +180,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
     if (chat.type != ChatType.chat ||
-        chat.knownSender ||
+        chat.savedContact ||
         chat.spam ||
         chat.isAxiImServerAnnouncementThread ||
         (chat.accountJid != null && chat.accountJid == chat.peerJid)) {
@@ -245,6 +245,23 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required String chatId,
     required ChatRequestPlacement placement,
   }) async {
+    final operationEpoch = lifecycleEpoch;
+    _requireChatSettingsSession(operationEpoch);
+    final chat = await applyStoredChatSettings(
+      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        chat.isDetachedArchive ||
+        validatedBareAddress(chat.accountJid) == null ||
+        validatedBareAddress(chat.peerJid) == null ||
+        chat.isAxichatWelcomeThread ||
+        chat.isAxiImServerAnnouncementThread ||
+        chat.accountJid == chat.peerJid ||
+        (placement == ChatRequestPlacement.requests && chat.savedContact)) {
+      throw XmppAbortedException();
+    }
     if (!await _updateLocalChatSetting(
       settingId: ChatSettingId.requestPlacement,
       jid: chatId,
@@ -252,6 +269,50 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     )) {
       throw XmppAbortedException();
     }
+  }
+
+  static final Map<String, RegisteredStateKey> _contactBannerKeys = {};
+
+  RegisteredStateKey _contactBannerKey(String chatId) =>
+      _contactBannerKeys.putIfAbsent(
+        chatId,
+        () => XmppStateStore.registerKey('chat_contact_banner_$chatId'),
+      );
+
+  Future<bool> chatContactBannerVisible({required String chatId}) async {
+    final epoch = lifecycleEpoch;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(chatId),
+    );
+    _requireChatSettingsSession(epoch);
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread ||
+        chat.isAxiImServerAnnouncementThread ||
+        chat.accountJid == chat.peerJid) {
+      return false;
+    }
+    return _dbOpReturning<XmppStateStore, bool>((store) async {
+      _requireChatSettingsSession(epoch);
+      final stored = store.read(key: _contactBannerKey(chatId));
+      if (stored is bool) return stored;
+      if (chat.savedContact) return false;
+      if (!await store.write(key: _contactBannerKey(chatId), value: true)) {
+        throw XmppAbortedException();
+      }
+      return true;
+    });
+  }
+
+  Future<void> hideChatContactBanner({required String chatId}) async {
+    final epoch = lifecycleEpoch;
+    await _dbOp<XmppStateStore>((store) async {
+      _requireChatSettingsSession(epoch);
+      if (!await store.write(key: _contactBannerKey(chatId), value: false)) {
+        throw XmppAbortedException();
+      }
+    }, awaitDatabase: true);
   }
 
   static final _viewFilterKeys = <String, RegisteredStateKey>{};
@@ -1656,6 +1717,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           parts: view.parts,
           attachments: view.attachments,
           attachmentMessages: view.attachmentMessages,
+          canReplyAll: view.canReplyAll,
         );
       });
 
@@ -3740,6 +3802,21 @@ class MUCManager extends mox.MUCManager {
 }
 
 extension ChatSpamActions on XmppBase {
+  bool canManageChatBlock(Chat chat) {
+    final accountJid = validatedBareAddress(chat.accountJid);
+    final peerJid = validatedBareAddress(chat.peerJid);
+    final principalJid = validatedBareAddress(myJid);
+    return chat.type == ChatType.chat &&
+        !chat.isDetachedArchive &&
+        !chat.isAxichatWelcomeThread &&
+        !chat.isAxiImServerAnnouncementThread &&
+        accountJid != null &&
+        peerJid != null &&
+        principalJid != null &&
+        accountJid == principalJid &&
+        accountJid != peerJid;
+  }
+
   bool canSetChatSpam(Chat chat) {
     if (chat.type != ChatType.chat ||
         chat.isAxichatWelcomeThread ||
@@ -3751,7 +3828,6 @@ extension ChatSpamActions on XmppBase {
     if (accountJid == null || peerJid == null || accountJid == peerJid) {
       return false;
     }
-    return chat.defaultTransport.isEmail ||
-        isPrincipalXmppChatActionTarget(chat);
+    return canManageChatBlock(chat);
   }
 }

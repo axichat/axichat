@@ -38,8 +38,8 @@ Future<void> showEmailMessageReader(
   final locate = context.read;
   final result = await showAdaptiveBottomSheet<_ReaderDestination>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     surfacePadding: EdgeInsets.zero,
     builder: (_) => MultiBlocProvider(
       providers: [
@@ -47,6 +47,7 @@ Future<void> showEmailMessageReader(
         BlocProvider.value(value: locate<ProfileCubit>()),
         BlocProvider.value(value: locate<DraftCubit>()),
         BlocProvider.value(value: locate<ComposeWindowCubit>()),
+        BlocProvider.value(value: locate<ChatsCubit>()),
         BlocProvider<EmailMessageReaderCubit>(
           create: (_) => EmailMessageReaderCubit(
             chatId: chatId,
@@ -88,6 +89,90 @@ class EmailMessageReader extends StatefulWidget {
   State<EmailMessageReader> createState() => _EmailMessageReaderState();
 }
 
+class _EmailReaderActions extends StatelessWidget {
+  const _EmailReaderActions({required this.actions, required this.view});
+
+  final List<AxiMenuAction> actions;
+  final EmailMessageView view;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
+    builder: (context, state) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              for (final action in actions)
+                if (action.primary) _EmailReaderActionButton(action: action),
+            ],
+          ),
+        ),
+        SizedBox(width: context.spacing.s),
+        AxiMore(
+          actions: [
+            if (view.chat.spam)
+              AxiMenuAction(
+                key: (view.chat.chatId, 'remove-filter'),
+                label: context.l10n.spamNotSpamAxichat,
+                description: context.l10n.spamRestoreAxichatDescription,
+                icon: LucideIcons.filterX,
+                loading: state.spamUpdatingJids.contains(view.chat.chatId),
+                enabled:
+                    !state.spamUpdatingJids.contains(view.chat.chatId) &&
+                    state.manageableSpamChatIds.contains(view.chat.chatId),
+                disabledReason:
+                    state.manageableSpamChatIds.contains(view.chat.chatId)
+                    ? null
+                    : context.l10n.senderActionUnavailable,
+                onPressed: () async {
+                  final result = await context
+                      .read<ChatsCubit>()
+                      .moveSpamToInbox(chatId: view.chat.chatId);
+                  if (context.mounted && result == false) {
+                    ShadToaster.maybeOf(context)?.show(
+                      FeedbackToast.error(
+                        message: context.l10n.chatSpamUpdateFailed,
+                      ),
+                    );
+                  }
+                },
+              ),
+            ...actions.where((action) => !action.primary),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _EmailReaderActionButton extends StatelessWidget {
+  const _EmailReaderActionButton({required this.action});
+
+  final AxiMenuAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = switch (action.key) {
+      (_, 'provider-spam') => AxiButton.primary,
+      _ => AxiButton.outline,
+    };
+    return button(
+      leading:
+          action.leading ??
+          (action.icon == null
+              ? null
+              : Icon(action.icon, size: context.sizing.menuItemIconSize)),
+      loading: action.loading,
+      disabledReason: action.disabledReason,
+      onPressed: action.enabled && !action.loading ? action.onPressed : null,
+      child: Text(action.label),
+    );
+  }
+}
+
 class _EmailMessageReaderState extends State<EmailMessageReader> {
   Future<void>? _sharing;
   Future<void>? _copyOperation;
@@ -119,6 +204,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
   Future<void> _delete() async {
     final accepted = await showFadeScaleDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (dialogContext) => AxiDialog(
         title: Text(dialogContext.l10n.chatDeleteEmail),
         actions: [
@@ -167,14 +253,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
 
   Future<void> _details(EmailMessageView view) => showFadeScaleDialog<void>(
     context: context,
+    useRootNavigator: true,
     builder: (dialogContext) => AxiDialog(
       title: Text(dialogContext.l10n.chatActionDetails),
-      actions: [
-        AxiButton.secondary(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(dialogContext.l10n.commonClose),
-        ),
-      ],
       child: AxiSelectionArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -214,14 +295,6 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
           }
         },
       ),
-      BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
-        listenWhen: (previous, current) =>
-            previous.view?.message.providerSpamMoveFailed == false &&
-            current.view?.message.providerSpamMoveFailed == true,
-        listener: (context, state) => ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.warning(message: context.l10n.providerSpamMoveFailed),
-        ),
-      ),
     ],
     child: BlocConsumer<EmailMessageReaderCubit, EmailMessageReaderState>(
       listenWhen: (previous, current) =>
@@ -232,7 +305,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
           context.read<EmailMessageReaderCubit>().markRead(),
       builder: (context, state) {
         final view = state.view;
-        return AxiModalSurface(
+        return Padding(
           padding: EdgeInsets.all(context.spacing.m),
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -306,7 +379,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                 ),
                               if (view.chat.spam)
                                 Text(
-                                  context.l10n.spamSourceAxichat,
+                                  view.message.providerSpam
+                                      ? context.l10n.spamSourceAxichat
+                                      : context.l10n.spamProviderStillFiltered,
                                   style: context.textTheme.muted,
                                 ),
                               SizedBox(height: context.spacing.m),
@@ -385,10 +460,11 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                   ),
                                 ),
                               SizedBox(height: context.spacing.m),
-                              AxiMenu.inline(
-                                inlineAlignment: WrapAlignment.center,
+                              _EmailReaderActions(
+                                view: view,
                                 actions: messageActions(
                                   context,
+                                  reader: true,
                                   message: view.message,
                                   detailId: (widget.chatId, widget.stanzaId),
                                   self: !view.message.received,
@@ -411,10 +487,12 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                     view.message,
                                     ComposerHandoffAction.reply,
                                   ),
-                                  onReplyAll: () => _navigate(
-                                    view.message,
-                                    ComposerHandoffAction.replyAll,
-                                  ),
+                                  onReplyAll: view.canReplyAll
+                                      ? () => _navigate(
+                                          view.message,
+                                          ComposerHandoffAction.replyAll,
+                                        )
+                                      : null,
                                   onForward: () => _navigate(
                                     view.message,
                                     ComposerHandoffAction.forward,

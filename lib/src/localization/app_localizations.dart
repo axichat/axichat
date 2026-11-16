@@ -105,6 +105,66 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @senderNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in your contacts'**
+  String get senderNotSaved;
+
+  /// No description provided for @senderSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in Contacts'**
+  String get senderSaved;
+
+  /// No description provided for @senderInChats.
+  ///
+  /// In en, this message translates to:
+  /// **'In Chats'**
+  String get senderInChats;
+
+  /// No description provided for @senderActionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is unavailable for this account.'**
+  String get senderActionUnavailable;
+
+  /// No description provided for @senderContactRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this contact before moving the conversation to Unknown senders.'**
+  String get senderContactRequired;
+
+  /// No description provided for @senderContactUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update this contact.'**
+  String get senderContactUpdateFailed;
+
+  /// No description provided for @providerSpamMovedToInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to the mailbox’s Inbox.'**
+  String get providerSpamMovedToInbox;
+
+  /// No description provided for @providerSpamMovedToSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to the mailbox’s Spam/Junk folder.'**
+  String get providerSpamMovedToSpam;
+
+  /// No description provided for @spamProviderStillFiltered.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is still filtered in Axichat.'**
+  String get spamProviderStillFiltered;
+
+  /// No description provided for @messageRequestsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{conversations, plural, one{1 conversation} other{{conversations} conversations}} · {unread, plural, one{1 unread message} other{{unread} unread messages}}'**
+  String messageRequestsSummary(int conversations, int unread);
+
   /// No description provided for @chatAxichatInviteAddCompact.
   ///
   /// In en, this message translates to:
@@ -1086,7 +1146,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSpamRestored.
   ///
   /// In en, this message translates to:
-  /// **'Returned {chatTitle} to inbox.'**
+  /// **'Removed the sender filter for {chatTitle}.'**
   String chatSpamRestored(Object chatTitle);
 
   /// No description provided for @chatSpamReportedTitle.
@@ -16059,13 +16119,13 @@ abstract class AppLocalizations {
   /// No description provided for @contactsRequestsAction.
   ///
   /// In en, this message translates to:
-  /// **'Contact invitations ({count})'**
+  /// **'XMPP contact invitations ({count})'**
   String contactsRequestsAction(int count);
 
   /// No description provided for @contactsRequestsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Contact invitations'**
+  /// **'XMPP contact invitations'**
   String get contactsRequestsTitle;
 
   /// No description provided for @rosterAcceptRequest.
@@ -17340,13 +17400,13 @@ abstract class AppLocalizations {
   /// No description provided for @messageRequestMoveToChats.
   ///
   /// In en, this message translates to:
-  /// **'Accept'**
+  /// **'Move to Chats'**
   String get messageRequestMoveToChats;
 
   /// No description provided for @messageRequestMoveToRequests.
   ///
   /// In en, this message translates to:
-  /// **'Move to Requests'**
+  /// **'Move to Unknown senders'**
   String get messageRequestMoveToRequests;
 
   /// No description provided for @messageRequestUpdateFailed.
@@ -17418,7 +17478,7 @@ abstract class AppLocalizations {
   /// No description provided for @spamSourceAxichat.
   ///
   /// In en, this message translates to:
-  /// **'Marked as spam in Axichat'**
+  /// **'Axichat sender filter'**
   String get spamSourceAxichat;
 
   /// No description provided for @spamSourceProvider.
@@ -17556,7 +17616,7 @@ abstract class AppLocalizations {
   /// No description provided for @unknownSenderPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Accept to move this conversation to Chats. Replying also accepts it. Your usual privacy settings apply after acceptance.'**
+  /// **'Move to Chats or reply to accept. Your privacy settings apply.'**
   String get unknownSenderPrivacy;
 
   /// No description provided for @emailReaderContentUnavailable.
@@ -17598,7 +17658,7 @@ abstract class AppLocalizations {
   /// No description provided for @spamNotSpamAxichat.
   ///
   /// In en, this message translates to:
-  /// **'Not spam in Axichat'**
+  /// **'Remove sender filter'**
   String get spamNotSpamAxichat;
 
   /// No description provided for @spamRestoreAxichatDescription.
@@ -17610,7 +17670,7 @@ abstract class AppLocalizations {
   /// No description provided for @spamFilterSenderDescription.
   ///
   /// In en, this message translates to:
-  /// **'Filters this sender in Axichat across your accounts. Provider folders are unchanged.'**
+  /// **'Filters this sender for your main account in Axichat. Provider folders are unchanged.'**
   String get spamFilterSenderDescription;
 
   /// No description provided for @commonActionInProgress.

@@ -5290,48 +5290,6 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  Future<void> _handleSpamToggle({required bool sendToSpam}) async {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) {
-      return;
-    }
-    final l10n = context.l10n;
-    final chatTitle = chat.displayName;
-    final successTitle = sendToSpam
-        ? l10n.chatSpamReportedTitle
-        : l10n.chatSpamRestoredTitle;
-    final successMessage = sendToSpam
-        ? l10n.chatSpamSent(chatTitle)
-        : l10n.chatSpamRestored(chatTitle);
-    final success = await context.read<ChatsCubit>().setSpamStatus(
-      chatId: chat.chatId,
-      spam: sendToSpam,
-    );
-    if (!mounted || success == null) {
-      return;
-    }
-    if (success) {
-      FeedbackSystem.showSuccess(context, successMessage, title: successTitle);
-      return;
-    }
-    FeedbackSystem.showError(context, l10n.chatSpamUpdateFailed);
-  }
-
-  void _handleAddContact() {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) return;
-    if (chat.peerJid?.trim().isEmpty != false) {
-      return;
-    }
-    final l10n = context.l10n;
-    context.read<ChatBloc>().add(
-      ChatContactAddRequested(
-        chatId: chat.chatId,
-        failureMessage: l10n.attachmentGalleryRosterErrorTitle,
-      ),
-    );
-  }
-
   void _handleSubjectChanged(String text) {
     if (_subjectChangeSuppressed) {
       return;
@@ -9065,6 +9023,29 @@ class _ChatState extends State<Chat> {
           final showToast = ShadToaster.maybeOf(context)?.show;
           return MultiBlocListener(
             listeners: [
+              BlocListener<BlocklistCubit, BlocklistState>(
+                listenWhen: (previous, current) =>
+                    current is BlocklistFailure && previous != current,
+                listener: (context, blocking) {
+                  if (blocking case BlocklistFailure(:final notice)) {
+                    if (blocking.operation?.matches(
+                          address: context.read<ChatBloc>().state.chat?.peerJid,
+                          transport: context
+                              .read<ChatBloc>()
+                              .state
+                              .chat
+                              ?.defaultTransport,
+                        ) !=
+                        true) {
+                      return;
+                    }
+                    FeedbackSystem.showError(
+                      context,
+                      notice.resolve(context.l10n),
+                    );
+                  }
+                },
+              ),
               BlocListener<SettingsCubit, SettingsState>(
                 listenWhen: (previous, current) =>
                     previous.language != current.language ||

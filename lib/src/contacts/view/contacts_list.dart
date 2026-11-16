@@ -7,9 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
-import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
@@ -28,7 +26,6 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/roster/view/roster_invites_list.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,6 +70,7 @@ Future<void> showContactDetailsSheet({
   );
   final action = await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     surfacePadding: EdgeInsets.zero,
     showDragHandle: true,
@@ -129,11 +127,6 @@ class _ContactsListState extends State<ContactsList> {
       query: query,
       sort: tabState.sort,
       filterId: tabState.filterId,
-    );
-    context.read<ChatsCubit>().updateRequestSearchSnapshot(
-      query: query,
-      filterId: tabState.filterId,
-      sortOrder: SearchSortOrder.newestFirst,
     );
   }
 
@@ -213,6 +206,7 @@ class ContactsRequestsButton extends StatelessWidget {
         Future<void> onPressed() async {
           await showAdaptiveBottomSheet<void>(
             context: context,
+            useRootNavigator: true,
             isScrollControlled: true,
             surfacePadding: EdgeInsets.zero,
             preferDialogOnMobile: !context.designMode.isRefined && count == 0,
@@ -459,441 +453,6 @@ class ContactsAddButton extends StatelessWidget {
   }
 }
 
-class _MessageRequestsSection extends StatefulWidget {
-  const _MessageRequestsSection();
-
-  @override
-  State<_MessageRequestsSection> createState() =>
-      _MessageRequestsSectionState();
-}
-
-class _MessageRequestsSectionState extends State<_MessageRequestsSection> {
-  final AxiCollectionFocusController _focus = AxiCollectionFocusController();
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _showAll() async {
-    final locate = context.read;
-    locate<ChatsCubit>().updateRequestSearchSnapshot(
-      query: '',
-      sortOrder: SearchSortOrder.newestFirst,
-    );
-    final selectedChatId = await showAdaptiveBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showCloseButton: true,
-      builder: (_) => MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: locate<ChatsCubit>()),
-          BlocProvider.value(value: locate<SettingsCubit>()),
-          BlocProvider.value(value: locate<ProfileCubit>()),
-        ],
-        child: const _UnknownSendersSheet(),
-      ),
-    );
-    if (!mounted) return;
-    final search = locate<HomeBloc>().state;
-    final criteria = search.stateFor(HomeTab.contacts);
-    locate<ChatsCubit>().updateRequestSearchSnapshot(
-      query: search.active ? criteria.query : '',
-      filterId: criteria.filterId,
-      sortOrder: SearchSortOrder.newestFirst,
-    );
-    if (selectedChatId != null) {
-      await locate<ChatsCubit>().openChat(jid: selectedChatId);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) {
-      final rows = state.messageRequestsPreview;
-      final indexes = <Key, int>{
-        for (var index = 0; index < rows.length; index++)
-          ValueKey(rows[index].chatId): index,
-      };
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.m),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            context.l10n.messageRequestsWithCount(
-                              state.messageRequestCount,
-                            ),
-                            style: context.textTheme.h4,
-                          ),
-                        ),
-                      ),
-                      AxiButton.ghost(
-                        onPressed: _showAll,
-                        child: Text(context.l10n.unknownSendersViewAll),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    context.l10n.unknownSendersDescription,
-                    style: context.textTheme.muted,
-                  ),
-                  if (rows.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(top: context.spacing.s),
-                      child: Text(
-                        state.requestSearchQuery.isEmpty
-                            ? context.l10n.messageRequestsEmpty
-                            : context.l10n.searchNoMatches,
-                        style: context.textTheme.muted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          AxiCollectionFocus.sliver(
-            controller: _focus,
-            itemKeys: [for (final chat in rows) chat.chatId],
-            emptyLabel: context.l10n.messageRequestsEmpty,
-            child: SliverList.builder(
-              itemCount: rows.length,
-              findChildIndexCallback: (key) => indexes[key],
-              itemBuilder: (context, index) => AxiCollectionItem(
-                key: ValueKey(rows[index].chatId),
-                itemKey: rows[index].chatId,
-                builder: (context, focusNode) => _MessageRequestRow(
-                  chat: rows[index],
-                  focusNode: focusNode,
-                  onOpen: () => context.read<ChatsCubit>().openChat(
-                    jid: rows[index].chatId,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class _UnknownSendersSheet extends StatefulWidget {
-  const _UnknownSendersSheet();
-
-  @override
-  State<_UnknownSendersSheet> createState() => _UnknownSendersSheetState();
-}
-
-class _UnknownSendersSheetState extends State<_UnknownSendersSheet> {
-  final TextEditingController _search = TextEditingController();
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height:
-        MediaQuery.sizeOf(context).height *
-        context.sizing.dialogMaxHeightFraction,
-    width: context.sizing.dialogMaxWidth,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(context.l10n.messageRequestsTitle, style: context.textTheme.h3),
-        SizedBox(height: context.spacing.s),
-        Row(
-          children: [
-            Expanded(
-              child: AxiInput(
-                controller: _search,
-                placeholder: Text(context.l10n.commonSearch),
-                trailing: BlocSelector<ChatsCubit, ChatsState, bool>(
-                  selector: (state) => state.requestSearchQuery.isNotEmpty,
-                  builder: (context, searching) => searching
-                      ? AxiIconButton.ghost(
-                          iconData: LucideIcons.x,
-                          semanticLabel: context.l10n.searchClear,
-                          tooltip: context.l10n.searchClear,
-                          onPressed: () {
-                            _search.clear();
-                            context
-                                .read<ChatsCubit>()
-                                .updateRequestSearchSnapshot(
-                                  query: '',
-                                  sortOrder: context
-                                      .read<ChatsCubit>()
-                                      .state
-                                      .requestSearchSortOrder,
-                                );
-                          },
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                onChanged: (query) =>
-                    context.read<ChatsCubit>().updateRequestSearchSnapshot(
-                      query: query,
-                      sortOrder: context
-                          .read<ChatsCubit>()
-                          .state
-                          .requestSearchSortOrder,
-                    ),
-              ),
-            ),
-            BlocBuilder<ChatsCubit, ChatsState>(
-              builder: (context, state) => AxiIconButton.ghost(
-                iconData: state.requestSearchSortOrder.isNewestFirst
-                    ? LucideIcons.arrowDownWideNarrow
-                    : LucideIcons.arrowUpWideNarrow,
-                semanticLabel: context.l10n.commonSort,
-                tooltip: context.l10n.commonSort,
-                onPressed: () =>
-                    context.read<ChatsCubit>().updateRequestSearchSnapshot(
-                      query: state.requestSearchQuery,
-                      sortOrder: state.requestSearchSortOrder.isNewestFirst
-                          ? SearchSortOrder.oldestFirst
-                          : SearchSortOrder.newestFirst,
-                    ),
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: context.spacing.s),
-        Expanded(
-          child: BlocBuilder<ChatsCubit, ChatsState>(
-            builder: (context, state) => AxiCollectionListView(
-              itemKeys: [for (final chat in state.messageRequests) chat.chatId],
-              emptyLabel: state.requestSearchQuery.isEmpty
-                  ? context.l10n.messageRequestsEmpty
-                  : context.l10n.searchNoMatches,
-              empty: Center(
-                child: Text(
-                  state.requestSearchQuery.isEmpty
-                      ? context.l10n.messageRequestsEmpty
-                      : context.l10n.searchNoMatches,
-                  style: context.textTheme.muted,
-                ),
-              ),
-              itemBuilder: (context, index, focusNode) => _MessageRequestRow(
-                chat: state.messageRequests[index],
-                focusNode: focusNode,
-                onOpen: () async => Navigator.of(
-                  context,
-                ).pop(state.messageRequests[index].chatId),
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-enum _RequestRowAction { open, accept, spam }
-
-class _MessageRequestRow extends StatefulWidget {
-  const _MessageRequestRow({
-    required this.chat,
-    required this.focusNode,
-    required this.onOpen,
-  });
-  final Chat chat;
-  final FocusNode focusNode;
-  final Future<void> Function() onOpen;
-
-  @override
-  State<_MessageRequestRow> createState() => _MessageRequestRowState();
-}
-
-class _MessageRequestRowState extends State<_MessageRequestRow> {
-  final AxiPopoverController _menu = AxiPopoverController();
-  _RequestRowAction? _pending;
-
-  @override
-  void dispose() {
-    _menu.dispose();
-    super.dispose();
-  }
-
-  Future<void> _act(_RequestRowAction action) async {
-    setState(() => _pending = action);
-    try {
-      switch (action) {
-        case _RequestRowAction.open:
-          await widget.onOpen();
-        case _RequestRowAction.accept:
-          await context.read<ChatsCubit>().setRequestPlacement(
-            chatId: widget.chat.chatId,
-            placement: ChatRequestPlacement.chats,
-          );
-        case _RequestRowAction.spam:
-          final result = await context.read<ChatsCubit>().setSpamStatus(
-            chatId: widget.chat.chatId,
-            spam: true,
-          );
-          if (result == false && mounted) {
-            ShadToaster.maybeOf(context)?.show(
-              FeedbackToast.error(message: context.l10n.chatSpamUpdateFailed),
-            );
-          }
-      }
-    } on XmppException {
-      if (mounted) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.messageRequestUpdateFailed),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _pending = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final chat = widget.chat;
-    final accept = AxiButton.secondary(
-      onPressed: _pending == null ? () => _act(_RequestRowAction.accept) : null,
-      child: Text(context.l10n.messageRequestMoveToChats),
-    );
-    final menu = AxiPopover(
-      controller: _menu,
-      closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
-      decoration: ShadDecoration.none,
-      shadows: const [],
-      popover: (_) => AxiMenu(
-        actions: [
-          if (context.watch<ChatsCubit>().state.spamActionChatIds.contains(
-            chat.chatId,
-          ))
-            AxiMenuAction(
-              key: (chat.chatId, 'spam'),
-              label: chat.defaultTransport.isEmail
-                  ? context.l10n.chatMarkSenderSpam
-                  : context.l10n.chatReportSpam,
-              description: chat.defaultTransport.isEmail
-                  ? context.l10n.spamFilterSenderDescription
-                  : context.l10n.spamSourceAxichat,
-              icon: LucideIcons.shieldAlert,
-              destructive: true,
-              enabled: _pending == null,
-              onPressed: () {
-                _menu.hide();
-                _act(_RequestRowAction.spam);
-              },
-            ),
-        ],
-      ),
-      child: AxiIconButton.ghost(
-        iconData: LucideIcons.ellipsisVertical,
-        semanticLabel: context.l10n.commonMoreOptions,
-        tooltip: context.l10n.commonMoreOptions,
-        onPressed: _pending == null ? _menu.toggle : null,
-      ),
-    );
-    final label = TextPainter(
-      text: TextSpan(
-        text: chat.title + context.l10n.messageRequestMoveToChats,
-        style: context.textTheme.small,
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final inlineWidth =
-        label.width + context.sizing.iconButtonSize * 2 + spacing.m * 4;
-    label.dispose();
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
-        vertical: spacing.xxs,
-      ),
-      child: AxiModalSurface(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final inline = constraints.maxWidth >= inlineWidth;
-            return AxiListTile(
-              focusNode: widget.focusNode,
-              paintSurface: false,
-              onTap: _pending == null
-                  ? () => _act(_RequestRowAction.open)
-                  : null,
-              leading: HydratedAxiAvatar(avatar: chat.avatarPresentation()),
-              titleWidget: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          chat.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: chat.unreadCount > 0
-                              ? context.textTheme.small.strong
-                              : context.textTheme.small,
-                        ),
-                      ),
-                      if (chat.unreadCount > 0)
-                        AxiCountBadge(count: chat.unreadCount),
-                    ],
-                  ),
-                  if (chat.peerJid case final String peerJid
-                      when peerJid != chat.title)
-                    Text(
-                      peerJid,
-                      style: context.textTheme.metadata,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (chat.lastMessage case final String preview)
-                    Text(
-                      preview,
-                      style: context.textTheme.muted,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  Text(
-                    MaterialLocalizations.of(
-                      context,
-                    ).formatShortDate(chat.lastChangeTimestamp.toLocal()),
-                    style: context.textTheme.metadata,
-                  ),
-                  if (chat.accountJid case final String accountJid)
-                    AccountAddressLabel(address: accountJid),
-                  if (!inline)
-                    Padding(
-                      padding: EdgeInsets.only(top: spacing.s),
-                      child: Wrap(
-                        spacing: spacing.s,
-                        runSpacing: spacing.s,
-                        children: [accept, menu],
-                      ),
-                    ),
-                ],
-              ),
-              actions: inline ? [accept, menu] : null,
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 class _ContactsListBody extends StatelessWidget {
   const _ContactsListBody({required this.items});
 
@@ -907,7 +466,6 @@ class _ContactsListBody extends StatelessWidget {
       builder: (context, filtered) => ColoredBox(
         color: context.colorScheme.background,
         child: AxiCollectionListView(
-          leadingSlivers: const [_MessageRequestsSection()],
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

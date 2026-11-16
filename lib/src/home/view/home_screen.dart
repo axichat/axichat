@@ -2298,8 +2298,8 @@ class HomeBadgeCoordinator extends StatelessWidget {
         ({int chats, int requests, int spam})
       >(
         selector: (state) => (
-          chats: state.chatsUnreadCount,
-          requests: state.requestsUnreadCount,
+          chats: state.totalChatsUnreadCount,
+          requests: 0,
           spam: state.spamUnreadCount,
         ),
         builder: (context, counts) => builder(

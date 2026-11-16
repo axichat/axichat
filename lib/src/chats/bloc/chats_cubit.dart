@@ -122,6 +122,9 @@ class ChatsCubit extends Cubit<ChatsState> {
       _xmppService = xmppService,
       _emailService = emailService,
       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
+    _providerSpamMoveSubscription = emailService?.providerSpamMoveStream.listen(
+      (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
+    );
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
     _messageRequestsSubscription = _chatsService.messageRequestsStream().listen(
       _updateMessageRequests,
@@ -188,6 +191,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   final ChatsService _chatsService;
   final XmppService _xmppService;
   EmailService? _emailService;
+  StreamSubscription<ProviderSpamMoveUpdate>? _providerSpamMoveSubscription;
 
   static const int _chatListPageSize = 50;
   int _chatListLimit = _chatListPageSize;
@@ -207,8 +211,15 @@ class ChatsCubit extends Cubit<ChatsState> {
   _contactFolderRulesSubscription;
   final List<Timer> _exportCleanupTimers = [];
 
-  void updateEmailService(EmailService? emailService) {
+  Future<void> updateEmailService(EmailService? emailService) async {
+    if (identical(_emailService, emailService)) return;
+    final previous = _providerSpamMoveSubscription;
     _emailService = emailService;
+    _providerSpamMoveSubscription = emailService?.providerSpamMoveStream.listen(
+      (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
+    );
+    emit(state.copyWith(providerSpamMoveUpdate: null));
+    await previous?.cancel();
   }
 
   @override
@@ -217,6 +228,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       timer.cancel();
     }
     _exportCleanupTimers.clear();
+    await _providerSpamMoveSubscription?.cancel();
     await _chatListResubscribeTask;
     await _chatsSubscription.cancel();
     await _messageRequestsSubscription.cancel();
@@ -372,6 +384,12 @@ class ChatsCubit extends Cubit<ChatsState> {
         archivedItems: derived.archivedItems,
       ),
     );
+    updateRequestSearchSnapshot(
+      query: state.requestSearchQuery,
+      filterId: state.requestSearchFilter,
+      sortOrder: state.requestSearchSortOrder,
+      refresh: true,
+    );
     await _setSearchScope(
       useAllChats:
           state.searchActive ||
@@ -415,6 +433,12 @@ class ChatsCubit extends Cubit<ChatsState> {
         archivedItems: derived.archivedItems,
         selectedChats: derived.selectedChats,
       ),
+    );
+    updateRequestSearchSnapshot(
+      query: state.requestSearchQuery,
+      filterId: state.requestSearchFilter,
+      sortOrder: state.requestSearchSortOrder,
+      refresh: true,
     );
     unawaited(
       _setSearchScope(
@@ -581,6 +605,15 @@ class ChatsCubit extends Cubit<ChatsState> {
     emit(
       state.copyWith(
         messageRequestCount: chats.length,
+        allMessageRequests: List.unmodifiable(chats),
+        contactActionChatIds: {
+          for (final chat in chats)
+            if (_xmppService.canManageChatContact(chat)) chat.chatId,
+        },
+        blockActionChatIds: {
+          for (final chat in chats)
+            if (_xmppService.canManageChatBlock(chat)) chat.chatId,
+        },
         spamActionChatIds: _spamActionChatIds([...?state.items, ...chats]),
         messageRequests: _deriveRequestItems(
           chats,
@@ -603,11 +636,17 @@ class ChatsCubit extends Cubit<ChatsState> {
         .where(
           (chat) =>
               chat.isMessageRequest &&
-              !chat.knownSender &&
+              !chat.savedContact &&
               !chat.spam &&
               !chat.hidden &&
               !chat.archived &&
               chat.hasNonSpamMessages &&
+              (state.accountFilterJid == null ||
+                  chat.accountJid == state.accountFilterJid) &&
+              (state.searchFilter != SearchFilterId.email ||
+                  chat.transport.isEmail) &&
+              (state.searchFilter != SearchFilterId.xmpp ||
+                  chat.transport.isXmpp) &&
               (filterId != SearchFilterId.email || chat.transport.isEmail) &&
               (filterId != SearchFilterId.xmpp || chat.transport.isXmpp) &&
               (normalizedQuery.isEmpty ||
@@ -631,8 +670,10 @@ class ChatsCubit extends Cubit<ChatsState> {
     required String query,
     SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
+    bool refresh = false,
   }) {
-    if (state.requestSearchQuery == query &&
+    if (!refresh &&
+        state.requestSearchQuery == query &&
         state.requestSearchFilter == filterId &&
         state.requestSearchSortOrder == sortOrder) {
       return;
@@ -651,6 +692,9 @@ class ChatsCubit extends Cubit<ChatsState> {
       ),
     );
   }
+
+  Future<void> addChatContact({required String chatId}) =>
+      _xmppService.setChatContact(chatId: chatId, contact: true);
 
   Future<void> setRequestPlacement({
     required String chatId,
@@ -1362,6 +1406,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     emit(
       state.copyWith(
         spamUpdatingJids: {...state.spamUpdatingJids, storedChatId},
+        removedSpamFilter: null,
       ),
     );
     bool success = false;
@@ -1382,6 +1427,13 @@ class ChatsCubit extends Cubit<ChatsState> {
         success = await _xmppService.setXmppChatSpamStatus(
           chatId: storedChatId,
           spam: spam,
+        );
+      }
+      if (success && !spam) {
+        emit(
+          state.copyWith(
+            removedSpamFilter: (chatId: storedChatId, title: chat.title),
+          ),
         );
       }
     } on XmppException {

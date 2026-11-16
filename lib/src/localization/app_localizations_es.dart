@@ -9,6 +9,56 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get senderNotSaved => 'No está en tus contactos';
+
+  @override
+  String get senderSaved => 'Guardado en Contactos';
+
+  @override
+  String get senderInChats => 'En Chats';
+
+  @override
+  String get senderActionUnavailable =>
+      'Esta acción no está disponible para esta cuenta.';
+
+  @override
+  String get senderContactRequired =>
+      'Elimina este contacto antes de mover la conversación a Remitentes desconocidos.';
+
+  @override
+  String get senderContactUpdateFailed =>
+      'No se pudo actualizar este contacto.';
+
+  @override
+  String get providerSpamMovedToInbox =>
+      'Movido a la bandeja de entrada del buzón.';
+
+  @override
+  String get providerSpamMovedToSpam =>
+      'Movido a la carpeta de spam del buzón.';
+
+  @override
+  String get spamProviderStillFiltered =>
+      'Esta conversación sigue filtrada en Axichat.';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    String _temp0 = intl.Intl.pluralLogic(
+      conversations,
+      locale: localeName,
+      other: '$conversations conversaciones',
+      one: '1 conversación',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      unread,
+      locale: localeName,
+      other: '$unread mensajes sin leer',
+      one: '1 mensaje sin leer',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
   String get chatAxichatInviteAddCompact => 'Añadir invitación de Axichat';
 
   @override
@@ -583,7 +633,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return 'Se devolvió $chatTitle a la bandeja de entrada.';
+    return 'Se eliminó el filtro del remitente de $chatTitle.';
   }
 
   @override
@@ -9463,11 +9513,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Invitaciones de contacto ($count)';
+    return 'Invitaciones de contacto XMPP ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Invitaciones de contacto';
+  String get contactsRequestsTitle => 'Invitaciones de contacto XMPP';
 
   @override
   String get rosterAcceptRequest => 'Aceptar';
@@ -10221,10 +10271,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get messageRequestsEmpty => 'No hay remitentes desconocidos';
 
   @override
-  String get messageRequestMoveToChats => 'Aceptar';
+  String get messageRequestMoveToChats => 'Mover a Chats';
 
   @override
-  String get messageRequestMoveToRequests => 'Mover a Solicitudes';
+  String get messageRequestMoveToRequests => 'Mover a Remitentes desconocidos';
 
   @override
   String get messageRequestUpdateFailed =>
@@ -10353,7 +10403,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Acepta para mover esta conversación a Chats. Responder también la acepta. Después se aplican tus ajustes habituales de privacidad.';
+      'Mueve a Chats o responde para aceptar. Se aplican tus ajustes de privacidad.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -10377,7 +10427,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Acepta o responde para mover esta conversación a Chats.';
 
   @override
-  String get spamNotSpamAxichat => 'No es spam en Axichat';
+  String get spamNotSpamAxichat => 'Quitar filtro del remitente';
 
   @override
   String get spamRestoreAxichatDescription =>
@@ -10385,7 +10435,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get spamFilterSenderDescription =>
-      'Filtra este remitente en Axichat en todas tus cuentas. Las carpetas del proveedor no cambian.';
+      'Filtra este remitente para tu cuenta principal en Axichat. No cambia las carpetas del proveedor.';
 
   @override
   String get commonActionInProgress => 'Espera a que termine la acción actual.';

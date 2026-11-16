@@ -13,6 +13,7 @@ class AxiListTile extends StatefulWidget {
     super.key,
     this.leading,
     this.leadingConstraints,
+    this.titleAlignment = ListTileTitleAlignment.center,
     this.title,
     this.titleWidget,
     this.subtitle,
@@ -55,6 +56,7 @@ class AxiListTile extends StatefulWidget {
 
   final Widget? leading;
   final BoxConstraints? leadingConstraints;
+  final ListTileTitleAlignment titleAlignment;
   final String? title;
   final Widget? titleWidget;
   final String? subtitle;
@@ -145,7 +147,7 @@ class _AxiListTileState extends State<AxiListTile> {
             : sizing.listTileTwoLineMinHeight);
 
     Widget child = ListTile(
-      titleAlignment: ListTileTitleAlignment.center,
+      titleAlignment: widget.titleAlignment,
       horizontalTitleGap: widget.horizontalTitleGap ?? context.spacing.m,
       contentPadding:
           widget.contentPadding ??

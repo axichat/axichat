@@ -8,21 +8,13 @@ class _ChatSettingsButtons extends StatelessWidget {
     required this.state,
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
-    required this.onSpamToggle,
     required this.onRenameContact,
-    required this.isChatBlocked,
-    required this.blocklistEntry,
-    required this.blockAddress,
   });
 
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
-  final bool isChatBlocked;
-  final BlocklistEntry? blocklistEntry;
-  final String? blockAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -31,10 +23,6 @@ class _ChatSettingsButtons extends StatelessWidget {
       return const SizedBox.expand();
     }
     final AppLocalizations l10n = context.l10n;
-    final colors = context.colorScheme;
-    final destructiveColor = colors.destructive;
-    final BlocklistState blocklistState = context.watch<BlocklistCubit>().state;
-    final chatsState = context.watch<ChatsCubit>().state;
     final settingsState = context.watch<SettingsCubit>().state;
     final bool signatureActive =
         chat.shareSignatureEnabled ?? settingsState.shareTokenSignatureEnabled;
@@ -46,13 +34,6 @@ class _ChatSettingsButtons extends StatelessWidget {
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
     final bool canRenameContact =
         chat.type == ChatType.chat && !chat.isAxichatWelcomeThread;
-    final bool isSpamChat = chat.spam;
-    final String spamLabel = l10n.chatReportSpam;
-    final String? resolvedBlockAddress = blockAddress?.trim();
-    final String? resolvedBlockEntryAddress = blocklistEntry?.address.trim();
-    final bool hasBlockAddress =
-        resolvedBlockAddress != null && resolvedBlockAddress.isNotEmpty;
-    final bool hasBlockEntry = blocklistEntry != null;
     final bool showXmppCapabilities =
         chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
     final blockTransport = chat.defaultTransport;
@@ -62,24 +43,6 @@ class _ChatSettingsButtons extends StatelessWidget {
           ? context.spacing.s
           : context.spacing.m,
     );
-    final bool spamActionInFlight = chatsState.spamUpdatingJids.contains(
-      chat.chatId,
-    );
-    final bool blockActionInFlight = switch (blocklistState) {
-      BlocklistLoading(:final operation) =>
-        operation.matches(
-              address: resolvedBlockAddress,
-              transport: blockTransport,
-            ) ||
-            operation.matches(
-              address: resolvedBlockEntryAddress,
-              transport: blocklistEntry?.transport,
-            ),
-      _ => false,
-    };
-    final bool blockSwitchEnabled =
-        !blockActionInFlight &&
-        (isChatBlocked ? hasBlockEntry : hasBlockAddress);
     final encryptionControlAvailability = state.encryptionControlAvailability;
     final List<Widget> tiles = [
       if (context.designMode.isRefined && !chat.isAxichatWelcomeThread)
@@ -106,6 +69,12 @@ class _ChatSettingsButtons extends StatelessWidget {
         label: l10n.accessibilityConversationLabel,
         showDivider: false,
         children: [
+          if (chat.type == ChatType.chat &&
+              !chat.isAxichatWelcomeThread &&
+              !chat.isAxiImServerAnnouncementThread &&
+              !chat.isDetachedArchive &&
+              chat.accountJid != chat.peerJid)
+            const _ChatSenderActions(inSettings: true),
           if (chat.type == ChatType.chat &&
               !chat.isDetachedArchive &&
               !chat.isAxichatWelcomeThread &&
@@ -327,6 +296,12 @@ class _ChatSettingsButtons extends StatelessWidget {
       _ChatSettingsSection(
         label: l10n.chatSettingsSafety,
         children: [
+          if (chat.type == ChatType.chat &&
+              !chat.isAxichatWelcomeThread &&
+              !chat.isAxiImServerAnnouncementThread &&
+              !chat.isDetachedArchive &&
+              chat.accountJid != chat.peerJid)
+            Padding(padding: itemPadding, child: const _ChatBlockControl()),
           if (showAttachmentToggle)
             Padding(
               padding: itemPadding,
@@ -348,64 +323,6 @@ class _ChatSettingsButtons extends StatelessWidget {
                     enabled: value,
                   ),
                 ),
-              ),
-            ),
-          if (state.canReportSpam)
-            Padding(
-              padding: itemPadding,
-              child: _ChatSettingsSwitchRow(
-                title: spamLabel,
-                titleColor: destructiveColor,
-                checkedTrackColor: destructiveColor,
-                value: isSpamChat,
-                loading: spamActionInFlight,
-                onChanged: spamActionInFlight ? null : onSpamToggle,
-              ),
-            ),
-          if (state.canManageBlock)
-            Padding(
-              padding: itemPadding,
-              child: _ChatSettingsSwitchRow(
-                title: l10n.blocklistBlock,
-                titleColor: destructiveColor,
-                checkedTrackColor: destructiveColor,
-                value: isChatBlocked,
-                loading: blockActionInFlight,
-                onChanged: blockSwitchEnabled
-                    ? (blocked) {
-                        if (blocked == isChatBlocked) {
-                          return;
-                        }
-                        if (blocked) {
-                          if (blockTransport.isXmpp) {
-                            context.read<BlocklistCubit>().blockChat(
-                              chatId: chat.chatId,
-                            );
-                            return;
-                          }
-                          final address = resolvedBlockAddress;
-                          if (address == null || address.isEmpty) {
-                            return;
-                          }
-                          context.read<BlocklistCubit>().block(
-                            address: address,
-                            transport: blockTransport,
-                          );
-                          return;
-                        }
-                        final entry = blocklistEntry;
-                        if (entry == null) {
-                          return;
-                        }
-                        if (blockTransport.isXmpp) {
-                          context.read<BlocklistCubit>().unblockChat(
-                            chatId: chat.chatId,
-                          );
-                          return;
-                        }
-                        context.read<BlocklistCubit>().unblock(entry: entry);
-                      }
-                    : null,
               ),
             ),
         ],
@@ -718,7 +635,6 @@ class _ChatSettingsRow extends StatelessWidget {
   const _ChatSettingsRow({
     required this.title,
     this.subtitle,
-    this.titleColor,
     required this.trailing,
     this.statusKind,
     this.loading = false,
@@ -726,7 +642,6 @@ class _ChatSettingsRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final Color? titleColor;
   final Widget trailing;
   final _ChatSettingStatusKind? statusKind;
   final bool loading;
@@ -735,7 +650,6 @@ class _ChatSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) => AxiSettingsRow(
     title: title,
     description: subtitle,
-    titleColor: titleColor,
     loading: loading,
     control: trailing,
     status: statusKind == null
@@ -760,38 +674,6 @@ class _ChatSettingStatusText extends StatelessWidget {
         context.l10n.settingsSaveStatusNotSaved,
     };
     return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
-  }
-}
-
-class _ChatSettingsSwitchRow extends StatelessWidget {
-  const _ChatSettingsSwitchRow({
-    required this.title,
-    this.titleColor,
-    this.checkedTrackColor,
-    required this.value,
-    required this.onChanged,
-    this.loading = false,
-  });
-
-  final String title;
-  final Color? titleColor;
-  final Color? checkedTrackColor;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return _ChatSettingsRow(
-      title: title,
-      titleColor: titleColor,
-      loading: loading,
-      trailing: AxiSwitch(
-        value: value,
-        onChanged: onChanged,
-        checkedTrackColor: checkedTrackColor,
-      ),
-    );
   }
 }
 
@@ -1269,4 +1151,232 @@ _ChatSettingStatusKind? _chatSettingStatusKind(
     return _ChatSettingStatusKind.notSynced;
   }
   return null;
+}
+
+class _ChatSenderActions extends StatelessWidget {
+  const _ChatSenderActions({this.onSelected, this.inSettings = false});
+
+  final VoidCallback? onSelected;
+  final bool inSettings;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
+    builder: (context, state) {
+      final chat = state.chat;
+      if (chat == null) return const SizedBox.shrink();
+      return BlocBuilder<ChatsCubit, ChatsState>(
+        builder: (context, chats) =>
+            BlocBuilder<BlocklistCubit, BlocklistState>(
+              builder: (context, blocking) {
+                final actions = <AxiMenuAction>[
+                  AxiMenuAction(
+                    key: (chat.chatId, 'placement'),
+                    label: chat.isMessageRequest
+                        ? context.l10n.messageRequestMoveToChats
+                        : context.l10n.messageRequestMoveToRequests,
+                    icon: LucideIcons.inbox,
+                    loading: state.requestAcceptanceStatus.isLoading,
+                    enabled:
+                        state.sessionMode.allowsRemoteActivity &&
+                        !state.senderActionPending &&
+                        (chat.isMessageRequest || !chat.savedContact),
+                    disabledReason: chat.savedContact
+                        ? context.l10n.senderContactRequired
+                        : !state.sessionMode.allowsRemoteActivity
+                        ? context.l10n.senderActionUnavailable
+                        : null,
+                    description: chat.savedContact
+                        ? context.l10n.senderContactRequired
+                        : !state.sessionMode.allowsRemoteActivity
+                        ? context.l10n.senderActionUnavailable
+                        : null,
+                    onPressed: () {
+                      onSelected?.call();
+                      context.read<ChatBloc>().add(
+                        ChatRequestAccepted(
+                          chatId: chat.chatId,
+                          placement: chat.isMessageRequest
+                              ? ChatRequestPlacement.chats
+                              : ChatRequestPlacement.requests,
+                        ),
+                      );
+                    },
+                  ),
+                  AxiMenuAction(
+                    key: (chat.chatId, 'contact'),
+                    label: chat.savedContact
+                        ? context.l10n.contactsRemoveContactLabel
+                        : context.l10n.rosterAddTitle,
+                    icon: chat.savedContact
+                        ? LucideIcons.userMinus
+                        : LucideIcons.userPlus,
+                    loading: state.contactAddStatus.isLoading,
+                    enabled:
+                        !state.senderActionPending &&
+                        (chat.savedContact
+                            ? state.canRemoveContact
+                            : state.canAddContact),
+                    disabledReason:
+                        (chat.savedContact
+                            ? state.canRemoveContact
+                            : state.canAddContact)
+                        ? null
+                        : context.l10n.senderActionUnavailable,
+                    description:
+                        (chat.savedContact
+                            ? state.canRemoveContact
+                            : state.canAddContact)
+                        ? null
+                        : context.l10n.senderActionUnavailable,
+                    onPressed: () {
+                      onSelected?.call();
+                      context.read<ChatBloc>().add(
+                        ChatContactChanged(
+                          chatId: chat.chatId,
+                          contact: !chat.savedContact,
+                          failureMessage:
+                              context.l10n.senderContactUpdateFailed,
+                        ),
+                      );
+                    },
+                  ),
+                  if (!inSettings)
+                    AxiMenuAction(
+                      key: (chat.chatId, 'block'),
+                      label:
+                          state.canManageBlock &&
+                              blocking.entryForConversation(chat) != null
+                          ? context.l10n.blocklistUnblock
+                          : context.l10n.blocklistBlock,
+                      icon: LucideIcons.ban,
+                      destructive: blocking.entryForConversation(chat) == null,
+                      loading: blocking.isUpdatingConversation(chat),
+                      enabled:
+                          state.canManageBlock &&
+                          !state.senderActionPending &&
+                          !blocking.isUpdatingConversation(chat),
+                      disabledReason: state.canManageBlock
+                          ? null
+                          : context.l10n.senderActionUnavailable,
+                      description: state.canManageBlock
+                          ? null
+                          : context.l10n.senderActionUnavailable,
+                      onPressed: () async {
+                        onSelected?.call();
+                        await context
+                            .read<BlocklistCubit>()
+                            .setConversationBlocked(
+                              chatId: chat.chatId,
+                              blocked:
+                                  blocking.entryForConversation(chat) == null,
+                            );
+                      },
+                    ),
+                  if (chat.spam)
+                    AxiMenuAction(
+                      key: (chat.chatId, 'remove-filter'),
+                      label: context.l10n.spamNotSpamAxichat,
+                      description: context.l10n.spamRestoreAxichatDescription,
+                      icon: LucideIcons.filterX,
+                      loading: chats.spamUpdatingJids.contains(chat.chatId),
+                      enabled:
+                          !state.senderActionPending &&
+                          state.canReportSpam &&
+                          !chats.spamUpdatingJids.contains(chat.chatId),
+                      disabledReason: state.canReportSpam
+                          ? null
+                          : context.l10n.senderActionUnavailable,
+                      onPressed: () async {
+                        onSelected?.call();
+                        final result = await context
+                            .read<ChatsCubit>()
+                            .moveSpamToInbox(chatId: chat.chatId);
+                        if (context.mounted && result == false) {
+                          ShadToaster.maybeOf(context)?.show(
+                            FeedbackToast.error(
+                              message: context.l10n.chatSpamUpdateFailed,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                ];
+                if (!inSettings) return AxiMenu(actions: actions);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final action in actions)
+                      AxiListButton(
+                        key: ValueKey(action.key),
+                        leading: Icon(
+                          action.icon,
+                          size: context.sizing.menuItemIconSize,
+                        ),
+                        loading: action.loading,
+                        disabledReason: action.disabledReason,
+                        onPressed: action.enabled && !action.loading
+                            ? action.onPressed
+                            : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(action.label),
+                            if (action.description case final description?)
+                              Text(description, style: context.textTheme.muted),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+      );
+    },
+  );
+}
+
+class _ChatBlockControl extends StatelessWidget {
+  const _ChatBlockControl();
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
+    builder: (context, state) {
+      final chat = state.chat;
+      if (chat == null) return const SizedBox.shrink();
+      return BlocBuilder<BlocklistCubit, BlocklistState>(
+        builder: (context, blocking) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AxiSettingsRow(
+              title: context.l10n.blocklistBlock,
+              titleColor: context.colorScheme.destructive,
+              loading: blocking.isUpdatingConversation(chat),
+              control: AxiSwitch(
+                checkedTrackColor: context.colorScheme.destructive,
+                value: blocking.entryForConversation(chat) != null,
+                onChanged:
+                    state.canManageBlock &&
+                        !state.senderActionPending &&
+                        !blocking.isUpdatingConversation(chat)
+                    ? (blocked) =>
+                          context.read<BlocklistCubit>().setConversationBlocked(
+                            chatId: chat.chatId,
+                            blocked: blocked,
+                          )
+                    : null,
+              ),
+            ),
+            if (!state.canManageBlock)
+              Text(
+                context.l10n.senderActionUnavailable,
+                style: context.textTheme.muted,
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

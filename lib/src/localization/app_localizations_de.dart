@@ -9,6 +9,56 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get senderNotSaved => 'Nicht in deinen Kontakten';
+
+  @override
+  String get senderSaved => 'In Kontakten gespeichert';
+
+  @override
+  String get senderInChats => 'In Chats';
+
+  @override
+  String get senderActionUnavailable =>
+      'Diese Aktion ist für dieses Konto nicht verfügbar.';
+
+  @override
+  String get senderContactRequired =>
+      'Entferne diesen Kontakt, bevor du die Unterhaltung zu unbekannten Absendern verschiebst.';
+
+  @override
+  String get senderContactUpdateFailed =>
+      'Der Kontakt konnte nicht aktualisiert werden.';
+
+  @override
+  String get providerSpamMovedToInbox =>
+      'In den Posteingang des Postfachs verschoben.';
+
+  @override
+  String get providerSpamMovedToSpam =>
+      'In den Spam-/Junk-Ordner des Postfachs verschoben.';
+
+  @override
+  String get spamProviderStillFiltered =>
+      'Diese Unterhaltung wird weiterhin in Axichat gefiltert.';
+
+  @override
+  String messageRequestsSummary(int conversations, int unread) {
+    String _temp0 = intl.Intl.pluralLogic(
+      conversations,
+      locale: localeName,
+      other: '$conversations Unterhaltungen',
+      one: '1 Unterhaltung',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      unread,
+      locale: localeName,
+      other: '$unread ungelesene Nachrichten',
+      one: '1 ungelesene Nachricht',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
   String get chatAxichatInviteAddCompact => 'Axichat-Einladung hinzufügen';
 
   @override
@@ -586,7 +636,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '$chatTitle wurde in den Posteingang zurückgelegt.';
+    return 'Der Absenderfilter für $chatTitle wurde entfernt.';
   }
 
   @override
@@ -9474,11 +9524,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String contactsRequestsAction(int count) {
-    return 'Kontakteinladungen ($count)';
+    return 'XMPP-Kontakteinladungen ($count)';
   }
 
   @override
-  String get contactsRequestsTitle => 'Kontakteinladungen';
+  String get contactsRequestsTitle => 'XMPP-Kontakteinladungen';
 
   @override
   String get rosterAcceptRequest => 'Annehmen';
@@ -10236,10 +10286,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get messageRequestsEmpty => 'Keine unbekannten Absender';
 
   @override
-  String get messageRequestMoveToChats => 'Annehmen';
+  String get messageRequestMoveToChats => 'Zu Chats verschieben';
 
   @override
-  String get messageRequestMoveToRequests => 'Zu Anfragen verschieben';
+  String get messageRequestMoveToRequests =>
+      'Zu unbekannten Absendern verschieben';
 
   @override
   String get messageRequestUpdateFailed =>
@@ -10368,7 +10419,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Nimm diese Unterhaltung an, um sie zu Chats zu verschieben. Eine Antwort nimmt sie ebenfalls an. Danach gelten deine normalen Datenschutzeinstellungen.';
+      'Zum Annehmen nach Chats verschieben oder antworten. Deine Datenschutzeinstellungen gelten weiterhin.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -10392,7 +10443,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Nimm diese Unterhaltung an oder antworte, um sie zu Chats zu verschieben.';
 
   @override
-  String get spamNotSpamAxichat => 'Kein Spam in Axichat';
+  String get spamNotSpamAxichat => 'Absenderfilter entfernen';
 
   @override
   String get spamRestoreAxichatDescription =>
@@ -10400,7 +10451,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get spamFilterSenderDescription =>
-      'Filtert diesen Absender in Axichat für alle deine Konten. Die Ordner des Anbieters bleiben unverändert.';
+      'Filtert diesen Absender für dein Hauptkonto in Axichat. Anbieterordner bleiben unverändert.';
 
   @override
   String get commonActionInProgress =>

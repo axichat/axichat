@@ -29,6 +29,7 @@ List<AxiMenuAction> messageActions(
   VoidCallback? onRevokeInvite,
   VoidCallback? onAddToCalendar,
   bool readOnly = false,
+  bool reader = false,
   bool canDelete = true,
   bool deleteFromMailbox = false,
   bool providerSpamUpdating = false,
@@ -58,6 +59,7 @@ List<AxiMenuAction> messageActions(
     if (message.isEmailBacked && (onReplyAll != null || replyLoading))
       AxiMenuAction(
         key: (detailId, 'reply-all'),
+        primary: reader,
         label: l10n.chatActionReplyAll,
         loading: replyLoading,
         icon: LucideIcons.replyAll,
@@ -159,7 +161,7 @@ List<AxiMenuAction> messageActions(
     if (!readOnly && !self && message.isEmailBacked)
       AxiMenuAction(
         key: (detailId, 'provider-spam'),
-        primary: true,
+        primary: !reader || message.providerSpam,
         label: providerSpamFailed || message.providerSpamMoveFailed
             ? l10n.commonRetry
             : (message.providerSpamMoveTarget == true ||

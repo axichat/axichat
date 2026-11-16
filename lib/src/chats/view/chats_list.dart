@@ -28,6 +28,7 @@ import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -38,6 +39,8 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, LogicalKeyboardKey, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+part 'package:axichat/src/chats/view/unknown_senders.dart';
 
 class ChatsList extends StatelessWidget {
   const ChatsList({super.key});
@@ -231,7 +234,12 @@ class _ChatsListBody extends StatelessWidget {
                 );
               }
 
-              return child;
+              return Column(
+                children: [
+                  const _UnknownSendersEntry(),
+                  Expanded(child: child),
+                ],
+              );
             },
           );
         },
@@ -1090,7 +1098,6 @@ enum _ChatTileOperation {
   requestPlacement,
   visibility,
   delete,
-  spam,
 }
 
 class _ChatListTileState extends State<ChatListTile> {
@@ -1943,34 +1950,6 @@ class _ChatListTileState extends State<ChatListTile> {
                     },
                   );
                 }
-              : null,
-        ),
-      if (context.watch<ChatsCubit>().state.spamActionChatIds.contains(
-        chat.chatId,
-      ))
-        AxiMenuAction(
-          key: (chat.chatId, 'mark-spam'),
-          label: l10n.providerSpamMoveToSpam,
-          description: chat.defaultTransport.isEmail
-              ? l10n.spamFilterSenderDescription
-              : l10n.spamSourceAxichat,
-          icon: LucideIcons.shieldAlert,
-          destructive: true,
-          enabled: actionsEnabled,
-          onPressed: actionsEnabled
-              ? () => _runOperation(_ChatTileOperation.spam, () async {
-                  final result = await context.read<ChatsCubit>().setSpamStatus(
-                    chatId: chat.chatId,
-                    spam: true,
-                  );
-                  if (mounted && result == false) {
-                    _showConversationFeedback(
-                      chat,
-                      context.l10n.chatSpamUpdateFailed,
-                      tone: FeedbackTone.error,
-                    );
-                  }
-                })
               : null,
         ),
       if (widget.spamContext)
