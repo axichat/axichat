@@ -965,14 +965,17 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
           duration: animationDuration,
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            color: hovering
+                ? colors.primary.withValues(alpha: hoverAlpha)
+                : null,
+          ),
+          foregroundDecoration: BoxDecoration(
             border: Border.all(
               color: hovering ? colors.primary : Colors.transparent,
               width: borderWidth,
             ),
             borderRadius: borderRadius,
-            color: hovering
-                ? colors.primary.withValues(alpha: hoverAlpha)
-                : null,
           ),
           child: widget.child,
         );
