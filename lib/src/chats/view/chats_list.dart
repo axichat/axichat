@@ -560,18 +560,13 @@ class _ChatTileHeading extends StatelessWidget {
     final address = accountJid;
     if (address == null) return title;
     if (context.designMode.isRefined) {
-      return OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        spacing: context.spacing.s,
-        overflowSpacing: context.spacing.xxs,
-        overflowAlignment: OverflowBarAlignment.start,
-        children: [
-          title,
-          AccountAddressLabel(
-            address: address,
-            triggerMode: TooltipTriggerMode.manual,
-          ),
-        ],
+      return AxiAdaptiveRow(
+        wrapWhenBothLong: true,
+        leading: title,
+        trailing: AccountAddressLabel(
+          address: address,
+          triggerMode: TooltipTriggerMode.manual,
+        ),
       );
     }
     return Row(
@@ -668,42 +663,24 @@ class _ChatSubtitlePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (preview.subject.isEmpty || preview.body.isEmpty) {
-      return AxiSelectionArea(
-        child: Text(
-          preview.subject.isEmpty ? preview.body : preview.subject,
-          style: preview.subject.isEmpty
-              ? context.textTheme.supporting
-              : context.textTheme.chatPreviewSubject,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-        ),
-      );
-    }
     return AxiSelectionArea(
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: 1,
-        child: AxiAdaptiveRow(
-          wrapWhenNeeded: false,
-          mainAxisSize: MainAxisSize.min,
-          spacing: context.spacing.xs,
-          leading: Text(
-            preview.subject,
-            style: context.textTheme.chatPreviewSubject,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Text(
-            ' - ${preview.body}',
-            style: context.textTheme.supporting,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            if (preview.subject.isNotEmpty)
+              TextSpan(
+                text: preview.subject,
+                style: context.textTheme.chatPreviewSubject,
+              ),
+            if (preview.subject.isNotEmpty && preview.body.isNotEmpty)
+              const TextSpan(text: ' - '),
+            if (preview.body.isNotEmpty) TextSpan(text: preview.body),
+          ],
         ),
+        style: context.textTheme.supporting,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

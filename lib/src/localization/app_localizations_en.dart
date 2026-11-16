@@ -12,7 +12,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatAxichatInviteAddCompact => 'Add Axichat invitation';
 
   @override
-  String get conversationAccountXmppOnly => 'XMPP only';
+  String get conversationAccountXmppOnly => 'Email unavailable on this device.';
 
   @override
   String get conversationAccountEmailOnly => 'Email only';
@@ -1169,6 +1169,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get draftAutosaved => 'Autosaved';
+
+  @override
+  String get draftAutosaving => 'Saving…';
 
   @override
   String get draftAutosave => 'Autosave';

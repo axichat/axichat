@@ -15,6 +15,8 @@ class AxiMore extends StatefulWidget {
     this.enabled = true,
     this.ghost = false,
     this.selected = false,
+    this.anchor,
+    this.preserveTextInputFocus = false,
   });
 
   final List<AxiMenuAction> actions;
@@ -22,6 +24,8 @@ class AxiMore extends StatefulWidget {
   final bool enabled;
   final bool ghost;
   final bool selected;
+  final ShadAnchorBase? anchor;
+  final bool preserveTextInputFocus;
 
   @override
   State<AxiMore> createState() => _AxiMoreState();
@@ -63,6 +67,7 @@ class _AxiMoreState extends State<AxiMore> {
             key: action.key,
             loading: action.loading,
             selected: action.selected,
+            toggled: action.toggled,
             label: action.label,
             sectionLabel: action.sectionLabel,
             description: action.description,
@@ -95,13 +100,16 @@ class _AxiMoreState extends State<AxiMore> {
       listenable: popoverController,
       builder: (context, _) => AxiPopover(
         controller: popoverController,
-        anchor: context.designMode.isRefined
-            ? ShadAnchorAuto(
-                targetAnchor: AlignmentDirectional.bottomEnd,
-                followerAnchor: AlignmentDirectional.bottomStart,
-                offset: Offset(0, context.spacing.xs),
-              )
-            : null,
+        anchor:
+            widget.anchor ??
+            (context.designMode.isRefined
+                ? ShadAnchorAuto(
+                    targetAnchor: AlignmentDirectional.bottomEnd,
+                    followerAnchor: AlignmentDirectional.bottomStart,
+                    offset: Offset(0, context.spacing.xs),
+                  )
+                : null),
+        preserveTextInputFocus: widget.preserveTextInputFocus,
         closeOnTapOutside: true,
         padding: EdgeInsets.zero,
         decoration: ShadDecoration.none,

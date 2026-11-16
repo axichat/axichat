@@ -12,7 +12,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAxichatInviteAddCompact => '添加 Axichat 邀请';
 
   @override
-  String get conversationAccountXmppOnly => '仅限 XMPP';
+  String get conversationAccountXmppOnly => '此设备上无法使用电子邮件。';
 
   @override
   String get conversationAccountEmailOnly => '仅限邮件';
@@ -1108,6 +1108,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get draftAutosaved => '已自动保存';
+
+  @override
+  String get draftAutosaving => '正在保存…';
 
   @override
   String get draftAutosave => '自动保存';
@@ -9768,7 +9771,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAxichatInviteAddCompact => '加入 Axichat 邀請';
 
   @override
-  String get conversationAccountXmppOnly => '僅限 XMPP';
+  String get conversationAccountXmppOnly => '此裝置上無法使用電郵。';
 
   @override
   String get conversationAccountEmailOnly => '僅限電郵';
@@ -10864,6 +10867,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftAutosaved => '已自動儲存';
+
+  @override
+  String get draftAutosaving => '正在儲存…';
 
   @override
   String get draftAutosave => '自動儲存';

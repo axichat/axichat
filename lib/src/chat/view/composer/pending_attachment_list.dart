@@ -195,8 +195,6 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
           if (isImage && pending.attachment.path.trim().isNotEmpty) {
             return _PendingImageAttachment(
               pending: pending,
-              onRetry: widget.onRetry,
-              onRemove: widget.onRemove,
               typeReport: resolvedReport,
             );
           }
@@ -238,14 +236,19 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
           ];
     final attachment = pending.attachment;
     final sizeLabel = formatBytes(attachment.sizeBytes, l10n);
-    final statusMessage = _statusLabel(pending.status, l10n);
     final onPressed = widget.onPressed;
     final interactive = Semantics(
-      hint: actions.isNotEmpty
-          ? '$statusMessage. ${l10n.chatAttachmentMenuHint}'
-          : statusMessage,
+      hint: [
+        if (pending.status != PendingAttachmentStatus.queued)
+          _statusLabel(pending.status, l10n),
+        if (actions.isNotEmpty) l10n.chatAttachmentMenuHint,
+      ].join('. '),
       child: AttachmentPreviewTapTarget(
-        onTap: onPressed ?? (actions.isNotEmpty ? _showMenu : null),
+        onTap:
+            pending.status == PendingAttachmentStatus.failed &&
+                actions.isNotEmpty
+            ? _showMenu
+            : onPressed ?? (actions.isNotEmpty ? _showMenu : null),
         onLongPress: actions.isNotEmpty ? _showMenu : null,
         label: '${attachment.fileName}, $sizeLabel',
         busy:
@@ -265,21 +268,15 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
 }
 
 class _PendingImageAttachment extends StatelessWidget {
-  const _PendingImageAttachment({
-    required this.pending,
-    required this.onRetry,
-    required this.onRemove,
-    this.typeReport,
-  });
+  const _PendingImageAttachment({required this.pending, this.typeReport});
 
   final PendingAttachment pending;
-  final VoidCallback? onRetry;
-  final VoidCallback? onRemove;
   final FileTypeReport? typeReport;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final shape = RoundedSuperellipseBorder(
@@ -293,7 +290,6 @@ class _PendingImageAttachment extends StatelessWidget {
     final previewExtent = sizing.attachmentPreviewExtent;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final cacheExtent = (previewExtent * pixelRatio).round();
-    final isFailed = pending.status == PendingAttachmentStatus.failed;
     return SizedBox(
       width: previewExtent,
       height: previewExtent,
@@ -333,19 +329,20 @@ class _PendingImageAttachment extends StatelessWidget {
               ),
             ),
           ),
-          if (isFailed)
-            _PendingAttachmentErrorOverlay(
-              shape: clipShape,
-              fileName: pending.attachment.fileName,
-              message: pending.errorMessage?.label(context.l10n),
-              onRetry: onRetry,
-              onRemove: onRemove,
-            )
-          else
+          if (pending.status != PendingAttachmentStatus.queued)
             Positioned(
               top: spacing.xs,
               right: spacing.xs,
-              child: PendingAttachmentStatusBadge(status: pending.status),
+              child: PendingAttachmentStatusBadge(
+                status: pending.status,
+                tooltip: pending.status == PendingAttachmentStatus.failed
+                    ? l10n.chatAttachmentErrorTooltip(
+                        pending.errorMessage?.label(l10n) ??
+                            l10n.chatAttachmentSendFailed,
+                        pending.attachment.fileName,
+                      )
+                    : null,
+              ),
             ),
         ],
       ),
@@ -432,10 +429,13 @@ class _PendingFileAttachment extends StatelessWidget {
                             color: colors.mutedForeground,
                           ),
                         ),
-                        SizedBox(width: spacing.xs),
-                        PendingAttachmentStatusInlineBadge(
-                          status: pending.status,
-                        ),
+                        if (pending.status !=
+                            PendingAttachmentStatus.queued) ...[
+                          SizedBox(width: spacing.xs),
+                          PendingAttachmentStatusInlineBadge(
+                            status: pending.status,
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -556,119 +556,21 @@ class _ShimmerSurfaceState extends State<_ShimmerSurface>
   }
 }
 
-class _PendingAttachmentErrorOverlay extends StatelessWidget {
-  const _PendingAttachmentErrorOverlay({
-    required this.shape,
-    required this.fileName,
-    required this.onRetry,
-    required this.onRemove,
-    this.message,
-  });
-
-  final OutlinedBorder shape;
-  final String fileName;
-  final String? message;
-  final VoidCallback? onRetry;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final l10n = context.l10n;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final errorLabel = message?.isNotEmpty == true
-        ? message!
-        : l10n.chatAttachmentSendFailed;
-    return Positioned.fill(
-      child: ClipPath(
-        clipper: ShapeBorderClipper(shape: shape),
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: colors.destructive),
-          child: Padding(
-            padding: EdgeInsets.all(spacing.s),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      LucideIcons.triangleAlert,
-                      size: sizing.menuItemIconSize,
-                      color: colors.destructiveForeground,
-                    ),
-                    SizedBox(width: spacing.xs),
-                    Expanded(
-                      child: AxiTooltip(
-                        builder: (_) => Text(
-                          l10n.chatAttachmentErrorTooltip(errorLabel, fileName),
-                        ),
-                        child: Text(
-                          errorLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.small.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colors.destructiveForeground,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _PendingAttachmentOverlayAction(
-                      icon: LucideIcons.refreshCcw,
-                      tooltip: l10n.chatAttachmentRetryUpload,
-                      onPressed: onRetry,
-                    ),
-                    _PendingAttachmentOverlayAction(
-                      icon: LucideIcons.x,
-                      tooltip: l10n.chatAttachmentRemoveAttachment,
-                      onPressed: onRemove,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PendingAttachmentOverlayAction extends StatelessWidget {
-  const _PendingAttachmentOverlayAction({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiIconButton.destructive(
-      iconData: icon,
-      semanticLabel: tooltip,
-      tooltip: tooltip,
-      onPressed: onPressed,
-    );
-  }
-}
-
 class PendingAttachmentStatusBadge extends StatelessWidget {
-  const PendingAttachmentStatusBadge({super.key, required this.status});
+  const PendingAttachmentStatusBadge({
+    super.key,
+    required this.status,
+    this.tooltip,
+  });
 
   final PendingAttachmentStatus status;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
+    if (status == PendingAttachmentStatus.queued) {
+      return const SizedBox.shrink();
+    }
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
@@ -676,7 +578,7 @@ class PendingAttachmentStatusBadge extends StatelessWidget {
     final background = colors.card;
     final extent = sizing.iconButtonIconSize + spacing.xs;
     return AxiTooltip(
-      builder: (_) => Text(_statusLabel(status, l10n)),
+      builder: (_) => Text(tooltip ?? _statusLabel(status, l10n)),
       child: Container(
         width: extent,
         height: extent,
@@ -702,6 +604,9 @@ class PendingAttachmentStatusInlineBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (status == PendingAttachmentStatus.queued) {
+      return const SizedBox.shrink();
+    }
     final l10n = context.l10n;
     final sizing = context.sizing;
     return AxiTooltip(
@@ -728,14 +633,7 @@ class _StatusIndicator extends StatelessWidget {
       case PendingAttachmentStatus.uploading:
         return AxiProgressIndicator(color: colors.primary);
       case PendingAttachmentStatus.queued:
-        return Transform.translate(
-          offset: const Offset(-1, -1),
-          child: Icon(
-            LucideIcons.clock,
-            size: sizing.menuItemIconSize,
-            color: colors.mutedForeground,
-          ),
-        );
+        return const SizedBox.shrink();
       case PendingAttachmentStatus.failed:
         return Icon(
           LucideIcons.triangleAlert,

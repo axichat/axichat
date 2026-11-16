@@ -186,7 +186,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                       : null,
                   description:
                       account.unavailableReason?.resolve(context.l10n) ??
-                      _transport?.label,
+                      _transport?.menuLabel(context.l10n),
                   leading: AccountAxiAvatar(
                     accountJid: account.address,
                     size: context.sizing.iconButtonSize,

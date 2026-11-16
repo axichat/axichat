@@ -403,7 +403,7 @@ Future<String?> showConversationAccountDialog(
                               )
                             else if (transport != null)
                               Text(
-                                transport.label,
+                                transport.menuLabel(context.l10n),
                                 style: context.textTheme.metadata,
                               ),
                           ],

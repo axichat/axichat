@@ -35,6 +35,7 @@ class AxiMenuAction {
     this.enabled = true,
     this.loading = false,
     this.selected,
+    this.toggled,
     this.dismissOnPressed = true,
     this.dimWhenDisabled = true,
   });
@@ -55,6 +56,7 @@ class AxiMenuAction {
   final bool enabled;
   final bool loading;
   final bool? selected;
+  final bool? toggled;
 
   final bool dismissOnPressed;
   final bool dimWhenDisabled;
@@ -648,9 +650,10 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         );
 
         return Semantics(
-          button: true,
+          button: widget.action.toggled == null,
           enabled: enabled,
           selected: widget.action.selected,
+          toggled: widget.action.toggled,
           label: widget.action.label,
           hint: !enabled ? widget.action.disabledReason : null,
           value: widget.action.loading

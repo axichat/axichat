@@ -493,7 +493,7 @@ class _AccountConnectionStatus extends StatelessWidget {
         if (linkedAccounts?.principalJid == accountJid)
           AxiStatusChip(
             label: principalStatus.$1,
-            prefix: l10n.authEndpointXmppLabel,
+            prefix: l10n.sessionCapabilityChat,
             style: context.textTheme.metadata,
             tone: principalStatus.$2,
             maxLines: null,
@@ -501,7 +501,7 @@ class _AccountConnectionStatus extends StatelessWidget {
         else if (linkedStatus != null)
           AxiStatusChip(
             label: linkedStatus.label(l10n),
-            prefix: l10n.authEndpointXmppLabel,
+            prefix: l10n.sessionCapabilityChat,
             style: context.textTheme.metadata,
             tone: linkedStatus == LinkedXmppAccountStatus.error
                 ? AxiStatusChipTone.error

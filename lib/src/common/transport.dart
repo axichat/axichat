@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 
 enum MessageTransport { xmpp, email }
 
@@ -10,6 +11,11 @@ const String _messageTransportXmppWireValue = 'xmpp';
 const String _messageTransportEmailWireValue = 'email';
 
 extension MessageTransportDisplay on MessageTransport {
+  String menuLabel(AppLocalizations l10n) => switch (this) {
+    MessageTransport.xmpp => l10n.sessionCapabilityChat,
+    MessageTransport.email => l10n.sessionCapabilityEmail,
+  };
+
   String get label => switch (this) {
     MessageTransport.xmpp => 'XMPP',
     MessageTransport.email => 'Email',

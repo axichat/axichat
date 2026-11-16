@@ -303,34 +303,16 @@ class DraftComposerView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (context.designMode.isRefined &&
-                      recipients.canSaveDraft) ...[
-                    SizedBox(width: spacing.s),
-                    AxiMore(
-                      ghost: true,
-                      actions: [
-                        AxiMenuAction(
-                          key: 'duplicate-draft',
-                          label: l10n.draftDuplicate,
-                          icon: LucideIcons.copy,
-                          enabled: canDuplicate,
-                          onPressed: canDuplicate ? onDuplicatePressed : null,
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (!context.designMode.isRefined) ...[
-                    SizedBox(width: sectionSpacing),
-                    _DraftSendButton(
-                      readyToSend: readyToSend,
-                      sending: sending,
-                      disabledReason: disabledSendReason,
-                      onPressed: sending ? null : onSendPressed,
-                      contextMenuActions: sending
-                          ? const <AxiMenuAction>[]
-                          : sendContextMenuActions,
-                    ),
-                  ],
+                  SizedBox(width: spacing.s),
+                  _DraftSendButton(
+                    readyToSend: readyToSend,
+                    sending: sending,
+                    disabledReason: disabledSendReason,
+                    onPressed: sending ? null : onSendPressed,
+                    contextMenuActions: sending
+                        ? const <AxiMenuAction>[]
+                        : sendContextMenuActions,
+                  ),
                 ],
               ),
               if (showSendBlockerMessage && sendBlockerMessage != null)
@@ -462,51 +444,67 @@ class DraftComposerView extends StatelessWidget {
                     ],
                   ),
                 ),
-              if (onAutosaveChanged != null)
-                Padding(
-                  padding: EdgeInsets.only(bottom: spacing.s),
-                  child: _DraftAutosaveControl(
-                    enabled: enabled,
-                    autosaveEnabled: autosaveEnabled,
-                    autosaveSaving: autosaveSaving,
-                    autosaveSaved: showAutosaveHint,
-                    autosaveUpdating: autosaveUpdating,
-                    onChanged: onAutosaveChanged,
-                  ),
-                ),
               AxiSeparatedActions(
                 leading: [
-                  AxiButton(
-                    variant: context.designMode.isRefined
-                        ? AxiButtonVariant.destructiveGhost
-                        : AxiButtonVariant.destructive,
-                    padding: context.designMode.isRefined
-                        ? EdgeInsets.all(spacing.s)
-                        : null,
-                    onPressed: canDiscard ? onDiscardPressed : null,
-                    child: Text(l10n.draftDiscard),
+                  AxiMore(
+                    preserveTextInputFocus: true,
+                    anchor: ShadAnchorAuto(
+                      targetAnchor: AlignmentDirectional.topStart,
+                      followerAnchor: AlignmentDirectional.topEnd,
+                      offset: Offset(0, -spacing.xs),
+                    ),
+                    actions: [
+                      if (onAutosaveChanged != null)
+                        AxiMenuAction(
+                          key: 'draft-autosave',
+                          label: l10n.draftAutosave,
+                          toggled: autosaveEnabled,
+                          loading: autosaveSaving || autosaveUpdating,
+                          enabled:
+                              enabled && !autosaveSaving && !autosaveUpdating,
+                          dismissOnPressed: false,
+                          trailing: ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: IgnorePointer(
+                                child: AxiSwitch(
+                                  value: autosaveEnabled,
+                                  enabled:
+                                      enabled &&
+                                      !autosaveSaving &&
+                                      !autosaveUpdating,
+                                  onChanged: onAutosaveChanged,
+                                ),
+                              ),
+                            ),
+                          ),
+                          onPressed: () => onAutosaveChanged(!autosaveEnabled),
+                        ),
+                      if (recipients.canSaveDraft)
+                        AxiMenuAction(
+                          key: 'duplicate-draft',
+                          label: l10n.draftDuplicate,
+                          icon: LucideIcons.copy,
+                          enabled: canDuplicate,
+                          onPressed: canDuplicate ? onDuplicatePressed : null,
+                        ),
+                      AxiMenuAction(
+                        key: 'discard-draft',
+                        label: l10n.draftDiscard,
+                        icon: LucideIcons.trash2,
+                        destructive: true,
+                        enabled: canDiscard,
+                        onPressed: canDiscard ? onDiscardPressed : null,
+                      ),
+                    ],
                   ),
                 ],
                 trailing: [
-                  if (recipients.canSaveDraft && !context.designMode.isRefined)
-                    AxiButton.outline(
-                      onPressed: canDuplicate ? onDuplicatePressed : null,
-                      child: Text(l10n.draftDuplicate),
-                    ),
+                  if (autosaveSaving || showAutosaveHint)
+                    _DraftAutosaveStatus(saving: autosaveSaving),
                   if (recipients.canSaveDraft)
                     AxiButton.outline(
                       onPressed: canSave ? onSavePressed : null,
-                      child: Text(l10n.draftSave),
-                    ),
-                  if (context.designMode.isRefined)
-                    _DraftSendButton(
-                      readyToSend: readyToSend,
-                      sending: sending,
-                      disabledReason: disabledSendReason,
-                      onPressed: sending ? null : onSendPressed,
-                      contextMenuActions: sending
-                          ? const <AxiMenuAction>[]
-                          : sendContextMenuActions,
+                      child: Text(l10n.commonSave),
                     ),
                 ],
               ),
@@ -817,37 +815,22 @@ class _RenderDraftComposerFillLayout extends RenderBox
   }
 }
 
-class _DraftAutosaveControl extends StatelessWidget {
-  const _DraftAutosaveControl({
-    required this.enabled,
-    required this.autosaveEnabled,
-    required this.autosaveSaving,
-    required this.autosaveSaved,
-    required this.autosaveUpdating,
-    required this.onChanged,
-  });
+class _DraftAutosaveStatus extends StatelessWidget {
+  const _DraftAutosaveStatus({required this.saving});
 
-  final bool enabled;
-  final bool autosaveEnabled;
-  final bool autosaveSaving;
-  final bool autosaveSaved;
-  final bool autosaveUpdating;
-  final ValueChanged<bool> onChanged;
+  final bool saving;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(l10n.draftAutosave, style: context.textTheme.muted),
-        ),
-        if (autosaveSaving || autosaveSaved) ...[
-          SizedBox(width: spacing.xs),
-          if (autosaveSaving)
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (saving)
             AxiProgressIndicator(
               color: colors.primary,
               semanticsLabel: l10n.draftAutosave,
@@ -861,15 +844,15 @@ class _DraftAutosaveControl extends StatelessWidget {
                 size: context.sizing.progressIndicatorSize,
               ),
             ),
+          SizedBox(width: spacing.xs),
+          Flexible(
+            child: Text(
+              saving ? l10n.draftAutosaving : l10n.draftAutosaved,
+              style: context.textTheme.metadata,
+            ),
+          ),
         ],
-        SizedBox(width: spacing.s),
-        AxiSwitch(
-          value: autosaveEnabled,
-          onChanged: enabled && !autosaveSaving && !autosaveUpdating
-              ? onChanged
-              : null,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1245,26 +1228,14 @@ class _DraftSendButton extends StatelessWidget {
         : disabledReason ?? l10n.commonSend;
     return AxiActionContextMenuRegion(
       actions: sending ? const <AxiMenuAction>[] : contextMenuActions,
-      child: context.designMode.isRefined
-          ? AxiButton.primary(
-              tooltip: tooltip,
-              disabledReason: sending ? null : disabledReason,
-              onPressed: readyToSend && !sending ? onPressed : null,
-              loading: sending,
-              leading: Icon(
-                LucideIcons.send,
-                size: context.sizing.menuItemIconSize,
-              ),
-              child: Text(l10n.commonSend),
-            )
-          : _DraftComposerIconButton(
-              tooltip: tooltip,
-              disabledReason: sending ? null : disabledReason,
-              icon: LucideIcons.send,
-              onPressed: readyToSend && !sending ? onPressed : null,
-              loading: sending,
-              iconColorOverride: iconColor,
-            ),
+      child: _DraftComposerIconButton(
+        tooltip: tooltip,
+        disabledReason: sending ? null : disabledReason,
+        icon: LucideIcons.send,
+        onPressed: readyToSend && !sending ? onPressed : null,
+        loading: sending,
+        iconColorOverride: iconColor,
+      ),
     );
   }
 }
@@ -1355,15 +1326,23 @@ class _DraftAttachmentsSection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                l10n.draftAttachmentsLabel,
-                style: context.textTheme.p,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      l10n.draftAttachmentsLabel,
+                      style: context.textTheme.fieldLabelSecondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.xs),
+                  Text(
+                    '${l10n.commonBulletSymbol}$attachmentCount',
+                    style: context.textTheme.metadata,
+                  ),
+                ],
               ),
-            ),
-            SizedBox(width: context.spacing.xs),
-            Text(
-              '${l10n.commonBulletSymbol}$attachmentCount',
-              style: context.textTheme.muted,
             ),
             SizedBox(width: context.spacing.xs),
             _DraftComposerIconButton(

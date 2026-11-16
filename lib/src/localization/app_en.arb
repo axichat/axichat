@@ -1,6 +1,6 @@
 {
   "chatAxichatInviteAddCompact": "Add Axichat invitation",
-  "conversationAccountXmppOnly": "XMPP only",
+  "conversationAccountXmppOnly": "Email unavailable on this device.",
   "conversationAccountEmailOnly": "Email only",
   "conversationAccountMixedTransports": "Mixed recipients not supported",
   "conversationAccountDisabled": "Disabled in Settings",
@@ -463,6 +463,7 @@
   "chatComposerSemantics": "Message input",
   "draftSaved": "Draft saved",
   "draftAutosaved": "Autosaved",
+  "draftAutosaving": "Saving…",
   "draftAutosave": "Autosave",
   "draftErrorTitle": "Whoops",
   "draftNoRecipients": "No recipients",

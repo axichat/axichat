@@ -14,6 +14,7 @@ class AxiAdaptiveRow extends StatelessWidget {
     required this.trailing,
     this.allowLeadingWrap = false,
     this.wrapWhenNeeded = true,
+    this.wrapWhenBothLong = false,
     this.mainAxisSize = MainAxisSize.max,
     this.spacing,
   });
@@ -22,6 +23,7 @@ class AxiAdaptiveRow extends StatelessWidget {
   final Widget trailing;
   final bool allowLeadingWrap;
   final bool wrapWhenNeeded;
+  final bool wrapWhenBothLong;
   final MainAxisSize mainAxisSize;
   final double? spacing;
 
@@ -30,6 +32,7 @@ class AxiAdaptiveRow extends StatelessWidget {
     spacing: spacing ?? context.spacing.s,
     allowLeadingWrap: allowLeadingWrap,
     wrapWhenNeeded: wrapWhenNeeded,
+    wrapWhenBothLong: wrapWhenBothLong,
     mainAxisSize: mainAxisSize,
     textDirection: Directionality.of(context),
     leading: leading,
@@ -42,6 +45,7 @@ class _AdaptiveRowLayout extends MultiChildRenderObjectWidget {
     required this.spacing,
     required this.allowLeadingWrap,
     required this.wrapWhenNeeded,
+    required this.wrapWhenBothLong,
     required this.mainAxisSize,
     required this.textDirection,
     required Widget leading,
@@ -51,6 +55,7 @@ class _AdaptiveRowLayout extends MultiChildRenderObjectWidget {
   final double spacing;
   final bool allowLeadingWrap;
   final bool wrapWhenNeeded;
+  final bool wrapWhenBothLong;
   final MainAxisSize mainAxisSize;
   final TextDirection textDirection;
 
@@ -60,6 +65,7 @@ class _AdaptiveRowLayout extends MultiChildRenderObjectWidget {
     textDirection: textDirection,
     allowLeadingWrap: allowLeadingWrap,
     wrapWhenNeeded: wrapWhenNeeded,
+    wrapWhenBothLong: wrapWhenBothLong,
     mainAxisSize: mainAxisSize,
   );
 
@@ -72,6 +78,7 @@ class _AdaptiveRowLayout extends MultiChildRenderObjectWidget {
       ..mainAxisSize = mainAxisSize
       ..allowLeadingWrap = allowLeadingWrap
       ..wrapWhenNeeded = wrapWhenNeeded
+      ..wrapWhenBothLong = wrapWhenBothLong
       ..spacing = spacing
       ..textDirection = textDirection;
   }
@@ -87,11 +94,13 @@ class _RenderAdaptiveRow extends RenderBox
     required double spacing,
     required bool allowLeadingWrap,
     required bool wrapWhenNeeded,
+    required bool wrapWhenBothLong,
     required MainAxisSize mainAxisSize,
     required TextDirection textDirection,
   }) : _mainAxisSize = mainAxisSize,
        _allowLeadingWrap = allowLeadingWrap,
        _wrapWhenNeeded = wrapWhenNeeded,
+       _wrapWhenBothLong = wrapWhenBothLong,
        _spacing = spacing,
        _textDirection = textDirection;
 
@@ -114,6 +123,24 @@ class _RenderAdaptiveRow extends RenderBox
     if (_wrapWhenNeeded == value) return;
     _wrapWhenNeeded = value;
     markNeedsLayout();
+  }
+
+  bool _wrapWhenBothLong;
+  set wrapWhenBothLong(bool value) {
+    if (_wrapWhenBothLong == value) return;
+    _wrapWhenBothLong = value;
+    markNeedsLayout();
+  }
+
+  bool _shouldWrap(BoxConstraints constraints, Size leading, Size trailing) {
+    if (!_wrapWhenNeeded ||
+        leading.width + _spacing + trailing.width <= constraints.maxWidth) {
+      return false;
+    }
+    if (!_wrapWhenBothLong) return true;
+    final availableWidth = math.max(0.0, constraints.maxWidth - _spacing);
+    return leading.width > availableWidth / 2 &&
+        trailing.width > availableWidth / 2;
   }
 
   BoxConstraints _leadingConstraints(
@@ -161,7 +188,7 @@ class _RenderAdaptiveRow extends RenderBox
         constraints.hasBoundedWidth && _mainAxisSize == MainAxisSize.max
             ? constraints.maxWidth
             : width,
-        _wrapWhenNeeded && width > constraints.maxWidth
+        _shouldWrap(constraints, leading, trailing)
             ? leading.height + _spacing + trailing.height
             : math.max(leading.height, trailing.height),
       ),
@@ -193,7 +220,10 @@ class _RenderAdaptiveRow extends RenderBox
     var leadingSize = firstChild!.getDryLayout(
       _leadingConstraints(constraints, trailingSize.width),
     );
-    if (!_wrapWhenNeeded && constraints.hasBoundedWidth) {
+    if (constraints.hasBoundedWidth &&
+        (!_wrapWhenNeeded ||
+            _wrapWhenBothLong &&
+                !_shouldWrap(constraints, leadingSize, trailingSize))) {
       final rowConstraints = _singleLineConstraints(
         constraints,
         leadingSize,
@@ -215,7 +245,10 @@ class _RenderAdaptiveRow extends RenderBox
       _leadingConstraints(constraints, trailing.size.width),
       parentUsesSize: true,
     );
-    if (!_wrapWhenNeeded && constraints.hasBoundedWidth) {
+    if (constraints.hasBoundedWidth &&
+        (!_wrapWhenNeeded ||
+            _wrapWhenBothLong &&
+                !_shouldWrap(constraints, leading.size, trailing.size))) {
       final rowConstraints = _singleLineConstraints(
         constraints,
         leading.size,
@@ -225,9 +258,7 @@ class _RenderAdaptiveRow extends RenderBox
       trailing.layout(rowConstraints.trailing, parentUsesSize: true);
     }
     size = _rowSize(constraints, leading.size, trailing.size);
-    final wraps =
-        _wrapWhenNeeded &&
-        leading.size.width + _spacing + trailing.size.width > size.width;
+    final wraps = _shouldWrap(constraints, leading.size, trailing.size);
     (leading.parentData! as _AdaptiveRowParentData).offset = Offset(
       _textDirection == TextDirection.ltr ? 0 : size.width - leading.size.width,
       wraps ? 0 : (size.height - leading.size.height) / 2,

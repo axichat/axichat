@@ -241,51 +241,78 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                     children: [
                       Padding(
                         padding: fieldPadding,
-                        child: Row(
-                          crossAxisAlignment: context.designMode.isRefined
-                              ? CrossAxisAlignment.end
-                              : CrossAxisAlignment.center,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SignupAvatarSelector(
-                              focusNode: _avatarFocusNode,
-                              bytes: avatarState.displayedBytes,
-                              username: _title,
-                              processing: avatarState.isBusy || loading,
-                              showRotationTimer: avatarState.carouselRunning,
-                              rotationStartedAt: avatarState.carouselStartedAt,
-                              rotationDuration:
-                                  AvatarEditorCubit.avatarCarouselInterval,
-                              onTap: _openAvatarEditor,
-                            ),
-                            SizedBox(width: spacing.s),
-                            Expanded(
-                              child: AxiTextFormField(
-                                label: l10n.chatsRoomNamePlaceholder,
-                                placeholder: context.designMode.isRefined
-                                    ? null
-                                    : Text(l10n.chatsRoomNamePlaceholder),
-                                variant: context.designMode.isRefined
-                                    ? AxiInputVariant.outlined
-                                    : AxiInputVariant.ghost,
-                                semanticsLabel: l10n.chatsRoomNamePlaceholder,
-                                focusNode: _titleFocusNode,
-                                autofocus: false,
-                                readOnly: loading,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _submit(),
-                                onChanged: _handleTitleChanged,
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                start: sizing.iconButtonTapTarget + spacing.s,
+                                bottom: spacing.labelGap,
+                              ),
+                              child: AxiSelectionArea(
+                                child: Text(
+                                  l10n.chatsRoomNamePlaceholder,
+                                  style: context.textTheme.fieldLabel,
+                                ),
                               ),
                             ),
+                            Row(
+                              children: [
+                                SignupAvatarSelector(
+                                  focusNode: _avatarFocusNode,
+                                  bytes: avatarState.displayedBytes,
+                                  username: _title,
+                                  processing: avatarState.isBusy || loading,
+                                  showRotationTimer:
+                                      avatarState.carouselRunning,
+                                  rotationStartedAt:
+                                      avatarState.carouselStartedAt,
+                                  rotationDuration:
+                                      AvatarEditorCubit.avatarCarouselInterval,
+                                  onTap: _openAvatarEditor,
+                                ),
+                                SizedBox(width: spacing.s),
+                                Expanded(
+                                  child: AxiTextFormField(
+                                    variant: AxiInputVariant.outlined,
+                                    semanticsLabel:
+                                        l10n.chatsRoomNamePlaceholder,
+                                    focusNode: _titleFocusNode,
+                                    autofocus: false,
+                                    readOnly: loading,
+                                    textInputAction: TextInputAction.done,
+                                    onSubmitted: (_) => _submit(),
+                                    onChanged: _handleTitleChanged,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                start: sizing.iconButtonTapTarget + spacing.s,
+                                top: spacing.xs,
+                              ),
+                              child: PrincipalAccountActionNotice(
+                                messageForAccount: l10n.chatsRoomAccountHint,
+                              ),
+                            ),
+                            if (_validationError != null ||
+                                _creationFailure != null)
+                              Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: sizing.iconButtonTapTarget + spacing.s,
+                                  top: spacing.xs,
+                                ),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    _validationError ??
+                                        _creationFailure!.resolve(l10n),
+                                    style: context.textTheme.error,
+                                  ),
+                                ),
+                              ),
                           ],
-                        ),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.all(spacing.s),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: PrincipalAccountActionNotice(
-                            messageForAccount: l10n.chatsRoomAccountHint,
-                          ),
                         ),
                       ),
                       if (avatarErrorText != null)
@@ -297,25 +324,6 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                               liveRegion: true,
                               child: Text(
                                 avatarErrorText,
-                                style: context.designMode.isRefined
-                                    ? context.textTheme.error
-                                    : context.textTheme.small.copyWith(
-                                        color: context.colorScheme.destructive,
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (_validationError != null || _creationFailure != null)
-                        Padding(
-                          padding: errorPadding,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _validationError ??
-                                    _creationFailure!.resolve(l10n),
                                 style: context.designMode.isRefined
                                     ? context.textTheme.error
                                     : context.textTheme.small.copyWith(

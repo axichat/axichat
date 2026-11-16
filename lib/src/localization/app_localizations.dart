@@ -114,7 +114,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountXmppOnly.
   ///
   /// In en, this message translates to:
-  /// **'XMPP only'**
+  /// **'Email unavailable on this device.'**
   String get conversationAccountXmppOnly;
 
   /// No description provided for @conversationAccountEmailOnly.
@@ -2174,6 +2174,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Autosaved'**
   String get draftAutosaved;
+
+  /// No description provided for @draftAutosaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get draftAutosaving;
 
   /// No description provided for @draftAutosave.
   ///

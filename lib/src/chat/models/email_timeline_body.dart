@@ -949,11 +949,14 @@ final class EmailTimelineBody {
           sender.local.isNotEmpty &&
           sender.domain.isNotEmpty &&
           sender.resource.isEmpty &&
-          DateFormat(
-                'MMM d, yyyy, h:mm a',
-                'en_US',
-              ).tryParseStrict(line.substring(0, senderStart), true) !=
-              null;
+          const ['MMM d, yyyy, h:mm a', "MMM d, yyyy 'at' h:mm a"].any(
+            (format) =>
+                DateFormat(
+                  format,
+                  'en_US',
+                ).tryParseStrict(line.substring(0, senderStart), true) !=
+                null,
+          );
     }
     if (!line.endsWith(' wrote:') ||
         line.length <= 'On '.length + ' wrote:'.length) {

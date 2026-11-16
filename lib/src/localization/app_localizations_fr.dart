@@ -12,7 +12,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatAxichatInviteAddCompact => 'Ajouter une invitation Axichat';
 
   @override
-  String get conversationAccountXmppOnly => 'XMPP uniquement';
+  String get conversationAccountXmppOnly =>
+      'E-mail indisponible sur cet appareil.';
 
   @override
   String get conversationAccountEmailOnly => 'E-mail uniquement';
@@ -1202,6 +1203,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftAutosaved => 'Enregistré automatiquement';
+
+  @override
+  String get draftAutosaving => 'Enregistrement…';
 
   @override
   String get draftAutosave => 'Enregistrement automatique';
