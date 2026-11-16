@@ -8,6 +8,7 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:punycoder/punycoder.dart' as idn;
 
 String xmppDomainToAscii(String raw) {
   var domain = raw.trim().toLowerCase();
@@ -196,7 +197,8 @@ String? validatedAccountAddress(String? raw) {
 String? validatedEmailAddress(String? raw) {
   final address = normalizeAddress(raw);
   if (address == null ||
-      address.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f)) {
+      address.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f) ||
+      RegExp(r'\s').hasMatch(address)) {
     return null;
   }
   final parts = addressAutocompleteParts(address);
@@ -208,11 +210,39 @@ String? validatedEmailAddress(String? raw) {
     return null;
   }
   try {
-    xmppDomainToAscii(parts.domainPart);
+    _emailDomainToAscii(parts.domainPart);
     return address;
   } on FormatException {
     return null;
   }
+}
+
+String _emailDomainToAscii(String domain) {
+  if (domain.startsWith('[') || InternetAddress.tryParse(domain) != null) {
+    return xmppDomainToAscii(domain);
+  }
+  if (utf8.encode(domain).length > 1023) {
+    throw const FormatException('The email domain exceeds its length limit.');
+  }
+  for (final label in domain.split(RegExp(r'[.\u3002\uFF0E\uFF61]'))) {
+    final runes = label.runes.toList(growable: false);
+    if (label.startsWith('-') ||
+        label.endsWith('-') ||
+        (runes.length >= 4 &&
+            runes[2] == 0x2d &&
+            runes[3] == 0x2d &&
+            (runes.any((rune) => rune > 0x7f) ||
+                !label.toLowerCase().startsWith('xn--')))) {
+      throw const FormatException(
+        'The email domain contains an invalid label.',
+      );
+    }
+  }
+  final ascii = idn.domainToAscii(domain);
+  if (ascii.isEmpty) {
+    throw const FormatException('The email domain is empty.');
+  }
+  return ascii.endsWith('.') ? ascii.substring(0, ascii.length - 1) : ascii;
 }
 
 String? validatedMucRoomAddress(String? raw) {
@@ -385,8 +415,8 @@ bool isOwnEmailDeliveryAddress({
   final account = addressAutocompleteParts(validatedEmailAddress(accountJid));
   final candidate = addressAutocompleteParts(validatedEmailAddress(address));
   if (account == null || candidate == null) return false;
-  final domain = xmppDomainToAscii(account.domainPart);
-  if (xmppDomainToAscii(candidate.domainPart) != domain) return false;
+  final domain = _emailDomainToAscii(account.domainPart);
+  if (_emailDomainToAscii(candidate.domainPart) != domain) return false;
   final local = account.localPart.toLowerCase();
   final incoming = candidate.localPart.toLowerCase();
   if (incoming == local) return true;

@@ -6928,10 +6928,7 @@ class EmailService {
     required String? subject,
     required String? htmlBody,
   }) {
-    final quotedContent = ChatSubjectCodec.splitDisplayBody(
-      body: quotedMessage.body,
-      subject: quotedMessage.subject,
-    );
+    final quotedContent = quotedMessage.readableParts;
     final envelope = syntheticReplyEnvelope(
       body: body,
       subject: subject,

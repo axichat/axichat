@@ -11624,10 +11624,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required String chatId,
   }) {
     if (quotedDraft == null || quotedDraft.chatId == chatId) return body;
-    final content = ChatSubjectCodec.splitDisplayBody(
-      body: quotedDraft.plainText,
-      subject: quotedDraft.subject,
-    );
+    final content = quotedDraft.readableParts;
     return composeSyntheticReplyBody(
       body: body,
       quotedText: syntheticReplyQuotedText(
@@ -11646,10 +11643,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (quotedDraft == null || quotedDraft.chatId == chatId) {
       return (attachment: attachment, htmlCaption: htmlCaption);
     }
-    final content = ChatSubjectCodec.splitDisplayBody(
-      body: quotedDraft.plainText,
-      subject: quotedDraft.subject,
-    );
+    final content = quotedDraft.readableParts;
     final quotedText = syntheticReplyQuotedText(
       quotedSubject: content.subject,
       quotedBody: content.body,

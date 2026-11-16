@@ -122,6 +122,7 @@ dependencies:
   widgetbook: ^3.23.0
   flutter_animate: ^4.5.2
   pointycastle: ^3.9.1
+  punycoder: ^0.3.0
 dependency_overrides:
   uuid: ^4.4.0
   pinenacl: ^0.6.0

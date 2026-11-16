@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -797,10 +796,7 @@ final class DraftQuoteSnapshot {
         peerJid == null) {
       return null;
     }
-    final content = ChatSubjectCodec.splitDisplayBody(
-      body: message.plainText,
-      subject: message.subject,
-    );
+    final content = message.readableParts;
     return DraftQuoteSnapshot._(
       sourceAccountJid: accountJid,
       sourcePeerJid: peerJid,
