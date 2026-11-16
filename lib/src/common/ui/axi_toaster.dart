@@ -205,8 +205,7 @@ class _AxiToasterState extends State<ShadToaster>
         toast?.offset ??
         toastTheme.offset ??
         Offset(context.spacing.m, switch (alignment.y) {
-          < 0 =>
-            context.spacing.m + safePadding.top + context.sizing.appBarHeight,
+          < 0 => context.spacing.m + safePadding.top,
           > 0 => safePadding.bottom,
           _ => context.spacing.m,
         });
