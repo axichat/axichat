@@ -1425,12 +1425,6 @@ class _ChatScaffoldBody extends StatelessWidget {
         );
         return _ChatRouteOverlayStack(
           chatMainBody: chatMainBody,
-          onSelectAccount:
-              chatEntity?.canChooseConversationAccount == true &&
-                  !owner._inlineComposerEditingLocked &&
-                  !owner._inlineSendDispatching
-              ? owner._selectConversationAccount
-              : null,
           onCloseRoute: owner._returnToMainRoute,
           currentRoute: owner._chatRoute,
           previousRoute: owner._previousChatRoute,

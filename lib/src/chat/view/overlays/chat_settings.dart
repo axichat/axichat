@@ -7,7 +7,6 @@ class _ChatSettingsButtons extends StatelessWidget {
   const _ChatSettingsButtons({
     required this.state,
     required this.onViewFilterChanged,
-    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -18,7 +17,6 @@ class _ChatSettingsButtons extends StatelessWidget {
 
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
@@ -100,8 +98,6 @@ class _ChatSettingsButtons extends StatelessWidget {
                 _ChatSettingsAddress(
                   label: l10n.chatSettingsSendingFrom,
                   address: accountJid,
-                  onPressed: onSelectAccount,
-                  showAccountPicker: chat.canChooseConversationAccount,
                 ),
             ],
           ),
@@ -429,17 +425,10 @@ class _ChatSettingsButtons extends StatelessWidget {
 }
 
 class _ChatSettingsAddress extends StatelessWidget {
-  const _ChatSettingsAddress({
-    required this.label,
-    required this.address,
-    this.onPressed,
-    this.showAccountPicker = false,
-  });
+  const _ChatSettingsAddress({required this.label, required this.address});
 
   final String label;
   final String address;
-  final VoidCallback? onPressed;
-  final bool showAccountPicker;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -447,10 +436,7 @@ class _ChatSettingsAddress extends StatelessWidget {
     spacing: context.spacing.xs,
     children: [
       AxiSelectionArea(child: Text(label, style: context.textTheme.metadata)),
-      if (showAccountPicker)
-        ConversationAccountButton(address: address, onPressed: onPressed)
-      else
-        SelectableText(address, style: context.textTheme.body),
+      SelectableText(address, style: context.textTheme.body),
     ],
   );
 }
@@ -475,11 +461,7 @@ class _ChatSettingsSection extends StatelessWidget {
       children: [
         if (showDivider) ...[
           SizedBox(height: spacing.m),
-          ShadSeparator.horizontal(
-            color: context.borderSide.color,
-            thickness: context.borderSide.width,
-            margin: EdgeInsets.symmetric(horizontal: spacing.l),
-          ),
+          const AxiModalEdgeDivider(),
         ],
         Padding(
           padding: EdgeInsets.symmetric(
@@ -614,11 +596,7 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ShadSeparator.horizontal(
-            color: context.borderSide.color,
-            thickness: context.borderSide.width,
-            margin: EdgeInsets.symmetric(horizontal: spacing.m),
-          ),
+          const AxiModalEdgeDivider(),
           Semantics(
             expanded: _expanded,
             child: AxiListButton(

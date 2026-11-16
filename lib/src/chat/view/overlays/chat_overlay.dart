@@ -166,18 +166,24 @@ class _ChatSubrouteShell extends StatelessWidget {
     required this.title,
     required this.onCloseRoute,
     required this.child,
+    this.leadingCloseButton = false,
   });
 
   final String title;
   final VoidCallback onCloseRoute;
   final Widget child;
+  final bool leadingCloseButton;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ChatIndexedHeader(title: title, onClose: onCloseRoute),
+        _ChatIndexedHeader(
+          title: title,
+          onClose: onCloseRoute,
+          leadingCloseButton: leadingCloseButton,
+        ),
         Expanded(child: child),
       ],
     );
@@ -185,14 +191,45 @@ class _ChatSubrouteShell extends StatelessWidget {
 }
 
 class _ChatIndexedHeader extends StatelessWidget {
-  const _ChatIndexedHeader({required this.title, required this.onClose});
+  const _ChatIndexedHeader({
+    required this.title,
+    required this.onClose,
+    this.leadingCloseButton = false,
+  });
 
   final String title;
   final VoidCallback onClose;
+  final bool leadingCloseButton;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    if (leadingCloseButton) {
+      return AxiAppBar(
+        showTitle: false,
+        leading: Row(
+          children: [
+            AxiIconButton.ghost(
+              iconData: LucideIcons.x,
+              semanticLabel: context.l10n.commonClose,
+              tooltip: context.l10n.commonClose,
+              onPressed: onClose,
+            ),
+            SizedBox(width: spacing.s),
+            Expanded(
+              child: AxiSelectionArea(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.pageTitleTextStyle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (context.designMode.isRefined) {
       return AxiAppBar(
         showTitle: false,
@@ -251,7 +288,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
     required this.onCloseRoute,
     required this.state,
     required this.onViewFilterChanged,
-    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -263,7 +299,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
   final VoidCallback onCloseRoute;
   final ChatState state;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final ValueChanged<bool> onSpamToggle;
   final VoidCallback? onRenameContact;
@@ -280,9 +315,9 @@ class _ChatSettingsOverlay extends StatelessWidget {
         child: _ChatSubrouteShell(
           title: context.l10n.chatSettings,
           onCloseRoute: onCloseRoute,
+          leadingCloseButton: true,
           child: _ChatSettingsButtons(
             state: state,
-            onSelectAccount: onSelectAccount,
             onViewFilterChanged: onViewFilterChanged,
             onNotificationBehaviorChanged: onNotificationBehaviorChanged,
             onSpamToggle: onSpamToggle,
@@ -533,7 +568,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
-    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -561,7 +595,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -596,7 +629,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
           },
           child: _ChatRouteOverlaySwitcher(
             currentRoute: currentRoute,
-            onSelectAccount: onSelectAccount,
             onCloseRoute: onCloseRoute,
             chatEntity: chatEntity,
             state: state,
@@ -662,7 +694,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
-    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -685,7 +716,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -707,7 +737,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
       ),
       ChatRouteIndex.settings => _ChatSettingsOverlay(
         onCloseRoute: onCloseRoute,
-        onSelectAccount: onSelectAccount,
         state: state,
         onViewFilterChanged: onViewFilterChanged,
         onNotificationBehaviorChanged: onNotificationBehaviorChanged,
@@ -747,7 +776,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
     required this.onOriginalEmailContentRequested,
     required this.onAddRecipientFromChat,
     required this.onViewFilterChanged,
-    required this.onSelectAccount,
     required this.onNotificationBehaviorChanged,
     required this.onSpamToggle,
     required this.onRenameContact,
@@ -777,7 +805,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   onOriginalEmailContentRequested;
   final Future<bool> Function(chat_models.Chat chat) onAddRecipientFromChat;
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final VoidCallback? onSelectAccount;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
@@ -816,7 +843,6 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
         key: chatRouteKey,
         child: _ChatRouteOverlayChild(
           currentRoute: currentRoute,
-          onSelectAccount: onSelectAccount,
           onCloseRoute: onCloseRoute,
           chatEntity: chatEntity,
           state: state,
