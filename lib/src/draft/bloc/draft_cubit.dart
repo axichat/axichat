@@ -1410,7 +1410,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       effectiveSubject = reply.subject;
       trimmedBody = reply.body;
       htmlBody = syntheticReplyHtmlBody(
-        body: reply.body,
+        authoredBody: assembled.plainText,
         htmlBody: assembled.htmlBody,
         quotedText: syntheticReplyQuotedText(
           quotedSubject: snapshot.subject,
@@ -1608,10 +1608,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (snapshot != null) {
         if (quotedMessage != null) {
           quotedMessage = quotedMessage.copyWith(
-            body: syntheticReplyQuotedText(
-              quotedSubject: snapshot.subject,
-              quotedBody: snapshot.body,
-            ),
+            body: snapshot.body,
             subject: snapshot.subject,
             htmlBody: null,
           );
@@ -1630,7 +1627,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           );
           if (htmlBody != null) {
             targetHtml = syntheticReplyHtmlBody(
-              body: replyBody,
+              authoredBody: assembled.plainText,
               htmlBody: htmlBody,
               quotedText: quotedText,
             );
@@ -1640,7 +1637,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (!isXmppMessageContentWithinLimits(
         text: targetBody,
         htmlBody: targetHtml,
-        quotedBody: quotedMessage?.body,
+        quotedBody: quotedMessage?.readableText,
       )) {
         throw const DraftSendContentTooLongException();
       }
@@ -1656,7 +1653,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               ? targetBody
               : attachmentsForSend[index].caption?.trim() ?? '',
           htmlBody: appliesCaption ? targetHtml : null,
-          quotedBody: index == 0 && !separateText ? quotedMessage?.body : null,
+          quotedBody: index == 0 && !separateText
+              ? quotedMessage?.readableText
+              : null,
         )) {
           throw const DraftSendContentTooLongException();
         }

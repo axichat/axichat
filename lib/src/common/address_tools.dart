@@ -193,6 +193,28 @@ String? validatedAccountAddress(String? raw) {
   }
 }
 
+String? validatedEmailAddress(String? raw) {
+  final address = normalizeAddress(raw);
+  if (address == null ||
+      address.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f)) {
+    return null;
+  }
+  final parts = addressAutocompleteParts(address);
+  if (parts == null ||
+      RegExp(r'''[\s"(),:;<>@\[\]\\]''').hasMatch(parts.localPart) ||
+      parts.localPart.startsWith('.') ||
+      parts.localPart.endsWith('.') ||
+      parts.localPart.contains('..')) {
+    return null;
+  }
+  try {
+    xmppDomainToAscii(parts.domainPart);
+    return address;
+  } on FormatException {
+    return null;
+  }
+}
+
 String? validatedMucRoomAddress(String? raw) {
   final parsed = parseJid(raw);
   if (parsed == null ||
@@ -360,13 +382,13 @@ bool isOwnEmailDeliveryAddress({
   required String accountJid,
   required String address,
 }) {
-  final account = parseJid(validatedAccountAddress(accountJid));
-  final candidate = parseJid(validatedAccountAddress(address));
+  final account = addressAutocompleteParts(validatedEmailAddress(accountJid));
+  final candidate = addressAutocompleteParts(validatedEmailAddress(address));
   if (account == null || candidate == null) return false;
-  final domain = xmppDomainToAscii(account.domain);
-  if (xmppDomainToAscii(candidate.domain) != domain) return false;
-  final local = account.local.toLowerCase();
-  final incoming = candidate.local.toLowerCase();
+  final domain = xmppDomainToAscii(account.domainPart);
+  if (xmppDomainToAscii(candidate.domainPart) != domain) return false;
+  final local = account.localPart.toLowerCase();
+  final incoming = candidate.localPart.toLowerCase();
   if (incoming == local) return true;
   if (domain != EndpointConfig.axiImDomain) return false;
   final tagStart = incoming.indexOf('+', incoming.startsWith('+') ? 1 : 0);

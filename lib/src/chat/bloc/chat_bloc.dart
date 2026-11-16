@@ -11661,7 +11661,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return (
       attachment: attachment.copyWith(caption: caption),
       htmlCaption: syntheticReplyHtmlBody(
-        body: caption,
+        authoredBody: attachment.caption ?? '',
         htmlBody: htmlCaption,
         quotedText: quotedText,
       ),

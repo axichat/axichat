@@ -29,7 +29,7 @@ List<String> resolveEmailReplyAllRecipients({
   required String headers,
   required String accountJid,
 }) {
-  if (validatedAccountAddress(accountJid) == null ||
+  if (validatedEmailAddress(accountJid) == null ||
       utf8.encode(headers).length >= _emailRawHeadersMaxBytes) {
     throw const FormatException('Reply recipients are unavailable.');
   }
@@ -156,7 +156,7 @@ List<String> _mailboxAddresses(String value) {
     } else {
       address = token.value.trim();
     }
-    final valid = validatedAccountAddress(address);
+    final valid = validatedEmailAddress(address);
     if (valid == null) throw const FormatException('Invalid mailbox address.');
     addresses.add(valid.toLowerCase());
   }

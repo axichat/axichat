@@ -6147,6 +6147,7 @@ class EmailService {
       body: attachment.caption?.trim() ?? '',
       subject: subject,
       quotedDraft: quotedDraft,
+      htmlBody: htmlCaption,
     );
     final effectiveSubject = syntheticReply?.subject ?? subject;
     _validateOutgoingSubject(effectiveSubject);
@@ -6949,7 +6950,7 @@ class EmailService {
       subject: envelope.subject,
       body: normalizedBody,
       htmlBody: syntheticReplyHtmlBody(
-        body: normalizedBody,
+        authoredBody: body,
         htmlBody: htmlBody,
         quotedText: quotedText,
       ),
@@ -17195,7 +17196,7 @@ class EmailService {
 
   Future<List<String>> _replyAllAddressesForMessage(Message message) async {
     final source = await _storedReplySource(message);
-    final accountJid = validatedAccountAddress(source.chat.accountJid);
+    final accountJid = validatedEmailAddress(source.chat.accountJid);
     if (accountJid == null) {
       throw const FormatException('Reply account is unavailable.');
     }
@@ -17212,7 +17213,7 @@ class EmailService {
         throw const FormatException('Reply account is unavailable.');
       }
       final nativeAccountJid = await _validatedDeltaAccountAddress(accountId);
-      if (!sameBareAddress(accountJid, nativeAccountJid)) {
+      if (!sameNormalizedAddressValue(accountJid, nativeAccountJid)) {
         throw const FormatException('Reply account does not own the message.');
       }
       headers = await _transport.getMessageReplyHeaders(

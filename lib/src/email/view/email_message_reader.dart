@@ -144,7 +144,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
         .share(
           shareParamsForContext(
             context,
-            text: view.readableText,
+            text: view.plainText,
             subject: view.message.subject,
           ),
         )
@@ -428,7 +428,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                       : () => _copyText(view.readableText),
                                   onShare:
                                       _sharing == null &&
-                                          view.readableText.isNotEmpty
+                                          view.plainText.isNotEmpty
                                       ? () => _share(view)
                                       : null,
                                   shareLoading: _sharing != null,

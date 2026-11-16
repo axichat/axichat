@@ -1124,30 +1124,14 @@ class ChatsCubit extends Cubit<ChatsState> {
   }) async {
     final chat = await _xmppService.loadChat(conversationId);
     if (chat == null ||
+        chat.chatId != conversationId ||
         !SystemShareTargetService.isEligibleChat(
           chat,
           smtpEnabled: smtpEnabled,
         )) {
       return null;
     }
-    final owner = validatedBareAddress(chat.accountJid)?.toLowerCase();
-    if (owner == null) return null;
-    try {
-      final target = await resolveConversationRecipient(
-        target: Contact.chat(
-          chat: chat,
-          shareSignatureEnabled: chat.shareSignatureEnabled == true,
-        ),
-        accountAddress: owner,
-      );
-      return target.chat;
-    } on XmppException {
-      return null;
-    } on EmailProvisioningException {
-      return null;
-    } on EmailServiceException {
-      return null;
-    }
+    return chat;
   }
 
   Future<void> openImportantMessage({

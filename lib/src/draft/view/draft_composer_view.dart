@@ -857,41 +857,17 @@ class _DraftAutosaveStatus extends StatelessWidget {
   }
 }
 
-class _DraftTaskDropRegion extends StatelessWidget {
+class _DraftTaskDropRegion extends StatefulWidget {
   const _DraftTaskDropRegion({required this.child, this.onTaskDropped});
 
   final Widget child;
   final ValueChanged<CalendarDragPayload>? onTaskDropped;
 
   @override
-  Widget build(BuildContext context) {
-    final onTaskDropped = this.onTaskDropped;
-    if (onTaskDropped == null) {
-      return child;
-    }
-    return _ActiveDraftTaskDropRegion(
-      onTaskDropped: onTaskDropped,
-      child: child,
-    );
-  }
+  State<_DraftTaskDropRegion> createState() => _DraftTaskDropRegionState();
 }
 
-class _ActiveDraftTaskDropRegion extends StatefulWidget {
-  const _ActiveDraftTaskDropRegion({
-    required this.child,
-    required this.onTaskDropped,
-  });
-
-  final Widget child;
-  final ValueChanged<CalendarDragPayload> onTaskDropped;
-
-  @override
-  State<_ActiveDraftTaskDropRegion> createState() =>
-      _ActiveDraftTaskDropRegionState();
-}
-
-class _ActiveDraftTaskDropRegionState
-    extends State<_ActiveDraftTaskDropRegion> {
+class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
   CalendarDragPayload? _hoverPayload;
   Offset? _localPosition;
   final Object _composeTaskDragHoverToken = Object();
@@ -912,30 +888,17 @@ class _ActiveDraftTaskDropRegionState
     );
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final CalendarTaskOffGridDragController offGridDragController = context
-        .read<CalendarTaskOffGridDragController>();
-    if (_offGridDragController == offGridDragController) {
+  void _updateHover(DragTargetDetails<CalendarDragPayload> details) {
+    if (widget.onTaskDropped == null) {
+      _handleLeave(details.data);
       return;
     }
-    _offGridDragController?.setRegionActive(
-      region: CalendarTaskOffGridDragRegion.composeWindow,
-      token: _composeTaskDragHoverToken,
-      isActive: false,
-    );
-    _offGridDragController = offGridDragController;
-    if (_hoverPayload != null) {
-      _offGridDragController?.setRegionActive(
-        region: CalendarTaskOffGridDragRegion.composeWindow,
-        token: _composeTaskDragHoverToken,
-        isActive: true,
-      );
+    final CalendarTaskOffGridDragController offGridDragController = context
+        .read<CalendarTaskOffGridDragController>();
+    if (_offGridDragController != offGridDragController) {
+      _setComposeTaskDragHover(false);
+      _offGridDragController = offGridDragController;
     }
-  }
-
-  void _updateHover(DragTargetDetails<CalendarDragPayload> details) {
     final RenderBox? box = _box;
     final Offset local = box != null
         ? box.globalToLocal(details.offset)
@@ -959,7 +922,7 @@ class _ActiveDraftTaskDropRegionState
   }
 
   void _handleDrop(DragTargetDetails<CalendarDragPayload> details) {
-    widget.onTaskDropped(details.data);
+    widget.onTaskDropped?.call(details.data);
     _handleLeave(details.data);
   }
 
@@ -981,6 +944,9 @@ class _ActiveDraftTaskDropRegionState
     return DragTarget<CalendarDragPayload>(
       hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
+        if (widget.onTaskDropped == null) {
+          return false;
+        }
         _updateHover(details);
         return true;
       },
@@ -988,8 +954,10 @@ class _ActiveDraftTaskDropRegionState
       onAcceptWithDetails: _handleDrop,
       onLeave: _handleLeave,
       builder: (context, candidates, _) {
-        final hovering = candidates.isNotEmpty || _hoverPayload != null;
-        final payload = _hoverPayload;
+        final hovering =
+            widget.onTaskDropped != null &&
+            (candidates.isNotEmpty || _hoverPayload != null);
+        final payload = widget.onTaskDropped == null ? null : _hoverPayload;
         final Offset? anchor = _localPosition;
         final RenderBox? box = _box;
         final Size? regionSize = box?.size;
@@ -1008,18 +976,17 @@ class _ActiveDraftTaskDropRegionState
           ),
           child: widget.child,
         );
-        if (payload == null || anchor == null || regionSize == null) {
-          return highlight;
-        }
         return Stack(
+          fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: [
             highlight,
-            _TaskDragGhostOverlay(
-              payload: payload,
-              anchor: anchor,
-              regionSize: regionSize,
-            ),
+            if (payload != null && anchor != null && regionSize != null)
+              _TaskDragGhostOverlay(
+                payload: payload,
+                anchor: anchor,
+                regionSize: regionSize,
+              ),
           ],
         );
       },

@@ -361,23 +361,32 @@ class SystemShareTargetService {
   }
 
   static bool isEligibleChat(Chat chat, {required bool smtpEnabled}) {
-    if (validatedBareAddress(chat.accountJid) == null ||
-        validatedBareAddress(chat.peerJid) == null ||
-        chat.isDetachedArchive ||
+    if (chat.isDetachedArchive ||
         chat.provisional ||
         chat.hidden ||
         chat.archived ||
         chat.spam ||
-        chat.isAxichatWelcomeThread) {
-      return false;
-    }
-    if (chat.type == ChatType.note) {
+        chat.isAxichatWelcomeThread ||
+        chat.type == ChatType.note) {
       return false;
     }
     if (chat.defaultTransport.isEmail) {
-      return smtpEnabled;
+      return smtpEnabled &&
+          validatedEmailAddress(chat.accountJid) != null &&
+          validatedEmailAddress(chat.peerJid) != null;
     }
-    return chat.defaultTransport.isXmpp;
+    final peer = parseJid(chat.peerJid);
+    if (!chat.defaultTransport.isXmpp ||
+        validatedAccountAddress(chat.accountJid) == null ||
+        peer == null) {
+      return false;
+    }
+    try {
+      xmppDomainToAscii(peer.domain);
+    } on FormatException {
+      return false;
+    }
+    return true;
   }
 
   @visibleForTesting

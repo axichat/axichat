@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:axichat/src/common/html_content.dart';
 
 const syntheticReplySubjectPrefix = 'Re:';
@@ -55,10 +57,9 @@ String composeSyntheticReplyBody({
   if (normalizedQuotedText.isEmpty) {
     return normalizedBody;
   }
-  final quotedBlock = normalizedQuotedText
-      .split('\n')
-      .map((line) => line.isEmpty ? '>' : '> $line')
-      .join('\n');
+  final quotedBlock = LineSplitter.split(
+    normalizedQuotedText,
+  ).map((line) => line.isEmpty ? '>' : '> $line').join('\n');
   if (normalizedBody.isEmpty) {
     return quotedBlock;
   }
@@ -66,19 +67,60 @@ String composeSyntheticReplyBody({
 }
 
 String? syntheticReplyHtmlBody({
-  required String body,
+  required String authoredBody,
   required String? htmlBody,
   required String quotedText,
 }) {
-  final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
-  if (normalizedHtml == null) {
-    return body.trim().isEmpty
-        ? null
-        : HtmlContentCodec.normalizeHtml(HtmlContentCodec.fromPlainText(body));
+  final authoredHtml =
+      HtmlContentCodec.normalizeHtml(htmlBody) ??
+      HtmlContentCodec.fromPlainText(authoredBody);
+  if (quotedText.trim().isEmpty) {
+    return HtmlContentCodec.normalizeHtml(authoredHtml);
   }
-  if (quotedText.trim().isEmpty) return normalizedHtml;
-  return '$normalizedHtml<br /><br /><blockquote>'
-      '${HtmlContentCodec.fromPlainText(quotedText)}</blockquote>';
+  final quote =
+      '<blockquote type="cite">'
+      '${_quotedPlainTextHtml(quotedText)}</blockquote>';
+  return authoredHtml.isEmpty ? quote : '$authoredHtml<br /><br />$quote';
+}
+
+String _quotedPlainTextHtml(String quotedText) {
+  final buffer = StringBuffer();
+  var depth = 0;
+  for (final line in LineSplitter.split(quotedText.trim())) {
+    var offset = 0;
+    var lineDepth = 0;
+    while (offset < line.length && line.codeUnitAt(offset) == 0x3e) {
+      lineDepth++;
+      offset++;
+      if (offset < line.length &&
+          (line.codeUnitAt(offset) == 0x20 ||
+              line.codeUnitAt(offset) == 0x09)) {
+        offset++;
+      }
+    }
+    while (depth > lineDepth) {
+      buffer.write('</blockquote>');
+      depth--;
+    }
+    while (depth < lineDepth) {
+      buffer.write('<blockquote type="cite">');
+      depth++;
+    }
+    final text = line.substring(offset);
+    buffer
+      ..write('<div>')
+      ..write(
+        text.isEmpty
+            ? '<br />'
+            : const HtmlEscape(HtmlEscapeMode.element).convert(text),
+      )
+      ..write('</div>');
+  }
+  while (depth > 0) {
+    buffer.write('</blockquote>');
+    depth--;
+  }
+  return buffer.toString();
 }
 
 ({String subject, String body}) syntheticReplyEnvelope({
