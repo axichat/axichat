@@ -10442,6 +10442,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  String _localMessageText(String text, String? normalizedHtml) {
+    if (text.isNotEmpty) return text;
+    if (normalizedHtml == null) return '';
+    return HtmlContentCodec.toPlainText(normalizedHtml);
+  }
+
+  String _outboundMessageText(String text, String? normalizedHtml) {
+    if (text.isNotEmpty) return text;
+    if (normalizedHtml == null) return '';
+    if (!isMessageHtmlWithinLimit(normalizedHtml)) {
+      throw XmppMessageException();
+    }
+    final converted = HtmlContentCodec.toCompletePlainText(normalizedHtml);
+    if (converted == null) throw XmppMessageException();
+    return converted;
+  }
+
   Future<void> storeLocalMessage({
     required String chatId,
     required String text,
@@ -10468,11 +10485,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatType: resolvedChatType,
     );
     final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
-    final messageText = text.isNotEmpty
-        ? text
-        : (normalizedHtml == null
-              ? ''
-              : HtmlContentCodec.toPlainText(normalizedHtml));
+    final messageText = _localMessageText(text, normalizedHtml);
     final resolvedForwardedFrom = forwardedFromJid?.trim();
     final resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
     final resolvedPseudoData = forwarded
@@ -10666,9 +10679,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     void Function(String messageId)? onLocalMessageStored,
   }) async {
     final operationEpoch = lifecycleEpoch;
+    final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
+    final messageText = _outboundMessageText(text, normalizedHtml);
     if (!isXmppMessageContentWithinLimits(
       subject: subject,
-      text: text,
+      text: messageText,
       htmlBody: htmlBody,
       quotedBody: quotedMessage?.readableText,
     )) {
@@ -10689,12 +10704,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final storePreference = storeLocally ?? true;
     final shouldStore = storePreference && !noStore;
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
-    final messageText = text.isNotEmpty
-        ? text
-        : (normalizedHtml == null
-              ? ''
-              : HtmlContentCodec.toPlainText(normalizedHtml));
     final String? resolvedForwardedFrom = forwardedFromJid?.trim();
     final String? resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
     final Map<String, dynamic>? resolvedPseudoData = forwarded
@@ -11010,10 +11019,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     void Function(String messageId)? onLocalMessageStored,
   }) async {
     final operationEpoch = lifecycleEpoch;
+    final normalizedHtmlCaption = HtmlContentCodec.normalizeHtml(htmlCaption);
+    final captionText = attachment.caption?.trim() ?? '';
+    final caption = localOnly
+        ? _localMessageText(captionText, normalizedHtmlCaption)
+        : _outboundMessageText(captionText, normalizedHtmlCaption);
     if (!localOnly &&
         !isXmppMessageContentWithinLimits(
           subject: subject,
-          text: attachment.caption?.trim() ?? '',
+          text: caption,
           htmlBody: htmlCaption,
           quotedBody: quotedMessage?.readableText,
         )) {
@@ -11034,7 +11048,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             mucStanzaId: null,
           )
         : _outboundReplyIds(message: quotedMessage, chatType: resolvedChatType);
-    final normalizedHtmlCaption = HtmlContentCodec.normalizeHtml(htmlCaption);
     if (!localOnly &&
         !demoOfflineMode &&
         resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
@@ -11090,12 +11103,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         metadataId: metadataId,
       );
     }
-    final captionText = attachment.caption?.trim() ?? '';
-    final caption = captionText.isNotEmpty
-        ? captionText
-        : (normalizedHtmlCaption == null
-              ? ''
-              : HtmlContentCodec.toPlainText(normalizedHtmlCaption));
     final content = ChatSubjectCodec.splitDisplayBody(
       body: caption,
       subject: subject,
@@ -18945,7 +18952,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _LinkMediaProbeResponse response, {
     required bool allowHttp,
   }) sync* {
-    final document = html_parser.parse(
+    final document = HtmlContentCodec.parseDocument(
       utf8.decode(response.bodyBytes, allowMalformed: true),
     );
     final seen = <String>{};

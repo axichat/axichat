@@ -9,7 +9,10 @@ import 'package:axichat/src/common/url_safety.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:html/dom.dart' as dom;
+import 'package:html/dom_parsing.dart' as dom_parsing;
 import 'package:html/parser.dart' as html_parser;
+// ignore: implementation_imports
+import 'package:html/src/treebuilder.dart' as html_tree;
 import 'package:xml/xml.dart' as xml;
 
 class HtmlContentCodec {
@@ -497,7 +500,7 @@ pre, code {
     final trimmed = html.trim();
     if (trimmed.isEmpty) return '';
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(trimmed));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(trimmed));
       final buffer = StringBuffer();
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
@@ -517,7 +520,7 @@ pre, code {
     final trimmed = html.trim();
     if (trimmed.isEmpty) return '';
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(trimmed));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(trimmed));
       final buffer = StringBuffer();
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
@@ -568,9 +571,21 @@ pre, code {
     return normalized.isEmpty ? null : normalized;
   }
 
-  static String toPlainText(String html, {bool includeLinkTargets = true}) {
+  static String toPlainText(String html, {bool includeLinkTargets = true}) =>
+      _plainTextFromHtml(html, includeLinkTargets: includeLinkTargets).text;
+
+  static String? toCompletePlainText(String html) {
+    if (html.length > _maxHtmlInputLength) return null;
+    final result = _plainTextFromHtml(html);
+    return result.exceededBudget ? null : result.text;
+  }
+
+  static ({String text, bool exceededBudget}) _plainTextFromHtml(
+    String html, {
+    bool includeLinkTargets = true,
+  }) {
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(html));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(html));
       final buffer = StringBuffer();
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
@@ -584,9 +599,12 @@ pre, code {
         0,
         includeLinkTargets: includeLinkTargets,
       );
-      return _normalizePlainText(buffer.toString());
+      return (
+        text: _normalizePlainText(buffer.toString()),
+        exceededBudget: html.length > _maxHtmlInputLength || budget.exceeded,
+      );
     } on Exception {
-      return '';
+      return (text: '', exceededBudget: true);
     }
   }
 
@@ -617,7 +635,7 @@ pre, code {
   }
 
   static String toEmailBodyDisplayText(String html) {
-    final document = html_parser.parse(_truncateHtmlInput(html));
+    final document = parseDocument(_truncateHtmlInput(html));
     _limitEmailBodyNodes(
       document.nodes,
       _HtmlNodeBudget(
@@ -685,9 +703,7 @@ pre, code {
     String preparedHtml, {
     bool includeLinkTargets = true,
   }) {
-    final fragment = html_parser.parseFragment(
-      _truncateHtmlInput(preparedHtml),
-    );
+    final fragment = _parseHtmlFragment(_truncateHtmlInput(preparedHtml));
     return _emailDisplayTextFromNodes(
       fragment.nodes,
       includeLinkTargets: includeLinkTargets,
@@ -947,7 +963,7 @@ pre, code {
 
   static List<String> imageSources(String html) {
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(html));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(html));
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
         maxDepth: _maxHtmlDepth,
@@ -1021,7 +1037,7 @@ pre, code {
       return false;
     }
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(trimmed));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(trimmed));
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
         maxDepth: _maxHtmlDepth,
@@ -1063,8 +1079,8 @@ pre, code {
     final body = prepared.document.body;
     return (
       html: body == null
-          ? prepared.document.outerHtml.trim()
-          : body.innerHtml.trim(),
+          ? serializeHtml(prepared.document).trim()
+          : serializeHtml(body, childrenOnly: true).trim(),
       exceededBudget: prepared.exceededBudget,
     );
   }
@@ -1079,7 +1095,7 @@ pre, code {
         allowRemoteImages: allowRemoteImages,
         includeWebViewChrome: true,
       );
-      return document.outerHtml;
+      return serializeHtml(document);
     } on Exception {
       final simplified = simplifyHtmlForWebView(html);
       try {
@@ -1088,7 +1104,7 @@ pre, code {
           allowRemoteImages: allowRemoteImages,
           includeWebViewChrome: true,
         );
-        return fallbackDocument.outerHtml;
+        return serializeHtml(fallbackDocument);
       } on Exception {
         return simplified;
       }
@@ -1100,7 +1116,7 @@ pre, code {
     required bool allowRemoteImages,
     required bool includeWebViewChrome,
   }) {
-    final document = html_parser.parse(_truncateHtmlInput(html));
+    final document = parseDocument(_truncateHtmlInput(html));
     final restoreSubstantialHiddenEmailBody =
         _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes);
     _prepareStaticEmailContentNodes(
@@ -1155,7 +1171,7 @@ pre, code {
 
   static ({dom.Document document, bool exceededBudget})
   _prepareFlutterHtmlDocument(String html, {required bool allowRemoteImages}) {
-    final document = html_parser.parse(_truncateHtmlInput(html));
+    final document = parseDocument(_truncateHtmlInput(html));
     final structuralBudget = _HtmlNodeBudget(
       maxNodes: _maxHtmlNodeCount,
       maxDepth: _maxHtmlDepth,
@@ -1760,7 +1776,12 @@ pre, code {
     required bool allowRemoteImages,
   }) {
     var index = 0;
-    while (index < nodes.length) {
+    final parents = <(List<dom.Node>, int)>[];
+    while (index < nodes.length || parents.isNotEmpty) {
+      if (index >= nodes.length) {
+        (nodes, index) = parents.removeLast();
+        continue;
+      }
       final node = nodes[index];
       if (node is dom.Element) {
         if (_isBlockedWebViewElement(node)) {
@@ -1848,10 +1869,10 @@ pre, code {
         }
       }
       if (node.nodes.isNotEmpty) {
-        _normalizeWebViewNodes(
-          node.nodes,
-          allowRemoteImages: allowRemoteImages,
-        );
+        parents.add((nodes, index + 1));
+        nodes = node.nodes;
+        index = 0;
+        continue;
       }
       index++;
     }
@@ -2475,7 +2496,7 @@ pre, code {
     if (trimmed.isEmpty) {
       return const <dom.Node>[];
     }
-    final fragment = html_parser.parseFragment(_truncateHtmlInput(trimmed));
+    final fragment = _parseHtmlFragment(_truncateHtmlInput(trimmed));
     return _compactFlutterTablePreviewNodeList(fragment.nodes);
   }
 
@@ -3743,54 +3764,50 @@ pre, code {
   }
 
   static void _trimLeadingWebViewNodes(List<dom.Node> nodes) {
-    while (nodes.isNotEmpty && _isLeadingWebViewWhitespaceNode(nodes.first)) {
-      nodes.first.remove();
-    }
-    if (nodes.isEmpty) {
-      return;
-    }
-    final first = nodes.first;
-    if (first is! dom.Element) {
-      return;
-    }
-    _trimLeadingWebViewNodes(first.nodes);
-    if (_isLeadingWebViewWhitespaceNode(first)) {
-      first.remove();
-      _trimLeadingWebViewNodes(nodes);
-    }
-  }
-
-  static bool _isLeadingWebViewWhitespaceNode(dom.Node node) {
-    if (node is dom.Comment) {
-      return true;
-    }
-    if (node is dom.Text) {
-      return node.text.replaceAll('\u00A0', ' ').trim().isEmpty;
-    }
-    if (node is! dom.Element) {
-      return false;
-    }
-    final tag = (node.localName ?? '').toLowerCase();
-    if (tag == 'br') {
-      return true;
-    }
-    if (tag == 'img' || tag == 'video' || tag == 'audio' || tag == 'iframe') {
-      return false;
-    }
-    if (node.nodes.isEmpty) {
-      return true;
-    }
-    for (final child in node.nodes) {
-      if (!_isLeadingWebViewWhitespaceNode(child)) {
-        return false;
+    var index = 0;
+    final parents = <(List<dom.Node>, int, dom.Element)>[];
+    while (true) {
+      if (index >= nodes.length) {
+        if (parents.isEmpty) break;
+        final (siblings, position, element) = parents.removeLast();
+        if (const {
+          'img',
+          'video',
+          'audio',
+          'iframe',
+        }.contains(element.localName?.toLowerCase())) {
+          nodes.clear();
+          nodes = siblings;
+          index = position;
+          break;
+        }
+        nodes = siblings;
+        index = position + 1;
+        continue;
       }
+      final node = nodes[index];
+      if (node is dom.Comment ||
+          node is dom.Text &&
+              node.text.replaceAll('\u00A0', ' ').trim().isEmpty ||
+          node is dom.Element && node.localName?.toLowerCase() == 'br') {
+        index++;
+        continue;
+      }
+      if (node is! dom.Element) break;
+      parents.add((nodes, index, node));
+      nodes = node.nodes;
+      index = 0;
     }
-    return true;
+    nodes.removeRange(0, index);
+    for (final (siblings, position, _) in parents.reversed) {
+      siblings.removeRange(0, position);
+    }
   }
 
   static String? toXhtml(String html) {
+    if (html.length > _maxHtmlInputLength) return null;
     try {
-      final fragment = html_parser.parseFragment(_truncateHtmlInput(html));
+      final fragment = _parseHtmlFragment(_truncateHtmlInput(html));
       final builder = xml.XmlBuilder();
       final budget = _HtmlNodeBudget(
         maxNodes: _maxHtmlNodeCount,
@@ -3800,6 +3817,7 @@ pre, code {
       for (final node in fragment.nodes) {
         _appendXml(builder, node, budget, 0);
       }
+      if (budget.exceeded) return null;
       final encoded = builder.buildFragment().toXmlString();
       final normalized = encoded.trim();
       return normalized.isEmpty ? null : normalized;
@@ -4333,11 +4351,143 @@ pre, code {
         .replaceAll("'", '&#39;');
   }
 
+  static dom.Document parseDocument(String html) =>
+      html_parser.HtmlParser(html, tree: _IndexedHtmlTreeBuilder()).parse();
+
+  static dom.DocumentFragment _parseHtmlFragment(String html) =>
+      html_parser.HtmlParser(
+        html,
+        tree: _IndexedHtmlTreeBuilder(),
+      ).parseFragment();
+
+  static String serializeHtml(dom.Node node, {bool childrenOnly = false}) {
+    final buffer = StringBuffer();
+    final parents = <(Iterator<dom.Node>, String)>[];
+    var children = childrenOnly
+        ? node.nodes.iterator
+        : <dom.Node>[node].iterator;
+    while (true) {
+      if (!children.moveNext()) {
+        if (parents.isEmpty) break;
+        final (siblings, closingTag) = parents.removeLast();
+        buffer.write(closingTag);
+        children = siblings;
+        continue;
+      }
+      final current = children.current;
+      if (current is dom.Element) {
+        final shell = current.clone(false).outerHtml;
+        if (current.nodes.isEmpty) {
+          buffer.write(shell);
+          continue;
+        }
+        final closingTag = dom_parsing.isVoidElement(current.localName)
+            ? ''
+            : '</${current.localName}>';
+        buffer.write(shell.substring(0, shell.length - closingTag.length));
+        final first = current.nodes.first;
+        if (const {'pre', 'textarea', 'listing'}.contains(current.localName) &&
+            first is dom.Text &&
+            first.data.startsWith('\n')) {
+          buffer.write('\n');
+        }
+        parents.add((children, closingTag));
+        children = current.nodes.iterator;
+      } else if (current is dom.Text) {
+        dom_parsing.writeTextNodeAsHtml(buffer, current);
+      } else if (current is dom.Comment) {
+        buffer.write('<!--${current.data}-->');
+      } else if (current is dom.DocumentType) {
+        buffer.write(current);
+      } else {
+        parents.add((children, ''));
+        children = current.nodes.iterator;
+      }
+    }
+    return buffer.toString();
+  }
+
   static String _truncateHtmlInput(String html) {
     if (html.length <= _maxHtmlInputLength) {
       return html;
     }
     return html.substring(0, _maxHtmlInputLength);
+  }
+}
+
+class _IndexedHtmlTreeBuilder extends html_tree.TreeBuilder {
+  _IndexedHtmlTreeBuilder() : super(true);
+
+  late final _indexedOpenElements = _HtmlOpenElements();
+
+  @override
+  List<dom.Element> get openElements => _indexedOpenElements;
+
+  @override
+  bool elementInScope(dynamic target, {String? variant}) {
+    if (target is String &&
+        !_indexedOpenElements.containsName(target) &&
+        openElements.isNotEmpty &&
+        openElements.first.localName == 'html' &&
+        openElements.first.namespaceUri == HtmlContentCodec._htmlNamespaceUri &&
+        const {null, 'button', 'list', 'table', 'select'}.contains(variant)) {
+      return false;
+    }
+    return super.elementInScope(target, variant: variant);
+  }
+}
+
+class _HtmlOpenElements extends ListBase<dom.Element> {
+  final _elements = <dom.Element>[];
+  final _names = <String?, int>{};
+
+  bool containsName(String name) => _names.containsKey(name);
+
+  void _added(dom.Element element) =>
+      _names.update(element.localName, (count) => count + 1, ifAbsent: () => 1);
+
+  void _removed(dom.Element element) {
+    final count = _names[element.localName]!;
+    if (count == 1) {
+      _names.remove(element.localName);
+    } else {
+      _names[element.localName] = count - 1;
+    }
+  }
+
+  @override
+  int get length => _elements.length;
+
+  @override
+  set length(int value) {
+    RangeError.checkValueInInterval(value, 0, _elements.length);
+    for (var index = value; index < _elements.length; index++) {
+      _removed(_elements[index]);
+    }
+    _elements.length = value;
+  }
+
+  @override
+  dom.Element operator [](int index) => _elements[index];
+
+  @override
+  void operator []=(int index, dom.Element value) {
+    final previous = _elements[index];
+    _elements[index] = value;
+    _removed(previous);
+    _added(value);
+  }
+
+  @override
+  void add(dom.Element value) {
+    _elements.add(value);
+    _added(value);
+  }
+
+  @override
+  void insert(int index, dom.Element value) {
+    _elements.insert(index, value);
+    _added(value);
   }
 }
 

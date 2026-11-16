@@ -177,11 +177,11 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
       }
     }
     try {
-      final document = html_parser.parse(html);
+      final document = HtmlContentCodec.parseDocument(html);
       _putCachedDocument(key, document, _documentRetainedBytes(key, html));
       return document.clone(true);
     } on Exception {
-      return html_parser.parse(html);
+      return HtmlContentCodec.parseDocument(html);
     }
   }
 

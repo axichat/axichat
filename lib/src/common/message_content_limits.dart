@@ -60,7 +60,8 @@ bool isXmppMessageContentWithinLimits({
       ? text
       : normalizedHtml == null
       ? ''
-      : HtmlContentCodec.toPlainText(normalizedHtml);
+      : HtmlContentCodec.toCompletePlainText(normalizedHtml);
+  if (outgoingText == null) return false;
   final content = ChatSubjectCodec.composeXmppBody(
     body: outgoingText,
     subject: subject,

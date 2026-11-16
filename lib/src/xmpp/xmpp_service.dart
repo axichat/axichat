@@ -106,7 +106,6 @@ import 'package:drift/drift.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:html/parser.dart' as html_parser;
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;

@@ -10,7 +10,6 @@ import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 import 'package:intl/intl.dart';
 
 final class EmailTimelineBody {
@@ -164,7 +163,7 @@ final class EmailTimelineBody {
             add(_plainBodyText(message, html: html));
           }
           if (html != null && html.length <= _maxSourceLength) {
-            final document = html_parser.parse(html);
+            final document = HtmlContentCodec.parseDocument(html);
             final htmlText = _EmailHtmlText.read(document.body);
             if (htmlText != null) {
               add(_cleanText(htmlText.text, message, html: html));
@@ -455,7 +454,7 @@ final class EmailTimelineBody {
     String prepared,
     Map<String, Set<String>> history,
   ) {
-    final document = html_parser.parse(prepared);
+    final document = HtmlContentCodec.parseDocument(prepared);
     final htmlText = _EmailHtmlText.read(document.body);
     if (htmlText == null) return null;
     final plainWords = _comparisonWords(original);
@@ -493,7 +492,7 @@ final class EmailTimelineBody {
     List<({int start, int end})> plainRanges, {
     bool fullDocument = true,
   }) {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     final htmlText = _EmailHtmlText.read(document.body);
     if (htmlText == null) return null;
     final plainWords = _comparisonWords(original);
@@ -543,7 +542,7 @@ final class EmailTimelineBody {
   }
 
   static String _withHtmlQuoteAttributions(String html) {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     var changed = false;
     final parents = {
       for (final quote in document.querySelectorAll('blockquote'))
@@ -605,7 +604,7 @@ final class EmailTimelineBody {
     Map<String, Set<String>> history, {
     bool fullDocument = true,
   }) {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     final quotePlaceholders = <dom.Node>[];
     var foldedQuote = false;
     for (final quote in document.querySelectorAll('blockquote')) {
@@ -664,7 +663,7 @@ final class EmailTimelineBody {
 
   static bool _hasPlainTextFormatting(String html) {
     if (HtmlContentCodec.isPlainTextHtml(html)) return true;
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     final preformatted = document.querySelectorAll('pre, blockquote');
     if (preformatted.isEmpty) return false;
     for (final pre in preformatted) {
@@ -685,7 +684,7 @@ final class EmailTimelineBody {
     if (prepared == null) {
       return null;
     }
-    final document = html_parser.parse(prepared);
+    final document = HtmlContentCodec.parseDocument(prepared);
     final body = document.body;
     if (body == null) return null;
     final htmlText = _EmailHtmlText.read(body);
@@ -1014,7 +1013,7 @@ final class EmailTimelineBody {
     String plainText,
     List<({int start, int end})> plainRanges,
   ) {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     final body = document.body;
     final htmlText = _EmailHtmlText.read(body);
     if (body == null || htmlText == null) return null;

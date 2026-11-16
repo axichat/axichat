@@ -868,8 +868,20 @@ abstract class Message with _$Message implements Insertable<Message> {
       mox.ChatState.active,
     ];
 
+    final normalizedHtml = normalizedHtmlBody;
+    final storedText = body;
+    final outgoingText = storedText?.isNotEmpty == true
+        ? storedText!
+        : normalizedHtml == null
+        ? ''
+        : HtmlContentCodec.toCompletePlainText(normalizedHtml);
+    if (outgoingText == null) {
+      throw const FormatException(
+        'Outbound HTML has no complete plain-text alternative.',
+      );
+    }
     final content = ChatSubjectCodec.splitDisplayBody(
-      body: plainText,
+      body: outgoingText,
       subject: subject,
     );
     final messageSubject = content.subject;
@@ -901,7 +913,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
 
     extensions.insert(0, mox.MessageBodyData(outgoingBody));
-    final normalizedHtml = normalizedHtmlBody;
     if (normalizedHtml != null) {
       final xhtml = HtmlContentCodec.toXhtml(normalizedHtml);
       if (xhtml != null) {

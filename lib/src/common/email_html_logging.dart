@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/html_content.dart';
 import 'package:flutter/foundation.dart';
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 
 const bool emailHtmlLoggingEnabled = bool.fromEnvironment(
   'AXI_EMAIL_HTML_LOGGING',
@@ -57,7 +57,7 @@ String maskEmailHtml(String html) {
     return html;
   }
   try {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     for (final node in document.nodes) {
       _maskNode(node);
     }

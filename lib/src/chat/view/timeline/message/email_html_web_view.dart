@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 
 const String _emailScaleRootId = 'axichat-original-email-scale-root';
 const String _emailScaleRootAttributeName =
@@ -151,12 +150,12 @@ String _preSanitizeOriginalPassiveEmailHtml({
     return html;
   }
   try {
-    final document = html_parser.parse(html);
+    final document = HtmlContentCodec.parseDocument(html);
     _stripOriginalPassiveRemoteImageLoads(document);
     _stripOriginalPassiveRemoteStyleLoads(document);
     _stripOriginalPassiveRefreshRedirects(document);
     _stripOriginalPassiveRemoteResourceAttributes(document);
-    return document.outerHtml;
+    return HtmlContentCodec.serializeHtml(document);
   } on Exception {
     return html.replaceAll(
       _originalPassiveRemoteUrlPattern,
