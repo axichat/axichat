@@ -11,12 +11,11 @@ final messageLinkPattern = RegExp(
 );
 
 String trimTrailingLinkPunctuation(String value) {
-  var trimmed = value;
-  while (trimmed.isNotEmpty &&
-      '.,!?:;)'.contains(trimmed[trimmed.length - 1])) {
-    trimmed = trimmed.substring(0, trimmed.length - 1);
+  var end = value.length;
+  while (end > 0 && '.,!?:;)'.contains(value[end - 1])) {
+    end--;
   }
-  return trimmed;
+  return end == value.length ? value : value.substring(0, end);
 }
 
 String normalizeMessageLink(String value) {

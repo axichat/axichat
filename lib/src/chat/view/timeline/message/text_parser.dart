@@ -20,13 +20,15 @@ class ParsedMessageText {
     ).allMatches(body.toPlainText()).toList(growable: false);
     if (matches.isEmpty) return body;
     var offset = 0;
+    var matchIndex = 0;
     TextSpan highlight(TextSpan span) {
       final text = span.text ?? '';
       final start = offset;
       final end = start + text.length;
       final children = <InlineSpan>[];
       var cursor = start;
-      for (final match in matches) {
+      for (; matchIndex < matches.length; matchIndex++) {
+        final match = matches[matchIndex];
         if (match.end <= start) continue;
         if (match.start >= end) break;
         final matchStart = match.start.clamp(start, end);
@@ -43,6 +45,7 @@ class ParsedMessageText {
           ),
         );
         cursor = matchEnd;
+        if (match.end > end) break;
       }
       if (cursor < end) {
         children.add(TextSpan(text: text.substring(cursor - start)));
