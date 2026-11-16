@@ -1913,6 +1913,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupTitle => '注册';
 
   @override
+  String get signupAccountChoiceTitle => '创建账号';
+
+  @override
+  String get signupAccountChoiceDescription =>
+      '在 axi.chat 创建 axi.im 账号，然后返回此处登录。';
+
+  @override
+  String get signupCreateOnWebsite => '在 axi.chat 创建账号';
+
+  @override
+  String get signupUseAnotherServer => '使用其他服务器';
+
+  @override
   String get signupStepUsername => '选择用户名';
 
   @override
@@ -11677,6 +11690,19 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get signupTitle => '註冊';
+
+  @override
+  String get signupAccountChoiceTitle => '建立帳戶';
+
+  @override
+  String get signupAccountChoiceDescription =>
+      '在 axi.chat 建立 axi.im 帳戶，然後返回此處登入。';
+
+  @override
+  String get signupCreateOnWebsite => '在 axi.chat 建立帳戶';
+
+  @override
+  String get signupUseAnotherServer => '使用其他伺服器';
 
   @override
   String get signupStepUsername => '選擇用戶名';

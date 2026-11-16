@@ -2056,6 +2056,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get signupTitle => 'Registrieren';
 
   @override
+  String get signupAccountChoiceTitle => 'Konto erstellen';
+
+  @override
+  String get signupAccountChoiceDescription =>
+      'Erstelle dein axi.im-Konto auf axi.chat und melde dich anschließend hier an.';
+
+  @override
+  String get signupCreateOnWebsite => 'Konto auf axi.chat erstellen';
+
+  @override
+  String get signupUseAnotherServer => 'Anderen Server verwenden';
+
+  @override
   String get signupStepUsername => 'Benutzername wählen';
 
   @override

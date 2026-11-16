@@ -28,6 +28,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class SignupForm extends StatefulWidget {
   const SignupForm({
     super.key,
+    required this.onEndpointChanged,
+    this.endpointConfig,
     this.onSubmitStart,
     this.busy = false,
     this.enabled = true,
@@ -35,6 +37,8 @@ class SignupForm extends StatefulWidget {
   });
 
   final VoidCallback? onSubmitStart;
+  final ValueChanged<EndpointConfig> onEndpointChanged;
+  final EndpointConfig? endpointConfig;
   final bool busy;
   final bool enabled;
   final bool visible;
@@ -81,7 +85,6 @@ class _SignupFormState extends State<SignupForm>
   int _captchaAutoRetryAttempts = 0;
   int _captchaRequestSerial = 0;
   String? _lastCaptchaServer;
-  EndpointConfig? _signupEndpointConfig;
   bool _showAvatarEditor = false;
 
   var _currentIndex = 0;
@@ -177,6 +180,11 @@ class _SignupFormState extends State<SignupForm>
   @override
   void didUpdateWidget(covariant SignupForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.endpointConfig != widget.endpointConfig) {
+      _goToSignupStep(0, requestFocus: false);
+      _errorText = null;
+      _reloadCaptcha();
+    }
     if (oldWidget.visible != widget.visible) {
       context.read<SignupAvatarCubit>().setVisible(
         widget.visible,
@@ -301,16 +309,8 @@ class _SignupFormState extends State<SignupForm>
     unawaited(_startCaptchaLoad(resetAutoRetry: true));
   }
 
-  void _handleSignupEndpointChanged(EndpointConfig config) {
-    setState(() {
-      _signupEndpointConfig = config;
-      _errorText = null;
-    });
-    _reloadCaptcha();
-  }
-
   EndpointConfig? get _resolvedSignupEndpointConfig {
-    final config = _signupEndpointConfig;
+    final config = widget.endpointConfig;
     if (config == null ||
         config.domain.trim().isEmpty ||
         config.requiresCustomSignupEndpoint) {
@@ -447,7 +447,7 @@ class _SignupFormState extends State<SignupForm>
   bool get _captchaComplete => _captchaTextController.text.trim().isNotEmpty;
 
   bool get _signupEndpointConfigured {
-    final config = _signupEndpointConfig;
+    final config = widget.endpointConfig;
     return config != null &&
         config.domain.trim().isNotEmpty &&
         !config.requiresCustomSignupEndpoint;
@@ -590,7 +590,7 @@ class _SignupFormState extends State<SignupForm>
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
       // listenWhen: (previous, current) => current is AuthenticationSignupFailure && previous is!AuthenticationSignupFailure,
       listener: (context, state) {
-        final selectedSignupServer = _signupEndpointConfig?.domain;
+        final selectedSignupServer = widget.endpointConfig?.domain;
         if (selectedSignupServer != null &&
             _lastCaptchaServer != selectedSignupServer) {
           _lastCaptchaServer = selectedSignupServer;
@@ -646,12 +646,6 @@ class _SignupFormState extends State<SignupForm>
             final captchaWidth = _captchaFrameSize.width;
             final captchaHeight = _captchaFrameSize.height;
             final errorText = _errorText?.trim();
-            if (!_signupEndpointConfigured) {
-              return _SignupServerSelection(
-                config: _signupEndpointConfig,
-                onChanged: _handleSignupEndpointChanged,
-              );
-            }
             final destructiveTextStyle = context.textTheme.small.copyWith(
               color: context.colorScheme.destructive,
             );
@@ -909,12 +903,10 @@ class _SignupFormState extends State<SignupForm>
                                                                   2,
                                                             ),
                                                         child: SignupEndpointSuffix(
-                                                          config:
-                                                              _signupEndpointConfig,
-                                                          onChanged: (config) =>
-                                                              _handleSignupEndpointChanged(
-                                                                config,
-                                                              ),
+                                                          config: widget
+                                                              .endpointConfig,
+                                                          onChanged: widget
+                                                              .onEndpointChanged,
                                                         ),
                                                       ),
                                                       validator: (text) {
@@ -1494,49 +1486,6 @@ class _SignupFormState extends State<SignupForm>
 
   @override
   bool get wantKeepAlive => true;
-}
-
-class _SignupServerSelection extends StatelessWidget {
-  const _SignupServerSelection({required this.config, required this.onChanged});
-
-  final EndpointConfig? config;
-  final ValueChanged<EndpointConfig> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: context.sizing.authFormMaxWidth),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AxiSelectionArea(
-            child: Text(
-              context.l10n.signupTitle,
-              style: context.textTheme.authTitle,
-            ),
-          ),
-          SizedBox(height: context.spacing.m),
-          SignupRegisterLink(suffix: context.l10n.signupRegisterSheetSuffix),
-          SizedBox(height: context.spacing.l),
-          AxiAdaptiveRow(
-            wrapWhenNeeded: false,
-            leading: AxiSelectionArea(
-              child: Text(
-                context.l10n.authCustomServerTitle,
-                style: context.textTheme.fieldLabel,
-              ),
-            ),
-            trailing: SignupEndpointSuffix(
-              config: config,
-              onChanged: onChanged,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _SignupProgressMeter extends StatelessWidget {

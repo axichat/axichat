@@ -440,6 +440,9 @@ class SignupEndpointSuffix extends StatelessWidget {
           },
           child: Text(
             label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
             style: context.textTheme.small.copyWith(
               color: context.colorScheme.foreground,
             ),

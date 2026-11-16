@@ -3655,6 +3655,30 @@ abstract class AppLocalizations {
   /// **'Sign up'**
   String get signupTitle;
 
+  /// No description provided for @signupAccountChoiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account'**
+  String get signupAccountChoiceTitle;
+
+  /// No description provided for @signupAccountChoiceDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your axi.im account on axi.chat, then return here to log in.'**
+  String get signupAccountChoiceDescription;
+
+  /// No description provided for @signupCreateOnWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account on axi.chat'**
+  String get signupCreateOnWebsite;
+
+  /// No description provided for @signupUseAnotherServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another server'**
+  String get signupUseAnotherServer;
+
   /// No description provided for @signupStepUsername.
   ///
   /// In en, this message translates to:
