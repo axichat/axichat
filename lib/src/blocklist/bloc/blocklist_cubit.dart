@@ -21,6 +21,7 @@ part 'blocklist_state.dart';
 
 extension BlocklistNoticeLocalization on BlocklistNotice {
   String resolve(AppLocalizations l10n) => switch (type) {
+    BlocklistNoticeType.emailRuleChanged => l10n.emailBlockRuleChanged,
     BlocklistNoticeType.invalidJid => l10n.blocklistInvalidJid,
     BlocklistNoticeType.blockFailed => l10n.blocklistBlockFailed(address ?? ''),
     BlocklistNoticeType.blockMultipleFailed =>
@@ -107,6 +108,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required MessageTransport transport,
     SpamReportReason? reportReason,
   }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     final normalized = _normalizeOperationAddress(
       address: address,
       transport: transport,
@@ -116,6 +118,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
       transport: transport,
     );
     if (normalized.isEmpty) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
@@ -125,6 +128,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     _emitLoading(operation: operation);
     if (transport.isEmail) {
       if (!normalized.isValidEmailAddress) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.invalidJid),
           operation: operation,
@@ -137,16 +141,22 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: normalized,
         operation: operation,
       );
-      if (!blocked) {
+      if (blocked == null) {
         return;
       }
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitSuccess(
-        BlocklistNotice(BlocklistNoticeType.blocked, address: normalized),
+        BlocklistNotice(
+          BlocklistNoticeType.blocked,
+          address: normalized,
+          emailProjectionPending: blocked == EmailCoreBlockStateResult.deferred,
+        ),
         operation: operation,
       );
       return;
     }
     if (!normalized.isValidJid) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
@@ -156,18 +166,21 @@ class BlocklistCubit extends Cubit<BlocklistState>
     try {
       await _blockXmpp(address: normalized, reportReason: reportReason);
     } on XmppBlockUnsupportedException catch (_) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.blockUnsupported),
         operation: operation,
       );
       return;
     } on XmppBlocklistException catch (_) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         BlocklistNotice(BlocklistNoticeType.blockFailed, address: normalized),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
       BlocklistNotice(BlocklistNoticeType.blocked, address: normalized),
       operation: operation,
@@ -223,6 +236,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required List<String> xmppChatIds,
     required List<BlocklistTarget> targets,
   }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     final normalizedChatIds = <String>[];
     final seenChatIds = <String>{};
     for (final chatId in xmppChatIds) {
@@ -237,6 +251,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     final normalizedTargets = _normalizeBlocklistTargets(targets);
     final chatTargets = <BlocklistTarget>[];
     for (final chatId in normalizedChatIds) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       chatTargets.add(await _xmppTargetForChatId(chatId));
     }
     final operationTargets = _normalizeBlocklistTargets(<BlocklistTarget>[
@@ -245,6 +260,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     ]);
     final operation = BlocklistOperation.blockMany(targets: operationTargets);
     if (operationTargets.isEmpty) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
@@ -252,16 +268,20 @@ class BlocklistCubit extends Cubit<BlocklistState>
       return;
     }
     if (operationTargets.any(_isInvalidBlocklistTarget)) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitLoading(operation: operation);
     final failed = <BlocklistTarget>[];
     var unsupported = false;
+    var emailProjectionPending = false;
     for (var index = 0; index < normalizedChatIds.length; index += 1) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       final target = chatTargets[index];
       try {
         final performed = await _xmppService.blockXmppChatPeer(
@@ -279,9 +299,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
       }
     }
     for (final target in normalizedTargets) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       try {
         if (target.transport.isEmail) {
-          await _blockEmail(address: target.address);
+          if (await _blockEmail(address: target.address) ==
+              EmailCoreBlockStateResult.deferred) {
+            emailProjectionPending = true;
+          }
         } else {
           await _blockXmpp(address: target.address);
         }
@@ -300,12 +324,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     if (failed.isNotEmpty) {
       if (unsupported && failed.length == operationTargets.length) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.blockUnsupported),
           operation: operation,
         );
         return;
       }
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         failed.length == 1
             ? BlocklistNotice(
@@ -320,15 +346,18 @@ class BlocklistCubit extends Cubit<BlocklistState>
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
       operationTargets.length == 1
           ? BlocklistNotice(
               BlocklistNoticeType.blocked,
               address: operationTargets.single.address,
+              emailProjectionPending: emailProjectionPending,
             )
           : BlocklistNotice(
               BlocklistNoticeType.blockedMultiple,
               count: operationTargets.length,
+              emailProjectionPending: emailProjectionPending,
             ),
       operation: operation,
     );
@@ -352,25 +381,39 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required bool includeXmpp,
     SpamReportReason? reportReason,
   }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     final normalized =
         normalizedAddressKey(address) ??
         normalizedAddressValue(address) ??
         address.trim();
-    final operation = BlocklistOperation.blockContact(address: normalized);
+    final operation = BlocklistOperation.blockContact(
+      address: normalized,
+      targets: [
+        if (includeEmail)
+          BlocklistTarget(
+            address: normalized,
+            transport: MessageTransport.email,
+          ),
+      ],
+    );
     if (normalized.isEmpty || (!includeEmail && !includeXmpp)) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitLoading(operation: operation);
+    var emailProjectionPending = false;
     if (includeEmail) {
       final emailAddress = _normalizeOperationAddress(
         address: address,
         transport: MessageTransport.email,
       );
       if (emailAddress.isEmpty || !emailAddress.isValidEmailAddress) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.invalidJid),
           operation: operation,
@@ -383,12 +426,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: emailAddress,
         operation: operation,
       );
-      if (!blocked) {
+      if (blocked == null) {
         return;
       }
+      emailProjectionPending = blocked == EmailCoreBlockStateResult.deferred;
     }
     if (includeXmpp) {
       if (!normalized.isValidJid) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.invalidJid),
           operation: operation,
@@ -398,12 +443,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
       try {
         await _blockXmpp(address: normalized, reportReason: reportReason);
       } on XmppBlockUnsupportedException catch (_) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.blockUnsupported),
           operation: operation,
         );
         return;
       } on XmppBlocklistException catch (_) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           BlocklistNotice(BlocklistNoticeType.blockFailed, address: normalized),
           operation: operation,
@@ -411,58 +458,124 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
-      BlocklistNotice(BlocklistNoticeType.blocked, address: normalized),
+      BlocklistNotice(
+        BlocklistNoticeType.blocked,
+        address: normalized,
+        emailProjectionPending: emailProjectionPending,
+      ),
       operation: operation,
     );
   }
 
-  Future<void> _blockEmail({required String address}) async {
-    final wasBlocked = _isEmailAddressBlockedInState(address);
+  Future<EmailCoreBlockStateResult> _blockEmail({
+    required String address,
+  }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     await _xmppService.setAddressBlockStatus(address: address, blocked: true);
-    try {
-      await _applyEmailBlocklistCoreState(address: address, blocked: true);
-    } on EmailServiceException catch (_) {
-      if (!wasBlocked) {
-        await _rollbackEmailBlock(address);
-      }
-      rethrow;
-    } on DeltaChatException catch (_) {
-      if (!wasBlocked) {
-        await _rollbackEmailBlock(address);
-      }
-      rethrow;
+    if (actionEpoch != _xmppService.lifecycleEpoch) {
+      return EmailCoreBlockStateResult.superseded;
     }
+    return _applyEmailBlocklistCoreState(address: address, blocked: true);
   }
 
   Future<EmailCoreBlockStateResult> _unblockEmail({
     required String address,
   }) async {
-    final result = await _applyEmailBlocklistCoreState(
-      address: address,
-      blocked: false,
-    );
+    final actionEpoch = _xmppService.lifecycleEpoch;
     await _xmppService.setAddressBlockStatus(address: address, blocked: false);
-    return result;
+    if (actionEpoch != _xmppService.lifecycleEpoch) {
+      return EmailCoreBlockStateResult.superseded;
+    }
+    return _applyEmailBlocklistCoreState(address: address, blocked: false);
   }
 
-  Future<bool> _runEmailBlocklistAction({
-    required Future<void> Function() action,
+  Future<EmailCoreBlockStateResult?> _runEmailBlocklistAction({
+    required Future<EmailCoreBlockStateResult> Function() action,
     required BlocklistNoticeType failureNotice,
     required String address,
     required BlocklistOperation operation,
   }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     try {
-      await action();
-      return true;
+      final result = await action();
+      if (actionEpoch != _xmppService.lifecycleEpoch) return null;
+      if (result == EmailCoreBlockStateResult.superseded) {
+        _emitSuccess(
+          const BlocklistNotice(BlocklistNoticeType.emailRuleChanged),
+          operation: operation,
+        );
+        return null;
+      }
+      return result;
     } on EmailServiceException catch (_) {
     } on DeltaChatException catch (_) {
     } on XmppException catch (_) {}
+    if (actionEpoch != _xmppService.lifecycleEpoch) return null;
     _emitFailure(
       BlocklistNotice(failureNotice, address: address),
       operation: operation,
     );
-    return false;
+    return null;
+  }
+
+  int get sessionEpoch => _xmppService.lifecycleEpoch;
+
+  Future<void> retryEmailProjection(
+    BlocklistOperation operation, {
+    required int expectedSessionEpoch,
+  }) async {
+    final generation = _xmppService.lifecycleEpoch;
+    if (generation != expectedSessionEpoch) return;
+    final targets = operation.targets.isNotEmpty
+        ? operation.targets
+        : [
+            if (operation.transport == MessageTransport.email)
+              if (operation.address case final address?)
+                BlocklistTarget(
+                  address: address,
+                  transport: MessageTransport.email,
+                ),
+          ];
+    _emitLoading(operation: operation);
+    var pending = false;
+    var superseded = false;
+    try {
+      for (final target in targets.where(
+        (target) => target.transport.isEmail,
+      )) {
+        if (generation != _xmppService.lifecycleEpoch) return;
+        final result = await _applyEmailBlocklistCoreState(
+          address: target.address,
+          blocked: operation.isBlock,
+        );
+        if (result == EmailCoreBlockStateResult.deferred) pending = true;
+        if (result == EmailCoreBlockStateResult.superseded) superseded = true;
+      }
+    } on EmailServiceException {
+      pending = true;
+    } on DeltaChatException {
+      pending = true;
+    }
+    if (generation != _xmppService.lifecycleEpoch) return;
+    _emitSuccess(
+      BlocklistNotice(
+        superseded
+            ? BlocklistNoticeType.emailRuleChanged
+            : operation.type == BlocklistOperationType.unblockAll
+            ? BlocklistNoticeType.unblockAllSuccess
+            : operation.targets.length > 1
+            ? BlocklistNoticeType.blockedMultiple
+            : operation.isBlock
+            ? BlocklistNoticeType.blocked
+            : BlocklistNoticeType.unblocked,
+        count: operation.targets.length,
+        address: operation.address,
+        emailProjectionPending: pending,
+      ),
+      operation: operation,
+    );
   }
 
   Future<EmailCoreBlockStateResult> _applyEmailBlocklistCoreState({
@@ -471,38 +584,11 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }) async {
     final emailService = _emailService;
     if (emailService == null) {
-      throw const EmailServiceCoreBlockStateException();
+      return EmailCoreBlockStateResult.deferred;
     }
     return emailService.applyEmailBlocklistCoreState(
       address: address,
       blocked: blocked,
-    );
-  }
-
-  Future<void> _rollbackEmailBlock(String address) async {
-    try {
-      await _xmppService.setAddressBlockStatus(
-        address: address,
-        blocked: false,
-      );
-    } on XmppException catch (_) {}
-  }
-
-  bool _isEmailAddressBlockedInState(String address) {
-    final normalized = normalizedAddressValue(address);
-    if (normalized == null || normalized.isEmpty) {
-      return false;
-    }
-    final emailBlocklist = _emailBlocklist;
-    if (emailBlocklist != null) {
-      return emailBlocklist.any(
-        (entry) => normalizedAddressValue(entry.address) == normalized,
-      );
-    }
-    return (state.items ?? const <BlocklistEntry>[]).any(
-      (entry) =>
-          entry.transport.isEmail &&
-          normalizedAddressValue(entry.address) == normalized,
     );
   }
 
@@ -524,6 +610,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   Future<void> unblock({required BlocklistEntry entry}) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     final normalized = _normalizeOperationAddress(
       address: entry.address,
       transport: entry.transport,
@@ -543,11 +630,17 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: normalized,
         operation: operation,
       );
-      if (!unblocked) {
+      if (unblocked == null) {
         return;
       }
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitSuccess(
-        BlocklistNotice(BlocklistNoticeType.unblocked, address: normalized),
+        BlocklistNotice(
+          BlocklistNoticeType.unblocked,
+          address: normalized,
+          emailProjectionPending:
+              unblocked == EmailCoreBlockStateResult.deferred,
+        ),
         operation: operation,
       );
       return;
@@ -555,18 +648,21 @@ class BlocklistCubit extends Cubit<BlocklistState>
     try {
       await _xmppService.unblock(jid: normalized);
     } on XmppBlockUnsupportedException catch (_) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
         operation: operation,
       );
       return;
     } on XmppBlocklistException catch (_) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         BlocklistNotice(BlocklistNoticeType.unblockFailed, address: normalized),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
       BlocklistNotice(BlocklistNoticeType.unblocked, address: normalized),
       operation: operation,
@@ -622,22 +718,36 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required bool includeEmail,
     required bool includeXmpp,
   }) async {
+    final actionEpoch = _xmppService.lifecycleEpoch;
     final normalized =
         normalizedAddressKey(address) ??
         normalizedAddressValue(address) ??
         address.trim();
-    final operation = BlocklistOperation.unblockContact(address: normalized);
+    final operation = BlocklistOperation.unblockContact(
+      address: normalized,
+      targets: [
+        if (includeEmail)
+          BlocklistTarget(
+            address: normalized,
+            transport: MessageTransport.email,
+          ),
+      ],
+    );
     if (normalized.isEmpty || (!includeEmail && !includeXmpp)) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitLoading(operation: operation);
+    var emailProjectionPending = false;
     if (includeEmail) {
       final emailAddress = normalizedAddressValue(address);
       if (emailAddress == null || !emailAddress.isValidEmailAddress) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.invalidJid),
           operation: operation,
@@ -650,13 +760,15 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: normalized,
         operation: operation,
       );
-      if (!unblocked) {
+      if (unblocked == null) {
         return;
       }
+      emailProjectionPending = unblocked == EmailCoreBlockStateResult.deferred;
     }
     if (includeXmpp) {
       final jid = normalizedAddressKey(address);
       if (jid == null || !jid.isValidJid) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.invalidJid),
           operation: operation,
@@ -666,12 +778,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
       try {
         await _xmppService.unblock(jid: jid);
       } on XmppBlockUnsupportedException catch (_) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
           operation: operation,
         );
         return;
       } on XmppBlocklistException catch (_) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
           BlocklistNotice(
             BlocklistNoticeType.unblockFailed,
@@ -682,33 +796,46 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
-      BlocklistNotice(BlocklistNoticeType.unblocked, address: normalized),
+      BlocklistNotice(
+        BlocklistNoticeType.unblocked,
+        address: normalized,
+        emailProjectionPending: emailProjectionPending,
+      ),
       operation: operation,
     );
   }
 
   Future<void> unblockAll() async {
-    const operation = BlocklistOperation.unblockAll();
+    final actionEpoch = _xmppService.lifecycleEpoch;
+    final operation = BlocklistOperation(
+      type: BlocklistOperationType.unblockAll,
+      targets: [
+        for (final address in _blockedEmailAddresses())
+          BlocklistTarget(address: address, transport: MessageTransport.email),
+      ],
+    );
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitLoading(operation: operation);
     var failed = false;
-    final emailAddresses = _blockedEmailAddresses();
+    var emailProjectionPending = false;
     try {
-      for (final address in emailAddresses) {
-        await _applyEmailBlocklistCoreState(address: address, blocked: false);
+      for (final target in operation.targets) {
+        if (actionEpoch != _xmppService.lifecycleEpoch) return;
+        if (await _unblockEmail(address: target.address) ==
+            EmailCoreBlockStateResult.deferred) {
+          emailProjectionPending = true;
+        }
       }
-    } on EmailServiceException catch (_) {
+    } on EmailServiceException {
       failed = true;
-    } on DeltaChatException catch (_) {
+    } on DeltaChatException {
+      failed = true;
+    } on XmppException {
       failed = true;
     }
-    if (failed) {
-      _emitFailure(
-        const BlocklistNotice(BlocklistNoticeType.unblockAllFailed),
-        operation: operation,
-      );
-      return;
-    }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     try {
       await _xmppService.unblockAll();
     } on XmppBlockUnsupportedException catch (_) {
@@ -716,20 +843,20 @@ class BlocklistCubit extends Cubit<BlocklistState>
     } on XmppBlocklistException catch (_) {
       failed = true;
     }
-    try {
-      await _xmppService.clearAddressBlocks();
-    } on XmppException {
-      failed = true;
-    }
     if (failed) {
+      if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.unblockAllFailed),
         operation: operation,
       );
       return;
     }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
-      const BlocklistNotice(BlocklistNoticeType.unblockAllSuccess),
+      BlocklistNotice(
+        BlocklistNoticeType.unblockAllSuccess,
+        emailProjectionPending: emailProjectionPending,
+      ),
       operation: operation,
     );
   }

@@ -3,170 +3,41 @@
 
 part of 'package:axichat/src/chats/view/chats_list.dart';
 
-class _UnknownSendersEntry extends StatelessWidget {
-  const _UnknownSendersEntry();
+class UnknownSendersPage extends StatelessWidget {
+  const UnknownSendersPage({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: context.spacing.xs,
-      ),
-      child: AxiListButton(
-        leading: Icon(LucideIcons.inbox, size: context.sizing.menuItemIconSize),
-        trailing: Icon(
-          LucideIcons.chevronRight,
-          size: context.sizing.menuItemIconSize,
-        ),
-        onPressed: () async {
-          final locate = context.read;
-          locate<ChatsCubit>().updateRequestSearchSnapshot(
-            query: '',
-            sortOrder: SearchSortOrder.newestFirst,
-          );
-          final chatId = await showAdaptiveBottomSheet<String>(
-            context: context,
-            useRootNavigator: true,
-            isScrollControlled: true,
-            surfacePadding: EdgeInsets.zero,
-            builder: (_) => MultiBlocProvider(
-              providers: [
-                BlocProvider.value(value: locate<ChatsCubit>()),
-                BlocProvider.value(value: locate<BlocklistCubit>()),
-                BlocProvider.value(value: locate<SettingsCubit>()),
-                BlocProvider.value(value: locate<ProfileCubit>()),
-              ],
-              child: const _UnknownSendersSheet(),
-            ),
-          );
-          if (chatId != null && context.mounted) {
-            await locate<ChatsCubit>().openChat(jid: chatId);
-          }
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => BlocBuilder<HomeBloc, HomeState>(
+    builder: (context, state) => _UnknownSendersSearchSync(
+      search: state.stateFor(HomeTab.unknownSenders),
+      searching: state.active,
+      child: BlocBuilder<ChatsCubit, ChatsState>(
+        builder: (context, state) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              context.l10n.messageRequestsTitle,
-              style: context.textTheme.small.strong,
-            ),
-            Text(
-              context.l10n.messageRequestsSummary(
-                state.scopedRequestCount,
-                state.scopedRequestsUnreadCount,
-              ),
-              style: context.textTheme.muted,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _UnknownSendersSheet extends StatefulWidget {
-  const _UnknownSendersSheet();
-
-  @override
-  State<_UnknownSendersSheet> createState() => _UnknownSendersSheetState();
-}
-
-class _UnknownSendersSheetState extends State<_UnknownSendersSheet> {
-  final TextEditingController _search = TextEditingController();
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height:
-        MediaQuery.sizeOf(context).height *
-        context.sizing.dialogMaxHeightFraction,
-    width: context.sizing.dialogMaxWidth,
-    child: AxiSheetScaffold(
-      header: AxiSheetHeader(
-        title: Text(context.l10n.messageRequestsTitle),
-        onClose: () => Navigator.of(context).pop(),
-        subtitle: BlocBuilder<ChatsCubit, ChatsState>(
-          builder: (context, state) => Text(
-            context.l10n.messageRequestsSummary(
-              state.messageRequests.length,
-              state.matchingRequestsUnreadCount,
-            ),
-            style: context.textTheme.muted,
-          ),
-        ),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(context.spacing.m),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AxiInput(
-                    controller: _search,
-                    placeholder: Text(context.l10n.commonSearch),
-                    trailing: BlocSelector<ChatsCubit, ChatsState, bool>(
-                      selector: (state) => state.requestSearchQuery.isNotEmpty,
-                      builder: (context, searching) => searching
-                          ? AxiIconButton.ghost(
-                              iconData: LucideIcons.x,
-                              semanticLabel: context.l10n.searchClear,
-                              tooltip: context.l10n.searchClear,
-                              onPressed: () {
-                                _search.clear();
-                                context
-                                    .read<ChatsCubit>()
-                                    .updateRequestSearchSnapshot(
-                                      query: '',
-                                      sortOrder: context
-                                          .read<ChatsCubit>()
-                                          .state
-                                          .requestSearchSortOrder,
-                                    );
-                              },
-                            )
-                          : const SizedBox.shrink(),
+            Padding(
+              padding: EdgeInsets.all(context.spacing.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.messageRequestsTitle,
+                    style: context.textTheme.pageTitle,
+                  ),
+                  SizedBox(height: context.spacing.xs),
+                  Text(
+                    context.l10n.messageRequestsSummary(
+                      state.messageRequests.length,
+                      state.matchingRequestsUnreadCount,
                     ),
-                    onChanged: (query) =>
-                        context.read<ChatsCubit>().updateRequestSearchSnapshot(
-                          query: query,
-                          sortOrder: context
-                              .read<ChatsCubit>()
-                              .state
-                              .requestSearchSortOrder,
-                        ),
+                    style: context.textTheme.supporting,
                   ),
-                ),
-                BlocBuilder<ChatsCubit, ChatsState>(
-                  builder: (context, state) => AxiIconButton.ghost(
-                    iconData: state.requestSearchSortOrder.isNewestFirst
-                        ? LucideIcons.arrowDownWideNarrow
-                        : LucideIcons.arrowUpWideNarrow,
-                    semanticLabel: context.l10n.commonSort,
-                    tooltip: context.l10n.commonSort,
-                    onPressed: () =>
-                        context.read<ChatsCubit>().updateRequestSearchSnapshot(
-                          query: state.requestSearchQuery,
-                          sortOrder: state.requestSearchSortOrder.isNewestFirst
-                              ? SearchSortOrder.oldestFirst
-                              : SearchSortOrder.newestFirst,
-                        ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: BlocBuilder<ChatsCubit, ChatsState>(
-              builder: (context, state) => AxiCollectionListView(
+            const AxiModalEdgeDivider(),
+            Expanded(
+              child: AxiCollectionListView(
                 itemKeys: [
                   for (final chat in state.messageRequests) chat.chatId,
                 ],
@@ -184,17 +55,58 @@ class _UnknownSendersSheetState extends State<_UnknownSendersSheet> {
                 itemBuilder: (context, index, focusNode) => _MessageRequestRow(
                   chat: state.messageRequests[index],
                   focusNode: focusNode,
-                  onOpen: () async => Navigator.of(
-                    context,
-                  ).pop(state.messageRequests[index].chatId),
+                  onOpen: () => context.read<ChatsCubit>().openChat(
+                    jid: state.messageRequests[index].chatId,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
+}
+
+class _UnknownSendersSearchSync extends StatefulWidget {
+  const _UnknownSendersSearchSync({
+    required this.search,
+    required this.searching,
+    required this.child,
+  });
+  final TabSearchState search;
+  final bool searching;
+  final Widget child;
+
+  @override
+  State<_UnknownSendersSearchSync> createState() =>
+      _UnknownSendersSearchSyncState();
+}
+
+class _UnknownSendersSearchSyncState extends State<_UnknownSendersSearchSync> {
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _UnknownSendersSearchSync oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.search != widget.search ||
+        oldWidget.searching != widget.searching) {
+      _sync();
+    }
+  }
+
+  void _sync() => context.read<ChatsCubit>().updateRequestSearchSnapshot(
+    query: widget.searching ? widget.search.query : '',
+    filterId: widget.search.filterId,
+    sortOrder: widget.search.sort,
+  );
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 enum _RequestRowAction { open, accept, contact, block }
@@ -245,14 +157,6 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
             chatId: widget.chat.chatId,
             blocked: true,
           );
-          if (mounted &&
-              context.read<BlocklistCubit>().state is BlocklistFailure) {
-            ShadToaster.maybeOf(context)?.show(
-              FeedbackToast.error(
-                message: context.l10n.blocklistBlockFailed(widget.chat.title),
-              ),
-            );
-          }
       }
     } on XmppException {
       if (mounted) {
@@ -266,176 +170,188 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AxiListTile(
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.xs,
-          ),
-          focusNode: widget.focusNode,
-          paintSurface: false,
-          titleAlignment: ListTileTitleAlignment.top,
-          leading: HydratedAxiAvatar(
-            avatar: widget.chat.avatarPresentation(),
-            size: context.sizing.iconButtonSize,
-          ),
-          onTap: _pending == null ? () => _act(_RequestRowAction.open) : null,
-          titleWidget: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.chat.title,
+  Widget build(
+    BuildContext context,
+  ) => BlocBuilder<BlocklistCubit, BlocklistState>(
+    builder: (context, blocking) => BlocBuilder<ChatsCubit, ChatsState>(
+      builder: (context, state) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AxiListTile(
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.xs,
+            ),
+            focusNode: widget.focusNode,
+            paintSurface: false,
+            minVerticalPadding: context.spacing.xs,
+            titleAlignment: ListTileTitleAlignment.top,
+            onTap: _pending == null ? () => _act(_RequestRowAction.open) : null,
+            titleWidget: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.chat.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: widget.chat.unreadCount > 0
+                            ? context.textTheme.chatTitleUnread
+                            : context.textTheme.chatTitle,
+                      ),
+                    ),
+                    SizedBox(width: context.spacing.s),
+                    Text(
+                      _chatListTimestampLabel(
+                        context,
+                        widget.chat.lastChangeTimestamp.toLocal(),
+                        DateTime.now(),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: widget.chat.unreadCount > 0
-                          ? context.textTheme.small.strong
-                          : context.textTheme.small,
+                      style: context.textTheme.metadata,
                     ),
-                  ),
-                  SizedBox(width: context.spacing.s),
+                    if (widget.chat.unreadCount > 0)
+                      Padding(
+                        padding: EdgeInsets.only(left: context.spacing.xs),
+                        child: AxiCountBadge(count: widget.chat.unreadCount),
+                      ),
+                  ],
+                ),
+                if (widget.chat.peerJid case final String peer
+                    when peer != widget.chat.title)
                   Text(
-                    _chatListTimestampLabel(
-                      context,
-                      widget.chat.lastChangeTimestamp.toLocal(),
-                      DateTime.now(),
-                    ),
+                    peer,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.textTheme.metadata,
                   ),
-                  if (widget.chat.unreadCount > 0)
-                    Padding(
-                      padding: EdgeInsets.only(left: context.spacing.xs),
-                      child: AxiCountBadge(count: widget.chat.unreadCount),
-                    ),
-                ],
-              ),
-              if (widget.chat.peerJid case final String peer
-                  when peer != widget.chat.title)
-                Text(
-                  peer,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.metadata,
-                ),
-              if (widget.chat.lastMessagePreview case final preview?)
-                Text(
-                  ChatSubjectCodec.previewEmailText(
-                        subject: preview.subject,
-                        body: preview.body,
-                      ) ??
-                      '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.muted,
-                )
-              else if (widget.chat.lastMessage case final String preview)
-                Text(
-                  preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.muted,
-                ),
-              if (widget.chat.accountJid case final String account)
-                AccountAddressLabel(address: account),
-              SizedBox(height: context.spacing.xs),
-              Row(
-                children: [
-                  Flexible(
-                    child: AxiButton.outline(
-                      loading: _pending == _RequestRowAction.accept,
-                      onPressed: _pending == null
-                          ? () => _act(_RequestRowAction.accept)
-                          : null,
-                      child: Text(
-                        context.l10n.messageRequestMoveToChats,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                if (widget.chat.lastMessagePreview case final preview?)
+                  Text(
+                    ChatSubjectCodec.previewEmailText(
+                          subject: preview.subject,
+                          body: preview.body,
+                        ) ??
+                        '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.supporting,
+                  )
+                else if (widget.chat.lastMessage case final String preview)
+                  Text(
+                    preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.supporting,
+                  ),
+                if (widget.chat.accountJid case final String account)
+                  AccountAddressLabel(address: account),
+                SizedBox(height: context.spacing.xs),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: AxiButton.ghost(
+                          size: AxiButtonSize.regular,
+                          padding: EdgeInsets.symmetric(
+                            vertical: context.spacing.xs,
+                          ),
+                          loading: _pending == _RequestRowAction.accept,
+                          onPressed: _pending == null
+                              ? () => _act(_RequestRowAction.accept)
+                              : null,
+                          child: Text(
+                            context.l10n.messageRequestMoveToChats,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(width: context.spacing.xs),
-                  AxiPopover(
-                    controller: _menu,
-                    padding: EdgeInsets.zero,
-                    decoration: ShadDecoration.none,
-                    shadows: const [],
-                    popover: (_) => AxiMenu(
-                      actions: [
-                        AxiMenuAction(
-                          key: (widget.chat.chatId, 'add-contact'),
-                          label: context.l10n.rosterAddTitle,
-                          icon: LucideIcons.userPlus,
-                          enabled:
-                              _pending == null &&
-                              state.contactActionChatIds.contains(
-                                widget.chat.chatId,
-                              ),
-                          disabledReason:
-                              state.contactActionChatIds.contains(
-                                widget.chat.chatId,
-                              )
-                              ? null
-                              : context.l10n.senderActionUnavailable,
-                          description:
-                              state.contactActionChatIds.contains(
-                                widget.chat.chatId,
-                              )
-                              ? null
-                              : context.l10n.senderActionUnavailable,
-                          onPressed: () => _act(_RequestRowAction.contact),
-                        ),
-                        AxiMenuAction(
-                          key: (widget.chat.chatId, 'block'),
-                          label: context.l10n.blocklistBlock,
-                          icon: LucideIcons.ban,
-                          destructive: true,
-                          enabled:
-                              _pending == null &&
-                              state.blockActionChatIds.contains(
-                                widget.chat.chatId,
-                              ),
-                          disabledReason:
-                              state.blockActionChatIds.contains(
-                                widget.chat.chatId,
-                              )
-                              ? null
-                              : context.l10n.senderActionUnavailable,
-                          description:
-                              state.blockActionChatIds.contains(
-                                widget.chat.chatId,
-                              )
-                              ? null
-                              : context.l10n.senderActionUnavailable,
-                          onPressed: () => _act(_RequestRowAction.block),
-                        ),
-                      ],
+                    SizedBox(width: context.spacing.s),
+                    AxiPopover(
+                      controller: _menu,
+                      padding: EdgeInsets.zero,
+                      decoration: ShadDecoration.none,
+                      shadows: const [],
+                      popover: (_) => AxiMenu(
+                        actions: [
+                          AxiMenuAction(
+                            key: (widget.chat.chatId, 'add-contact'),
+                            label: context.l10n.rosterAddTitle,
+                            icon: LucideIcons.userPlus,
+                            enabled:
+                                _pending == null &&
+                                state.contactActionChatIds.contains(
+                                  widget.chat.chatId,
+                                ),
+                            disabledReason:
+                                state.contactActionChatIds.contains(
+                                  widget.chat.chatId,
+                                )
+                                ? null
+                                : context.l10n.senderActionUnavailable,
+                            description:
+                                state.contactActionChatIds.contains(
+                                  widget.chat.chatId,
+                                )
+                                ? null
+                                : context.l10n.senderActionUnavailable,
+                            onPressed: () => _act(_RequestRowAction.contact),
+                          ),
+                          AxiMenuAction(
+                            key: (widget.chat.chatId, 'block'),
+                            label: context.l10n.blocklistBlock,
+                            icon: LucideIcons.ban,
+                            destructive: true,
+                            enabled:
+                                _pending == null &&
+                                blocking is! BlocklistLoading &&
+                                state.blockActionChatIds.contains(
+                                  widget.chat.chatId,
+                                ),
+                            disabledReason:
+                                state.blockActionChatIds.contains(
+                                  widget.chat.chatId,
+                                )
+                                ? null
+                                : context.l10n.senderActionUnavailable,
+                            description:
+                                state.blockActionChatIds.contains(
+                                  widget.chat.chatId,
+                                )
+                                ? widget.chat.defaultTransport.isEmail
+                                      ? context
+                                            .l10n
+                                            .emailBlockAllAccountsDescription
+                                      : null
+                                : context.l10n.senderActionUnavailable,
+                            onPressed: () => _act(_RequestRowAction.block),
+                          ),
+                        ],
+                      ),
+                      child: AxiIconButton.ghost(
+                        iconData: LucideIcons.ellipsisVertical,
+                        loading:
+                            _pending == _RequestRowAction.contact ||
+                            _pending == _RequestRowAction.block,
+                        tooltip: context.l10n.commonMoreOptions,
+                        semanticLabel: context.l10n.commonMoreOptions,
+                        onPressed: _pending == null ? _menu.toggle : null,
+                      ),
                     ),
-                    child: AxiIconButton.outline(
-                      buttonSize: context.sizing.buttonHeightRegular,
-                      iconData: LucideIcons.ellipsisVertical,
-                      loading:
-                          _pending == _RequestRowAction.contact ||
-                          _pending == _RequestRowAction.block,
-                      tooltip: context.l10n.commonMoreOptions,
-                      semanticLabel: context.l10n.commonMoreOptions,
-                      onPressed: _pending == null ? _menu.toggle : null,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        const AxiModalEdgeDivider(),
-      ],
+          const AxiModalEdgeDivider(),
+        ],
+      ),
     ),
   );
 }

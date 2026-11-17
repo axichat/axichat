@@ -33,8 +33,8 @@ abstract class ChatsState with _$ChatsState {
     @Default(<Chat>[]) List<Chat> messageRequests,
     @Default(<Chat>[]) List<Chat> allMessageRequests,
     @Default(0) int messageRequestCount,
-    @Default(0) int chatsUnreadCount,
-    @Default(0) int requestsUnreadCount,
+    @Default(ChatUnreadCounts(chats: 0, requests: 0))
+    ChatUnreadCounts unreadCounts,
     @Default(0) int spamUnreadCount,
     @Default('') String requestSearchQuery,
     @Default(SearchSortOrder.newestFirst)
@@ -53,7 +53,33 @@ abstract class ChatsState with _$ChatsState {
 
   const ChatsState._();
 
+  int get chatsUnreadCount => unreadCounts.chats;
+
+  int get requestsUnreadCount => unreadCounts.requests;
+
   int get totalChatsUnreadCount => chatsUnreadCount + requestsUnreadCount;
+
+  int get scopedChatsUnreadCount => unreadCounts
+      .forScope(
+        accountJid: accountFilterJid,
+        transport: switch (searchFilter) {
+          SearchFilterId.email => MessageTransport.email,
+          SearchFilterId.xmpp => MessageTransport.xmpp,
+          _ => null,
+        },
+      )
+      .chats;
+
+  int get scopedNewUnreadCount => unreadCounts
+      .forScope(
+        accountJid: accountFilterJid,
+        transport: switch (requestSearchFilter) {
+          SearchFilterId.email => MessageTransport.email,
+          SearchFilterId.xmpp => MessageTransport.xmpp,
+          _ => null,
+        },
+      )
+      .requests;
 
   int get scopedRequestCount => scopedMessageRequests.length;
 
@@ -63,8 +89,9 @@ abstract class ChatsState with _$ChatsState {
   Iterable<Chat> get scopedMessageRequests => allMessageRequests.where(
     (chat) =>
         (accountFilterJid == null || chat.accountJid == accountFilterJid) &&
-        (searchFilter != SearchFilterId.email || chat.transport.isEmail) &&
-        (searchFilter != SearchFilterId.xmpp || chat.transport.isXmpp),
+        (requestSearchFilter != SearchFilterId.email ||
+            chat.transport.isEmail) &&
+        (requestSearchFilter != SearchFilterId.xmpp || chat.transport.isXmpp),
   );
 
   int get matchingRequestsUnreadCount =>

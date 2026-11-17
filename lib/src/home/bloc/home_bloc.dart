@@ -8,6 +8,7 @@ import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/storage/models/email_recipient_models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
@@ -63,6 +64,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeSearchQueryChanged>(_onSearchQueryChanged);
     on<HomeSearchSortChanged>(_onSearchSortChanged);
     on<HomeSearchFilterChanged>(_onSearchFilterChanged);
+    on<HomeSearchRecipientChanged>(_onSearchRecipientChanged);
     on<HomeRefreshRequested>(_onRefreshRequested);
     on<HomeRefreshStatusCleared>(_onRefreshStatusCleared);
     on<HomeEmailServiceChanged>(_onEmailServiceChanged);
@@ -143,6 +145,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       emit,
       targetSlot,
       current.copyWith(filterId: event.filterId),
+    );
+  }
+
+  void _onSearchRecipientChanged(
+    HomeSearchRecipientChanged event,
+    Emitter<HomeState> emit,
+  ) {
+    final current = state.stateForSlot(event.slot);
+    _emitSearchState(
+      emit,
+      event.slot,
+      current.copyWith(recipient: event.recipient),
     );
   }
 

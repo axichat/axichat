@@ -25,6 +25,7 @@ Future<EmailRecipientFilter?> showEmailRecipientPicker(
   final theme = ShadTheme.of(context);
   return showAdaptiveBottomSheet<EmailRecipientFilter>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
     surfacePadding: EdgeInsets.zero,
@@ -47,11 +48,13 @@ class EmailRecipientFilterButton extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.accountJid,
+    this.compact = false,
   });
 
   final EmailRecipientFilter? value;
   final String? accountJid;
   final ValueChanged<EmailRecipientFilter?> onChanged;
+  final bool compact;
 
   Future<void> _select(BuildContext context) async {
     final selected = await showEmailRecipientPicker(
@@ -67,12 +70,20 @@ class EmailRecipientFilterButton extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Flexible(
-        child: AxiButton.outline(
+        child: (compact ? AxiButton.secondary : AxiButton.outline)(
+          size: compact ? AxiButtonSize.sm : AxiButtonSize.regular,
           leading: const Icon(LucideIcons.mail),
           onPressed: () => unawaited(_select(context)),
           child: Text(
             value == null
-                ? context.l10n.emailAddressedTo
+                ? (compact
+                      ? context.l10n.emailRecipientTo
+                      : context.l10n.emailAddressedTo)
+                : compact
+                ? context.l10n.commonLabeledValue(
+                    context.l10n.emailRecipientTo,
+                    value!.address,
+                  )
                 : context.l10n.emailAddressedToValue(value!.address),
             overflow: TextOverflow.ellipsis,
           ),
@@ -170,6 +181,8 @@ class EmailRecipientSearch extends StatelessWidget {
     this.accountJid,
     this.chatId,
     this.collectionId,
+    this.filter,
+    this.showFilterButton = true,
   });
 
   final String query;
@@ -177,6 +190,8 @@ class EmailRecipientSearch extends StatelessWidget {
   final String? accountJid;
   final String? chatId;
   final String? collectionId;
+  final EmailRecipientFilter? filter;
+  final bool showFilterButton;
   final Widget child;
   final ValueChanged<EmailRecipientSearchResult> onOpen;
 
@@ -193,6 +208,8 @@ class EmailRecipientSearch extends StatelessWidget {
       query: query,
       sort: sort,
       accountJid: accountJid,
+      filter: filter,
+      showFilterButton: showFilterButton,
       onOpen: onOpen,
       child: child,
     ),
@@ -206,6 +223,8 @@ class _EmailRecipientSearchBody extends StatefulWidget {
     required this.accountJid,
     required this.child,
     required this.onOpen,
+    required this.filter,
+    required this.showFilterButton,
   });
 
   final String query;
@@ -213,6 +232,8 @@ class _EmailRecipientSearchBody extends StatefulWidget {
   final String? accountJid;
   final Widget child;
   final ValueChanged<EmailRecipientSearchResult> onOpen;
+  final EmailRecipientFilter? filter;
+  final bool showFilterButton;
 
   @override
   State<_EmailRecipientSearchBody> createState() =>
@@ -221,13 +242,30 @@ class _EmailRecipientSearchBody extends StatefulWidget {
 
 class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
   @override
+  void initState() {
+    super.initState();
+    if (!widget.showFilterButton) {
+      unawaited(
+        context.read<EmailRecipientSearchCubit>().search(
+          filter: widget.filter,
+          query: widget.query,
+          sort: widget.sort,
+        ),
+      );
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant _EmailRecipientSearchBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query || oldWidget.sort != widget.sort) {
+    if (oldWidget.query != widget.query ||
+        oldWidget.sort != widget.sort ||
+        oldWidget.filter != widget.filter ||
+        oldWidget.showFilterButton != widget.showFilterButton) {
       final state = context.read<EmailRecipientSearchCubit>().state;
       unawaited(
         context.read<EmailRecipientSearchCubit>().search(
-          filter: state.filter,
+          filter: widget.showFilterButton ? state.filter : widget.filter,
           query: widget.query,
           sort: widget.sort,
         ),
@@ -241,25 +279,26 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.s,
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: EmailRecipientFilterButton(
-              value: state.filter,
-              accountJid: widget.accountJid,
-              onChanged: (filter) =>
-                  context.read<EmailRecipientSearchCubit>().search(
-                    filter: filter,
-                    query: widget.query,
-                    sort: widget.sort,
-                  ),
+        if (widget.showFilterButton)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: EmailRecipientFilterButton(
+                value: state.filter,
+                accountJid: widget.accountJid,
+                onChanged: (filter) =>
+                    context.read<EmailRecipientSearchCubit>().search(
+                      filter: filter,
+                      query: widget.query,
+                      sort: widget.sort,
+                    ),
+              ),
             ),
           ),
-        ),
         Expanded(
           child: state.filter == null
               ? widget.child

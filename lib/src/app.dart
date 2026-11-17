@@ -1260,6 +1260,59 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     }
                   },
                 ),
+                BlocListener<BlocklistCubit, BlocklistState>(
+                  listenWhen: (previous, current) =>
+                      switch ((previous, current)) {
+                        (BlocklistSuccess before, BlocklistSuccess after) =>
+                          before.notice != after.notice ||
+                              before.operation != after.operation,
+                        (BlocklistFailure before, BlocklistFailure after) =>
+                          before.notice != after.notice ||
+                              before.operation != after.operation,
+                        (_, BlocklistSuccess() || BlocklistFailure()) => true,
+                        _ => false,
+                      },
+                  listener: (context, state) {
+                    if (!context
+                        .read<AuthenticationCubit>()
+                        .state
+                        .allowsAuthenticatedOperations) {
+                      return;
+                    }
+                    if (state case BlocklistFailure(:final notice)) {
+                      ShadToaster.maybeOf(context)?.show(
+                        FeedbackToast.error(
+                          message: notice.resolve(context.l10n),
+                        ),
+                      );
+                    } else if (state case BlocklistSuccess(
+                      :final notice,
+                      :final operation,
+                    )) {
+                      final epoch = context.read<BlocklistCubit>().sessionEpoch;
+                      ShadToaster.maybeOf(context)?.show(
+                        FeedbackToast.success(
+                          message: notice.emailProjectionPending
+                              ? context.l10n.emailBlockProjectionPending
+                              : notice.resolve(context.l10n),
+                          actionLabel:
+                              notice.emailProjectionPending && operation != null
+                              ? context.l10n.commonRetry
+                              : null,
+                          onAction:
+                              notice.emailProjectionPending && operation != null
+                              ? () => context
+                                    .read<BlocklistCubit>()
+                                    .retryEmailProjection(
+                                      operation,
+                                      expectedSessionEpoch: epoch,
+                                    )
+                              : null,
+                        ),
+                      );
+                    }
+                  },
+                ),
                 BlocListener<ChatsCubit, ChatsState>(
                   listenWhen: (previous, current) =>
                       previous.removedSpamFilter != current.removedSpamFilter &&

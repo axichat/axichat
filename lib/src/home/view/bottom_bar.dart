@@ -77,6 +77,12 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
   final GlobalKey _bottomNavBarKey = GlobalKey(
     debugLabel: 'home-bottom-nav-bar',
   );
+  final GlobalKey _scheduleTargetKey = GlobalKey(
+    debugLabel: 'bottom-schedule-target',
+  );
+  final GlobalKey _tasksTargetKey = GlobalKey(
+    debugLabel: 'bottom-tasks-target',
+  );
   final GlobalKey _cancelBucketKey = GlobalKey(
     debugLabel: 'home-bottom-nav-cancel-bucket',
   );
@@ -144,15 +150,16 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
     );
   }
 
-  int _clampBottomNavIndex(int index) => index.clamp(0, 3).toInt();
+  int _clampBottomNavIndex(int index) =>
+      index.clamp(0, HomeDestination.values.length - 1).toInt();
 
   int _calendarTargetToBottomNavIndex(int calendarTabIndex) =>
-      calendarTabIndex == 0 ? 1 : 2;
+      HomeDestination.forCalendarTab(calendarTabIndex).index;
 
   CalendarAlertBadgeBucket? _calendarAlertBucketForBottomNavIndex(int index) =>
-      switch (index) {
-        1 => CalendarAlertBadgeBucket.scheduled,
-        2 => CalendarAlertBadgeBucket.unscheduled,
+      switch (HomeDestination.values[_clampBottomNavIndex(index)]) {
+        HomeDestination.grid => CalendarAlertBadgeBucket.scheduled,
+        HomeDestination.sidebar => CalendarAlertBadgeBucket.unscheduled,
         _ => null,
       };
 
@@ -171,8 +178,8 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
   }
 
   void _setBottomNavIndex(int index, {DateTime? now}) {
-    assert(index >= 0 && index <= 3, 'bottom nav index must be 0..3');
-    if (index < 0 || index > 3) {
+    assert(index >= 0 && index < HomeDestination.values.length);
+    if (index < 0 || index >= HomeDestination.values.length) {
       return;
     }
     _acknowledgeCalendarAlertsForBottomNavIndex(index, now ?? DateTime.now());
@@ -194,30 +201,14 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
   }
 
   Rect? _calendarTabRectForIndex(int index) {
-    const int bottomNavTabCount = 4;
-    final BuildContext? navContext = _bottomNavBarKey.currentContext;
-    final RenderBox? box = navContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) {
-      return null;
-    }
-    final Size size = box.size;
-    if (!size.width.isFinite ||
-        !size.height.isFinite ||
-        size.width <= 0 ||
-        size.height <= 0) {
-      return null;
-    }
-    final Offset origin = box.localToGlobal(Offset.zero);
-    final double tabWidth = size.width / bottomNavTabCount;
-    final int bottomNavIndex = _calendarTargetToBottomNavIndex(
-      index,
-    ).clamp(0, bottomNavTabCount - 1).toInt();
-    return Rect.fromLTWH(
-      origin.dx + (tabWidth * bottomNavIndex),
-      origin.dy,
-      tabWidth,
-      size.height,
-    );
+    final key = switch (index) {
+      0 => _scheduleTargetKey,
+      1 => _tasksTargetKey,
+      _ => throw ArgumentError.value(index, 'index'),
+    };
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
   }
 
   Rect? _bottomNavBarRect() {
@@ -306,7 +297,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
         return;
       }
       final selectedIndex = _clampBottomNavIndex(widget.selectedBottomIndex);
-      final openCalendar = selectedIndex == 1 || selectedIndex == 2;
+      final openCalendar = HomeDestination.values[selectedIndex].isCalendar;
       final chatsState = locate<ChatsCubit>().state;
       final chatCalendarActive =
           chatsState.openJid != null && chatsState.openChatRoute.isCalendar;
@@ -336,14 +327,14 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
     final int selectedIndex = _clampBottomNavIndex(widget.selectedBottomIndex);
     final int? sourceTab =
         _normalizeCalendarTabIndex(dragSession.sourceTab) ??
-        _normalizeCalendarTabIndex(selectedIndex == 2 ? 1 : selectedIndex);
+        HomeDestination.values[selectedIndex].calendarTab;
     if (sourceTab == null) {
       _cancelBucketHovering = false;
       _setBottomDragHovering(false);
       _setCalendarDragCleared();
       return;
     }
-    final bool openCalendar = selectedIndex == 1 || selectedIndex == 2;
+    final bool openCalendar = HomeDestination.values[selectedIndex].isCalendar;
     final locate = context.read;
     final chatsState = locate<ChatsCubit>().state;
     final chatCalendarActive =
@@ -424,15 +415,15 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                         widget.selectedBottomIndex,
                       );
                       final bool openCalendar =
-                          safeSelectedIndex == 1 || safeSelectedIndex == 2;
+                          HomeDestination.values[safeSelectedIndex].isCalendar;
                       final bool chatCalendarActive =
                           chatsState.openJid != null &&
                           chatsState.openChatRoute.isCalendar;
-                      final int safeCalendarTab = safeSelectedIndex == 2
-                          ? 1
-                          : safeSelectedIndex == 1
-                          ? 0
-                          : 0;
+                      final int safeCalendarTab =
+                          HomeDestination
+                              .values[safeSelectedIndex]
+                              .calendarTab ??
+                          0;
                       final bool calendarDisabled = !widget.calendarAvailable;
                       final Color disabledColor = colors.mutedForeground
                           .withValues(alpha: 0.45);
@@ -441,12 +432,12 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                           : colors.mutedForeground;
                       final scheduleColor = calendarDisabled
                           ? disabledColor
-                          : safeSelectedIndex == 1
+                          : safeSelectedIndex == HomeDestination.grid.index
                           ? colors.foreground
                           : colors.mutedForeground;
                       final tasksColor = calendarDisabled
                           ? disabledColor
-                          : safeSelectedIndex == 2
+                          : safeSelectedIndex == HomeDestination.sidebar.index
                           ? colors.foreground
                           : colors.mutedForeground;
                       final int? dragSourceTab = dragSession == null
@@ -488,7 +479,9 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                           vertical: spacing.s,
                         ),
                         onTabChange: (index) {
-                          assert(index >= 0 && index <= 3);
+                          assert(
+                            index >= 0 && index < HomeDestination.values.length,
+                          );
                           if (index == safeSelectedIndex &&
                               _HomeShellScope.maybeOf(
                                     context,
@@ -497,7 +490,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                             return;
                           }
                           if (!widget.calendarAvailable &&
-                              (index == 1 || index == 2)) {
+                              HomeDestination.values[index].isCalendar) {
                             return;
                           }
                           _setBottomNavIndex(index, now: now);
@@ -519,6 +512,13 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                             iconActiveColor: colors.foreground,
                           ),
                           GButton(
+                            icon: LucideIcons.fileText,
+                            text: context.l10n.homeTabDrafts,
+                            iconColor: colors.mutedForeground,
+                            iconActiveColor: colors.foreground,
+                          ),
+                          GButton(
+                            key: _scheduleTargetKey,
                             icon: LucideIcons.calendarClock,
                             text: context.l10n.homeRailCalendar,
                             leading: AxiAttentionShake(
@@ -539,6 +539,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                                 : colors.foreground,
                           ),
                           GButton(
+                            key: _tasksTargetKey,
                             icon: LucideIcons.squareCheck,
                             text: context.l10n.calendarFragmentTaskLabel,
                             leading: AxiAttentionShake(

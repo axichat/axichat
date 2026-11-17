@@ -94,8 +94,14 @@ final class BlocklistOperation extends Equatable {
   const BlocklistOperation.blockMany({required List<BlocklistTarget> targets})
     : this(type: BlocklistOperationType.blockMany, targets: targets);
 
-  const BlocklistOperation.blockContact({required String address})
-    : this(type: BlocklistOperationType.blockContact, address: address);
+  const BlocklistOperation.blockContact({
+    required String address,
+    List<BlocklistTarget> targets = const [],
+  }) : this(
+         type: BlocklistOperationType.blockContact,
+         address: address,
+         targets: targets,
+       );
 
   const BlocklistOperation.unblock({
     required String address,
@@ -106,8 +112,14 @@ final class BlocklistOperation extends Equatable {
          transport: transport,
        );
 
-  const BlocklistOperation.unblockContact({required String address})
-    : this(type: BlocklistOperationType.unblockContact, address: address);
+  const BlocklistOperation.unblockContact({
+    required String address,
+    List<BlocklistTarget> targets = const [],
+  }) : this(
+         type: BlocklistOperationType.unblockContact,
+         address: address,
+         targets: targets,
+       );
 
   const BlocklistOperation.unblockAll()
     : this(type: BlocklistOperationType.unblockAll);
@@ -305,6 +317,7 @@ BlocklistEntry? blocklistEntryForChat({
 }
 
 enum BlocklistNoticeType {
+  emailRuleChanged,
   invalidJid,
   blockFailed,
   blockMultipleFailed,
@@ -319,14 +332,20 @@ enum BlocklistNoticeType {
 }
 
 final class BlocklistNotice extends Equatable {
-  const BlocklistNotice(this.type, {this.address, this.count});
+  const BlocklistNotice(
+    this.type, {
+    this.address,
+    this.count,
+    this.emailProjectionPending = false,
+  });
 
   final BlocklistNoticeType type;
+  final bool emailProjectionPending;
   final String? address;
   final int? count;
 
   @override
-  List<Object?> get props => [type, address, count];
+  List<Object?> get props => [type, address, count, emailProjectionPending];
 }
 
 final class BlocklistAvailable extends BlocklistState {

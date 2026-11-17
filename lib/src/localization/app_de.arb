@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "Neu",
+  "emailBlockAllAccountsDescription": "Gilt für diesen Absender in allen deinen E-Mail-Konten in Axichat.",
+  "emailBlockRuleChanged": "Die gespeicherte Regel wurde geändert. Dieser erneute Versuch wurde übersprungen.",
+  "emailBlockProjectionPending": "In Axichat gespeichert. Die Postfachänderungen warten auf die Synchronisierung.",
+  "spamSourceProviderShort": "Spam beim Anbieter",
+  "spamSourceAxichatShort": "Axichat-Spamregel",
+  "draftSendingAccountsCount": "{count} Absenderkonten",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "Absenderkonto nicht ausgewählt",
   "senderNotSaved": "Nicht in deinen Kontakten",
   "senderSaved": "In Kontakten gespeichert",
   "senderInChats": "In Chats",
@@ -4331,8 +4346,8 @@
   "checkSendingAccess": "E-Mail-Versand prüfen",
   "manageSendingAccess": "E-Mail-Versand",
   "unknownSenderReplyNotice": "Nimm diese Unterhaltung an oder antworte, um sie zu Chats zu verschieben.",
-  "spamNotSpamAxichat": "Absenderfilter entfernen",
-  "spamRestoreAxichatDescription": "Entfernt die Spamregel von Axichat. Die Ordner des Anbieters bleiben unverändert.",
+  "spamNotSpamAxichat": "Kein Spam in Axichat",
+  "spamRestoreAxichatDescription": "Filtert diesen Absender für dein Hauptkonto nicht mehr. Spam/Junk beim Anbieter bleibt unverändert.",
   "spamFilterSenderDescription": "Filtert diesen Absender für dein Hauptkonto in Axichat. Anbieterordner bleiben unverändert.",
   "commonActionInProgress": "Warte, bis die aktuelle Aktion abgeschlossen ist.",
   "commonActionUnavailable": "Diese Aktion ist derzeit nicht verfügbar.",

@@ -146,26 +146,32 @@ class AxiNavigationRail extends StatelessWidget {
             ),
             SizedBox(height: spacing.m),
           ],
-          ...List.generate(destinations.length, (index) {
-            final destination = destinations[index];
-            final selected = showSelection && index == selectedIndex;
-            return Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.xs,
+          Expanded(
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                children: List.generate(destinations.length, (index) {
+                  final destination = destinations[index];
+                  final selected = showSelection && index == selectedIndex;
+                  return Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: spacing.m,
+                      vertical: spacing.xs,
+                    ),
+                    child: _AxiNavigationRailItem(
+                      destination: destination,
+                      selected: selected,
+                      selectionOverlay: selectionOverlay,
+                      collapsed: collapsed,
+                      onTap: () => onDestinationSelected(index),
+                      surfaceColor: surfaceColor,
+                    ),
+                  );
+                }),
               ),
-              child: _AxiNavigationRailItem(
-                destination: destination,
-                selected: selected,
-                selectionOverlay: selectionOverlay,
-                collapsed: collapsed,
-                onTap: () => onDestinationSelected(index),
-                surfaceColor: surfaceColor,
-              ),
-            );
-          }),
+            ),
+          ),
           if (footer != null) ...[
-            const Spacer(),
             Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: spacing.m,

@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "新消息",
+  "emailBlockAllAccountsDescription": "适用于 Axichat 中所有邮箱账户的此发件人。",
+  "emailBlockRuleChanged": "已保存的规则已更改。已跳过此次重试。",
+  "emailBlockProjectionPending": "已在 Axichat 中保存。邮箱更改正在等待同步。",
+  "spamSourceProviderShort": "服务商垃圾邮件",
+  "spamSourceAxichatShort": "Axichat 垃圾邮件规则",
+  "draftSendingAccountsCount": "{count} 个发件账号",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "未选择发件账号",
   "senderNotSaved": "不在你的联系人中",
   "senderSaved": "已保存到联系人",
   "senderInChats": "在聊天中",
@@ -4331,8 +4346,8 @@
   "checkSendingAccess": "检查邮件发送",
   "manageSendingAccess": "邮件发送",
   "unknownSenderReplyNotice": "接受或回复后，此会话将移至聊天。",
-  "spamNotSpamAxichat": "移除发件人过滤规则",
-  "spamRestoreAxichatDescription": "移除 Axichat 的垃圾信息规则。服务商的文件夹保持不变。",
+  "spamNotSpamAxichat": "在 Axichat 中取消垃圾邮件标记",
+  "spamRestoreAxichatDescription": "不再为主账号过滤此发件人。服务商的垃圾邮件文件夹保持不变。",
   "spamFilterSenderDescription": "在 Axichat 中为你的主账户过滤此发件人，不会更改服务商文件夹。",
   "commonActionInProgress": "请等待当前操作完成。",
   "commonActionUnavailable": "此操作暂不可用。",

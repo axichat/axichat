@@ -4,9 +4,10 @@
 part of 'package:axichat/src/home/view/home_screen.dart';
 
 class _HomeSearchPanel extends StatefulWidget {
-  const _HomeSearchPanel({super.key, required this.tabs});
+  const _HomeSearchPanel({super.key, required this.tabs, required this.active});
 
   final List<HomeTabEntry> tabs;
+  final bool active;
 
   @override
   State<_HomeSearchPanel> createState() => _HomeSearchPanelState();
@@ -20,6 +21,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   ValueListenable<FolderHomeSection?>? _foldersSectionNotifier;
 
   void toggleFromKeyboard() {
+    if (!widget.active) return;
     final state = context.read<HomeBloc>().state;
     final presentation = _resolveHomeSearchPresentation(
       context,
@@ -37,6 +39,13 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
     _controller = TextEditingController();
     _focusNode = FocusNode();
     _controller.addListener(_handleTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeSearchPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _syncSearchAvailability();
+    if (!widget.active && oldWidget.active) _releaseSearchFocus();
   }
 
   @override
@@ -61,7 +70,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   }
 
   void _handleTextChanged() {
-    if (_programmaticChange) return;
+    if (!widget.active || _programmaticChange) return;
     final locate = context.read;
     final state = locate<HomeBloc>().state;
     final searchSlot = _resolveHomeSearchSlot(
@@ -86,7 +95,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   }
 
   void _handleFoldersSectionChanged() {
-    if (!mounted) {
+    if (!mounted || !widget.active) {
       return;
     }
     _syncSearchAvailability();
@@ -94,6 +103,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   }
 
   void _syncSearchAvailability() {
+    if (!widget.active) return;
     final state = context.read<HomeBloc>().state;
     final searchSlot = _resolveHomeSearchSlot(
       activeTab: state.activeTab,
@@ -113,6 +123,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
 
   void _releaseSearchFocus() {
     _focusOnOpen = false;
+    if (!_focusNode.hasFocus) return;
     final scope = _focusNode.nearestScope;
     if (scope?.hasFocus == true) {
       scope!.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
@@ -130,6 +141,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   Widget build(BuildContext context) {
     return BlocConsumer<HomeBloc, HomeState>(
       listener: (context, state) {
+        if (!widget.active) return;
         final searchSlot = _resolveHomeSearchSlot(
           activeTab: state.activeTab,
           foldersSection: _HomeShellScope.maybeOf(
@@ -170,7 +182,8 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
           tabs: widget.tabs,
           activeTab: tab,
         );
-        final active = state.active && searchPresentation.available;
+        final active =
+            widget.active && state.active && searchPresentation.available;
         final filters = searchPresentation.filters;
         final currentTabState = state.stateForSlot(searchSlot);
         final sortValue = currentTabState.sort;
@@ -248,6 +261,19 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                           spacing: spacing.s,
                           runSpacing: spacing.s,
                           children: [
+                            if (searchSlot == HomeSearchSlot.foldersImportant ||
+                                searchSlot == HomeSearchSlot.foldersCollection)
+                              EmailRecipientFilterButton(
+                                compact: true,
+                                value: currentTabState.recipient,
+                                onChanged: (recipient) =>
+                                    locate<HomeBloc>().add(
+                                      HomeSearchRecipientChanged(
+                                        recipient,
+                                        slot: searchSlot!,
+                                      ),
+                                    ),
+                              ),
                             AxiDropdown<SearchSortOrder>(
                               value: sortValue,
                               onChanged: (value) {

@@ -9,6 +9,35 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get homeTabNew => 'New';
+
+  @override
+  String get emailBlockAllAccountsDescription =>
+      'Applies to this sender across all your email accounts in Axichat.';
+
+  @override
+  String get emailBlockRuleChanged =>
+      'The saved rule changed. This retry was skipped.';
+
+  @override
+  String get emailBlockProjectionPending =>
+      'Saved in Axichat. Mailbox changes are waiting to sync.';
+
+  @override
+  String get spamSourceProviderShort => 'Provider Spam';
+
+  @override
+  String get spamSourceAxichatShort => 'Axichat spam rule';
+
+  @override
+  String draftSendingAccountsCount(int count) {
+    return '$count sending accounts';
+  }
+
+  @override
+  String get draftSendingAccountUnselected => 'Sending account not selected';
+
+  @override
   String get senderNotSaved => 'Not in your contacts';
 
   @override
@@ -10253,11 +10282,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Accept or reply to move this conversation into Chats.';
 
   @override
-  String get spamNotSpamAxichat => 'Remove sender filter';
+  String get spamNotSpamAxichat => 'Not spam in Axichat';
 
   @override
   String get spamRestoreAxichatDescription =>
-      'Removes Axichat’s spam rule. Provider folders are unchanged.';
+      'Stops filtering this sender for your main account. Provider Spam/Junk is unchanged.';
 
   @override
   String get spamFilterSenderDescription =>

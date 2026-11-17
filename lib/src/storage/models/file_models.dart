@@ -1112,6 +1112,31 @@ final class DraftRecipients {
     values.map((recipient) => recipient.displayAddress),
   );
 
+  List<String> get accountAddresses {
+    final accounts = <String>{};
+    for (final recipient in values) {
+      final account = switch (recipient.kind) {
+        DraftRecipientKind.xmpp => recipient.accountJid!,
+        DraftRecipientKind.email => recipient.accountAddress!,
+        DraftRecipientKind.address || DraftRecipientKind.legacy => null,
+      };
+      if (account == null) continue;
+      final validated = validatedBareAddress(account);
+      if (validated == null || !sameFullAddress(validated, account)) {
+        throw StateError('Draft recipient has an invalid account address.');
+      }
+      accounts.add(account);
+    }
+    return List<String>.unmodifiable(accounts);
+  }
+
+  bool get hasUnresolvedAccounts => values.any(
+    (recipient) => switch (recipient.kind) {
+      DraftRecipientKind.address || DraftRecipientKind.legacy => true,
+      DraftRecipientKind.xmpp || DraftRecipientKind.email => false,
+    },
+  );
+
   List<DraftRecipientData> get storedRecipients =>
       List<DraftRecipientData>.unmodifiable(values);
 

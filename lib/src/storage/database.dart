@@ -1361,7 +1361,7 @@ abstract interface class XmppDatabase implements Database {
     requestPlacements,
   });
 
-  Stream<({int chats, int requests})> watchChatUnreadCounts({
+  Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
@@ -11228,7 +11228,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   );
 
   @override
-  Stream<({int chats, int requests})> watchChatUnreadCounts({
+  Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
@@ -11305,9 +11305,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             (table) =>
                 table.type.equals(ChatType.note.index).not() &
                 table.provisional.equals(false) &
-                table.accountJid.equals(principalJid) &
                 (table.transport.equals(MessageTransport.email.index) |
-                    table.transport.equals(MessageTransport.xmpp.index)),
+                    (table.accountJid.equals(principalJid) &
+                        table.transport.equals(MessageTransport.xmpp.index))),
           )
           ..orderBy([
             (table) => OrderingTerm(
@@ -15241,25 +15241,33 @@ ON CONFLICT(address) DO UPDATE SET
 
   @override
   Future<bool> isEmailChatBlocked(String chatId) async {
-    final peer = await _principalEmailPeerForChat(chatId);
+    final peer = await _emailPeerForChat(chatId);
     return peer != null && await isEmailAddressBlocked(peer);
   }
 
-  Future<String?> _principalEmailPeerForChat(String chatId) async {
+  Future<String?> _emailPeerForChat(String chatId) async {
     final chat = await getChat(chatId);
     if (chat == null) {
       throw StateError('Email policy requires a stored chat.');
     }
     if (chat.type != ChatType.chat ||
-        !sameBareAddress(chat.accountJid, principalAccountJid)) {
+        !chat.defaultTransport.isEmail ||
+        validatedBareAddress(chat.accountJid) == null) {
       return null;
     }
     return chat.antiAbuseTargetAddress;
   }
 
+  Future<String?> _principalEmailPeerForChat(String chatId) async {
+    final chat = await getChat(chatId);
+    if (chat == null) throw StateError('Email policy requires a stored chat.');
+    if (!sameBareAddress(chat.accountJid, principalAccountJid)) return null;
+    return _emailPeerForChat(chatId);
+  }
+
   @override
   Future<void> incrementEmailChatBlockCount(String chatId) async {
-    final peer = await _principalEmailPeerForChat(chatId);
+    final peer = await _emailPeerForChat(chatId);
     if (peer == null) {
       return;
     }

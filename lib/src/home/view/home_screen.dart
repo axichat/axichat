@@ -9,7 +9,6 @@ import 'package:axichat/src/accessibility/view/accessibility_action_menu.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
-import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -55,6 +54,7 @@ import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/view/email_forwarding_guide.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_messages_list.dart';
+import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/folders/view/recipient_folder_rules.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
@@ -115,28 +115,55 @@ HomeSearchSlot? _resolveHomeSearchSlot({
   return HomeSearchSlot.foldersCollection;
 }
 
+enum HomeDestination {
+  home,
+  drafts,
+  grid,
+  sidebar,
+  settings;
+
+  bool get isCalendar => this == grid || this == sidebar;
+
+  int? get calendarTab => switch (this) {
+    grid => 0,
+    sidebar => 1,
+    _ => null,
+  };
+
+  static HomeDestination forCalendarTab(int tab) => switch (tab) {
+    0 => grid,
+    1 => sidebar,
+    _ => throw ArgumentError.value(tab, 'tab'),
+  };
+}
+
 @immutable
 class HomeResolvedBadgeCounts {
   const HomeResolvedBadgeCounts({
     this.chats = 0,
+    this.unknownSenders = 0,
     this.contacts = 0,
     this.drafts = 0,
     this.important = 0,
     this.spam = 0,
+    this.totalUnread,
   });
 
   final int chats;
+  final int unknownSenders;
   final int contacts;
   final int drafts;
   final int important;
   final int spam;
+  final int? totalUnread;
 
   int get folders => important;
 
-  int get home => chats + contacts + drafts + important;
+  int get home => totalUnread ?? chats + unknownSenders;
 
   Map<HomeTab, int> get tabs => Map<HomeTab, int>.unmodifiable(<HomeTab, int>{
     HomeTab.chats: chats,
+    HomeTab.unknownSenders: unknownSenders,
     HomeTab.contacts: contacts,
     HomeTab.spam: spam,
     HomeTab.drafts: drafts,
@@ -147,14 +174,24 @@ class HomeResolvedBadgeCounts {
   bool operator ==(Object other) {
     return other is HomeResolvedBadgeCounts &&
         chats == other.chats &&
+        unknownSenders == other.unknownSenders &&
         contacts == other.contacts &&
         drafts == other.drafts &&
         important == other.important &&
-        spam == other.spam;
+        spam == other.spam &&
+        totalUnread == other.totalUnread;
   }
 
   @override
-  int get hashCode => Object.hash(chats, contacts, drafts, important, spam);
+  int get hashCode => Object.hash(
+    chats,
+    unknownSenders,
+    contacts,
+    drafts,
+    important,
+    spam,
+    totalUnread,
+  );
 }
 
 HomeResolvedBadgeCounts _homeResolvedBadgeCounts({
@@ -422,6 +459,8 @@ class HomeTabEntry {
   final Widget body;
   final Widget? fab;
   final List<HomeSearchFilter> searchFilters;
+
+  bool get isMessagingTab => id != HomeTab.drafts;
 }
 
 class _HomeFolderMessagesTab extends StatefulWidget {
@@ -468,10 +507,12 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<HomeBloc, HomeState>(
+    return BlocConsumer<HomeBloc, HomeState>(
       listener: _syncSearchState,
-      child: FolderMessagesList(
-        showRecipientFilter: context.watch<HomeBloc>().state.active,
+      builder: (context, searchState) => FolderMessagesList(
+        showRecipientFilter: searchState.active,
+        showRecipientFilterControl: false,
+        recipientFilter: searchState.stateForSlot(widget.searchSlot).recipient,
         emptyLabel: widget.folder.isImportant
             ? context.l10n.importantMessagesEmpty
             : context.l10n.folderMessagesEmpty,
@@ -1247,7 +1288,7 @@ class _HomeShellState extends State<HomeShell> {
   static const int _homeBranchIndex = 0;
   static const int _profileBranchIndex = 1;
   static const int _meetingsBranchIndex = 2;
-  static const int _profileBottomNavIndex = 3;
+  static final int _profileBottomNavIndex = HomeDestination.settings.index;
   final ValueNotifier<CalendarBottomDragSession?> _calendarBottomDragSession =
       ValueNotifier<CalendarBottomDragSession?>(null);
   final ValueNotifier<int> _bottomNavIndex = ValueNotifier<int>(0);
@@ -1295,9 +1336,11 @@ class _HomeShellState extends State<HomeShell> {
     }
     _syncSelectedBottomIndex();
     final index = _bottomNavIndex.value;
-    assert(index >= 0 && index <= 2, 'bottom nav index must be 0..2');
-    if (index < 0 || index > 2) {
-      _bottomNavIndex.value = index.clamp(0, 2).toInt();
+    assert(index >= 0 && index < HomeDestination.settings.index);
+    if (index < 0 || index >= HomeDestination.settings.index) {
+      _bottomNavIndex.value = index
+          .clamp(0, HomeDestination.sidebar.index)
+          .toInt();
       return;
     }
   }
@@ -1306,7 +1349,7 @@ class _HomeShellState extends State<HomeShell> {
     if (widget.navigationShell.currentIndex == _profileBranchIndex) {
       return _profileBottomNavIndex;
     }
-    return homeIndex.clamp(0, 2).toInt();
+    return homeIndex.clamp(0, HomeDestination.sidebar.index).toInt();
   }
 
   void _syncSelectedBottomIndex([int? nextIndex]) {
@@ -1319,7 +1362,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _setBottomNavIndexValue(int index) {
-    final safeIndex = index.clamp(0, 2).toInt();
+    final safeIndex = index.clamp(0, HomeDestination.sidebar.index).toInt();
     if (_bottomNavIndex.value == safeIndex) {
       return;
     }
@@ -1375,8 +1418,8 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _onBottomNavSelected(int index) {
-    assert(index >= 0 && index <= 3, 'bottom nav index must be 0..3');
-    if (index < 0 || index > 3) {
+    assert(index >= 0 && index < HomeDestination.values.length);
+    if (index < 0 || index >= HomeDestination.values.length) {
       return;
     }
     if (index == _profileBottomNavIndex) {
@@ -1387,7 +1430,7 @@ class _HomeShellState extends State<HomeShell> {
       widget.navigationShell.goBranch(_profileBranchIndex);
       return;
     }
-    final safeIndex = index.clamp(0, 2).toInt();
+    final safeIndex = index.clamp(0, HomeDestination.sidebar.index).toInt();
     if (_bottomNavIndex.value != safeIndex) {
       _bottomNavIndex.value = safeIndex;
     }
@@ -1423,6 +1466,22 @@ class _HomeShellState extends State<HomeShell> {
         searchFilters: chatsSearchFilters(l10n),
       ),
       HomeTabEntry(
+        id: HomeTab.unknownSenders,
+        label: l10n.homeTabNew,
+        body: const UnknownSendersPage(),
+        searchFilters: [
+          HomeSearchFilter(id: SearchFilterId.all, label: l10n.commonAll),
+          HomeSearchFilter(
+            id: SearchFilterId.email,
+            label: l10n.chatsFilterEmailOnly,
+          ),
+          HomeSearchFilter(
+            id: SearchFilterId.xmpp,
+            label: l10n.chatsFilterXmppOnly,
+          ),
+        ],
+      ),
+      HomeTabEntry(
         id: HomeTab.contacts,
         label: l10n.homeTabContacts,
         body: const ContactsList(key: PageStorageKey('Contacts')),
@@ -1433,9 +1492,7 @@ class _HomeShellState extends State<HomeShell> {
         id: HomeTab.drafts,
         label: l10n.homeTabDrafts,
         body: const DraftsList(key: PageStorageKey('Drafts')),
-        fab: showDesktopPrimaryActions
-            ? const _TabActionGroup(includePrimaryActions: true)
-            : null,
+        fab: const DraftButton(),
         searchFilters: _draftsSearchFilters(l10n),
       ),
       HomeTabEntry(
@@ -1512,7 +1569,10 @@ class _HomeShellState extends State<HomeShell> {
                   widget.navigationShell.currentIndex == _meetingsBranchIndex,
               onMeetingsSelected: () =>
                   widget.navigationShell.goBranch(_meetingsBranchIndex),
-              tabs: tabs,
+              tabs: [
+                ...tabs.where((tab) => tab.isMessagingTab),
+                tabs.singleWhere((tab) => tab.id == HomeTab.drafts),
+              ],
               homeTabIndex: _homeTabIndex,
               bottomNavIndex: _bottomNavIndex,
               onHomeTabSelected: _setHomeTabIndexValue,
@@ -1801,8 +1861,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (notifier == null) {
       return;
     }
-    final index = notifier.value.clamp(0, 3).toInt();
-    if (index == 1 || index == 2) {
+    final index = notifier.value
+        .clamp(0, HomeDestination.values.length - 1)
+        .toInt();
+    if (HomeDestination.values[index].isCalendar) {
       _HomeShellScope.maybeOf(context)?.setBottomNavIndex(0);
     }
   }
@@ -1836,8 +1898,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (notifier == null) {
       return false;
     }
-    final int index = notifier.value.clamp(0, 3).toInt();
-    return index == 1 || index == 2;
+    final int index = notifier.value
+        .clamp(0, HomeDestination.values.length - 1)
+        .toInt();
+    return HomeDestination.values[index].isCalendar;
   }
 
   void _handleBottomNavIndexChanged() {
@@ -2158,11 +2222,12 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
                     chatNavigationState.openChatOnPrimaryRoute;
                 final selectedBottomIndex = bottomNotifier?.value ?? 0;
                 final bool isPrimaryCalendar =
-                    selectedBottomIndex == 1 || selectedBottomIndex == 2;
+                    HomeDestination.values[selectedBottomIndex].isCalendar;
                 final keyboardVisible =
                     MediaQuery.viewInsetsOf(context).bottom > 0;
                 final canPop =
                     !keyboardVisible &&
+                    selectedBottomIndex != HomeDestination.drafts.index &&
                     (isPrimaryCalendar ||
                         (!openChatOnPrimaryRoute && activeIndex == 0));
                 return PopScope(
@@ -2176,6 +2241,12 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
                       return;
                     }
                     final locate = context.read;
+                    if (selectedBottomIndex == HomeDestination.drafts.index) {
+                      _HomeShellScope.maybeOf(
+                        context,
+                      )?.setBottomNavIndex(HomeDestination.home.index);
+                      return;
+                    }
                     if (openChatOnPrimaryRoute && hasOpenChatStack) {
                       final chatsState = locate<ChatsCubit>().state;
                       if (chatsState.openStack.skip(1).isNotEmpty) {
@@ -2295,19 +2366,21 @@ class HomeBadgeCoordinator extends StatelessWidget {
       BlocSelector<
         ChatsCubit,
         ChatsState,
-        ({int chats, int requests, int spam})
+        ({int chats, int requests, int spam, int total})
       >(
         selector: (state) => (
-          chats: state.totalChatsUnreadCount,
-          requests: 0,
+          chats: state.scopedChatsUnreadCount,
+          requests: state.scopedNewUnreadCount,
           spam: state.spamUnreadCount,
+          total: state.totalChatsUnreadCount,
         ),
         builder: (context, counts) => builder(
           context,
           HomeResolvedBadgeCounts(
             chats: counts.chats,
-            contacts: counts.requests,
+            unknownSenders: counts.requests,
             spam: counts.spam,
+            totalUnread: counts.total,
           ),
         ),
       );
@@ -2347,6 +2420,7 @@ class _HomeContent extends StatefulWidget {
 class _HomeContentState extends State<_HomeContent> {
   String? _chatSessionScopeKey;
   GlobalKey? _chatSessionKey;
+  final GlobalKey<_NexusState> _draftsNexusKey = GlobalKey<_NexusState>();
   final GlobalKey<_NexusState> _nexusKey = GlobalKey<_NexusState>(
     debugLabel: 'home_nexus',
   );
@@ -2366,7 +2440,8 @@ class _HomeContentState extends State<_HomeContent> {
   ValueChanged<ChatsState> get onSyncHomeHistoryEntries =>
       widget.onSyncHomeHistoryEntries;
 
-  int _normalizeBottomNavIndex(int index) => index.clamp(0, 3).toInt();
+  int _normalizeBottomNavIndex(int index) =>
+      index.clamp(0, HomeDestination.values.length - 1).toInt();
 
   GlobalKey _chatSessionKeyFor(String scopeKey) {
     if (_chatSessionScopeKey != scopeKey) {
@@ -2444,7 +2519,8 @@ class _HomeContentState extends State<_HomeContent> {
                   required bool showChatCalendar,
                   required bool chatCalendarActive,
                 }) {
-                  final chatPaneActive = homeBranchActive && !showChatCalendar;
+                  final chatPaneActive =
+                      chatCalendarActive && !showChatCalendar;
                   final chatId = pane.chatId?.trim();
                   Widget chatPane = Align(
                     alignment: Alignment.topLeft,
@@ -2494,7 +2570,10 @@ class _HomeContentState extends State<_HomeContent> {
                           primaryChild: Nexus(
                             key: _nexusKey,
                             badgeCounts: badgeCounts.tabs,
-                            tabs: tabs,
+                            tabs: tabs
+                                .where((tab) => tab.isMessagingTab)
+                                .toList(),
+                            active: chatCalendarActive,
                             navPlacement: navPlacement,
                             showNavigationRail:
                                 navPlacement != NavPlacement.rail,
@@ -2544,7 +2623,11 @@ class _HomeContentState extends State<_HomeContent> {
                                         .toInt();
                                     _HomeShellScope.maybeOf(
                                       context,
-                                    )?.setBottomNavIndex(safeTab == 0 ? 1 : 2);
+                                    )?.setBottomNavIndex(
+                                      HomeDestination.forCalendarTab(
+                                        safeTab,
+                                      ).index,
+                                    );
                                   },
                                   bottomDragSession: calendarBottomDragSession,
                                 ),
@@ -2559,21 +2642,28 @@ class _HomeContentState extends State<_HomeContent> {
                   required int selectedBottomIndex,
                 }) {
                   final bool openCalendar =
-                      selectedBottomIndex == 1 || selectedBottomIndex == 2;
+                      HomeDestination.values[selectedBottomIndex].isCalendar;
+                  final destination =
+                      HomeDestination.values[selectedBottomIndex];
                   final int? calendarTabIndex = openCalendar
-                      ? (selectedBottomIndex == 2 ? 1 : 0)
+                      ? HomeDestination.values[selectedBottomIndex].calendarTab
                       : null;
                   final bool showChatCalendar =
                       openJid != null && chatRoute.isCalendar;
                   final Widget body;
-                  if (!hasCalendarBloc) {
+                  if (!hasCalendarBloc &&
+                      destination != HomeDestination.drafts) {
                     body = chatLayout(
                       showChatCalendar: showChatCalendar,
                       chatCalendarActive: homeBranchActive,
                     );
                   } else {
                     body = AxiDirectionalIndexedStack(
-                      index: openCalendar ? 1 : 0,
+                      index: destination == HomeDestination.drafts
+                          ? 2
+                          : openCalendar
+                          ? 1
+                          : 0,
                       duration: navPlacement == NavPlacement.bottom
                           ? baseAnimationDuration
                           : Duration.zero,
@@ -2583,14 +2673,37 @@ class _HomeContentState extends State<_HomeContent> {
                       children: [
                         chatLayout(
                           showChatCalendar: showChatCalendar,
-                          chatCalendarActive: homeBranchActive && !openCalendar,
+                          chatCalendarActive:
+                              homeBranchActive &&
+                              destination == HomeDestination.home,
                         ),
-                        calendarLayout(
-                          calendarTabIndex: calendarTabIndex,
-                          animateMobileTabChanges:
-                              navPlacement == NavPlacement.bottom &&
-                              homeBranchActive,
-                          surfacePopEnabled: openCalendar,
+                        if (hasCalendarBloc)
+                          calendarLayout(
+                            calendarTabIndex: calendarTabIndex,
+                            animateMobileTabChanges:
+                                navPlacement == NavPlacement.bottom &&
+                                homeBranchActive,
+                            surfacePopEnabled: openCalendar,
+                          )
+                        else
+                          const SizedBox.shrink(),
+                        DefaultTabController(
+                          length: 1,
+                          child: Nexus(
+                            key: _draftsNexusKey,
+                            tabs: [
+                              tabs.singleWhere(
+                                (tab) => tab.id == HomeTab.drafts,
+                              ),
+                            ],
+                            badgeCounts: badgeCounts.tabs,
+                            navPlacement: navPlacement,
+                            showNavigationRail: false,
+                            active:
+                                homeBranchActive &&
+                                destination == HomeDestination.drafts,
+                            syncHomeTabSelection: false,
+                          ),
                         ),
                       ],
                     );
@@ -2636,7 +2749,7 @@ class _HomeContentState extends State<_HomeContent> {
         final scaffold = Scaffold(
           resizeToAvoidBottomInset: false,
           body: DefaultTabController(
-            length: tabs.length,
+            length: tabs.where((tab) => tab.isMessagingTab).length,
             animationDuration: baseAnimationDuration,
             child: _HomeTabIndexSync(
               child: _HomeCoordinatorBridge(
@@ -2653,7 +2766,11 @@ class _HomeContentState extends State<_HomeContent> {
               bottomNavIndex: bottomNavIndex,
               shortcutFocusNode: shortcutFocusNode,
               onToggleSearch: () =>
-                  _nexusKey.currentState?.toggleSearchFromKeyboard(),
+                  (bottomNavIndex?.value == HomeDestination.drafts.index
+                          ? _draftsNexusKey
+                          : _nexusKey)
+                      .currentState
+                      ?.toggleSearchFromKeyboard(),
               child: scaffold,
             ),
           ),
@@ -2941,13 +3058,13 @@ class _HomeActionLayer extends StatelessWidget {
               if (!hasCalendarBloc) return null;
               final scope = _HomeShellScope.maybeOf(context);
               final int currentIndex = (scope?.bottomNavIndex.value ?? 0)
-                  .clamp(0, 3)
+                  .clamp(0, HomeDestination.values.length - 1)
                   .toInt();
-              if (currentIndex == 1 || currentIndex == 2) {
+              if (HomeDestination.values[currentIndex].isCalendar) {
                 scope?.setBottomNavIndex(0);
                 return null;
               }
-              scope?.setBottomNavIndex(1);
+              scope?.setBottomNavIndex(HomeDestination.grid.index);
               return null;
             },
           ),
@@ -2999,7 +3116,7 @@ class _HomeOperationOverlays extends StatelessWidget {
       valueListenable: bottomNotifier,
       builder: (context, selectedBottomIndex, _) {
         final int safeSelectedBottomIndex = selectedBottomIndex
-            .clamp(0, 3)
+            .clamp(0, HomeDestination.values.length - 1)
             .toInt();
         return _VisibleHomeOperationOverlays(
           visible: safeSelectedBottomIndex == 0,

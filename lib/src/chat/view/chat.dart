@@ -9023,29 +9023,6 @@ class _ChatState extends State<Chat> {
           final showToast = ShadToaster.maybeOf(context)?.show;
           return MultiBlocListener(
             listeners: [
-              BlocListener<BlocklistCubit, BlocklistState>(
-                listenWhen: (previous, current) =>
-                    current is BlocklistFailure && previous != current,
-                listener: (context, blocking) {
-                  if (blocking case BlocklistFailure(:final notice)) {
-                    if (blocking.operation?.matches(
-                          address: context.read<ChatBloc>().state.chat?.peerJid,
-                          transport: context
-                              .read<ChatBloc>()
-                              .state
-                              .chat
-                              ?.defaultTransport,
-                        ) !=
-                        true) {
-                      return;
-                    }
-                    FeedbackSystem.showError(
-                      context,
-                      notice.resolve(context.l10n),
-                    );
-                  }
-                },
-              ),
               BlocListener<SettingsCubit, SettingsState>(
                 listenWhen: (previous, current) =>
                     previous.language != current.language ||

@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "新訊息",
+  "emailBlockAllAccountsDescription": "適用於 Axichat 中所有電郵帳戶的此寄件者。",
+  "emailBlockRuleChanged": "已儲存的規則已變更。已略過這次重試。",
+  "emailBlockProjectionPending": "已在 Axichat 中儲存。郵箱變更正在等候同步。",
+  "spamSourceProviderShort": "服務商垃圾郵件",
+  "spamSourceAxichatShort": "Axichat 垃圾郵件規則",
+  "draftSendingAccountsCount": "{count} 個寄件帳號",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "未選取寄件帳號",
   "senderNotSaved": "不在你的聯絡人中",
   "senderSaved": "已儲存至聯絡人",
   "senderInChats": "在聊天中",
@@ -4331,8 +4346,8 @@
   "checkSendingAccess": "檢查郵件傳送",
   "manageSendingAccess": "郵件傳送",
   "unknownSenderReplyNotice": "接受或回覆後，此對話將移至聊天。",
-  "spamNotSpamAxichat": "移除寄件者篩選規則",
-  "spamRestoreAxichatDescription": "移除 Axichat 的垃圾訊息規則。服務商的資料夾保持不變。",
+  "spamNotSpamAxichat": "在 Axichat 中取消垃圾郵件標記",
+  "spamRestoreAxichatDescription": "不再為主要帳號過濾此寄件者。服務商的垃圾郵件資料夾維持不變。",
   "spamFilterSenderDescription": "在 Axichat 中為你的主要帳戶篩選此寄件者，不會更改服務供應商資料夾。",
   "commonActionInProgress": "請等待目前的操作完成。",
   "commonActionUnavailable": "此操作暫時無法使用。",

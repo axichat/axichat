@@ -265,7 +265,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         ),
   ).watch();
 
-  Stream<({int chats, int requests})> watchUnreadCounts({
+  Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
@@ -277,14 +277,41 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final chats = table.unreadCount.sum(filter: request.not());
     final requests = table.unreadCount.sum(filter: request);
     final query = selectOnly(table)
-      ..addColumns([chats, requests])
-      ..where(_visibleNonSpam);
-    return query
-        .map(
-          (row) =>
-              (chats: row.read(chats) ?? 0, requests: row.read(requests) ?? 0),
-        )
-        .watchSingle();
+      ..addColumns([table.accountJid, table.transport, chats, requests])
+      ..where(_visibleNonSpam)
+      ..groupBy([table.accountJid, table.transport]);
+    return query.watch().map((rows) {
+      final byAccount =
+          <
+            ({String accountJid, MessageTransport transport}),
+            ({int chats, int requests})
+          >{};
+      var chatCount = 0;
+      var requestCount = 0;
+      for (final row in rows) {
+        final accountJid = row.read(table.accountJid);
+        final transport = row.read(table.transport);
+        if (accountJid == null || transport == null) {
+          throw StateError('Unread aggregate has no account or transport');
+        }
+        final counts = (
+          chats: row.read(chats) ?? 0,
+          requests: row.read(requests) ?? 0,
+        );
+        byAccount[(
+              accountJid: accountJid,
+              transport: MessageTransport.values[transport],
+            )] =
+            counts;
+        chatCount += counts.chats;
+        requestCount += counts.requests;
+      }
+      return ChatUnreadCounts(
+        chats: chatCount,
+        requests: requestCount,
+        byAccount: Map.unmodifiable(byAccount),
+      );
+    });
   }
 
   Selectable<Chat> _homeQuery({

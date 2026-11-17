@@ -4,7 +4,6 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/email/view/email_message_reader.dart';
-import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -225,25 +224,9 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
       child: AxiListTile(
         focusNode: widget.focusNode,
         paintSurface: false,
+        contentPadding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+        minVerticalPadding: context.spacing.xs,
         titleAlignment: ListTileTitleAlignment.top,
-        leading: AxiTooltip(
-          builder: (context) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (chat.accountJid case final String account)
-                AccountAddressLabel(address: account),
-              Text(
-                entry.isProviderEntry
-                    ? context.l10n.spamSourceProvider
-                    : context.l10n.spamSourceAxichat,
-              ),
-            ],
-          ),
-          child: HydratedAxiAvatar(
-            avatar: chat.avatarPresentation(),
-            size: context.sizing.iconButtonSize,
-          ),
-        ),
         onTap: widget.onOpen,
         titleWidget: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -257,8 +240,8 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: entry.unreadCount > 0
-                        ? context.textTheme.small.strong
-                        : context.textTheme.small,
+                        ? context.textTheme.chatTitleUnread
+                        : context.textTheme.chatTitle,
                   ),
                 ),
                 SizedBox(width: context.spacing.s),
@@ -288,7 +271,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                     : context.l10n.draftNoSubject,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small,
+                style: context.textTheme.chatPreviewSubject,
               ),
             Text(
               entry.isProviderEntry
@@ -296,7 +279,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                   : chat.lastMessage ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.textTheme.muted,
+              style: context.textTheme.supporting,
             ),
             if (chat.accountJid case final String account)
               AccountAddressLabel(address: account),
@@ -305,13 +288,13 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
               children: [
                 if (entry.isProviderSpam)
                   AxiStatusChip(
-                    label: context.l10n.spamSourceProvider,
+                    label: context.l10n.spamSourceProviderShort,
                     tone: AxiStatusChipTone.warning,
                     style: context.textTheme.metadata,
                   ),
                 if (chat.spam)
                   AxiStatusChip(
-                    label: context.l10n.spamSourceAxichat,
+                    label: context.l10n.spamSourceAxichatShort,
                     tone: AxiStatusChipTone.warning,
                     style: context.textTheme.metadata,
                   ),

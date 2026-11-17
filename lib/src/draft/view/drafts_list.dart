@@ -4,10 +4,10 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
@@ -15,7 +15,6 @@ import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +33,12 @@ class _DraftsListState extends State<DraftsList> {
   final Set<int> _deletingDraftIds = <int>{};
   final Set<int> _duplicatingDraftIds = <int>{};
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncSearchSnapshot(context.read<HomeBloc>().state);
+  }
+
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
     final query = searchState.active ? tabState.query.trim().toLowerCase() : '';
@@ -46,6 +51,7 @@ class _DraftsListState extends State<DraftsList> {
     context.read<DraftCubit>().updateSearchSnapshot(
       DraftSearchSnapshot(
         query: query,
+        accountJid: context.read<ChatsCubit>().state.accountFilterJid,
         filterAttachmentsOnly: filterAttachmentsOnly,
         sortOrder: sortOrder,
       ),
@@ -183,8 +189,18 @@ class _DraftsListState extends State<DraftsList> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<HomeBloc, HomeState>(
-      listener: (context, searchState) => _syncSearchSnapshot(searchState),
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<HomeBloc, HomeState>(
+          listener: (context, searchState) => _syncSearchSnapshot(searchState),
+        ),
+        BlocListener<ChatsCubit, ChatsState>(
+          listenWhen: (previous, current) =>
+              previous.accountFilterJid != current.accountFilterJid,
+          listener: (context, _) =>
+              _syncSearchSnapshot(context.read<HomeBloc>().state),
+        ),
+      ],
       child: BlocBuilder<DraftCubit, DraftState>(
         buildWhen: (previous, current) =>
             previous.items != current.items ||
@@ -210,41 +226,25 @@ class _DraftsListState extends State<DraftsList> {
             );
           }
 
-          return BlocBuilder<RosterCubit, RosterState>(
-            buildWhen: (previous, current) => previous.items != current.items,
-            builder: (context, rosterState) {
-              final rosterItems =
-                  rosterState.items ??
-                  (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
-                      as List<RosterItem>?) ??
-                  const <RosterItem>[];
-              final avatarByJid = <String, String?>{
-                for (final item in rosterItems)
-                  item.jid.normalizedJidKey ?? item.jid.toLowerCase():
-                      item.avatarPath,
-              };
-              return BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
-                buildWhen: (previous, current) =>
-                    previous.reopeningWindowIds != current.reopeningWindowIds,
-                builder: (context, windowState) => _DraftsListBody(
-                  items: state.visibleItems ?? cachedVisibleItems ?? items,
-                  l10n: l10n,
-                  avatarByJid: avatarByJid,
-                  openingDraftIds: {
-                    ..._openingDraftIds,
-                    ...windowState.reopeningDraftIds,
-                  },
-                  deletingDraftIds: _deletingDraftIds,
-                  duplicatingDraftIds: _duplicatingDraftIds,
-                  syncIssues: state.syncIssues,
-                  retryingSyncItems: state.retryingSyncItems,
-                  onOpenDraft: _openDraft,
-                  onDeleteDraft: _deleteDraft,
-                  onDuplicateDraft: _duplicateDraft,
-                  onRetryDraftSync: _retryDraftSync,
-                ),
-              );
-            },
+          return BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
+            buildWhen: (previous, current) =>
+                previous.reopeningWindowIds != current.reopeningWindowIds,
+            builder: (context, windowState) => _DraftsListBody(
+              items: state.visibleItems ?? cachedVisibleItems ?? items,
+              l10n: l10n,
+              openingDraftIds: {
+                ..._openingDraftIds,
+                ...windowState.reopeningDraftIds,
+              },
+              deletingDraftIds: _deletingDraftIds,
+              duplicatingDraftIds: _duplicatingDraftIds,
+              syncIssues: state.syncIssues,
+              retryingSyncItems: state.retryingSyncItems,
+              onOpenDraft: _openDraft,
+              onDeleteDraft: _deleteDraft,
+              onDuplicateDraft: _duplicateDraft,
+              onRetryDraftSync: _retryDraftSync,
+            ),
           );
         },
       ),
@@ -256,7 +256,6 @@ class _DraftsListBody extends StatelessWidget {
   const _DraftsListBody({
     required this.items,
     required this.l10n,
-    required this.avatarByJid,
     required this.openingDraftIds,
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
@@ -270,7 +269,6 @@ class _DraftsListBody extends StatelessWidget {
 
   final List<Draft> items;
   final AppLocalizations l10n;
-  final Map<String, String?> avatarByJid;
   final Set<int> openingDraftIds;
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
@@ -296,7 +294,7 @@ class _DraftsListBody extends StatelessWidget {
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
           child: Center(
-            child: Text(l10n.draftsEmpty, style: context.textTheme.muted),
+            child: Text(l10n.draftsEmpty, style: context.textTheme.supporting),
           ),
         ),
         header: syncIssues.isEmpty
@@ -312,31 +310,6 @@ class _DraftsListBody extends StatelessWidget {
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||
               duplicatingDraftIds.contains(item.id);
-          final recipients = item.jids.length;
-          final Widget leadingAvatar;
-          if (recipients == 1) {
-            final normalizedJid = item.jids[0].normalizedJidKey;
-            final resolvedKey = normalizedJid ?? item.jids[0].toLowerCase();
-            leadingAvatar = HydratedAxiAvatar(
-              avatar: AvatarPresentation.avatar(
-                label: item.jids[0],
-                colorSeed: item.jids[0],
-                avatar: Avatar.tryParse(
-                  path: avatarByJid[resolvedKey],
-                  hash: null,
-                ),
-                loading: false,
-              ),
-            );
-          } else {
-            leadingAvatar = AxiAvatar(
-              avatar: AvatarPresentation.avatar(
-                label: recipients.toString(),
-                colorSeed: recipients.toString(),
-                loading: false,
-              ),
-            );
-          }
           return ListItemPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
@@ -367,7 +340,6 @@ class _DraftsListBody extends StatelessWidget {
                   onPressed: () => unawaited(onDeleteDraft(item.id)),
                 ),
               ],
-              leading: leadingAvatar,
             ),
           );
         },
@@ -383,7 +355,6 @@ class _DraftListTile extends StatefulWidget {
     required this.busy,
     required this.onTap,
     required this.actions,
-    required this.leading,
   });
 
   final Draft draft;
@@ -391,7 +362,6 @@ class _DraftListTile extends StatefulWidget {
   final bool busy;
   final VoidCallback? onTap;
   final List<AxiMenuAction> actions;
-  final Widget leading;
 
   @override
   State<_DraftListTile> createState() => _DraftListTileState();
@@ -433,7 +403,7 @@ class _DraftListTileState extends State<_DraftListTile> {
         ? material.formatShortMonthDay(timestamp)
         : material.formatShortDate(timestamp);
     final timestampPainter = TextPainter(
-      text: TextSpan(text: timestampLabel, style: context.textTheme.muted),
+      text: TextSpan(text: timestampLabel, style: context.textTheme.metadata),
       textDirection: Directionality.of(context),
       textScaler: textScaler,
     )..layout();
@@ -537,37 +507,23 @@ class _DraftListTileState extends State<_DraftListTile> {
                     top: textScaler.scale(spacing.xs),
                     bottom: textScaler.scale(spacing.xs),
                   ),
-                  leadingConstraints: BoxConstraints(
-                    maxWidth: textScaler.scale(sizing.iconButtonTapTarget),
-                    maxHeight: textScaler.scale(sizing.iconButtonTapTarget),
+                  titleWidget: AxiAdaptiveRow(
+                    wrapWhenBothLong: true,
+                    leading: Text(
+                      widget.draft.recipients.jids.isEmpty
+                          ? context.l10n.draftNoRecipients
+                          : widget.draft.recipients.jids.join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.chatTitle,
+                    ),
+                    trailing: _DraftSendingAccounts(
+                      recipients: widget.draft.recipients,
+                    ),
                   ),
-                  leading: widget.leading,
-                  titleWidget: Text(
-                    context.designMode.isRefined
-                        ? _subjectLabel(context, widget.draft)
-                        : '${_subjectLabel(context, widget.draft)} — ${_recipientLabel(context, widget.draft)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.chatTitle
-                        : context.textTheme.small.strong,
-                  ),
-                  minTileHeight: textScaler.scale(sizing.chatTileMinHeight),
-                  horizontalTitleGap: textScaler.scale(spacing.s),
-                  subtitle: widget.draft.hasConflict
-                      ? context.l10n.draftConflictTitle
-                      : context.designMode.isRefined
-                      ? [
-                          widget.draft.jids.join(', '),
-                          if (widget.draft.body?.trim().isNotEmpty == true ||
-                              widget.draft.forwardedBlocks.isNotEmpty)
-                            draftListSubtitleLabel(widget.draft),
-                          if (widget.draft.attachmentMetadata.isNotEmpty)
-                            context.l10n.draftAttachmentCount(
-                              widget.draft.attachmentMetadata.values.length,
-                            ),
-                        ].where((part) => part.isNotEmpty).join(' · ')
-                      : draftListSubtitleLabel(widget.draft),
+                  minTileHeight: sizing.chatTileMinHeight,
+                  minVerticalPadding: spacing.xs,
+                  subtitleWidget: _DraftPreview(draft: widget.draft),
                 ),
                 SizedBox(height: textScaler.scale(spacing.s)),
               ],
@@ -577,6 +533,82 @@ class _DraftListTileState extends State<_DraftListTile> {
       ).withTapBounce(),
     );
   }
+}
+
+class _DraftSendingAccounts extends StatelessWidget {
+  const _DraftSendingAccounts({required this.recipients});
+
+  final DraftRecipients recipients;
+
+  @override
+  Widget build(BuildContext context) {
+    final accounts = recipients.accountAddresses;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (accounts.length == 1)
+          AccountAddressLabel(address: accounts.single)
+        else if (accounts.isNotEmpty)
+          AxiTooltip(
+            builder: (context) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [for (final account in accounts) Text(account)],
+            ),
+            child: Text(
+              context.l10n.draftSendingAccountsCount(accounts.length),
+              style: context.textTheme.metadata,
+            ),
+          ),
+        if (recipients.hasUnresolvedAccounts)
+          Text(
+            context.l10n.draftSendingAccountUnselected,
+            style: context.textTheme.metadata,
+          ),
+      ],
+    );
+  }
+}
+
+class _DraftPreview extends StatelessWidget {
+  const _DraftPreview({required this.draft});
+
+  final Draft draft;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (draft.hasConflict)
+        AxiErrorText(context.l10n.draftConflictTitle)
+      else ...[
+        if (draft.subject?.trim() case final String subject
+            when subject.isNotEmpty)
+          Text(
+            subject,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.chatPreviewSubject,
+          ),
+        if (draft.body?.trim().isNotEmpty == true ||
+            draft.forwardedBlocks.isNotEmpty)
+          Text(
+            draftListSubtitleLabel(draft),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.supporting,
+          ),
+      ],
+      if (draft.attachmentMetadata.isNotEmpty)
+        Text(
+          context.l10n.draftAttachmentCount(
+            draft.attachmentMetadata.values.length,
+          ),
+          style: context.textTheme.metadata,
+        ),
+    ],
+  );
 }
 
 class _DraftSyncIssues extends StatelessWidget {
@@ -683,19 +715,6 @@ class _DraftSyncIssueRow extends StatelessWidget {
       ],
     );
   }
-}
-
-String _subjectLabel(BuildContext context, Draft draft) {
-  final subject = draft.subject?.trim();
-  if (subject == null || subject.isEmpty) {
-    return context.l10n.draftNoSubject;
-  }
-  return subject;
-}
-
-String _recipientLabel(BuildContext context, Draft draft) {
-  final count = draft.jids.length;
-  return context.l10n.draftRecipientCount(count);
 }
 
 @visibleForTesting

@@ -105,6 +105,54 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @homeTabNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get homeTabNew;
+
+  /// No description provided for @emailBlockAllAccountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to this sender across all your email accounts in Axichat.'**
+  String get emailBlockAllAccountsDescription;
+
+  /// No description provided for @emailBlockRuleChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved rule changed. This retry was skipped.'**
+  String get emailBlockRuleChanged;
+
+  /// No description provided for @emailBlockProjectionPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in Axichat. Mailbox changes are waiting to sync.'**
+  String get emailBlockProjectionPending;
+
+  /// No description provided for @spamSourceProviderShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider Spam'**
+  String get spamSourceProviderShort;
+
+  /// No description provided for @spamSourceAxichatShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat spam rule'**
+  String get spamSourceAxichatShort;
+
+  /// No description provided for @draftSendingAccountsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sending accounts'**
+  String draftSendingAccountsCount(int count);
+
+  /// No description provided for @draftSendingAccountUnselected.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending account not selected'**
+  String get draftSendingAccountUnselected;
+
   /// No description provided for @senderNotSaved.
   ///
   /// In en, this message translates to:
@@ -17658,13 +17706,13 @@ abstract class AppLocalizations {
   /// No description provided for @spamNotSpamAxichat.
   ///
   /// In en, this message translates to:
-  /// **'Remove sender filter'**
+  /// **'Not spam in Axichat'**
   String get spamNotSpamAxichat;
 
   /// No description provided for @spamRestoreAxichatDescription.
   ///
   /// In en, this message translates to:
-  /// **'Removes Axichat’s spam rule. Provider folders are unchanged.'**
+  /// **'Stops filtering this sender for your main account. Provider Spam/Junk is unchanged.'**
   String get spamRestoreAxichatDescription;
 
   /// No description provided for @spamFilterSenderDescription.

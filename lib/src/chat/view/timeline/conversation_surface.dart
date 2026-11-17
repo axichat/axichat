@@ -116,19 +116,32 @@ class _ChatTimelineViewport extends StatelessWidget {
               backgroundColor: context.colorScheme.background,
             ),
             Positioned.fill(
-              child: Column(
-                children: [
-                  Expanded(child: operationOverlay ?? const SizedBox.shrink()),
-                  if (loadingPhase.paintsTimeline)
-                    _ComposerBottomOverlay(
-                      quotedMessage: quotedMessage,
-                      quotedSenderLabel: quotedSenderLabel,
-                      quotedIsSelf: quotedIsSelf,
-                      onClearQuote: onClearQuote,
-                      notices: notices,
-                      banner: banner,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  children: [
+                    Expanded(
+                      child: operationOverlay ?? const SizedBox.shrink(),
                     ),
-                ],
+                    if (loadingPhase.paintsTimeline)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: constraints.maxHeight,
+                        ),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          reverse: true,
+                          child: _ComposerBottomOverlay(
+                            quotedMessage: quotedMessage,
+                            quotedSenderLabel: quotedSenderLabel,
+                            quotedIsSelf: quotedIsSelf,
+                            onClearQuote: onClearQuote,
+                            notices: notices,
+                            banner: banner,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ],

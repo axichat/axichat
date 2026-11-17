@@ -15,6 +15,44 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 part 'chat_models.freezed.dart';
 part 'chat_models.g.dart';
 
+class ChatUnreadCounts extends Equatable {
+  const ChatUnreadCounts({
+    required this.chats,
+    required this.requests,
+    this.byAccount = const {},
+  });
+
+  final int chats;
+  final int requests;
+
+  @override
+  List<Object?> get props => [chats, requests, byAccount];
+  final Map<
+    ({String accountJid, MessageTransport transport}),
+    ({int chats, int requests})
+  >
+  byAccount;
+
+  ({int chats, int requests}) forScope({
+    String? accountJid,
+    MessageTransport? transport,
+  }) {
+    if (accountJid == null && transport == null) {
+      return (chats: chats, requests: requests);
+    }
+    var chatCount = 0;
+    var requestCount = 0;
+    for (final entry in byAccount.entries) {
+      if ((accountJid == null || entry.key.accountJid == accountJid) &&
+          (transport == null || entry.key.transport == transport)) {
+        chatCount += entry.value.chats;
+        requestCount += entry.value.requests;
+      }
+    }
+    return (chats: chatCount, requests: requestCount);
+  }
+}
+
 enum Subscription {
   none,
   to,

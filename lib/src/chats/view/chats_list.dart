@@ -28,7 +28,6 @@ import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -234,12 +233,7 @@ class _ChatsListBody extends StatelessWidget {
                 );
               }
 
-              return Column(
-                children: [
-                  const _UnknownSendersEntry(),
-                  Expanded(child: child),
-                ],
-              );
+              return child;
             },
           );
         },

@@ -9,6 +9,35 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get homeTabNew => 'Nuevos';
+
+  @override
+  String get emailBlockAllAccountsDescription =>
+      'Se aplica a este remitente en todas tus cuentas de correo en Axichat.';
+
+  @override
+  String get emailBlockRuleChanged =>
+      'La regla guardada ha cambiado. Se omitió este reintento.';
+
+  @override
+  String get emailBlockProjectionPending =>
+      'Guardado en Axichat. Los cambios de los buzones están pendientes de sincronización.';
+
+  @override
+  String get spamSourceProviderShort => 'Spam del proveedor';
+
+  @override
+  String get spamSourceAxichatShort => 'Regla de spam de Axichat';
+
+  @override
+  String draftSendingAccountsCount(int count) {
+    return '$count cuentas de envío';
+  }
+
+  @override
+  String get draftSendingAccountUnselected => 'Cuenta de envío sin seleccionar';
+
+  @override
   String get senderNotSaved => 'No está en tus contactos';
 
   @override
@@ -10427,11 +10456,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Acepta o responde para mover esta conversación a Chats.';
 
   @override
-  String get spamNotSpamAxichat => 'Quitar filtro del remitente';
+  String get spamNotSpamAxichat => 'No es spam en Axichat';
 
   @override
   String get spamRestoreAxichatDescription =>
-      'Elimina la regla de spam de Axichat. Las carpetas del proveedor no cambian.';
+      'Deja de filtrar este remitente en tu cuenta principal. El spam del proveedor no cambia.';
 
   @override
   String get spamFilterSenderDescription =>

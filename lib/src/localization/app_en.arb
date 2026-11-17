@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "New",
+  "emailBlockAllAccountsDescription": "Applies to this sender across all your email accounts in Axichat.",
+  "emailBlockRuleChanged": "The saved rule changed. This retry was skipped.",
+  "emailBlockProjectionPending": "Saved in Axichat. Mailbox changes are waiting to sync.",
+  "spamSourceProviderShort": "Provider Spam",
+  "spamSourceAxichatShort": "Axichat spam rule",
+  "draftSendingAccountsCount": "{count} sending accounts",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "Sending account not selected",
   "senderNotSaved": "Not in your contacts",
   "senderSaved": "Saved in Contacts",
   "senderInChats": "In Chats",
@@ -4583,8 +4598,8 @@
   "checkSendingAccess": "Check email sending",
   "manageSendingAccess": "Email sending",
   "unknownSenderReplyNotice": "Accept or reply to move this conversation into Chats.",
-  "spamNotSpamAxichat": "Remove sender filter",
-  "spamRestoreAxichatDescription": "Removes Axichat’s spam rule. Provider folders are unchanged.",
+  "spamNotSpamAxichat": "Not spam in Axichat",
+  "spamRestoreAxichatDescription": "Stops filtering this sender for your main account. Provider Spam/Junk is unchanged.",
   "spamFilterSenderDescription": "Filters this sender for your main account in Axichat. Provider folders are unchanged.",
   "commonActionInProgress": "Please wait for the current action to finish.",
   "commonActionUnavailable": "This action is unavailable right now.",

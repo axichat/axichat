@@ -97,50 +97,75 @@ class _EmailReaderActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (context, state) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Wrap(
-            spacing: context.spacing.s,
-            runSpacing: context.spacing.s,
-            children: [
-              for (final action in actions)
-                if (action.primary) _EmailReaderActionButton(action: action),
-            ],
-          ),
-        ),
-        SizedBox(width: context.spacing.s),
-        AxiMore(
-          actions: [
-            if (view.chat.spam)
-              AxiMenuAction(
-                key: (view.chat.chatId, 'remove-filter'),
-                label: context.l10n.spamNotSpamAxichat,
-                description: context.l10n.spamRestoreAxichatDescription,
-                icon: LucideIcons.filterX,
-                loading: state.spamUpdatingJids.contains(view.chat.chatId),
-                enabled:
-                    !state.spamUpdatingJids.contains(view.chat.chatId) &&
-                    state.manageableSpamChatIds.contains(view.chat.chatId),
-                disabledReason:
-                    state.manageableSpamChatIds.contains(view.chat.chatId)
-                    ? null
-                    : context.l10n.senderActionUnavailable,
-                onPressed: () async {
-                  final result = await context
-                      .read<ChatsCubit>()
-                      .moveSpamToInbox(chatId: view.chat.chatId);
-                  if (context.mounted && result == false) {
-                    ShadToaster.maybeOf(context)?.show(
-                      FeedbackToast.error(
-                        message: context.l10n.chatSpamUpdateFailed,
-                      ),
-                    );
-                  }
-                },
+        for (final action in actions)
+          if (action.primary &&
+              switch (action.key) {
+                (_, 'provider-spam') => true,
+                _ => false,
+              })
+            Padding(
+              padding: EdgeInsets.only(bottom: context.spacing.s),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _EmailReaderActionButton(action: action),
               ),
-            ...actions.where((action) => !action.primary),
+            ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: context.spacing.s,
+                runSpacing: context.spacing.s,
+                children: [
+                  for (final action in actions)
+                    if (action.primary &&
+                        switch (action.key) {
+                          (_, 'provider-spam') => false,
+                          _ => true,
+                        })
+                      _EmailReaderActionButton(action: action),
+                ],
+              ),
+            ),
+            SizedBox(width: context.spacing.s),
+            AxiMore(
+              ghost: true,
+              actions: [
+                if (view.chat.spam)
+                  AxiMenuAction(
+                    key: (view.chat.chatId, 'remove-filter'),
+                    label: context.l10n.spamNotSpamAxichat,
+                    description: context.l10n.spamRestoreAxichatDescription,
+                    icon: LucideIcons.filterX,
+                    loading: state.spamUpdatingJids.contains(view.chat.chatId),
+                    enabled:
+                        !state.spamUpdatingJids.contains(view.chat.chatId) &&
+                        state.manageableSpamChatIds.contains(view.chat.chatId),
+                    disabledReason:
+                        state.manageableSpamChatIds.contains(view.chat.chatId)
+                        ? null
+                        : context.l10n.senderActionUnavailable,
+                    onPressed: () async {
+                      final result = await context
+                          .read<ChatsCubit>()
+                          .moveSpamToInbox(chatId: view.chat.chatId);
+                      if (context.mounted && result == false) {
+                        ShadToaster.maybeOf(context)?.show(
+                          FeedbackToast.error(
+                            message: context.l10n.chatSpamUpdateFailed,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ...actions.where((action) => !action.primary),
+              ],
+            ),
           ],
         ),
       ],
@@ -157,9 +182,10 @@ class _EmailReaderActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final button = switch (action.key) {
       (_, 'provider-spam') => AxiButton.primary,
-      _ => AxiButton.outline,
+      _ => AxiButton.ghost,
     };
     return button(
+      size: AxiButtonSize.regular,
       leading:
           action.leading ??
           (action.icon == null
@@ -322,7 +348,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                     Expanded(
                       child: Text(
                         context.l10n.providerSpamPreview,
-                        style: context.textTheme.h4,
+                        style: context.textTheme.sectionTitle,
                       ),
                     ),
                     ModalCloseButton(
@@ -353,7 +379,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                   view.message.subject?.isNotEmpty == true
                                       ? view.message.subject!
                                       : context.l10n.draftNoSubject,
-                                  style: context.textTheme.h3,
+                                  style: context.textTheme.pageTitle,
                                 ),
                               ),
                               SizedBox(height: context.spacing.s),

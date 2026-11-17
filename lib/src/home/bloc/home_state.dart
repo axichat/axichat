@@ -3,10 +3,20 @@
 
 part of 'home_bloc.dart';
 
-enum HomeTab { chats, contacts, invites, blocked, drafts, folders, spam }
+enum HomeTab {
+  chats,
+  unknownSenders,
+  contacts,
+  invites,
+  blocked,
+  drafts,
+  folders,
+  spam,
+}
 
 enum HomeSearchSlot {
   chats,
+  unknownSenders,
   contacts,
   invites,
   blocked,
@@ -17,6 +27,7 @@ enum HomeSearchSlot {
 
   static HomeSearchSlot? forTab(HomeTab? tab) => switch (tab) {
     HomeTab.chats => HomeSearchSlot.chats,
+    HomeTab.unknownSenders => HomeSearchSlot.unknownSenders,
     HomeTab.contacts => HomeSearchSlot.contacts,
     HomeTab.invites => HomeSearchSlot.invites,
     HomeTab.blocked => HomeSearchSlot.blocked,
@@ -96,16 +107,19 @@ class TabSearchState extends Equatable {
     this.query = '',
     this.sort = SearchSortOrder.newestFirst,
     this.filterId,
+    this.recipient,
   });
 
   final String query;
   final SearchSortOrder sort;
   final SearchFilterId? filterId;
+  final EmailRecipientFilter? recipient;
 
   TabSearchState copyWith({
     String? query,
     SearchSortOrder? sort,
     Object? filterId = _homeStateUnset,
+    Object? recipient = _homeStateUnset,
   }) {
     return TabSearchState(
       query: query ?? this.query,
@@ -113,11 +127,14 @@ class TabSearchState extends Equatable {
       filterId: filterId == _homeStateUnset
           ? this.filterId
           : filterId as SearchFilterId?,
+      recipient: recipient == _homeStateUnset
+          ? this.recipient
+          : recipient as EmailRecipientFilter?,
     );
   }
 
   @override
-  List<Object?> get props => [query, sort, filterId];
+  List<Object?> get props => [query, sort, filterId, recipient];
 }
 
 class HomeState extends Equatable {

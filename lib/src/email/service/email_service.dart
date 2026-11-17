@@ -906,7 +906,7 @@ final class EmailServiceCoreBlockStateException extends EmailServiceException {
   const EmailServiceCoreBlockStateException();
 }
 
-enum EmailCoreBlockStateResult { applied }
+enum EmailCoreBlockStateResult { applied, deferred, superseded }
 
 final class EmailServiceMissingRecipientMetadataException
     extends EmailServiceException {
@@ -1248,16 +1248,20 @@ class EmailService {
     blocking = EmailBlockingService(
       databaseBuilder: databaseBuilder,
       onBlock: DeltaChatBlockCallback(
-        (address) async => _transport.blockContact(
-          address,
-          accountId: await _principalDeltaAccountId(),
-        ),
+        (address) async =>
+            await applyEmailBlocklistCoreState(
+              address: address,
+              blocked: true,
+            ) ==
+            EmailCoreBlockStateResult.applied,
       ),
       onUnblock: DeltaChatBlockCallback(
-        (address) async => _transport.unblockContact(
-          address,
-          accountId: await _principalDeltaAccountId(),
-        ),
+        (address) async =>
+            await applyEmailBlocklistCoreState(
+              address: address,
+              blocked: false,
+            ) ==
+            EmailCoreBlockStateResult.applied,
       ),
     );
     spam = EmailSpamService(databaseBuilder: databaseBuilder);
@@ -1269,6 +1273,11 @@ class EmailService {
     });
     _registerForegroundEmailFetchListener();
     _attachTransportListener();
+    _emailBlocklistCoreReadySubscription = readyTransitionStream
+        .asyncMap((_) async {
+          await _reconcileEmailBlocklistCoreState();
+        })
+        .listen((_) {});
     _providerSpamMoveReadySubscription = readyTransitionStream
         .asyncMap((_) => _observeProviderSpamMoves())
         .listen((_) {});
@@ -1416,6 +1425,7 @@ class EmailService {
       StreamController<ProviderSpamMoveUpdate>.broadcast(sync: true);
   StreamSubscription<void>? _providerSpamMoveSubscription;
   late final StreamSubscription<void> _providerSpamMoveReadySubscription;
+  late final StreamSubscription<void> _emailBlocklistCoreReadySubscription;
   Future<void>? _providerSpamMoveObserverStart;
   Completer<void>? _providerSpamMoveObserverReady;
   Map<Object, List<Message>> _pendingProviderSpamMoves = {};
@@ -3860,8 +3870,13 @@ class EmailService {
             )
             .toList()
           ..sort((left, right) => left.address.compareTo(right.address));
+    final accountSetChanged = !setEquals(
+      coreAddresses,
+      _externalAccounts.accounts.map((account) => account.address).toSet(),
+    );
     _externalAccounts = ExternalEmailAccountsSnapshot(summaries);
     _publishExternalAccounts();
+    if (accountSetChanged) await _reconcileEmailBlocklistCoreState();
   }
 
   void _publishExternalAccounts() {
@@ -5168,6 +5183,7 @@ class EmailService {
     _mailPushHintSubscription = null;
     await shutdown();
     await _providerSpamMoveReadySubscription.cancel();
+    await _emailBlocklistCoreReadySubscription.cancel();
     _foregroundBridge?.unregisterListener(foregroundClientEmailDelta);
   }
 
@@ -5252,6 +5268,7 @@ class EmailService {
     _authenticatedNativeSessions.clear();
     _authenticationAttempts.clear();
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
+    _emailBlocklistCoreRepairTargets.clear();
     _externalAccountsRequiringAuthentication.clear();
     _externalAccountFailures.clear();
     _publishExternalAccounts();
@@ -7507,19 +7524,6 @@ class EmailService {
     if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
       return;
     }
-    final blockedIds = await _transport.getBlockedContactIds(
-      accountId: accountId,
-    );
-    if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
-      return;
-    }
-    final blocked = await _hydrateContactsByIds(
-      blockedIds,
-      accountId: accountId,
-    );
-    if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
-      return;
-    }
     await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       final savedContacts = <Contact>[];
@@ -7547,7 +7551,6 @@ class EmailService {
       }
 
       await db.replaceContacts(savedContacts);
-      await _syncEmailBlocklist(db: db, blockedContacts: blocked);
       await _syncEmailChatMetadata(
         db: db,
         contactsByAddress: contactsByAddress,
@@ -7849,10 +7852,9 @@ class EmailService {
     if (!await recoverForHomeRefresh()) {
       return false;
     }
-    final blocklistSynced = await _runBestEffortSessionSync(() async {
-      await _reconcileEmailBlocklistCoreState();
-      return true;
-    });
+    final blocklistSynced = await _runBestEffortSessionSync(
+      _reconcileEmailBlocklistCoreState,
+    );
     final results = await Future.wait<bool>([
       _runBestEffortSessionSync(syncContactsForHomeRefresh),
       _runBestEffortSessionSync(refreshHistoryForHomeRefresh),
@@ -7870,60 +7872,6 @@ class EmailService {
     }
   }
 
-  Future<void> _syncEmailBlocklist({
-    required XmppDatabase db,
-    required List<DeltaContact> blockedContacts,
-  }) async {
-    final blockedAddresses = <String>{};
-    for (final contact in blockedContacts) {
-      final address = contact.address;
-      if (address == null || address.trim().isEmpty) {
-        continue;
-      }
-      final normalized = normalizedAddressValueOrEmpty(address);
-      if (normalized.isEmpty) {
-        continue;
-      }
-      blockedAddresses.add(normalized);
-    }
-
-    final spamEntries = await db.getEmailSpamlist();
-    final spamAddresses = spamEntries.map((entry) => entry.address).toSet();
-    final pendingCoreUnblockAddresses = <String>{
-      for (final target in _emailBlocklistCoreRepairTargets.entries)
-        if (!target.value) target.key,
-    };
-    final filteredBlockedAddresses = blockedAddresses
-        .difference(spamAddresses)
-        .difference(pendingCoreUnblockAddresses);
-
-    final existing = await db.getEmailBlocklist();
-    final existingAddresses = existing.map((entry) => entry.address).toSet();
-    final legacyAddresses = <String>{};
-    for (final entry in existing) {
-      if (_isLegacyBlocklistSource(entry.sourceId)) {
-        legacyAddresses.add(entry.address);
-      }
-    }
-
-    final toAdd = filteredBlockedAddresses.difference(existingAddresses);
-    final toRemove = legacyAddresses.difference(filteredBlockedAddresses);
-
-    for (final address in toAdd) {
-      await db.addEmailBlock(address, sourceId: syncLegacySourceId);
-    }
-    for (final address in toRemove) {
-      await db.removeEmailBlock(address);
-    }
-  }
-
-  bool _isLegacyBlocklistSource(String? sourceId) {
-    final normalized = sourceId?.trim();
-    return normalized == null ||
-        normalized.isEmpty ||
-        normalized == syncLegacySourceId;
-  }
-
   Future<void> applySpamSyncUpdate(SpamSyncUpdate update) async {
     final normalized = normalizedAddressValueOrEmpty(update.address);
     if (normalized.isEmpty || !normalized.isValidEmailAddress) {
@@ -7939,197 +7887,259 @@ class EmailService {
     if (normalized.isEmpty || !normalized.isValidEmailAddress) {
       throw const EmailServiceMissingAddressException();
     }
-    late EmailCoreBlockStateResult result;
-    await _emailBlocklistCoreStateQueue.run(() async {
-      result = await _applyEmailBlocklistCoreState(
-        address: normalized,
-        blocked: blocked,
-      );
+    final generation = _credentialSession.generation;
+    return _emailBlocklistCoreStateQueue.run(() async {
+      if (generation != _credentialSession.generation) {
+        return EmailCoreBlockStateResult.deferred;
+      }
+      final db = await _databaseBuilder();
+      final currentBlocked = await db.isEmailAddressBlocked(normalized);
+      if (generation != _credentialSession.generation) {
+        return EmailCoreBlockStateResult.deferred;
+      }
+      if (currentBlocked != blocked) {
+        if (_emailBlocklistCoreRepairTargets[normalized] == blocked) {
+          _emailBlocklistCoreRepairTargets.remove(normalized);
+        }
+        return EmailCoreBlockStateResult.superseded;
+      }
+      _emailBlocklistCoreRepairTargets[normalized] = blocked;
+      final EmailCoreBlockStateResult result;
+      try {
+        result = await _applyEmailBlocklistCoreState(
+          address: normalized,
+          blocked: blocked,
+          generation: generation,
+        );
+      } on EmailServiceException {
+        return EmailCoreBlockStateResult.deferred;
+      } on DeltaChatException {
+        return EmailCoreBlockStateResult.deferred;
+      } on DeltaSafeException {
+        return EmailCoreBlockStateResult.deferred;
+      } on EmailDeltaWorkerRuntimeException {
+        return EmailCoreBlockStateResult.deferred;
+      }
+      if (generation == _credentialSession.generation &&
+          result != EmailCoreBlockStateResult.deferred &&
+          _emailBlocklistCoreRepairTargets[normalized] == blocked) {
+        _emailBlocklistCoreRepairTargets.remove(normalized);
+      }
+      return result;
     });
-    _emailBlocklistCoreRepairTargets.remove(normalized);
-    return result;
+  }
+
+  bool _emailBlocklistSessionIsCurrent(
+    int generation,
+    EmailDeltaRuntime transport,
+  ) =>
+      generation == _credentialSession.generation &&
+      identical(transport, _transport) &&
+      _acceptsRuntimeWork &&
+      !_nativeCleanupPending &&
+      !_blocksRuntimeReentry;
+
+  Future<({List<_EmailAccountBinding> accounts, bool complete})>
+  _emailBlocklistAccounts({
+    required int generation,
+    required EmailDeltaRuntime transport,
+  }) async {
+    bool isCurrent() => _emailBlocklistSessionIsCurrent(generation, transport);
+    final accounts = <_EmailAccountBinding>[];
+    if (!isCurrent()) return (accounts: accounts, complete: false);
+    final principalAddress = normalizedAddressValue(_activeAccount?.address);
+    final principalAccountId = principalDeltaAccountId;
+    if (principalAddress == null || principalAccountId == null) {
+      return (accounts: accounts, complete: false);
+    }
+    final addresses = {
+      principalAddress,
+      for (final account in _externalAccounts.accounts) account.address,
+    };
+    final found = <String>{};
+    final accountIds = _usableDeltaAccountIds(await transport.accountIds());
+    var complete = true;
+    for (final accountId in accountIds) {
+      if (!isCurrent()) return (accounts: accounts, complete: false);
+      try {
+        await transport.ensureAccountSession(accountId);
+        if (!isCurrent()) return (accounts: accounts, complete: false);
+        final pendingLink = await transport.getCoreConfig(
+          ExternalEmailProvider.pendingLinkConfigKey,
+          accountId: accountId,
+        );
+        if (!isCurrent()) return (accounts: accounts, complete: false);
+        if (pendingLink == '1') continue;
+        final address = normalizedAddressValue(
+          await transport.getCoreConfig(
+            _deltaAccountAddressConfigKey,
+            accountId: accountId,
+          ),
+        );
+        if (!isCurrent()) return (accounts: accounts, complete: false);
+        if (address == null || !addresses.contains(address)) continue;
+        if (address == principalAddress && accountId != principalAccountId) {
+          throw StateError(
+            'Principal email blocklist account identity disagrees.',
+          );
+        }
+        if (!found.add(address)) {
+          throw StateError('Ambiguous email blocklist account identity.');
+        }
+        final configured = await transport.isConfigured(accountId: accountId);
+        if (!isCurrent()) return (accounts: accounts, complete: false);
+        if (!configured) {
+          complete = false;
+          continue;
+        }
+        accounts.add(
+          _EmailAccountBinding(address: address, deltaAccountId: accountId),
+        );
+      } on EmailServiceException {
+        complete = false;
+      } on DeltaChatException {
+        complete = false;
+      } on DeltaSafeException {
+        complete = false;
+      } on EmailDeltaWorkerRuntimeException {
+        complete = false;
+      }
+    }
+    return (
+      accounts: accounts,
+      complete: isCurrent() && complete && found.containsAll(addresses),
+    );
   }
 
   Future<EmailCoreBlockStateResult> _applyEmailBlocklistCoreState({
     required String address,
     required bool blocked,
+    required int generation,
   }) async {
-    try {
-      if (blocked) {
-        await _applyEmailReceiveCoreBlock(address: address);
-        return EmailCoreBlockStateResult.applied;
+    final transport = _transport;
+    bool isCurrent() => _emailBlocklistSessionIsCurrent(generation, transport);
+    final bindings = await _emailBlocklistAccounts(
+      generation: generation,
+      transport: transport,
+    );
+    var result = bindings.complete
+        ? EmailCoreBlockStateResult.applied
+        : EmailCoreBlockStateResult.deferred;
+    for (final account in bindings.accounts) {
+      if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
+      final db = await _databaseBuilder();
+      final currentBlocked = await db.isEmailAddressBlocked(address);
+      if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
+      if (currentBlocked != blocked) {
+        return EmailCoreBlockStateResult.superseded;
       }
-      await _applyEmailReceiveCoreUnblock(address: address);
-      return EmailCoreBlockStateResult.applied;
-    } on EmailProvisioningException {
-      throw const EmailServiceCoreBlockStateException();
+      try {
+        final applied = await _guardDeltaOperation(
+          operation: 'apply email blocklist',
+          body: () => blocked
+              ? transport.blockContact(
+                  address,
+                  accountId: account.deltaAccountId,
+                )
+              : transport.unblockContact(
+                  address,
+                  accountId: account.deltaAccountId,
+                ),
+        );
+        if (!applied) result = EmailCoreBlockStateResult.deferred;
+      } on EmailServiceException {
+        result = EmailCoreBlockStateResult.deferred;
+      } on DeltaChatException {
+        result = EmailCoreBlockStateResult.deferred;
+      } on EmailDeltaWorkerRuntimeException {
+        result = EmailCoreBlockStateResult.deferred;
+      }
     }
-  }
-
-  Future<void> _applyEmailReceiveCoreBlock({required String address}) async {
-    await _ensureReady();
-    final scope = _requireActiveScope();
-    final account = await _accountBindingForScope(scope: scope);
-    await _ensureAccountConfigured(scope: scope, account: account);
-    final applied = await _guardDeltaOperation(
-      operation: 'block email contact',
-      body: () =>
-          _transport.blockContact(address, accountId: account.deltaAccountId),
-    );
-    if (!applied) {
-      throw const EmailServiceCoreBlockStateException();
-    }
-  }
-
-  Future<void> _applyEmailReceiveCoreUnblock({required String address}) async {
-    await _ensureReady();
-    final scope = _requireActiveScope();
-    final account = await _accountBindingForScope(scope: scope);
-    await _ensureAccountConfigured(scope: scope, account: account);
-    final applied = await _guardDeltaOperation(
-      operation: 'unblock email contact',
-      body: () =>
-          _transport.unblockContact(address, accountId: account.deltaAccountId),
-    );
-    if (!applied) {
-      throw const EmailServiceCoreBlockStateException();
-    }
+    return isCurrent() ? result : EmailCoreBlockStateResult.deferred;
   }
 
   Future<void> applyEmailBlocklistSyncUpdate(
     EmailBlocklistSyncUpdate update,
   ) async {
     final normalized = normalizedAddressValueOrEmpty(update.address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) {
-      return;
-    }
-    try {
-      await _emailBlocklistCoreStateQueue.run(() async {
-        await _applyEmailBlocklistCoreState(
-          address: normalized,
-          blocked: update.blocked,
-        );
-      });
-      _emailBlocklistCoreRepairTargets.remove(normalized);
-    } on EmailServiceException catch (error, stackTrace) {
-      await _trackEmailBlocklistCoreRepair(
-        address: normalized,
-        blocked: update.blocked,
-        error: error,
-        stackTrace: stackTrace,
-      );
-    } on DeltaChatException catch (error, stackTrace) {
-      await _trackEmailBlocklistCoreRepair(
-        address: normalized,
-        blocked: update.blocked,
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-  }
-
-  Future<void> _trackEmailBlocklistCoreRepair({
-    required String address,
-    required bool blocked,
-    required Object error,
-    required StackTrace stackTrace,
-  }) async {
-    _emailBlocklistCoreRepairTargets[address] = blocked;
-    _log.fine(
-      'Failed to apply email blocklist sync update to DeltaChat core.',
-      error,
-      stackTrace,
+    if (normalized.isEmpty || !normalized.isValidEmailAddress) return;
+    await applyEmailBlocklistCoreState(
+      address: normalized,
+      blocked: update.blocked,
     );
-    await _reconcileEmailBlocklistCoreState();
   }
 
-  Future<void> _reconcileEmailBlocklistCoreState() async {
-    final db = await _databaseBuilder();
-    final targets = <String, bool>{};
-    final persisted = await db.getEmailBlocklist();
-    for (final entry in persisted) {
-      final normalized = normalizedAddressValueOrEmpty(entry.address);
-      if (normalized.isEmpty || !normalized.isValidEmailAddress) {
-        continue;
-      }
-      if (!_isEmailBlocklistCoreReplaySource(entry.sourceId)) {
-        continue;
-      }
-      targets[normalized] = true;
-    }
-    targets.addAll(_emailBlocklistCoreRepairTargets);
-    for (final target in targets.entries) {
-      try {
-        await _applyEmailBlocklistCoreRepairTarget(
-          address: target.key,
-          blocked: target.value,
-        );
-      } on EmailServiceException catch (error, stackTrace) {
-        _log.fine(
-          'Email blocklist Core reconciliation deferred.',
-          error,
-          stackTrace,
-        );
-      } on DeltaChatException catch (error, stackTrace) {
-        _log.fine(
-          'Email blocklist Core reconciliation deferred.',
-          error,
-          stackTrace,
-        );
-      }
-    }
-  }
-
-  Future<void> _applyEmailBlocklistCoreRepairTarget({
-    required String address,
-    required bool blocked,
-  }) async {
-    final normalized = normalizedAddressValueOrEmpty(address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) {
-      _emailBlocklistCoreRepairTargets.remove(address);
-      return;
-    }
-    if (blocked &&
-        !await _hasCurrentEmailBlocklistCoreReplayTarget(normalized)) {
-      if (_emailBlocklistCoreRepairTargets[normalized] == blocked) {
-        _emailBlocklistCoreRepairTargets.remove(normalized);
-      }
-      return;
-    }
-    await _emailBlocklistCoreStateQueue.run(() async {
-      await _applyEmailBlocklistCoreState(
-        address: normalized,
-        blocked: blocked,
-      );
-    });
-    if (!blocked) {
-      await _removeLegacyEmailBlockIfPresent(normalized);
-    }
-    if (_emailBlocklistCoreRepairTargets[normalized] == blocked) {
-      _emailBlocklistCoreRepairTargets.remove(normalized);
-    }
-  }
-
-  bool _isEmailBlocklistCoreReplaySource(String? sourceId) =>
-      !_isLegacyBlocklistSource(sourceId);
-
-  Future<bool> _hasCurrentEmailBlocklistCoreReplayTarget(String address) async {
-    final db = await _databaseBuilder();
-    final entry = await db.getEmailBlocklistEntry(address);
-    if (entry == null) {
+  Future<bool> _reconcileEmailBlocklistCoreState() async {
+    final generation = _credentialSession.generation;
+    if (!hasActiveSession ||
+        !_acceptsRuntimeWork ||
+        _blocksRuntimeReentry ||
+        _nativeCleanupPending) {
       return false;
     }
-    final normalized = normalizedAddressValueOrEmpty(entry.address);
-    return normalized == address &&
-        _isEmailBlocklistCoreReplaySource(entry.sourceId);
-  }
-
-  Future<void> _removeLegacyEmailBlockIfPresent(String address) async {
     final db = await _databaseBuilder();
-    final entry = await db.getEmailBlocklistEntry(address);
-    if (entry != null && _isLegacyBlocklistSource(entry.sourceId)) {
-      await db.removeEmailBlock(address);
+    final persisted = await db.getEmailBlocklist();
+    if (generation != _credentialSession.generation) return false;
+    final targets = <String, bool>{};
+    final transport = _transport;
+    var complete = true;
+    try {
+      final bindings = await _emailBlocklistAccounts(
+        generation: generation,
+        transport: transport,
+      );
+      complete = bindings.complete;
+      for (final account in bindings.accounts) {
+        if (!_emailBlocklistSessionIsCurrent(generation, transport)) {
+          return false;
+        }
+        final ids = await transport.getBlockedContactIds(
+          accountId: account.deltaAccountId,
+        );
+        for (final id in ids) {
+          if (!_emailBlocklistSessionIsCurrent(generation, transport)) {
+            return false;
+          }
+          final contact = await transport.getContact(
+            id,
+            accountId: account.deltaAccountId,
+          );
+          if (!_emailBlocklistSessionIsCurrent(generation, transport)) {
+            return false;
+          }
+          final address = normalizedAddressValue(contact?.address);
+          if (address != null) targets[address] = false;
+        }
+      }
+    } on EmailServiceException catch (error) {
+      complete = false;
+      _log.fine('Email blocklist snapshot deferred.', error);
+    } on DeltaChatException catch (error) {
+      complete = false;
+      _log.fine('Email blocklist snapshot deferred.', error);
+    } on DeltaSafeException catch (error) {
+      complete = false;
+      _log.fine('Email blocklist snapshot deferred.', error);
+    } on EmailDeltaWorkerRuntimeException catch (error) {
+      complete = false;
+      _log.fine('Email blocklist snapshot deferred.', error);
     }
+    if (generation != _credentialSession.generation) return false;
+    targets.addAll({
+      for (final entry in persisted) entry.address: true,
+      ..._emailBlocklistCoreRepairTargets,
+    });
+    for (final target in targets.entries) {
+      if (generation != _credentialSession.generation) return false;
+      if (await applyEmailBlocklistCoreState(
+            address: target.key,
+            blocked: target.value,
+          ) !=
+          EmailCoreBlockStateResult.applied) {
+        complete = false;
+      }
+    }
+    return generation == _credentialSession.generation && complete;
   }
 
   Future<void> _syncEmailChatMetadata({

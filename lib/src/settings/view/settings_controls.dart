@@ -254,7 +254,7 @@ class _SettingsControlsState extends State<SettingsControls> {
             .watch<Capability>()
             .canRequestNotificationPermission;
         final unknownSenderDestination =
-            '${context.l10n.homeTabContacts} → ${context.l10n.messageRequestsTitle}';
+            '${context.l10n.homeTabNew} → ${context.l10n.messageRequestsTitle}';
         return Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.start,

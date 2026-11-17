@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "Nouveaux",
+  "emailBlockAllAccountsDescription": "S’applique à cet expéditeur sur tous vos comptes e-mail dans Axichat.",
+  "emailBlockRuleChanged": "La règle enregistrée a changé. Cette nouvelle tentative a été ignorée.",
+  "emailBlockProjectionPending": "Enregistré dans Axichat. Les modifications des boîtes mail sont en attente de synchronisation.",
+  "spamSourceProviderShort": "Spam du fournisseur",
+  "spamSourceAxichatShort": "Règle antispam Axichat",
+  "draftSendingAccountsCount": "{count} comptes d’envoi",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "Compte d’envoi non sélectionné",
   "senderNotSaved": "Absent de vos contacts",
   "senderSaved": "Enregistré dans Contacts",
   "senderInChats": "Dans Discussions",
@@ -4331,8 +4346,8 @@
   "checkSendingAccess": "Vérifier l’envoi d’e-mails",
   "manageSendingAccess": "Envoi d’e-mails",
   "unknownSenderReplyNotice": "Acceptez ou répondez pour déplacer cette conversation vers les discussions.",
-  "spamNotSpamAxichat": "Supprimer le filtre de l’expéditeur",
-  "spamRestoreAxichatDescription": "Supprime la règle de spam d’Axichat. Les dossiers du fournisseur restent inchangés.",
+  "spamNotSpamAxichat": "Pas du spam dans Axichat",
+  "spamRestoreAxichatDescription": "Ne filtre plus cet expéditeur pour votre compte principal. Le dossier Spam du fournisseur reste inchangé.",
   "spamFilterSenderDescription": "Filtre cet expéditeur pour votre compte principal dans Axichat. Les dossiers du fournisseur restent inchangés.",
   "commonActionInProgress": "Attendez la fin de l’action en cours.",
   "commonActionUnavailable": "Cette action est indisponible pour le moment.",

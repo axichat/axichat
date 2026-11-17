@@ -16,6 +16,8 @@ class Nexus extends StatefulWidget {
     this.showNavigationRail = true,
     this.navRailCollapsed = false,
     this.onToggleNavRail,
+    this.active = true,
+    this.syncHomeTabSelection = true,
   });
 
   final Map<HomeTab, int> badgeCounts;
@@ -24,6 +26,8 @@ class Nexus extends StatefulWidget {
   final bool showNavigationRail;
   final bool navRailCollapsed;
   final VoidCallback? onToggleNavRail;
+  final bool active;
+  final bool syncHomeTabSelection;
 
   @override
   State<Nexus> createState() => _NexusState();
@@ -64,6 +68,7 @@ class _NexusState extends State<Nexus> {
   }
 
   void _notifyTabIndex(int index) {
+    if (!widget.active) return;
     if (index < 0 || index >= widget.tabs.length) return;
     final locate = context.read;
     final targetTab = widget.tabs[index].id;
@@ -71,7 +76,18 @@ class _NexusState extends State<Nexus> {
     if (homeBloc.state.activeTab != targetTab) {
       homeBloc.add(HomeActiveTabChanged(targetTab));
     }
-    _HomeShellScope.maybeOf(context)?.setHomeTabIndex(index);
+    if (widget.syncHomeTabSelection) {
+      _HomeShellScope.maybeOf(context)?.setHomeTabIndex(index);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant Nexus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      final controller = _tabController;
+      if (controller != null) _notifyTabIndex(controller.index);
+    }
   }
 
   @override
@@ -97,6 +113,7 @@ class _NexusState extends State<Nexus> {
             builder: (context, chatsState) {
               return _NexusScaffold(
                 searchPanelKey: _searchPanelKey,
+                active: widget.active,
                 badgeCounts: widget.badgeCounts,
                 tabs: widget.tabs,
                 navPlacement: widget.navPlacement,
@@ -128,6 +145,7 @@ class _NexusState extends State<Nexus> {
 class _NexusScaffold extends StatelessWidget {
   const _NexusScaffold({
     required this.searchPanelKey,
+    required this.active,
     required this.badgeCounts,
     required this.tabs,
     required this.navPlacement,
@@ -143,6 +161,7 @@ class _NexusScaffold extends StatelessWidget {
   });
 
   final GlobalKey<_HomeSearchPanelState> searchPanelKey;
+  final bool active;
   final Map<HomeTab, int> badgeCounts;
   final List<HomeTabEntry> tabs;
   final NavPlacement navPlacement;
@@ -218,7 +237,11 @@ class _NexusScaffold extends StatelessWidget {
             label: context.l10n.focusRegionList,
             child: Column(
               children: [
-                _HomeSearchPanel(key: searchPanelKey, tabs: tabs),
+                _HomeSearchPanel(
+                  key: searchPanelKey,
+                  tabs: tabs,
+                  active: active,
+                ),
                 Expanded(child: tabContent),
                 bottomArea,
               ],
@@ -670,7 +693,12 @@ class _NexusTabViews extends StatelessWidget {
           listenWhen: (previous, current) =>
               previous.actionState != current.actionState,
           listener: (context, state) {
-            if (toast == null) return;
+            if (toast == null ||
+                !tabs.any(
+                  (tab) => tab.id == context.read<HomeBloc>().state.activeTab,
+                )) {
+              return;
+            }
             final actionState = state.actionState;
             if (actionState is RosterActionFailure) {
               toast(
@@ -682,24 +710,6 @@ class _NexusTabViews extends StatelessWidget {
               toast(
                 FeedbackToast.success(
                   message: _rosterSuccessToastMessage(context, actionState),
-                ),
-              );
-            }
-          },
-        ),
-        BlocListener<BlocklistCubit, BlocklistState>(
-          listener: (context, state) {
-            if (toast == null) return;
-            if (state is BlocklistFailure) {
-              toast(
-                FeedbackToast.error(
-                  message: state.notice.resolve(context.l10n),
-                ),
-              );
-            } else if (state is BlocklistSuccess) {
-              toast(
-                FeedbackToast.success(
-                  message: state.notice.resolve(context.l10n),
                 ),
               );
             }
@@ -747,6 +757,7 @@ class _NexusTopTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (tabs.length == 1) return const SizedBox.shrink();
     if (navPlacement == NavPlacement.bottom && selectedChats.isEmpty) {
       final controller = DefaultTabController.maybeOf(context);
       if (controller == null) {

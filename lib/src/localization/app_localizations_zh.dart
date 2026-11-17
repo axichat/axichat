@@ -9,6 +9,32 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get homeTabNew => '新消息';
+
+  @override
+  String get emailBlockAllAccountsDescription => '适用于 Axichat 中所有邮箱账户的此发件人。';
+
+  @override
+  String get emailBlockRuleChanged => '已保存的规则已更改。已跳过此次重试。';
+
+  @override
+  String get emailBlockProjectionPending => '已在 Axichat 中保存。邮箱更改正在等待同步。';
+
+  @override
+  String get spamSourceProviderShort => '服务商垃圾邮件';
+
+  @override
+  String get spamSourceAxichatShort => 'Axichat 垃圾邮件规则';
+
+  @override
+  String draftSendingAccountsCount(int count) {
+    return '$count 个发件账号';
+  }
+
+  @override
+  String get draftSendingAccountUnselected => '未选择发件账号';
+
+  @override
   String get senderNotSaved => '不在你的联系人中';
 
   @override
@@ -9711,10 +9737,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unknownSenderReplyNotice => '接受或回复后，此会话将移至聊天。';
 
   @override
-  String get spamNotSpamAxichat => '移除发件人过滤规则';
+  String get spamNotSpamAxichat => '在 Axichat 中取消垃圾邮件标记';
 
   @override
-  String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾信息规则。服务商的文件夹保持不变。';
+  String get spamRestoreAxichatDescription => '不再为主账号过滤此发件人。服务商的垃圾邮件文件夹保持不变。';
 
   @override
   String get spamFilterSenderDescription =>
@@ -9817,6 +9843,32 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get homeTabNew => '新訊息';
+
+  @override
+  String get emailBlockAllAccountsDescription => '適用於 Axichat 中所有電郵帳戶的此寄件者。';
+
+  @override
+  String get emailBlockRuleChanged => '已儲存的規則已變更。已略過這次重試。';
+
+  @override
+  String get emailBlockProjectionPending => '已在 Axichat 中儲存。郵箱變更正在等候同步。';
+
+  @override
+  String get spamSourceProviderShort => '服務商垃圾郵件';
+
+  @override
+  String get spamSourceAxichatShort => 'Axichat 垃圾郵件規則';
+
+  @override
+  String draftSendingAccountsCount(int count) {
+    return '$count 個寄件帳號';
+  }
+
+  @override
+  String get draftSendingAccountUnselected => '未選取寄件帳號';
 
   @override
   String get senderNotSaved => '不在你的聯絡人中';
@@ -19523,10 +19575,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get unknownSenderReplyNotice => '接受或回覆後，此對話將移至聊天。';
 
   @override
-  String get spamNotSpamAxichat => '移除寄件者篩選規則';
+  String get spamNotSpamAxichat => '在 Axichat 中取消垃圾郵件標記';
 
   @override
-  String get spamRestoreAxichatDescription => '移除 Axichat 的垃圾訊息規則。服務商的資料夾保持不變。';
+  String get spamRestoreAxichatDescription => '不再為主要帳號過濾此寄件者。服務商的垃圾郵件資料夾維持不變。';
 
   @override
   String get spamFilterSenderDescription =>

@@ -1,4 +1,19 @@
 {
+  "homeTabNew": "Nuevos",
+  "emailBlockAllAccountsDescription": "Se aplica a este remitente en todas tus cuentas de correo en Axichat.",
+  "emailBlockRuleChanged": "La regla guardada ha cambiado. Se omitió este reintento.",
+  "emailBlockProjectionPending": "Guardado en Axichat. Los cambios de los buzones están pendientes de sincronización.",
+  "spamSourceProviderShort": "Spam del proveedor",
+  "spamSourceAxichatShort": "Regla de spam de Axichat",
+  "draftSendingAccountsCount": "{count} cuentas de envío",
+  "@draftSendingAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftSendingAccountUnselected": "Cuenta de envío sin seleccionar",
   "senderNotSaved": "No está en tus contactos",
   "senderSaved": "Guardado en Contactos",
   "senderInChats": "En Chats",
@@ -4331,8 +4346,8 @@
   "checkSendingAccess": "Comprobar envío de correo",
   "manageSendingAccess": "Envío de correo",
   "unknownSenderReplyNotice": "Acepta o responde para mover esta conversación a Chats.",
-  "spamNotSpamAxichat": "Quitar filtro del remitente",
-  "spamRestoreAxichatDescription": "Elimina la regla de spam de Axichat. Las carpetas del proveedor no cambian.",
+  "spamNotSpamAxichat": "No es spam en Axichat",
+  "spamRestoreAxichatDescription": "Deja de filtrar este remitente en tu cuenta principal. El spam del proveedor no cambia.",
   "spamFilterSenderDescription": "Filtra este remitente para tu cuenta principal en Axichat. No cambia las carpetas del proveedor.",
   "commonActionInProgress": "Espera a que termine la acción actual.",
   "commonActionUnavailable": "Esta acción no está disponible ahora.",

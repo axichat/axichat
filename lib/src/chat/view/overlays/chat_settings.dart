@@ -296,12 +296,6 @@ class _ChatSettingsButtons extends StatelessWidget {
       _ChatSettingsSection(
         label: l10n.chatSettingsSafety,
         children: [
-          if (chat.type == ChatType.chat &&
-              !chat.isAxichatWelcomeThread &&
-              !chat.isAxiImServerAnnouncementThread &&
-              !chat.isDetachedArchive &&
-              chat.accountJid != chat.peerJid)
-            Padding(padding: itemPadding, child: const _ChatBlockControl()),
           if (showAttachmentToggle)
             Padding(
               padding: itemPadding,
@@ -325,6 +319,12 @@ class _ChatSettingsButtons extends StatelessWidget {
                 ),
               ),
             ),
+          if (chat.type == ChatType.chat &&
+              !chat.isAxichatWelcomeThread &&
+              !chat.isAxiImServerAnnouncementThread &&
+              !chat.isDetachedArchive &&
+              chat.accountJid != chat.peerJid)
+            Padding(padding: itemPadding, child: const _ChatBlockControl()),
         ],
       ),
       if (showXmppCapabilities && context.designMode.isRefined)
@@ -1254,13 +1254,15 @@ class _ChatSenderActions extends StatelessWidget {
                       enabled:
                           state.canManageBlock &&
                           !state.senderActionPending &&
-                          !blocking.isUpdatingConversation(chat),
+                          blocking is! BlocklistLoading,
                       disabledReason: state.canManageBlock
                           ? null
                           : context.l10n.senderActionUnavailable,
-                      description: state.canManageBlock
-                          ? null
-                          : context.l10n.senderActionUnavailable,
+                      description: !state.canManageBlock
+                          ? context.l10n.senderActionUnavailable
+                          : chat.defaultTransport.isEmail
+                          ? context.l10n.emailBlockAllAccountsDescription
+                          : null,
                       onPressed: () async {
                         onSelected?.call();
                         await context
@@ -1346,35 +1348,42 @@ class _ChatBlockControl extends StatelessWidget {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<BlocklistCubit, BlocklistState>(
-        builder: (context, blocking) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AxiSettingsRow(
-              title: context.l10n.blocklistBlock,
-              titleColor: context.colorScheme.destructive,
-              loading: blocking.isUpdatingConversation(chat),
-              control: AxiSwitch(
-                checkedTrackColor: context.colorScheme.destructive,
-                value: blocking.entryForConversation(chat) != null,
-                onChanged:
-                    state.canManageBlock &&
-                        !state.senderActionPending &&
-                        !blocking.isUpdatingConversation(chat)
-                    ? (blocked) =>
-                          context.read<BlocklistCubit>().setConversationBlocked(
-                            chatId: chat.chatId,
-                            blocked: blocked,
-                          )
-                    : null,
-              ),
-            ),
-            if (!state.canManageBlock)
+        builder: (context, blocking) => AxiListButton.destructiveGhost(
+          leading: Icon(
+            blocking.entryForConversation(chat) == null
+                ? LucideIcons.ban
+                : LucideIcons.shieldCheck,
+            size: context.sizing.menuItemIconSize,
+          ),
+          loading: blocking.isUpdatingConversation(chat),
+          disabledReason: state.canManageBlock
+              ? null
+              : context.l10n.senderActionUnavailable,
+          onPressed:
+              state.canManageBlock &&
+                  !state.senderActionPending &&
+                  blocking is! BlocklistLoading
+              ? () => context.read<BlocklistCubit>().setConversationBlocked(
+                  chatId: chat.chatId,
+                  blocked: blocking.entryForConversation(chat) == null,
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                context.l10n.senderActionUnavailable,
-                style: context.textTheme.muted,
+                blocking.entryForConversation(chat) == null
+                    ? context.l10n.blocklistBlock
+                    : context.l10n.blocklistUnblock,
               ),
-          ],
+              if (chat.defaultTransport.isEmail)
+                Text(
+                  context.l10n.emailBlockAllAccountsDescription,
+                  style: context.textTheme.muted,
+                ),
+            ],
+          ),
         ),
       );
     },

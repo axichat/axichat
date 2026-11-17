@@ -137,8 +137,12 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
               vertical: context.spacing.xs,
             ),
             child: AxiModalSurface(
-              padding: EdgeInsets.all(context.spacing.m),
-              borderColor: context.colorScheme.info,
+              padding: EdgeInsets.fromLTRB(
+                context.spacing.m,
+                context.spacing.xxs,
+                context.spacing.xs,
+                context.spacing.m,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -150,7 +154,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                             ? LucideIcons.userCheck
                             : LucideIcons.userX,
                         size: context.sizing.menuItemIconSize,
-                        color: context.colorScheme.info,
+                        color: context.colorScheme.destructive,
                       ),
                       SizedBox(width: context.spacing.s),
                       Expanded(
@@ -158,7 +162,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                           chat.savedContact
                               ? context.l10n.senderSaved
                               : context.l10n.accessibilityUnknownContact,
-                          style: context.textTheme.small.strong,
+                          style: context.textTheme.sectionTitle,
                         ),
                       ),
                       AxiIconButton.ghost(
@@ -176,7 +180,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       chat.isMessageRequest
                           ? context.l10n.unknownSenderPrivacy
                           : context.l10n.senderNotSaved,
-                      style: context.textTheme.muted,
+                      style: context.textTheme.supporting,
                     ),
                     SizedBox(height: context.spacing.s),
                   ],
@@ -197,6 +201,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       Flexible(
                         child: chat.isMessageRequest
                             ? AxiButton.primary(
+                                tooltip: context.l10n.messageRequestMoveToChats,
                                 leading: Icon(
                                   LucideIcons.inbox,
                                   size: context.sizing.menuItemIconSize,
@@ -219,6 +224,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                             : !chat.savedContact &&
                                   !state.requestAcceptanceStatus.isSuccess
                             ? AxiButton.primary(
+                                tooltip: context.l10n.rosterAddTitle,
                                 leading: Icon(
                                   LucideIcons.userPlus,
                                   size: context.sizing.menuItemIconSize,
@@ -295,6 +301,38 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
       },
     );
   }
+}
+
+class _ChatBodyLayout extends StatelessWidget {
+  const _ChatBodyLayout({
+    required this.composerHeight,
+    required this.header,
+    required this.child,
+  });
+
+  final double composerHeight;
+  final Widget header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: math.max(
+              0,
+              constraints.maxHeight -
+                  composerHeight -
+                  context.sizing.listTileTwoLineMinHeight,
+            ),
+          ),
+          child: SingleChildScrollView(primary: false, child: header),
+        ),
+        Expanded(child: child),
+      ],
+    ),
+  );
 }
 
 class _ChatScaffoldBody extends StatelessWidget {
@@ -576,912 +614,876 @@ class _ChatScaffoldBody extends StatelessWidget {
                   .whereType<ChatTimelineMessageItem>()
                   .where((item) => item.id == focusedMessage.stanzaID)
                   .firstOrNull;
-        final chatMainBody = Column(
-          children: [
-            const ChatAlert(),
-            _UnknownSenderBanner(readOnly: readOnly, isSelfChat: isSelfChat),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: !owner._chatRoute.allowsChatInteraction,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final spacing = context.spacing;
-                    final messageListHorizontalPadding = spacing.s;
-                    final pinnedPanelMinHeight = 0.0;
-                    final rawContentWidth = math.max(0.0, constraints.maxWidth);
-                    final availableWidth = math.max(
-                      0.0,
-                      rawContentWidth - (messageListHorizontalPadding * 2),
-                    );
-                    final isCompact = availableWidth < smallScreen;
-                    final pinnedPanelMaxHeight = math.max(
-                      pinnedPanelMinHeight,
-                      constraints.maxHeight - owner._bottomSectionHeight,
-                    );
-                    final pinnedMessageIds = state.pinnedMessages
-                        .map((item) => item.messageStanzaId)
-                        .toSet();
-                    final selfPinnedMessageIds = state.pinnedMessages
-                        .where((item) => item.pinnedBySelf)
-                        .map((item) => item.messageStanzaId)
-                        .toSet();
-                    final canClearAnyPins =
-                        isGroupChat &&
-                        (state.roomState?.canManagePins ?? false);
-                    final importantMessageIds = loadingMessages
-                        ? const <String>{}
-                        : context.select<FoldersCubit, Set<String>>((cubit) {
-                            final items = cubit.state.items;
-                            if (items == null) {
-                              return const <String>{};
-                            }
-                            return items
-                                .map((item) => item.messageReferenceId.trim())
-                                .where((value) => value.isNotEmpty)
-                                .toSet();
-                          });
-
-                    bool isPinnedMessage(Message message) {
-                      return message.referenceIds.any(
-                        pinnedMessageIds.contains,
-                      );
-                    }
-
-                    bool isPinActionActiveMessage(Message message) {
-                      if (canClearAnyPins && isPinnedMessage(message)) {
-                        return true;
-                      }
-                      return message.referenceIds.any(
-                        selfPinnedMessageIds.contains,
-                      );
-                    }
-
-                    bool canTogglePinMessage(Message message) {
-                      final chat = chatEntity;
-                      if (chat == null || !canTogglePins) {
-                        return false;
-                      }
-                      return canTogglePinForMessage(
-                        chat: chat,
-                        message: message,
-                        roomState: state.roomState,
-                        selfJid: accountJidForPins,
-                      );
-                    }
-
-                    bool isImportantMessage(Message message) {
-                      return message.referenceIds.any(
-                        importantMessageIds.contains,
-                      );
-                    }
-
-                    final selectedMessages = loadingMessages
-                        ? const <Message>[]
-                        : owner._collectSelectedMessages(filteredItems);
-                    if (!loadingMessages &&
-                        owner._multiSelectActive &&
-                        selectedMessages.isEmpty) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (!owner.mounted) return;
-                        owner._clearMultiSelection();
+        final chatMainBody = _ChatBodyLayout(
+          composerHeight: owner._bottomSectionHeight,
+          header: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ChatAlert(),
+              _UnknownSenderBanner(readOnly: readOnly, isSelfChat: isSelfChat),
+            ],
+          ),
+          child: IgnorePointer(
+            ignoring: !owner._chatRoute.allowsChatInteraction,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final spacing = context.spacing;
+                final messageListHorizontalPadding = spacing.s;
+                final pinnedPanelMinHeight = 0.0;
+                final rawContentWidth = math.max(0.0, constraints.maxWidth);
+                final availableWidth = math.max(
+                  0.0,
+                  rawContentWidth - (messageListHorizontalPadding * 2),
+                );
+                final isCompact = availableWidth < smallScreen;
+                final pinnedPanelMaxHeight = math.max(
+                  pinnedPanelMinHeight,
+                  constraints.maxHeight - owner._bottomSectionHeight,
+                );
+                final pinnedMessageIds = state.pinnedMessages
+                    .map((item) => item.messageStanzaId)
+                    .toSet();
+                final selfPinnedMessageIds = state.pinnedMessages
+                    .where((item) => item.pinnedBySelf)
+                    .map((item) => item.messageStanzaId)
+                    .toSet();
+                final canClearAnyPins =
+                    isGroupChat && (state.roomState?.canManagePins ?? false);
+                final importantMessageIds = loadingMessages
+                    ? const <String>{}
+                    : context.select<FoldersCubit, Set<String>>((cubit) {
+                        final items = cubit.state.items;
+                        if (items == null) {
+                          return const <String>{};
+                        }
+                        return items
+                            .map((item) => item.messageReferenceId.trim())
+                            .where((value) => value.isNotEmpty)
+                            .toSet();
                       });
-                    }
-                    const compactBubbleWidthFraction = 0.8;
-                    const regularBubbleWidthFraction = 0.8;
-                    const selectionExtrasPreferredMaxWidth = 500.0;
-                    final selectionCutoutDepth = spacing.m;
-                    final selectionOuterInset =
-                        selectionCutoutDepth +
-                        (SelectionIndicator.size(context) / 2);
-                    final messageRowAvatarReservation = spacing.l;
-                    final baseBubbleMaxWidth = math.min(
-                      availableWidth *
-                          (isCompact
-                              ? compactBubbleWidthFraction
-                              : regularBubbleWidthFraction),
-                      EnvScope.of(context).isDesktopPlatform
-                          ? context.sizing.chatMessageMaxWidth
-                          : availableWidth,
-                    );
-                    final inboundAvatarReservation = isGroupChat
-                        ? messageRowAvatarReservation
-                        : 0.0;
-                    final inboundClampedBubbleWidth = baseBubbleMaxWidth.clamp(
-                      0.0,
-                      availableWidth - inboundAvatarReservation,
-                    );
-                    final outboundClampedBubbleWidth = baseBubbleMaxWidth.clamp(
-                      0.0,
-                      availableWidth,
-                    );
-                    final inboundMessageRowMaxWidth = math.min(
-                      availableWidth - inboundAvatarReservation,
-                      inboundClampedBubbleWidth + selectionOuterInset,
-                    );
-                    final outboundMessageRowMaxWidth = math.min(
-                      availableWidth,
-                      outboundClampedBubbleWidth + selectionOuterInset,
-                    );
-                    final messageRowMaxWidth = rawContentWidth;
-                    const pinnedPreviewMessagePrefix = 'pinned-preview:';
-                    final mainTimelineItems = loadingMessages
-                        ? const <ChatTimelineItem>[]
-                        : <ChatTimelineItem>[
-                            ChatTimelineComposerOverlaySpacerItem(
-                              id: _composerOverlaySpacerMessageId,
-                              createdAt: _selectionSpacerTimestamp,
-                            ),
-                            ...timelineItems,
-                            if (chatEntity?.type == ChatType.chat &&
-                                !isLinkedChat &&
-                                !searchFiltering &&
-                                !state.hasMoreLocalMessages &&
-                                state.relatedChatHistory.isNotEmpty)
-                              ChatTimelineRelatedHistoryItem(
-                                id: '__related_chat_history__',
-                                createdAt: _selectionSpacerTimestamp,
-                                sources: state.relatedChatHistory,
-                              ),
-                          ];
-                    owner._syncTimelineItems(mainTimelineItems);
-                    final locate = context.read;
-                    late final MessageListOptions dashMessageListOptions;
-                    dashMessageListOptions = MessageListOptions(
-                      scrollController: owner._scrollController,
-                      scrollPhysics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      separatorFrequency: SeparatorFrequency.days,
-                      dateSeparatorBuilder: (date) {
-                        if (date.isAtSameMomentAs(_selectionSpacerTimestamp)) {
-                          return const SizedBox.shrink();
-                        }
-                        if (context.designMode.isRefined) {
-                          return DefaultDateSeparator(
-                            date: date,
-                            messageListOptions: dashMessageListOptions,
-                            padding: EdgeInsets.symmetric(
-                              vertical: context.spacing.m,
-                            ),
-                            textStyle: context.textTheme.metadata,
-                          );
-                        }
-                        return DefaultDateSeparator(
-                          date: date,
-                          messageListOptions: dashMessageListOptions,
-                        );
-                      },
-                      typingBuilder: (_) => const SizedBox.shrink(),
-                      onLoadEarlier:
-                          loadingMessages ||
-                              searchFiltering ||
-                              !state.canLoadEarlier
-                          ? null
-                          : () async {
-                              locate<ChatBloc>().add(const ChatLoadEarlier());
-                            },
-                      loadEarlierBuilder: Padding(
-                        padding: EdgeInsets.all(context.spacing.m),
-                        child: const Center(child: AxiProgressIndicator()),
-                      ),
-                    );
-                    final composerHintText = isEmailComposer
-                        ? context.l10n.chatComposerEmailHint
-                        : chatEntity?.defaultTransport.isXmpp == true &&
-                              chatEntity?.type == ChatType.chat
-                        ? chatEntity!.encryptionProtocol.isOmemo
-                              ? context.l10n.chatComposerEncryptedMessageHint
-                              : context.l10n.chatComposerPlaintextMessageHint
-                        : context.l10n.chatComposerMessageHint;
-                    final quotedMessage =
-                        owner._quotedDraft ??
-                        (_ChatState._debugShowAllComposerBanners &&
-                                filteredItems.isNotEmpty
-                            ? filteredItems.first
-                            : null);
-                    final quotedIsSelf = quotedMessage == null
-                        ? false
-                        : owner._isQuotedMessageFromSelf(
-                            quotedMessage: quotedMessage,
-                            isGroupChat: isGroupChat,
-                            roomState: state.roomState,
-                            accountJid: chatEntity?.accountJid,
-                          );
-                    final quotedSenderLabel = quotedMessage == null
-                        ? null
-                        : quotedIsSelf
-                        ? context.l10n.chatSenderYou
-                        : owner._quotedSenderLabel(
-                            quotedMessage: quotedMessage,
-                            isGroupChat: isGroupChat,
-                            roomState: state.roomState,
-                            chatDisplayName: resolvedDirectChatDisplayName,
-                            l10n: context.l10n,
-                          );
-                    final composerErrorKey = state.composerError;
-                    final providerConnectionMessage =
-                        isLinkedEmailChat &&
-                            state.emailChatSendingAvailable &&
-                            !networkUnavailable
-                        ? state.externalEmailAccount?.connectionMessage(
-                            context.l10n,
-                          )
-                        : null;
-                    final composerErrorMessage =
-                        owner._inlineComposerError ??
-                        composerErrorKey?.label(context.l10n) ??
-                        providerConnectionMessage;
-                    final encryptionErrorMessage =
-                        !readOnly &&
-                            chatEntity?.encryptionProtocol.isOmemo == true
-                        ? state.encryptionFailure?.label(context.l10n)
-                        : null;
-                    final VoidCallback? onEncryptionReview =
-                        !readOnly &&
-                            chatEntity?.encryptionProtocol.isOmemo == true &&
-                            state.encryptionDevices?.needsReview == true
-                        ? () => showAdvancedEncryption(
-                            context,
-                            chatEntity!.chatId,
-                          )
-                        : null;
-                    final VoidCallback? onComposerErrorCleared =
-                        owner._inlineComposerError != null
-                        ? owner._clearInlineComposerError
-                        : composerErrorKey == null ||
-                              (!isLinkedEmailChat &&
-                                  state.emailSyncState.requiresAttention &&
-                                  composerErrorKey ==
-                                      ChatMessageKey
-                                          .messageErrorServiceUnavailable)
-                        ? null
-                        : () => locate<ChatBloc>().add(
-                            const ChatComposerErrorCleared(),
-                          );
-                    final composerNotices = _ComposerNotices(
-                      composerError: composerErrorMessage,
-                      onComposerErrorCleared: onComposerErrorCleared,
-                      encryptionError: encryptionErrorMessage,
-                      onEncryptionReview: onEncryptionReview,
-                      showPinnedMessageBanner: state.showPinnedMessageBanner,
-                      onPinnedMessageBannerViewed: () {
-                        locate<ChatBloc>().add(
-                          const ChatPinnedMessageNoticeHidden(),
-                        );
-                        owner._openPinnedMessages();
-                      },
-                      onPinnedMessageBannerHidden: () => locate<ChatBloc>().add(
-                        const ChatPinnedMessageNoticeHidden(),
-                      ),
-                      showAttachmentWarning: showAttachmentWarning,
-                    );
-                    final showComposerNotices =
-                        composerErrorMessage?.isNotEmpty == true ||
-                        encryptionErrorMessage != null ||
-                        onEncryptionReview != null ||
-                        state.showPinnedMessageBanner ||
-                        showAttachmentWarning;
-                    Widget? overlayNotices = showComposerNotices
-                        ? composerNotices
-                        : (_ChatState._debugShowAllComposerBanners
-                              ? const _DebugComposerNotices()
-                              : null);
-                    final relatedChatUnreadCount = state.relatedChatHistory
-                        .fold(0, (count, source) => count + source.unreadCount);
-                    if (chatEntity?.type == ChatType.chat &&
-                        !isLinkedChat &&
-                        relatedChatUnreadCount > 0) {
-                      final currentNotices = overlayNotices;
-                      overlayNotices = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _RelatedChatUnreadNotice(
-                            count: relatedChatUnreadCount,
-                            onPressed: () => unawaited(
-                              locate<ChatsCubit>().openChat(
-                                jid: state.relatedChatHistory.first.chatId,
-                              ),
-                            ),
-                          ),
-                          if (currentNotices != null) ...[
-                            SizedBox(height: context.spacing.s),
-                            currentNotices,
-                          ],
-                        ],
-                      );
-                    }
-                    var overlayQuotedMessage = quotedMessage;
-                    var overlayQuotedSenderLabel = quotedSenderLabel;
-                    var overlayQuotedIsSelf = quotedIsSelf;
-                    final demoTypingAvatars = owner._demoTypingParticipants(
-                      state,
-                    );
-                    final typingAvatars = demoTypingAvatars.isNotEmpty
-                        ? demoTypingAvatars
-                        : state.typingParticipants.isNotEmpty
-                        ? state.typingParticipants
-                        : const <String>[];
-                    final typingAvatarPaths = <String, String>{};
-                    for (final participant in typingAvatars) {
-                      final path = avatarPathForTypingParticipant(participant);
-                      if (path == null || path.isEmpty) {
-                        continue;
-                      }
-                      typingAvatarPaths[participant] = path;
-                    }
-                    final typingVisible =
-                        state.typing == true || typingAvatars.isNotEmpty;
-                    Widget? composerOverlayBanner;
-                    final Widget bottomContent;
-                    if (owner._multiSelectActive &&
-                        selectedMessages.isNotEmpty) {
-                      final targets = List<Message>.of(
-                        selectedMessages,
-                        growable: false,
-                      );
-                      final chat = state.chat;
-                      final canReact =
-                          chat != null &&
-                          targets.every(
-                            (message) => message.canSendXmppReaction(
-                              chatDefaultTransport: chat.defaultTransport,
-                            ),
-                          );
-                      final canForward =
-                          targets.length == 1 &&
-                          targets.single.pseudoMessageType == null;
-                      composerOverlayBanner = _MessageSelectionToolbar(
-                        count: targets.length,
-                        onClear: owner._clearMultiSelection,
-                        onCopy: () => owner._copySelectedMessages(
-                          List<Message>.of(targets),
+
+                bool isPinnedMessage(Message message) {
+                  return message.referenceIds.any(pinnedMessageIds.contains);
+                }
+
+                bool isPinActionActiveMessage(Message message) {
+                  if (canClearAnyPins && isPinnedMessage(message)) {
+                    return true;
+                  }
+                  return message.referenceIds.any(
+                    selfPinnedMessageIds.contains,
+                  );
+                }
+
+                bool canTogglePinMessage(Message message) {
+                  final chat = chatEntity;
+                  if (chat == null || !canTogglePins) {
+                    return false;
+                  }
+                  return canTogglePinForMessage(
+                    chat: chat,
+                    message: message,
+                    roomState: state.roomState,
+                    selfJid: accountJidForPins,
+                  );
+                }
+
+                bool isImportantMessage(Message message) {
+                  return message.referenceIds.any(importantMessageIds.contains);
+                }
+
+                final selectedMessages = loadingMessages
+                    ? const <Message>[]
+                    : owner._collectSelectedMessages(filteredItems);
+                if (!loadingMessages &&
+                    owner._multiSelectActive &&
+                    selectedMessages.isEmpty) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!owner.mounted) return;
+                    owner._clearMultiSelection();
+                  });
+                }
+                const compactBubbleWidthFraction = 0.8;
+                const regularBubbleWidthFraction = 0.8;
+                const selectionExtrasPreferredMaxWidth = 500.0;
+                final selectionCutoutDepth = spacing.m;
+                final selectionOuterInset =
+                    selectionCutoutDepth +
+                    (SelectionIndicator.size(context) / 2);
+                final messageRowAvatarReservation = spacing.l;
+                final baseBubbleMaxWidth = math.min(
+                  availableWidth *
+                      (isCompact
+                          ? compactBubbleWidthFraction
+                          : regularBubbleWidthFraction),
+                  EnvScope.of(context).isDesktopPlatform
+                      ? context.sizing.chatMessageMaxWidth
+                      : availableWidth,
+                );
+                final inboundAvatarReservation = isGroupChat
+                    ? messageRowAvatarReservation
+                    : 0.0;
+                final inboundClampedBubbleWidth = baseBubbleMaxWidth.clamp(
+                  0.0,
+                  availableWidth - inboundAvatarReservation,
+                );
+                final outboundClampedBubbleWidth = baseBubbleMaxWidth.clamp(
+                  0.0,
+                  availableWidth,
+                );
+                final inboundMessageRowMaxWidth = math.min(
+                  availableWidth - inboundAvatarReservation,
+                  inboundClampedBubbleWidth + selectionOuterInset,
+                );
+                final outboundMessageRowMaxWidth = math.min(
+                  availableWidth,
+                  outboundClampedBubbleWidth + selectionOuterInset,
+                );
+                final messageRowMaxWidth = rawContentWidth;
+                const pinnedPreviewMessagePrefix = 'pinned-preview:';
+                final mainTimelineItems = loadingMessages
+                    ? const <ChatTimelineItem>[]
+                    : <ChatTimelineItem>[
+                        ChatTimelineComposerOverlaySpacerItem(
+                          id: _composerOverlaySpacerMessageId,
+                          createdAt: _selectionSpacerTimestamp,
                         ),
-                        onShare: () => owner._shareSelectedMessages(
-                          List<Message>.of(targets),
+                        ...timelineItems,
+                        if (chatEntity?.type == ChatType.chat &&
+                            !isLinkedChat &&
+                            !searchFiltering &&
+                            !state.hasMoreLocalMessages &&
+                            state.relatedChatHistory.isNotEmpty)
+                          ChatTimelineRelatedHistoryItem(
+                            id: '__related_chat_history__',
+                            createdAt: _selectionSpacerTimestamp,
+                            sources: state.relatedChatHistory,
+                          ),
+                      ];
+                owner._syncTimelineItems(mainTimelineItems);
+                final locate = context.read;
+                late final MessageListOptions dashMessageListOptions;
+                dashMessageListOptions = MessageListOptions(
+                  scrollController: owner._scrollController,
+                  scrollPhysics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  separatorFrequency: SeparatorFrequency.days,
+                  dateSeparatorBuilder: (date) {
+                    if (date.isAtSameMomentAs(_selectionSpacerTimestamp)) {
+                      return const SizedBox.shrink();
+                    }
+                    if (context.designMode.isRefined) {
+                      return DefaultDateSeparator(
+                        date: date,
+                        messageListOptions: dashMessageListOptions,
+                        padding: EdgeInsets.symmetric(
+                          vertical: context.spacing.m,
                         ),
-                        shareStatus: owner._shareRequestStatus,
-                        onForward: canForward
-                            ? () => owner._forwardSelectedMessages(
-                                List<Message>.of(targets),
-                              )
-                            : null,
-                        onAddToCalendar: () => owner._addSelectedToCalendar(
-                          List<Message>.of(targets),
-                        ),
-                        showReactions: canReact,
-                        onReactionSelected: canReact
-                            ? (emoji) => owner._toggleQuickReactionForMessages(
-                                targets,
-                                emoji,
-                              )
-                            : null,
-                        onReactionPicker: canReact
-                            ? () => owner._handleMultiReactionSelection(
-                                List<Message>.of(targets),
-                              )
-                            : null,
-                      );
-                      bottomContent = const SizedBox.shrink();
-                    } else if (owner._chatRoute.isSearch) {
-                      owner._ensureRecipientBarHeightCleared();
-                      bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else if (chatEntity?.isAxiImServerAnnouncementThread ==
-                        true) {
-                      owner._ensureRecipientBarHeightCleared();
-                      bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else if (isLinkedEmailChat &&
-                        !state.emailChatSendingAvailable) {
-                      owner._ensureRecipientBarHeightCleared();
-                      composerOverlayBanner = _LinkedEmailComposerBanner(
-                        linkedAccountJid: chatEntity!.accountJid!,
-                        account: state.externalEmailAccount,
-                        principalAccountJid: principalJid,
-                        availability: state.emailSendingAvailability,
-                        onManageSendingAccess: () =>
-                            showHostedAccountAccessDialog(
-                              context,
-                              accountJid: principalJid,
-                              title: context.l10n.manageSendingAccess,
-                            ),
-                        continuing: owner._principalContinuation != null,
-                        onContinueAsPrincipal:
-                            owner._principalContinuation == null &&
-                                !owner._inlineSendDispatching &&
-                                !state.composerSendStatus.isLoading
-                            ? () => owner._continueFromLinkedChat(
-                                chatEntity!.chatId,
-                              )
-                            : null,
-                        onSettings:
-                            owner.widget.onExternalEmailSettingsRequested ??
-                            () => owner._openExternalMailboxSettings(
-                              chatEntity!.accountJid!,
-                            ),
-                      );
-                      bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else if (readOnly) {
-                      owner._ensureRecipientBarHeightCleared();
-                      composerOverlayBanner = const _ReadOnlyComposerBanner();
-                      bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else {
-                      final visibilityLabel = owner._recipientVisibilityLabel(
-                        chat: state.chat,
-                        recipients: recipients,
-                      );
-                      final Widget composerChild;
-                      if (owner._composerExpanded && isEmailComposer) {
-                        final sendBlocker = owner._inlineComposerSendBlocker(
-                          chatState: state,
-                          settings: settingsState,
-                        );
-                        composerChild = _InlineExpandedDraftComposerSection(
-                          key: const ValueKey<String>('expanded-composer'),
-                          enabled:
-                              !roomBootstrapInProgress &&
-                              !roomJoinFailed &&
-                              !owner._inlineComposerEditingLocked,
-                          controller: owner._inlineComposerController,
-                          recipients: recipients,
-                          availableChats: availableChats,
-                          latestStatuses: latestStatuses,
-                          visibilityLabel: visibilityLabel,
-                          pendingAttachments: pendingAttachments,
-                          selfJid: selfXmppJid,
-                          sendingFromAddress:
-                              chatEntity?.canChooseConversationAccount == true
-                              ? chatEntity!.accountJid
-                              : null,
-                          onSelectAccount: owner._selectConversationAccount,
-                          selfIdentity: selfIdentity,
-                          tapRegionGroup: owner._composerTapRegionGroup,
-                          hasDraftContent: owner._hasInlineComposerDraftContent(
-                            state,
-                          ),
-                          hasTrackedDraft: owner._inlineComposerDraftId != null,
-                          sendBlocker: sendBlocker,
-                          sendEnabled:
-                              !owner._inlineSendDispatching &&
-                              owner._principalContinuation == null &&
-                              draftRevisionCurrent,
-                          sending:
-                              owner._inlineSendDispatching ||
-                              state.composerSendStatus.isLoading,
-                          actionsEnabled: !owner._inlineComposerEditingLocked,
-                          addingAttachment: owner._sendingAttachment,
-                          onTextChanged: owner._handleComposerTextChanged,
-                          onSubjectChanged: owner._handleSubjectChanged,
-                          onMinimize: owner._minimizeEmailComposer,
-                          onRecipientAdded: owner._handleRecipientAdded,
-                          onRecipientRemoved: owner._handleRecipientRemoved,
-                          onAddAttachment:
-                              attachmentsEnabled && !owner._sendingAttachment
-                              ? () => owner._handleAttachmentPressed(state)
-                              : null,
-                          onAttachmentsDropped:
-                              attachmentsEnabled && !owner._sendingAttachment
-                              ? (result) => owner._handleAttachmentsDropped(
-                                  state,
-                                  result,
-                                )
-                              : null,
-                          onAttachmentRetry: (pending) {
-                            final chat = chatEntity;
-                            if (chat == null) {
-                              return;
-                            }
-                            unawaited(
-                              owner._retryPendingAttachment(
-                                pending,
-                                chat: chat,
-                                quotedDraft: owner._quotedDraft,
-                                settingsSnapshot: settingsSnapshot,
-                              ),
-                            );
-                          },
-                          onAttachmentRemove: owner._removePendingAttachment,
-                          onPendingAttachmentPressed:
-                              owner._handlePendingAttachmentPressed,
-                          pendingAttachmentMenuActionsBuilder: (pending) =>
-                              owner._pendingAttachmentMenuItems(
-                                pending,
-                                chat: chatEntity,
-                                quotedDraft: owner._quotedDraft,
-                                settingsSnapshot: settingsSnapshot,
-                              ),
-                          onSend: (composerHadInputFocus) =>
-                              owner._handleSendMessage(
-                                chatState: state,
-                                settingsSnapshot: settingsSnapshot,
-                                composerHadInputFocus: composerHadInputFocus,
-                              ),
-                          onSave: owner._handleInlineComposerSavePressed,
-                          onDiscard: owner._handleInlineComposerDiscardPressed,
-                          onTaskDropped:
-                              attachmentsEnabled && !owner._sendingAttachment
-                              ? owner._handleTaskDrop
-                              : null,
-                        );
-                      } else {
-                        composerChild = _ChatComposerSection(
-                          key: owner._inlineComposerKey,
-                          isEmailComposer: isEmailComposer,
-                          enabled:
-                              !roomBootstrapInProgress &&
-                              !roomJoinFailed &&
-                              !owner._inlineComposerEditingLocked,
-                          hintText: composerHintText,
-                          controller: owner._inlineComposerController,
-                          recipients: recipients,
-                          availableChats: availableChats,
-                          latestStatuses: latestStatuses,
-                          visibilityLabel: visibilityLabel,
-                          pendingAttachments: pendingAttachments,
-                          composerHasText: owner._composerHasContent,
-                          composerMinLines: 1,
-                          composerMaxLines: 6,
-                          sendEnabled:
-                              !owner._inlineSendDispatching &&
-                              owner._principalContinuation == null &&
-                              draftRevisionCurrent,
-                          sending:
-                              owner._inlineSendDispatching ||
-                              state.composerSendStatus.isLoading,
-                          selfJid: selfXmppJid,
-                          sendingFromAddress:
-                              chatEntity?.canChooseConversationAccount == true
-                              ? chatEntity!.accountJid
-                              : isLinkedChat
-                              ? chatEntity!.accountJid
-                              : state.relatedChatHistory.isNotEmpty
-                              ? selfXmppJid
-                              : null,
-                          onSelectAccount:
-                              chatEntity?.canChooseConversationAccount == true
-                              ? owner._selectConversationAccount
-                              : null,
-                          selfIdentity: selfIdentity,
-                          composerError: null,
-                          onComposerErrorCleared: null,
-                          showAttachmentWarning: false,
-                          tapRegionGroup: owner._composerTapRegionGroup,
-                          onTextChanged: owner._handleComposerTextChanged,
-                          onSubjectChanged: owner._handleSubjectChanged,
-                          onSubjectSubmitted: () => owner
-                              ._inlineComposerController
-                              .requestTextFocus(),
-                          showExpandDraftAction: isEmailComposer,
-                          expandDraftEnabled: !pendingAttachments.any(
-                            (pending) => pending.isPreparing,
-                          ),
-                          onExpandDraftPressed: owner._expandEmailComposer,
-                          onRecipientAdded: owner._handleRecipientAdded,
-                          onRecipientRemoved: owner._handleRecipientRemoved,
-                          onAttachmentsDropped:
-                              attachmentsEnabled && !owner._sendingAttachment
-                              ? (result) => owner._handleAttachmentsDropped(
-                                  state,
-                                  result,
-                                )
-                              : null,
-                          onAttachmentRetry: (pending) {
-                            final chat = chatEntity;
-                            if (chat == null) {
-                              return;
-                            }
-                            unawaited(
-                              owner._retryPendingAttachment(
-                                pending,
-                                chat: chat,
-                                quotedDraft: owner._quotedDraft,
-                                settingsSnapshot: settingsSnapshot,
-                              ),
-                            );
-                          },
-                          onAttachmentRemove: owner._removePendingAttachment,
-                          onPendingAttachmentPressed:
-                              owner._handlePendingAttachmentPressed,
-                          pendingAttachmentMenuActionsBuilder: (pending) =>
-                              owner._pendingAttachmentMenuItems(
-                                pending,
-                                chat: chatEntity,
-                                quotedDraft: owner._quotedDraft,
-                                settingsSnapshot: settingsSnapshot,
-                              ),
-                          buildComposerAccessories:
-                              ({
-                                required bool canSend,
-                                required bool sending,
-                                required TextEditingController textController,
-                                required FocusNode attachmentButtonFocusNode,
-                              }) => owner._composerAccessories(
-                                canSend: canSend,
-                                sending: sending,
-                                attachmentsEnabled: attachmentsEnabled,
-                                textController: textController,
-                                attachmentButtonFocusNode:
-                                    attachmentButtonFocusNode,
-                                chatState: state,
-                                settingsSnapshot: settingsSnapshot,
-                              ),
-                          onTaskDropped:
-                              attachmentsEnabled && !owner._sendingAttachment
-                              ? owner._handleTaskDrop
-                              : null,
-                          sendOnEnter: composerSendOnEnter,
-                          onSend: (composerHadInputFocus) =>
-                              owner._handleSendMessage(
-                                chatState: state,
-                                settingsSnapshot: settingsSnapshot,
-                                composerHadInputFocus: composerHadInputFocus,
-                              ),
-                        );
-                        if (roomBootstrapInProgress) {
-                          composerOverlayBanner =
-                              const _RoomBootstrapComposerBanner();
-                        } else if (roomJoinFailureState != null) {
-                          composerOverlayBanner =
-                              _RoomJoinFailureComposerBanner(
-                                detail:
-                                    roomJoinFailureState!.joinErrorText ??
-                                    roomJoinFailureState!.selfPresenceReason,
-                              );
-                        }
-                        if (isChatBlocked) {
-                          composerOverlayBanner ??=
-                              const _BlockedContactComposerBanner();
-                        }
-                      }
-                      final currentNotices = overlayNotices;
-                      overlayNotices = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ?currentNotices,
-                          _ComposerBannerVisibility(
-                            visible:
-                                state.showAxichatInvitePrompt &&
-                                !isChatBlocked &&
-                                (!context.designMode.isRefined ||
-                                    (quotedMessage == null &&
-                                        composerErrorMessage == null)),
-                            minimumVisibleDuration: Duration.zero,
-                            slideOffset:
-                                context.motion.composerBannerSlideOffset,
-                            child: AxichatInvitePrompt(
-                              onPrepare:
-                                  owner._canPrepareAxichatInvitation &&
-                                      !state.composerSendStatus.isLoading &&
-                                      !state.axichatInvitePromptStatus.isLoading
-                                  ? owner._prepareAxichatInvitation
-                                  : null,
-                              onDismiss:
-                                  state.axichatInvitePromptStatus.isLoading
-                                  ? null
-                                  : () => context.read<ChatBloc>().add(
-                                      ChatAxichatInvitePromptDismissed(
-                                        chatId: chatEntity!.chatId,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      );
-                      bottomContent = _ComposerModeTransition(
-                        child: composerChild,
+                        textStyle: context.textTheme.metadata,
                       );
                     }
-                    final composerContent = _ComposerSourceReturn(
-                      onReturn: owner._composerSource == null || readOnly
-                          ? null
-                          : owner._returnToComposerSource,
-                      child: bottomContent,
-                    );
-                    composerOverlayBanner ??=
-                        _ChatState._debugShowAllComposerBanners
-                        ? const _DebugComposerOverlayBanner()
-                        : null;
-                    if (_ChatState._debugCycleComposerBanners) {
-                      overlayQuotedMessage = null;
-                      overlayQuotedSenderLabel = null;
-                      overlayQuotedIsSelf = false;
-                      overlayNotices = null;
-                      composerOverlayBanner = _DebugComposerBannerCycle(
-                        interval: context.motion.statusBannerSuccessDuration,
-                      );
-                    }
-                    return _ChatMainConversationSection(
-                      operationOverlay: owner.widget.operationOverlay,
-                      searchPanel: owner._chatRoute.isSearch
-                          ? const _ChatTopPanelVisibility(
-                              visible: true,
-                              child: _ChatSearchPanel(),
-                            )
-                          : null,
-                      chatEntity: chatEntity,
-                      state: state,
-                      pinnedPanelVisible: owner._pinnedPanelVisible,
-                      pinnedPanelMaxHeight: pinnedPanelMaxHeight,
-                      accountJidForPins: accountJidForPins,
-                      canTogglePins: canTogglePins,
-                      chatCalendarAvailable: chatCalendarAvailable,
-                      personalCalendarAvailable: personalCalendarAvailable,
-                      attachmentsBlockedForChat: attachmentsBlockedForChat,
-                      pinnedPreviewMessagePrefix: pinnedPreviewMessagePrefix,
-                      isGroupChat: isGroupChat,
-                      isEmailChat: isEmailChat,
-                      currentUserId: currentUserId,
-                      selfXmppJid: selfXmppJid,
-                      selfUserId: user.id,
-                      selfDisplayName: user.firstName ?? _emptyText,
-                      selfAvatarPath: selfAvatarPath,
-                      myOccupantJid: myOccupantJid,
-                      selfNick: selfNick,
-                      resolvedEmailSelfJid: resolvedEmailSelfJid,
-                      resolvedDirectChatDisplayName:
-                          resolvedDirectChatDisplayName,
-                      supportsMarkers: supportsMarkers,
-                      supportsReceipts: supportsReceipts,
-                      messageById: messageById,
-                      shareContexts: shareContexts,
-                      shareReplies: shareReplies,
-                      revokedInviteTokens: inviteLifecycle.revokedInviteTokens,
-                      acceptedInviteTokens:
-                          inviteLifecycle.acceptedInviteTokens,
-                      availabilityCoordinator: availabilityCoordinator,
-                      availabilityShareOwnersById: availabilityShareOwnersById,
-                      availabilityActorId: availabilityActorId,
-                      availableWidth: availableWidth,
-                      inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
-                      outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,
-                      inboundClampedBubbleWidth: inboundClampedBubbleWidth,
-                      outboundClampedBubbleWidth: outboundClampedBubbleWidth,
-                      messageRowMaxWidth: messageRowMaxWidth,
-                      selectionExtrasPreferredMaxWidth:
-                          selectionExtrasPreferredMaxWidth,
-                      readOnly: readOnly,
-                      active: owner.widget.active,
-                      isWelcomeChat: isWelcomeChat,
-                      multiSelectActive: owner._multiSelectActive,
-                      selectedMessageId: owner._selectedMessageId,
-                      normalizedXmppSelfJid: normalizedXmppSelfJid,
-                      normalizedEmailSelfJid: normalizedEmailSelfJid,
-                      messageFontSize: settingsState.messageTextSize.fontSize,
-                      loadingMessages: loadingMessages,
-                      hideTimelineUntilInitialReadiness:
-                          effectiveTimelineLoading
-                              .hideTimelineUntilInitialReadiness,
-                      mainTimelineItems: mainTimelineItems,
+                    return DefaultDateSeparator(
+                      date: date,
                       messageListOptions: dashMessageListOptions,
-                      onRenderedMessagesChanged: (messages) {
-                        owner._handleRenderedMessagesChanged(
-                          messages,
-                          locate: locate,
-                        );
-                      },
-                      renderedMessagesHydrationKey: (
-                        state.emailServiceAvailable,
-                        state.emailSelfJid,
-                        owner._completedUnreadDividerScrollRequestId,
-                      ),
-                      typingVisible: typingVisible,
-                      typingAvatars: typingAvatars,
-                      typingAvatarPaths: typingAvatarPaths,
-                      overlayQuotedMessage: overlayQuotedMessage,
-                      overlayQuotedSenderLabel: overlayQuotedSenderLabel,
-                      overlayQuotedIsSelf: overlayQuotedIsSelf,
-                      overlayNotices: overlayNotices,
-                      composerOverlayBanner: composerOverlayBanner,
-                      bottomPaneMaxHeight: constraints.maxHeight,
-                      onBottomPaneSizeChange: owner._updateBottomSectionHeight,
-                      bottomContent: composerContent,
-                      shareRequestStatus: owner._shareRequestStatus,
-                      copyEnabled: owner._copyOperation == null,
-                      bubbleRegionRegistry: owner._bubbleRegionRegistry,
-                      bubbleTopAnchorRegistry: owner._bubbleTopAnchorRegistry,
-                      selectionTapRegionGroup: owner._selectionTapRegionGroup,
-                      unreadDividerKey: owner._unreadDividerKey,
-                      onTimelineItemMounted: owner._handleTimelineItemMounted,
-                      onTimelineItemUnmounted:
-                          owner._handleTimelineItemUnmounted,
-                      onUserScrollIntent: owner._handleTimelineUserScrollIntent,
-                      messageKeys: owner._messageKeys,
-                      bubbleWidthByMessageId: owner._bubbleWidthByMessageId,
-                      shouldAnimateMessage: owner._shouldAnimateMessage,
-                      isPinnedMessage: isPinnedMessage,
-                      isPinActionActiveMessage: isPinActionActiveMessage,
-                      canTogglePinMessage: canTogglePinMessage,
-                      isImportantMessage: isImportantMessage,
-                      onClosePinnedMessages: owner._closePinnedMessages,
-                      metadataFor: (metadataId) => owner._metadataFor(
-                        state: state,
-                        metadataId: metadataId,
-                      ),
-                      metadataPendingFor: (metadataId) =>
-                          owner._metadataPending(
-                            state: state,
-                            metadataId: metadataId,
-                          ),
-                      isOneTimeAttachmentAllowed:
-                          owner._isOneTimeAttachmentAllowed,
-                      shouldAllowAttachment:
-                          ({
-                            required chat,
-                            required chatBlocked,
-                            required isSelf,
-                            required metadata,
-                          }) => owner._shouldAllowAttachment(
-                            isSelf: isSelf,
-                            chat: chat,
-                            settings: settingsState,
-                            metadata: metadata,
-                            chatBlocked: chatBlocked,
-                          ),
-                      onConfirmAttachmentDownload:
-                          owner._confirmManualAttachmentDownload,
-                      onApproveAttachment: owner._approveAttachment,
-                      attachmentsForMessage: attachmentsForMessage,
-                      reactionPreviewsForMessage:
-                          owner._reactionPreviewsForMessage,
-                      participantsForBanner: owner._participantsForBanner,
-                      avatarPathForBareJid: avatarPathForBareJid,
-                      onMessageLinkTap: owner._handleLinkTap,
-                      messageListKey: owner._messageListKey,
-                      onPointerMove: owner._handleOutsideTapMove,
-                      onPointerUp: owner._handleOutsideTapUp,
-                      onPointerCancel: owner._handleOutsideTapCancel,
-                      onClearQuote: onClearQuote,
-                      onTapOutsideRequested: owner._armOutsideTapDismiss,
-                      resolveViewData: owner._resolveTimelineMessageViewData,
-                      resolveInteractionData:
-                          owner._resolveTimelineMessageInteractionData,
-                      composeBubbleContent:
-                          owner._composeTimelineMessageBubbleContent,
-                      replyResolving: owner._replyResolution != null,
-                      onReplyRequested: owner._handleReplyRequested,
-                      onForwardRequested: owner._handleForward,
-                      onCopyRequested: owner._copyMessage,
-                      onShareRequested: owner._shareMessage,
-                      onAddToCalendarRequested: owner._handleAddToCalendar,
-                      onDetailsRequested: owner._showMessageDetailsById,
-                      onDeleteRequested: (message) =>
-                          owner._handleDeleteMessageForMe(
-                            message,
-                            deleteFromMailbox:
-                                state.chat?.isDetachedArchive == false &&
-                                message.deltaMsgId != null,
-                          ),
-                      deletionPending: owner._messageDeletionAction != null,
-                      onStartMultiSelectRequested: (message) =>
-                          unawaited(owner._startMultiSelect(message)),
-                      onResendRequested: owner._handleMessageResendRequested,
-                      onEditRequested: owner._handleEditMessage,
-                      onAddToFolderRequested: owner._handleAddToFolderRequested,
-                      onPinToggleRequested: owner._handlePinToggleRequested,
-                      onRevokeInviteRequested:
-                          owner._handleInviteRevocationRequested,
-                      onBubbleTapRequested: owner._handleTimelineBubbleTap,
-                      onToggleMultiSelectRequested:
-                          owner._toggleMultiSelectMessage,
-                      onToggleQuickReactionRequested:
-                          owner._toggleQuickReaction,
-                      onReactionSelectionRequested:
-                          owner._handleReactionSelection,
-                      onRecipientTap: owner._openChatFromParticipant,
-                      onBubbleSizeChanged: owner._updateMessageBubbleWidth,
-                      onBubbleLayoutAnimationEnd:
-                          owner._handleBubbleLayoutAnimationEnd,
-                      onOpenCalendarTask: owner._openCalendarTaskAttachment,
-                      onCopyCriticalPathToPersonalCalendar:
-                          personalCalendarAvailable
-                          ? owner._copyCriticalPathToPersonalCalendar
-                          : null,
-                      profileJid: profileJid,
                     );
                   },
-                ),
-              ),
+                  typingBuilder: (_) => const SizedBox.shrink(),
+                  onLoadEarlier:
+                      loadingMessages ||
+                          searchFiltering ||
+                          !state.canLoadEarlier
+                      ? null
+                      : () async {
+                          locate<ChatBloc>().add(const ChatLoadEarlier());
+                        },
+                  loadEarlierBuilder: Padding(
+                    padding: EdgeInsets.all(context.spacing.m),
+                    child: const Center(child: AxiProgressIndicator()),
+                  ),
+                );
+                final composerHintText = isEmailComposer
+                    ? context.l10n.chatComposerEmailHint
+                    : chatEntity?.defaultTransport.isXmpp == true &&
+                          chatEntity?.type == ChatType.chat
+                    ? chatEntity!.encryptionProtocol.isOmemo
+                          ? context.l10n.chatComposerEncryptedMessageHint
+                          : context.l10n.chatComposerPlaintextMessageHint
+                    : context.l10n.chatComposerMessageHint;
+                final quotedMessage =
+                    owner._quotedDraft ??
+                    (_ChatState._debugShowAllComposerBanners &&
+                            filteredItems.isNotEmpty
+                        ? filteredItems.first
+                        : null);
+                final quotedIsSelf = quotedMessage == null
+                    ? false
+                    : owner._isQuotedMessageFromSelf(
+                        quotedMessage: quotedMessage,
+                        isGroupChat: isGroupChat,
+                        roomState: state.roomState,
+                        accountJid: chatEntity?.accountJid,
+                      );
+                final quotedSenderLabel = quotedMessage == null
+                    ? null
+                    : quotedIsSelf
+                    ? context.l10n.chatSenderYou
+                    : owner._quotedSenderLabel(
+                        quotedMessage: quotedMessage,
+                        isGroupChat: isGroupChat,
+                        roomState: state.roomState,
+                        chatDisplayName: resolvedDirectChatDisplayName,
+                        l10n: context.l10n,
+                      );
+                final composerErrorKey = state.composerError;
+                final providerConnectionMessage =
+                    isLinkedEmailChat &&
+                        state.emailChatSendingAvailable &&
+                        !networkUnavailable
+                    ? state.externalEmailAccount?.connectionMessage(
+                        context.l10n,
+                      )
+                    : null;
+                final composerErrorMessage =
+                    owner._inlineComposerError ??
+                    composerErrorKey?.label(context.l10n) ??
+                    providerConnectionMessage;
+                final encryptionErrorMessage =
+                    !readOnly && chatEntity?.encryptionProtocol.isOmemo == true
+                    ? state.encryptionFailure?.label(context.l10n)
+                    : null;
+                final VoidCallback? onEncryptionReview =
+                    !readOnly &&
+                        chatEntity?.encryptionProtocol.isOmemo == true &&
+                        state.encryptionDevices?.needsReview == true
+                    ? () => showAdvancedEncryption(context, chatEntity!.chatId)
+                    : null;
+                final VoidCallback? onComposerErrorCleared =
+                    owner._inlineComposerError != null
+                    ? owner._clearInlineComposerError
+                    : composerErrorKey == null ||
+                          (!isLinkedEmailChat &&
+                              state.emailSyncState.requiresAttention &&
+                              composerErrorKey ==
+                                  ChatMessageKey.messageErrorServiceUnavailable)
+                    ? null
+                    : () => locate<ChatBloc>().add(
+                        const ChatComposerErrorCleared(),
+                      );
+                final composerNotices = _ComposerNotices(
+                  composerError: composerErrorMessage,
+                  onComposerErrorCleared: onComposerErrorCleared,
+                  encryptionError: encryptionErrorMessage,
+                  onEncryptionReview: onEncryptionReview,
+                  showPinnedMessageBanner: state.showPinnedMessageBanner,
+                  onPinnedMessageBannerViewed: () {
+                    locate<ChatBloc>().add(
+                      const ChatPinnedMessageNoticeHidden(),
+                    );
+                    owner._openPinnedMessages();
+                  },
+                  onPinnedMessageBannerHidden: () => locate<ChatBloc>().add(
+                    const ChatPinnedMessageNoticeHidden(),
+                  ),
+                  showAttachmentWarning: showAttachmentWarning,
+                );
+                final showComposerNotices =
+                    composerErrorMessage?.isNotEmpty == true ||
+                    encryptionErrorMessage != null ||
+                    onEncryptionReview != null ||
+                    state.showPinnedMessageBanner ||
+                    showAttachmentWarning;
+                Widget? overlayNotices = showComposerNotices
+                    ? composerNotices
+                    : (_ChatState._debugShowAllComposerBanners
+                          ? const _DebugComposerNotices()
+                          : null);
+                final relatedChatUnreadCount = state.relatedChatHistory.fold(
+                  0,
+                  (count, source) => count + source.unreadCount,
+                );
+                if (chatEntity?.type == ChatType.chat &&
+                    !isLinkedChat &&
+                    relatedChatUnreadCount > 0) {
+                  final currentNotices = overlayNotices;
+                  overlayNotices = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _RelatedChatUnreadNotice(
+                        count: relatedChatUnreadCount,
+                        onPressed: () => unawaited(
+                          locate<ChatsCubit>().openChat(
+                            jid: state.relatedChatHistory.first.chatId,
+                          ),
+                        ),
+                      ),
+                      if (currentNotices != null) ...[
+                        SizedBox(height: context.spacing.s),
+                        currentNotices,
+                      ],
+                    ],
+                  );
+                }
+                var overlayQuotedMessage = quotedMessage;
+                var overlayQuotedSenderLabel = quotedSenderLabel;
+                var overlayQuotedIsSelf = quotedIsSelf;
+                final demoTypingAvatars = owner._demoTypingParticipants(state);
+                final typingAvatars = demoTypingAvatars.isNotEmpty
+                    ? demoTypingAvatars
+                    : state.typingParticipants.isNotEmpty
+                    ? state.typingParticipants
+                    : const <String>[];
+                final typingAvatarPaths = <String, String>{};
+                for (final participant in typingAvatars) {
+                  final path = avatarPathForTypingParticipant(participant);
+                  if (path == null || path.isEmpty) {
+                    continue;
+                  }
+                  typingAvatarPaths[participant] = path;
+                }
+                final typingVisible =
+                    state.typing == true || typingAvatars.isNotEmpty;
+                Widget? composerOverlayBanner;
+                final Widget bottomContent;
+                if (owner._multiSelectActive && selectedMessages.isNotEmpty) {
+                  final targets = List<Message>.of(
+                    selectedMessages,
+                    growable: false,
+                  );
+                  final chat = state.chat;
+                  final canReact =
+                      chat != null &&
+                      targets.every(
+                        (message) => message.canSendXmppReaction(
+                          chatDefaultTransport: chat.defaultTransport,
+                        ),
+                      );
+                  final canForward =
+                      targets.length == 1 &&
+                      targets.single.pseudoMessageType == null;
+                  composerOverlayBanner = _MessageSelectionToolbar(
+                    count: targets.length,
+                    onClear: owner._clearMultiSelection,
+                    onCopy: () =>
+                        owner._copySelectedMessages(List<Message>.of(targets)),
+                    onShare: () =>
+                        owner._shareSelectedMessages(List<Message>.of(targets)),
+                    shareStatus: owner._shareRequestStatus,
+                    onForward: canForward
+                        ? () => owner._forwardSelectedMessages(
+                            List<Message>.of(targets),
+                          )
+                        : null,
+                    onAddToCalendar: () =>
+                        owner._addSelectedToCalendar(List<Message>.of(targets)),
+                    showReactions: canReact,
+                    onReactionSelected: canReact
+                        ? (emoji) => owner._toggleQuickReactionForMessages(
+                            targets,
+                            emoji,
+                          )
+                        : null,
+                    onReactionPicker: canReact
+                        ? () => owner._handleMultiReactionSelection(
+                            List<Message>.of(targets),
+                          )
+                        : null,
+                  );
+                  bottomContent = const SizedBox.shrink();
+                } else if (owner._chatRoute.isSearch) {
+                  owner._ensureRecipientBarHeightCleared();
+                  bottomContent = const _ChatBottomSafeAreaSpacer();
+                } else if (chatEntity?.isAxiImServerAnnouncementThread ==
+                    true) {
+                  owner._ensureRecipientBarHeightCleared();
+                  bottomContent = const _ChatBottomSafeAreaSpacer();
+                } else if (isLinkedEmailChat &&
+                    !state.emailChatSendingAvailable) {
+                  owner._ensureRecipientBarHeightCleared();
+                  composerOverlayBanner = _LinkedEmailComposerBanner(
+                    linkedAccountJid: chatEntity!.accountJid!,
+                    account: state.externalEmailAccount,
+                    principalAccountJid: principalJid,
+                    availability: state.emailSendingAvailability,
+                    onManageSendingAccess: () => showHostedAccountAccessDialog(
+                      context,
+                      accountJid: principalJid,
+                      title: context.l10n.manageSendingAccess,
+                    ),
+                    continuing: owner._principalContinuation != null,
+                    onContinueAsPrincipal:
+                        owner._principalContinuation == null &&
+                            !owner._inlineSendDispatching &&
+                            !state.composerSendStatus.isLoading
+                        ? () =>
+                              owner._continueFromLinkedChat(chatEntity!.chatId)
+                        : null,
+                    onSettings:
+                        owner.widget.onExternalEmailSettingsRequested ??
+                        () => owner._openExternalMailboxSettings(
+                          chatEntity!.accountJid!,
+                        ),
+                  );
+                  bottomContent = const _ChatBottomSafeAreaSpacer();
+                } else if (readOnly) {
+                  owner._ensureRecipientBarHeightCleared();
+                  composerOverlayBanner = const _ReadOnlyComposerBanner();
+                  bottomContent = const _ChatBottomSafeAreaSpacer();
+                } else {
+                  final visibilityLabel = owner._recipientVisibilityLabel(
+                    chat: state.chat,
+                    recipients: recipients,
+                  );
+                  final Widget composerChild;
+                  if (owner._composerExpanded && isEmailComposer) {
+                    final sendBlocker = owner._inlineComposerSendBlocker(
+                      chatState: state,
+                      settings: settingsState,
+                    );
+                    composerChild = _InlineExpandedDraftComposerSection(
+                      key: const ValueKey<String>('expanded-composer'),
+                      enabled:
+                          !roomBootstrapInProgress &&
+                          !roomJoinFailed &&
+                          !owner._inlineComposerEditingLocked,
+                      controller: owner._inlineComposerController,
+                      recipients: recipients,
+                      availableChats: availableChats,
+                      latestStatuses: latestStatuses,
+                      visibilityLabel: visibilityLabel,
+                      pendingAttachments: pendingAttachments,
+                      selfJid: selfXmppJid,
+                      sendingFromAddress:
+                          chatEntity?.canChooseConversationAccount == true
+                          ? chatEntity!.accountJid
+                          : null,
+                      onSelectAccount: owner._selectConversationAccount,
+                      selfIdentity: selfIdentity,
+                      tapRegionGroup: owner._composerTapRegionGroup,
+                      hasDraftContent: owner._hasInlineComposerDraftContent(
+                        state,
+                      ),
+                      hasTrackedDraft: owner._inlineComposerDraftId != null,
+                      sendBlocker: sendBlocker,
+                      sendEnabled:
+                          !owner._inlineSendDispatching &&
+                          owner._principalContinuation == null &&
+                          draftRevisionCurrent,
+                      sending:
+                          owner._inlineSendDispatching ||
+                          state.composerSendStatus.isLoading,
+                      actionsEnabled: !owner._inlineComposerEditingLocked,
+                      addingAttachment: owner._sendingAttachment,
+                      onTextChanged: owner._handleComposerTextChanged,
+                      onSubjectChanged: owner._handleSubjectChanged,
+                      onMinimize: owner._minimizeEmailComposer,
+                      onRecipientAdded: owner._handleRecipientAdded,
+                      onRecipientRemoved: owner._handleRecipientRemoved,
+                      onAddAttachment:
+                          attachmentsEnabled && !owner._sendingAttachment
+                          ? () => owner._handleAttachmentPressed(state)
+                          : null,
+                      onAttachmentsDropped:
+                          attachmentsEnabled && !owner._sendingAttachment
+                          ? (result) =>
+                                owner._handleAttachmentsDropped(state, result)
+                          : null,
+                      onAttachmentRetry: (pending) {
+                        final chat = chatEntity;
+                        if (chat == null) {
+                          return;
+                        }
+                        unawaited(
+                          owner._retryPendingAttachment(
+                            pending,
+                            chat: chat,
+                            quotedDraft: owner._quotedDraft,
+                            settingsSnapshot: settingsSnapshot,
+                          ),
+                        );
+                      },
+                      onAttachmentRemove: owner._removePendingAttachment,
+                      onPendingAttachmentPressed:
+                          owner._handlePendingAttachmentPressed,
+                      pendingAttachmentMenuActionsBuilder: (pending) =>
+                          owner._pendingAttachmentMenuItems(
+                            pending,
+                            chat: chatEntity,
+                            quotedDraft: owner._quotedDraft,
+                            settingsSnapshot: settingsSnapshot,
+                          ),
+                      onSend: (composerHadInputFocus) =>
+                          owner._handleSendMessage(
+                            chatState: state,
+                            settingsSnapshot: settingsSnapshot,
+                            composerHadInputFocus: composerHadInputFocus,
+                          ),
+                      onSave: owner._handleInlineComposerSavePressed,
+                      onDiscard: owner._handleInlineComposerDiscardPressed,
+                      onTaskDropped:
+                          attachmentsEnabled && !owner._sendingAttachment
+                          ? owner._handleTaskDrop
+                          : null,
+                    );
+                  } else {
+                    composerChild = _ChatComposerSection(
+                      key: owner._inlineComposerKey,
+                      isEmailComposer: isEmailComposer,
+                      enabled:
+                          !roomBootstrapInProgress &&
+                          !roomJoinFailed &&
+                          !owner._inlineComposerEditingLocked,
+                      hintText: composerHintText,
+                      controller: owner._inlineComposerController,
+                      recipients: recipients,
+                      availableChats: availableChats,
+                      latestStatuses: latestStatuses,
+                      visibilityLabel: visibilityLabel,
+                      pendingAttachments: pendingAttachments,
+                      composerHasText: owner._composerHasContent,
+                      composerMinLines: 1,
+                      composerMaxLines: 6,
+                      sendEnabled:
+                          !owner._inlineSendDispatching &&
+                          owner._principalContinuation == null &&
+                          draftRevisionCurrent,
+                      sending:
+                          owner._inlineSendDispatching ||
+                          state.composerSendStatus.isLoading,
+                      selfJid: selfXmppJid,
+                      sendingFromAddress:
+                          chatEntity?.canChooseConversationAccount == true
+                          ? chatEntity!.accountJid
+                          : isLinkedChat
+                          ? chatEntity!.accountJid
+                          : state.relatedChatHistory.isNotEmpty
+                          ? selfXmppJid
+                          : null,
+                      onSelectAccount:
+                          chatEntity?.canChooseConversationAccount == true
+                          ? owner._selectConversationAccount
+                          : null,
+                      selfIdentity: selfIdentity,
+                      composerError: null,
+                      onComposerErrorCleared: null,
+                      showAttachmentWarning: false,
+                      tapRegionGroup: owner._composerTapRegionGroup,
+                      onTextChanged: owner._handleComposerTextChanged,
+                      onSubjectChanged: owner._handleSubjectChanged,
+                      onSubjectSubmitted: () =>
+                          owner._inlineComposerController.requestTextFocus(),
+                      showExpandDraftAction: isEmailComposer,
+                      expandDraftEnabled: !pendingAttachments.any(
+                        (pending) => pending.isPreparing,
+                      ),
+                      onExpandDraftPressed: owner._expandEmailComposer,
+                      onRecipientAdded: owner._handleRecipientAdded,
+                      onRecipientRemoved: owner._handleRecipientRemoved,
+                      onAttachmentsDropped:
+                          attachmentsEnabled && !owner._sendingAttachment
+                          ? (result) =>
+                                owner._handleAttachmentsDropped(state, result)
+                          : null,
+                      onAttachmentRetry: (pending) {
+                        final chat = chatEntity;
+                        if (chat == null) {
+                          return;
+                        }
+                        unawaited(
+                          owner._retryPendingAttachment(
+                            pending,
+                            chat: chat,
+                            quotedDraft: owner._quotedDraft,
+                            settingsSnapshot: settingsSnapshot,
+                          ),
+                        );
+                      },
+                      onAttachmentRemove: owner._removePendingAttachment,
+                      onPendingAttachmentPressed:
+                          owner._handlePendingAttachmentPressed,
+                      pendingAttachmentMenuActionsBuilder: (pending) =>
+                          owner._pendingAttachmentMenuItems(
+                            pending,
+                            chat: chatEntity,
+                            quotedDraft: owner._quotedDraft,
+                            settingsSnapshot: settingsSnapshot,
+                          ),
+                      buildComposerAccessories:
+                          ({
+                            required bool canSend,
+                            required bool sending,
+                            required TextEditingController textController,
+                            required FocusNode attachmentButtonFocusNode,
+                          }) => owner._composerAccessories(
+                            canSend: canSend,
+                            sending: sending,
+                            attachmentsEnabled: attachmentsEnabled,
+                            textController: textController,
+                            attachmentButtonFocusNode:
+                                attachmentButtonFocusNode,
+                            chatState: state,
+                            settingsSnapshot: settingsSnapshot,
+                          ),
+                      onTaskDropped:
+                          attachmentsEnabled && !owner._sendingAttachment
+                          ? owner._handleTaskDrop
+                          : null,
+                      sendOnEnter: composerSendOnEnter,
+                      onSend: (composerHadInputFocus) =>
+                          owner._handleSendMessage(
+                            chatState: state,
+                            settingsSnapshot: settingsSnapshot,
+                            composerHadInputFocus: composerHadInputFocus,
+                          ),
+                    );
+                    if (roomBootstrapInProgress) {
+                      composerOverlayBanner =
+                          const _RoomBootstrapComposerBanner();
+                    } else if (roomJoinFailureState != null) {
+                      composerOverlayBanner = _RoomJoinFailureComposerBanner(
+                        detail:
+                            roomJoinFailureState!.joinErrorText ??
+                            roomJoinFailureState!.selfPresenceReason,
+                      );
+                    }
+                    if (isChatBlocked) {
+                      composerOverlayBanner ??=
+                          const _BlockedContactComposerBanner();
+                    }
+                  }
+                  final currentNotices = overlayNotices;
+                  overlayNotices = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ?currentNotices,
+                      _ComposerBannerVisibility(
+                        visible:
+                            state.showAxichatInvitePrompt &&
+                            !isChatBlocked &&
+                            (!context.designMode.isRefined ||
+                                (quotedMessage == null &&
+                                    composerErrorMessage == null)),
+                        minimumVisibleDuration: Duration.zero,
+                        slideOffset: context.motion.composerBannerSlideOffset,
+                        child: AxichatInvitePrompt(
+                          onPrepare:
+                              owner._canPrepareAxichatInvitation &&
+                                  !state.composerSendStatus.isLoading &&
+                                  !state.axichatInvitePromptStatus.isLoading
+                              ? owner._prepareAxichatInvitation
+                              : null,
+                          onDismiss: state.axichatInvitePromptStatus.isLoading
+                              ? null
+                              : () => context.read<ChatBloc>().add(
+                                  ChatAxichatInvitePromptDismissed(
+                                    chatId: chatEntity!.chatId,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  );
+                  bottomContent = _ComposerModeTransition(child: composerChild);
+                }
+                final composerContent = _ComposerSourceReturn(
+                  onReturn: owner._composerSource == null || readOnly
+                      ? null
+                      : owner._returnToComposerSource,
+                  child: bottomContent,
+                );
+                composerOverlayBanner ??=
+                    _ChatState._debugShowAllComposerBanners
+                    ? const _DebugComposerOverlayBanner()
+                    : null;
+                if (_ChatState._debugCycleComposerBanners) {
+                  overlayQuotedMessage = null;
+                  overlayQuotedSenderLabel = null;
+                  overlayQuotedIsSelf = false;
+                  overlayNotices = null;
+                  composerOverlayBanner = _DebugComposerBannerCycle(
+                    interval: context.motion.statusBannerSuccessDuration,
+                  );
+                }
+                return _ChatMainConversationSection(
+                  operationOverlay: owner.widget.operationOverlay,
+                  searchPanel: owner._chatRoute.isSearch
+                      ? const _ChatTopPanelVisibility(
+                          visible: true,
+                          child: _ChatSearchPanel(),
+                        )
+                      : null,
+                  chatEntity: chatEntity,
+                  state: state,
+                  pinnedPanelVisible: owner._pinnedPanelVisible,
+                  pinnedPanelMaxHeight: pinnedPanelMaxHeight,
+                  accountJidForPins: accountJidForPins,
+                  canTogglePins: canTogglePins,
+                  chatCalendarAvailable: chatCalendarAvailable,
+                  personalCalendarAvailable: personalCalendarAvailable,
+                  attachmentsBlockedForChat: attachmentsBlockedForChat,
+                  pinnedPreviewMessagePrefix: pinnedPreviewMessagePrefix,
+                  isGroupChat: isGroupChat,
+                  isEmailChat: isEmailChat,
+                  currentUserId: currentUserId,
+                  selfXmppJid: selfXmppJid,
+                  selfUserId: user.id,
+                  selfDisplayName: user.firstName ?? _emptyText,
+                  selfAvatarPath: selfAvatarPath,
+                  myOccupantJid: myOccupantJid,
+                  selfNick: selfNick,
+                  resolvedEmailSelfJid: resolvedEmailSelfJid,
+                  resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
+                  supportsMarkers: supportsMarkers,
+                  supportsReceipts: supportsReceipts,
+                  messageById: messageById,
+                  shareContexts: shareContexts,
+                  shareReplies: shareReplies,
+                  revokedInviteTokens: inviteLifecycle.revokedInviteTokens,
+                  acceptedInviteTokens: inviteLifecycle.acceptedInviteTokens,
+                  availabilityCoordinator: availabilityCoordinator,
+                  availabilityShareOwnersById: availabilityShareOwnersById,
+                  availabilityActorId: availabilityActorId,
+                  availableWidth: availableWidth,
+                  inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
+                  outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,
+                  inboundClampedBubbleWidth: inboundClampedBubbleWidth,
+                  outboundClampedBubbleWidth: outboundClampedBubbleWidth,
+                  messageRowMaxWidth: messageRowMaxWidth,
+                  selectionExtrasPreferredMaxWidth:
+                      selectionExtrasPreferredMaxWidth,
+                  readOnly: readOnly,
+                  active: owner.widget.active,
+                  isWelcomeChat: isWelcomeChat,
+                  multiSelectActive: owner._multiSelectActive,
+                  selectedMessageId: owner._selectedMessageId,
+                  normalizedXmppSelfJid: normalizedXmppSelfJid,
+                  normalizedEmailSelfJid: normalizedEmailSelfJid,
+                  messageFontSize: settingsState.messageTextSize.fontSize,
+                  loadingMessages: loadingMessages,
+                  hideTimelineUntilInitialReadiness: effectiveTimelineLoading
+                      .hideTimelineUntilInitialReadiness,
+                  mainTimelineItems: mainTimelineItems,
+                  messageListOptions: dashMessageListOptions,
+                  onRenderedMessagesChanged: (messages) {
+                    owner._handleRenderedMessagesChanged(
+                      messages,
+                      locate: locate,
+                    );
+                  },
+                  renderedMessagesHydrationKey: (
+                    state.emailServiceAvailable,
+                    state.emailSelfJid,
+                    owner._completedUnreadDividerScrollRequestId,
+                  ),
+                  typingVisible: typingVisible,
+                  typingAvatars: typingAvatars,
+                  typingAvatarPaths: typingAvatarPaths,
+                  overlayQuotedMessage: overlayQuotedMessage,
+                  overlayQuotedSenderLabel: overlayQuotedSenderLabel,
+                  overlayQuotedIsSelf: overlayQuotedIsSelf,
+                  overlayNotices: overlayNotices,
+                  composerOverlayBanner: composerOverlayBanner,
+                  bottomPaneMaxHeight: constraints.maxHeight,
+                  onBottomPaneSizeChange: owner._updateBottomSectionHeight,
+                  bottomContent: composerContent,
+                  shareRequestStatus: owner._shareRequestStatus,
+                  copyEnabled: owner._copyOperation == null,
+                  bubbleRegionRegistry: owner._bubbleRegionRegistry,
+                  bubbleTopAnchorRegistry: owner._bubbleTopAnchorRegistry,
+                  selectionTapRegionGroup: owner._selectionTapRegionGroup,
+                  unreadDividerKey: owner._unreadDividerKey,
+                  onTimelineItemMounted: owner._handleTimelineItemMounted,
+                  onTimelineItemUnmounted: owner._handleTimelineItemUnmounted,
+                  onUserScrollIntent: owner._handleTimelineUserScrollIntent,
+                  messageKeys: owner._messageKeys,
+                  bubbleWidthByMessageId: owner._bubbleWidthByMessageId,
+                  shouldAnimateMessage: owner._shouldAnimateMessage,
+                  isPinnedMessage: isPinnedMessage,
+                  isPinActionActiveMessage: isPinActionActiveMessage,
+                  canTogglePinMessage: canTogglePinMessage,
+                  isImportantMessage: isImportantMessage,
+                  onClosePinnedMessages: owner._closePinnedMessages,
+                  metadataFor: (metadataId) =>
+                      owner._metadataFor(state: state, metadataId: metadataId),
+                  metadataPendingFor: (metadataId) => owner._metadataPending(
+                    state: state,
+                    metadataId: metadataId,
+                  ),
+                  isOneTimeAttachmentAllowed: owner._isOneTimeAttachmentAllowed,
+                  shouldAllowAttachment:
+                      ({
+                        required chat,
+                        required chatBlocked,
+                        required isSelf,
+                        required metadata,
+                      }) => owner._shouldAllowAttachment(
+                        isSelf: isSelf,
+                        chat: chat,
+                        settings: settingsState,
+                        metadata: metadata,
+                        chatBlocked: chatBlocked,
+                      ),
+                  onConfirmAttachmentDownload:
+                      owner._confirmManualAttachmentDownload,
+                  onApproveAttachment: owner._approveAttachment,
+                  attachmentsForMessage: attachmentsForMessage,
+                  reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
+                  participantsForBanner: owner._participantsForBanner,
+                  avatarPathForBareJid: avatarPathForBareJid,
+                  onMessageLinkTap: owner._handleLinkTap,
+                  messageListKey: owner._messageListKey,
+                  onPointerMove: owner._handleOutsideTapMove,
+                  onPointerUp: owner._handleOutsideTapUp,
+                  onPointerCancel: owner._handleOutsideTapCancel,
+                  onClearQuote: onClearQuote,
+                  onTapOutsideRequested: owner._armOutsideTapDismiss,
+                  resolveViewData: owner._resolveTimelineMessageViewData,
+                  resolveInteractionData:
+                      owner._resolveTimelineMessageInteractionData,
+                  composeBubbleContent:
+                      owner._composeTimelineMessageBubbleContent,
+                  replyResolving: owner._replyResolution != null,
+                  onReplyRequested: owner._handleReplyRequested,
+                  onForwardRequested: owner._handleForward,
+                  onCopyRequested: owner._copyMessage,
+                  onShareRequested: owner._shareMessage,
+                  onAddToCalendarRequested: owner._handleAddToCalendar,
+                  onDetailsRequested: owner._showMessageDetailsById,
+                  onDeleteRequested: (message) =>
+                      owner._handleDeleteMessageForMe(
+                        message,
+                        deleteFromMailbox:
+                            state.chat?.isDetachedArchive == false &&
+                            message.deltaMsgId != null,
+                      ),
+                  deletionPending: owner._messageDeletionAction != null,
+                  onStartMultiSelectRequested: (message) =>
+                      unawaited(owner._startMultiSelect(message)),
+                  onResendRequested: owner._handleMessageResendRequested,
+                  onEditRequested: owner._handleEditMessage,
+                  onAddToFolderRequested: owner._handleAddToFolderRequested,
+                  onPinToggleRequested: owner._handlePinToggleRequested,
+                  onRevokeInviteRequested:
+                      owner._handleInviteRevocationRequested,
+                  onBubbleTapRequested: owner._handleTimelineBubbleTap,
+                  onToggleMultiSelectRequested: owner._toggleMultiSelectMessage,
+                  onToggleQuickReactionRequested: owner._toggleQuickReaction,
+                  onReactionSelectionRequested: owner._handleReactionSelection,
+                  onRecipientTap: owner._openChatFromParticipant,
+                  onBubbleSizeChanged: owner._updateMessageBubbleWidth,
+                  onBubbleLayoutAnimationEnd:
+                      owner._handleBubbleLayoutAnimationEnd,
+                  onOpenCalendarTask: owner._openCalendarTaskAttachment,
+                  onCopyCriticalPathToPersonalCalendar:
+                      personalCalendarAvailable
+                      ? owner._copyCriticalPathToPersonalCalendar
+                      : null,
+                  profileJid: profileJid,
+                );
+              },
             ),
-          ],
+          ),
         );
         return _ChatRouteOverlayStack(
           chatMainBody: chatMainBody,

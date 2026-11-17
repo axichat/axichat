@@ -1223,28 +1223,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppService = _xmppService;
     final remoteActionsAvailable =
         sessionMode.allowsRemoteActivity && xmppService != null;
-    var principalXmppActionsAvailable = false;
-    if (remoteActionsAvailable &&
-        chat.defaultTransport.isXmpp &&
-        chat.type != ChatType.note) {
-      principalXmppActionsAvailable = xmppService
-          .isPrincipalXmppChatActionTarget(chat);
-    }
-    final principalAccountJid = normalizedBareAddressValue(_chatsService.myJid);
-    final emailAccountJid = normalizedBareAddressValue(chat.accountJid);
-    final principalEmailActionsAvailable =
-        remoteActionsAvailable &&
-        chat.defaultTransport.isEmail &&
-        principalAccountJid != null &&
-        emailAccountJid != null &&
-        sameBareAddress(emailAccountJid, principalAccountJid);
-    final canManageTransportActions =
-        principalEmailActionsAvailable || principalXmppActionsAvailable;
     return _withRosterContactAvailability(
       source.copyWith(
         canReportSpam:
             remoteActionsAvailable && xmppService.canSetChatSpam(chat),
-        canManageBlock: canManageTransportActions,
+        canManageBlock:
+            remoteActionsAvailable && xmppService.canManageChatBlock(chat),
       ),
       chat,
     );

@@ -43,19 +43,24 @@ class _HomeShellRailLayout extends StatelessWidget {
           return child;
         }
         assert(
-          selectedBottomIndex >= 0 && selectedBottomIndex <= 3,
-          'bottom nav index must be 0..3',
+          selectedBottomIndex >= 0 &&
+              selectedBottomIndex < HomeDestination.values.length,
+          'Invalid primary destination',
         );
-        final bool profileActive = !meetingsActive && selectedBottomIndex == 3;
+        final bool profileActive =
+            !meetingsActive &&
+            selectedBottomIndex == HomeDestination.settings.index;
         final bool calendarActive =
             !meetingsActive &&
-            (selectedBottomIndex == 1 || selectedBottomIndex == 2);
+            HomeDestination.values[selectedBottomIndex].isCalendar;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _HomeShellNavigationRail(
               tabs: tabs,
-              selectedIndex: selectedIndex,
+              selectedIndex: selectedBottomIndex == HomeDestination.drafts.index
+                  ? tabs.indexWhere((tab) => tab.id == HomeTab.drafts)
+                  : selectedIndex,
               homeTabIndex: homeTabIndex,
               bottomNavIndex: bottomNavIndex,
               onHomeTabSelected: onHomeTabSelected,
@@ -112,13 +117,16 @@ class _HomeShellNavigationRail extends StatelessWidget {
 
   void _openCalendar(BuildContext context) {
     assert(
-      bottomNavIndex.value >= 0 && bottomNavIndex.value <= 2,
-      'bottom nav index must be 0..2',
+      bottomNavIndex.value >= 0 &&
+          bottomNavIndex.value < HomeDestination.settings.index,
+      'Invalid home destination',
     );
     final currentIndex = bottomNavIndex.value;
-    final targetIndex = currentIndex == 2 ? 2 : 1;
+    final targetIndex = currentIndex == HomeDestination.sidebar.index
+        ? HomeDestination.sidebar.index
+        : HomeDestination.grid.index;
     if (calendarAvailable) {
-      final bucket = targetIndex == 2
+      final bucket = targetIndex == HomeDestination.sidebar.index
           ? CalendarAlertBadgeBucket.unscheduled
           : CalendarAlertBadgeBucket.scheduled;
       context.read<CalendarBloc>().add(
@@ -132,6 +140,10 @@ class _HomeShellNavigationRail extends StatelessWidget {
   }
 
   void _selectHomeTab(BuildContext context, int index) {
+    if (tabs[index].id == HomeTab.drafts) {
+      onBottomNavSelected(HomeDestination.drafts.index);
+      return;
+    }
     onBottomNavSelected(0);
     onHomeTabSelected(index);
   }
@@ -274,7 +286,7 @@ class _ProfileRailItem extends StatelessWidget {
             selected: selected,
             onPressed: onBottomNavSelected == null
                 ? null
-                : () => onBottomNavSelected!(3),
+                : () => onBottomNavSelected!(HomeDestination.settings.index),
           );
         }
         return AxiListButton(
@@ -287,7 +299,7 @@ class _ProfileRailItem extends StatelessWidget {
           leading: avatar,
           onPressed: onBottomNavSelected == null
               ? null
-              : () => onBottomNavSelected!(3),
+              : () => onBottomNavSelected!(HomeDestination.settings.index),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -478,13 +490,7 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
 
   int? _calendarDestinationIndex() {
     if (!widget.calendarAvailable) return null;
-    final chatIndex = widget.tabs.indexWhere(
-      (entry) => entry.id == HomeTab.chats,
-    );
-    if (chatIndex == -1) {
-      return widget.tabs.length;
-    }
-    return chatIndex + 1;
+    return widget.tabs.length;
   }
 
   int _destinationIndexForTab(int tabIndex, int? calendarDestinationIndex) {
@@ -512,6 +518,8 @@ IconData _tabIcon(HomeTab tab) {
   switch (tab) {
     case HomeTab.chats:
       return LucideIcons.messagesSquare;
+    case HomeTab.unknownSenders:
+      return LucideIcons.inbox;
     case HomeTab.contacts:
       return LucideIcons.users;
     case HomeTab.invites:

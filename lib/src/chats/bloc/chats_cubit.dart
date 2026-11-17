@@ -130,12 +130,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       _updateMessageRequests,
     );
     _unreadCountsSubscription = _chatsService.chatUnreadCountsStream().listen(
-      (counts) => emit(
-        state.copyWith(
-          chatsUnreadCount: counts.chats,
-          requestsUnreadCount: counts.requests,
-        ),
-      ),
+      (counts) => emit(state.copyWith(unreadCounts: counts)),
     );
     _spamEntriesSubscription = _chatsService.spamEntriesStream().listen(
       _updateSpamEntries,
@@ -198,8 +193,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   late StreamSubscription<List<Chat>> _chatsSubscription;
   Future<void>? _chatListResubscribeTask;
   late final StreamSubscription<List<Chat>> _messageRequestsSubscription;
-  late final StreamSubscription<({int chats, int requests})>
-  _unreadCountsSubscription;
+  late final StreamSubscription<ChatUnreadCounts> _unreadCountsSubscription;
   List<Chat> _messageRequests = const <Chat>[];
   late final StreamSubscription<List<SpamListEntry>> _spamEntriesSubscription;
   List<SpamListEntry> _spamEntries = const <SpamListEntry>[];
@@ -434,12 +428,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         selectedChats: derived.selectedChats,
       ),
     );
-    updateRequestSearchSnapshot(
-      query: state.requestSearchQuery,
-      filterId: state.requestSearchFilter,
-      sortOrder: state.requestSearchSortOrder,
-      refresh: true,
-    );
     unawaited(
       _setSearchScope(
         useAllChats:
@@ -643,10 +631,6 @@ class ChatsCubit extends Cubit<ChatsState> {
               chat.hasNonSpamMessages &&
               (state.accountFilterJid == null ||
                   chat.accountJid == state.accountFilterJid) &&
-              (state.searchFilter != SearchFilterId.email ||
-                  chat.transport.isEmail) &&
-              (state.searchFilter != SearchFilterId.xmpp ||
-                  chat.transport.isXmpp) &&
               (filterId != SearchFilterId.email || chat.transport.isEmail) &&
               (filterId != SearchFilterId.xmpp || chat.transport.isXmpp) &&
               (normalizedQuery.isEmpty ||

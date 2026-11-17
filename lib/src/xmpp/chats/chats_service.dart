@@ -1682,15 +1682,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             ),
       );
 
-  Stream<({int chats, int requests})> chatUnreadCountsStream() =>
+  Stream<ChatUnreadCounts> chatUnreadCountsStream() =>
       _chatListQueryInputs().switchMap(
-        (input) =>
-            createSingleItemStream<({int chats, int requests}), XmppDatabase>(
-              watchFunction: (db) async => db.watchChatUnreadCounts(
-                unknownSenderPolicy: input.policy,
-                requestPlacements: input.placements,
-              ),
-            ),
+        (input) => createSingleItemStream<ChatUnreadCounts, XmppDatabase>(
+          watchFunction: (db) async => db.watchChatUnreadCounts(
+            unknownSenderPolicy: input.policy,
+            requestPlacements: input.placements,
+          ),
+        ),
       );
 
   Stream<List<Chat>> allChatsStream() => _withStoredChatSettings(
@@ -3813,7 +3812,7 @@ extension ChatSpamActions on XmppBase {
         accountJid != null &&
         peerJid != null &&
         principalJid != null &&
-        accountJid == principalJid &&
+        (chat.defaultTransport.isEmail || accountJid == principalJid) &&
         accountJid != peerJid;
   }
 
@@ -3828,6 +3827,6 @@ extension ChatSpamActions on XmppBase {
     if (accountJid == null || peerJid == null || accountJid == peerJid) {
       return false;
     }
-    return canManageChatBlock(chat);
+    return sameBareAddress(chat.accountJid, myJid) && canManageChatBlock(chat);
   }
 }
