@@ -46,12 +46,14 @@ class ShareTokenHtmlCodec {
     final normalized = HtmlContentCodec.normalizeHtml(html);
     if (normalized == null) return null;
 
-    final plain = HtmlContentCodec.toPlainText(normalized);
+    final trimmed = _tokenElementPattern.hasMatch(normalized)
+        ? stripInjectedToken(normalized)!
+        : normalized;
+    final plain = HtmlContentCodec.toPlainText(trimmed);
     if (ShareTokenCodec.stripToken(plain) != null) {
-      return normalized;
+      return trimmed;
     }
 
-    final trimmed = normalized.trim();
     final tokenText = asSignature
         ? ShareTokenCodec.injectToken(
             token: token,
@@ -68,7 +70,7 @@ class ShareTokenHtmlCodec {
     );
 
     if (asSignature) {
-      return '$trimmed$_tokenFooterSeparator$tokenElement';
+      return '$tokenElement$trimmed';
     }
     return '$tokenElement$_space$trimmed';
   }
@@ -76,10 +78,16 @@ class ShareTokenHtmlCodec {
   static String? stripInjectedToken(String? html) {
     final normalized = HtmlContentCodec.normalizeHtml(html);
     if (normalized == null) return null;
+    final trailingToken = _tokenElementPattern
+        .allMatches(normalized)
+        .lastOrNull;
     final withoutToken = normalized.replaceAll(_tokenElementPattern, '');
     final trimmed = withoutToken.trim();
-    final cleaned = trimmed.replaceAll(_tokenFooterSeparatorPattern, '');
-    return cleaned.trim();
+    if (trailingToken != null &&
+        normalized.substring(trailingToken.end).trim().isEmpty) {
+      return trimmed.replaceAll(_tokenFooterSeparatorPattern, '').trim();
+    }
+    return trimmed;
   }
 
   static ShareTokenParseResult? parseToken({

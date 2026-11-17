@@ -3599,6 +3599,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatEmailUnblockInteractiveContentButton => 'Débloquer';
 
   @override
+  String emailReplyAttribution(String sender, String timestamp) {
+    return 'Le $timestamp, $sender a écrit :';
+  }
+
+  @override
+  String emailReplySenderAttribution(String sender) {
+    return '$sender a écrit :';
+  }
+
+  @override
   String get chatEmailExpandQuoted => 'Développer le texte cité';
 
   @override

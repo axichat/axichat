@@ -3547,6 +3547,8 @@
   "settingsEmailComposerWatermarkDescription": "Beginne neue E-Mails mit einem Text, den du ändern oder entfernen kannst.",
   "chatEmailInteractiveContentBlockedLabel": "Interaktive Inhalte aus Sicherheitsgründen blockiert",
   "chatEmailUnblockInteractiveContentButton": "Entsperren",
+  "emailReplyAttribution": "Am {timestamp} schrieb {sender}:",
+  "emailReplySenderAttribution": "{sender} schrieb:",
   "chatEmailExpandQuoted": "Zitierten Text einblenden",
   "chatEmailCollapseQuoted": "Zitierten Text ausblenden",
   "chatEmailViewOriginalButton": "Original anzeigen",

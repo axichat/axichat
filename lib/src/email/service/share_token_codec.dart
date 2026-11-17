@@ -20,9 +20,24 @@ class ShareTokenCodec {
     caseSensitive: false,
   );
   static final RegExp _footerPattern = RegExp(
-    '^(.*?)(?:\\n\\n)?(?:--\\s*\\n)?\\s*.*?\\[s:'
-    '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]\\s*\$',
-    dotAll: true,
+    '(?:^|\\r?\\n)'
+    '(?![ \\t]*>)[^\\r\\n]*?\\[s:'
+    '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]'
+    '[ \\t]*(?:\\r?\\n)*\$',
+    caseSensitive: false,
+  );
+  static final RegExp _signatureSeparatorPattern = RegExp(
+    r'(?:^|\r?\n)--[ \t]*$',
+  );
+  static final RegExp _trailingQuotePattern = RegExp(
+    r'(?:^|(?:\r?\n){2})(>[^\r\n]*(?:\r?\n>[^\r\n]*)*)$',
+  );
+  static final RegExp _replyFooterPattern = RegExp(
+    '(?:^|\\r?\\n)(?![ \\t]*>)[^\\r\\n]*?\\[s:'
+    '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]'
+    '[ \\t]*(?:\\r?\\n){2}'
+    '(>[^\\r\\n]*(?:\\r?\\n>[^\\r\\n]*)*)'
+    '(?:\\r?\\n)*\$',
     caseSensitive: false,
   );
   static const String _alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -85,6 +100,7 @@ class ShareTokenCodec {
     required String body,
     bool asSignature = false,
     String? footerLabel,
+    bool beforeQuotedHistory = false,
   }) {
     if (asSignature) {
       final resolvedFooterLabel = footerLabel?.trim();
@@ -94,13 +110,24 @@ class ShareTokenCodec {
         );
       }
       final trimmed = body.trimRight();
-      final buffer = StringBuffer()..write(trimmed);
-      if (trimmed.isNotEmpty) {
+      final quote = beforeQuotedHistory
+          ? _trailingQuotePattern.firstMatch(trimmed)
+          : null;
+      final authored = quote == null
+          ? trimmed
+          : trimmed.substring(0, quote.start).trimRight();
+      final buffer = StringBuffer()..write(authored);
+      if (authored.isNotEmpty) {
         buffer.write('\n\n');
       }
       buffer.writeln(
         _decorateFooter(token: token, footerLabel: resolvedFooterLabel),
       );
+      if (quote != null) {
+        buffer
+          ..writeln()
+          ..write(quote.group(1)!);
+      }
       return buffer.toString().trimRight();
     }
     if (body.trim().isEmpty) {
@@ -120,10 +147,21 @@ class ShareTokenCodec {
         cleanedBody: cleaned.trimLeft(),
       );
     }
+    final replyFooter = _replyFooterPattern.firstMatch(text);
+    if (replyFooter != null) {
+      final authored = text.substring(0, replyFooter.start).trimRight();
+      final quoted = replyFooter.group(2)!;
+      return ShareTokenParseResult(
+        token: replyFooter.group(1)!.toUpperCase(),
+        cleanedBody: authored.isEmpty ? quoted : '$authored\n\n$quoted',
+      );
+    }
     final footerMatch = _footerPattern.firstMatch(text);
     if (footerMatch != null) {
-      final token = footerMatch.group(2)!.toUpperCase();
-      final cleaned = footerMatch.group(1) ?? '';
+      final token = footerMatch.group(1)!.toUpperCase();
+      final cleaned = text
+          .substring(0, footerMatch.start)
+          .replaceFirst(_signatureSeparatorPattern, '');
       return ShareTokenParseResult(
         token: token,
         cleanedBody: cleaned.trimRight(),

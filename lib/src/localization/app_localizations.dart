@@ -6246,6 +6246,18 @@ abstract class AppLocalizations {
   /// **'Unblock'**
   String get chatEmailUnblockInteractiveContentButton;
 
+  /// Attribution above quoted email history, with the original sender and original timestamp including its timezone.
+  ///
+  /// In en, this message translates to:
+  /// **'On {timestamp}, {sender} wrote:'**
+  String emailReplyAttribution(String sender, String timestamp);
+
+  /// Attribution above quoted email history when the original timestamp is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{sender} wrote:'**
+  String emailReplySenderAttribution(String sender);
+
   /// No description provided for @chatEmailExpandQuoted.
   ///
   /// In en, this message translates to:

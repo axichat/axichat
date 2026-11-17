@@ -3547,6 +3547,8 @@
   "settingsEmailComposerWatermarkDescription": "在新邮件中预填可编辑或移除的文字。",
   "chatEmailInteractiveContentBlockedLabel": "为安全起见，互动内容已被屏蔽",
   "chatEmailUnblockInteractiveContentButton": "解除屏蔽",
+  "emailReplyAttribution": "于 {timestamp}，{sender} 写道：",
+  "emailReplySenderAttribution": "{sender} 写道：",
   "chatEmailExpandQuoted": "展开引用",
   "chatEmailCollapseQuoted": "收起引用",
   "chatEmailViewOriginalButton": "查看原始邮件",

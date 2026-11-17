@@ -3546,6 +3546,8 @@
   "authDeviceOnlyPasswordManagedDeleteHint": "Ce compte utilise un mot de passe géré par l’appareil. Axichat l’utilisera automatiquement pour confirmer la suppression.",
   "chatEmailInteractiveContentBlockedLabel": "Contenu interactif bloqué pour votre sécurité",
   "chatEmailUnblockInteractiveContentButton": "Débloquer",
+  "emailReplyAttribution": "Le {timestamp}, {sender} a écrit :",
+  "emailReplySenderAttribution": "{sender} a écrit :",
   "chatEmailExpandQuoted": "Développer le texte cité",
   "chatEmailCollapseQuoted": "Réduire le texte cité",
   "chatEmailViewOriginalButton": "Voir l’original",

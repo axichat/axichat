@@ -1392,6 +1392,19 @@
   "chatEmailLoadImagesButton": "Load images",
   "chatEmailInteractiveContentBlockedLabel": "Interactive content blocked for safety",
   "chatEmailUnblockInteractiveContentButton": "Unblock",
+  "emailReplyAttribution": "On {timestamp}, {sender} wrote:",
+  "@emailReplyAttribution": {
+    "description": "Attribution above quoted email history, with the original sender and original timestamp including its timezone.",
+    "placeholders": {
+      "sender": {"type": "String"},
+      "timestamp": {"type": "String"}
+    }
+  },
+  "emailReplySenderAttribution": "{sender} wrote:",
+  "@emailReplySenderAttribution": {
+    "description": "Attribution above quoted email history when the original timestamp is unavailable.",
+    "placeholders": {"sender": {"type": "String"}}
+  },
   "chatEmailExpandQuoted": "Expand quoted",
   "chatEmailCollapseQuoted": "Collapse quoted",
   "chatEmailViewOriginalButton": "View original",

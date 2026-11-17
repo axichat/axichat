@@ -6501,6 +6501,7 @@ class EmailService {
       htmlBody: bodyPayload.htmlBody,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
+      tokenBeforeQuotedHistory: quotedChat != null,
     );
     final captionPayload = _outgoingTextPayload(
       body: calendarMethod == null
@@ -6511,6 +6512,7 @@ class EmailService {
           : effectiveBodyPayload.htmlBody,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
+      tokenBeforeQuotedHistory: quotedChat != null,
     );
     final participants = _shareParticipants(
       shareId: effectiveShareId,
@@ -6939,6 +6941,7 @@ class EmailService {
     String? htmlBody,
     String? shareToken,
     bool tokenAsSignature = true,
+    bool tokenBeforeQuotedHistory = false,
   }) {
     final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
     final trimmedBody = body?.trim() ?? '';
@@ -6960,6 +6963,7 @@ class EmailService {
             body: displayText,
             asSignature: tokenAsSignature,
             footerLabel: _l10n.shareTokenFooterLabel,
+            beforeQuotedHistory: tokenBeforeQuotedHistory,
           );
     final transmitHtml = shareToken == null
         ? resolvedHtml
@@ -6983,14 +6987,23 @@ class EmailService {
     required String? htmlBody,
   }) {
     final quotedContent = quotedMessage.readableParts;
+    final sender = sanitizeUnicodeControls(
+      quotedMessage.senderJid,
+    ).value.trim();
+    final timestamp = quotedMessage.timestamp;
+    final attribution = timestamp == null
+        ? _l10n.emailReplySenderAttribution(sender)
+        : _l10n.emailReplyAttribution(
+            sender,
+            timestamp.toUtc().toIso8601String(),
+          );
     final envelope = syntheticReplyEnvelope(
       body: body,
       subject: subject,
       quotedSubject: quotedContent.subject,
       quotedBody: quotedContent.body,
-      quotedSenderLabel: sanitizeUnicodeControls(
-        quotedMessage.senderJid,
-      ).value.trim(),
+      quotedSenderLabel: sender,
+      quotedAttribution: attribution,
     );
     final normalizedBody = envelope.body.trim();
     final quotedText = syntheticReplyQuotedText(
@@ -7004,6 +7017,7 @@ class EmailService {
         authoredBody: body,
         htmlBody: htmlBody,
         quotedText: quotedText,
+        quotedAttribution: attribution,
       ),
     );
   }

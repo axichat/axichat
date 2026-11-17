@@ -3334,6 +3334,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEmailUnblockInteractiveContentButton => '解除屏蔽';
 
   @override
+  String emailReplyAttribution(String sender, String timestamp) {
+    return '于 $timestamp，$sender 写道：';
+  }
+
+  @override
+  String emailReplySenderAttribution(String sender) {
+    return '$sender 写道：';
+  }
+
+  @override
   String get chatEmailExpandQuoted => '展开引用';
 
   @override
@@ -13175,6 +13185,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmailUnblockInteractiveContentButton => '解除封鎖';
+
+  @override
+  String emailReplyAttribution(String sender, String timestamp) {
+    return '在 $timestamp，$sender 寫道：';
+  }
+
+  @override
+  String emailReplySenderAttribution(String sender) {
+    return '$sender 寫道：';
+  }
 
   @override
   String get chatEmailExpandQuoted => '展開引用';

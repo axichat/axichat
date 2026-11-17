@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'package:axichat/src/common/html_content.dart';
 
 const syntheticReplySubjectPrefix = 'Re:';
+const _syntheticReplyQuoteStyle =
+    'margin:0 0 0 1em;border-left:thin solid currentColor;padding-left:1em';
 
 String xmppReplyFallback(String quotedBody) =>
     quotedBody.split('\n').map((line) => '> $line\n').join();
@@ -51,14 +53,18 @@ String syntheticReplyQuotedText({
 String composeSyntheticReplyBody({
   required String body,
   required String quotedText,
+  String? quotedAttribution,
 }) {
   final normalizedBody = body.trim();
   final normalizedQuotedText = quotedText.trim();
   if (normalizedQuotedText.isEmpty) {
     return normalizedBody;
   }
+  final attribution = _trimmedText(quotedAttribution);
   final quotedBlock = LineSplitter.split(
-    normalizedQuotedText,
+    attribution == null
+        ? normalizedQuotedText
+        : '$attribution\n\n$normalizedQuotedText',
   ).map((line) => line.isEmpty ? '>' : '> $line').join('\n');
   if (normalizedBody.isEmpty) {
     return quotedBlock;
@@ -70,6 +76,7 @@ String? syntheticReplyHtmlBody({
   required String authoredBody,
   required String? htmlBody,
   required String quotedText,
+  String? quotedAttribution,
 }) {
   final authoredHtml =
       HtmlContentCodec.normalizeHtml(htmlBody) ??
@@ -77,10 +84,20 @@ String? syntheticReplyHtmlBody({
   if (quotedText.trim().isEmpty) {
     return HtmlContentCodec.normalizeHtml(authoredHtml);
   }
+  final attribution = _trimmedText(quotedAttribution);
+  final attributionHtml = attribution == null
+      ? ''
+      : '<div class="gmail_attr">'
+            '${HtmlContentCodec.fromPlainText(attribution)}<br /></div>';
   final quote =
-      '<blockquote type="cite">'
-      '${_quotedPlainTextHtml(quotedText)}</blockquote>';
-  return authoredHtml.isEmpty ? quote : '$authoredHtml<br /><br />$quote';
+      '<div class="gmail_quote gmail_quote_container">'
+      '$attributionHtml'
+      '<blockquote type="cite" class="gmail_quote" '
+      'style="$_syntheticReplyQuoteStyle">'
+      '${_quotedPlainTextHtml(quotedText)}</blockquote></div>';
+  return authoredHtml.isEmpty
+      ? quote
+      : '<div dir="auto">$authoredHtml</div><br />$quote';
 }
 
 String _quotedPlainTextHtml(String quotedText) {
@@ -103,7 +120,9 @@ String _quotedPlainTextHtml(String quotedText) {
       depth--;
     }
     while (depth < lineDepth) {
-      buffer.write('<blockquote type="cite">');
+      buffer.write(
+        '<blockquote type="cite" style="$_syntheticReplyQuoteStyle">',
+      );
       depth++;
     }
     final text = line.substring(offset);
@@ -129,6 +148,7 @@ String _quotedPlainTextHtml(String quotedText) {
   required String? quotedSubject,
   required String quotedBody,
   required String? quotedSenderLabel,
+  String? quotedAttribution,
 }) {
   final resolvedSubject = syntheticReplySubject(
     subject: subject,
@@ -141,7 +161,11 @@ String _quotedPlainTextHtml(String quotedText) {
   );
   return (
     subject: resolvedSubject,
-    body: composeSyntheticReplyBody(body: body, quotedText: resolvedQuotedText),
+    body: composeSyntheticReplyBody(
+      body: body,
+      quotedText: resolvedQuotedText,
+      quotedAttribution: quotedAttribution,
+    ),
   );
 }
 

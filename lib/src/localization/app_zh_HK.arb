@@ -3546,6 +3546,8 @@
   "authDeviceOnlyPasswordManagedDeleteHint": "此帳戶使用由裝置管理的密碼。Axichat 會自動使用它來確認刪除。",
   "chatEmailInteractiveContentBlockedLabel": "為安全起見，互動內容已被封鎖",
   "chatEmailUnblockInteractiveContentButton": "解除封鎖",
+  "emailReplyAttribution": "在 {timestamp}，{sender} 寫道：",
+  "emailReplySenderAttribution": "{sender} 寫道：",
   "chatEmailExpandQuoted": "展開引用",
   "chatEmailCollapseQuoted": "收起引用",
   "chatEmailViewOriginalButton": "查看原始電郵",
