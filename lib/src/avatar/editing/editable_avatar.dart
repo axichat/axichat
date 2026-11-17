@@ -43,35 +43,25 @@ class EditableAvatar {
     required int minJpegQuality,
     required int qualityStep,
   }) async {
-    final prepared = await prepareAvatarSource(
-      AvatarSourcePrepareRequest(
+    final upload = await prepareAvatarUpload(
+      AvatarUploadPrepareRequest(
         bytes: bytes,
         maxDimension: maxDimension,
         jpegQuality: jpegQuality,
+        targetSize: targetSize,
+        maxBytes: maxBytes,
+        minJpegQuality: minJpegQuality,
+        qualityStep: qualityStep,
       ),
     );
+    final prepared = upload.source;
     final width = prepared.width.toDouble();
     final height = prepared.height.toDouble();
     final side = width < height ? width : height;
     final left = (width - side) / 2;
     final top = (height - side) / 2;
     final cropRect = Rect.fromLTWH(left, top, side, side);
-    final processed = await processAvatar(
-      AvatarProcessRequest(
-        bytes: prepared.bytes,
-        cropLeft: cropRect.left,
-        cropTop: cropRect.top,
-        cropSide: cropRect.width,
-        targetSize: targetSize,
-        maxBytes: maxBytes,
-        insetFraction: 0,
-        shouldInset: false,
-        backgroundColor: Colors.transparent.toARGB32(),
-        flattenBackground: false,
-        minJpegQuality: minJpegQuality,
-        qualityStep: qualityStep,
-      ),
-    );
+    final processed = upload.avatar;
     final hash = sha1.convert(processed.bytes).toString();
     final payload = AvatarUploadPayload(
       bytes: processed.bytes,

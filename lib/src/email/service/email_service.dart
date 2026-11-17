@@ -13821,7 +13821,7 @@ class EmailService {
     required Directory operationDirectory,
   }) async {
     final archive = ZipDecoder().decodeBytes(await source.readAsBytes());
-    final candidates = <ArchiveFile>[];
+    final candidates = <({ArchiveFile entry, Uint8List bytes})>[];
     for (final entry in archive.files) {
       final name = entry.name.trim();
       if (name.isEmpty ||
@@ -13834,26 +13834,23 @@ class EmailService {
       }
       final bytes = entry.readBytes();
       if (bytes != null && _containsAsciiArmoredPrivateKey(bytes)) {
-        candidates.add(entry);
+        candidates.add((entry: entry, bytes: bytes));
       }
+      entry.clear();
     }
     if (candidates.isEmpty) {
       throw const EmailEncryptionNoPrivateKeyFoundException();
     }
     final selected = _selectEmailEncryptionImportCandidate(candidates);
-    final bytes = selected.readBytes();
-    if (bytes == null || !_containsAsciiArmoredPrivateKey(bytes)) {
-      throw const EmailEncryptionNoPrivateKeyFoundException();
-    }
     final importFile = File(
       p.join(operationDirectory.path, _emailEncryptionImportFileName),
     );
-    await importFile.writeAsBytes(bytes, flush: true);
+    await importFile.writeAsBytes(selected.bytes, flush: true);
     return importFile;
   }
 
-  ArchiveFile _selectEmailEncryptionImportCandidate(
-    List<ArchiveFile> candidates,
+  ({ArchiveFile entry, Uint8List bytes}) _selectEmailEncryptionImportCandidate(
+    List<({ArchiveFile entry, Uint8List bytes})> candidates,
   ) {
     if (candidates.length == 1) {
       return candidates.single;
@@ -13862,7 +13859,10 @@ class EmailService {
       r'^private-key-.+-default-[0-9A-Fa-f]+\.asc$',
     );
     final defaultCandidates = candidates
-        .where((entry) => defaultNamePattern.hasMatch(p.basename(entry.name)))
+        .where(
+          (candidate) =>
+              defaultNamePattern.hasMatch(p.basename(candidate.entry.name)),
+        )
         .toList(growable: false);
     if (defaultCandidates.length == 1) {
       return defaultCandidates.single;
@@ -13870,14 +13870,39 @@ class EmailService {
     throw const EmailEncryptionAmbiguousKeyArchiveException();
   }
 
-  bool _containsAsciiArmoredPrivateKey(List<int> bytes) {
-    final text = String.fromCharCodes(bytes);
-    return text.contains(_privateKeyArmorBegin);
-  }
+  bool _containsAsciiArmoredPrivateKey(List<int> bytes) =>
+      _containsAsciiArmor(bytes, _privateKeyArmorBegin);
 
-  bool _containsAsciiArmoredPublicKey(List<int> bytes) {
-    final text = String.fromCharCodes(bytes);
-    return text.contains(_publicKeyArmorBegin);
+  bool _containsAsciiArmoredPublicKey(List<int> bytes) =>
+      _containsAsciiArmor(bytes, _publicKeyArmorBegin);
+
+  bool _containsAsciiArmor(List<int> bytes, String marker) {
+    final int lastStart = bytes.length - marker.length;
+    final int anchorOffset = marker.indexOf('B');
+    var start = 0;
+    while (start <= lastStart) {
+      final int anchor = bytes.indexOf(
+        marker.codeUnitAt(anchorOffset),
+        start + anchorOffset,
+      );
+      if (anchor < 0) {
+        return false;
+      }
+      start = anchor - anchorOffset;
+      if (start > lastStart) {
+        return false;
+      }
+      var offset = 0;
+      while (offset < marker.length &&
+          bytes[start + offset] == marker.codeUnitAt(offset)) {
+        offset++;
+      }
+      if (offset == marker.length) {
+        return true;
+      }
+      start++;
+    }
+    return false;
   }
 
   Future<void> _verifyEmailEncryptionKey(

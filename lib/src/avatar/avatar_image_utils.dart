@@ -7,23 +7,23 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
 
-Future<img.Image?> decodeImageBytes(Uint8List bytes) async =>
-    img.decodeImage(bytes);
-
 Future<ProcessedAvatar> processAvatar(AvatarProcessRequest request) =>
     compute(_processAvatar, request);
 
-Future<AvatarPreparedSource> prepareAvatarSource(
-  AvatarSourcePrepareRequest request,
-) => compute(_prepareAvatarSource, request);
+Future<({AvatarPreparedSource source, ProcessedAvatar avatar})>
+prepareAvatarUpload(AvatarUploadPrepareRequest request) =>
+    compute(_prepareAvatarUpload, request);
 
-ProcessedAvatar _processAvatar(AvatarProcessRequest request) {
+ProcessedAvatar _processAvatar(
+  AvatarProcessRequest request, {
+  img.Image? decodedImage,
+}) {
   const pngCompressionLevel = 6;
   const jpegStartQuality = 90;
   const minDownscale = 48;
   const downscaleFactor = 0.85;
 
-  final image = img.decodeImage(request.bytes);
+  final image = decodedImage ?? img.decodeImage(request.bytes);
   if (image == null) {
     throw const FormatException('Invalid image bytes.');
   }
@@ -151,12 +151,39 @@ ProcessedAvatar _processAvatar(AvatarProcessRequest request) {
   return encoded;
 }
 
-AvatarPreparedSource _prepareAvatarSource(AvatarSourcePrepareRequest request) {
+({AvatarPreparedSource source, ProcessedAvatar avatar}) _prepareAvatarUpload(
+  AvatarUploadPrepareRequest request,
+) {
   final image = img.decodeImage(request.bytes);
   if (image == null) {
     throw const FormatException('Invalid image bytes.');
   }
+  final source = _prepareAvatarSource(request, image);
+  final double side = min(source.width, source.height).toDouble();
+  final avatar = _processAvatar(
+    AvatarProcessRequest(
+      bytes: source.bytes,
+      cropLeft: (source.width - side) / 2,
+      cropTop: (source.height - side) / 2,
+      cropSide: side,
+      targetSize: request.targetSize,
+      maxBytes: request.maxBytes,
+      insetFraction: 0,
+      shouldInset: false,
+      backgroundColor: 0,
+      flattenBackground: false,
+      minJpegQuality: request.minJpegQuality,
+      qualityStep: request.qualityStep,
+    ),
+    decodedImage: identical(source.bytes, request.bytes) ? image : null,
+  );
+  return (source: source, avatar: avatar);
+}
 
+AvatarPreparedSource _prepareAvatarSource(
+  AvatarUploadPrepareRequest request,
+  img.Image image,
+) {
   final maxSide = image.width > image.height ? image.width : image.height;
   if (maxSide <= 0) {
     throw const FormatException('Decoded image has invalid dimensions.');
@@ -202,16 +229,24 @@ img.Color _imgColor(int argb) => img.ColorUint8.rgba(
   (argb >> 24) & 0xFF,
 );
 
-class AvatarSourcePrepareRequest {
-  const AvatarSourcePrepareRequest({
+class AvatarUploadPrepareRequest {
+  const AvatarUploadPrepareRequest({
     required this.bytes,
     required this.maxDimension,
     required this.jpegQuality,
+    required this.targetSize,
+    required this.maxBytes,
+    required this.minJpegQuality,
+    required this.qualityStep,
   });
 
   final Uint8List bytes;
   final int maxDimension;
   final int jpegQuality;
+  final int targetSize;
+  final int maxBytes;
+  final int minJpegQuality;
+  final int qualityStep;
 }
 
 class AvatarPreparedSource {

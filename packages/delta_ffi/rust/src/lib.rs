@@ -41,6 +41,7 @@ pub unsafe extern "C" fn axichat_dc_context_release(token: *mut std::ffi::c_void
     }
 }
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::io::Write;
@@ -831,8 +832,8 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
         .flatten()
         .map(String::into_bytes)
     };
-    for raw_mime in [_read_stored_mime(context, msg_id), queued_mime()]
-        .into_iter()
+    for raw_mime in std::iter::once_with(|| _read_stored_mime(context, msg_id))
+        .chain(std::iter::once_with(queued_mime))
         .flatten()
     {
         let body = _rfc822_body_json_from_raw_mime(&raw_mime);
@@ -895,6 +896,17 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
     .to_string()
 }
 
+fn _nested_rfc822_body<'a>(
+    mail: &'a ParsedMail<'_>,
+) -> Result<Cow<'a, [u8]>, mailparse::MailParseError> {
+    use mailparse::body::Body;
+    match mail.get_body_encoded() {
+        Body::Base64(body) | Body::QuotedPrintable(body) => body.get_decoded().map(Cow::Owned),
+        Body::SevenBit(body) | Body::EightBit(body) => Ok(Cow::Borrowed(body.get_raw())),
+        Body::Binary(body) => Ok(Cow::Borrowed(body.get_raw())),
+    }
+}
+
 fn _collect_attached_rfc822_body_fallback(
     mail: &ParsedMail<'_>,
     parts: &mut _Rfc822BodyParts,
@@ -902,7 +914,7 @@ fn _collect_attached_rfc822_body_fallback(
     let mimetype = mail.ctype.mimetype.to_ascii_lowercase();
     let is_attachment = mail.get_content_disposition().disposition == DispositionType::Attachment;
     if mimetype == "message/rfc822" {
-        if let Ok(raw_body) = mail.get_body_raw() {
+        if let Ok(raw_body) = _nested_rfc822_body(mail) {
             if let Ok(nested) = parse_mail(&raw_body) {
                 if is_attachment {
                     let mut candidate = _Rfc822BodyParts::default();
@@ -952,7 +964,7 @@ fn _collect_rfc822_body_parts_without_attachment_fallback(
     }
     let mimetype = mail.ctype.mimetype.to_ascii_lowercase();
     if mimetype == "message/rfc822" {
-        if let Ok(raw_body) = mail.get_body_raw() {
+        if let Ok(raw_body) = _nested_rfc822_body(mail) {
             if let Ok(nested) = parse_mail(&raw_body) {
                 _collect_rfc822_body_parts_without_attachment_fallback(&nested, parts);
             }
@@ -1869,6 +1881,29 @@ mod tests {
     use deltachat_core::context::ContextBuilder;
     use serde_json::Value;
     use std::path::PathBuf;
+
+    #[test]
+    fn nested_rfc822_body_preserves_transfer_decoding_and_borrows_unencoded_data() {
+        for (encoding, body, borrowed) in [
+            (
+                "7bit",
+                "Content-Type: text/plain\r\n\r\ncomplete body",
+                true,
+            ),
+            ("8bit", "Content-Type: text/plain\n\ncomplete body", true),
+            ("binary", "complete body", true),
+            ("base64", "Y29tcGxldGUgYm9keQ==", false),
+            ("quoted-printable", "complete=20body", false),
+        ] {
+            let raw = format!(
+                "Content-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}"
+            );
+            let mail = parse_mail(raw.as_bytes()).unwrap();
+            let actual = _nested_rfc822_body(&mail).unwrap();
+            assert_eq!(actual.as_ref(), mail.get_body_raw().unwrap());
+            assert_eq!(matches!(actual, Cow::Borrowed(_)), borrowed);
+        }
+    }
 
     fn event_wait(events: &deltachat_core::Events) -> axichat_dc_event_wait_t {
         axichat_dc_event_wait_t {

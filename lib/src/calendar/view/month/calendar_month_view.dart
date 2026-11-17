@@ -345,12 +345,11 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         suppliedEvents ?? widget.state.dayEventsInRange(grid.start, grid.end);
 
     for (final DayEvent event in sourceEvents) {
-      DateTime cursor = event.normalizedStart;
-      while (!cursor.isAfter(event.normalizedEnd)) {
-        if (cursor.isBefore(grid.start) || cursor.isAfter(grid.end)) {
-          cursor = DateUtils.addDaysToDate(cursor, 1);
-          continue;
-        }
+      final DateTime firstDate = event.normalizedStart;
+      final DateTime lastDate = event.normalizedEnd;
+      DateTime cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
+      final DateTime end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
+      while (!cursor.isAfter(end)) {
         byDate.putIfAbsent(cursor, () => <DayEvent>[]).add(event);
         cursor = DateUtils.addDaysToDate(cursor, 1);
       }
@@ -369,7 +368,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
     final Map<DateTime, List<MeetingOccurrence>> byDate =
         <DateTime, List<MeetingOccurrence>>{};
     for (final MeetingOccurrence meeting in widget.state.meetingOccurrences) {
-      DateTime cursor = DateTime(
+      final DateTime firstDate = DateTime(
         meeting.start.year,
         meeting.start.month,
         meeting.start.day,
@@ -379,10 +378,10 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         meeting.end.month,
         meeting.end.day,
       );
-      while (!cursor.isAfter(lastDate)) {
-        if (meeting.occursOn(cursor) &&
-            !cursor.isBefore(grid.start) &&
-            !cursor.isAfter(grid.end)) {
+      DateTime cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
+      final DateTime end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
+      while (!cursor.isAfter(end)) {
+        if (meeting.occursOn(cursor)) {
           byDate.putIfAbsent(cursor, () => <MeetingOccurrence>[]).add(meeting);
         }
         cursor = DateUtils.addDaysToDate(cursor, 1);

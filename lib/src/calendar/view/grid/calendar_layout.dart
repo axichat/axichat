@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
@@ -718,25 +719,6 @@ class OverlapInfo {
   final int totalColumns;
 }
 
-class _MutableOverlapInfo {
-  _MutableOverlapInfo({required this.columnIndex, required this.totalColumns});
-
-  final int columnIndex;
-  int totalColumns;
-}
-
-class _ActiveTask {
-  _ActiveTask({
-    required this.taskId,
-    required this.end,
-    required this.columnIndex,
-  });
-
-  final String taskId;
-  final DateTime end;
-  final int columnIndex;
-}
-
 class _OverlapCandidate {
   const _OverlapCandidate({
     required this.taskId,
@@ -793,54 +775,79 @@ Map<String, OverlapInfo> calculateTimedOverlapColumns(
     );
   }).toList()..sort((a, b) => a.start.compareTo(b.start));
 
-  final List<_ActiveTask> active = <_ActiveTask>[];
-  final Map<String, _MutableOverlapInfo> overlapMap =
-      <String, _MutableOverlapInfo>{};
+  final active = SplayTreeSet<({DateTime end, int columnIndex})>((a, b) {
+    final int endOrder = a.end.compareTo(b.end);
+    return endOrder != 0 ? endOrder : a.columnIndex.compareTo(b.columnIndex);
+  });
+  final freeColumns = SplayTreeSet<int>();
+  final placements = <String, ({int columnIndex, int index, DateTime end})>{};
+  final int count = sortedTasks.length;
+  final List<int> peakCounts = List<int>.filled(count * 2, 0);
+  var nextColumn = 0;
 
-  for (final _OverlapCandidate task in sortedTasks) {
-    final DateTime start = task.start;
-    final DateTime end = task.end;
-
-    active.removeWhere((entry) => !entry.end.isAfter(start));
-
-    final Set<int> usedColumns = active
-        .map((entry) => entry.columnIndex)
-        .toSet();
-    var columnIndex = 0;
-    while (usedColumns.contains(columnIndex)) {
-      columnIndex++;
+  for (var index = 0; index < count; index++) {
+    final _OverlapCandidate task = sortedTasks[index];
+    while (active.isNotEmpty && !active.first.end.isAfter(task.start)) {
+      final expired = active.first;
+      active.remove(expired);
+      freeColumns.add(expired.columnIndex);
     }
-
-    final _ActiveTask newEntry = _ActiveTask(
-      taskId: task.taskId,
-      end: end,
-      columnIndex: columnIndex,
-    );
-    active.add(newEntry);
-    active.sort((a, b) => a.columnIndex.compareTo(b.columnIndex));
-
-    final int totalColumns = active.length;
-    final _MutableOverlapInfo mutableInfo = _MutableOverlapInfo(
-      columnIndex: columnIndex,
-      totalColumns: totalColumns,
-    );
-    overlapMap[task.taskId] = mutableInfo;
-
-    for (final _ActiveTask entry in active) {
-      final _MutableOverlapInfo? info = overlapMap[entry.taskId];
-      if (info != null && info.totalColumns < totalColumns) {
-        info.totalColumns = totalColumns;
-      }
+    final int columnIndex;
+    if (freeColumns.isEmpty) {
+      columnIndex = nextColumn++;
+    } else {
+      columnIndex = freeColumns.first;
+      freeColumns.remove(columnIndex);
     }
+    active.add((end: task.end, columnIndex: columnIndex));
+    peakCounts[count + index] = active.length;
+
+    final previous = placements[task.taskId];
+    placements[task.taskId] = (
+      columnIndex: columnIndex,
+      index: index,
+      end: previous != null && previous.end.isAfter(task.end)
+          ? previous.end
+          : task.end,
+    );
   }
 
-  return overlapMap.map(
-    (key, value) => MapEntry(
-      key,
+  for (var index = count - 1; index > 0; index--) {
+    peakCounts[index] = math.max(
+      peakCounts[index * 2],
+      peakCounts[index * 2 + 1],
+    );
+  }
+  return placements.map((id, placement) {
+    var low = placement.index;
+    var high = count;
+    while (low < high) {
+      final int middle = (low + high) ~/ 2;
+      if (sortedTasks[middle].start.isBefore(placement.end)) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    var left = count + placement.index;
+    int right = count + math.max(placement.index + 1, low);
+    var totalColumns = 0;
+    while (left < right) {
+      if (left.isOdd) {
+        totalColumns = math.max(totalColumns, peakCounts[left++]);
+      }
+      if (right.isOdd) {
+        totalColumns = math.max(totalColumns, peakCounts[--right]);
+      }
+      left ~/= 2;
+      right ~/= 2;
+    }
+    return MapEntry(
+      id,
       OverlapInfo(
-        columnIndex: value.columnIndex,
-        totalColumns: value.totalColumns,
+        columnIndex: placement.columnIndex,
+        totalColumns: totalColumns,
       ),
-    ),
-  );
+    );
+  });
 }

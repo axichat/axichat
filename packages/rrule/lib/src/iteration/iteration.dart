@@ -1,4 +1,5 @@
-// Modified by Axichat Developers in 2026 to bound recurrence period advances.
+// Modified by Axichat Developers in 2026 to bound recurrence period advances
+// and skip daily/weekly periods before the requested range.
 
 import '../by_week_day_entry.dart';
 import '../codecs/string/ical.dart';
@@ -35,6 +36,29 @@ Iterable<DateTime> getRecurrenceRuleInstances(
       after != null &&
       rrule.frequency <= Frequency.daily) {
     currentStart = after;
+  } else if (count == null &&
+      after != null &&
+      after > start &&
+      after.year <= iCalMaxYear) {
+    if (rrule.frequency == Frequency.daily) {
+      final days = after.atStartOfDay.difference(start.atStartOfDay).inDays;
+      final skippedDays = days ~/ rrule.actualInterval * rrule.actualInterval;
+      currentStart = start.add(Duration(days: skippedDays));
+    } else if (rrule.frequency == Frequency.weekly) {
+      final surplusDays =
+          (start.weekday - rrule.actualWeekStart) % DateTime.daysPerWeek;
+      final firstWeek = start.subtract(Duration(days: surplusDays));
+      final weeks =
+          after.atStartOfDay.difference(firstWeek.atStartOfDay).inDays ~/
+              DateTime.daysPerWeek;
+      final periods = weeks ~/ rrule.actualInterval;
+      if (periods > 0) {
+        final skippedWeeks = periods * rrule.actualInterval;
+        currentStart = firstWeek.add(
+          Duration(days: skippedWeeks * DateTime.daysPerWeek),
+        );
+      }
+    }
   }
 
   var timeSet = makeTimeSet(rrule, start.timeOfDay);
