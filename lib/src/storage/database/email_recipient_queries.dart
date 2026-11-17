@@ -66,7 +66,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
           ));
 
   static String _recipientAddress(String value) {
-    final address = normalizedBareAddressValue(value);
+    final address = validatedEmailAddress(value)?.toLowerCase();
     if (address == null || !address.isValidEmailAddress) {
       throw const FormatException('Invalid mail address.');
     }
@@ -122,7 +122,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
           : origins.putIfAbsent(origin, () => genuineEmailMessageId(origin));
       candidate['canonical_sender_key'] = sender == null
           ? null
-          : senders.putIfAbsent(sender, () => normalizedAddressKey(sender));
+          : senders.putIfAbsent(sender, () => normalizedAddressValue(sender));
       if (timestampColumn != null) {
         candidate['timestamp_us'] = row
             .readNullable<DateTime>(timestampColumn)

@@ -3352,7 +3352,8 @@ class DeltaEventConsumer {
 
   String _resolveOutgoingSenderJid(Chat chat) {
     final accountJid = normalizedAddressValue(chat.accountJid);
-    if (accountJid == null || !sameBareAddress(accountJid, _selfJid)) {
+    if (accountJid == null ||
+        !sameNormalizedAddressValue(accountJid, _selfJid)) {
       throw StateError('Email chat does not belong to this Delta account.');
     }
     return accountJid;
@@ -3364,7 +3365,7 @@ class DeltaEventConsumer {
       throw StateError('Email chat has no direct peer identity.');
     }
     final senderJid = normalizedAddressValue(message.senderAddress);
-    if (senderJid != null && !sameBareAddress(senderJid, peerJid)) {
+    if (senderJid != null && !sameNormalizedAddressValue(senderJid, peerJid)) {
       throw StateError('Email sender does not match its direct chat peer.');
     }
     return peerJid;
@@ -3372,7 +3373,7 @@ class DeltaEventConsumer {
 
   bool _isSelfEmailChat(Chat chat) {
     final peerJid = normalizedAddressValue(chat.peerJid);
-    return peerJid != null && sameBareAddress(peerJid, _selfJid);
+    return peerJid != null && sameNormalizedAddressValue(peerJid, _selfJid);
   }
 
   bool _isHiddenMultiDeviceSyncMessage(DeltaMessage msg, {required Chat chat}) {

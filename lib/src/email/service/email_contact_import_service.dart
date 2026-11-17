@@ -484,8 +484,7 @@ class EmailContactImportService {
     }
     final String? bracketed = _extractBracketedEmail(trimmed);
     final String candidate = bracketed ?? trimmed;
-    final String sanitized = _stripAddressScheme(candidate);
-    final Iterable<String> parts = sanitized.split(_vcardEmailSplitExpression);
+    final Iterable<String> parts = candidate.split(_vcardEmailSplitExpression);
     return parts
         .map(_normalizeImportedContactAddress)
         .where((part) => part.isNotEmpty)
@@ -517,13 +516,19 @@ class EmailContactImportService {
   }
 
   String _normalizeImportedContactAddress(String value) {
+    final normalized = value.trim().toLowerCase();
     final stripped = _stripAddressScheme(value);
     final queryIndex = stripped.indexOf('?');
-    final withoutQuery = queryIndex < _startIndex
+    final withoutQuery =
+        queryIndex < _startIndex ||
+            (!normalized.startsWith(_mailtoPrefix) &&
+                !normalized.startsWith(_xmppPrefix))
         ? stripped
         : stripped.substring(_startIndex, queryIndex);
-    final bare = bareAddress(withoutQuery) ?? withoutQuery.trim();
-    return normalizedAddressValueOrEmpty(bare);
+    if (normalized.startsWith(_xmppPrefix)) {
+      return normalizedAddressValueOrEmpty(validatedBareAddress(withoutQuery));
+    }
+    return normalizedAddressValueOrEmpty(withoutQuery);
   }
 
   List<String> _filterEmailCandidates(Iterable<String> candidates) {
@@ -766,8 +771,7 @@ class EmailContactImportService {
     if (trimmed.isEmpty) {
       return const <String>[];
     }
-    final String sanitized = _stripAddressScheme(trimmed);
-    final Iterable<String> parts = sanitized.split(_vcardEmailSplitExpression);
+    final Iterable<String> parts = trimmed.split(_vcardEmailSplitExpression);
     return parts
         .map(_normalizeImportedContactAddress)
         .where((part) => part.isNotEmpty)

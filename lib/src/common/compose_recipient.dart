@@ -313,13 +313,17 @@ final class UnresolvedRecipient extends RecipientIntent {
 }
 
 extension ComposeContactAddress on Contact {
-  String? get composeAddress => validatedBareAddress(
-    chat == null
+  String? get composeAddress {
+    final value = chat == null
         ? address
         : configuredTransport?.isEmail == true
         ? preferredEmailAddress
-        : chat!.peerJid,
-  );
+        : chat!.peerJid;
+    return switch (configuredTransport) {
+      final transport? => transport.validatedAddress(value),
+      null => normalizeAddress(value),
+    };
+  }
 
   Contact get asComposeAddress {
     if (chatType != ChatType.chat) return this;
@@ -365,8 +369,8 @@ extension ChatRecipientSuggestions on Iterable<Chat> {
         );
         continue;
       }
-      final peer = validatedBareAddress(chat.peerJid);
-      final key = normalizedAddressKey(peer);
+      final peer = chat.defaultTransport.validatedAddress(chat.peerJid);
+      final key = normalizedAddressValue(peer);
       if (peer == null || key == null) continue;
       final existing = targets[key];
       if (existing != null) {
@@ -478,7 +482,7 @@ class ComposerRecipient extends Equatable {
   ComposerRecipient withIncluded(bool included) => copyWith(included: included);
 
   bool matchesComposeAddress(Contact other) =>
-      sameBareAddress(target.composeAddress, other.composeAddress);
+      sameNormalizedAddressValue(target.composeAddress, other.composeAddress);
 
   ComposerRecipient withTarget(Contact target) => copyWith(target: target);
 
@@ -539,7 +543,10 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
     final address = recipient.displayAddress;
-    final destination = validatedBareAddress(address);
+    final destination = switch (recipient.transport) {
+      final transport? => transport.validatedAddress(address),
+      null => normalizeAddress(address),
+    };
     return ComposerRecipient(
       target: Contact.address(
         address: address,

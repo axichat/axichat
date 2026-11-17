@@ -93,7 +93,7 @@ String _accountJidForUnreadMessage({
     throw StateError('Message ${message.stanzaID} has no owning chat.');
   }
   if (message.isEmailBacked) {
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final accountJid = MessageTransport.email.addressKey(chat.accountJid);
     if (accountJid == null) {
       throw StateError('Email chat ${chat.chatId} has no owning account.');
     }
@@ -2053,6 +2053,17 @@ class XmppDrift extends _$XmppDrift
     return normalizedAddressKeyOrEmpty(bareJid);
   }
 
+  String _requiredDirectChatAddress(
+    String address,
+    MessageTransport transport,
+  ) {
+    final normalized = transport.addressKey(address);
+    if (normalized == null) {
+      throw const FormatException('Invalid direct chat address.');
+    }
+    return normalized;
+  }
+
   String? _normalizeBlocklistJid(String jid) {
     final normalized = normalizedAddressKey(jid);
     if (normalized != null && normalized.isNotEmpty) {
@@ -3818,8 +3829,10 @@ ORDER BY
         chat.type == ChatType.note) {
       return null;
     }
-    final accountJid = validatedAccountAddress(chat.accountJid);
-    final peerJid = validatedBareAddress(chat.peerJid);
+    final accountJid = chat.transport.isEmail
+        ? MessageTransport.email.addressKey(chat.accountJid)
+        : validatedAccountAddress(chat.accountJid);
+    final peerJid = chat.transport.addressKey(chat.peerJid);
     if (accountJid == null || peerJid == null) {
       throw const FormatException('Missing deletion conversation identity.');
     }
@@ -5929,7 +5942,7 @@ ORDER BY timestamp ASC, rowid ASC
     required Iterable<int> currentDeltaMsgIds,
   }) {
     final normalizedChatId = chatId.trim();
-    final normalizedSenderJid = normalizedBareAddressValue(senderJid);
+    final normalizedSenderJid = MessageTransport.email.addressKey(senderJid);
     final normalizedOriginId = genuineEmailMessageId(originID);
     final expectedDeltaMsgIds = currentDeltaMsgIds
         .where((id) => id > 0)
@@ -5951,7 +5964,10 @@ ORDER BY timestamp ASC, rowid ASC
             (message) =>
                 message.isEmailBacked &&
                 message.chatId == normalizedChatId &&
-                sameBareAddress(message.senderJid, normalizedSenderJid) &&
+                sameNormalizedAddressValue(
+                  message.senderJid,
+                  normalizedSenderJid,
+                ) &&
                 genuineEmailMessageId(message.originID) == normalizedOriginId,
           )
           .toList(growable: false);
@@ -8684,12 +8700,12 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final message = candidates.first;
     final chat = await getChat(message.chatId);
     if (chat == null || chat.type != ChatType.chat) return null;
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final accountJid = MessageTransport.email.addressKey(chat.accountJid);
     final messageId = genuineEmailMessageId(message.originID);
     if (accountJid == null ||
         accountJid.isDeltaPlaceholderJid ||
         messageId == null ||
-        !sameBareAddress(accountJid, chat.emailFromAddress)) {
+        !sameNormalizedAddressValue(accountJid, chat.emailFromAddress)) {
       return null;
     }
     final scoped = await getEmailMessageByWireIdentity(
@@ -11396,8 +11412,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String accountJid,
     required String peerJid,
   }) {
-    final account = _normalizeXmppAccountJid(accountJid);
-    final peer = _normalizeXmppAccountJid(peerJid);
+    final account = normalizedAddressValue(accountJid);
+    final peer = normalizedAddressValue(peerJid);
+    if (account == null || peer == null) {
+      throw const FormatException('Invalid direct chat identity.');
+    }
     return chatsAccessor.selectDirectChat(accountJid: account, peerJid: peer);
   }
 
@@ -11677,8 +11696,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     DateTime? lastChangeTimestamp,
     bool provisional = false,
   }) async {
-    final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
-    final normalizedPeerJid = _normalizeXmppAccountJid(peerJid);
+    final normalizedAccountJid = _requiredDirectChatAddress(
+      accountJid,
+      transport,
+    );
+    final normalizedPeerJid = _requiredDirectChatAddress(peerJid, transport);
     return transaction(() async {
       if (transport.isXmpp) {
         await _markDirectChatsXmppCapable([
@@ -11717,12 +11739,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       }
 
       final chat = Chat(
-        chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
+        chatId:
+            sameNormalizedAddressValue(
+              normalizedAccountJid,
+              principalAccountJid,
+            )
             ? normalizedPeerJid
             : const Uuid().v4(),
-        title:
-            addressDisplayLabel(normalizedPeerJid) ??
-            mox.JID.fromString(normalizedPeerJid).local,
+        title: transport.isEmail
+            ? addressAutocompleteParts(normalizedPeerJid)!.localPart
+            : addressDisplayLabel(normalizedPeerJid) ??
+                  mox.JID.fromString(normalizedPeerJid).local,
         type: ChatType.chat,
         lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
         provisional: provisional,
@@ -11752,7 +11779,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String peerJid,
     required MessageTransport transport,
   }) async {
-    if (!sameBareAddress(accountJid, principalAccountJid)) {
+    if (!sameNormalizedAddressValue(accountJid, principalAccountJid)) {
       return null;
     }
     final candidate = await getChat(peerJid);
@@ -11763,9 +11790,10 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       return null;
     }
     final explicitPeer = transport.isEmail
-        ? normalizedBareAddressValue(candidate.emailAddress)
+        ? normalizedAddressValue(candidate.emailAddress)
         : normalizedBareAddressValue(candidate.contactJid);
-    if (explicitPeer == null || !sameBareAddress(explicitPeer, peerJid)) {
+    if (explicitPeer == null ||
+        !sameNormalizedAddressValue(explicitPeer, peerJid)) {
       return null;
     }
     await (update(
@@ -11811,8 +11839,8 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       );
     }
     return chat.copyWith(
-      accountJid: _normalizeXmppAccountJid(accountJid),
-      peerJid: _normalizeXmppAccountJid(peerJid),
+      accountJid: _requiredDirectChatAddress(accountJid, chat.transport),
+      peerJid: _requiredDirectChatAddress(peerJid, chat.transport),
     );
   }
 

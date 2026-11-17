@@ -2712,7 +2712,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (normalizedAccountSender == null ||
         normalizedAccountSender.isDeltaPlaceholderJid ||
         chatAccountJid == null ||
-        !sameBareAddress(chatAccountJid, normalizedAccountSender)) {
+        !sameNormalizedAddressValue(chatAccountJid, normalizedAccountSender)) {
       throw StateError('Email chat account identity is unavailable.');
     }
     return normalizedAccountSender;

@@ -36,7 +36,7 @@ extension DeltaJidIdentityExtensions on String {
     if (!normalized.isDeltaPlaceholderJid) {
       return normalized;
     }
-    final normalizedAccountJid = validatedBareAddress(
+    final normalizedAccountJid = validatedEmailAddress(
       accountJid,
     )?.toLowerCase();
     if (normalizedAccountJid == null ||

@@ -19,13 +19,13 @@ extension DraftRecipientResolution on MessageService {
     final String? account;
     switch (source) {
       case ChosenSendAccount(:final accountJid):
-        account = normalizedBareAddressValue(accountJid);
+        account = normalizedAddressValue(accountJid);
       case ExistingSendConversation(:final chatId):
         final chat = await loadChat(chatId);
         if (chat == null || chat.isDetachedArchive) {
           throw XmppMessageException();
         }
-        account = normalizedBareAddressValue(chat.accountJid);
+        account = normalizedAddressValue(chat.accountJid);
     }
     if (account == null) throw XmppMessageException();
     final boundChats = <ComposerRecipientKey, Chat>{};
@@ -35,10 +35,13 @@ extension DraftRecipientResolution on MessageService {
       final stored = await loadChat(selected.chatId);
       if (stored == null ||
           stored.isDetachedArchive ||
-          !sameBareAddress(stored.accountJid, selected.accountJid) ||
-          !sameBareAddress(stored.peerJid, selected.peerJid) ||
-          !sameBareAddress(stored.accountJid, account) ||
-          !sameBareAddress(stored.peerJid, recipient.target.composeAddress)) {
+          !sameNormalizedAddressValue(stored.accountJid, selected.accountJid) ||
+          !sameNormalizedAddressValue(stored.peerJid, selected.peerJid) ||
+          !sameNormalizedAddressValue(stored.accountJid, account) ||
+          !sameNormalizedAddressValue(
+            stored.peerJid,
+            recipient.target.composeAddress,
+          )) {
         throw XmppMessageException();
       }
       boundChats[recipient.recipientKey] = stored;
@@ -86,8 +89,8 @@ extension DraftRecipientResolution on MessageService {
       final stored = await loadChat(conversation.chatId);
       if (stored == null ||
           stored.isDetachedArchive ||
-          normalizedBareAddressValue(stored.accountJid) != account ||
-          normalizedBareAddressValue(stored.peerJid) != peer) {
+          normalizedAddressValue(stored.accountJid) != account ||
+          normalizedAddressValue(stored.peerJid) != peer) {
         throw XmppMessageException();
       }
       final target = Contact.chat(
@@ -97,7 +100,7 @@ extension DraftRecipientResolution on MessageService {
             stored.shareSignatureEnabled ??
             recipient.target.shareSignatureEnabled,
       );
-      if (!sameBareAddress(target.composeAddress, peer)) {
+      if (!sameNormalizedAddressValue(target.composeAddress, peer)) {
         throw XmppMessageException();
       }
       resolved.add(recipient.withTarget(target));

@@ -155,7 +155,7 @@ final class ChatSettingsSyncIdentity {
     if (accountJid == null) {
       return null;
     }
-    final normalized = normalizedBareAddressValue(accountJid);
+    final normalized = normalizedAddressValue(accountJid);
     if (normalized == null) {
       throw const FormatException('Invalid chat settings account JID.');
     }
@@ -163,7 +163,7 @@ final class ChatSettingsSyncIdentity {
   }
 
   static String _requiredAddressKey(String addressKey) {
-    final normalized = normalizedAddressKey(addressKey);
+    final normalized = normalizedAddressValue(addressKey);
     if (normalized == null) {
       throw const FormatException('Invalid chat settings address.');
     }

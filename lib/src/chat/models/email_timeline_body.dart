@@ -941,13 +941,10 @@ final class EmailTimelineBody {
     if (!line.startsWith('On ')) {
       final senderStart = line.lastIndexOf(' by ');
       if (senderStart <= 0 || !line.endsWith(':')) return false;
-      final sender = parseJid(
+      final sender = validatedEmailAddress(
         line.substring(senderStart + ' by '.length, line.length - 1),
       );
       return sender != null &&
-          sender.local.isNotEmpty &&
-          sender.domain.isNotEmpty &&
-          sender.resource.isEmpty &&
           const ['MMM d, yyyy, h:mm a', "MMM d, yyyy 'at' h:mm a"].any(
             (format) =>
                 DateFormat(

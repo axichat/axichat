@@ -169,7 +169,7 @@ Future<Contact?> selectConversationRecipient(
     if (account == null) {
       final chat = candidate.chat;
       if (chat != null && !chooseAccount) {
-        account = normalizedBareAddressValue(chat.accountJid);
+        account = transport.addressKey(chat.accountJid);
         if (account == null) throw XmppMessageException();
       } else {
         final accounts = await context

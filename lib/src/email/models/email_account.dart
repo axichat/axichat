@@ -89,7 +89,7 @@ final class ExternalEmailAccountsSnapshot extends Equatable {
 
   ExternalEmailAccountSummary? accountFor(String address) {
     for (final account in accounts) {
-      if (sameBareAddress(account.address, address)) return account;
+      if (sameNormalizedAddressValue(account.address, address)) return account;
     }
     return null;
   }

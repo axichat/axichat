@@ -782,15 +782,17 @@ final class DraftQuoteSnapshot {
   final String? subject;
 
   bool isFromChat(Chat chat) =>
-      normalizedBareAddressValue(chat.accountJid) == sourceAccountJid &&
-      normalizedBareAddressValue(chat.peerJid) == sourcePeerJid;
+      chat.defaultTransport.addressKey(chat.accountJid) == sourceAccountJid &&
+      chat.defaultTransport.addressKey(chat.peerJid) == sourcePeerJid;
 
   static DraftQuoteSnapshot? fromMessage({
     required Message message,
     required Chat owningChat,
   }) {
-    final accountJid = normalizedBareAddressValue(owningChat.accountJid);
-    final peerJid = normalizedBareAddressValue(owningChat.peerJid);
+    final accountJid = owningChat.defaultTransport.addressKey(
+      owningChat.accountJid,
+    );
+    final peerJid = owningChat.defaultTransport.addressKey(owningChat.peerJid);
     if (message.chatId != owningChat.chatId ||
         accountJid == null ||
         peerJid == null) {
@@ -828,8 +830,8 @@ final class DraftQuoteSnapshot {
         (subject != null && subject is! String)) {
       return null;
     }
-    final accountJid = normalizedBareAddressValue(account);
-    final peerJid = normalizedBareAddressValue(peer);
+    final accountJid = normalizedAddressValue(account);
+    final peerJid = normalizedAddressValue(peer);
     if (accountJid == null || peerJid == null) return null;
     return DraftQuoteSnapshot._(
       sourceAccountJid: accountJid,
@@ -965,9 +967,7 @@ final class DraftQuoteTarget {
     final normalizedOriginId = originId?.trim();
     final normalizedMucStanzaId = mucStanzaId?.trim();
     final normalizedEmailMessageId = genuineEmailMessageId(emailMessageId);
-    final normalizedEmailAccountJid = normalizedBareAddressValue(
-      emailAccountJid,
-    );
+    final normalizedEmailAccountJid = normalizedAddressValue(emailAccountJid);
     final resolvedStanzaId =
         normalizedStanzaId == null ||
             normalizedStanzaId.isEmpty ||
@@ -1080,9 +1080,10 @@ final class DraftRecipients {
     final legacyKeys = <String>{};
     for (final recipient in source) {
       final added = switch (recipient.kind) {
-        DraftRecipientKind.address => switch (normalizedAddressKey(
-          recipient.address,
-        )) {
+        DraftRecipientKind.address => switch (switch (recipient.transport) {
+          final transport? => transport.addressKey(recipient.address),
+          null => normalizedAddressValue(recipient.address),
+        }) {
           final key? => addressKeys.add(key),
           _ => false,
         },
@@ -1094,9 +1095,10 @@ final class DraftRecipients {
           recipient.accountAddress!,
           recipient.peerAddress!,
         )),
-        DraftRecipientKind.legacy => switch (normalizedAddressKey(
-          recipient.legacyJid,
-        )) {
+        DraftRecipientKind.legacy => switch (switch (recipient.transport) {
+          final transport? => transport.addressKey(recipient.legacyJid),
+          null => normalizedAddressValue(recipient.legacyJid),
+        }) {
           final key? => legacyKeys.add(key),
           _ => false,
         },

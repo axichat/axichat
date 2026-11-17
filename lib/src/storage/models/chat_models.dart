@@ -584,9 +584,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? contactJid,
   }) => Chat(
     chatId: chatId,
-    title:
-        addressDisplayLabel(emailAddress) ??
-        mox.JID.fromString(emailAddress).local,
+    title: addressAutocompleteParts(emailAddress)?.localPart ?? emailAddress,
     type: ChatType.chat,
     lastChangeTimestamp: DateTime.now(),
     transport: MessageTransport.email,
@@ -778,8 +776,8 @@ extension ChatSettingsSyncModel on Chat {
       });
 
   ChatSettingsSyncIdentity? get chatSettingsSyncIdentity {
-    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
-    final normalizedPeerJid = normalizedAddressKey(peerJid);
+    final normalizedAccountJid = defaultTransport.addressKey(accountJid);
+    final normalizedPeerJid = defaultTransport.addressKey(peerJid);
     if (normalizedAccountJid != null && normalizedPeerJid != null) {
       return ChatSettingsSyncIdentity(
         accountJid: normalizedAccountJid,
@@ -792,7 +790,9 @@ extension ChatSettingsSyncModel on Chat {
     if (!defaultTransport.isEmail) {
       return null;
     }
-    final normalizedEmailAddress = normalizedAddressKey(emailAddress);
+    final normalizedEmailAddress = MessageTransport.email.addressKey(
+      emailAddress,
+    );
     if (normalizedEmailAddress == null) {
       return null;
     }
@@ -992,11 +992,11 @@ class Contact extends Equatable implements Insertable<Contact> {
   }
 
   String? get bareRemoteAddress {
-    final bareThreadedAddress = validatedBareAddress(chat?.peerJid);
-    if (bareThreadedAddress != null && bareThreadedAddress.isNotEmpty) {
-      return bareThreadedAddress;
-    }
-    return validatedBareAddress(resolvedAddress);
+    final value = chat == null ? resolvedAddress : chat!.peerJid;
+    return switch (configuredTransport) {
+      final transport? => transport.validatedAddress(value),
+      null => normalizeAddress(value),
+    };
   }
 
   String? get effectiveAvatarPath {
@@ -1205,10 +1205,18 @@ extension ChatThreadExtension on Chat {
       isInternalArchiveStorageJid(chatId);
 
   bool ownsXmppAccount(String principalAccountJid) =>
-      accountJid != null && sameBareAddress(accountJid, principalAccountJid);
+      accountJid != null &&
+      sameNormalizedAddressValue(
+        accountJid,
+        validatedBareAddress(principalAccountJid),
+      );
 
   bool isLinkedChat(String principalAccountJid) =>
-      accountJid != null && !sameBareAddress(accountJid, principalAccountJid);
+      accountJid != null &&
+      !sameNormalizedAddressValue(
+        accountJid,
+        validatedBareAddress(principalAccountJid),
+      );
 
   bool isLinkedXmppChat(String principalAccountJid) =>
       defaultTransport.isXmpp && isLinkedChat(principalAccountJid);
@@ -1220,24 +1228,28 @@ extension ChatThreadExtension on Chat {
     if (type != ChatType.chat || sourceChat.type != ChatType.chat) {
       return false;
     }
-    final targetAccountJid = normalizedBareAddressValue(accountJid);
-    final targetPeerJid = normalizedBareAddressValue(peerJid);
-    final sourceAccountJid = normalizedBareAddressValue(sourceChat.accountJid);
-    final sourcePeerJid = normalizedBareAddressValue(sourceChat.peerJid);
+    final targetAccountJid = defaultTransport.addressKey(accountJid);
+    final targetPeerJid = defaultTransport.addressKey(peerJid);
+    final sourceAccountJid = sourceChat.defaultTransport.addressKey(
+      sourceChat.accountJid,
+    );
+    final sourcePeerJid = sourceChat.defaultTransport.addressKey(
+      sourceChat.peerJid,
+    );
     final principalJid = normalizedBareAddressValue(principalAccountJid);
     if (targetAccountJid == null ||
         targetPeerJid == null ||
         sourceAccountJid == null ||
         sourcePeerJid == null ||
         principalJid == null ||
-        !sameBareAddress(targetPeerJid, sourcePeerJid)) {
+        !sameNormalizedAddressValue(targetPeerJid, sourcePeerJid)) {
       return false;
     }
-    if (sameBareAddress(targetAccountJid, sourceAccountJid)) {
+    if (sameNormalizedAddressValue(targetAccountJid, sourceAccountJid)) {
       return true;
     }
-    return sameBareAddress(targetAccountJid, principalJid) &&
-        !sameBareAddress(sourceAccountJid, principalJid);
+    return sameNormalizedAddressValue(targetAccountJid, principalJid) &&
+        !sameNormalizedAddressValue(sourceAccountJid, principalJid);
   }
 }
 
@@ -1295,8 +1307,8 @@ extension ChatTransportExtension on Chat {
       !isDetachedArchive &&
       !isAxichatWelcomeThread &&
       !isAxiImServerAnnouncementThread &&
-      validatedBareAddress(accountJid) != null &&
-      validatedBareAddress(peerJid) != null;
+      defaultTransport.validatedAddress(accountJid) != null &&
+      defaultTransport.validatedAddress(peerJid) != null;
 
   bool get supportsEmail => defaultTransport.isEmail || isEmailBacked;
 

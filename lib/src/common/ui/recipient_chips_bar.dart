@@ -824,7 +824,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             useXmppChatTargets: widget.useXmppChatTargets,
             shareSignatureEnabled: shareTokenSignatureEnabled,
           )
-          .where((target) => sameBareAddress(target.composeAddress, trimmed));
+          .where(
+            (target) =>
+                sameNormalizedAddressValue(target.composeAddress, trimmed),
+          );
       if (widget.useXmppChatTargets && _hasXmppSuggestionFor(trimmed)) {
         return matches.length == 1 &&
             await _handleRecipientAdded(matches.single);
@@ -1153,7 +1156,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   bool _isRoomNick(String? raw) {
     final value = raw?.trim();
     if (value == null || value.isEmpty) return false;
-    return value.contains('/');
+    return value.contains('/') && validatedEmailAddress(value) == null;
   }
 
   FanOutRecipientState? _statusFor(ComposerRecipient recipient) {
@@ -1224,7 +1227,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         return false;
       }
       for (final target in targets) {
-        if (target.chat == null && sameBareAddress(target.address, address)) {
+        if (target.chat == null &&
+            sameNormalizedAddressValue(target.address, address)) {
           return addTarget(target);
         }
       }
@@ -1311,7 +1315,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     (chat) =>
         !chat.hidden &&
         chat.defaultTransport.isXmpp &&
-        sameBareAddress(chat.peerJid, address),
+        sameNormalizedAddressValue(chat.peerJid, address),
   );
 
   String? _chatSuggestionKey(Chat chat) =>
@@ -1465,7 +1469,7 @@ class _RecipientChip extends StatelessWidget {
     if (!colorfulAvatars) {
       return colors.secondary;
     }
-    final address = normalizedBareAddressValue(recipient.target.composeAddress);
+    final address = normalizedAddressValue(recipient.target.composeAddress);
     return address == null ? colors.secondary : stringToColor(address);
   }
 
@@ -1492,7 +1496,7 @@ class _RecipientChipAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final address = normalizedBareAddressValue(target.composeAddress);
+    final address = normalizedAddressValue(target.composeAddress);
     if (address == null) return const SizedBox.shrink();
     final avatarSize = size ?? context.sizing.recipientAvatarSize;
     final AvatarPresentation avatar;
@@ -1500,7 +1504,7 @@ class _RecipientChipAvatar extends StatelessWidget {
         isAxiImServerAnnouncementJid(address)) {
       avatar = AvatarPresentation.appIcon(label: address, colorSeed: address);
     } else {
-      final isSelf = sameBareAddress(address, selfIdentity.jid);
+      final isSelf = sameNormalizedAddressValue(address, selfIdentity.jid);
       final storedAvatar = Avatar.tryParse(
         path: avatarPathsByJid[address],
         hash: null,

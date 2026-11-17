@@ -1392,7 +1392,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             ? null
             : await _messageService.loadChat(chatId);
         if (chat == null ||
-            normalizedBareAddressValue(chat.accountJid) !=
+            normalizedAddressValue(chat.accountJid) !=
                 snapshot.sourceAccountJid) {
           quotedMessage = null;
           break;

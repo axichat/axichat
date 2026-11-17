@@ -26,6 +26,14 @@ extension MessageTransportBehavior on MessageTransport {
   bool get isXmpp => this == MessageTransport.xmpp;
 
   bool get isEmail => this == MessageTransport.email;
+
+  String? validatedAddress(String? address) => switch (this) {
+    MessageTransport.xmpp => validatedBareAddress(address),
+    MessageTransport.email => validatedEmailAddress(address),
+  };
+
+  String? addressKey(String? address) =>
+      validatedAddress(address)?.toLowerCase();
 }
 
 extension MessageTransportCodec on MessageTransport {
@@ -116,8 +124,12 @@ MessageTransport? hintTransportForAddress(
 }
 
 String? _hintDomainForAddress(String? address) {
-  final bare = bareAddress(address);
-  final domain = addressDomainPart(bare ?? address)?.trim().toLowerCase();
+  final String? domain;
+  if (validatedEmailAddress(address) != null) {
+    domain = addressAutocompleteParts(address)?.domainPart.toLowerCase();
+  } else {
+    domain = addressDomainPart(bareAddress(address))?.trim().toLowerCase();
+  }
   if (domain == null || domain.isEmpty) {
     return null;
   }

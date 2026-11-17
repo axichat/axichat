@@ -30,7 +30,7 @@ class EmailRecipientSearchState extends Equatable {
   final String? scopeAccountJid;
 
   EmailRecipientFilter? get exactFilter {
-    final address = normalizedBareAddressValue(suggestionsQuery);
+    final address = validatedEmailAddress(suggestionsQuery)?.toLowerCase();
     if (address == null || !address.isValidEmailAddress) return null;
     return EmailRecipientFilter(address: address, accountJid: scopeAccountJid);
   }

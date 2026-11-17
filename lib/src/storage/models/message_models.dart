@@ -753,6 +753,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (trimmedJid == null || trimmedJid.isEmpty) {
       return false;
     }
+    if (isEmailBacked) {
+      return sameNormalizedAddressValue(senderJid, trimmedJid);
+    }
     final realJid = effectiveSenderRealJid;
     if (realJid != null) {
       return sameBareAddress(realJid, trimmedJid);
@@ -765,6 +768,7 @@ abstract class Message with _$Message implements Insertable<Message> {
   }
 
   String? get effectiveSenderRealJid {
+    if (isEmailBacked) return null;
     final realJid = bareAddress(senderRealJid)?.trim();
     if (realJid == null || realJid.isEmpty) {
       return null;
@@ -773,11 +777,15 @@ abstract class Message with _$Message implements Insertable<Message> {
   }
 
   bool get isMucOccupantSender {
+    if (isEmailBacked) return false;
     final parsedSender = parseJid(senderJid);
     return parsedSender != null && parsedSender.resource.trim().isNotEmpty;
   }
 
   bool isFromAccount(String? accountJid) {
+    if (isEmailBacked) {
+      return sameNormalizedAddressValue(senderJid, accountJid);
+    }
     final realJid = effectiveSenderRealJid;
     if (realJid != null) {
       return sameBareAddress(realJid, accountJid);
@@ -793,6 +801,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     final trimmedClaimed = claimedJid.trim();
     if (trimmedClaimed.isEmpty) {
       return false;
+    }
+    if (isEmailBacked) {
+      return sameNormalizedAddressValue(senderJid, trimmedClaimed);
     }
     final realJid = effectiveSenderRealJid;
     if (realJid != null) {
@@ -1149,7 +1160,7 @@ extension MessageContent on Message {
         nativeChatId == null ||
         nativeChatId <= 9 ||
         chatId != chat.chatId ||
-        !sameBareAddress(senderJid, chat.accountJid)) {
+        !sameNormalizedAddressValue(senderJid, chat.accountJid)) {
       return false;
     }
     final prefix = 'dc-pending-$accountId-$nativeChatId-';
@@ -1171,9 +1182,8 @@ extension MessageContent on Message {
     if (chatKey.isEmpty) {
       return null;
     }
-    final senderKey =
-        normalizedAddressKey(senderJid) ?? senderJid.trim().toLowerCase();
-    if (senderKey.isEmpty) {
+    final senderKey = normalizedAddressValue(senderJid);
+    if (senderKey == null) {
       return null;
     }
     return '$chatKey\u0000$senderKey\u0000$originId';
@@ -1400,6 +1410,9 @@ extension MessageReferenceIds on Message {
 
   MucActorIdentity get mucActorIdentity {
     final trimmedSender = senderJid.trim();
+    if (isEmailBacked) {
+      return MucActorIdentity.direct(senderJid: trimmedSender);
+    }
     final parsedSender = parseJid(trimmedSender);
     final occupantJid =
         parsedSender != null && parsedSender.resource.trim().isNotEmpty
@@ -1677,6 +1690,7 @@ extension MessageForwardingX on Message {
     if (bodySender != null && bodySender.isNotEmpty) {
       return bodySender;
     }
+    if (isEmailBacked) return normalizeAddress(senderJid);
     final resource = parseJid(senderJid)?.resource.trim();
     if (resource != null && resource.isNotEmpty) {
       return resource;
