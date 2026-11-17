@@ -6,6 +6,7 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/chat/view/composer_handoff.dart';
@@ -23,6 +24,62 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+class ProviderSpamMoveFeedback extends StatelessWidget {
+  const ProviderSpamMoveFeedback({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BlocListener<ChatsCubit, ChatsState>(
+    listenWhen: (previous, current) =>
+        previous.providerSpamMoveUpdate != current.providerSpamMoveUpdate &&
+        current.providerSpamMoveUpdate != null,
+    listener: (context, state) {
+      if (!context
+          .read<AuthenticationCubit>()
+          .state
+          .allowsAuthenticatedOperations) {
+        return;
+      }
+      final update = state.providerSpamMoveUpdate;
+      if (update == null) return;
+      final message = switch (update.phase) {
+        ProviderSpamMovePhase.queued => context.l10n.providerSpamMoveQueued,
+        ProviderSpamMovePhase.failed => context.l10n.providerSpamMoveFailed,
+        ProviderSpamMovePhase.confirmed =>
+          update.spam
+              ? context.l10n.providerSpamMovedToSpam
+              : context.l10n.providerSpamMovedToInbox,
+      };
+      final toast = FeedbackToast(
+        tone: switch (update.phase) {
+          ProviderSpamMovePhase.queued => FeedbackTone.info,
+          ProviderSpamMovePhase.failed => FeedbackTone.warning,
+          ProviderSpamMovePhase.confirmed => FeedbackTone.success,
+        },
+        message: message,
+        actionLabel: context.l10n.providerSpamPreview,
+        onAction: () async {
+          if (!context.mounted ||
+              !context
+                  .read<AuthenticationCubit>()
+                  .state
+                  .allowsAuthenticatedOperations) {
+            return;
+          }
+          await showEmailMessageReader(
+            context,
+            chatId: update.message.chatId,
+            stanzaId: update.message.stanzaID,
+          );
+        },
+      );
+      ShadToaster.maybeOf(context)?.show(toast);
+    },
+    child: child,
+  );
+}
 
 final class _ReaderDestination {
   const _ReaderDestination(this.message, this.action);

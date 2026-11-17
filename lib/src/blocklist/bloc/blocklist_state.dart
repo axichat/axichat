@@ -358,18 +358,26 @@ final class BlocklistAvailable extends BlocklistState {
 
 final class BlocklistLoading extends BlocklistState {
   const BlocklistLoading({
+    required this.sessionEpoch,
     required this.operation,
     super.items,
     super.visibleItems,
     super.candidateChats,
   });
 
+  final int sessionEpoch;
   final BlocklistOperation operation;
 
   String? get jid => operation.address;
 
   @override
-  List<Object?> get props => [items, visibleItems, candidateChats, operation];
+  List<Object?> get props => [
+    items,
+    visibleItems,
+    candidateChats,
+    operation,
+    sessionEpoch,
+  ];
 }
 
 final class BlocklistSuccess extends BlocklistState {

@@ -14098,9 +14098,21 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   Future<void> _ensureRosterContactChat(RosterItem item) async {
+    final peerJid = _normalizeXmppAccountJid(item.jid);
+    if (await isConversationDeleted(
+          accountJid: principalAccountJid,
+          peerJid: peerJid,
+        ) &&
+        await getDirectChat(
+              accountJid: principalAccountJid,
+              peerJid: peerJid,
+            ) ==
+            null) {
+      return;
+    }
     final chat = await ensureXmppChat(
       accountJid: principalAccountJid,
-      peerJid: item.jid,
+      peerJid: peerJid,
     );
     if (chat.provisional) {
       await updateChat(
@@ -15251,7 +15263,7 @@ ON CONFLICT(address) DO UPDATE SET
       throw StateError('Email policy requires a stored chat.');
     }
     if (chat.type != ChatType.chat ||
-        !chat.defaultTransport.isEmail ||
+        !chat.supportsEmail ||
         validatedBareAddress(chat.accountJid) == null) {
       return null;
     }

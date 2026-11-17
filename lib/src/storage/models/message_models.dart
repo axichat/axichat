@@ -2412,6 +2412,9 @@ final class SpamListEntry {
   final List<Message> messages;
 
   Message? get message => messages.firstOrNull;
+  Message get providerSpamMessage => providerSpamRepresentative(messages);
+  static Message providerSpamRepresentative(Iterable<Message> parts) =>
+      parts.firstWhere((part) => part.providerSpam);
   bool get isProviderEntry => !chat.spam;
   bool get isProviderSpam => messages.any((message) => message.providerSpam);
 

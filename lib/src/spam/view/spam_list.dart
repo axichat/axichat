@@ -113,7 +113,11 @@ class _SpamListBody extends StatelessWidget {
         itemKeys: [
           for (final entry in items)
             entry.isProviderEntry
-                ? ('email', entry.chat.chatId, entry.message!.stanzaID)
+                ? (
+                    'email',
+                    entry.chat.chatId,
+                    entry.providerSpamMessage.stanzaID,
+                  )
                 : ('chat', entry.chat.chatId),
         ],
         emptyLabel: state.isSpamFiltered
@@ -153,10 +157,7 @@ class _SpamListBody extends StatelessWidget {
           onOpen: () async {
             final entry = items[index];
             if (entry.isProviderEntry) {
-              final message = entry.message;
-              if (message == null) {
-                throw StateError('Provider spam has no exact email identity.');
-              }
+              final message = entry.providerSpamMessage;
               await showEmailMessageReader(
                 context,
                 chatId: message.chatId,
@@ -324,12 +325,14 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                             : context.l10n.senderActionUnavailable,
                         onPressed: _restore,
                       ),
-                      for (final parts in entry.providerSpamGroups)
+                      for (final message in entry.providerSpamGroups.map(
+                        SpamListEntry.providerSpamRepresentative,
+                      ))
                         AxiMenuAction(
-                          key: (chat.chatId, parts.first.stanzaID),
+                          key: (chat.chatId, message.stanzaID),
                           label: context.l10n.providerSpamNotSpam,
                           description:
-                              parts.first.displaySubject ??
+                              message.displaySubject ??
                               context.l10n.draftNoSubject,
                           icon: LucideIcons.mail,
                           onPressed: () {
@@ -337,7 +340,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                             showEmailMessageReader(
                               context,
                               chatId: chat.chatId,
-                              stanzaId: parts.first.stanzaID,
+                              stanzaId: message.stanzaID,
                             );
                           },
                         ),

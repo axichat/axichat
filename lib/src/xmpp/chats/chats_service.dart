@@ -208,6 +208,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _requireChatSettingsSession(operationEpoch);
       if (chat == null ||
           chat.type != ChatType.chat ||
+          (chat.accountJid != null && chat.accountJid == chat.peerJid) ||
           chat.requestPlacement == ChatRequestPlacement.chats) {
         return;
       }

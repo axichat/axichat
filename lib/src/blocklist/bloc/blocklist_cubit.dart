@@ -51,6 +51,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
     : _xmppService = xmppService,
       _emailService = emailService,
       super(const BlocklistAvailable(items: null, visibleItems: null)) {
+    _databaseReloadSubscription = _xmppService.databaseReloadStream.listen((_) {
+      final current = state;
+      if (current is BlocklistLoading && current.sessionEpoch != sessionEpoch) {
+        _xmppBlocklist = null;
+        _emailBlocklist = null;
+        emit(const BlocklistAvailable(items: null, visibleItems: null));
+      }
+    });
     _xmppBlocklistSubscription = _xmppService.blocklistStream().listen(
       _handleXmppBlocklist,
     );
@@ -77,6 +85,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   late final StreamSubscription<anti_abuse.AddressBlockSyncUpdate>
   _addressBlockSyncSubscription;
   late final StreamSubscription<List<Chat>> _candidateChatsSubscription;
+  late final StreamSubscription<void> _databaseReloadSubscription;
 
   @override
   void onChange(Change<BlocklistState> change) {
@@ -92,6 +101,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
 
   @override
   Future<void> close() async {
+    await _databaseReloadSubscription.cancel();
     await _xmppBlocklistSubscription.cancel();
     await _emailBlocklistSubscription.cancel();
     await _addressBlockSyncSubscription.cancel();
@@ -426,7 +436,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: emailAddress,
         operation: operation,
       );
-      if (blocked == null) {
+      if (blocked == null || actionEpoch != _xmppService.lifecycleEpoch) {
         return;
       }
       emailProjectionPending = blocked == EmailCoreBlockStateResult.deferred;
@@ -670,11 +680,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   Future<void> unblockChat({required String chatId}) async {
+    final actionEpoch = sessionEpoch;
     final storedChatId = chatId.trim();
     if (storedChatId.isEmpty) {
       throw StateError('Cannot unblock without a chat identity.');
     }
     final target = await _xmppTargetForChatId(storedChatId);
+    if (actionEpoch != sessionEpoch) return;
     final operation = BlocklistOperation.unblock(
       address: target.address,
       transport: target.transport,
@@ -684,6 +696,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
       final performed = await _xmppService.unblockXmppChatPeer(
         chatId: storedChatId,
       );
+      if (actionEpoch != sessionEpoch) return;
       if (!performed) {
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
@@ -692,12 +705,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
     } on XmppBlockUnsupportedException catch (_) {
+      if (actionEpoch != sessionEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
         operation: operation,
       );
       return;
     } on XmppBlocklistException catch (_) {
+      if (actionEpoch != sessionEpoch) return;
       _emitFailure(
         BlocklistNotice(
           BlocklistNoticeType.unblockFailed,
@@ -760,7 +775,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: normalized,
         operation: operation,
       );
-      if (unblocked == null) {
+      if (unblocked == null || actionEpoch != _xmppService.lifecycleEpoch) {
         return;
       }
       emailProjectionPending = unblocked == EmailCoreBlockStateResult.deferred;
@@ -959,6 +974,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (current is BlocklistLoading) {
       emit(
         BlocklistLoading(
+          sessionEpoch: current.sessionEpoch,
           operation: current.operation,
           items: entries,
           visibleItems: visibleItems,
@@ -988,6 +1004,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         candidateChats: current.candidateChats,
       ),
       BlocklistLoading() => BlocklistLoading(
+        sessionEpoch: current.sessionEpoch,
         operation: current.operation,
         items: items,
         visibleItems: visibleItems,
@@ -1021,6 +1038,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         candidateChats: candidateChats,
       ),
       BlocklistLoading() => BlocklistLoading(
+        sessionEpoch: current.sessionEpoch,
         operation: current.operation,
         items: current.items,
         visibleItems: current.visibleItems,
@@ -1133,6 +1151,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   void _emitLoading({required BlocklistOperation operation}) {
     emit(
       BlocklistLoading(
+        sessionEpoch: sessionEpoch,
         operation: operation,
         items: state.items,
         visibleItems: state.visibleItems,
