@@ -324,7 +324,7 @@ class _ChatSettingsButtons extends StatelessWidget {
               !chat.isAxiImServerAnnouncementThread &&
               !chat.isDetachedArchive &&
               chat.accountJid != chat.peerJid)
-            Padding(padding: itemPadding, child: const _ChatBlockControl()),
+            const _ChatBlockControl(),
         ],
       ),
       if (showXmppCapabilities && context.designMode.isRefined)
@@ -1349,12 +1349,6 @@ class _ChatBlockControl extends StatelessWidget {
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<BlocklistCubit, BlocklistState>(
         builder: (context, blocking) => AxiListButton.destructiveGhost(
-          leading: Icon(
-            blocking.entryForConversation(chat) == null
-                ? LucideIcons.ban
-                : LucideIcons.shieldCheck,
-            size: context.sizing.menuItemIconSize,
-          ),
           loading: blocking.isUpdatingConversation(chat),
           disabledReason: state.canManageBlock
               ? null

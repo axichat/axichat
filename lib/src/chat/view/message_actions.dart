@@ -59,7 +59,6 @@ List<AxiMenuAction> messageActions(
     if (message.isEmailBacked && (onReplyAll != null || replyLoading))
       AxiMenuAction(
         key: (detailId, 'reply-all'),
-        primary: reader,
         label: l10n.chatActionReplyAll,
         loading: replyLoading,
         icon: LucideIcons.replyAll,

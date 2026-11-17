@@ -97,75 +97,51 @@ class _EmailReaderActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+    builder: (context, state) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final action in actions)
-          if (action.primary &&
-              switch (action.key) {
-                (_, 'provider-spam') => true,
-                _ => false,
-              })
-            Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.s),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _EmailReaderActionButton(action: action),
+        Expanded(
+          child: Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              for (final action in actions)
+                if (action.primary) _EmailReaderActionButton(action: action),
+            ],
+          ),
+        ),
+        SizedBox(width: context.spacing.s),
+        AxiMore(
+          ghost: true,
+          actions: [
+            if (view.chat.spam)
+              AxiMenuAction(
+                key: (view.chat.chatId, 'remove-filter'),
+                label: context.l10n.spamNotSpamAxichat,
+                description: context.l10n.spamRestoreAxichatDescription,
+                icon: LucideIcons.filterX,
+                loading: state.spamUpdatingJids.contains(view.chat.chatId),
+                enabled:
+                    !state.spamUpdatingJids.contains(view.chat.chatId) &&
+                    state.manageableSpamChatIds.contains(view.chat.chatId),
+                disabledReason:
+                    state.manageableSpamChatIds.contains(view.chat.chatId)
+                    ? null
+                    : context.l10n.senderActionUnavailable,
+                onPressed: () async {
+                  final result = await context
+                      .read<ChatsCubit>()
+                      .moveSpamToInbox(chatId: view.chat.chatId);
+                  if (context.mounted && result == false) {
+                    ShadToaster.maybeOf(context)?.show(
+                      FeedbackToast.error(
+                        message: context.l10n.chatSpamUpdateFailed,
+                      ),
+                    );
+                  }
+                },
               ),
-            ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: context.spacing.s,
-                runSpacing: context.spacing.s,
-                children: [
-                  for (final action in actions)
-                    if (action.primary &&
-                        switch (action.key) {
-                          (_, 'provider-spam') => false,
-                          _ => true,
-                        })
-                      _EmailReaderActionButton(action: action),
-                ],
-              ),
-            ),
-            SizedBox(width: context.spacing.s),
-            AxiMore(
-              ghost: true,
-              actions: [
-                if (view.chat.spam)
-                  AxiMenuAction(
-                    key: (view.chat.chatId, 'remove-filter'),
-                    label: context.l10n.spamNotSpamAxichat,
-                    description: context.l10n.spamRestoreAxichatDescription,
-                    icon: LucideIcons.filterX,
-                    loading: state.spamUpdatingJids.contains(view.chat.chatId),
-                    enabled:
-                        !state.spamUpdatingJids.contains(view.chat.chatId) &&
-                        state.manageableSpamChatIds.contains(view.chat.chatId),
-                    disabledReason:
-                        state.manageableSpamChatIds.contains(view.chat.chatId)
-                        ? null
-                        : context.l10n.senderActionUnavailable,
-                    onPressed: () async {
-                      final result = await context
-                          .read<ChatsCubit>()
-                          .moveSpamToInbox(chatId: view.chat.chatId);
-                      if (context.mounted && result == false) {
-                        ShadToaster.maybeOf(context)?.show(
-                          FeedbackToast.error(
-                            message: context.l10n.chatSpamUpdateFailed,
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ...actions.where((action) => !action.primary),
-              ],
-            ),
+            ...actions.where((action) => !action.primary),
           ],
         ),
       ],
