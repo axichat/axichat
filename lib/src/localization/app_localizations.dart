@@ -17286,13 +17286,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAllowOfflineAccess.
   ///
   /// In en, this message translates to:
-  /// **'Allow offline access'**
+  /// **'Allow offline login'**
   String get settingsAllowOfflineAccess;
 
   /// No description provided for @settingsAllowOfflineAccessDescription.
   ///
   /// In en, this message translates to:
-  /// **'Only allow offline access on devices you trust.'**
+  /// **'Only allow offline login on devices you trust.'**
   String get settingsAllowOfflineAccessDescription;
 
   /// No description provided for @settingsOfflineAccessRequiresRememberMe.

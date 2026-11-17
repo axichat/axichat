@@ -10235,11 +10235,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get accountWebsiteBillingAction => 'Gérer l’abonnement sur le site';
 
   @override
-  String get settingsAllowOfflineAccess => 'Autoriser l’accès hors ligne';
+  String get settingsAllowOfflineAccess => 'Autoriser la connexion hors ligne';
 
   @override
   String get settingsAllowOfflineAccessDescription =>
-      'Autorisez l’accès hors ligne uniquement sur les appareils de confiance.';
+      'Autorisez la connexion hors ligne uniquement sur les appareils de confiance.';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe =>

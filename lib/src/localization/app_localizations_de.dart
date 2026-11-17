@@ -10204,11 +10204,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Abonnement auf der Website verwalten';
 
   @override
-  String get settingsAllowOfflineAccess => 'Offlinezugriff erlauben';
+  String get settingsAllowOfflineAccess => 'Offline-Anmeldung erlauben';
 
   @override
   String get settingsAllowOfflineAccessDescription =>
-      'Erlaube Offlinezugriff nur auf Geräten, denen du vertraust.';
+      'Erlaube die Offline-Anmeldung nur auf Geräten, denen du vertraust.';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe =>

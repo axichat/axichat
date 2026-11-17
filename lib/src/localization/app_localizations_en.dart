@@ -10022,11 +10022,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountWebsiteBillingAction => 'Manage subscription on website';
 
   @override
-  String get settingsAllowOfflineAccess => 'Allow offline access';
+  String get settingsAllowOfflineAccess => 'Allow offline login';
 
   @override
   String get settingsAllowOfflineAccessDescription =>
-      'Only allow offline access on devices you trust.';
+      'Only allow offline login on devices you trust.';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe => 'Requires Remember me.';

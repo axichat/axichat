@@ -10189,11 +10189,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get accountWebsiteBillingAction => 'Gestionar suscripción en la web';
 
   @override
-  String get settingsAllowOfflineAccess => 'Permitir acceso sin conexión';
+  String get settingsAllowOfflineAccess =>
+      'Permitir el inicio de sesión sin conexión';
 
   @override
   String get settingsAllowOfflineAccessDescription =>
-      'Permite el acceso sin conexión solo en dispositivos de confianza.';
+      'Permite el inicio de sesión sin conexión solo en dispositivos de confianza.';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe => 'Requiere Recordarme.';

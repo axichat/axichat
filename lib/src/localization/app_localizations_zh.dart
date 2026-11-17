@@ -9514,10 +9514,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountWebsiteBillingAction => '在网站上管理订阅';
 
   @override
-  String get settingsAllowOfflineAccess => '允许离线访问';
+  String get settingsAllowOfflineAccess => '允许离线登录';
 
   @override
-  String get settingsAllowOfflineAccessDescription => '仅在您信任的设备上允许离线访问。';
+  String get settingsAllowOfflineAccessDescription => '仅在您信任的设备上允许离线登录。';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe => '需要启用“记住我”。';
@@ -19294,10 +19294,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get accountWebsiteBillingAction => '在網站上管理訂閱';
 
   @override
-  String get settingsAllowOfflineAccess => '允許離線存取';
+  String get settingsAllowOfflineAccess => '允許離線登入';
 
   @override
-  String get settingsAllowOfflineAccessDescription => '僅在您信任的裝置上允許離線存取。';
+  String get settingsAllowOfflineAccessDescription => '僅在您信任的裝置上允許離線登入。';
 
   @override
   String get settingsOfflineAccessRequiresRememberMe => '需要啟用「記住我」。';
