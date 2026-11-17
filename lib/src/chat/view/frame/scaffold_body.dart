@@ -917,12 +917,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                               accountJid: principalJid,
                               title: context.l10n.manageSendingAccess,
                             ),
-                        savingDraft: owner._savingInlineDraft,
-                        onSaveDraft:
-                            owner._hasInlineComposerDraftContent(state) &&
-                                !owner._inlineComposerEditingLocked
-                            ? owner._handleInlineComposerSavePressed
-                            : null,
                         continuing: owner._principalContinuation != null,
                         onContinueAsPrincipal:
                             owner._principalContinuation == null &&

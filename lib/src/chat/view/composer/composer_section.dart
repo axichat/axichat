@@ -1548,8 +1548,6 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
     required this.onManageSendingAccess,
     required this.availability,
     required this.continuing,
-    required this.savingDraft,
-    this.onSaveDraft,
   });
 
   final String linkedAccountJid;
@@ -1558,8 +1556,6 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
   final VoidCallback? onContinueAsPrincipal;
   final EmailSendingAvailability availability;
   final bool continuing;
-  final bool savingDraft;
-  final Future<void> Function()? onSaveDraft;
   final VoidCallback? onSettings;
   final VoidCallback onManageSendingAccess;
 
@@ -1598,12 +1594,6 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
               spacing: spacing.s,
               runSpacing: spacing.s,
               children: [
-                if (onSaveDraft != null || savingDraft)
-                  AxiButton.secondary(
-                    onPressed: savingDraft ? null : onSaveDraft,
-                    busy: savingDraft,
-                    child: Text(context.l10n.chatSaveAsDraft),
-                  ),
                 if (availability ==
                         EmailSendingAvailability.subscriptionRequired &&
                     upgradeUri != null)

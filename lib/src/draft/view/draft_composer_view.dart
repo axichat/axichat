@@ -255,10 +255,7 @@ class DraftComposerView extends StatelessWidget {
             );
           },
         ),
-        if (banner case final Widget banner) ...[
-          SizedBox(height: sectionSpacing),
-          Padding(padding: horizontalPadding, child: banner),
-        ],
+        if (banner case final Widget banner) banner,
         SizedBox(height: sectionSpacing),
         Padding(
           padding: horizontalPadding,

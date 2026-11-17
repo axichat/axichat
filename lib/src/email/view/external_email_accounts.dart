@@ -233,7 +233,9 @@ class _ExternalEmailAccountForm extends StatefulWidget {
 class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _addressController;
+  final FocusNode _addressFocusNode = FocusNode();
   final TextEditingController _passwordController = TextEditingController();
+  final FocusNode _passwordFocusNode = FocusNode();
   Future<bool?>? _operation;
   bool _failed = false;
   ExternalEmailProvider? _provider;
@@ -269,6 +271,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   }
 
   void _selectProvider(ExternalEmailProvider provider) {
+    _addressFocusNode.unfocus();
     setState(() {
       _provider = provider;
       _passwordController.clear();
@@ -361,7 +364,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   @override
   void dispose() {
     _addressController.dispose();
+    _addressFocusNode.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     for (final controller in [
       _imapHost,
       _imapPort,
@@ -583,18 +588,25 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 if (provider != ExternalEmailProvider.microsoft) ...[
                   _ExternalEmailAccountFieldLabel(
                     label: context.l10n.externalEmailAccountAddressLabel,
-                    child: AxiTextFormField(
+                    child: AddressAutocompleteField(
+                      key: ValueKey(provider),
                       variant: context.designMode.isRefined
                           ? AxiInputVariant.outlined
                           : AxiInputVariant.ghost,
                       controller: _addressController,
+                      focusNode: _addressFocusNode,
+                      knownAddresses: const [],
+                      suggestionDomains: provider.addressDomainSuggestions
+                          .toSet(),
+                      preferredDomains: provider.addressDomainSuggestions,
+                      suggestDomainsBeforeAt: true,
                       semanticsLabel:
                           context.l10n.externalEmailAccountAddressLabel,
-                      autofocus: false,
                       readOnly: widget.account != null || _busy,
-                      autocorrect: false,
-                      keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
+                      onSubmitted: _busy
+                          ? null
+                          : (_) => _passwordFocusNode.requestFocus(),
                       validator: _validateAddress,
                       onChanged: (_) => setState(() {}),
                       autofillHints: const <String>[AutofillHints.username],
@@ -614,6 +626,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       child: PasswordInput(
                         showLabel: !context.designMode.isRefined,
                         controller: _passwordController,
+                        focusNode: _passwordFocusNode,
                         semanticsLabel: context.l10n.authPassword,
                         placeholder: context.l10n.authPassword,
                         autofocus: false,

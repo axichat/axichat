@@ -19,6 +19,7 @@ class AddressAutocompleteField extends StatelessWidget {
     this.suggestionDomains = const <String>{},
     this.preferredDomains = defaultAddressAutocompleteDomains,
     this.primaryDomain,
+    this.suggestDomainsBeforeAt = false,
     this.placeholder,
     this.variant = AxiInputVariant.ghost,
     this.semanticsLabel,
@@ -40,6 +41,7 @@ class AddressAutocompleteField extends StatelessWidget {
   final Set<String> suggestionDomains;
   final List<String> preferredDomains;
   final String? primaryDomain;
+  final bool suggestDomainsBeforeAt;
   final Widget? placeholder;
   final AxiInputVariant variant;
   final String? semanticsLabel;
@@ -69,7 +71,9 @@ class AddressAutocompleteField extends StatelessWidget {
           return const <String>[];
         }
         return addressAutocompleteSuggestions(
-          input: value.text,
+          input: suggestDomainsBeforeAt && !value.text.contains('@')
+              ? '${value.text.trim()}@'
+              : value.text,
           knownDomains: suggestionDomains,
           knownAddresses: knownAddresses,
           primaryDomain: primaryDomain,

@@ -51,6 +51,24 @@ enum ExternalEmailProvider {
   final String nameLabel;
   final String helpUrl;
 
+  List<String> get addressDomainSuggestions => switch (this) {
+    gmail => const ['gmail.com'],
+    fastmail => const ['fastmail.com'],
+    yahoo => const ['yahoo.com'],
+    aol => const ['aol.com'],
+    gmx => const ['gmx.com', 'gmx.net', 'gmx.de'],
+    mailCom => const ['mail.com'],
+    webDe => const ['web.de'],
+    zoho => const ['zoho.com'],
+    yandex => const ['yandex.com'],
+    mailRu => const ['mail.ru'],
+    tOnline => const ['t-online.de'],
+    mailbox => const ['mailbox.org'],
+    startMail => const ['startmail.com'],
+    runbox => const ['runbox.com'],
+    purelymail || microsoft || other => const [],
+  };
+
   static const configKey = 'ui.axichat.email_provider';
   static const modeConfigKey = 'ui.axichat.email_setup_mode';
   static const sharedCredentialsConfigKey =
