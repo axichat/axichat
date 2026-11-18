@@ -5240,14 +5240,11 @@ class DeltaEventConsumer {
       return message;
     }
     final share = await db.getMessageShareByToken(match.token);
-    final cleanedBody = share?.subject?.isNotEmpty == true
-        ? _stripSubjectHeader(match.cleanedBody, share!.subject!)
-        : match.cleanedBody;
     final cleanedHtml = ShareTokenHtmlCodec.stripInjectedToken(
       message.htmlBody,
     );
     final sanitized = message.copyWith(
-      body: cleanedBody,
+      body: match.cleanedBody,
       htmlBody: cleanedHtml,
     );
     if (share != null) {
@@ -5377,14 +5374,4 @@ String _requiredRemoteAddress(DeltaChat? remote) {
     throw StateError('Delta direct chat has no validated remote address.');
   }
   return normalized;
-}
-
-String _stripSubjectHeader(String body, String subject) {
-  final trimmedBody = body.trimLeft();
-  if (!trimmedBody.startsWith(subject)) {
-    return trimmedBody;
-  }
-  var remainder = trimmedBody.substring(subject.length);
-  remainder = remainder.replaceFirst(RegExp(r'^\s+'), '');
-  return remainder;
 }
