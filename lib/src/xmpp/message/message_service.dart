@@ -8549,8 +8549,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
   Object? _mamGlobalSyncOwner;
-  final Set<Completer<mox.MAMQueryResult?>> _mamStreamAbortWaiters =
-      <Completer<mox.MAMQueryResult?>>{};
+  ({String? after, DateTime? start})? _mamCheckpointBeforeCarbons;
+  final Set<Completer<Never>> _mamStreamAbortWaiters = <Completer<Never>>{};
   bool _hasMamNegotiatedStream = false;
   bool _mamNegotiationResumed = false;
   bool _mamGlobalSyncCompletedSinceConnect = false;
@@ -9361,7 +9361,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           final runEpoch = _bootstrapOperationEpoch;
           final outcome = await _syncMamForNegotiatedStream(
             pageSize: mamLoginBackfillMessageLimit,
-            manualRefresh: false,
           );
           if (_bootstrapRunAborted(runEpoch) ||
               outcome == MamGlobalSyncOutcome.skippedInFlight) {
@@ -9610,12 +9609,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUp({
     int pageSize = mamLoginBackfillMessageLimit,
+  }) => _startGlobalMamCatchUp(pageSize: pageSize);
+
+  Future<MamGlobalSyncOutcome> _startGlobalMamCatchUp({
+    required int pageSize,
+    ({String? after, DateTime? start})? beforeCarbons,
   }) async {
     if (_mamGlobalSyncInFlight) {
       _log.info('Global MAM sync skipped: already in flight.');
       return MamGlobalSyncOutcome.skippedInFlight;
     }
-    final operation = _performGlobalMamCatchUp(pageSize: pageSize);
+    final operation = _performGlobalMamCatchUp(
+      pageSize: pageSize,
+      beforeCarbons: beforeCarbons,
+    );
     _mamGlobalSyncFuture = operation;
     try {
       return await operation;
@@ -9628,6 +9635,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MamGlobalSyncOutcome> _performGlobalMamCatchUp({
     required int pageSize,
+    required ({String? after, DateTime? start})? beforeCarbons,
   }) async {
     final operationEpoch = lifecycleEpoch;
     final syncOwner = Object();
@@ -9663,14 +9671,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final privateCalendarHadCompleteCoverage =
           _readPersonalCalendarSyncState().hasCompleteCoverage;
       emitXmppOperation(_mamGlobalStartEvent);
-      String? after = await _loadMamGlobalLastId();
-      final anchor = await _loadMamGlobalLastSync();
+      String? after = beforeCarbons == null
+          ? await _loadMamGlobalLastId()
+          : beforeCarbons.after;
+      final anchor = beforeCarbons == null
+          ? await _loadMamGlobalLastSync()
+          : beforeCarbons.start;
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
       DateTime? start = after == null ? anchor : null;
-      String? before = after == null && start == null ? '' : null;
+      String? before = after == null && start == null && beforeCarbons == null
+          ? ''
+          : null;
       _log.info(
         'Global MAM sync started: '
         'pageSize=$pageSize '
@@ -9679,6 +9693,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'before=$before.',
       );
 
+      final tracksCarbonsCheckpoint =
+          _mamCheckpointBeforeCarbons == null &&
+          _connection.carbonsEnabled != true;
+      if (tracksCarbonsCheckpoint) {
+        _mamCheckpointBeforeCarbons = (after: after, start: start);
+      }
       while (true) {
         final result = await _fetchGlobalMamPage(
           after: after,
@@ -9713,6 +9733,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             operationEpoch: operationEpoch,
             syncOwner: syncOwner,
           );
+          if (tracksCarbonsCheckpoint) {
+            _mamCheckpointBeforeCarbons = (after: lastId, start: null);
+          }
         }
         if (result.complete || lastId == null) {
           break;
@@ -13154,8 +13177,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _mamGlobalSyncOwner = null;
     }
     _hasMamNegotiatedStream = false;
-    final List<Completer<mox.MAMQueryResult?>> abortWaiters =
-        _mamStreamAbortWaiters.toList(growable: false);
+    final abortWaiters = _mamStreamAbortWaiters.toList(growable: false);
     _mamStreamAbortWaiters.clear();
     for (final abortWaiter in abortWaiters) {
       if (!abortWaiter.isCompleted) {
@@ -13187,24 +13209,64 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return await _canFetchArchiveForChat(chatId: jid, chatType: chat.type);
   }
 
+  Future<void> _catchUpAfterCarbons(int epoch) async {
+    while (!_bootstrapRunAborted(epoch)) {
+      final checkpoint = _mamCheckpointBeforeCarbons;
+      if (checkpoint == null) return;
+      final active = _mamGlobalSyncFuture;
+      if (active == null) {
+        _mamCheckpointBeforeCarbons = null;
+        await _startGlobalMamCatchUp(
+          pageSize: mamLoginBackfillMessageLimit,
+          beforeCarbons: checkpoint,
+        );
+        return;
+      }
+      try {
+        await _untilMamDisconnect(() => active);
+      } on XmppDisconnectedException {
+        return;
+      }
+    }
+  }
+
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUpForRefresh({
     int pageSize = 50,
-  }) => _syncMamForNegotiatedStream(pageSize: pageSize, manualRefresh: true);
+    Duration handoffTimeout = const Duration(seconds: 20),
+  }) async {
+    try {
+      return await _untilMamDisconnect(
+        () => _syncMamForNegotiatedStream(
+          pageSize: pageSize,
+          manualHandoffTimeout: handoffTimeout,
+        ),
+      );
+    } on XmppDisconnectedException {
+      return MamGlobalSyncOutcome.failed;
+    }
+  }
 
   Future<MamGlobalSyncOutcome> _syncMamForNegotiatedStream({
     required int pageSize,
-    required bool manualRefresh,
+    Duration? manualHandoffTimeout,
   }) async {
     final runEpoch = _bootstrapOperationEpoch;
     if (!_hasMamNegotiatedStream || _bootstrapRunAborted(runEpoch)) {
       return MamGlobalSyncOutcome.failed;
     }
-    if (manualRefresh && _mamNegotiationResumed && !_mamGlobalSyncInFlight) {
+    if (manualHandoffTimeout != null &&
+        _mamNegotiationResumed &&
+        !_mamGlobalSyncInFlight) {
       return MamGlobalSyncOutcome.skippedResumed;
     }
     while (_mamGlobalSyncOwner == null && _mamGlobalSyncFuture != null) {
       try {
-        await _mamGlobalSyncFuture;
+        final previous = _mamGlobalSyncFuture!;
+        await (manualHandoffTimeout == null
+            ? previous
+            : previous.timeout(manualHandoffTimeout));
+      } on TimeoutException {
+        return MamGlobalSyncOutcome.failed;
       } on XmppException catch (error, stackTrace) {
         _log.fine('Previous stream archive sync failed.', error, stackTrace);
       }
@@ -13212,7 +13274,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final active = _activeGlobalMamSync;
     if (active != null) return active;
-    if (!manualRefresh && _mamGlobalSyncCompletedSinceConnect) {
+    if (manualHandoffTimeout == null && _mamGlobalSyncCompletedSinceConnect) {
       return MamGlobalSyncOutcome.completed;
     }
     return syncGlobalMamCatchUp(pageSize: pageSize);
@@ -13956,6 +14018,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  Future<T> _untilMamDisconnect<T>(Future<T> Function() operation) async {
+    final abort = Completer<Never>();
+    _mamStreamAbortWaiters.add(abort);
+    try {
+      return await Future.any<T>([operation(), abort.future]);
+    } finally {
+      _mamStreamAbortWaiters.remove(abort);
+    }
+  }
+
   Future<mox.MAMQueryResult?> _queryMamArchive({
     required mox.MAMManager mamManager,
     required mox.JID? to,
@@ -13966,30 +14038,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!_hasMamNegotiatedStream) {
       throw XmppDisconnectedException();
     }
-    final streamAbort = Completer<mox.MAMQueryResult?>();
-    _mamStreamAbortWaiters.add(streamAbort);
     final queryId = options.queryId;
     final omemoManager = _connection.getManager<LegacyOmemoManager>();
     if (queryId != null) omemoManager?.beginArchiveQuery(queryId);
     try {
-      return await Future.any<mox.MAMQueryResult?>(
-        <Future<mox.MAMQueryResult?>>[
-          mamManager
-              .queryArchive(
-                to: to,
-                options: options,
-                rsm: rsm,
-                timeout: _mamQueryTimeout,
-              )
-              .timeout(hardTimeout),
-          streamAbort.future,
-        ],
+      return await _untilMamDisconnect(
+        () => mamManager
+            .queryArchive(
+              to: to,
+              options: options,
+              rsm: rsm,
+              timeout: _mamQueryTimeout,
+            )
+            .timeout(hardTimeout),
       );
     } on TimeoutException catch (error, stackTrace) {
       _log.warning(_mamQueryHardTimeoutLog, error, stackTrace);
       rethrow;
     } finally {
-      _mamStreamAbortWaiters.remove(streamAbort);
       if (queryId != null) omemoManager?.finishArchiveQuery(queryId);
     }
   }

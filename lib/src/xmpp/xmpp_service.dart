@@ -1972,6 +1972,7 @@ class XmppService extends XmppBase
     int epoch,
   ) async {
     _ensureNetworkAvailabilityListener();
+    _mamCheckpointBeforeCarbons = null;
     _hasMamNegotiatedStream = true;
     _mamNegotiationResumed = event.resumed;
     _mamGlobalSyncCompletedSinceConnect = false;
@@ -2012,12 +2013,27 @@ class XmppService extends XmppBase
   ) async {
     _xmppLogger.info('Enabling carbons...');
     try {
-      final enabled = await connection.enableCarbons().timeout(
+      final activation = connection.enableCarbons().then((enabled) {
+        if (_bootstrapRunAborted(epoch)) return;
+        if (!enabled) {
+          _xmppLogger.warning('Failed to enable carbons.');
+          return;
+        }
+        unawaited(
+          fireAndForget(
+            () => _catchUpAfterCarbons(epoch),
+            operationName: 'MessageService.catchUpAfterCarbons',
+          ),
+        );
+      });
+      await activation.timeout(
         const Duration(seconds: 20),
+        onTimeout: () {
+          if (!_bootstrapRunAborted(epoch)) {
+            _xmppLogger.warning('Timed out waiting for carbons activation.');
+          }
+        },
       );
-      if (!enabled && !_bootstrapRunAborted(epoch)) {
-        _xmppLogger.warning('Failed to enable carbons.');
-      }
     } on Exception catch (error, stackTrace) {
       if (!_bootstrapRunAborted(epoch)) {
         _xmppLogger.warning('Failed to enable carbons.', error, stackTrace);
@@ -4432,6 +4448,7 @@ class XmppService extends XmppBase
     const mamHistoryPageSize = 50;
     final mamOutcome = await syncGlobalMamCatchUpForRefresh(
       pageSize: mamHistoryPageSize,
+      handoffTimeout: manualRefreshBootstrapTimeout,
     );
     final acceptsMamOutcome = _isAcceptableSessionSyncMamOutcome(mamOutcome);
     _xmppLogger.info(
