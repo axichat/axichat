@@ -1634,6 +1634,7 @@
       "address": {}
     }
   },
+  "blocklistChangeUnconfirmed": "Couldn’t confirm the change. Check the blocklist when this account reconnects.",
   "blocklistBlockingUnsupported": "Server does not support blocking.",
   "blocklistUnblockingUnsupported": "Server does not support unblocking.",
   "blocklistUnblockAllFailed": "Failed to unblock users. Try again later.",

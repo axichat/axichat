@@ -203,8 +203,17 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
   Stream<LinkedXmppAccountStatus?> watchStatus(String accountJid) {
     final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
     return statusStream
-        .map((statuses) => statuses[normalizedAccountJid])
-        .distinct();
+        .map(
+          (statuses) => (
+            statuses[normalizedAccountJid],
+            _principalService
+                    .linkedBlockingManager(normalizedAccountJid)
+                    ?.ready ==
+                true,
+          ),
+        )
+        .distinct()
+        .map((snapshot) => snapshot.$1);
   }
 
   Stream<List<LinkedXmppAccount>> watchAccounts(String principalJid) async* {
@@ -1134,6 +1143,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     buildConnection: _buildConnection,
     buildEncryptionManagers: _buildEncryptionManagers,
     onStatus: onStatus,
+    onBlockingAvailabilityChanged: _emitStatuses,
     onMamSyncState: (state) =>
         _setArchiveDiscoveryPhase(account.accountJid, state.phase),
   );
@@ -1383,6 +1393,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       return;
     }
     _statusController.add(statuses);
+    _principalService.notifyLinkedBlockingAvailability();
   }
 
   void _setPasswordPersistence(

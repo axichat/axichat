@@ -1412,6 +1412,7 @@
       "address": {}
     }
   },
+  "blocklistChangeUnconfirmed": "無法確認變更。請在此帳戶重新連線後查看封鎖名單。",
   "blocklistBlockingUnsupported": "伺服器不支援封鎖。",
   "blocklistUnblockingUnsupported": "伺服器不支援解除封鎖。",
   "blocklistUnblockAllFailed": "無法解除封鎖用戶。請稍後再試。",

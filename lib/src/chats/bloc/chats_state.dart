@@ -43,7 +43,6 @@ abstract class ChatsState with _$ChatsState {
     @Default(<String>{}) Set<String> manageableSpamChatIds,
     @Default(<String>{}) Set<String> spamActionChatIds,
     @Default(<String>{}) Set<String> contactActionChatIds,
-    @Default(<String>{}) Set<String> blockActionChatIds,
     @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,

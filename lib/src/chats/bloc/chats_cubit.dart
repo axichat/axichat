@@ -598,10 +598,6 @@ class ChatsCubit extends Cubit<ChatsState> {
           for (final chat in chats)
             if (_xmppService.canManageChatContact(chat)) chat.chatId,
         },
-        blockActionChatIds: {
-          for (final chat in chats)
-            if (_xmppService.canManageChatBlock(chat)) chat.chatId,
-        },
         spamActionChatIds: _spamActionChatIds([...?state.items, ...chats]),
         messageRequests: _deriveRequestItems(
           chats,

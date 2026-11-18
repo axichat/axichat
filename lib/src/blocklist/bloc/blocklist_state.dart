@@ -8,11 +8,15 @@ class BlocklistEntry {
     required this.address,
     required this.blockedAt,
     required this.transport,
+    this.accountJid,
+    this.canUnblock = true,
   });
 
+  final bool canUnblock;
   final String address;
   final DateTime blockedAt;
   final MessageTransport transport;
+  final String? accountJid;
 
   bool get isEmail => transport.isEmail;
 
@@ -32,12 +36,15 @@ class BlocklistAddressEntry {
     required this.address,
     required this.blockedAt,
     required this.entries,
+    this.accountLabel,
   });
 
   final String address;
   final DateTime blockedAt;
   final List<BlocklistEntry> entries;
+  final String? accountLabel;
 
+  bool get canUnblock => entries.every((entry) => entry.canUnblock);
   bool get hasEmail => entries.any((entry) => entry.isEmail);
 
   bool get hasXmpp => entries.any((entry) => entry.isXmpp);
@@ -80,6 +87,8 @@ final class BlocklistOperation extends Equatable {
     this.address,
     this.transport,
     this.targets = const <BlocklistTarget>[],
+    this.chatIds = const [],
+    this.xmppAccountJid,
   });
 
   const BlocklistOperation.block({
@@ -90,9 +99,6 @@ final class BlocklistOperation extends Equatable {
          address: address,
          transport: transport,
        );
-
-  const BlocklistOperation.blockMany({required List<BlocklistTarget> targets})
-    : this(type: BlocklistOperationType.blockMany, targets: targets);
 
   const BlocklistOperation.blockContact({
     required String address,
@@ -106,10 +112,12 @@ final class BlocklistOperation extends Equatable {
   const BlocklistOperation.unblock({
     required String address,
     required MessageTransport transport,
+    String? xmppAccountJid,
   }) : this(
          type: BlocklistOperationType.unblock,
          address: address,
          transport: transport,
+         xmppAccountJid: xmppAccountJid,
        );
 
   const BlocklistOperation.unblockContact({
@@ -128,6 +136,8 @@ final class BlocklistOperation extends Equatable {
   final String? address;
   final MessageTransport? transport;
   final List<BlocklistTarget> targets;
+  final List<String> chatIds;
+  final String? xmppAccountJid;
 
   bool get isBlock =>
       type == BlocklistOperationType.block ||
@@ -180,7 +190,14 @@ final class BlocklistOperation extends Equatable {
   }
 
   @override
-  List<Object?> get props => [type, address, transport, targets];
+  List<Object?> get props => [
+    type,
+    address,
+    transport,
+    targets,
+    chatIds,
+    xmppAccountJid,
+  ];
 }
 
 String? _normalizedBlocklistOperationAddress(
@@ -207,19 +224,19 @@ sealed class BlocklistState extends Equatable {
   final List<BlocklistEntry>? visibleItems;
   final List<Chat> candidateChats;
 
-  BlocklistEntry? entryForConversation(Chat chat) {
-    final peerJid = validatedBareAddress(chat.peerJid);
-    if (peerJid == null) return null;
-    for (final entry in items ?? const <BlocklistEntry>[]) {
-      if (entry.transport == chat.defaultTransport &&
-          entry.matchesAddress(peerJid)) {
-        return entry;
-      }
-    }
-    return null;
-  }
+  BlocklistEntry? entryForConversation(Chat chat) => blocklistEntryForChat(
+    chat: chat,
+    entries: items ?? const [],
+    canManageBlock: true,
+  );
 
   bool isUpdatingConversation(Chat chat) => switch (this) {
+    BlocklistLoading(:final operation) when operation.chatIds.isNotEmpty =>
+      operation.chatIds.contains(chat.chatId),
+    BlocklistLoading(:final operation) when operation.xmppAccountJid != null =>
+      operation.xmppAccountJid == chat.accountJid &&
+          chat.defaultTransport.isXmpp &&
+          operation.address == chat.peerJid,
     BlocklistLoading(:final operation) => operation.matches(
       address: chat.peerJid,
       transport: chat.defaultTransport,
@@ -227,26 +244,34 @@ sealed class BlocklistState extends Equatable {
     _ => false,
   };
 
+  bool isUpdatingEntry(BlocklistAddressEntry entry) => switch (this) {
+    BlocklistLoading(:final operation) when operation.isUnblockAll => true,
+    BlocklistLoading(:final operation) when operation.xmppAccountJid != null =>
+      entry.entries.any(
+        (item) =>
+            item.accountJid == operation.xmppAccountJid &&
+            item.address == operation.address,
+      ),
+    BlocklistLoading(:final operation) =>
+      entry.accountLabel == null && operation.matches(address: entry.address),
+    _ => false,
+  };
+
+  bool get hasUnavailableBlock =>
+      items?.any((entry) => !entry.canUnblock) == true;
+
   bool canManageBlockForChat(String chatId) =>
       candidateChats.any((chat) => chat.chatId == chatId);
-
-  List<BlocklistAddressEntry>? get visibleAddressItems {
-    final entries = visibleItems;
-    if (entries == null) {
-      return null;
-    }
-    return groupBlocklistEntries(entries);
-  }
 
   @override
   List<Object?> get props => [items, visibleItems, candidateChats];
 }
 
 List<BlocklistAddressEntry> groupBlocklistEntries(
-  Iterable<BlocklistEntry> entries,
-) {
-  final groups = <String, List<BlocklistEntry>>{};
-  final displayAddresses = <String, String>{};
+  Iterable<BlocklistEntry> entries, {
+  required String? principalJid,
+}) {
+  final groups = <(String?, String), List<BlocklistEntry>>{};
   for (final entry in entries) {
     final key =
         normalizedAddressKey(entry.address) ??
@@ -255,13 +280,21 @@ List<BlocklistAddressEntry> groupBlocklistEntries(
     if (key.isEmpty) {
       continue;
     }
-    groups.putIfAbsent(key, () => <BlocklistEntry>[]).add(entry);
-    displayAddresses.putIfAbsent(key, () => entry.address);
+    final accountLabel = entry.accountJid == principalJid
+        ? null
+        : entry.accountJid;
+    groups
+        .putIfAbsent((
+          accountLabel,
+          accountLabel == null ? key : entry.address,
+        ), () => [])
+        .add(entry);
   }
   final grouped = <BlocklistAddressEntry>[
     for (final item in groups.entries)
       BlocklistAddressEntry(
-        address: displayAddresses[item.key] ?? item.key,
+        address: item.value.first.address,
+        accountLabel: item.key.$1,
         blockedAt: item.value
             .map((entry) => entry.blockedAt)
             .reduce((a, b) => a.isAfter(b) ? a : b),
@@ -274,9 +307,15 @@ List<BlocklistAddressEntry> groupBlocklistEntries(
 List<BlocklistEntry> blocklistEntriesForAddress({
   required String address,
   required Iterable<BlocklistEntry> entries,
+  required String? principalJid,
 }) {
   return entries
-      .where((entry) => entry.matchesAddress(address))
+      .where(
+        (entry) =>
+            (entry.isEmail ||
+                sameBareAddress(entry.accountJid, principalJid)) &&
+            entry.matchesAddress(address),
+      )
       .toList(growable: false);
 }
 
@@ -285,13 +324,13 @@ BlocklistEntry? blocklistEntryForChat({
   required Iterable<BlocklistEntry> entries,
   required bool canManageBlock,
 }) {
-  if (chat.type != ChatType.chat || !canManageBlock) {
+  if (chat.type != ChatType.chat ||
+      chat.isDetachedArchive ||
+      (chat.defaultTransport.isEmail && !canManageBlock)) {
     return null;
   }
   if (chat.defaultTransport.isEmail) {
-    final normalizedCandidate = normalizedAddressValue(
-      chat.antiAbuseTargetAddress,
-    );
+    final normalizedCandidate = normalizedAddressValue(chat.peerJid);
     if (normalizedCandidate == null || normalizedCandidate.isEmpty) {
       return null;
     }
@@ -309,7 +348,9 @@ BlocklistEntry? blocklistEntryForChat({
   }
   for (final entry in entries) {
     if (entry.transport.isXmpp &&
-        normalizedAddressKey(entry.address) == chatBareJid) {
+        entry.accountJid != null &&
+        entry.accountJid == chat.accountJid &&
+        entry.address.toLowerCase() == chatBareJid) {
       return entry;
     }
   }
@@ -317,7 +358,9 @@ BlocklistEntry? blocklistEntryForChat({
 }
 
 enum BlocklistNoticeType {
+  accountUnavailable,
   emailRuleChanged,
+  changeUnconfirmed,
   invalidJid,
   blockFailed,
   blockMultipleFailed,

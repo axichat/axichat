@@ -3813,7 +3813,12 @@ extension ChatSpamActions on XmppBase {
         accountJid != null &&
         peerJid != null &&
         principalJid != null &&
-        (chat.defaultTransport.isEmail || accountJid == principalJid) &&
+        chat.accountJid == accountJid &&
+        chat.peerJid == peerJid &&
+        !peerJid.isDeltaPlaceholderJid &&
+        (chat.defaultTransport.isEmail ||
+            accountJid == principalJid ||
+            linkedBlockingManager(accountJid)?.ready == true) &&
         accountJid != peerJid;
   }
 

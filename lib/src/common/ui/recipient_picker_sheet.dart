@@ -46,6 +46,7 @@ class RecipientPickerSheet extends StatefulWidget {
     this.loading = false,
     this.errorText,
     this.chatCandidates,
+    this.useXmppChatTargets = false,
     this.databaseSuggestionAddresses,
     this.chatFilter,
     this.databaseSuggestionFilter,
@@ -69,6 +70,7 @@ class RecipientPickerSheet extends StatefulWidget {
   final bool loading;
   final String? errorText;
   final List<Chat>? chatCandidates;
+  final bool useXmppChatTargets;
   final List<String>? databaseSuggestionAddresses;
   final RecipientPickerChatFilter? chatFilter;
   final RecipientPickerAddressFilter? databaseSuggestionFilter;
@@ -226,6 +228,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   editingEnabled: !widget.loading,
                   recipients: _recipients,
                   availableChats: availableChats,
+                  useXmppChatTargets: widget.useXmppChatTargets,
                   rosterItems: rosterItems,
                   databaseSuggestionAddresses: suggestions,
                   selfJid: selfJid,

@@ -2629,16 +2629,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (accountJid == null || service == null) {
       return;
     }
+    LinkedXmppAccountStatus? previousStatus;
     _linkedXmppAccountStatusSubscription = service
         .watchStatus(accountJid)
-        .listen(
-          (status) => add(
+        .listen((status) {
+          add(
             _LinkedXmppAccountStatusUpdated(
               accountJid: accountJid,
               status: status,
+              statusChanged: previousStatus != status,
             ),
-          ),
-        );
+          );
+          previousStatus = status;
+        });
   }
 
   Future<void> _onLinkedXmppAccountStatusUpdated(
@@ -2660,12 +2663,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final sessionBecameAvailable =
         event.status == LinkedXmppAccountStatus.connected ||
         event.status == LinkedXmppAccountStatus.encryptionUnavailable;
-    if (state.xmppOmemoReady != omemoReady ||
+    final canManageBlock = _xmppService?.canManageChatBlock(chat) == true;
+    if (!event.statusChanged) {
+      if (state.canManageBlock != canManageBlock) {
+        emit(state.copyWith(canManageBlock: canManageBlock));
+      }
+      return;
+    }
+    if (state.canManageBlock != canManageBlock ||
+        state.xmppOmemoReady != omemoReady ||
         sessionBecameAvailable &&
             state.xmppHistoryPaginationState ==
                 ChatHistoryPaginationSourceState.temporarilyUnavailable) {
       emit(
         state.copyWith(
+          canManageBlock: canManageBlock,
           xmppOmemoReady: omemoReady,
           xmppHistoryPaginationState: sessionBecameAvailable
               ? _xmppPaginationStateFor(

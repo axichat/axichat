@@ -7152,6 +7152,12 @@ abstract class AppLocalizations {
   /// **'Unblocked {address}.'**
   String blocklistUnblocked(Object address);
 
+  /// No description provided for @blocklistChangeUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm the change. Check the blocklist when this account reconnects.'**
+  String get blocklistChangeUnconfirmed;
+
   /// No description provided for @blocklistBlockingUnsupported.
   ///
   /// In en, this message translates to:

@@ -1419,6 +1419,7 @@
       "address": {}
     }
   },
+  "blocklistChangeUnconfirmed": "Die Änderung konnte nicht bestätigt werden. Prüfe die Blockierliste, sobald dieses Konto wieder verbunden ist.",
   "blocklistBlockingUnsupported": "Der Server unterstützt das Blockieren nicht.",
   "blocklistUnblockingUnsupported": "Der Server unterstützt das Entsperren nicht.",
   "blocklistUnblockAllFailed": "Benutzer konnten nicht entsperrt werden. Bitte später erneut versuchen.",

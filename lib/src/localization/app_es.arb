@@ -1415,6 +1415,7 @@
       "address": {}
     }
   },
+  "blocklistChangeUnconfirmed": "No se pudo confirmar el cambio. Revisa la lista de bloqueos cuando esta cuenta vuelva a conectarse.",
   "blocklistBlockingUnsupported": "El servidor no admite el bloqueo.",
   "blocklistUnblockingUnsupported": "El servidor no admite el desbloqueo.",
   "blocklistUnblockAllFailed": "No se pudieron desbloquear los usuarios. Inténtalo de nuevo más tarde.",

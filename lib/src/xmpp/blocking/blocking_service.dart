@@ -103,7 +103,237 @@ final class SpamReportStanzaId {
   );
 }
 
+final class LinkedXmppBlockingManager extends mox.BlockingManager {
+  LinkedXmppBlockingManager({
+    required this.streamEpoch,
+    required this.save,
+    required this.onAvailabilityChanged,
+  });
+
+  final int? Function() streamEpoch;
+  final Future<void> Function(Set<String>) save;
+  final void Function() onAvailabilityChanged;
+  final AsyncQueue _operations = AsyncQueue();
+  static const _deadline = Duration(seconds: 15);
+  int? _readyEpoch;
+  int? _unsupportedEpoch;
+  Set<String> _jids = {};
+
+  bool get ready => _readyEpoch != null && _readyEpoch == streamEpoch();
+
+  bool blocksIncomingPeer(String jid) => ready && _jids.contains(jid);
+
+  @override
+  Future<bool> isSupported() async {
+    final attributes = getAttributes();
+    final disco = attributes.getManagerById<mox.DiscoManager>(mox.discoManager);
+    if (disco == null) throw XmppBlockUnavailableException();
+    final result = await disco.discoInfoQuery(
+      attributes.getConnectionSettings().serverJid,
+    );
+    if (!result.isType<mox.DiscoInfo>()) throw XmppBlockUnavailableException();
+    return result.get<mox.DiscoInfo>().features.contains(_blockingXmlns);
+  }
+
+  Future<mox.XMLNode> _request(mox.Stanza iq) async {
+    final response = await getAttributes()
+        .sendStanza(
+          mox.StanzaDetails(iq, bypassQueue: true, shouldEncrypt: false),
+        )
+        .timeout(_deadline);
+    if (response == null || response.attributes['type'] != 'result') {
+      throw XmppBlocklistException();
+    }
+    return response;
+  }
+
+  Future<void> refresh() {
+    final epoch = streamEpoch();
+    return _operations.run(() async {
+      if (epoch == null || epoch != streamEpoch()) return;
+      if (!ready && !await isSupported().timeout(_deadline)) {
+        if (epoch == streamEpoch()) _unsupportedEpoch = epoch;
+        return;
+      }
+      if (epoch != streamEpoch()) return;
+      await _refreshSnapshot(epoch);
+    });
+  }
+
+  Future<void> _refreshSnapshot(int epoch) async {
+    final previous = _jids;
+    final response = await _request(
+      mox.Stanza.iq(
+        type: 'get',
+        children: [mox.XMLNode.xmlns(tag: 'blocklist', xmlns: _blockingXmlns)],
+      ),
+    );
+    final list = response.firstTag('blocklist', xmlns: _blockingXmlns);
+    final jids = list == null ? null : _blockItems(list);
+    if (jids == null) throw XmppBlocklistException();
+    if (epoch != streamEpoch() || !identical(previous, _jids)) return;
+    final becameReady = !ready;
+    _jids = jids;
+    _readyEpoch = epoch;
+    _unsupportedEpoch = null;
+    try {
+      await save(jids);
+    } finally {
+      if (becameReady && ready) onAvailabilityChanged();
+    }
+  }
+
+  Set<String>? _blockItems(mox.XMLNode list) {
+    final jids = <String>{};
+    for (final item in list.findTags('item')) {
+      final jid = item.attributes['jid'];
+      final parsed = jid is String ? parseJid(jid) : null;
+      if (parsed == null) return null;
+      jids.add(
+        mox
+            .JID(
+              parsed.local.toLowerCase(),
+              parsed.domain.toLowerCase(),
+              parsed.resource,
+            )
+            .toString(),
+      );
+    }
+    return jids;
+  }
+
+  Future<void> setBlocked(String jid, {required bool blocked}) {
+    final epoch = streamEpoch();
+    return _operations.run(() async {
+      if (epoch != null &&
+          epoch == streamEpoch() &&
+          _unsupportedEpoch == epoch) {
+        throw XmppBlockUnsupportedException();
+      }
+      if (epoch == null || epoch != streamEpoch() || !ready) {
+        throw XmppBlockUnavailableException();
+      }
+      try {
+        await _request(
+          mox.Stanza.iq(
+            type: 'set',
+            children: [
+              mox.XMLNode.xmlns(
+                tag: blocked ? 'block' : 'unblock',
+                xmlns: _blockingXmlns,
+                children: [
+                  mox.XMLNode(tag: 'item', attributes: {'jid': jid}),
+                ],
+              ),
+            ],
+          ),
+        );
+      } on TimeoutException {
+        if (epoch == streamEpoch()) {
+          try {
+            await _refreshSnapshot(epoch);
+            if (epoch == streamEpoch() && _jids.contains(jid) == blocked) {
+              return;
+            }
+          } on TimeoutException {
+            throw XmppBlockUnconfirmedException();
+          } on SocketException {
+            throw XmppBlockUnconfirmedException();
+          } on XmppBlocklistException {
+            throw XmppBlockUnconfirmedException();
+          }
+        }
+        throw XmppBlockUnconfirmedException();
+      } on SocketException {
+        throw XmppBlockUnconfirmedException();
+      }
+      if (epoch != streamEpoch()) return;
+      if (blocked) {
+        _jids.add(jid);
+      } else {
+        _jids.remove(jid);
+      }
+      await save(_jids);
+    });
+  }
+
+  @override
+  List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
+    for (final tag in ['block', 'unblock'])
+      mox.StanzaHandler(
+        stanzaTag: 'iq',
+        tagName: tag,
+        tagXmlns: _blockingXmlns,
+        callback: _handlePush,
+      ),
+  ];
+
+  Future<mox.StanzaHandlerData> _handlePush(
+    mox.Stanza iq,
+    mox.StanzaHandlerData state,
+  ) async {
+    final account = getAttributes().getConnectionSettings().jid;
+    if (iq.type != 'set' ||
+        iq.id == null ||
+        (iq.from != null &&
+            iq.from != account.toBare().toString() &&
+            iq.from != account.domain)) {
+      return state;
+    }
+    if (ready) {
+      final block = iq.firstTag('block', xmlns: _blockingXmlns);
+      final unblock = iq.firstTag('unblock', xmlns: _blockingXmlns);
+      if (block != null && unblock == null) {
+        final added = _blockItems(block);
+        if (added != null && added.isNotEmpty) _jids = _jids.union(added);
+      } else if (unblock != null && block == null) {
+        final removed = _blockItems(unblock);
+        if (unblock.children.isEmpty) {
+          _jids = <String>{};
+        } else if (removed != null && removed.isNotEmpty) {
+          _jids = _jids.difference(removed);
+        }
+      }
+    }
+    await getAttributes().sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.iq(type: 'result', id: iq.id, to: iq.from),
+        awaitable: false,
+        shouldEncrypt: false,
+        bypassQueue: true,
+      ),
+    );
+    fireAndForget(refresh, operationName: 'LinkedXmppBlockingManager.refresh');
+    return state..done = true;
+  }
+}
+
 mixin BlockingService on XmppBase, BaseStreamService {
+  XmppConnection? _connectionForAccount(String accountJid);
+
+  Stream<List<({XmppPeerBlock entry, bool canUnblock})>>
+  accountBlocklistStream() =>
+      createSingleItemStream<
+        List<({XmppPeerBlock entry, bool canUnblock})>,
+        XmppDatabase
+      >(
+        watchFunction: (db) async => db
+            .watchAccountBlocklist()
+            .combineLatest(
+              _linkedBlockingChanges.stream.startWith(null),
+              (List<XmppPeerBlock> rows, _) => [
+                for (final row in rows)
+                  (
+                    entry: row,
+                    canUnblock:
+                        row.accountJid == myJid ||
+                        linkedBlockingManager(row.accountJid)?.ready == true,
+                  ),
+              ],
+            )
+            .distinct(listEquals),
+      );
+
   StreamController<anti_abuse.SpamSyncUpdate> _spamSyncUpdateController =
       StreamController<anti_abuse.SpamSyncUpdate>.broadcast();
   bool _spamSnapshotInFlight = false;
@@ -132,12 +362,29 @@ mixin BlockingService on XmppBase, BaseStreamService {
   Stream<anti_abuse.AddressBlockSyncUpdate> get addressBlockSyncUpdateStream =>
       _addressBlockSyncUpdateController.stream;
 
-  Stream<List<Chat>> principalBlocklistCandidateChatsStream() =>
+  var _linkedBlockingChanges = StreamController<void>.broadcast();
+
+  void notifyLinkedBlockingAvailability() {
+    if (!_linkedBlockingChanges.isClosed) _linkedBlockingChanges.add(null);
+  }
+
+  Stream<List<Chat>> blocklistCandidateChatsStream() =>
       createSingleItemStream<List<Chat>, XmppDatabase>(
-        watchFunction: (db) async => db.watchBlocklistCandidateChats(
-          principalJid: _principalXmppAccountJidForAction(),
-        ),
+        watchFunction: (db) async =>
+            db.watchBlocklistCandidateChats().combineLatest(
+              _linkedBlockingChanges.stream.startWith(null),
+              (List<Chat> chats, _) =>
+                  chats.where(_isBlocklistCandidate).toList(),
+            ),
       );
+
+  bool _isBlocklistCandidate(Chat chat) {
+    if (chat.type == ChatType.groupChat) {
+      return chat.defaultTransport.isEmail ||
+          chat.accountJid == myJid && isPrincipalXmppChatActionTarget(chat);
+    }
+    return canManageChatBlock(chat);
+  }
 
   void emitSpamSyncUpdate(anti_abuse.SpamSyncUpdate update) {
     if (_spamSyncUpdateController.isClosed) return;
@@ -594,8 +841,19 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<bool> isXmppChatPeerBlocked({required String chatId}) async {
-    final chat = await _principalXmppChatForAction(chatId);
-    return chat == null ? false : isJidBlocked(chat.peerJid!);
+    final db = await database;
+    final chat = await db.getChat(chatId);
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        !chat.defaultTransport.isXmpp) {
+      return false;
+    }
+    final account = validatedAccountAddress(chat.accountJid);
+    final peer = validatedBareAddress(chat.peerJid);
+    if (account == null || peer == null) {
+      throw StateError('Missing chat blocklist identity.');
+    }
+    return isXmppPeerBlocked(account, peer);
   }
 
   @override
@@ -1643,16 +1901,52 @@ mixin BlockingService on XmppBase, BaseStreamService {
     }
   }
 
+  Future<bool> _blocksIncomingXmppPeer(
+    String accountJid,
+    String peerJid,
+  ) async {
+    if (accountJid == _principalXmppAccountJidForAction()) {
+      return isJidBlocked(peerJid);
+    }
+    return linkedBlockingManager(accountJid)?.blocksIncomingPeer(peerJid) ==
+        true;
+  }
+
+  Future<bool> isXmppPeerBlocked(String accountJid, String peerJid) async {
+    if (accountJid == _principalXmppAccountJidForAction()) {
+      return isJidBlocked(peerJid);
+    }
+    return (await database).isLinkedXmppPeerBlocked(accountJid, peerJid);
+  }
+
+  @override
+  LinkedXmppBlockingManager? linkedBlockingManager(String accountJid) =>
+      accountJid == myJid
+      ? null
+      : _connectionForAccount(
+          accountJid,
+        )?.getManagerById<LinkedXmppBlockingManager>(mox.blockingManager);
+
+  Future<void> unblockAccountPeer({
+    required String accountJid,
+    required String jid,
+  }) async {
+    if (accountJid == _principalXmppAccountJidForAction()) {
+      await unblock(jid: jid);
+      return;
+    }
+    final manager = linkedBlockingManager(accountJid);
+    if (manager == null) throw XmppBlockUnavailableException();
+    await manager.setBlocked(jid, blocked: false);
+  }
+
   Future<void> block({required String jid}) async {
     _blockingLogger.info('Requesting to block $jid...');
     await _connection.block(jid);
   }
 
   Future<bool> blockXmppChatPeer({required String chatId}) async {
-    final chat = await _principalXmppChatForAction(chatId);
-    if (chat == null) return false;
-    await block(jid: chat.peerJid!);
-    return true;
+    return _setXmppChatBlocked(chatId, blocked: true);
   }
 
   Future<void> blockAndReport({
@@ -1712,9 +2006,33 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<bool> unblockXmppChatPeer({required String chatId}) async {
-    final chat = await _principalXmppChatForAction(chatId);
-    if (chat == null) return false;
-    await unblock(jid: chat.peerJid!);
+    return _setXmppChatBlocked(chatId, blocked: false);
+  }
+
+  Future<bool> _setXmppChatBlocked(
+    String chatId, {
+    required bool blocked,
+  }) async {
+    final epoch = lifecycleEpoch;
+    final chat = await (await database).getChat(chatId);
+    if (epoch != lifecycleEpoch ||
+        chat == null ||
+        chat.chatId != chatId ||
+        !chat.defaultTransport.isXmpp ||
+        !_isBlocklistCandidate(chat)) {
+      return false;
+    }
+    if (chat.accountJid == myJid) {
+      if (blocked) {
+        await block(jid: chat.peerJid!);
+      } else {
+        await unblock(jid: chat.peerJid!);
+      }
+    } else {
+      final manager = linkedBlockingManager(chat.accountJid!);
+      if (manager == null) return false;
+      await manager.setBlocked(chat.peerJid!, blocked: blocked);
+    }
     return true;
   }
 

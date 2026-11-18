@@ -66,6 +66,7 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
@@ -218,6 +219,10 @@ final class XmppPresenceException extends XmppException {}
 final class XmppBlocklistException extends XmppException {}
 
 final class XmppBlockUnsupportedException extends XmppException {}
+
+final class XmppBlockUnconfirmedException extends XmppException {}
+
+final class XmppBlockUnavailableException extends XmppException {}
 
 final class XmppSpamReportUnsupportedException extends XmppException {}
 
@@ -763,6 +768,8 @@ abstract interface class XmppBase {
   Future<V> _dbOpReturning<D extends Database, V>(
     FutureOr<V> Function(D) operation,
   );
+
+  LinkedXmppBlockingManager? linkedBlockingManager(String accountJid);
 
   String _principalXmppAccountJidForAction() {
     final principalJid = myJid;
@@ -5060,6 +5067,9 @@ class XmppService extends XmppBase
   }
 
   Future<void> _resetStreamControllers() async {
+    if (_linkedBlockingChanges.isClosed) {
+      _linkedBlockingChanges = StreamController<void>.broadcast();
+    }
     if (_messageRequestPolicyChanges.isClosed) {
       _messageRequestPolicyChanges =
           StreamController<UnknownSenderPolicy>.broadcast();
@@ -5101,6 +5111,7 @@ class XmppService extends XmppBase
   }
 
   Future<void> _closeStreamControllers() async {
+    await _linkedBlockingChanges.close();
     if (!_messageRequestPolicyChanges.isClosed) {
       await _messageRequestPolicyChanges.close();
     }

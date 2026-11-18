@@ -55,6 +55,36 @@ class LinkedXmppAccounts extends Table {
   ];
 }
 
+@DataClassName('LinkedXmppBlock')
+class LinkedXmppBlocks extends Table {
+  TextColumn get principalJid => text()();
+  TextColumn get accountJid => text()();
+  TextColumn get jid => text()();
+  DateTimeColumn get blockedAt =>
+      dateTime().clientDefault(() => DateTime.timestamp())();
+
+  @override
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid, jid};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (principal_jid, account_jid) '
+        'REFERENCES linked_xmpp_accounts (principal_jid, account_jid) '
+        'ON DELETE CASCADE',
+  ];
+}
+
+final class XmppPeerBlock {
+  const XmppPeerBlock({
+    required this.accountJid,
+    required this.jid,
+    required this.blockedAt,
+  });
+  final String accountJid;
+  final String jid;
+  final DateTime blockedAt;
+}
+
 @DataClassName('LinkedXmppMamSyncState')
 class LinkedXmppMamSyncStates extends Table {
   TextColumn get principalJid => text()();

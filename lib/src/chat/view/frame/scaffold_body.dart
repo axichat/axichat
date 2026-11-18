@@ -186,8 +186,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                     ),
                     SizedBox(height: context.spacing.s),
                   ],
-                  if (state.canManageBlock &&
-                      blocking.entryForConversation(chat) != null) ...[
+                  if (blocking.entryForConversation(chat) != null) ...[
                     Semantics(
                       liveRegion: true,
                       child: Text(

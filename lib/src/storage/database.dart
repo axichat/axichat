@@ -1382,9 +1382,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Chat>> getUnreadChatsForFolderBadges();
 
-  Stream<List<Chat>> watchBlocklistCandidateChats({
-    required String principalJid,
-  });
+  Stream<List<Chat>> watchBlocklistCandidateChats();
 
   Future<List<Chat>> getChatsByIds(Iterable<String> chatIds);
 
@@ -1630,6 +1628,12 @@ abstract interface class XmppDatabase implements Database {
     required int start,
     required int end,
   });
+
+  Stream<List<XmppPeerBlock>> watchAccountBlocklist();
+
+  Future<void> replaceLinkedXmppBlocks(String accountJid, Set<String> jids);
+
+  Future<bool> isLinkedXmppPeerBlocked(String accountJid, String peerJid);
 
   Future<bool> isJidBlocked(String jid);
 
@@ -1903,6 +1907,7 @@ extension SpamXmppDatabase on XmppDatabase {
   tables: [
     LegacyOmemoStates,
     LinkedXmppAccounts,
+    LinkedXmppBlocks,
     LinkedXmppMamSyncStates,
     LinkedXmppPendingMutations,
     Messages,
@@ -11297,17 +11302,12 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
-  Stream<List<Chat>> watchBlocklistCandidateChats({
-    required String principalJid,
-  }) {
+  Stream<List<Chat>> watchBlocklistCandidateChats() {
     return (select(chats)
           ..where(
             (table) =>
                 table.type.equals(ChatType.note.index).not() &
-                table.provisional.equals(false) &
-                (table.transport.equals(MessageTransport.email.index) |
-                    (table.accountJid.equals(principalJid) &
-                        table.transport.equals(MessageTransport.xmpp.index))),
+                table.provisional.equals(false),
           )
           ..orderBy([
             (table) => OrderingTerm(
@@ -14333,6 +14333,84 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) {
     return blocklistAccessor.selectAll();
   }
+
+  @override
+  Stream<List<XmppPeerBlock>> watchAccountBlocklist() =>
+      customSelect(
+            'SELECT ? AS account_jid, jid, blocked_at FROM blocklist '
+            'UNION ALL SELECT account_jid, jid, blocked_at FROM linked_xmpp_blocks '
+            'WHERE principal_jid = ?',
+            variables: [
+              Variable<String>(principalAccountJid),
+              Variable<String>(principalAccountJid),
+            ],
+            readsFrom: {blocklist, linkedXmppBlocks, linkedXmppAccounts},
+          )
+          .map(
+            (row) => XmppPeerBlock(
+              accountJid: row.read<String>('account_jid'),
+              jid: row.read<String>('jid'),
+              blockedAt: row.read<DateTime>('blocked_at'),
+            ),
+          )
+          .watch();
+
+  @override
+  Future<bool> isLinkedXmppPeerBlocked(
+    String accountJid,
+    String peerJid,
+  ) async =>
+      (await (select(linkedXmppBlocks)..where(
+            (row) =>
+                row.principalJid.equals(principalAccountJid) &
+                row.accountJid.equals(accountJid) &
+                row.jid.equals(peerJid),
+          ))
+          .getSingleOrNull()) !=
+      null;
+
+  @override
+  Future<void> replaceLinkedXmppBlocks(String accountJid, Set<String> jids) =>
+      transaction(() async {
+        if (await getLinkedXmppAccount(
+              principalJid: principalAccountJid,
+              accountJid: accountJid,
+            ) ==
+            null) {
+          return;
+        }
+        final existing =
+            (await (select(linkedXmppBlocks)..where(
+                      (row) =>
+                          row.principalJid.equals(principalAccountJid) &
+                          row.accountJid.equals(accountJid),
+                    ))
+                    .get())
+                .map((row) => row.jid)
+                .toSet();
+        final removed = existing.difference(jids);
+        await batch((batch) {
+          for (final group in _chunked(removed.toList(), batchSize: 900)) {
+            batch.deleteWhere(
+              linkedXmppBlocks,
+              (row) =>
+                  row.principalJid.equals(principalAccountJid) &
+                  row.accountJid.equals(accountJid) &
+                  row.jid.isIn(group),
+            );
+          }
+          for (final jid in jids.difference(existing)) {
+            batch.insert(
+              linkedXmppBlocks,
+              LinkedXmppBlocksCompanion.insert(
+                principalJid: principalAccountJid,
+                accountJid: accountJid,
+                jid: jid,
+              ),
+            );
+          }
+        });
+      });
 
   @override
   Future<bool> isJidBlocked(String jid) async {

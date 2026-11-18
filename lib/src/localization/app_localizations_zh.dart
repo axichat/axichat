@@ -3824,6 +3824,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get blocklistChangeUnconfirmed => '无法确认更改。请在此帐号重新连接后查看屏蔽列表。';
+
+  @override
   String get blocklistBlockingUnsupported => '服务器不支持屏蔽。';
 
   @override
@@ -13663,6 +13666,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String blocklistUnblocked(Object address) {
     return '已解除封鎖 $address。';
   }
+
+  @override
+  String get blocklistChangeUnconfirmed => '無法確認變更。請在此帳戶重新連線後查看封鎖名單。';
 
   @override
   String get blocklistBlockingUnsupported => '伺服器不支援封鎖。';

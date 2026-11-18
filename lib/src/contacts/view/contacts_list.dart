@@ -580,6 +580,7 @@ class _ContactListTileState extends State<_ContactListTile> {
     final contactBlocked = _contactBlockEntries(
       contact: contact,
       entries: blocklistItems,
+      principalJid: context.watch<BlocklistCubit>().principalJid,
     ).isNotEmpty;
     return ListItemPadding(
       padding: EdgeInsets.fromLTRB(
@@ -1039,6 +1040,7 @@ class _ContactDetailsSheet extends StatelessWidget {
           final contactBlocked = _contactBlockEntries(
             contact: currentContact,
             entries: blocklistItems,
+            principalJid: context.watch<BlocklistCubit>().principalJid,
           ).isNotEmpty;
           final emailEnabled = context.select<SettingsCubit, bool>(
             (cubit) => cubit.state.endpointConfig.smtpEnabled,
@@ -1951,6 +1953,7 @@ class _ContactDetailsActions extends StatelessWidget {
     final contactBlockEntries = _contactBlockEntries(
       contact: contact,
       entries: blocklistItems,
+      principalJid: context.watch<BlocklistCubit>().principalJid,
     );
     final contactBlocked = contactBlockEntries.isNotEmpty;
     final blockOperationInFlight =
@@ -2348,8 +2351,13 @@ List<Widget>? _contactTileIndicators(
 List<BlocklistEntry> _contactBlockEntries({
   required ContactDirectoryEntry contact,
   required Iterable<BlocklistEntry> entries,
+  required String? principalJid,
 }) {
-  return blocklistEntriesForAddress(address: contact.address, entries: entries);
+  return blocklistEntriesForAddress(
+    address: contact.address,
+    entries: entries,
+    principalJid: principalJid,
+  );
 }
 
 IconData _contactFolderRuleIcon(SystemMessageCollection collection) {

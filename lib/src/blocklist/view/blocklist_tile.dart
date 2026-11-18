@@ -19,11 +19,16 @@ class BlocklistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading &&
-          state.operation.matches(address: entry.address),
-      builder: (context, disabled) {
+    return BlocSelector<
+      BlocklistCubit,
+      BlocklistState,
+      ({bool busy, bool updating})
+    >(
+      selector: (state) => (
+        busy: state is BlocklistLoading,
+        updating: state.isUpdatingEntry(entry),
+      ),
+      builder: (context, action) {
         final normalizedJid = entry.address.normalizedJidKey;
         final avatarPath = normalizedJid == null
             ? null
@@ -52,14 +57,22 @@ class BlocklistTile extends StatelessWidget {
           ),
           leading: avatar,
           title: entry.address,
+          subtitle: entry.accountLabel,
           actions: [
             AxiIconButton.destructive(
               iconData: LucideIcons.shieldOff,
               semanticLabel: context.l10n.blocklistUnblock,
               tooltip: context.l10n.blocklistUnblock,
-              loading: disabled,
-              onPressed: disabled
+              loading: action.updating,
+              disabledReason: entry.canUnblock
                   ? null
+                  : context.l10n.senderActionUnavailable,
+              onPressed: action.busy || !entry.canUnblock
+                  ? null
+                  : entry.accountLabel != null
+                  ? () => context.read<BlocklistCubit>().unblock(
+                      entry: entry.entries.single,
+                    )
                   : () => context.read<BlocklistCubit>().unblockContact(
                       address: entry.address,
                       includeEmail: entry.hasEmail,

@@ -38,6 +38,7 @@ final class _LinkedXmppSession {
     required this.buildConnection,
     required this.buildEncryptionManagers,
     required this.onStatus,
+    required this.onBlockingAvailabilityChanged,
     required this.onMamSyncState,
   });
 
@@ -58,6 +59,7 @@ final class _LinkedXmppSession {
   )?
   buildEncryptionManagers;
   final void Function(LinkedXmppAccountStatus status) onStatus;
+  final void Function() onBlockingAvailabilityChanged;
   final void Function(LinkedXmppMamSyncState state) onMamSyncState;
   final Logger _log = Logger('LinkedXmppSession');
   final AsyncQueue _bootstrapOperations = AsyncQueue();
@@ -220,6 +222,15 @@ final class _LinkedXmppSession {
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
+        LinkedXmppBlockingManager(
+          streamEpoch: () =>
+              outboundConnection != null && messageService.myJid == principalJid
+              ? _negotiatedStreamEpoch
+              : null,
+          save: (jids) =>
+              database.replaceLinkedXmppBlocks(account.accountJid, jids),
+          onAvailabilityChanged: onBlockingAvailabilityChanged,
+        ),
         presenceManager,
         PubSubManager(),
         ...encryptionManagers,
@@ -586,11 +597,14 @@ final class _LinkedXmppSession {
   }) async {
     final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
     final disco = connection.getManagerById<mox.DiscoManager>(mox.discoManager);
-    if (manager == null || disco == null) {
-      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
-      return;
-    }
     try {
+      final blocking = connection.getManagerById<LinkedXmppBlockingManager>(
+        mox.blockingManager,
+      );
+      await blocking?.refresh();
+      if (!_isCurrentStream(streamEpoch) || manager == null || disco == null) {
+        return;
+      }
       final bareArchiveSupported = await disco.supportsFeature(
         mox.JID.fromString(account.accountJid).toBare(),
         mox.mamXmlns,

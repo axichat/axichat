@@ -47,6 +47,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
+    this.useXmppChatTargets = false,
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
     this.readOnly = false,
@@ -76,6 +77,7 @@ class RecipientChipsBar extends StatefulWidget {
   final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
+  final bool useXmppChatTargets;
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
@@ -297,6 +299,14 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             avatarPathsByJid: avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showAddress: _revealedAddressKeys.contains(recipient.key),
+            accountLabel:
+                widget.useXmppChatTargets &&
+                    recipient.target.configuredTransport ==
+                        MessageTransport.xmpp
+                ? (recipient.target.hasBackingChat
+                      ? recipient.target.chat!.accountJid
+                      : widget.selfJid)
+                : null,
             status: _statusFor(recipient),
             pendingRemoval: _pendingRemovalKey == recipient.key,
             onToggle:
@@ -808,14 +818,19 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       if (_isWelcomeThreadAddress(trimmed)) {
         return false;
       }
-      for (final target
-          in _availableAutocompleteChats.recipientSuggestionContacts(
+      final matches = _availableAutocompleteChats
+          .recipientSuggestionContacts(
             allowAddressTargets: true,
+            useXmppChatTargets: widget.useXmppChatTargets,
             shareSignatureEnabled: shareTokenSignatureEnabled,
-          )) {
-        if (target.chat == null && sameBareAddress(target.address, trimmed)) {
-          return _handleRecipientAdded(target);
-        }
+          )
+          .where((target) => sameBareAddress(target.composeAddress, trimmed));
+      if (widget.useXmppChatTargets && _hasXmppSuggestionFor(trimmed)) {
+        return matches.length == 1 &&
+            await _handleRecipientAdded(matches.single);
+      }
+      for (final target in matches) {
+        if (target.chat == null) return _handleRecipientAdded(target);
       }
       return _handleRecipientAdded(
         Contact.address(
@@ -867,6 +882,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return _availableAutocompleteChats
         .recipientSuggestionContacts(
           allowAddressTargets: widget.allowAddressTargets,
+          useXmppChatTargets: widget.useXmppChatTargets,
           shareSignatureEnabled: shareTokenSignatureEnabled,
         )
         .where((target) {
@@ -1180,6 +1196,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     const maxSuggestions = 8;
     final targets = candidates.recipientSuggestionContacts(
       allowAddressTargets: widget.allowAddressTargets,
+      useXmppChatTargets: widget.useXmppChatTargets,
       shareSignatureEnabled: shareTokenSignatureEnabled,
     );
 
@@ -1210,6 +1227,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         if (target.chat == null && sameBareAddress(target.address, address)) {
           return addTarget(target);
         }
+      }
+      if (widget.useXmppChatTargets && _hasXmppSuggestionFor(address)) {
+        return false;
       }
       return addTarget(
         Contact.address(
@@ -1273,8 +1293,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   Set<String> _recipientNormalizedKeys() {
     final keys = <String>{};
     for (final recipient in widget.recipients) {
-      keys.addAll(recipient.target.normalizedIdentityKeys);
       final chatId = recipient.target.chatId;
+      if (!widget.useXmppChatTargets || chatId == null) {
+        keys.addAll(recipient.target.normalizedIdentityKeys);
+      }
       if (chatId != null) keys.add('chat:$chatId');
     }
     return keys;
@@ -1285,10 +1307,20 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return chatId == null ? _normalizeAddress(target.address) : 'chat:$chatId';
   }
 
+  bool _hasXmppSuggestionFor(String address) => widget.availableChats.any(
+    (chat) =>
+        !chat.hidden &&
+        chat.defaultTransport.isXmpp &&
+        sameBareAddress(chat.peerJid, address),
+  );
+
   String? _chatSuggestionKey(Chat chat) =>
-      widget.allowAddressTargets && chat.type == ChatType.chat
-      ? _normalizeAddress(chat.peerJid)
-      : 'chat:${chat.chatId}';
+      chat.usesChatRecipient(
+        allowAddressTargets: widget.allowAddressTargets,
+        useXmppChatTargets: widget.useXmppChatTargets,
+      )
+      ? 'chat:${chat.chatId}'
+      : _normalizeAddress(chat.peerJid);
 
   bool _chatMatchesQuery(Chat chat, String query) {
     final title = chat.title.toLowerCase();
@@ -1310,6 +1342,7 @@ class _RecipientChip extends StatelessWidget {
     required this.showAddress,
     required this.onToggle,
     required this.onRemove,
+    this.accountLabel,
     this.pendingRemoval = false,
     this.status,
   });
@@ -1318,6 +1351,7 @@ class _RecipientChip extends StatelessWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
+  final String? accountLabel;
   final VoidCallback? onToggle;
   final VoidCallback? onRemove;
   final bool pendingRemoval;
@@ -1418,15 +1452,13 @@ class _RecipientChip extends StatelessWidget {
   }
 
   String _label(BuildContext context) {
-    if (showAddress) {
-      final address = recipient.target.composeAddress;
-      if (address == null) return context.l10n.recipientsFallbackLabel;
-      return address;
-    }
-    final displayName = recipient.target.displayName.trim();
-    return displayName.isNotEmpty
-        ? displayName
-        : context.l10n.recipientsFallbackLabel;
+    final label = showAddress
+        ? recipient.target.composeAddress
+        : recipient.target.displayName.trim();
+    final name = label == null || label.isEmpty
+        ? context.l10n.recipientsFallbackLabel
+        : label;
+    return accountLabel == null ? name : '$name · $accountLabel';
   }
 
   Color _chipColor(ShadColorScheme colors, bool colorfulAvatars) {

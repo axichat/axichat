@@ -4016,6 +4016,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get blocklistChangeUnconfirmed =>
+      'Couldn’t confirm the change. Check the blocklist when this account reconnects.';
+
+  @override
   String get blocklistBlockingUnsupported =>
       'Server does not support blocking.';
 

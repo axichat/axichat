@@ -5365,7 +5365,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final normalizedAccountJid = normalizedBareAddressValue(accountJid);
     if (normalizedAccountJid == null ||
-        !_connectionBelongsToAccount(connection, normalizedAccountJid)) {
+        !_connectionBelongsToAccount(connection, normalizedAccountJid) ||
+        await _isBlockedInboundSender(
+          event,
+          (jid) => _blocksIncomingXmppPeer(normalizedAccountJid, jid),
+          normalizedAccountJid,
+        )) {
       return;
     }
     await _acknowledgeMessageOnAccount(
@@ -5448,8 +5453,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (event.encryptionError != null) metadata = null;
     final principalAccountJid = myJid;
     final isPrincipalAccount = accountJid == principalAccountJid;
-    if (isPrincipalAccount &&
-        await _isBlockedInboundSender(event, isJidBlocked, accountJid)) {
+    if (await _isBlockedInboundSender(
+      event,
+      (jid) => _blocksIncomingXmppPeer(accountJid, jid),
+      accountJid,
+    )) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     final peerJid = _peerJidForEvent(event, accountJid: accountJid);
@@ -10437,6 +10445,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _XmppChatSendContext(chat: chat, connection: connection);
   }
 
+  @override
   XmppConnection? _connectionForAccount(String accountJid) {
     final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
     final principalJid = _validatedNormalizedBareJid(myJid);
@@ -18674,7 +18683,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     if (message.isFromAccount(accountJid)) return true;
-    if (accountJid == myJid && await isJidBlocked(peerJid)) {
+    if (await isXmppPeerBlocked(accountJid, peerJid)) {
       return false;
     }
     return switch (chat.attachmentAutoDownload) {
@@ -20776,7 +20785,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           normalizedBareAddressValue(peerJid) != peerJid) {
         return;
       }
-      final blocked = accountJid == myJid ? await isJidBlocked(peerJid) : false;
+      final blocked = await isXmppPeerBlocked(accountJid, peerJid);
       final allowed = allowsAttachmentAutoDownload(
         chat: chat,
         metadata: metadata,

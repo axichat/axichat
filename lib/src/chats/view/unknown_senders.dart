@@ -311,17 +311,17 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                             enabled:
                                 _pending == null &&
                                 blocking is! BlocklistLoading &&
-                                state.blockActionChatIds.contains(
+                                blocking.canManageBlockForChat(
                                   widget.chat.chatId,
                                 ),
                             disabledReason:
-                                state.blockActionChatIds.contains(
+                                blocking.canManageBlockForChat(
                                   widget.chat.chatId,
                                 )
                                 ? null
                                 : context.l10n.senderActionUnavailable,
                             description:
-                                state.blockActionChatIds.contains(
+                                blocking.canManageBlockForChat(
                                   widget.chat.chatId,
                                 )
                                 ? widget.chat.defaultTransport.isEmail

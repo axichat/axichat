@@ -1419,6 +1419,7 @@
       "address": {}
     }
   },
+  "blocklistChangeUnconfirmed": "无法确认更改。请在此帐号重新连接后查看屏蔽列表。",
   "blocklistBlockingUnsupported": "服务器不支持屏蔽。",
   "blocklistUnblockingUnsupported": "服务器不支持解除屏蔽。",
   "blocklistUnblockAllFailed": "无法解除屏蔽用户。请稍后重试。",

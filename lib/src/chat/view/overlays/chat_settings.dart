@@ -1261,9 +1261,7 @@ class _ChatSenderActions extends StatelessWidget {
                   if (!inSettings)
                     AxiMenuAction(
                       key: (chat.chatId, 'block'),
-                      label:
-                          state.canManageBlock &&
-                              blocking.entryForConversation(chat) != null
+                      label: blocking.entryForConversation(chat) != null
                           ? context.l10n.blocklistUnblock
                           : context.l10n.blocklistBlock,
                       icon: LucideIcons.ban,

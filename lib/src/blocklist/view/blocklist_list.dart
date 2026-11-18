@@ -75,7 +75,10 @@ class _BlocklistListState extends State<BlocklistList> {
               }
             }
             return _BlocklistListBody(
-              items: groupBlocklistEntries(visibleItems),
+              items: groupBlocklistEntries(
+                visibleItems,
+                principalJid: context.watch<BlocklistCubit>().principalJid,
+              ),
               avatarPathsByJid: avatarPathsByJid,
             );
           },

@@ -79,6 +79,7 @@ class _BlocklistAddSheet extends StatelessWidget {
               : null,
           onClose: onClose,
           chatCandidates: state.candidateChats,
+          useXmppChatTargets: true,
           databaseSuggestionAddresses: const <String>[],
           resolveRecipient: _resolveBlocklistTargetTransport,
           recipientKeyBuilder: _blocklistRecipientKey,
@@ -120,8 +121,8 @@ _selectedBlocklistTargets(List<ComposerRecipient> recipients) {
         );
       case MessageTransport.xmpp:
         final chatId = target.chatId;
-        if (chatId != null) {
-          xmppChatIds.add(chatId);
+        if (target.hasBackingChat) {
+          if (chatId != null) xmppChatIds.add(chatId);
           break;
         }
         final address = target.normalizedOrResolvedAddress;
@@ -138,6 +139,10 @@ _selectedBlocklistTargets(List<ComposerRecipient> recipients) {
 
 ComposerRecipientKey _blocklistRecipientKey(Contact target) {
   final transport = target.configuredTransport;
+  final chatId = target.chatId;
+  if (transport == MessageTransport.xmpp && chatId != null) {
+    return ComposerRecipientKey('xmpp-chat:$chatId');
+  }
   final address = switch (transport) {
     MessageTransport.email => normalizedAddressValue(target.resolvedAddress),
     MessageTransport.xmpp => normalizedAddressKey(target.resolvedAddress),
@@ -153,14 +158,17 @@ ComposerRecipientKey _blocklistRecipientKey(Contact target) {
 Future<Contact?> _resolveBlocklistTargetTransport(
   BuildContext context,
   Contact target,
-  String? _,
+  String? selfJid,
 ) async {
+  if (target.hasBackingChat) return target.chatId == null ? null : target;
   final address = target.resolvedAddress;
-  if (!target.needsTransportSelection || address == null || address.isEmpty) {
-    return target;
-  }
-  final transport = await _resolveBlocklistAddressTransport(context, address);
-  if (!context.mounted || transport == null) {
+  if (address == null || address.isEmpty) return null;
+  final transport =
+      target.configuredTransport ??
+      await _resolveBlocklistAddressTransport(context, address);
+  if (!context.mounted ||
+      transport == null ||
+      (transport.isXmpp && validatedAccountAddress(selfJid) == null)) {
     return null;
   }
   return target.withTransport(transport);
@@ -184,17 +192,17 @@ class BlocklistUnblockAllFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading && state.operation.isUnblockAll,
-      builder: (context, loading) {
+    return BlocBuilder<BlocklistCubit, BlocklistState>(
+      builder: (context, state) {
         return AxiFab(
           text: context.l10n.blocklistUnblockAll,
           iconData: LucideIcons.shieldOff,
           variant: AxiButtonVariant.destructive,
-          loading: loading,
-          tooltip: context.l10n.blocklistUnblockAll,
-          onPressed: loading
+          loading: state is BlocklistLoading && state.operation.isUnblockAll,
+          tooltip: state.hasUnavailableBlock
+              ? context.l10n.senderActionUnavailable
+              : context.l10n.blocklistUnblockAll,
+          onPressed: state is BlocklistLoading || state.hasUnavailableBlock
               ? null
               : () async {
                   if (await confirm(

@@ -4105,6 +4105,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get blocklistChangeUnconfirmed =>
+      'Die Änderung konnte nicht bestätigt werden. Prüfe die Blockierliste, sobald dieses Konto wieder verbunden ist.';
+
+  @override
   String get blocklistBlockingUnsupported =>
       'Der Server unterstützt das Blockieren nicht.';
 

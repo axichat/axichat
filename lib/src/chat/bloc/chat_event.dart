@@ -118,13 +118,15 @@ final class _LinkedXmppAccountStatusUpdated extends ChatEvent {
   const _LinkedXmppAccountStatusUpdated({
     required this.accountJid,
     required this.status,
+    required this.statusChanged,
   });
 
   final String accountJid;
   final LinkedXmppAccountStatus? status;
+  final bool statusChanged;
 
   @override
-  List<Object?> get props => [accountJid, status];
+  List<Object?> get props => [accountJid, status, statusChanged];
 }
 
 final class _ChatMessagePageEnrichmentRequested extends ChatEvent {
