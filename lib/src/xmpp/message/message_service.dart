@@ -8485,6 +8485,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _mamDiscoChatLimit = 500;
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
   Future<MamGlobalSyncOutcome>? _mamGlobalSyncFuture;
+  Future<MamGlobalSyncOutcome>? get _activeGlobalMamSync =>
+      _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
   Object? _mamGlobalSyncOwner;
   final Set<Completer<mox.MAMQueryResult?>> _mamStreamAbortWaiters =
@@ -9296,7 +9298,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
         operationName: _mamGlobalBootstrapOperationName,
         run: () async {
-          await syncGlobalMamCatchUp();
+          final runEpoch = _bootstrapOperationEpoch;
+          final outcome =
+              await (_activeGlobalMamSync ?? syncGlobalMamCatchUp());
+          if (_bootstrapRunAborted(runEpoch) ||
+              outcome == MamGlobalSyncOutcome.skippedInFlight) {
+            throw XmppAbortedException();
+          }
+          if (outcome == MamGlobalSyncOutcome.failed) {
+            throw XmppMessageException();
+          }
         },
       ),
     );
@@ -13115,8 +13126,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.info('Global MAM refresh skipped: no negotiated stream.');
       return MamGlobalSyncOutcome.failed;
     }
-    final activeSync = _mamGlobalSyncFuture;
-    if (activeSync != null && _mamGlobalSyncOwner != null) return activeSync;
+    final activeSync = _activeGlobalMamSync;
+    if (activeSync != null) return activeSync;
     if (_mamNegotiationResumed) {
       _log.info('Global MAM refresh skipped: stream resumed.');
       return MamGlobalSyncOutcome.skippedResumed;
