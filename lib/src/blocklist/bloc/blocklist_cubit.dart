@@ -606,6 +606,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (actionEpoch != _xmppService.lifecycleEpoch) {
       return EmailCoreBlockStateResult.superseded;
     }
+    if (!address.isValidEmailAddress) return EmailCoreBlockStateResult.applied;
     return _applyEmailBlocklistCoreState(address: address, blocked: false);
   }
 
@@ -927,7 +928,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     ];
     _emitLoading(operation: operation);
     try {
-      final addresses = await _xmppService.savedEmailBlockAddresses();
+      final addresses = await _xmppService.savedAddressBlocks();
       operation = BlocklistOperation(
         type: BlocklistOperationType.unblockAll,
         targets: [

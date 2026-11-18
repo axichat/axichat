@@ -65,6 +65,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
         'axichat_dc_get_provider_spam_state',
         'axichat_dc_get_provider_spam_states',
         'axichat_dc_queue_provider_spam_move',
+        'axichat_dc_get_address_block_states',
         'axichat_dc_get_msg_reply_headers',
         'axichat_dc_parse_mailbox_list',
       ]) {

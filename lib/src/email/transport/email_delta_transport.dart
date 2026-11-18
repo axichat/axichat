@@ -2962,107 +2962,45 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<bool> blockContact(String address, {int? accountId}) async {
+  Future<bool> blockContact(String address, {int? accountId}) =>
+      _setAddressBlocked(address, accountId: accountId, blocked: true);
+
+  @override
+  Future<bool> unblockContact(String address, {int? accountId}) =>
+      _setAddressBlocked(address, accountId: accountId, blocked: false);
+
+  Future<bool> _setAddressBlocked(
+    String address, {
+    required int? accountId,
+    required bool blocked,
+  }) async {
     final normalized = normalizedAddressValueOrEmpty(address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) {
-      return false;
-    }
+    if (!normalized.isValidEmailAddress) return false;
     await _ensureContextReady();
     final session = await _ensureSession(accountId: accountId);
     final context = session?.context;
-    if (context == null) {
-      return false;
-    }
-    final blockedIds = await _matchingBlockedContactIds(context, normalized);
-    final contactIds = await _matchingKnownContactIds(context, normalized);
-    final targetIds = {...blockedIds, ...contactIds};
-    if (targetIds.isEmpty) {
-      final contactId = await context.createContact(
+    if (context == null) return false;
+    final states = context.addressBlockStates(normalized);
+    if (states.isEmpty && blocked) {
+      final id = await context.createContact(
         address: normalized,
         displayName: normalized,
       );
-      await context.blockContact(contactId);
+      await context.blockContact(id);
     } else {
-      for (final contactId in targetIds) {
-        if (blockedIds.contains(contactId)) {
-          continue;
+      final changes = states.entries.where((entry) => entry.value != blocked);
+      if (changes.isEmpty) return true;
+      for (final entry in changes) {
+        if (blocked) {
+          await context.blockContact(entry.key);
+        } else {
+          await context.unblockContact(entry.key);
         }
-        await context.blockContact(contactId);
       }
     }
-    return (await _matchingBlockedContactIds(context, normalized)).isNotEmpty;
-  }
-
-  @override
-  Future<bool> unblockContact(String address, {int? accountId}) async {
-    final normalized = normalizedAddressValueOrEmpty(address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) {
-      return false;
-    }
-    await _ensureContextReady();
-    final session = await _ensureSession(accountId: accountId);
-    final context = session?.context;
-    if (context == null) {
-      return false;
-    }
-    final blockedIds = await _matchingBlockedContactIds(context, normalized);
-    if (blockedIds.isEmpty) {
-      final contactId = await context.lookupContactIdByAddress(normalized);
-      if (contactId == null) {
-        return true;
-      }
-      await context.unblockContact(contactId);
-      return (await _matchingBlockedContactIds(context, normalized)).isEmpty;
-    }
-    for (final contactId in blockedIds) {
-      await context.unblockContact(contactId);
-    }
-    return (await _matchingBlockedContactIds(context, normalized)).isEmpty;
-  }
-
-  Future<Set<int>> _matchingKnownContactIds(
-    DeltaContextHandle context,
-    String normalizedAddress,
-  ) async {
-    final ids = <int>{};
-    final lookupId = await context.lookupContactIdByAddress(normalizedAddress);
-    if (lookupId != null) {
-      ids.add(lookupId);
-    }
-    final contactIds = await context.getContactIds(
-      flags: DeltaContactListFlags.address,
-      query: normalizedAddress,
-    );
-    for (final contactId in contactIds) {
-      final contact = await context.getContact(contactId);
-      if (_contactMatchesAddress(contact, normalizedAddress)) {
-        ids.add(contactId);
-      }
-    }
-    return ids;
-  }
-
-  Future<Set<int>> _matchingBlockedContactIds(
-    DeltaContextHandle context,
-    String normalizedAddress,
-  ) async {
-    final ids = <int>{};
-    final blockedIds = await context.getBlockedContactIds();
-    for (final contactId in blockedIds) {
-      final contact = await context.getContact(contactId);
-      if (_contactMatchesAddress(contact, normalizedAddress)) {
-        ids.add(contactId);
-      }
-    }
-    return ids;
-  }
-
-  bool _contactMatchesAddress(DeltaContact? contact, String normalizedAddress) {
-    final address = contact?.address;
-    if (address == null || address.trim().isEmpty) {
-      return false;
-    }
-    return normalizedAddressValueOrEmpty(address) == normalizedAddress;
+    final result = context.addressBlockStates(normalized);
+    return (!blocked || result.isNotEmpty) &&
+        result.values.every((value) => value == blocked);
   }
 
   @override

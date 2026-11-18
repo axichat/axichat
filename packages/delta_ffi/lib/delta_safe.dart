@@ -1517,6 +1517,24 @@ class DeltaContextHandle implements ffi.Finalizable {
     return contactId == 0 ? null : contactId;
   }
 
+  Map<int, bool> addressBlockStates(String address) {
+    _ensureState(_opened, 'get address block states');
+    final getStates = loadDeltaLibrary().lookupFunction<
+        ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>),
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>)>('axichat_dc_get_address_block_states');
+    final raw = _withCString(
+        address,
+        (pointer) =>
+            _takeString(getStates(_context, pointer), bindings: _bindings));
+    if (raw == null) {
+      throw DeltaOperationException('Failed to read address block states');
+    }
+    final rows = jsonDecode(raw) as List;
+    return {for (final row in rows.cast<List>()) row[0] as int: row[1] as bool};
+  }
+
   Future<void> blockContact(int contactId) async {
     _setContactBlocked(contactId, blocked: true);
   }

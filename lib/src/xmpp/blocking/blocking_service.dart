@@ -312,8 +312,8 @@ mixin BlockingService on XmppBase, BaseStreamService {
   StreamController<anti_abuse.AddressBlockSyncUpdate>
   _addressBlockSyncUpdateController =
       StreamController<anti_abuse.AddressBlockSyncUpdate>.broadcast();
-  final _addressBlockPublicationQueue = AsyncQueue();
-  bool _addressBlockSnapshotInFlight = false;
+  var _addressBlockPublicationQueue = AsyncQueue();
+  int? _addressBlockSnapshotEpoch;
   String? _addressBlockSourceId;
   bool _pendingAddressBlockSyncLoaded = false;
   final Set<String> _pendingAddressBlockPublishes = <String>{};
@@ -361,13 +361,15 @@ mixin BlockingService on XmppBase, BaseStreamService {
       );
 
   Future<bool> syncAddressBlockSnapshot() async {
-    if (_addressBlockSnapshotInFlight) {
+    final epoch = lifecycleEpoch;
+    if (!protocolActionsReady) return false;
+    if (_addressBlockSnapshotEpoch == epoch) {
       return true;
     }
-    _addressBlockSnapshotInFlight = true;
+    _addressBlockSnapshotEpoch = epoch;
     try {
-      await database;
       await _ensurePendingAddressBlockSyncLoaded();
+      if (!_canPublishAddressBlocks(epoch)) return false;
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
@@ -376,15 +378,19 @@ mixin BlockingService on XmppBase, BaseStreamService {
       if (!decision.isAllowed) {
         return true;
       }
+      if (!_canPublishAddressBlocks(epoch)) return false;
       final manager = _addressBlockManager;
       if (manager == null) {
         return true;
       }
       await manager.ensureNode();
+      if (!_canPublishAddressBlocks(epoch)) return false;
       await manager.subscribe();
+      if (!_canPublishAddressBlocks(epoch)) return false;
       await _flushPendingAddressBlockSync();
+      if (!_canPublishAddressBlocks(epoch)) return false;
       final snapshot = await manager.fetchAllWithStatus();
-      if (!snapshot.isSuccess) {
+      if (!_canPublishAddressBlocks(epoch) || !snapshot.isSuccess) {
         return false;
       }
       await _ensureAddressBlockSnapshotMetaLoaded();
@@ -419,6 +425,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       final previousSnapshotIds = Set<String>.of(_addressBlockLastSnapshotIds);
 
       for (final entry in remoteByAddress.entries) {
+        if (!_canPublishAddressBlocks(epoch)) return false;
         final remoteAddress = entry.key;
         final remote = entry.value;
         if (_pendingAddressBlockRetractions.contains(remoteAddress)) {
@@ -458,6 +465,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       }
 
       for (final entry in localByAddress.entries) {
+        if (!_canPublishAddressBlocks(epoch)) return false;
         final address = entry.key;
         final local = entry.value;
         if (remoteByAddress.containsKey(address)) {
@@ -476,13 +484,14 @@ mixin BlockingService on XmppBase, BaseStreamService {
             address: address,
             blocked: false,
             updatedAt: snapshotTimestamp,
-            sourceId: await _ensureAddressBlockSourceId(),
+            sourceId: localSourceId,
             origin: anti_abuse.SyncOrigin.remote,
           );
           continue;
         }
         await publishAddressBlockSync(local);
       }
+      if (!_canPublishAddressBlocks(epoch)) return false;
       if (isSnapshotComplete) {
         await _persistAddressBlockSnapshotMeta(
           snapshotAt: snapshotTimestamp,
@@ -493,7 +502,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     } on XmppAbortedException {
       return false;
     } finally {
-      _addressBlockSnapshotInFlight = false;
+      if (_addressBlockSnapshotEpoch == epoch) {
+        _addressBlockSnapshotEpoch = null;
+      }
     }
   }
 
@@ -505,8 +516,10 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
+    final epoch = lifecycleEpoch;
     final updatedAt = DateTime.timestamp().toUtc();
     final sourceId = await _ensureAddressBlockSourceId();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     await _applyAddressBlockStatus(
       address: normalized,
       blocked: blocked,
@@ -514,22 +527,26 @@ mixin BlockingService on XmppBase, BaseStreamService {
       sourceId: sourceId,
       origin: anti_abuse.SyncOrigin.local,
     );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     if (blocked) {
       await _queueAddressBlockPublish(normalized);
     } else {
       await _queueAddressBlockRetraction(normalized);
     }
-    final epoch = lifecycleEpoch;
-    fireAndForget(() async {
-      if (epoch == lifecycleEpoch) await _flushPendingAddressBlockSync();
-    }, operationName: 'BlockingService.publishSavedAddressBlock');
+    if (_canPublishAddressBlocks(epoch)) {
+      fireAndForget(
+        _flushPendingAddressBlockSync,
+        operationName: 'BlockingService.publishSavedAddressBlock',
+      );
+    }
   }
 
-  Future<List<String>> savedEmailBlockAddresses() async =>
-      (await (await database).getAddressBlocks())
-          .map((entry) => entry.address)
-          .where((address) => address.isValidEmailAddress)
-          .toList(growable: false);
+  Future<List<String>> savedAddressBlocks() =>
+      _dbOpReturning<XmppDatabase, List<String>>(
+        (db) async => (await db.getAddressBlocks())
+            .map((entry) => entry.address)
+            .toList(growable: false),
+      );
 
   Future<void> clearAddressBlocks() async {
     final items = await _dbOpReturning<XmppDatabase, List<AddressBlockEntry>>(
@@ -710,6 +727,14 @@ mixin BlockingService on XmppBase, BaseStreamService {
     _blocklistSubscription = null;
     _blockedJids.clear();
     _blocklistCacheReady = false;
+    _pendingAddressBlockPublishes.clear();
+    _pendingAddressBlockRetractions.clear();
+    _pendingAddressBlockSyncLoaded = false;
+    _addressBlockSnapshotMetaLoaded = false;
+    _addressBlockLastSnapshotIds.clear();
+    _addressBlockLastSnapshotAt = null;
+    _addressBlockSourceId = null;
+    _addressBlockPublicationQueue = AsyncQueue();
     await super._reset();
   }
 
@@ -732,85 +757,23 @@ mixin BlockingService on XmppBase, BaseStreamService {
   ];
 
   Future<void> publishAddressBlockSync(AddressBlockEntry entry) async {
-    final normalized = _normalizeAddressBlockAddress(entry.address);
-    if (normalized == null || normalized.isEmpty) {
-      return;
-    }
-    if (!_connection.hasConnectionSettings) {
-      await _queueAddressBlockPublish(normalized);
-      return;
-    }
-    try {
-      final support = await refreshPubSubSupport();
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'address block sync',
-      );
-      if (!decision.isAllowed) {
-        await _queueAddressBlockPublish(normalized);
-        return;
-      }
-      final manager = _addressBlockManager;
-      if (manager == null) {
-        await _queueAddressBlockPublish(normalized);
-        return;
-      }
-      await manager.ensureNode();
-      final payload = AddressBlockSyncPayload(
-        address: normalized,
-        updatedAt: entry.blockedAt.toUtc(),
-        sourceId: _normalizeAddressBlockSourceId(entry.sourceId),
-      );
-      final published = await manager.publishBlock(payload);
-      if (published) {
-        await _clearPendingAddressBlockPublish(normalized);
-      } else {
-        await _queueAddressBlockPublish(normalized);
-      }
-    } on Exception {
-      await _queueAddressBlockPublish(normalized);
-    }
+    final epoch = lifecycleEpoch;
+    await _queueAddressBlockPublish(entry.address);
+    if (_canPublishAddressBlocks(epoch)) await _flushPendingAddressBlockSync();
   }
 
   Future<void> retractAddressBlockSync(String address) async {
-    final normalized = _normalizeAddressBlockAddress(address);
-    if (normalized == null || normalized.isEmpty) {
-      return;
-    }
-    if (!_connection.hasConnectionSettings) {
-      await _queueAddressBlockRetraction(normalized);
-      return;
-    }
-    try {
-      final support = await refreshPubSubSupport();
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'address block sync',
-      );
-      if (!decision.isAllowed) {
-        await _queueAddressBlockRetraction(normalized);
-        return;
-      }
-      final manager = _addressBlockManager;
-      if (manager == null) {
-        await _queueAddressBlockRetraction(normalized);
-        return;
-      }
-      final retracted = await manager.retractBlock(normalized);
-      if (retracted) {
-        await _clearPendingAddressBlockRetraction(normalized);
-      } else {
-        await _queueAddressBlockRetraction(normalized);
-      }
-    } on Exception {
-      await _queueAddressBlockRetraction(normalized);
-    }
+    final epoch = lifecycleEpoch;
+    await _queueAddressBlockRetraction(address);
+    if (_canPublishAddressBlocks(epoch)) await _flushPendingAddressBlockSync();
   }
 
   Future<void> _applyAddressBlockSyncUpdate(
     AddressBlockSyncPayload payload,
   ) async {
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) return;
     if (_pendingAddressBlockRetractions.contains(payload.address)) {
       await retractAddressBlockSync(payload.address);
       return;
@@ -819,12 +782,14 @@ mixin BlockingService on XmppBase, BaseStreamService {
     final localEntry = await _dbOpReturning<XmppDatabase, AddressBlockEntry?>(
       (db) => db.getAddressBlockEntry(payload.address),
     );
+    if (epoch != lifecycleEpoch) return;
     if (localEntry != null) {
       final decision = _resolveAddressBlockSyncDecision(
         local: localEntry,
         remote: payload,
         localSourceId: await _ensureAddressBlockSourceId(),
       );
+      if (epoch != lifecycleEpoch) return;
       switch (decision) {
         case _AddressBlockSyncDecision.applyRemote:
           await _applyAddressBlockStatus(
@@ -849,11 +814,15 @@ mixin BlockingService on XmppBase, BaseStreamService {
       sourceId: payload.sourceId,
       origin: anti_abuse.SyncOrigin.remote,
     );
-    await _clearPendingAddressBlockPublish(payload.address);
+    if (epoch == lifecycleEpoch) {
+      await _clearPendingAddressBlockPublish(payload.address);
+    }
   }
 
   Future<void> _applyAddressBlockSyncRetraction(String address) async {
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) return;
     final normalized = _normalizeAddressBlockAddress(address);
     if (normalized == null || normalized.isEmpty) {
       return;
@@ -864,18 +833,23 @@ mixin BlockingService on XmppBase, BaseStreamService {
     final localEntry = await _dbOpReturning<XmppDatabase, AddressBlockEntry?>(
       (db) => db.getAddressBlockEntry(normalized),
     );
+    if (epoch != lifecycleEpoch) return;
     if (localEntry == null) {
       await _clearPendingAddressBlockRetraction(normalized);
       return;
     }
+    final sourceId = await _ensureAddressBlockSourceId();
+    if (epoch != lifecycleEpoch) return;
     await _applyAddressBlockStatus(
       address: normalized,
       blocked: false,
       updatedAt: DateTime.timestamp().toUtc(),
-      sourceId: await _ensureAddressBlockSourceId(),
+      sourceId: sourceId,
       origin: anti_abuse.SyncOrigin.remote,
     );
-    await _clearPendingAddressBlockRetraction(normalized);
+    if (epoch == lifecycleEpoch) {
+      await _clearPendingAddressBlockRetraction(normalized);
+    }
   }
 
   _AddressBlockSyncDecision _resolveAddressBlockSyncDecision({
@@ -912,7 +886,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
-    await _dbOp<XmppDatabase>((db) async {
+    await _dbOpReturning<XmppDatabase, void>((db) async {
       if (blocked) {
         await db.addAddressBlock(
           normalized,
@@ -944,30 +918,24 @@ mixin BlockingService on XmppBase, BaseStreamService {
 
   Future<String> _ensureAddressBlockSourceId() async {
     final cached = _addressBlockSourceId;
-    if (cached != null && cached.trim().isNotEmpty) {
-      return cached;
-    }
-    final stored = await _dbOpReturning<XmppStateStore, String?>(
-      (ss) async => ss.read(key: _addressBlockSyncSourceKey) as String?,
-    );
-    final trimmed = stored?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      _addressBlockSourceId = trimmed;
-      return trimmed;
-    }
-    final generated = uuid.v4();
-    await _dbOp<XmppStateStore>(
-      (ss) async => ss.write(key: _addressBlockSyncSourceKey, value: generated),
-    );
-    _addressBlockSourceId = generated;
-    return generated;
+    if (cached != null) return cached;
+    return _dbOpReturning<XmppStateStore, String>((ss) async {
+      final stored = (ss.read(key: _addressBlockSyncSourceKey) as String?)
+          ?.trim();
+      if (stored != null && stored.isNotEmpty) {
+        return _addressBlockSourceId = stored;
+      }
+      final generated = uuid.v4();
+      await ss.write(key: _addressBlockSyncSourceKey, value: generated);
+      return _addressBlockSourceId = generated;
+    });
   }
 
   Future<void> _ensurePendingAddressBlockSyncLoaded() async {
     if (_pendingAddressBlockSyncLoaded) {
       return;
     }
-    await _dbOp<XmppStateStore>((ss) async {
+    await _dbOpReturning<XmppStateStore, void>((ss) {
       final rawPublishes =
           (ss.read(key: _addressBlockPendingPublishesKey) as List?)
               ?.cast<Object?>();
@@ -980,15 +948,15 @@ mixin BlockingService on XmppBase, BaseStreamService {
       _pendingAddressBlockRetractions
         ..clear()
         ..addAll(_normalizeAddressBlockSyncIds(rawRetractions));
-    }, awaitDatabase: true);
-    _pendingAddressBlockSyncLoaded = true;
+      _pendingAddressBlockSyncLoaded = true;
+    });
   }
 
   Future<void> _ensureAddressBlockSnapshotMetaLoaded() async {
     if (_addressBlockSnapshotMetaLoaded) {
       return;
     }
-    await _dbOp<XmppStateStore>((ss) async {
+    await _dbOpReturning<XmppStateStore, void>((ss) {
       final rawTimestamp = ss.read(key: _addressBlockSnapshotAtKey);
       final rawIds = (ss.read(key: _addressBlockSnapshotIdsKey) as List?)
           ?.cast<Object?>();
@@ -996,8 +964,8 @@ mixin BlockingService on XmppBase, BaseStreamService {
       _addressBlockLastSnapshotIds
         ..clear()
         ..addAll(_normalizeAddressBlockSyncIds(rawIds));
-    }, awaitDatabase: true);
-    _addressBlockSnapshotMetaLoaded = true;
+      _addressBlockSnapshotMetaLoaded = true;
+    });
   }
 
   DateTime? _parseAddressBlockSnapshotAt(Object? raw) {
@@ -1090,7 +1058,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     _pendingAddressBlockRetractions.remove(normalized);
     _pendingAddressBlockPublishes.add(normalized);
     await _persistPendingAddressBlockSync();
@@ -1101,7 +1071,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     _pendingAddressBlockPublishes.remove(normalized);
     _pendingAddressBlockRetractions.add(normalized);
     await _persistPendingAddressBlockSync();
@@ -1112,7 +1084,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final removed = _pendingAddressBlockPublishes.remove(normalized);
     if (!removed) {
       return;
@@ -1125,7 +1099,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (normalized == null || normalized.isEmpty) {
       return;
     }
+    final epoch = lifecycleEpoch;
     await _ensurePendingAddressBlockSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final removed = _pendingAddressBlockRetractions.remove(normalized);
     if (!removed) {
       return;
@@ -1133,16 +1109,21 @@ mixin BlockingService on XmppBase, BaseStreamService {
     await _persistPendingAddressBlockSync();
   }
 
+  bool _canPublishAddressBlocks(int epoch) =>
+      epoch == lifecycleEpoch && protocolActionsReady;
+
   Future<void> _flushPendingAddressBlockSync() {
     final epoch = lifecycleEpoch;
     return _addressBlockPublicationQueue.run(() async {
-      if (epoch == lifecycleEpoch) await _publishPendingAddressBlocks(epoch);
+      if (_canPublishAddressBlocks(epoch)) {
+        await _publishPendingAddressBlocks(epoch);
+      }
     });
   }
 
   Future<void> _publishPendingAddressBlocks(int epoch) async {
     await _ensurePendingAddressBlockSyncLoaded();
-    if (epoch != lifecycleEpoch ||
+    if (!_canPublishAddressBlocks(epoch) ||
         _pendingAddressBlockPublishes.isEmpty &&
             _pendingAddressBlockRetractions.isEmpty) {
       return;
@@ -1152,7 +1133,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       supported: support.canUsePepNodes,
       featureLabel: 'address block sync',
     );
-    if (epoch != lifecycleEpoch || !decision.isAllowed) {
+    if (!_canPublishAddressBlocks(epoch) || !decision.isAllowed) {
       return;
     }
     final manager = _addressBlockManager;
@@ -1165,10 +1146,10 @@ mixin BlockingService on XmppBase, BaseStreamService {
       growable: false,
     );
     for (final address in pendingRetractions) {
-      if (epoch != lifecycleEpoch) return;
+      if (!_canPublishAddressBlocks(epoch)) return;
       if (!_pendingAddressBlockRetractions.contains(address)) continue;
       final retracted = await manager.retractBlock(address);
-      if (retracted && epoch == lifecycleEpoch) {
+      if (retracted && _canPublishAddressBlocks(epoch)) {
         _pendingAddressBlockRetractions.remove(address);
       }
     }
@@ -1177,11 +1158,11 @@ mixin BlockingService on XmppBase, BaseStreamService {
       growable: false,
     );
     for (final address in pendingPublishes) {
-      if (epoch != lifecycleEpoch) return;
+      if (!_canPublishAddressBlocks(epoch)) return;
       final localEntry = await _dbOpReturning<XmppDatabase, AddressBlockEntry?>(
         (db) => db.getAddressBlockEntry(address),
       );
-      if (epoch != lifecycleEpoch) return;
+      if (!_canPublishAddressBlocks(epoch)) return;
       if (localEntry == null) {
         _pendingAddressBlockPublishes.remove(address);
         continue;
@@ -1193,12 +1174,14 @@ mixin BlockingService on XmppBase, BaseStreamService {
           sourceId: _normalizeAddressBlockSourceId(localEntry.sourceId),
         ),
       );
-      if (published && epoch == lifecycleEpoch) {
+      if (published && _canPublishAddressBlocks(epoch)) {
         _pendingAddressBlockPublishes.remove(address);
       }
     }
 
-    if (epoch == lifecycleEpoch) await _persistPendingAddressBlockSync();
+    if (_canPublishAddressBlocks(epoch)) {
+      await _persistPendingAddressBlockSync();
+    }
   }
 
   Future<void> requestBlocklist() async {

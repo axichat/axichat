@@ -1704,6 +1704,35 @@ pub unsafe extern "C" fn axichat_dc_get_msg_rfc724_mid(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_address_block_states(
+    context: *mut dc_context_t,
+    address: *const c_char,
+) -> *mut c_char {
+    if context.is_null() || address.is_null() {
+        return ptr::null_mut();
+    }
+    let Ok(address) = CStr::from_ptr(address).to_str() else {
+        return ptr::null_mut();
+    };
+    let result = _block_on((&*context).sql().query_map_vec(
+        "SELECT id, blocked FROM contacts WHERE addr = ? COLLATE NOCASE",
+        (address,),
+        |row| Ok((row.get::<_, contact::ContactId>(0)?, row.get::<_, bool>(1)?)),
+    ));
+    match result {
+        Ok(rows) => {
+            let states: Vec<_> = rows
+                .into_iter()
+                .filter(|(id, _)| !id.is_special())
+                .map(|(id, blocked)| (id.to_u32(), blocked))
+                .collect();
+            _string_to_c(json!(states).to_string())
+        }
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_get_msg_ids_by_rfc724_mid(
     context: *mut dc_context_t,
     msg_id: u32,
@@ -2136,6 +2165,39 @@ mod tests {
         let headers = unsafe { CStr::from_ptr(raw) }.to_str().unwrap().to_owned();
         unsafe { dc_str_unref(raw) };
         Some(headers)
+    }
+
+    #[test]
+    fn address_block_lookup_includes_every_exact_contact() {
+        let (context, _, db_dir) = receive_reply_fixture(
+            "address-blocks", "me@example.org",
+            b"From: sample@example.org\r\nTo: me@example.org\r\nMessage-ID: <block-fixture@example.org>\r\n\r\nFixture.",
+        );
+        _block_on(context.sql().execute(
+            "INSERT INTO contacts (addr, fingerprint, blocked) VALUES
+             ('peer@example.org', '', 1), ('peer@example.org', 'AABB', 0),
+             ('other-peer@example.org', 'CCDD', 0)",
+            (),
+        ))
+        .unwrap();
+        let address = CString::new("PEER@example.org").unwrap();
+        let raw = unsafe {
+            axichat_dc_get_address_block_states(
+                (&context as *const Context).cast_mut(),
+                address.as_ptr(),
+            )
+        };
+        assert!(!raw.is_null());
+        let mut rows: Vec<(u32, bool)> =
+            serde_json::from_slice(unsafe { CStr::from_ptr(raw) }.to_bytes()).unwrap();
+        unsafe { dc_str_unref(raw) };
+        rows.sort_unstable();
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].0, rows[1].0);
+        assert!(rows[0].1);
+        assert!(!rows[1].1);
+        drop(context);
+        std::fs::remove_dir_all(db_dir).unwrap();
     }
 
     #[test]

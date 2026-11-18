@@ -8184,34 +8184,16 @@ class EmailService {
           transport: transport,
         );
         var complete = bindings.complete;
-        if (targets.isEmpty) return current() && complete;
-        for (final account in bindings.accounts) {
-          if (!current()) return false;
-          try {
-            final ids = await transport.getBlockedContactIds(
-              accountId: account.deltaAccountId,
-            );
-            final blocked = <String>{};
-            for (final id in ids) {
-              if (!current()) return false;
-              final contact = await transport.getContact(
-                id,
-                accountId: account.deltaAccountId,
-              );
-              final address = normalizedAddressValue(contact?.address);
-              if (address == null) {
-                complete = false;
-              } else {
-                blocked.add(address);
-              }
+        for (final target in targets.entries) {
+          var appliedEverywhere = bindings.complete;
+          for (final account in bindings.accounts) {
+            if (!current()) return false;
+            if (await db.isEmailAddressBlocked(target.key) != target.value) {
+              appliedEverywhere = false;
+              break;
             }
-            for (final target in targets.entries) {
-              if (!current()) return false;
-              if (blocked.contains(target.key) == target.value) continue;
-              if (await db.isEmailAddressBlocked(target.key) != target.value) {
-                continue;
-              }
-              if (!current()) return false;
+            if (!current()) return false;
+            try {
               final applied = await _guardDeltaOperation(
                 operation: 'reconcile email block',
                 body: () => target.value
@@ -8224,22 +8206,25 @@ class EmailService {
                         accountId: account.deltaAccountId,
                       ),
               );
-              if (!applied) complete = false;
+              if (!applied) appliedEverywhere = false;
+            } on DeltaChatException {
+              appliedEverywhere = false;
+            } on DeltaSafeException {
+              appliedEverywhere = false;
+            } on EmailServiceException {
+              appliedEverywhere = false;
+            } on EmailDeltaWorkerRuntimeException {
+              appliedEverywhere = false;
             }
-          } on DeltaChatException {
-            complete = false;
-          } on DeltaSafeException {
-            complete = false;
-          } on EmailServiceException {
-            complete = false;
-          } on EmailDeltaWorkerRuntimeException {
-            complete = false;
           }
-        }
-        if (complete && current()) {
-          for (final entry in unblocks.entries) {
-            if (!current()) return false;
-            await db.confirmEmailUnblock(entry.key, entry.value);
+          if (!current()) return false;
+          if (!appliedEverywhere) {
+            complete = false;
+            continue;
+          }
+          final revision = unblocks[target.key];
+          if (revision != null) {
+            await db.confirmEmailUnblock(target.key, revision);
           }
         }
         return complete && current();
