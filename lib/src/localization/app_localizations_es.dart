@@ -9,6 +9,20 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String emailBlockRuleRemoved(String address, String scope) {
+    return 'Se quitó el bloqueo de $address ($scope).';
+  }
+
+  @override
+  String emailBlockRuleRemovedStillBlocked(
+    String address,
+    String scope,
+    String remaining,
+  ) {
+    return 'Se quitó el bloqueo de $address ($scope). Sigue bloqueado en $remaining.';
+  }
+
+  @override
   String get emailInternetMessageIdLabel => 'Message-ID';
 
   @override

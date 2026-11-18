@@ -1,4 +1,6 @@
 {
+  "emailBlockRuleRemoved": "Die Sperre für {address} ({scope}) wurde aufgehoben.",
+  "emailBlockRuleRemovedStillBlocked": "Die Sperre für {address} ({scope}) wurde aufgehoben. Weiterhin gesperrt auf {remaining}.",
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Neu",
   "emailBlockMailboxDescription": "Gilt für {mailbox}.",

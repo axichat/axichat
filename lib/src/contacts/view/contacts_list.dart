@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -45,9 +46,8 @@ Future<void> showContactDetailsSheet({
   required ContactDirectoryEntry contact,
 }) async {
   final locate = context.read;
-  final emailService =
-      !contact.isXmppOnly &&
-          locate<SettingsCubit>().state.endpointConfig.smtpEnabled
+  final emailEnabled = locate<SettingsCubit>().state.endpointConfig.smtpEnabled;
+  final emailService = !contact.isXmppOnly && emailEnabled
       ? _maybeLocateEmailService(locate)
       : null;
   final details = MultiBlocProvider(
@@ -56,6 +56,8 @@ Future<void> showContactDetailsSheet({
       BlocProvider.value(value: locate<ContactsCubit>()),
       BlocProvider.value(value: locate<ProfileCubit>()),
       BlocProvider.value(value: locate<BlocklistCubit>()),
+      if (contact.hasEmailContact && emailEnabled)
+        BlocProvider.value(value: locate<ChatsCubit>()),
       BlocProvider.value(value: locate<FoldersCubit>()),
       if (emailService != null)
         BlocProvider(
@@ -1908,17 +1910,31 @@ class _ContactDetailsActions extends StatelessWidget {
   }
 
   Future<void> _blockContact(BuildContext context) async {
-    final mailbox = contact.hasEmailContact
+    final transport = switch ((
+      contact.hasXmppRoster,
+      contact.hasEmailContact && emailEnabled,
+    )) {
+      (true, true) => await showTransportChoiceDialog(
+        context,
+        address: contact.address,
+        title: context.l10n.blocklistChooseTarget,
+        message: contact.address,
+      ),
+      (true, false) => MessageTransport.xmpp,
+      (false, true) => MessageTransport.email,
+      (false, false) => null,
+    };
+    if (transport == null || !context.mounted) return;
+    final mailbox = transport.isEmail
         ? await chooseBlockMailbox(context)
         : null;
-    if (!context.mounted || (contact.hasEmailContact && mailbox == null)) {
+    if (!context.mounted || (transport.isEmail && mailbox == null)) {
       return;
     }
-    await context.read<BlocklistCubit>().blockContact(
+    await context.read<BlocklistCubit>().block(
       mailbox: mailbox,
       address: contact.address,
-      includeEmail: contact.hasEmailContact,
-      includeXmpp: contact.hasXmppRoster,
+      transport: transport,
     );
   }
 
@@ -1940,7 +1956,14 @@ class _ContactDetailsActions extends StatelessWidget {
                       AxiListButton(
                         onPressed: () => Navigator.of(dialogContext).pop(entry),
                         child: Text(
-                          '${entry.transport.menuLabel(dialogContext.l10n)} · ${entry.accountJid ?? dialogContext.l10n.chatsAllAccounts}',
+                          [
+                            entry.transport.menuLabel(dialogContext.l10n),
+                            entry.accountJid ??
+                                dialogContext.l10n.chatsAllAccounts,
+                            if (entry.isXmpp &&
+                                addressResourcePart(entry.address) != null)
+                              entry.address,
+                          ].join(' · '),
                         ),
                       ),
                   ],
@@ -1998,6 +2021,8 @@ class _ContactDetailsActions extends StatelessWidget {
       principalJid: context.watch<BlocklistCubit>().principalJid,
     );
     final contactBlocked = contactBlockEntries.isNotEmpty;
+    final blockUnavailable =
+        !contactBlocked && !contact.hasXmppRoster && !emailEnabled;
     final blockOperationInFlight =
         blocklistState is BlocklistLoading &&
         blocklistState.operation.matches(address: contact.address);
@@ -2145,7 +2170,13 @@ class _ContactDetailsActions extends StatelessWidget {
                     ? AxiButtonVariant.ghost
                     : AxiButtonVariant.destructiveGhost,
                 loading: blockOperationInFlight,
-                onPressed: disabled || blocklistState is BlocklistLoading
+                disabledReason: blockUnavailable
+                    ? l10n.conversationAccountUnavailable
+                    : null,
+                onPressed:
+                    disabled ||
+                        blockUnavailable ||
+                        blocklistState is BlocklistLoading
                     ? null
                     : contactBlocked
                     ? () => _unblockContact(context, contactBlockEntries)
@@ -2172,7 +2203,13 @@ class _ContactDetailsActions extends StatelessWidget {
             AxiButton.destructive(
               widthBehavior: AxiButtonWidth.expand,
               loading: blockOperationInFlight,
-              onPressed: disabled || blocklistState is BlocklistLoading
+              disabledReason: blockUnavailable
+                  ? l10n.conversationAccountUnavailable
+                  : null,
+              onPressed:
+                  disabled ||
+                      blockUnavailable ||
+                      blocklistState is BlocklistLoading
                   ? null
                   : contactBlocked
                   ? () => _unblockContact(context, contactBlockEntries)

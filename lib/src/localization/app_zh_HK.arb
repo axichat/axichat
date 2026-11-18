@@ -1,4 +1,6 @@
 {
+  "emailBlockRuleRemoved": "已移除對 {address} 的封鎖（{scope}）。",
+  "emailBlockRuleRemovedStillBlocked": "已移除對 {address} 的封鎖（{scope}）。以下帳戶仍封鎖此寄件者：{remaining}。",
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "新訊息",
   "emailBlockAllAccountsDescription": "適用於 Axichat 中所有電郵帳戶的此寄件者。",

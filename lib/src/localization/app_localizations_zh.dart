@@ -9,6 +9,20 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String emailBlockRuleRemoved(String address, String scope) {
+    return '已移除对 $address 的屏蔽（$scope）。';
+  }
+
+  @override
+  String emailBlockRuleRemovedStillBlocked(
+    String address,
+    String scope,
+    String remaining,
+  ) {
+    return '已移除对 $address 的屏蔽（$scope）。仍在以下账户中屏蔽此发件人：$remaining。';
+  }
+
+  @override
   String get emailInternetMessageIdLabel => 'Message-ID';
 
   @override
@@ -9921,6 +9935,20 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String emailBlockRuleRemoved(String address, String scope) {
+    return '已移除對 $address 的封鎖（$scope）。';
+  }
+
+  @override
+  String emailBlockRuleRemovedStillBlocked(
+    String address,
+    String scope,
+    String remaining,
+  ) {
+    return '已移除對 $address 的封鎖（$scope）。以下帳戶仍封鎖此寄件者：$remaining。';
+  }
 
   @override
   String get emailInternetMessageIdLabel => 'Message-ID';

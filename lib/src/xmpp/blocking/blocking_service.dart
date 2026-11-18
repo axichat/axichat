@@ -952,6 +952,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
         await db.removeAddressBlock(normalized);
       }
     });
+    scheduleForegroundNotificationSnapshotPublish();
     emitAddressBlockSyncUpdate(
       anti_abuse.AddressBlockSyncUpdate(
         address: normalized,

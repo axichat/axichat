@@ -95,7 +95,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     privateContactRecords,
     privateContactDetailFields,
     roster,
-    blocklist,
     emailBlocklist,
   };
 
@@ -302,10 +301,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
                         messages.senderJid.lower(),
                   ),
             ),
-          ) &
-          notExistsQuery(
-            select(blocklist)
-              ..where((entry) => entry.jid.equalsExp(chats.peerJid)),
           ) &
           messages.retracted.equals(false) &
           messages.providerSpam.equals(false) &

@@ -105,6 +105,22 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @emailBlockRuleRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed the block for {address} ({scope}).'**
+  String emailBlockRuleRemoved(String address, String scope);
+
+  /// No description provided for @emailBlockRuleRemovedStillBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed the block for {address} ({scope}). Still blocked on {remaining}.'**
+  String emailBlockRuleRemovedStillBlocked(
+    String address,
+    String scope,
+    String remaining,
+  );
+
   /// No description provided for @emailInternetMessageIdLabel.
   ///
   /// In en, this message translates to:

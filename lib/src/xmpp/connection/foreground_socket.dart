@@ -1878,7 +1878,7 @@ final class ForegroundSocketMessageExtractor {
     )) {
       return null;
     }
-    if (!isGroupConversation && snapshot.blocksInboundSender(from)) {
+    if (snapshot.blocksInboundSender(from)) {
       return null;
     }
 

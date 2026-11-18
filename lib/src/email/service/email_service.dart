@@ -8201,10 +8201,16 @@ class EmailService {
           generation: generation,
           transport: transport,
         );
+        final localMailboxes = {
+          for (final account in bindings.accounts) account.address,
+        };
         var complete = bindings.complete;
         for (final target in targets.entries) {
           if (!current()) return false;
           final rule = EmailBlockRule.fromId(target.key)!;
+          if (rule.mailbox != null && !localMailboxes.contains(rule.mailbox)) {
+            continue;
+          }
           final result = await _applyEmailBlocklistCoreState(
             rule: rule,
             blocked: target.value,

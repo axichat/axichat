@@ -402,6 +402,8 @@ final class BlocklistNotice extends Equatable {
     this.type, {
     this.address,
     this.count,
+    this.removedEmailRule,
+    this.remainingEmailScopes = const [],
     this.emailProjectionPending = false,
   });
 
@@ -409,9 +411,18 @@ final class BlocklistNotice extends Equatable {
   final bool emailProjectionPending;
   final String? address;
   final int? count;
+  final BlocklistTarget? removedEmailRule;
+  final List<String?> remainingEmailScopes;
 
   @override
-  List<Object?> get props => [type, address, count, emailProjectionPending];
+  List<Object?> get props => [
+    type,
+    address,
+    count,
+    emailProjectionPending,
+    removedEmailRule,
+    remainingEmailScopes,
+  ];
 }
 
 final class BlocklistAvailable extends BlocklistState {

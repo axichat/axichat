@@ -1,4 +1,6 @@
 {
+  "emailBlockRuleRemoved": "已移除对 {address} 的屏蔽（{scope}）。",
+  "emailBlockRuleRemovedStillBlocked": "已移除对 {address} 的屏蔽（{scope}）。仍在以下账户中屏蔽此发件人：{remaining}。",
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "新消息",
   "emailBlockMailboxDescription": "适用于 {mailbox}。",

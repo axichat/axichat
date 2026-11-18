@@ -1292,9 +1292,13 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       final epoch = context.read<BlocklistCubit>().sessionEpoch;
                       ShadToaster.maybeOf(context)?.show(
                         FeedbackToast.success(
-                          message: notice.emailProjectionPending
-                              ? context.l10n.emailBlockProjectionPending
-                              : notice.resolve(context.l10n),
+                          message: [
+                            if (!notice.emailProjectionPending ||
+                                notice.removedEmailRule != null)
+                              notice.resolve(context.l10n),
+                            if (notice.emailProjectionPending)
+                              context.l10n.emailBlockProjectionPending,
+                          ].join(' '),
                           actionLabel:
                               notice.emailProjectionPending && operation != null
                               ? context.l10n.commonRetry

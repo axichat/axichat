@@ -1,4 +1,6 @@
 {
+  "emailBlockRuleRemoved": "Le blocage de {address} ({scope}) a été levé.",
+  "emailBlockRuleRemovedStillBlocked": "Le blocage de {address} ({scope}) a été levé. Le blocage reste actif sur {remaining}.",
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Nouveaux",
   "emailBlockMailboxDescription": "S’applique à {mailbox}.",

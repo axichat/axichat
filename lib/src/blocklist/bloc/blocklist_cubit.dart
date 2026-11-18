@@ -36,13 +36,30 @@ extension BlocklistNoticeLocalization on BlocklistNotice {
     BlocklistNoticeType.blockedMultiple => l10n.blocklistBlockedMultiple(
       count ?? 0,
     ),
-    BlocklistNoticeType.unblocked => l10n.blocklistUnblocked(address ?? ''),
+    BlocklistNoticeType.unblocked => _unblockedMessage(l10n),
     BlocklistNoticeType.blockUnsupported => l10n.blocklistBlockingUnsupported,
     BlocklistNoticeType.unblockUnsupported =>
       l10n.blocklistUnblockingUnsupported,
     BlocklistNoticeType.unblockAllFailed => l10n.blocklistUnblockAllFailed,
     BlocklistNoticeType.unblockAllSuccess => l10n.blocklistUnblockAllSuccess,
   };
+
+  String _unblockedMessage(AppLocalizations l10n) {
+    final rule = removedEmailRule;
+    if (rule == null) return l10n.blocklistUnblocked(address ?? '');
+    final scope = rule.mailbox ?? l10n.chatsAllAccounts;
+    if (remainingEmailScopes.isEmpty) {
+      return l10n.emailBlockRuleRemoved(rule.address, scope);
+    }
+    final remaining = remainingEmailScopes.contains(null)
+        ? l10n.chatsAllAccounts
+        : remainingEmailScopes.join(', ');
+    return l10n.emailBlockRuleRemovedStillBlocked(
+      rule.address,
+      scope,
+      remaining,
+    );
+  }
 }
 
 class BlocklistCubit extends Cubit<BlocklistState>
@@ -711,6 +728,23 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   int get sessionEpoch => _xmppService.lifecycleEpoch;
+
+  BlocklistNotice _emailRuleRemovedNotice(
+    BlocklistTarget target, {
+    required bool pending,
+  }) => BlocklistNotice(
+    BlocklistNoticeType.unblocked,
+    address: target.address,
+    removedEmailRule: target,
+    remainingEmailScopes: [
+      for (final entry in state.items ?? const <BlocklistEntry>[])
+        if (entry.isEmail &&
+            entry.address == target.address &&
+            entry.accountJid != target.mailbox)
+          entry.accountJid,
+    ],
+    emailProjectionPending: pending,
+  );
 
   Future<void> retryEmailProjection(
     BlocklistOperation operation, {
@@ -1410,7 +1444,17 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }) {
     emit(
       BlocklistSuccess(
-        notice,
+        switch (operation.targets) {
+          [final target]
+              when notice.type == BlocklistNoticeType.unblocked &&
+                  operation.type == BlocklistOperationType.unblock &&
+                  target.transport.isEmail =>
+            _emailRuleRemovedNotice(
+              target,
+              pending: notice.emailProjectionPending,
+            ),
+          _ => notice,
+        },
         operation: operation,
         items: state.items,
         visibleItems: state.visibleItems,

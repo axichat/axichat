@@ -1,4 +1,8 @@
 {
+  "emailBlockRuleRemoved": "Removed the block for {address} ({scope}).",
+  "@emailBlockRuleRemoved": {"placeholders":{"address":{"type":"String"},"scope":{"type":"String"}}},
+  "emailBlockRuleRemovedStillBlocked": "Removed the block for {address} ({scope}). Still blocked on {remaining}.",
+  "@emailBlockRuleRemovedStillBlocked": {"placeholders":{"address":{"type":"String"},"scope":{"type":"String"},"remaining":{"type":"String"}}},
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "New",
   "emailBlockMailboxDescription": "Applies to {mailbox}.",
