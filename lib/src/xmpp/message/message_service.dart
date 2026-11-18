@@ -2656,7 +2656,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       var existingDraft = id == null
           ? null
           : await _dbOpReturning<XmppDatabase, Draft?>((db) => db.getDraft(id));
-      if (existingDraft != null) {
+      if (existingDraft != null && existingDraft.causalToken == null) {
         existingDraft = await _ensureDraftReplicaValue(existingDraft);
       }
       if (baseCausalToken != null &&
@@ -2669,7 +2669,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           'Existing draft save requires its causal token.',
         );
       }
-      if (baseCausalToken != null && baseCausalToken.reviewedRevision == null) {
+      final opened = baseCausalToken?.headDot;
+      if (baseCausalToken != null && opened == null) {
         throw DraftMutationException.staleEditor;
       }
       final actorId = await _ensureDraftSourceId();
@@ -2722,16 +2723,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   draftSyncId,
                 );
                 if (kind != _DraftSaveKind.edit &&
-                    id != null &&
-                    !_canPrepareDraftSend(
-                      current,
-                      baseCausalToken!,
-                      currentHeads,
-                      actorId,
-                    )) {
+                    opened != null &&
+                    ((current != null && current.draftSyncId != draftSyncId) ||
+                        !currentHeads.any(
+                          (head) =>
+                              head.fullContext.contains(opened) &&
+                              (current != null ||
+                                  head.kind == DraftReplicaKind.sent),
+                        ))) {
                   throw DraftMutationException.staleEditor;
                 }
-                final opened = baseCausalToken?.headDot;
                 final editorRevision = currentHeads
                     .where((head) => head.dot == opened)
                     .firstOrNull;
@@ -2927,11 +2928,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ...draftSave.retiredMetadataIds,
         },
       );
-      if (kind == _DraftSaveKind.edit && baseCausalToken != null) {
-        return draftSave.draft.copyWith(
-          editorOpeningRevision: baseCausalToken.reviewedRevision,
-        );
-      }
       return draftSave.draft;
     } finally {
       if (kind == _DraftSaveKind.edit) {
@@ -3213,37 +3209,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     _scheduleDraftSync(result.value.draftSyncId);
     return removed;
-  }
-
-  bool _canPrepareDraftSend(
-    Draft? current,
-    DraftCausalToken token,
-    List<DraftReplicaValue> heads,
-    String actorId,
-  ) {
-    final opened = token.headDot;
-    final reviewed = token.reviewedRevision;
-    if (opened == null ||
-        reviewed == null ||
-        current == null ||
-        current.draftSyncId != token.draftId ||
-        current.draftCausalContext.nextCounter(actorId) !=
-            token.context.nextCounter(actorId) ||
-        !heads.any((head) => head.fullContext.contains(opened))) {
-      return false;
-    }
-    for (final head in heads) {
-      final sent = head.sentRevisions;
-      if (sent.contains(opened) || sent.contains(reviewed)) {
-        return false;
-      }
-      if (token.context.contains(head.dot)) continue;
-      final document = head.document;
-      if (document == null || !document.mayHaveBeenSent) continue;
-      final attempt = document.lastSendAttempt;
-      if (attempt == null || !token.context.contains(attempt)) return false;
-    }
-    return true;
   }
 
   Future<List<DraftReplicaValue>> loadDraftConflictHeads(int id) async {
