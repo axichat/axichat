@@ -174,23 +174,12 @@ final class DraftCausalToken {
     required this.context,
     required Iterable<String> headItemIds,
     this.mayHaveBeenSent = false,
-    this.editorOpeningRevision,
   }) : headItemIds = Set<String>.unmodifiable(headItemIds);
 
   final String draftId;
   final DraftCausalContext context;
   final Set<String> headItemIds;
   final bool mayHaveBeenSent;
-
-  final DraftDot? editorOpeningRevision;
-
-  DraftDot? get reviewedRevision => switch (editorOpeningRevision) {
-    null => headDot,
-    final DraftDot opening
-        when opening.counter > 0 && context.contains(opening) =>
-      opening,
-    _ => null,
-  };
 
   DraftDot? get headDot {
     if (headItemIds.length != 1) return null;
@@ -210,7 +199,6 @@ final class DraftCausalToken {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DraftCausalToken &&
-          editorOpeningRevision == other.editorOpeningRevision &&
           other.draftId == draftId &&
           other.context == context &&
           other.mayHaveBeenSent == mayHaveBeenSent &&
@@ -222,7 +210,6 @@ final class DraftCausalToken {
     draftId,
     context,
     mayHaveBeenSent,
-    editorOpeningRevision,
     Object.hashAll(headItemIds.toList(growable: false)..sort()),
   );
 }
@@ -2271,7 +2258,6 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     required String draftSourceId,
     @Default(DraftCausalContext.empty()) DraftCausalContext draftCausalContext,
     @Default(<String>[]) List<String> draftHeadItemIds,
-    DraftDot? editorOpeningRevision,
     @Default('') String draftConflictSearchText,
     @Default(false) bool draftConflictHasAttachments,
     @Default(<DraftRecipientData>[]) List<DraftRecipientData> draftRecipients,
@@ -2311,7 +2297,6 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       draftId: draftId,
       context: draftCausalContext,
       headItemIds: headIds,
-      editorOpeningRevision: editorOpeningRevision,
       mayHaveBeenSent: mayHaveBeenSent,
     );
   }
