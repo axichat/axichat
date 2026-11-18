@@ -31,7 +31,18 @@ Future<T?> showAdaptiveBottomSheet<T>({
   double? dialogMaxWidth,
   double? dialogMaxHeightFraction,
   EdgeInsetsGeometry? surfacePadding,
+  AxiModalRouteGroup? routeGroup,
 }) {
+  final group =
+      routeGroup ??
+      context.getInheritedWidgetOfExactType<_AxiModalRouteGroupScope>()?.group;
+  if (group?._dismissed == true) return Future<T?>.value();
+  final WidgetBuilder routeBuilder = group == null
+      ? builder
+      : (_) => _AxiModalRouteGroupScope(
+          group: group,
+          child: Builder(builder: builder),
+        );
   final commandSurface = preferDialogOnMobile
       ? CommandSurface.menu
       : resolveCommandSurface(context);
@@ -51,24 +62,29 @@ Future<T?> showAdaptiveBottomSheet<T>({
   final double resolvedDialogMaxWidth = dialogMaxWidth ?? sizing.dialogMaxWidth;
   final double resolvedDialogMaxHeightFraction =
       dialogMaxHeightFraction ?? sizing.dialogMaxHeightFraction;
-  final bool shouldRequestFocus =
-      requestFocus ??
-      Navigator.of(
-        context,
-        rootNavigator: useRootNavigator,
-      ).widget.requestFocus;
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
 
   if (commandSurface == CommandSurface.sheet) {
-    return showModalBottomSheet<T>(
-      context: context,
+    final localizations = MaterialLocalizations.of(context);
+    final route = ModalBottomSheetRoute<T>(
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
       isScrollControlled: isScrollControlled,
       useSafeArea: useSafeArea,
       showDragHandle: false,
       enableDrag: enableDrag,
       isDismissible: isDismissible,
       backgroundColor: Colors.transparent,
-      barrierColor: barrierColor,
-      useRootNavigator: useRootNavigator,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+      modalBarrierColor:
+          barrierColor ??
+          context.materialTheme.bottomSheetTheme.modalBarrierColor,
       requestFocus: requestFocus,
       builder: (sheetContext) {
         final bool transparentSurface = resolvedBackground.a == 0;
@@ -82,7 +98,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
           showDragHandle: showDragHandle,
           showCloseButton: showCloseButton,
           onClose: () => Navigator.of(sheetContext).maybePop(),
-          child: Builder(builder: builder),
+          child: Builder(builder: routeBuilder),
         );
         final Widget surface = SizedBox(
           width: double.infinity,
@@ -109,6 +125,8 @@ Future<T?> showAdaptiveBottomSheet<T>({
         );
       },
     );
+    group?._track(route);
+    return navigator.push(route);
   }
 
   return showFadeScaleDialog<T>(
@@ -120,6 +138,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
     requestFocus: requestFocus,
     initialFocusNode: initialFocusNode,
     semanticsLabel: semanticsLabel,
+    onRouteCreated: group?._track,
     builder: (dialogContext) {
       final mediaQuery = MediaQuery.of(dialogContext);
       final Size size = mediaQuery.size;
@@ -127,7 +146,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
         showCloseButton: showCloseButton,
         showDragHandle: false,
         onClose: () => Navigator.of(dialogContext).maybePop(),
-        child: builder(dialogContext),
+        child: routeBuilder(dialogContext),
       );
       final Widget constrainedChild = ConstrainedBox(
         constraints: BoxConstraints(
@@ -150,6 +169,43 @@ Future<T?> showAdaptiveBottomSheet<T>({
       );
     },
   );
+}
+
+class AxiModalRouteGroup {
+  final List<Route<dynamic>> _routes = [];
+  Route<dynamic>? _rootRoute;
+  bool _dismissed = false;
+
+  void _track(Route<dynamic> route) {
+    _rootRoute ??= route;
+    _routes.add(route);
+    route.popped.then<void>((_) => _routes.remove(route));
+  }
+
+  void dismiss() {
+    if (_dismissed) return;
+    _dismissed = true;
+    for (final route in _routes.reversed.toList()) {
+      final navigator = route.navigator;
+      if (navigator == null || !navigator.mounted || !route.isActive) continue;
+      if (identical(route, _rootRoute) && route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
+    }
+    _rootRoute = null;
+  }
+}
+
+class _AxiModalRouteGroupScope extends InheritedWidget {
+  const _AxiModalRouteGroupScope({required this.group, required super.child});
+
+  final AxiModalRouteGroup group;
+
+  @override
+  bool updateShouldNotify(_AxiModalRouteGroupScope oldWidget) =>
+      group != oldWidget.group;
 }
 
 class _AxiSheetChrome extends StatelessWidget {

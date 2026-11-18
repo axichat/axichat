@@ -1088,16 +1088,12 @@ Future<void> showQuickAddModal({
       : QuickAddModalSurface.dialog;
   final responsive = ResponsiveHelper.spec(context);
   final BuildContext modalContext = context.calendarModalContext;
-  VoidCallback? dismissRoute;
+  final routeGroup = AxiModalRouteGroup();
   var ownerBecameInactive = false;
-  var dismissalRequested = false;
   void handleOwnerActivityChanged() {
     if (ownerActive?.value != false) return;
     ownerBecameInactive = true;
-    final dismiss = dismissRoute;
-    if (dismiss != null) {
-      scheduleMicrotask(dismiss);
-    }
+    scheduleMicrotask(routeGroup.dismiss);
   }
 
   ownerActive?.addListener(handleOwnerActivityChanged);
@@ -1112,27 +1108,9 @@ Future<void> showQuickAddModal({
           responsive.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth,
       showCloseButton: false,
       useRootNavigator: true,
-      builder: (sheetContext) {
-        final route = ModalRoute.of(sheetContext);
-        final navigator = Navigator.of(sheetContext);
-        void dismiss() {
-          if (dismissalRequested ||
-              !navigator.mounted ||
-              route == null ||
-              !route.isActive) {
-            return;
-          }
-          dismissalRequested = true;
-          if (route.isCurrent) {
-            navigator.pop();
-          } else {
-            navigator.removeRoute(route);
-          }
-        }
-
-        dismissRoute = dismiss;
+      routeGroup: routeGroup,
+      builder: (_) {
         if (ownerBecameInactive) {
-          scheduleMicrotask(dismiss);
           return const SizedBox.shrink();
         }
         final modal = QuickAddModal(
@@ -1143,7 +1121,7 @@ Future<void> showQuickAddModal({
           locationHelper: locationHelper,
           initialValidationMessage: initialValidationMessage,
           hasCalendarBloc: locateCalendarBloc != null,
-          onDismiss: dismiss,
+          onDismiss: routeGroup.dismiss,
         );
         if (locateCalendarBloc == null) {
           return modal;
@@ -1156,5 +1134,6 @@ Future<void> showQuickAddModal({
     );
   } finally {
     ownerActive?.removeListener(handleOwnerActivityChanged);
+    routeGroup.dismiss();
   }
 }

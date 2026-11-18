@@ -27,6 +27,7 @@ Future<T?> showFadeScaleDialog<T>({
   bool? requestFocus,
   FocusNode? initialFocusNode,
   String? semanticsLabel,
+  void Function(Route<T>)? onRouteCreated,
 }) {
   final Color resolvedBarrierColor = barrierColor ?? context.dialogBarrierColor;
   final String resolvedBarrierLabel =
@@ -36,16 +37,11 @@ Future<T?> showFadeScaleDialog<T>({
       ? Duration.zero
       : transitionDuration ?? baseAnimationDuration;
   final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
-  final bool shouldRequestFocus =
-      requestFocus ??
-      Navigator.of(
-        context,
-        rootNavigator: useRootNavigator,
-      ).widget.requestFocus;
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
   final settingsCubit = context.read<SettingsCubit>();
 
-  return showGeneralDialog<T>(
-    context: context,
+  final route = RawDialogRoute<T>(
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       final Widget child = BlocProvider<SettingsCubit>.value(
         value: settingsCubit,
@@ -65,8 +61,7 @@ Future<T?> showFadeScaleDialog<T>({
     barrierColor: resolvedBarrierColor,
     barrierDismissible: barrierDismissible,
     barrierLabel: resolvedBarrierLabel,
-    useRootNavigator: useRootNavigator,
-    routeSettings: routeSettings,
+    settings: routeSettings,
     anchorPoint: anchorPoint,
     requestFocus: requestFocus,
     transitionDuration: resolvedDuration,
@@ -79,4 +74,6 @@ Future<T?> showFadeScaleDialog<T>({
       );
     },
   );
+  onRouteCreated?.call(route);
+  return navigator.push(route);
 }
