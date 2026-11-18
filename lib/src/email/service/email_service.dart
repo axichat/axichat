@@ -9679,20 +9679,11 @@ class EmailService {
       );
       return;
     }
-    final notifyBeforeHandle = event.type == DeltaEventCode.chatDeleted;
-    if (!notifyBeforeHandle) {
-      await _persistDeltaEvent(
-        event,
-        sourcePersistsAppStateInternally: sourcePersistsAppStateInternally,
-      );
-    }
-    await _processDeltaEvent(event);
-    if (notifyBeforeHandle) {
-      await _persistDeltaEvent(
-        event,
-        sourcePersistsAppStateInternally: sourcePersistsAppStateInternally,
-      );
-    }
+    final projected = await _persistDeltaEvent(
+      event,
+      sourcePersistsAppStateInternally: sourcePersistsAppStateInternally,
+    );
+    await _processDeltaEvent(projected);
   }
 
   bool _shouldDeferExistingHistoryImportDeltaProjection(
@@ -9766,24 +9757,24 @@ class EmailService {
             _ExistingHistoryImportProjectionState.finalizingProjection;
   }
 
-  Future<void> _persistDeltaEvent(
+  Future<DeltaCoreEvent> _persistDeltaEvent(
     DeltaCoreEvent event, {
     required bool sourcePersistsAppStateInternally,
   }) async {
     if (sourcePersistsAppStateInternally) {
-      return;
+      return event;
     }
     final eventType = DeltaEventType.fromCode(event.type);
     if (eventType == null) {
-      return;
+      return event;
     }
     final accountId = event.accountId;
     if (accountId == null || accountId == DeltaAccountDefaults.legacyId) {
       _log.fine('Skipping Delta event persistence without account id.');
-      return;
+      return event;
     }
     final consumer = _deltaConsumerForAccount(accountId);
-    await consumer.handle(event);
+    return consumer.handle(event);
   }
 
   DeltaEventConsumer _deltaConsumerForAccount(int accountId) {
@@ -10690,7 +10681,11 @@ class EmailService {
           if (accountId == null) {
             break;
           }
-          await _handleMessageRead(event.data1, accountId: accountId);
+          await _handleMessageRead(
+            event.data1,
+            event.data2,
+            accountId: accountId,
+          );
           break;
         case DeltaEventType.msgsNoticed:
           final accountId = eventAccountId();
@@ -10706,7 +10701,7 @@ class EmailService {
           if (accountId == null) {
             break;
           }
-          await _handleChatDeleted(event.data1, accountId: accountId);
+          await _handleChatDeleted(event, accountId: accountId);
           break;
         case DeltaEventType.contactsChanged:
           _scheduleContactsSyncFromCore();
@@ -10831,10 +10826,6 @@ class EmailService {
     );
   }
 
-  void _dropPendingNotificationsForChat(int chatId, {required int accountId}) {
-    _notificationQueue.dropForChat(chatId, accountId: accountId);
-  }
-
   void _scheduleContactsSyncFromCore() {
     if (!_canProcessDeltaWork) {
       return;
@@ -10878,17 +10869,57 @@ class EmailService {
     int chatId, {
     required int accountId,
   }) async {
-    _dropPendingNotificationsForChat(chatId, accountId: accountId);
+    final epoch = _deltaOperationQueueEpoch;
+    final messageIds = _notificationQueue.messageIdsForChat(
+      chatId,
+      accountId: accountId,
+    );
+    if (messageIds.isEmpty) return;
+    final statuses = await _transport
+        .getMessageStatuses(
+          messageIds.toList(growable: false),
+          accountId: accountId,
+        )
+        .timeout(_foregroundFetchTimeout);
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    for (final status in statuses) {
+      if (!messageIds.contains(status.id) ||
+          status.chatId != chatId ||
+          status.isOutgoing ||
+          (status.state != DeltaMessageState.inNoticed &&
+              status.state != DeltaMessageState.inSeen)) {
+        continue;
+      }
+      _notificationQueue.dropMessage(
+        chatId: chatId,
+        msgId: status.id,
+        accountId: accountId,
+      );
+    }
   }
 
-  Future<void> _handleMessageRead(int chatId, {required int accountId}) async {
-    _dropPendingNotificationsForChat(chatId, accountId: accountId);
+  Future<void> _handleMessageRead(
+    int chatId,
+    int messageId, {
+    required int accountId,
+  }) async {
+    if (messageId <= _deltaEventMessageUnset) return;
+    _notificationQueue.dropMessage(
+      accountId: accountId,
+      chatId: chatId,
+      msgId: messageId,
+    );
     final notificationService = _notificationService;
     if (notificationService == null) return;
     if (!_canProcessDeltaWork) return;
     final threadKey = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final chat = await db.getChatByDeltaChatId(chatId, accountId: accountId);
+      final message = await db.getMessageByDeltaId(
+        messageId,
+        deltaAccountId: accountId,
+      );
+      if (message == null || message.deltaChatId != chatId) return null;
+      final chat = await db.getChat(message.chatId);
       if (chat == null) return null;
       if (chat.unreadCount != _emptyUnreadCount) {
         return null;
@@ -10901,21 +10932,39 @@ class EmailService {
     await notificationService.dismissMessageNotification(threadKey: threadKey);
   }
 
-  Future<void> _handleChatDeleted(int chatId, {required int accountId}) async {
-    await _flushQueuedNotifications();
-    final notificationService = _notificationService;
-    if (notificationService == null) return;
-    if (!_canProcessDeltaWork) return;
-    final threadKey = await _trackAppDatabaseOperation(() async {
-      final db = await _databaseBuilder();
-      final chat = await db.getChatByDeltaChatId(chatId, accountId: accountId);
-      if (chat == null) return null;
-      return _notificationThreadKey(chat.chatId);
-    });
-    if (threadKey == null || !_canProcessDeltaWork) {
+  Future<void> _handleChatDeleted(
+    DeltaCoreEvent event, {
+    required int accountId,
+  }) async {
+    for (final id in _notificationQueue.messageIdsForChat(
+      event.data1,
+      accountId: accountId,
+    )) {
+      _notificationQueue.dropMessage(
+        chatId: event.data1,
+        msgId: id,
+        accountId: accountId,
+      );
+    }
+    final notifications = _notificationService;
+    if (notifications == null ||
+        event is! ProjectedEmailChatDeletion ||
+        !_canProcessDeltaWork) {
       return;
     }
-    await notificationService.dismissMessageNotification(threadKey: threadKey);
+    final empty = await _trackAppDatabaseOperation(() async {
+      final db = await _databaseBuilder();
+      return [
+        for (final id in event.affectedChatIds)
+          if (await db.countUnreadMessagesForChat(id) == 0) id,
+      ];
+    });
+    for (final id in empty) {
+      if (!_canProcessDeltaWork) return;
+      await notifications.dismissMessageNotification(
+        threadKey: _notificationThreadKey(id),
+      );
+    }
   }
 
   Future<_EmailNotificationTarget?> _notificationTargetForMessage({
@@ -14444,7 +14493,23 @@ class EmailService {
       );
     });
     final ordered = <int>{...mappedDeltaChatIds, ...messageDeltaChatIds};
-    return ordered.toList(growable: false);
+    final directChatIds = <int>[];
+    for (final chatId in ordered) {
+      final remote = await _transport.getChat(
+        chatId,
+        accountId: deltaAccountId,
+      );
+      if (remote != null &&
+          remote.id == chatId &&
+          remote.type == DeltaChatType.single &&
+          sameNormalizedAddressValue(
+            remote.contactAddress,
+            resolvedChat.peerJid,
+          )) {
+        directChatIds.add(chatId);
+      }
+    }
+    return directChatIds;
   }
 
   Future<bool> _isEncryptedSendableDeltaChat({
@@ -18871,13 +18936,23 @@ final class _EmailNotificationQueueSession {
     });
   }
 
-  void dropForChat(int chatId, {required int accountId}) {
+  Set<int> messageIdsForChat(int chatId, {required int accountId}) => {
+    for (final entry in _pendingNotifications)
+      if (entry.chatId == chatId && entry.accountId == accountId) entry.msgId,
+  };
+
+  void dropMessage({
+    required int chatId,
+    required int msgId,
+    required int accountId,
+  }) {
     _pendingNotifications.removeWhere(
-      (entry) => entry.chatId == chatId && entry.accountId == accountId,
+      (entry) =>
+          entry.chatId == chatId &&
+          entry.msgId == msgId &&
+          entry.accountId == accountId,
     );
-    if (_pendingNotifications.isNotEmpty) {
-      return;
-    }
+    if (_pendingNotifications.isNotEmpty) return;
     _notificationFlushTimer?.cancel();
     _notificationFlushTimer = null;
   }

@@ -852,6 +852,17 @@ typedef DeltaProjectionDeferralPredicate =
 typedef DeltaProjectionDeferredCallback =
     void Function(DeltaEventType eventType, {required int accountId});
 
+class ProjectedEmailChatDeletion extends DeltaCoreEvent {
+  ProjectedEmailChatDeletion(DeltaCoreEvent event, this.affectedChatIds)
+    : super(
+        type: event.type,
+        data1: event.data1,
+        data2: event.data2,
+        accountId: event.accountId,
+      );
+  final Set<String> affectedChatIds;
+}
+
 class DeltaEventConsumer {
   static const Duration _deltaProfileTraceSlowThreshold = Duration(
     milliseconds: 100,
@@ -905,7 +916,7 @@ class DeltaEventConsumer {
   final AsyncQueue _originIdHydrationQueue = AsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
   final Set<int> _originIdHydrationExhausted = <int>{};
-  final Map<int, bool> _deltaSystemChatCoreCache = <int, bool>{};
+  final Map<int, DeltaChat> _deltaCoreChatCache = <int, DeltaChat>{};
   int _suppressedDeltaIngestNoopCount = 0;
   int _suppressedDeltaIngestNoopWorstMs = 0;
   int _suppressedDeltaUpdateNoopCount = 0;
@@ -964,6 +975,9 @@ class DeltaEventConsumer {
         continue;
       }
       didBootstrap = true;
+      if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
+        continue;
+      }
       await _bootstrapChatSummary(entry: entry, db: db);
     }
 
@@ -1047,7 +1061,9 @@ class DeltaEventConsumer {
     required int deltaAccountId,
     required XmppDatabase db,
   }) async {
-    final chat = await _ensureChat(chatId);
+    final Chat? chat = _deltaCoreChatCache[chatId]?.type == DeltaChatType.group
+        ? null
+        : await _ensureChat(chatId);
     final msgIds = await _core.getChatMessageIds(chatId: chatId);
     final filteredMsgIds = msgIds
         .where((id) => !_isDeltaMessageMarkerId(id))
@@ -1063,13 +1079,17 @@ class DeltaEventConsumer {
       final batch = filteredMsgIds.sublist(index, end);
       final messages = await _core.getMessages(batch);
       for (final msg in messages) {
-        await _ingestDeltaMessage(
+        final outcome = await _ingestDeltaMessage(
           eventChatId: chatId,
           msg: msg,
           source: 'bootstrapChatMessages',
           chat: chat,
           skipSystemChatCheck: true,
         );
+        final storedChatId = outcome.chatId;
+        if (chat == null && outcome.affectsUserChat && storedChatId != null) {
+          await _refreshStoredChatSummary(chatId: storedChatId, db: db);
+        }
       }
       await Future<void>.delayed(Duration.zero);
     }
@@ -1186,6 +1206,24 @@ class DeltaEventConsumer {
           continue;
         }
         if (cancelled()) return;
+        if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
+          if (entry.msgId > _deltaMessageIdUnset &&
+              !_isDeltaMessageMarkerId(entry.msgId)) {
+            await _refreshSummaryForHydrationResult(
+              await _hydrateMessage(
+                chatId,
+                entry.msgId,
+                source: 'chatlistSnapshot',
+              ),
+            );
+          }
+          if (cancelled()) return;
+          final freshIds = freshIdsByChatId[chatId];
+          if (freshIds != null && freshIds.isNotEmpty) {
+            await syncFreshMessages(freshIds, isCurrent: isCurrent);
+          }
+          continue;
+        }
         if (await _isLocallyDeletedChat(chatId)) {
           final last =
               entry.msgId > _deltaMessageIdUnset &&
@@ -1413,7 +1451,7 @@ class DeltaEventConsumer {
     return result.projectedLocalState;
   }
 
-  Future<void> handle(DeltaCoreEvent event) {
+  Future<DeltaCoreEvent> handle(DeltaCoreEvent event) {
     return _eventQueue.run(() => _handleSerialized(event));
   }
 
@@ -1478,11 +1516,11 @@ class DeltaEventConsumer {
     }
   }
 
-  Future<void> _handleSerialized(DeltaCoreEvent event) async {
+  Future<DeltaCoreEvent> _handleSerialized(DeltaCoreEvent event) async {
     final eventType = DeltaEventType.fromCode(event.type);
     if (eventType == null) {
       _log.fine('Ignoring unknown Delta event code ${event.type}.');
-      return;
+      return event;
     }
     if (_shouldDeferProjectionForEvent?.call(
           eventType,
@@ -1490,7 +1528,7 @@ class DeltaEventConsumer {
         ) ==
         true) {
       _onProjectionDeferred?.call(eventType, accountId: _deltaAccountId);
-      return;
+      return event;
     }
     switch (eventType) {
       case DeltaEventType.msgsChanged:
@@ -1517,7 +1555,7 @@ class DeltaEventConsumer {
         await _handleMessagesNoticed(event.data1);
         break;
       case DeltaEventType.chatModified:
-        _deltaSystemChatCoreCache.remove(event.data1);
+        _deltaCoreChatCache.remove(event.data1);
         await _refreshChat(event.data1);
         break;
       case DeltaEventType.msgDeleted:
@@ -1535,12 +1573,16 @@ class DeltaEventConsumer {
         }
         break;
       case DeltaEventType.chatDeleted:
-        _deltaSystemChatCoreCache.remove(event.data1);
-        await _handleChatDeleted(event.data1);
-        break;
+        _deltaCoreChatCache.remove(event.data1);
+        if (event.accountId != _deltaAccountId) return event;
+        return ProjectedEmailChatDeletion(
+          event,
+          await _handleChatDeleted(event.data1),
+        );
       default:
         break;
     }
+    return event;
   }
 
   Future<
@@ -1582,7 +1624,29 @@ class DeltaEventConsumer {
         resolvedChatId: resolvedChatId,
       );
     }
-    final resolvedChat = await _ensureChat(resolvedChatId);
+    final remote = await _loadDeltaCoreChat(resolvedChatId);
+    final Chat? resolvedChat;
+    if (remote?.type == DeltaChatType.group) {
+      if (existingByDeltaId.deltaChatId != resolvedChatId) {
+        return (
+          hydration: null,
+          result: 'chatMismatch',
+          resolvedChatId: resolvedChatId,
+        );
+      }
+      resolvedChat = await db.getChat(existingByDeltaId.chatId);
+      if (resolvedChat == null ||
+          !sameNormalizedAddressValue(resolvedChat.accountJid, _selfJid) ||
+          resolvedChat.type != ChatType.chat) {
+        return (
+          hydration: null,
+          result: 'missingChat',
+          resolvedChatId: resolvedChatId,
+        );
+      }
+    } else {
+      resolvedChat = await _ensureChat(resolvedChatId);
+    }
     var existing = existingByDeltaId;
     if (!_storedDeltaLocatorMatches(
       existing,
@@ -1959,30 +2023,44 @@ class DeltaEventConsumer {
     }
   }
 
-  Future<void> _handleChatDeleted(int chatId) async {
-    if (chatId <= _deltaChatLastSpecialId) {
-      return;
-    }
+  Future<Set<String>> _handleChatDeleted(int chatId) async {
+    if (chatId <= _deltaChatLastSpecialId) return {};
     final db = await _db();
-    final int deltaAccountId = _deltaAccountId;
-    final chat = await db.getChatByDeltaChatId(
-      chatId,
-      accountId: deltaAccountId,
-    );
-    if (chat == null) return;
-    await db.deleteEmailChatAccount(
-      chatId: chat.chatId,
-      deltaAccountId: deltaAccountId,
-      deltaChatId: chatId,
-    );
-    await _repairActiveDeltaChatReference(
-      chatId: chat.chatId,
-      removedDeltaChatId: chatId,
-      db: db,
-    );
-    if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
-      await db.removeChat(chat.chatId);
-    }
+    return db.transaction(() async {
+      final chat = await db.getChatByDeltaChatId(
+        chatId,
+        accountId: _deltaAccountId,
+      );
+      final rows = await db.getMessagesByDeltaChat(
+        deltaAccountId: _deltaAccountId,
+        deltaChatId: chatId,
+      );
+      final byChat = <String, List<String>>{};
+      for (final message in rows) {
+        if (message.chatId != chat?.chatId) {
+          byChat.putIfAbsent(message.chatId, () => []).add(message.stanzaID);
+        }
+      }
+      for (final entry in byChat.entries) {
+        await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
+      }
+      if (chat != null) {
+        await db.deleteEmailChatAccount(
+          chatId: chat.chatId,
+          deltaAccountId: _deltaAccountId,
+          deltaChatId: chatId,
+        );
+        await _repairActiveDeltaChatReference(
+          chatId: chat.chatId,
+          removedDeltaChatId: chatId,
+          db: db,
+        );
+        if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
+          await db.removeChat(chat.chatId);
+        }
+      }
+      return {...byChat.keys, if (chat != null) chat.chatId};
+    });
   }
 
   Future<bool> _canRemoveDetachedEmailChat({
@@ -2055,6 +2133,10 @@ class DeltaEventConsumer {
 
   Future<void> _syncChatMessages(int chatId) async {
     if (await _isDeltaSystemChat(chatId)) {
+      return;
+    }
+    if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
+      await _syncFreshMessagesForChat(chatId: chatId);
       return;
     }
     final db = await _db();
@@ -2152,6 +2234,7 @@ class DeltaEventConsumer {
     }
 
     final affectedChatIds = <int>{};
+    final affectedLocalChatIds = <String>{};
     final db = await _db();
     final storedByDeltaId = <int, Message>{};
     for (final message in await db.getMessagesByDeltaIds(
@@ -2186,6 +2269,7 @@ class DeltaEventConsumer {
       }
       storedExactCount += 1;
       final deltaChatId = stored.deltaChatId;
+      affectedLocalChatIds.add(stored.chatId);
       if (deltaChatId != null && deltaChatId > _deltaChatLastSpecialId) {
         affectedChatIds.add(deltaChatId);
       }
@@ -2225,10 +2309,17 @@ class DeltaEventConsumer {
         }
         if (outcome.affectsUserChat && chatId > _deltaChatLastSpecialId) {
           affectedChatIds.add(chatId);
+          final localChatId = outcome.chatId;
+          if (localChatId != null) affectedLocalChatIds.add(localChatId);
         }
       }
     }
 
+    for (final chatId in affectedLocalChatIds) {
+      if (cancelled()) break;
+      await _refreshStoredChatSummary(chatId: chatId, db: db);
+      await db.repairUnreadCountForChat(chatId);
+    }
     for (final chatId in affectedChatIds) {
       if (cancelled()) {
         break;
@@ -2520,6 +2611,20 @@ class DeltaEventConsumer {
         );
       }
       final Chat resolvedChat;
+      final remote = chat == null
+          ? await _loadDeltaCoreChat(chatId)
+          : _deltaCoreChatCache[chatId];
+      if (remote?.type == DeltaChatType.group) {
+        final groupMessageChat = await _chatForNativeGroupMessage(msg);
+        if (groupMessageChat == null) {
+          result = 'unavailableGroupMessageIdentity';
+          return outcome(
+            unreadStateResolved: true,
+            ignoredFreshProjection: true,
+          );
+        }
+        chat = groupMessageChat;
+      }
       if (msg.isEncryptionStatusSystemMessage &&
           await _isLocallyDeletedChat(chatId)) {
         return outcome(unreadStateResolved: true, ignoredFreshProjection: true);
@@ -4402,11 +4507,13 @@ class DeltaEventConsumer {
       chatId,
       accountId: deltaAccountId,
     );
-    final remote = await _core.getChat(chatId);
+    final remote = await _loadDeltaCoreChat(chatId);
     if (_isDeltaCoreSystemChat(chatId: chatId, remote: remote)) {
       throw StateError('Delta chat $chatId has no supported direct peer.');
     }
-    _deltaSystemChatCoreCache[chatId] = false;
+    if (remote?.type == DeltaChatType.group) {
+      throw StateError('A native email group requires a message sender.');
+    }
     final peerJid = _requiredRemoteAddress(remote);
     final chat = await db.ensureDirectChat(
       accountJid: _selfJid,
@@ -4457,6 +4564,7 @@ class DeltaEventConsumer {
     if (await _isDeltaSystemChat(chatId)) {
       return;
     }
+    if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) return;
     final remote = await _core.getChat(chatId);
     if (remote == null || await _isLocallyDeletedChat(chatId)) return;
     await _ensureChatWithResult(chatId);
@@ -4465,6 +4573,7 @@ class DeltaEventConsumer {
   Future<bool> _isLocallyDeletedChat(int chatId) async {
     final remote = await _core.getChat(chatId);
     if (remote == null) return false;
+    if (remote.type == DeltaChatType.group) return false;
     final db = await _db();
     final peerJid = _requiredRemoteAddress(remote);
     return await db.isConversationDeleted(
@@ -4848,7 +4957,25 @@ class DeltaEventConsumer {
       final storedChat = await db.getChat(chat.chatId);
       final Chat currentChat;
       if (storedChat == null) {
-        currentChat = (await _ensureChatWithResult(nativeChatId)).chat;
+        if (_deltaCoreChatCache[nativeChatId]?.type == DeltaChatType.group) {
+          final accountJid = validatedEmailAddress(chat.accountJid);
+          final peerJid = validatedEmailAddress(chat.peerJid);
+          if (accountJid == null ||
+              peerJid == null ||
+              !sameNormalizedAddressValue(accountJid, _selfJid)) {
+            throw const FormatException(
+              'Native group message has no conversation identity.',
+            );
+          }
+          currentChat = await db.ensureDirectChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+            transport: MessageTransport.email,
+            lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+          );
+        } else {
+          currentChat = (await _ensureChatWithResult(nativeChatId)).chat;
+        }
       } else {
         currentChat = storedChat;
       }
@@ -5144,6 +5271,7 @@ class DeltaEventConsumer {
 
   Future<bool> _isDeltaSystemChat(int chatId) async {
     final db = await _db();
+    final remote = await _loadDeltaCoreChat(chatId);
     final mapped = await db.getChatByDeltaChatId(
       chatId,
       accountId: _deltaAccountId,
@@ -5151,16 +5279,54 @@ class DeltaEventConsumer {
     if (mapped != null) {
       return false;
     }
-    final cached = _deltaSystemChatCoreCache[chatId];
-    if (cached != null) {
-      return cached;
-    }
+    return _isDeltaCoreSystemChat(chatId: chatId, remote: remote);
+  }
+
+  Future<DeltaChat?> _loadDeltaCoreChat(int chatId) async {
+    final cached = _deltaCoreChatCache[chatId];
+    if (cached != null) return cached;
     final remote = await _core.getChat(chatId);
-    final result = _isDeltaCoreSystemChat(chatId: chatId, remote: remote);
     if (remote != null) {
-      _deltaSystemChatCoreCache[chatId] = result;
+      if (remote.id != chatId) {
+        throw StateError(
+          'Native email chat identity does not match its reference.',
+        );
+      }
+      _deltaCoreChatCache[chatId] = remote;
     }
-    return result;
+    return remote;
+  }
+
+  Future<Chat?> _chatForNativeGroupMessage(DeltaMessage message) async {
+    if (message.isEncryptionStatusSystemMessage) return null;
+    final db = await _db();
+    if (message.isOutgoing) {
+      final stored = await db.getMessageByDeltaId(
+        message.id,
+        deltaAccountId: _deltaAccountId,
+      );
+      if (stored == null || stored.deltaChatId != message.chatId) return null;
+      final chat = await db.getChat(stored.chatId);
+      if (chat == null ||
+          chat.type != ChatType.chat ||
+          !sameNormalizedAddressValue(chat.accountJid, _selfJid)) {
+        return null;
+      }
+      return chat;
+    }
+    final sender = validatedEmailAddress(message.senderAddress);
+    if (sender == null) {
+      _log.fine(
+        'Skipping native group message ${message.id} without a valid sender.',
+      );
+      return null;
+    }
+    return db.ensureDirectChat(
+      accountJid: _selfJid,
+      peerJid: sender,
+      transport: MessageTransport.email,
+      lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    );
   }
 
   bool _isDeltaCoreSystemChat({
@@ -5172,7 +5338,9 @@ class DeltaEventConsumer {
         contactId == DeltaContactId.info) {
       return true;
     }
-    if (remote == null || _mapChatType(remote.type) != ChatType.chat) {
+    if (remote == null) return true;
+    if (remote.type == DeltaChatType.group) return false;
+    if (_mapChatType(remote.type) != ChatType.chat) {
       return true;
     }
     return normalizedAddressValue(remote.contactAddress) == null;

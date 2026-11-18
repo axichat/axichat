@@ -1841,17 +1841,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return;
     }
     try {
-      final notifyBeforeHandle = event.type == DeltaEventCode.chatDeleted;
-      if (notifyBeforeHandle) {
-        for (final listener in List.of(_eventListeners)) {
-          listener(event);
-        }
-      }
-      await consumer?.handle(event);
-      if (!notifyBeforeHandle) {
-        for (final listener in List.of(_eventListeners)) {
-          listener(event);
-        }
+      final projected = consumer == null ? event : await consumer.handle(event);
+      for (final listener in List.of(_eventListeners)) {
+        listener(projected);
       }
     } on Exception catch (error, stackTrace) {
       _log.severe('Failed to handle Delta event', error, stackTrace);
