@@ -77,6 +77,13 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     return address;
   }
 
+  Expression<bool> _recipientSearchAccount(String value) {
+    final account = validatedEmailAddress(value)?.toLowerCase();
+    return account == null
+        ? const Constant(false)
+        : chats.accountJid.equals(account);
+  }
+
   static bool _visibleRecipientMail(Chat chat, Message message) =>
       !chat.hidden &&
       !chat.spam &&
@@ -281,7 +288,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
         messages.senderJid.lower().equals(_recipientAddress(sender.address)),
       );
       if (sender.accountJid case final String senderAccount) {
-        result.where(chats.accountJid.equals(_recipientAddress(senderAccount)));
+        result.where(_recipientSearchAccount(senderAccount));
       }
     }
     result.where(
@@ -308,7 +315,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
           chats.hidden.equals(false),
     );
     if (accountJid != null) {
-      result.where(chats.accountJid.equals(_recipientAddress(accountJid)));
+      result.where(_recipientSearchAccount(accountJid));
     }
     if (chatId != null) result.where(messages.chatId.equals(chatId));
     if (address != null) {
