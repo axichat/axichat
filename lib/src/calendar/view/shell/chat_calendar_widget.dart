@@ -86,6 +86,9 @@ class _ChatCalendarWidgetState
   bool get focusedCriticalPathNoticeActive => widget.active;
 
   @override
+  bool get quickAddOwnerActive => widget.active;
+
+  @override
   BuildContext get calendarModalContext {
     return _calendarModalAnchorKey.currentContext ??
         _calendarNavigatorKey.currentState?.overlay?.context ??

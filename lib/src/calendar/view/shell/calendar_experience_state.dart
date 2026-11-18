@@ -130,6 +130,9 @@ abstract class CalendarExperienceState<
   BuildContext get calendarModalContext;
 
   @protected
+  bool get quickAddOwnerActive => true;
+
+  @protected
   bool get usesCompactMonthGrid => false;
 
   @protected
@@ -140,6 +143,7 @@ abstract class CalendarExperienceState<
   @override
   void initState() {
     super.initState();
+    _quickAddOwnerActive.value = quickAddOwnerActive;
     _mobileTabController = TabController(length: 2, vsync: this);
     _tasksTabPulseController = AnimationController(
       vsync: this,
@@ -155,6 +159,12 @@ abstract class CalendarExperienceState<
     _mobileTabController.addListener(_handleFocusedCriticalPathTabChanged);
     initCalendarDragTabMixin();
     activateFocusedCriticalPathNotice();
+  }
+
+  @override
+  void didUpdateWidget(covariant W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _quickAddOwnerActive.value = quickAddOwnerActive;
   }
 
   @override

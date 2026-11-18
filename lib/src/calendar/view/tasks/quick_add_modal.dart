@@ -1080,6 +1080,7 @@ Future<void> showQuickAddModal({
   BaseCalendarBloc Function()? locateCalendarBloc,
   ValueListenable<bool>? ownerActive,
 }) async {
+  if (ownerActive?.value == false) return;
   final commandSurface = resolveCommandSurface(context);
   final bool useSheet = commandSurface == CommandSurface.sheet;
   final surface = useSheet
@@ -1088,14 +1089,18 @@ Future<void> showQuickAddModal({
   final responsive = ResponsiveHelper.spec(context);
   final BuildContext modalContext = context.calendarModalContext;
   VoidCallback? dismissRoute;
-  void closeWhenOwnerIsRemoved() {
+  var ownerBecameInactive = false;
+  var dismissalRequested = false;
+  void handleOwnerActivityChanged() {
+    if (ownerActive?.value != false) return;
+    ownerBecameInactive = true;
     final dismiss = dismissRoute;
-    if (ownerActive?.value == false && dismiss != null) {
+    if (dismiss != null) {
       scheduleMicrotask(dismiss);
     }
   }
 
-  ownerActive?.addListener(closeWhenOwnerIsRemoved);
+  ownerActive?.addListener(handleOwnerActivityChanged);
   try {
     await showAdaptiveBottomSheet<void>(
       context: modalContext,
@@ -1111,7 +1116,13 @@ Future<void> showQuickAddModal({
         final route = ModalRoute.of(sheetContext);
         final navigator = Navigator.of(sheetContext);
         void dismiss() {
-          if (!navigator.mounted || route == null || !route.isActive) return;
+          if (dismissalRequested ||
+              !navigator.mounted ||
+              route == null ||
+              !route.isActive) {
+            return;
+          }
+          dismissalRequested = true;
           if (route.isCurrent) {
             navigator.pop();
           } else {
@@ -1120,7 +1131,7 @@ Future<void> showQuickAddModal({
         }
 
         dismissRoute = dismiss;
-        if (ownerActive?.value == false) {
+        if (ownerBecameInactive) {
           scheduleMicrotask(dismiss);
           return const SizedBox.shrink();
         }
@@ -1144,6 +1155,6 @@ Future<void> showQuickAddModal({
       },
     );
   } finally {
-    ownerActive?.removeListener(closeWhenOwnerIsRemoved);
+    ownerActive?.removeListener(handleOwnerActivityChanged);
   }
 }
