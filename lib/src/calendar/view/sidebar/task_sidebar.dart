@@ -5696,6 +5696,7 @@ class _CollapsedTaskPreview extends StatelessWidget {
               padding: EdgeInsets.only(bottom: context.spacing.xxs),
               child: Text(
                 context.l10n.commonBulletLabel(task.title),
+                semanticsLabel: task.title,
                 style: context.designMode.isRefined
                     ? context.textTheme.compactBody
                     : context.textTheme.label.copyWith(
@@ -5961,7 +5962,9 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                     : null,
                 validator: (title) =>
                     TaskTitleValidation.validate(title ?? '', l10n),
-                variant: AxiInputVariant.ghost,
+                variant: context.designMode.isRefined
+                    ? AxiInputVariant.outlined
+                    : AxiInputVariant.ghost,
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: context.spacing.m,
                   vertical: context.spacing.s,

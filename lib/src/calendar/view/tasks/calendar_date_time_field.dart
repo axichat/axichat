@@ -306,7 +306,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       await showAdaptiveBottomSheet<void>(
         context: modalContext,
         isScrollControlled: true,
-        useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+        useRootNavigator: true,
         surfacePadding: EdgeInsets.zero,
         builder: (sheetContext) {
           return StatefulBuilder(

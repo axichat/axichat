@@ -428,56 +428,99 @@ class _MeetingListEntry extends StatelessWidget {
       builder: (context, start) => AxiListButton(
         selected: selected,
         onPressed: onPressed,
-        leading: Icon(
-          Icons.groups_outlined,
-          size: context.sizing.menuItemIconSize,
-        ),
+        semanticLabel: [
+          title == null || title.isEmpty
+              ? context.l10n.meetingUntitledTitle
+              : title,
+          if (start != null)
+            TimeFormatter.formatFriendlyDateTime(context.l10n, start),
+          _meetingLifecycleLabel(context, meeting.lifecycle),
+          meeting.localAccountAddress,
+        ].join('\n'),
         trailing: ResponsiveHelper.isExpanded(context)
             ? null
             : Icon(Icons.chevron_right, size: context.sizing.menuItemIconSize),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Table(
+          columnWidths: {
+            0: const IntrinsicColumnWidth(),
+            1: FixedColumnWidth(context.spacing.s),
+            2: const FlexColumnWidth(),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
-            Text(
-              title == null || title.isEmpty
-                  ? context.l10n.meetingUntitledTitle
-                  : title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.designMode.isRefined
-                  ? context.textTheme.sectionTitle
-                  : context.textTheme.label,
+            TableRow(
+              children: [
+                Icon(
+                  Icons.groups_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                const SizedBox.shrink(),
+
+                Text(
+                  title == null || title.isEmpty
+                      ? context.l10n.meetingUntitledTitle
+                      : title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.sectionTitle
+                      : context.textTheme.label,
+                ),
+              ],
             ),
-            SizedBox(height: context.spacing.xxs),
-            if (context.designMode.isRefined)
-              Wrap(
-                spacing: context.spacing.s,
-                runSpacing: context.spacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (start != null)
-                    Text(
-                      TimeFormatter.formatFriendlyDateTime(context.l10n, start),
-                      style: context.textTheme.supporting,
-                    ),
-                  MeetingStatusChip(lifecycle: meeting.lifecycle),
-                ],
-              )
-            else
-              Text(
-                start == null
-                    ? _meetingLifecycleLabel(context, meeting.lifecycle)
-                    : context.l10n.commonRangeLabel(
-                        TimeFormatter.formatFriendlyDateTime(
-                          context.l10n,
-                          start,
-                        ),
-                        _meetingLifecycleLabel(context, meeting.lifecycle),
+            TableRow(
+              children: [
+                const SizedBox.shrink(),
+                const SizedBox.shrink(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(height: context.spacing.xxs),
+                    if (context.designMode.isRefined)
+                      Wrap(
+                        spacing: context.spacing.s,
+                        runSpacing: context.spacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (start != null)
+                            Text(
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                start,
+                              ),
+                              style: context.textTheme.supporting,
+                            ),
+                          MeetingStatusChip(lifecycle: meeting.lifecycle),
+                        ],
+                      )
+                    else
+                      Text(
+                        start == null
+                            ? _meetingLifecycleLabel(context, meeting.lifecycle)
+                            : context.l10n.commonRangeLabel(
+                                TimeFormatter.formatFriendlyDateTime(
+                                  context.l10n,
+                                  start,
+                                ),
+                                _meetingLifecycleLabel(
+                                  context,
+                                  meeting.lifecycle,
+                                ),
+                              ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.small,
                       ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.small,
-              ),
+                    Text(
+                      meeting.localAccountAddress,
+                      style: context.textTheme.accountLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ],
         ),
       ),

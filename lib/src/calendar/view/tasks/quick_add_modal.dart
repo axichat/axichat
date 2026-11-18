@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -36,8 +37,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
-
-const bool _calendarUseRootNavigator = false;
 
 enum QuickAddModalSurface { dialog, bottomSheet }
 
@@ -1079,7 +1078,8 @@ Future<void> showQuickAddModal({
   required LocationAutocompleteHelper locationHelper,
   String? initialValidationMessage,
   BaseCalendarBloc Function()? locateCalendarBloc,
-}) {
+  ValueListenable<bool>? ownerActive,
+}) async {
   final commandSurface = resolveCommandSurface(context);
   final bool useSheet = commandSurface == CommandSurface.sheet;
   final surface = useSheet
@@ -1087,44 +1087,63 @@ Future<void> showQuickAddModal({
       : QuickAddModalSurface.dialog;
   final responsive = ResponsiveHelper.spec(context);
   final BuildContext modalContext = context.calendarModalContext;
-  return showAdaptiveBottomSheet<void>(
-    context: modalContext,
-    enableDrag: false,
-    isScrollControlled: true,
-    isDismissible: true,
-    useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-    surfacePadding: EdgeInsets.zero,
-    dialogMaxWidth:
-        responsive.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth,
-    showCloseButton: false,
-    useRootNavigator: _calendarUseRootNavigator,
-    builder: (sheetContext) {
-      final route = ModalRoute.of(sheetContext);
-      final navigator = Navigator.of(sheetContext);
-      final modal = QuickAddModal(
-        surface: surface,
-        prefilledDateTime: prefilledDateTime,
-        prefilledText: prefilledText,
-        onTaskAdded: onTaskAdded,
-        locationHelper: locationHelper,
-        initialValidationMessage: initialValidationMessage,
-        hasCalendarBloc: locateCalendarBloc != null,
-        onDismiss: () {
+  VoidCallback? dismissRoute;
+  void closeWhenOwnerIsRemoved() {
+    final dismiss = dismissRoute;
+    if (ownerActive?.value == false && dismiss != null) {
+      scheduleMicrotask(dismiss);
+    }
+  }
+
+  ownerActive?.addListener(closeWhenOwnerIsRemoved);
+  try {
+    await showAdaptiveBottomSheet<void>(
+      context: modalContext,
+      enableDrag: false,
+      isScrollControlled: true,
+      isDismissible: true,
+      surfacePadding: EdgeInsets.zero,
+      dialogMaxWidth:
+          responsive.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth,
+      showCloseButton: false,
+      useRootNavigator: true,
+      builder: (sheetContext) {
+        final route = ModalRoute.of(sheetContext);
+        final navigator = Navigator.of(sheetContext);
+        void dismiss() {
           if (!navigator.mounted || route == null || !route.isActive) return;
           if (route.isCurrent) {
             navigator.pop();
           } else {
             navigator.removeRoute(route);
           }
-        },
-      );
-      if (locateCalendarBloc == null) {
-        return modal;
-      }
-      return BlocProvider<BaseCalendarBloc>.value(
-        value: locateCalendarBloc(),
-        child: modal,
-      );
-    },
-  );
+        }
+
+        dismissRoute = dismiss;
+        if (ownerActive?.value == false) {
+          scheduleMicrotask(dismiss);
+          return const SizedBox.shrink();
+        }
+        final modal = QuickAddModal(
+          surface: surface,
+          prefilledDateTime: prefilledDateTime,
+          prefilledText: prefilledText,
+          onTaskAdded: onTaskAdded,
+          locationHelper: locationHelper,
+          initialValidationMessage: initialValidationMessage,
+          hasCalendarBloc: locateCalendarBloc != null,
+          onDismiss: dismiss,
+        );
+        if (locateCalendarBloc == null) {
+          return modal;
+        }
+        return BlocProvider<BaseCalendarBloc>.value(
+          value: locateCalendarBloc(),
+          child: modal,
+        );
+      },
+    );
+  } finally {
+    ownerActive?.removeListener(closeWhenOwnerIsRemoved);
+  }
 }

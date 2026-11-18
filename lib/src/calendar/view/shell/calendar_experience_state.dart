@@ -76,6 +76,7 @@ abstract class CalendarExperienceState<
   int _calendarTaskDragTipMobileTabIndex = 0;
   CalendarTaskFocusRequest? _taskFocusRequest;
   final AxiPopoverController _quickAddController = AxiPopoverController();
+  final ValueNotifier<bool> _quickAddOwnerActive = ValueNotifier(true);
   DateTime? _quickAddTime;
   Offset? _quickAddPosition;
 
@@ -158,6 +159,8 @@ abstract class CalendarExperienceState<
 
   @override
   void dispose() {
+    _quickAddOwnerActive.value = false;
+    _quickAddOwnerActive.dispose();
     _offGridDragController?.setRegionActive(
       region: CalendarTaskOffGridDragRegion.calendarShell,
       token: _calendarShellHoverToken,
@@ -634,6 +637,7 @@ abstract class CalendarExperienceState<
     if (resolveCommandSurface(context) == CommandSurface.sheet) {
       final choice = await showFadeScaleDialog<CalendarQuickAddKind>(
         context: calendarModalContext,
+        useRootNavigator: true,
         builder: (_) => CalendarQuickAddDialog(time: time),
       );
       if (!mounted || choice == null) return;
@@ -673,6 +677,7 @@ abstract class CalendarExperienceState<
         LocationAutocompleteHelper.fromState(calendarBloc.state);
     showQuickAddModal(
       context: calendarModalContext,
+      ownerActive: _quickAddOwnerActive,
       prefilledDateTime: prefilledTime,
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,

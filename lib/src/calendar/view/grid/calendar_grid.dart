@@ -5574,10 +5574,17 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
             gap: context.spacing.xxs,
             children: [
               Text(
-                context.l10n.commonWeekdayDayLabel(
-                  widget.gridState._getDayOfWeekShort(context, widget.date),
-                  widget.date.day,
-                ),
+                widget.gridState.widget.state.viewMode == CalendarView.day
+                    ? DateFormat.MMMEd(
+                        context.l10n.localeName,
+                      ).format(widget.date)
+                    : context.l10n.commonWeekdayDayLabel(
+                        widget.gridState._getDayOfWeekShort(
+                          context,
+                          widget.date,
+                        ),
+                        widget.date.day,
+                      ),
                 textAlign: TextAlign.center,
                 textHeightBehavior: const TextHeightBehavior(
                   applyHeightToFirstAscent: false,

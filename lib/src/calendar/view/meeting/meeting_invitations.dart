@@ -17,7 +17,6 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
@@ -1884,7 +1883,7 @@ void _showMeetingCancellationSheet(
       context: context,
       enableDrag: false,
       isScrollControlled: true,
-      useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+      useRootNavigator: true,
       surfacePadding: EdgeInsets.zero,
       builder: (_) => MultiBlocProvider(
         providers: [

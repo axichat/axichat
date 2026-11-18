@@ -578,7 +578,7 @@ class TaskTitleField extends StatelessWidget {
     this.onSubmitted,
     this.errorText,
     this.errorStyle,
-    this.variant = AxiInputVariant.ghost,
+    this.variant,
     this.contentPadding,
   });
 
@@ -596,7 +596,7 @@ class TaskTitleField extends StatelessWidget {
   final VoidCallback? onSubmitted;
   final String? errorText;
   final TextStyle? errorStyle;
-  final AxiInputVariant variant;
+  final AxiInputVariant? variant;
   final EdgeInsetsGeometry? contentPadding;
 
   @override
@@ -626,7 +626,11 @@ class TaskTitleField extends StatelessWidget {
       autovalidateMode: autovalidateMode,
       errorText: errorText,
       errorStyle: errorStyle,
-      variant: variant,
+      variant:
+          variant ??
+          (context.designMode.isRefined
+              ? AxiInputVariant.outlined
+              : AxiInputVariant.ghost),
       contentPadding: contentPadding,
     );
   }

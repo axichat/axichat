@@ -1978,7 +1978,7 @@ class _DateLabelState extends State<_DateLabel>
     await showAdaptiveBottomSheet<void>(
       context: modalContext,
       isScrollControlled: true,
-      useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+      useRootNavigator: true,
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) {
         var sheetMonth = _visibleMonth;

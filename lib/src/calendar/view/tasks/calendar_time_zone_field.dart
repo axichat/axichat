@@ -53,6 +53,7 @@ class CalendarTimeZoneField extends StatelessWidget {
                     ? () async {
                         final selected = await showAdaptiveBottomSheet<String>(
                           context: context,
+                          useRootNavigator: true,
                           isScrollControlled: true,
                           builder: (_) => ShadTheme(
                             data: ShadTheme.of(context),
