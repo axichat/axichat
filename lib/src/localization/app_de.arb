@@ -453,7 +453,7 @@
   "draftConflictKeepVersion": "Diese Version behalten",
   "draftConflictChanged": "Der Konflikt hat sich geändert. Prüfe die neuesten Versionen.",
   "draftConflictUnavailable": "Der Entwurfskonflikt ist nicht verfügbar. Versuche es erneut.",
-  "draftConflictSendBlocked": "Dieser Entwurf wurde auf einem anderen Gerät geändert. Löse den Konflikt vor dem Senden.",
+  "draftConflictSendBlocked": "Öffne diesen Entwurf erneut und prüfe ihn vor dem Senden.",
   "draftSyncIssueTitle": "Nicht synchronisiert",
   "draftSyncPayloadTooLarge": "Dieser Entwurf ist zu groß für die Synchronisierung.",
   "draftSyncAttachmentUnavailable": "Ein Anhang ist auf diesem Gerät nicht verfügbar, daher kann dieser Entwurf nicht synchronisiert werden.",

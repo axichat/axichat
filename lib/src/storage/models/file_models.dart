@@ -173,11 +173,27 @@ final class DraftCausalToken {
     required this.draftId,
     required this.context,
     required Iterable<String> headItemIds,
+    this.mayHaveBeenSent = false,
   }) : headItemIds = Set<String>.unmodifiable(headItemIds);
 
   final String draftId;
   final DraftCausalContext context;
   final Set<String> headItemIds;
+  final bool mayHaveBeenSent;
+
+  DraftDot? get headDot {
+    if (headItemIds.length != 1) return null;
+    for (final entry in context.counters.entries) {
+      if (DraftReplicaValue.itemIdFor(
+            draftSyncId: draftId,
+            actorId: entry.key,
+          ) ==
+          headItemIds.single) {
+        return DraftDot(actorId: entry.key, counter: entry.value);
+      }
+    }
+    return null;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -185,6 +201,7 @@ final class DraftCausalToken {
       other is DraftCausalToken &&
           other.draftId == draftId &&
           other.context == context &&
+          other.mayHaveBeenSent == mayHaveBeenSent &&
           other.headItemIds.length == headItemIds.length &&
           other.headItemIds.containsAll(headItemIds);
 
@@ -192,6 +209,7 @@ final class DraftCausalToken {
   int get hashCode => Object.hash(
     draftId,
     context,
+    mayHaveBeenSent,
     Object.hashAll(headItemIds.toList(growable: false)..sort()),
   );
 }
@@ -1588,6 +1606,7 @@ final class DraftDocument {
     this.quoteSnapshot,
     this.calendarTaskIcsMessage,
     this.mayHaveBeenSent = false,
+    this.lastSendAttempt,
   }) : _legacyJids = jids;
 
   static const String _jidsKey = 'jids';
@@ -1603,6 +1622,7 @@ final class DraftDocument {
   static const String _attachmentMetadataIdsKey = 'attachmentMetadataIds';
   static const String _calendarTaskIcsMessageKey = 'calendarTaskIcsMessage';
   static const String _forwardedBlocksKey = 'forwardedBlocks';
+  static const String _lastSendAttemptKey = 'lastSendAttempt';
   static const String _mayHaveBeenSentKey = 'mayHaveBeenSent';
 
   factory DraftDocument.fromDraft(Draft draft) {
@@ -1637,6 +1657,7 @@ final class DraftDocument {
   final CalendarTaskIcsMessage? calendarTaskIcsMessage;
   final List<DraftForwardedBlock> forwardedBlocks;
   final bool mayHaveBeenSent;
+  final DraftDot? lastSendAttempt;
 
   List<DraftRecipientData> get authoritativeRecipients => recipients.isEmpty
       ? DraftRecipients(
@@ -1669,7 +1690,9 @@ final class DraftDocument {
     for (final block in forwardedBlocks) block.activePlainText,
   ].join('\n');
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
+  Map<String, dynamic> toJson({
+    bool includeSendAttempt = true,
+  }) => <String, dynamic>{
     _recipientsKey: authoritativeRecipients
         .map((recipient) => recipient.toJson())
         .toList(growable: false),
@@ -1690,6 +1713,8 @@ final class DraftDocument {
         .map((block) => block.toJson())
         .toList(growable: false),
     if (mayHaveBeenSent) _mayHaveBeenSentKey: true,
+    if (lastSendAttempt case final attempt? when includeSendAttempt)
+      _lastSendAttemptKey: {attempt.actorId: attempt.counter},
   };
 
   static DraftDocument fromJson(Map<String, dynamic> json) {
@@ -1711,6 +1736,24 @@ final class DraftDocument {
     final rawMayHaveBeenSent = json[_mayHaveBeenSentKey];
     if (json.containsKey(_mayHaveBeenSentKey) && rawMayHaveBeenSent is! bool) {
       return null;
+    }
+    DraftDot? lastSendAttempt;
+    if (json.containsKey(_lastSendAttemptKey)) {
+      final raw = json[_lastSendAttemptKey];
+      if (rawMayHaveBeenSent != true ||
+          raw is! Map<String, dynamic> ||
+          raw.length != 1) {
+        return null;
+      }
+      final actor = raw.keys.single;
+      final counter = raw[actor];
+      if (actor.isEmpty ||
+          actor.trim() != actor ||
+          counter is! int ||
+          counter <= 0) {
+        return null;
+      }
+      lastSendAttempt = DraftDot(actorId: actor, counter: counter);
     }
     final rawQuotingStanzaId = json[_quotingStanzaIdKey];
     final rawQuotingOriginId = json[_quotingOriginIdKey];
@@ -1822,11 +1865,23 @@ final class DraftDocument {
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: List<DraftForwardedBlock>.unmodifiable(forwardedBlocks),
       mayHaveBeenSent: rawMayHaveBeenSent == true,
+      lastSendAttempt: lastSendAttempt,
     );
   }
 
-  bool hasSameContent(DraftDocument other) =>
-      jsonEncode(toJson()) == jsonEncode(other.toJson());
+  bool hasValidSendAttempt(DraftCausalContext revision) {
+    final attempt = lastSendAttempt;
+    if (attempt == null) return true;
+    return mayHaveBeenSent &&
+        attempt.actorId.isNotEmpty &&
+        attempt.actorId.trim() == attempt.actorId &&
+        attempt.counter > 0 &&
+        revision.contains(attempt);
+  }
+
+  bool hasSameContent(DraftDocument other, {bool includeSendAttempt = true}) =>
+      jsonEncode(toJson(includeSendAttempt: includeSendAttempt)) ==
+      jsonEncode(other.toJson(includeSendAttempt: includeSendAttempt));
 
   DraftDocument withAttachmentMetadataIds(List<String> metadataIds) {
     return DraftDocument(
@@ -1843,6 +1898,7 @@ final class DraftDocument {
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
+      lastSendAttempt: lastSendAttempt,
     );
   }
 
@@ -1861,6 +1917,7 @@ final class DraftDocument {
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
+      lastSendAttempt: lastSendAttempt,
     );
   }
 
@@ -1888,11 +1945,11 @@ final class DraftDocument {
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
+      lastSendAttempt: lastSendAttempt,
     );
   }
 
-  DraftDocument withMayHaveBeenSent() {
-    if (mayHaveBeenSent) return this;
+  DraftDocument withSendAttempt(DraftDot attempt) {
     return DraftDocument(
       recipients: authoritativeRecipients,
       body: body,
@@ -1907,6 +1964,7 @@ final class DraftDocument {
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: true,
+      lastSendAttempt: attempt,
     );
   }
 }
@@ -2180,6 +2238,7 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       draftId: draftId,
       context: draftCausalContext,
       headItemIds: headIds,
+      mayHaveBeenSent: mayHaveBeenSent,
     );
   }
 

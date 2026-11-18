@@ -9551,12 +9551,6 @@ class _ChatState extends State<Chat> {
                 final settingsSnapshot = _settingsSnapshotFromState(
                   settingsState,
                 );
-                final draftRevisionCurrent = context.select<DraftCubit, bool>(
-                  (cubit) => cubit.state.canSendValue(
-                    draftId: _inlineComposerDraftId,
-                    causalToken: _inlineComposerDraftCausalToken,
-                  ),
-                );
                 final composerSendOnEnter = _resolveComposerSendOnEnter(
                   chatState: state,
                   quotedMessage: _quotedDraft,
@@ -9788,7 +9782,6 @@ class _ChatState extends State<Chat> {
                   settingsState: settingsState,
                   settingsSnapshot: settingsSnapshot,
                   composerSendOnEnter: composerSendOnEnter,
-                  draftRevisionCurrent: draftRevisionCurrent,
                   attachmentsEnabled: attachmentsEnabled,
                   canTogglePins: canTogglePins,
                   roomBootstrapInProgress: roomBootstrapInProgress,

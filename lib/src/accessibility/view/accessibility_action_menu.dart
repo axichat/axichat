@@ -3119,10 +3119,6 @@ class _AccessibilityComposerSurfaceState
         final sending =
             _sendPreparation != null || draftState.isSendingOwner(_sendOwnerId);
         final operationActive = _saving || sending;
-        final draftCanSend = draftState.canSendValue(
-          draftId: widget.state.currentEntry.draftId,
-          causalToken: widget.state.currentEntry.draftCausalToken,
-        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -3184,7 +3180,6 @@ class _AccessibilityComposerSurfaceState
                             recipient.available &&
                             recipient.target.composeAddress != null,
                       ) &&
-                      draftCanSend &&
                       widget.state.composerText.trim().isNotEmpty &&
                       (context
                               .watch<SettingsCubit>()

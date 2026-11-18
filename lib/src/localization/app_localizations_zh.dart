@@ -1302,7 +1302,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftConflictUnavailable => '无法获取草稿冲突。请重试。';
 
   @override
-  String get draftConflictSendBlocked => '此草稿已在另一台设备上更改。请先解决冲突再发送。';
+  String get draftConflictSendBlocked => '请重新打开此草稿，检查后再发送。';
 
   @override
   String get draftSyncIssueTitle => '未同步';
@@ -11154,7 +11154,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftConflictUnavailable => '無法取得草稿衝突。請重試。';
 
   @override
-  String get draftConflictSendBlocked => '此草稿已在另一部裝置上更改。請先解決衝突再傳送。';
+  String get draftConflictSendBlocked => '請重新開啟此草稿，檢查後再傳送。';
 
   @override
   String get draftSyncIssueTitle => '未同步';

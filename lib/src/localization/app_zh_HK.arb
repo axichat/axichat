@@ -453,7 +453,7 @@
   "draftConflictKeepVersion": "保留此版本",
   "draftConflictChanged": "衝突已發生變化。請查看最新版本。",
   "draftConflictUnavailable": "無法取得草稿衝突。請重試。",
-  "draftConflictSendBlocked": "此草稿已在另一部裝置上更改。請先解決衝突再傳送。",
+  "draftConflictSendBlocked": "請重新開啟此草稿，檢查後再傳送。",
   "draftSyncIssueTitle": "未同步",
   "draftSyncPayloadTooLarge": "此草稿太大，無法同步。",
   "draftSyncAttachmentUnavailable": "此裝置缺少一個附件，因此無法同步此草稿。",

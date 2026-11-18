@@ -848,25 +848,18 @@ class DraftFormState extends State<DraftForm> {
                                 hasQuoteTarget ||
                                 hasAttachments ||
                                 hasForwardedBlocks);
-                        final draftRevisionCurrent = state.canSendValue(
-                          draftId: id,
-                          causalToken: _baseCausalToken,
-                        );
-                        final sendBlocker = switch (draftRevisionCurrent) {
-                          false => l10n.draftConflictSendBlocked,
-                          true
-                              when activeRecipients.any(
-                                (recipient) => !recipient.available,
-                              ) =>
-                            l10n.chatComposerDraftRecipientsUnavailable,
-                          true => _sendValidationMessage(
-                            hasActiveRecipients: hasActiveRecipients,
-                            hasContent: hasContent,
-                            emailRecipientsUnavailable:
-                                !endpointConfig.smtpEnabled &&
-                                hasEmailRecipients,
-                          ),
-                        };
+                        final sendBlocker =
+                            activeRecipients.any(
+                              (recipient) => !recipient.available,
+                            )
+                            ? l10n.chatComposerDraftRecipientsUnavailable
+                            : _sendValidationMessage(
+                                hasActiveRecipients: hasActiveRecipients,
+                                hasContent: hasContent,
+                                emailRecipientsUnavailable:
+                                    !endpointConfig.smtpEnabled &&
+                                    hasEmailRecipients,
+                              );
                         final bool showSendBlockerMessage =
                             _showValidationMessages &&
                             sendBlocker != null &&
@@ -981,7 +974,12 @@ class DraftFormState extends State<DraftForm> {
                               : null,
                           canDiscard: canDiscard,
                           canSave: canSave,
-                          canDuplicate: canSave && draftRevisionCurrent,
+                          canDuplicate:
+                              canSave &&
+                              state.isCurrentDraft(
+                                draftId: id,
+                                causalToken: _baseCausalToken,
+                              ),
                           onDiscardPressed: _handleDiscard,
                           onSavePressed: _handleSaveDraft,
                           onDuplicatePressed: _handleDuplicateDraft,

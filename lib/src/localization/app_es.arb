@@ -454,7 +454,7 @@
   "draftConflictKeepVersion": "Conservar esta versión",
   "draftConflictChanged": "El conflicto cambió. Revisa las versiones más recientes.",
   "draftConflictUnavailable": "El conflicto del borrador no está disponible. Inténtalo de nuevo.",
-  "draftConflictSendBlocked": "Este borrador cambió en otro dispositivo. Resuelve el conflicto antes de enviarlo.",
+  "draftConflictSendBlocked": "Vuelve a abrir este borrador y revísalo antes de enviarlo.",
   "draftSyncIssueTitle": "Sin sincronizar",
   "draftSyncPayloadTooLarge": "Este borrador es demasiado grande para sincronizarse.",
   "draftSyncAttachmentUnavailable": "Un archivo adjunto no está disponible en este dispositivo, por lo que el borrador no se puede sincronizar.",

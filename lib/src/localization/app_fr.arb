@@ -454,7 +454,7 @@
   "draftConflictKeepVersion": "Conserver cette version",
   "draftConflictChanged": "Le conflit a changé. Vérifie les dernières versions.",
   "draftConflictUnavailable": "Le conflit de brouillon n’est pas disponible. Réessaie.",
-  "draftConflictSendBlocked": "Ce brouillon a été modifié sur un autre appareil. Résous le conflit avant l’envoi.",
+  "draftConflictSendBlocked": "Rouvre ce brouillon et vérifie-le avant de l’envoyer.",
   "draftSyncIssueTitle": "Non synchronisé",
   "draftSyncPayloadTooLarge": "Ce brouillon est trop volumineux pour être synchronisé.",
   "draftSyncAttachmentUnavailable": "Une pièce jointe n’est pas disponible sur cet appareil, ce brouillon ne peut donc pas être synchronisé.",

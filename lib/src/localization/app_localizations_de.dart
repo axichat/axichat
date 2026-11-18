@@ -1424,7 +1424,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get draftConflictSendBlocked =>
-      'Dieser Entwurf wurde auf einem anderen Gerät geändert. Löse den Konflikt vor dem Senden.';
+      'Öffne diesen Entwurf erneut und prüfe ihn vor dem Senden.';
 
   @override
   String get draftSyncIssueTitle => 'Nicht synchronisiert';

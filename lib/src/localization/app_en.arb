@@ -534,7 +534,7 @@
   "draftConflictKeepVersion": "Keep this version",
   "draftConflictChanged": "The conflict changed. Review the latest versions.",
   "draftConflictUnavailable": "The draft conflict is unavailable. Try again.",
-  "draftConflictSendBlocked": "This draft changed on another device. Resolve the conflict before sending.",
+  "draftConflictSendBlocked": "Reopen this draft to review it before sending.",
   "draftSyncIssueTitle": "Not synced",
   "draftSyncPayloadTooLarge": "This draft is too large to sync.",
   "draftSyncAttachmentUnavailable": "An attachment is unavailable on this device, so this draft cannot sync.",

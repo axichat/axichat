@@ -1418,7 +1418,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get draftConflictSendBlocked =>
-      'Este borrador cambió en otro dispositivo. Resuelve el conflicto antes de enviarlo.';
+      'Vuelve a abrir este borrador y revísalo antes de enviarlo.';
 
   @override
   String get draftSyncIssueTitle => 'Sin sincronizar';

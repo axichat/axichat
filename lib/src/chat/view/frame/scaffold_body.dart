@@ -375,7 +375,6 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.settingsState,
     required this.settingsSnapshot,
     required this.composerSendOnEnter,
-    required this.draftRevisionCurrent,
     required this.attachmentsEnabled,
     required this.canTogglePins,
     required this.roomBootstrapInProgress,
@@ -429,7 +428,6 @@ class _ChatScaffoldBody extends StatelessWidget {
   final SettingsState settingsState;
   final ChatSettingsSnapshot settingsSnapshot;
   final bool composerSendOnEnter;
-  final bool draftRevisionCurrent;
   final bool attachmentsEnabled;
   final bool canTogglePins;
   final bool roomBootstrapInProgress;
@@ -1069,8 +1067,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       sendBlocker: sendBlocker,
                       sendEnabled:
                           !owner._inlineSendDispatching &&
-                          owner._principalContinuation == null &&
-                          draftRevisionCurrent,
+                          owner._principalContinuation == null,
                       sending:
                           owner._inlineSendDispatching ||
                           state.composerSendStatus.isLoading,
@@ -1147,8 +1144,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       composerMaxLines: 6,
                       sendEnabled:
                           !owner._inlineSendDispatching &&
-                          owner._principalContinuation == null &&
-                          draftRevisionCurrent,
+                          owner._principalContinuation == null,
                       sending:
                           owner._inlineSendDispatching ||
                           state.composerSendStatus.isLoading,

@@ -20,7 +20,7 @@ sealed class DraftState extends Equatable {
 
   bool isSendingOwner(String ownerId) => sendingOwnerIds.contains(ownerId);
 
-  bool canSendValue({
+  bool isCurrentDraft({
     required int? draftId,
     required DraftCausalToken? causalToken,
   }) {

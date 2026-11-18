@@ -1205,6 +1205,7 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<DraftReplicaValue>> watchDraftReplicaSyncIssues();
 
   Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
+    bool preparingSend = false,
     int? id,
     required String draftSyncId,
     required String itemId,
@@ -8610,11 +8611,15 @@ WHERE chat_jid = ? AND stanza_i_d = ?
           draft.hasConflict) {
         return false;
       }
-      final current = await getDraftReplicaValues(token.draftId);
-      final currentIds = current.map((value) => value.itemId).toSet();
-      return currentIds.length == token.headItemIds.length &&
-          currentIds.containsAll(token.headItemIds) &&
-          _draftReplicaContext(current) == token.context;
+      final heads = await getDraftReplicaValues(token.draftId);
+      final editable = heads
+          .where((head) => head.kind != DraftReplicaKind.sent)
+          .singleOrNull;
+      return editable != null &&
+          editable.kind == DraftReplicaKind.content &&
+          token.headItemIds.length == 1 &&
+          token.headItemIds.contains(editable.itemId) &&
+          _draftReplicaContext(heads) == token.context;
     });
   }
 
@@ -8653,6 +8658,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   @override
   Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
+    bool preparingSend = false,
     int? id,
     required String draftSyncId,
     required String itemId,
@@ -8682,12 +8688,29 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
       final observedContext =
           observedToken?.context ?? const DraftCausalContext.empty();
-      final currentContext = _draftReplicaContext(
-        await getDraftReplicaValues(syncId),
-      );
-      if (observedContext.nextCounter(actorId) <
-          currentContext.nextCounter(actorId)) {
+      final heads = await getDraftReplicaValues(syncId);
+      final currentContext = _draftReplicaContext(heads);
+      final counter = observedContext.nextCounter(actorId);
+      if (counter < currentContext.nextCounter(actorId)) {
         throw DraftMutationException.staleEditor;
+      }
+      if (preparingSend) {
+        document = document.withSendAttempt(
+          DraftDot(actorId: actorId, counter: counter),
+        );
+      } else if (document.mayHaveBeenSent &&
+          observedToken?.mayHaveBeenSent == true) {
+        final opened = observedToken!.headDot;
+        if (opened == null) throw DraftMutationException.staleEditor;
+        final attempts = heads
+            .where((head) => head.fullContext.contains(opened))
+            .map((head) => head.document?.lastSendAttempt)
+            .whereType<DraftDot>()
+            .where(observedContext.contains)
+            .toSet();
+        if (attempts.length == 1) {
+          document = document.withSendAttempt(attempts.single);
+        }
       }
       if (await _hasWithdrawnDraftSource(document)) {
         document = document.withWithdrawnQuote();
@@ -8696,7 +8719,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         itemId: itemId,
         draftSyncId: syncId,
         actorId: actorId,
-        counter: observedContext.nextCounter(actorId),
+        counter: counter,
         causalContext: observedContext,
         kind: DraftReplicaKind.content,
         createdAt: createdAt.toUtc(),
@@ -8969,7 +8992,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return null;
       }
       final context = _draftReplicaContext(current);
-      final selectedDocument = selected.document;
       final value = DraftReplicaValue(
         itemId: localItemId,
         draftSyncId: syncId,
@@ -8978,15 +9000,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         causalContext: context,
         kind: selected.kind,
         createdAt: createdAt.toUtc(),
-        document:
-            selectedDocument != null &&
-                current.any(
-                  (head) =>
-                      head.kind == DraftReplicaKind.sent ||
-                      head.document?.mayHaveBeenSent == true,
-                )
-            ? selectedDocument.withMayHaveBeenSent()
-            : selectedDocument,
+        document: selected.document,
         attachmentMetadataIds: selected.attachmentMetadataIds,
         publicationState: 'pending',
         syncIssue: null,
@@ -9208,6 +9222,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         (value.causalContext.counters[value.actorId] ?? 0) >= value.counter) {
       throw const FormatException('Invalid draft replica identity.');
     }
+    if (value.document?.hasValidSendAttempt(value.fullContext) == false) {
+      throw const FormatException('Invalid draft send attempt.');
+    }
     if (value.kind.hasDocument != (value.document != null)) {
       throw const FormatException('Invalid draft replica document kind.');
     }
@@ -9353,7 +9370,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       draftSourceId: Value(selected.actorId),
       draftCausalContext: Value(_draftReplicaContext(values)),
       draftHeadItemIds: Value(
-        values.map((value) => value.itemId).toList(growable: false),
+        contentValues.length == 1 &&
+                values.every((head) => head.kind != DraftReplicaKind.discarded)
+            ? <String>[selected.itemId]
+            : values.map((value) => value.itemId).toList(growable: false),
       ),
       draftConflictSearchText: Value(
         contentValues.map((value) => value.document!.searchableText).join('\n'),

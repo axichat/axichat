@@ -416,7 +416,10 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     if (!kind.hasDocument) {
       return attachmentMetadata.isEmpty;
     }
-    if (!_validDocument(document!)) {
+    if (!_validDocument(document!) ||
+        !document!.hasValidSendAttempt(
+          causalContext.including(DraftDot(actorId: actorId, counter: counter)),
+        )) {
       return false;
     }
     final metadataIds = attachmentMetadataIds;

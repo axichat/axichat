@@ -1427,7 +1427,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftConflictSendBlocked =>
-      'Ce brouillon a été modifié sur un autre appareil. Résous le conflit avant l’envoi.';
+      'Rouvre ce brouillon et vérifie-le avant de l’envoyer.';
 
   @override
   String get draftSyncIssueTitle => 'Non synchronisé';

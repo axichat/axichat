@@ -2550,7 +2550,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftConflictSendBlocked.
   ///
   /// In en, this message translates to:
-  /// **'This draft changed on another device. Resolve the conflict before sending.'**
+  /// **'Reopen this draft to review it before sending.'**
   String get draftConflictSendBlocked;
 
   /// No description provided for @draftSyncIssueTitle.
