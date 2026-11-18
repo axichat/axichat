@@ -1,6 +1,10 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "New",
+  "emailBlockMailboxDescription": "Applies to {mailbox}.",
+  "@emailBlockMailboxDescription": {"placeholders":{"mailbox":{"type":"String"}}},
+  "emailGlobalBlockManagement": "This sender is blocked on all email accounts. Manage this rule in Settings → Blocklist.",
+  "blocklistChooseTarget": "Choose where to block",
   "blocklistSaveFailed": "The server applied the change. The blocklist could not be saved on this device.",
   "emailBlockAllAccountsDescription": "Applies to this sender across all your email accounts in Axichat.",
   "emailBlockRuleChanged": "The saved block setting changed.",

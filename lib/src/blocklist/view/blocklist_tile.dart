@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -29,6 +30,11 @@ class BlocklistTile extends StatelessWidget {
         updating: state.isUpdatingEntry(entry),
       ),
       builder: (context, action) {
+        final item = entry.entries.single;
+        final scope = item.isGlobalEmailBlock
+            ? context.l10n.chatsAllAccounts
+            : item.accountJid;
+        final transport = item.transport.menuLabel(context.l10n);
         final normalizedJid = entry.address.normalizedJidKey;
         final avatarPath = normalizedJid == null
             ? null
@@ -57,7 +63,7 @@ class BlocklistTile extends StatelessWidget {
           ),
           leading: avatar,
           title: entry.address,
-          subtitle: entry.accountLabel,
+          subtitle: scope == null ? transport : '$transport · $scope',
           actions: [
             AxiIconButton.destructive(
               iconData: LucideIcons.shieldOff,
@@ -69,15 +75,7 @@ class BlocklistTile extends StatelessWidget {
                   : context.l10n.senderActionUnavailable,
               onPressed: action.busy || !entry.canUnblock
                   ? null
-                  : entry.accountLabel != null
-                  ? () => context.read<BlocklistCubit>().unblock(
-                      entry: entry.entries.single,
-                    )
-                  : () => context.read<BlocklistCubit>().unblockContact(
-                      address: entry.address,
-                      includeEmail: entry.hasEmail,
-                      includeXmpp: entry.hasXmpp,
-                    ),
+                  : () => context.read<BlocklistCubit>().unblock(entry: item),
             ),
           ],
         );

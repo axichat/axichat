@@ -7968,7 +7968,8 @@ class EmailService {
     required bool blocked,
   }) async {
     final normalized = normalizedAddressValueOrEmpty(address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) {
+    final rule = EmailBlockRule.fromId(normalized);
+    if (rule == null || !rule.sender.isValidEmailAddress) {
       throw const EmailServiceMissingAddressException();
     }
     final generation = _credentialSession.generation;
@@ -7990,9 +7991,13 @@ class EmailService {
       final EmailCoreBlockStateResult result;
       try {
         result = await _applyEmailBlocklistCoreState(
-          address: normalized,
+          rule: rule,
           blocked: blocked,
           generation: generation,
+          bindings: await _emailBlocklistAccounts(
+            generation: generation,
+            transport: _transport,
+          ),
         );
       } on EmailServiceException {
         return EmailCoreBlockStateResult.deferred;
@@ -8105,37 +8110,46 @@ class EmailService {
   }
 
   Future<EmailCoreBlockStateResult> _applyEmailBlocklistCoreState({
-    required String address,
+    required EmailBlockRule rule,
     required bool blocked,
     required int generation,
+    required ({List<_EmailAccountBinding> accounts, bool complete}) bindings,
   }) async {
     final transport = _transport;
     bool isCurrent() => _emailBlocklistSessionIsCurrent(generation, transport);
-    final bindings = await _emailBlocklistAccounts(
-      generation: generation,
-      transport: transport,
+    final mailbox = rule.mailbox;
+    final accounts = bindings.accounts.where(
+      (account) => mailbox == null || mailbox == account.address,
     );
-    var result = bindings.complete
+    var result = (mailbox == null ? bindings.complete : accounts.isNotEmpty)
         ? EmailCoreBlockStateResult.applied
         : EmailCoreBlockStateResult.deferred;
-    for (final account in bindings.accounts) {
+    for (final account in accounts) {
       if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
       final db = await _databaseBuilder();
-      final currentBlocked = await db.isEmailAddressBlocked(address);
+      final currentBlocked = await db.isEmailAddressBlocked(rule.id);
       if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
       if (currentBlocked != blocked) {
         return EmailCoreBlockStateResult.superseded;
       }
+      final scoped = EmailBlockRule.forMailbox(account.address, rule.sender);
+      if (scoped == null) throw StateError('Invalid configured mailbox.');
+      final effectiveBlock =
+          blocked ||
+          (rule.mailbox == null
+              ? await db.isEmailAddressBlocked(scoped.id)
+              : await db.isEmailAddressBlocked(rule.sender));
+      if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
       try {
         final applied = await _guardDeltaOperation(
           operation: 'apply email blocklist',
-          body: () => blocked
+          body: () => effectiveBlock
               ? transport.blockContact(
-                  address,
+                  rule.sender,
                   accountId: account.deltaAccountId,
                 )
               : transport.unblockContact(
-                  address,
+                  rule.sender,
                   accountId: account.deltaAccountId,
                 ),
         );
@@ -8155,7 +8169,9 @@ class EmailService {
     EmailBlocklistSyncUpdate update,
   ) async {
     final normalized = normalizedAddressValueOrEmpty(update.address);
-    if (normalized.isEmpty || !normalized.isValidEmailAddress) return;
+    if (EmailBlockRule.fromId(normalized)?.sender.isValidEmailAddress != true) {
+      return;
+    }
     await applyEmailBlocklistCoreState(
       address: normalized,
       blocked: update.blocked,
@@ -8173,9 +8189,11 @@ class EmailService {
       final unblocks = await db.pendingEmailUnblocks();
       final targets = {
         for (final entry in persisted)
-          if (entry.address.isValidEmailAddress) entry.address: true,
+          if (entry.rule.sender.isValidEmailAddress) entry.ruleId: true,
         for (final address in unblocks.keys)
-          if (address.isValidEmailAddress) address: false,
+          if (EmailBlockRule.fromId(address)?.sender.isValidEmailAddress ==
+              true)
+            address: false,
       };
       if (!current()) return false;
       try {
@@ -8185,40 +8203,16 @@ class EmailService {
         );
         var complete = bindings.complete;
         for (final target in targets.entries) {
-          var appliedEverywhere = bindings.complete;
-          for (final account in bindings.accounts) {
-            if (!current()) return false;
-            if (await db.isEmailAddressBlocked(target.key) != target.value) {
-              appliedEverywhere = false;
-              break;
-            }
-            if (!current()) return false;
-            try {
-              final applied = await _guardDeltaOperation(
-                operation: 'reconcile email block',
-                body: () => target.value
-                    ? transport.blockContact(
-                        target.key,
-                        accountId: account.deltaAccountId,
-                      )
-                    : transport.unblockContact(
-                        target.key,
-                        accountId: account.deltaAccountId,
-                      ),
-              );
-              if (!applied) appliedEverywhere = false;
-            } on DeltaChatException {
-              appliedEverywhere = false;
-            } on DeltaSafeException {
-              appliedEverywhere = false;
-            } on EmailServiceException {
-              appliedEverywhere = false;
-            } on EmailDeltaWorkerRuntimeException {
-              appliedEverywhere = false;
-            }
-          }
           if (!current()) return false;
-          if (!appliedEverywhere) {
+          final rule = EmailBlockRule.fromId(target.key)!;
+          final result = await _applyEmailBlocklistCoreState(
+            rule: rule,
+            blocked: target.value,
+            generation: generation,
+            bindings: bindings,
+          );
+          if (!current()) return false;
+          if (result != EmailCoreBlockStateResult.applied) {
             complete = false;
             continue;
           }

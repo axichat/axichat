@@ -123,6 +123,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   Future<void> block({
     required String address,
     required MessageTransport transport,
+    String? mailbox,
     SpamReportReason? reportReason,
   }) async {
     if (state is BlocklistLoading) return;
@@ -131,9 +132,18 @@ class BlocklistCubit extends Cubit<BlocklistState>
       address: address,
       transport: transport,
     );
-    final operation = BlocklistOperation.block(
+    final operation = BlocklistOperation(
+      type: BlocklistOperationType.block,
       address: normalized,
       transport: transport,
+      targets: [
+        if (transport.isEmail)
+          BlocklistTarget(
+            address: normalized,
+            transport: transport,
+            mailbox: mailbox,
+          ),
+      ],
     );
     if (normalized.isEmpty) {
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
@@ -154,7 +164,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
       final blocked = await _runEmailBlocklistAction(
-        action: () => _blockEmail(address: normalized),
+        action: () => _blockEmail(address: normalized, mailbox: mailbox),
         failureNotice: BlocklistNoticeType.blockFailed,
         address: normalized,
         operation: operation,
@@ -236,7 +246,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (chat == null || !_xmppService.canManageChatBlock(chat)) {
         throw XmppBlockUnavailableException();
       }
-      final address = validatedBareAddress(chat.peerJid);
+      final address = chat.defaultTransport.isEmail
+          ? validatedEmailAddress(chat.peerJid)
+          : validatedBareAddress(chat.peerJid);
       if (address == null ||
           (chat.defaultTransport.isEmail && !address.isValidEmailAddress)) {
         _emitFailure(
@@ -251,13 +263,25 @@ class BlocklistCubit extends Cubit<BlocklistState>
         address: address,
         transport: chat.defaultTransport,
         xmppAccountJid: chat.defaultTransport.isXmpp ? chat.accountJid : null,
+        targets: [
+          if (chat.defaultTransport.isEmail)
+            BlocklistTarget(
+              address: address,
+              transport: MessageTransport.email,
+              mailbox: chat.accountJid,
+            ),
+        ],
       );
       var projectionPending = false;
       if (chat.defaultTransport.isEmail) {
+        if (!blocked && await _xmppService.hasGlobalEmailBlock(address)) {
+          throw XmppBlockUnavailableException();
+        }
+        if (epoch != sessionEpoch) return;
         final result = await _runEmailBlocklistAction(
           action: () => blocked
-              ? _blockEmail(address: address)
-              : _unblockEmail(address: address),
+              ? _blockEmail(address: address, mailbox: chat.accountJid)
+              : _unblockEmail(address: address, mailbox: chat.accountJid),
           failureNotice: blocked
               ? BlocklistNoticeType.blockFailed
               : BlocklistNoticeType.unblockFailed,
@@ -411,7 +435,10 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       try {
         if (target.transport.isEmail) {
-          final result = await _blockEmail(address: target.address);
+          final result = await _blockEmail(
+            address: target.address,
+            mailbox: target.mailbox,
+          );
           if (result == EmailCoreBlockStateResult.superseded) {
             completedTargets.remove(target);
           }
@@ -520,6 +547,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required String address,
     required bool includeEmail,
     required bool includeXmpp,
+    String? mailbox,
     SpamReportReason? reportReason,
   }) async {
     if (state is BlocklistLoading) return;
@@ -533,8 +561,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
       targets: [
         if (includeEmail)
           BlocklistTarget(
-            address: normalized,
+            address: normalizedAddressValueOrEmpty(address),
             transport: MessageTransport.email,
+            mailbox: mailbox,
           ),
       ],
     );
@@ -563,7 +592,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
       final blocked = await _runEmailBlocklistAction(
-        action: () => _blockEmail(address: emailAddress),
+        action: () => _blockEmail(address: emailAddress, mailbox: mailbox),
         failureNotice: BlocklistNoticeType.blockFailed,
         address: emailAddress,
         operation: operation,
@@ -621,25 +650,35 @@ class BlocklistCubit extends Cubit<BlocklistState>
 
   Future<EmailCoreBlockStateResult> _blockEmail({
     required String address,
+    required String? mailbox,
   }) async {
+    final rule = anti_abuse.EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) throw const EmailServiceMissingAddressException();
     final actionEpoch = _xmppService.lifecycleEpoch;
-    await _xmppService.setAddressBlockStatus(address: address, blocked: true);
+    await _xmppService.setAddressBlockStatus(address: rule.id, blocked: true);
     if (actionEpoch != _xmppService.lifecycleEpoch) {
       return EmailCoreBlockStateResult.superseded;
     }
-    return _applyEmailBlocklistCoreState(address: address, blocked: true);
+    return _applyEmailBlocklistCoreState(address: rule.id, blocked: true);
   }
 
   Future<EmailCoreBlockStateResult> _unblockEmail({
     required String address,
+    required String? mailbox,
   }) async {
+    final rule = mailbox == null
+        ? anti_abuse.EmailBlockRule.fromId(address)
+        : anti_abuse.EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) throw const EmailServiceMissingAddressException();
     final actionEpoch = _xmppService.lifecycleEpoch;
-    await _xmppService.setAddressBlockStatus(address: address, blocked: false);
+    await _xmppService.setAddressBlockStatus(address: rule.id, blocked: false);
     if (actionEpoch != _xmppService.lifecycleEpoch) {
       return EmailCoreBlockStateResult.superseded;
     }
-    if (!address.isValidEmailAddress) return EmailCoreBlockStateResult.applied;
-    return _applyEmailBlocklistCoreState(address: address, blocked: false);
+    if (!rule.sender.isValidEmailAddress) {
+      return EmailCoreBlockStateResult.applied;
+    }
+    return _applyEmailBlocklistCoreState(address: rule.id, blocked: false);
   }
 
   Future<EmailCoreBlockStateResult?> _runEmailBlocklistAction({
@@ -699,7 +738,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
       )) {
         if (generation != _xmppService.lifecycleEpoch) return;
         final result = await _applyEmailBlocklistCoreState(
-          address: target.address,
+          address: target.emailRuleId,
           blocked: operation.isBlock,
         );
         if (result == EmailCoreBlockStateResult.deferred) pending = true;
@@ -772,10 +811,19 @@ class BlocklistCubit extends Cubit<BlocklistState>
             address: entry.address,
             transport: entry.transport,
           );
-    final operation = BlocklistOperation.unblock(
+    final operation = BlocklistOperation(
+      type: BlocklistOperationType.unblock,
+      targets: [
+        if (entry.isEmail)
+          BlocklistTarget(
+            address: normalized,
+            transport: entry.transport,
+            mailbox: entry.accountJid,
+          ),
+      ],
       address: normalized,
       transport: entry.transport,
-      xmppAccountJid: entry.accountJid,
+      xmppAccountJid: entry.isXmpp ? entry.accountJid : null,
     );
     if (normalized.isEmpty) {
       return;
@@ -783,7 +831,8 @@ class BlocklistCubit extends Cubit<BlocklistState>
     _emitLoading(operation: operation);
     if (entry.transport.isEmail) {
       final unblocked = await _runEmailBlocklistAction(
-        action: () => _unblockEmail(address: normalized),
+        action: () =>
+            _unblockEmail(address: normalized, mailbox: entry.accountJid),
         failureNotice: BlocklistNoticeType.unblockFailed,
         address: normalized,
         operation: operation,
@@ -855,6 +904,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   Future<void> unblockContact({
+    String? mailbox,
     required String address,
     required bool includeEmail,
     required bool includeXmpp,
@@ -870,8 +920,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
       targets: [
         if (includeEmail)
           BlocklistTarget(
-            address: normalized,
+            address: normalizedAddressValueOrEmpty(address),
             transport: MessageTransport.email,
+            mailbox: mailbox,
           ),
       ],
     );
@@ -897,7 +948,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         return;
       }
       final unblocked = await _runEmailBlocklistAction(
-        action: () => _unblockEmail(address: emailAddress),
+        action: () => _unblockEmail(address: emailAddress, mailbox: mailbox),
         failureNotice: BlocklistNoticeType.unblockFailed,
         address: normalized,
         operation: operation,
@@ -980,11 +1031,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
       operation = BlocklistOperation(
         type: BlocklistOperationType.unblockAll,
         targets: [
-          for (final address in addresses)
-            BlocklistTarget(
-              address: address,
-              transport: MessageTransport.email,
-            ),
+          for (final id in addresses)
+            if (anti_abuse.EmailBlockRule.fromId(id) case final rule?)
+              BlocklistTarget(
+                address: rule.sender,
+                mailbox: rule.mailbox,
+                transport: MessageTransport.email,
+              ),
         ],
       );
     } on XmppException {
@@ -1006,7 +1059,10 @@ class BlocklistCubit extends Cubit<BlocklistState>
     try {
       for (final target in operation.targets) {
         if (actionEpoch != _xmppService.lifecycleEpoch) return;
-        final result = await _unblockEmail(address: target.address);
+        final result = await _unblockEmail(
+          address: target.address,
+          mailbox: target.mailbox,
+        );
         if (result == EmailCoreBlockStateResult.superseded) superseded = true;
         if (result == EmailCoreBlockStateResult.deferred) {
           emailProjectionPending = true;
@@ -1120,9 +1176,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     final items = List<EmailBlocklistEntry>.of(
       _emailBlocklist ?? const <EmailBlocklistEntry>[],
     );
-    final index = items.indexWhere(
-      (item) => normalizedAddressValue(item.address) == normalized,
-    );
+    final index = items.indexWhere((item) => item.ruleId == normalized);
     if (!update.blocked) {
       if (index != -1) {
         items.removeAt(index);
@@ -1133,7 +1187,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     final updatedAt = update.updatedAt.toUtc();
     final entry = EmailBlocklistEntry(
-      address: normalized,
+      ruleId: normalized,
       blockedAt: updatedAt,
       sourceId: update.sourceId,
     );
@@ -1170,7 +1224,8 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (_emailBlocklist != null)
         for (final item in _emailBlocklist!)
           BlocklistEntry(
-            address: item.address,
+            address: item.rule.sender,
+            accountJid: item.rule.mailbox,
             blockedAt: item.blockedAt,
             transport: MessageTransport.email,
           ),
@@ -1311,12 +1366,16 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (normalized.isEmpty) {
         continue;
       }
-      final key = '${target.transport.wireValue}:$normalized';
+      final key = '${target.transport.wireValue}:${target.mailbox}:$normalized';
       if (!seen.add(key)) {
         continue;
       }
       normalizedTargets.add(
-        BlocklistTarget(address: normalized, transport: target.transport),
+        BlocklistTarget(
+          address: normalized,
+          transport: target.transport,
+          mailbox: target.mailbox,
+        ),
       );
     }
     return normalizedTargets;
@@ -1324,7 +1383,11 @@ class BlocklistCubit extends Cubit<BlocklistState>
 
   bool _isInvalidBlocklistTarget(BlocklistTarget target) {
     if (target.transport.isEmail) {
-      return !target.address.isValidEmailAddress;
+      return anti_abuse.EmailBlockRule.forMailbox(
+            target.mailbox,
+            target.address,
+          ) ==
+          null;
     }
     return !target.address.isValidJid;
   }

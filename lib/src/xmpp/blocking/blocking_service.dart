@@ -476,7 +476,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
           );
       final localByAddress = <String, AddressBlockEntry>{};
       for (final item in localItems) {
-        final normalized = _normalizeAddressBlockAddress(item.address);
+        final normalized = _normalizeAddressBlockAddress(item.ruleId);
         if (normalized == null || normalized.isEmpty) {
           continue;
         }
@@ -603,10 +603,15 @@ mixin BlockingService on XmppBase, BaseStreamService {
     }
   }
 
+  Future<bool> hasGlobalEmailBlock(String sender) =>
+      _dbOpReturning<XmppDatabase, bool>(
+        (db) => db.isEmailAddressBlocked(sender),
+      );
+
   Future<List<String>> savedAddressBlocks() =>
       _dbOpReturning<XmppDatabase, List<String>>(
         (db) async => (await db.getAddressBlocks())
-            .map((entry) => entry.address)
+            .map((entry) => entry.ruleId)
             .toList(growable: false),
       );
 
@@ -615,7 +620,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       (db) => db.getAddressBlocks(),
     );
     for (final entry in items) {
-      await setAddressBlockStatus(address: entry.address, blocked: false);
+      await setAddressBlockStatus(address: entry.ruleId, blocked: false);
     }
   }
 
@@ -808,7 +813,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
 
   Future<void> publishAddressBlockSync(AddressBlockEntry entry) async {
     final epoch = lifecycleEpoch;
-    await _queueAddressBlockPublish(entry.address);
+    await _queueAddressBlockPublish(entry.ruleId);
     if (_canPublishAddressBlocks(epoch)) await _flushPendingAddressBlockSync();
   }
 
@@ -1219,7 +1224,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       }
       final published = await manager.publishBlock(
         AddressBlockSyncPayload(
-          address: localEntry.address,
+          address: localEntry.ruleId,
           updatedAt: localEntry.blockedAt.toUtc(),
           sourceId: _normalizeAddressBlockSourceId(localEntry.sourceId),
         ),
@@ -1256,8 +1261,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
       return isJidBlocked(peerJid);
     }
     final manager = linkedBlockingManager(accountJid);
-    if (manager != null && manager.ready)
+    if (manager != null && manager.ready) {
       return manager.blocksIncomingPeer(peerJid);
+    }
     return (await database).isLinkedXmppPeerBlocked(accountJid, peerJid);
   }
 

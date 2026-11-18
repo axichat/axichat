@@ -15,6 +15,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get homeTabNew => 'Nouveaux';
 
   @override
+  String emailBlockMailboxDescription(String mailbox) {
+    return 'S’applique à $mailbox.';
+  }
+
+  @override
+  String get emailGlobalBlockManagement =>
+      'Cet expéditeur est bloqué sur tous vos comptes e-mail. Gérez cette règle dans Paramètres → Liste de blocage.';
+
+  @override
+  String get blocklistChooseTarget => 'Choisir où bloquer';
+
+  @override
   String get blocklistSaveFailed =>
       'Le serveur a appliqué la modification. La liste de blocage n’a pas pu être enregistrée sur cet appareil.';
 

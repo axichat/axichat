@@ -18,6 +18,8 @@ class BlocklistEntry {
   final MessageTransport transport;
   final String? accountJid;
 
+  bool get isGlobalEmailBlock => isEmail && accountJid == null;
+
   bool get isEmail => transport.isEmail;
 
   bool get isXmpp => transport.isXmpp;
@@ -55,7 +57,19 @@ class BlocklistAddressEntry {
 }
 
 final class BlocklistTarget extends Equatable {
-  const BlocklistTarget({required this.address, required this.transport});
+  const BlocklistTarget({
+    required this.address,
+    required this.transport,
+    this.mailbox,
+  });
+
+  final String? mailbox;
+  String get emailRuleId {
+    if (mailbox == null) return address;
+    final rule = anti_abuse.EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) throw const EmailServiceMissingAddressException();
+    return rule.id;
+  }
 
   final String address;
   final MessageTransport transport;
@@ -69,7 +83,7 @@ final class BlocklistTarget extends Equatable {
   }
 
   @override
-  List<Object?> get props => [address, transport];
+  List<Object?> get props => [address, transport, mailbox];
 }
 
 enum BlocklistOperationType {
@@ -246,6 +260,13 @@ sealed class BlocklistState extends Equatable {
 
   bool isUpdatingEntry(BlocklistAddressEntry entry) => switch (this) {
     BlocklistLoading(:final operation) when operation.isUnblockAll => true,
+    BlocklistLoading(:final operation) when entry.hasEmail =>
+      operation.targets.any(
+        (target) =>
+            target.transport.isEmail &&
+            target.mailbox == entry.accountLabel &&
+            target.matches(address: entry.address),
+      ),
     BlocklistLoading(:final operation) when operation.xmppAccountJid != null =>
       entry.entries.any(
         (item) =>
@@ -271,30 +292,26 @@ List<BlocklistAddressEntry> groupBlocklistEntries(
   Iterable<BlocklistEntry> entries, {
   required String? principalJid,
 }) {
-  final groups = <(String?, String), List<BlocklistEntry>>{};
+  final groups = <(MessageTransport, String?, String), List<BlocklistEntry>>{};
   for (final entry in entries) {
-    final key =
-        normalizedAddressKey(entry.address) ??
-        normalizedAddressValue(entry.address) ??
-        entry.address.trim().toLowerCase();
+    final key = entry.isXmpp
+        ? entry.address
+        : entry.address.trim().toLowerCase();
     if (key.isEmpty) {
       continue;
     }
-    final accountLabel = entry.accountJid == principalJid
+    final accountLabel = entry.isXmpp && entry.accountJid == principalJid
         ? null
         : entry.accountJid;
     groups
-        .putIfAbsent((
-          accountLabel,
-          accountLabel == null ? key : entry.address,
-        ), () => [])
+        .putIfAbsent((entry.transport, accountLabel, key), () => [])
         .add(entry);
   }
   final grouped = <BlocklistAddressEntry>[
     for (final item in groups.entries)
       BlocklistAddressEntry(
         address: item.value.first.address,
-        accountLabel: item.key.$1,
+        accountLabel: item.key.$2,
         blockedAt: item.value
             .map((entry) => entry.blockedAt)
             .reduce((a, b) => a.isAfter(b) ? a : b),
@@ -334,13 +351,18 @@ BlocklistEntry? blocklistEntryForChat({
     if (normalizedCandidate == null || normalizedCandidate.isEmpty) {
       return null;
     }
+    BlocklistEntry? scoped;
     for (final entry in entries) {
-      if (entry.transport.isEmail &&
-          normalizedAddressValue(entry.address) == normalizedCandidate) {
-        return entry;
+      if (!entry.isEmail ||
+          normalizedAddressValue(entry.address) != normalizedCandidate) {
+        continue;
+      }
+      if (entry.isGlobalEmailBlock) return entry;
+      if (sameNormalizedAddressValue(entry.accountJid, chat.accountJid)) {
+        scoped = entry;
       }
     }
-    return null;
+    return scoped;
   }
   final chatBareJid = normalizedAddressKey(chat.peerJid);
   if (chatBareJid == null || chatBareJid.isEmpty) {

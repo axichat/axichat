@@ -340,10 +340,11 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                                 blocking.canManageBlockForChat(
                                   widget.chat.chatId,
                                 )
-                                ? widget.chat.defaultTransport.isEmail
-                                      ? context
-                                            .l10n
-                                            .emailBlockAllAccountsDescription
+                                ? widget.chat.defaultTransport.isEmail &&
+                                          widget.chat.accountJid != null
+                                      ? context.l10n.emailBlockMailboxDescription(
+                                          widget.chat.accountJid!,
+                                        )
                                       : null
                                 : context.l10n.senderActionUnavailable,
                             onPressed: () => _act(_RequestRowAction.block),

@@ -47,7 +47,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
-    this.useXmppChatTargets = false,
+    this.useAccountChatTargets = false,
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
     this.readOnly = false,
@@ -77,7 +77,7 @@ class RecipientChipsBar extends StatefulWidget {
   final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
-  final bool useXmppChatTargets;
+  final bool useAccountChatTargets;
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
@@ -300,7 +300,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             selfIdentity: widget.selfIdentity,
             showAddress: _revealedAddressKeys.contains(recipient.key),
             accountLabel:
-                widget.useXmppChatTargets &&
+                widget.useAccountChatTargets &&
                     recipient.target.configuredTransport ==
                         MessageTransport.xmpp
                 ? (recipient.target.hasBackingChat
@@ -823,17 +823,14 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       final matches = _availableAutocompleteChats
           .recipientSuggestionContacts(
             allowAddressTargets: true,
-            useXmppChatTargets: widget.useXmppChatTargets,
+            useAccountChatTargets: widget.useAccountChatTargets,
             shareSignatureEnabled: shareTokenSignatureEnabled,
           )
           .where(
             (target) =>
                 sameNormalizedAddressValue(target.composeAddress, trimmed),
           );
-      if (widget.useXmppChatTargets && _hasXmppSuggestionFor(trimmed)) {
-        return matches.length == 1 &&
-            await _handleRecipientAdded(matches.single);
-      }
+      if (widget.useAccountChatTargets && matches.length > 1) return false;
       for (final target in matches) {
         if (target.chat == null) return _handleRecipientAdded(target);
       }
@@ -887,7 +884,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return _availableAutocompleteChats
         .recipientSuggestionContacts(
           allowAddressTargets: widget.allowAddressTargets,
-          useXmppChatTargets: widget.useXmppChatTargets,
+          useAccountChatTargets: widget.useAccountChatTargets,
           shareSignatureEnabled: shareTokenSignatureEnabled,
         )
         .where((target) {
@@ -1201,7 +1198,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     const maxSuggestions = 8;
     final targets = candidates.recipientSuggestionContacts(
       allowAddressTargets: widget.allowAddressTargets,
-      useXmppChatTargets: widget.useXmppChatTargets,
+      useAccountChatTargets: widget.useAccountChatTargets,
       shareSignatureEnabled: shareTokenSignatureEnabled,
     );
 
@@ -1234,12 +1231,12 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           return addTarget(target);
         }
       }
-      if (widget.useXmppChatTargets && _hasXmppSuggestionFor(address)) {
-        return false;
-      }
       return addTarget(
         Contact.address(
           address: address,
+          displayName: widget.useAccountChatTargets
+              ? context.l10n.blocklistChooseTarget
+              : null,
           shareSignatureEnabled: shareTokenSignatureEnabled,
         ),
       );
@@ -1266,17 +1263,18 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       return results;
     }
 
+    final includeRawAddress =
+        widget.useAccountChatTargets && trimmed.isValidEmailAddress;
     final matchingKeys = <String>{
       for (final chat in candidates)
         if (_chatMatchesQuery(chat, query)) ?_chatSuggestionKey(chat),
     };
     for (final target in targets) {
-      if (matchingKeys.contains(_suggestionKey(target)) && addTarget(target)) {
-        if (results.length >= maxSuggestions) {
-          return results;
-        }
-      }
+      if (!matchingKeys.contains(_suggestionKey(target))) continue;
+      if (includeRawAddress && results.length >= maxSuggestions - 1) break;
+      if (addTarget(target)) return results;
     }
+    if (includeRawAddress && addAddressTarget(trimmed)) return results;
 
     for (final address in addressAutocompleteSuggestions(
       input: trimmed,
@@ -1300,7 +1298,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final keys = <String>{};
     for (final recipient in widget.recipients) {
       final chatId = recipient.target.chatId;
-      if (!widget.useXmppChatTargets || chatId == null) {
+      if (!widget.useAccountChatTargets) {
         keys.addAll(recipient.target.normalizedIdentityKeys);
       }
       if (chatId != null) keys.add('chat:$chatId');
@@ -1313,17 +1311,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return chatId == null ? _normalizeAddress(target.address) : 'chat:$chatId';
   }
 
-  bool _hasXmppSuggestionFor(String address) => widget.availableChats.any(
-    (chat) =>
-        !chat.hidden &&
-        chat.defaultTransport.isXmpp &&
-        sameNormalizedAddressValue(chat.peerJid, address),
-  );
-
   String? _chatSuggestionKey(Chat chat) =>
       chat.usesChatRecipient(
         allowAddressTargets: widget.allowAddressTargets,
-        useXmppChatTargets: widget.useXmppChatTargets,
+        useAccountChatTargets: widget.useAccountChatTargets,
       )
       ? 'chat:${chat.chatId}'
       : _normalizeAddress(chat.peerJid);

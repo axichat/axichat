@@ -52,6 +52,16 @@ class BlocklistAddButton extends StatelessWidget {
   }
 }
 
+final class _MailboxBlockRecipient extends Contact {
+  _MailboxBlockRecipient(String sender, this.mailbox)
+    : super.address(
+        address: sender,
+        transport: MessageTransport.email,
+        displayName: '$sender · $mailbox',
+      );
+  final String mailbox;
+}
+
 class _BlocklistAddSheet extends StatelessWidget {
   const _BlocklistAddSheet({required this.onClose});
 
@@ -79,7 +89,7 @@ class _BlocklistAddSheet extends StatelessWidget {
               : null,
           onClose: onClose,
           chatCandidates: state.candidateChats,
-          useXmppChatTargets: true,
+          useAccountChatTargets: true,
           databaseSuggestionAddresses: const <String>[],
           resolveRecipient: _resolveBlocklistTargetTransport,
           recipientKeyBuilder: _blocklistRecipientKey,
@@ -117,9 +127,13 @@ _selectedBlocklistTargets(List<ComposerRecipient> recipients) {
     switch (target.configuredTransport) {
       case MessageTransport.email:
         final address = target.preferredEmailAddress;
-        if (address == null) break;
+        if (address == null || target is! _MailboxBlockRecipient) break;
         targets.add(
-          BlocklistTarget(address: address, transport: MessageTransport.email),
+          BlocklistTarget(
+            address: address,
+            transport: MessageTransport.email,
+            mailbox: target.mailbox,
+          ),
         );
       case MessageTransport.xmpp:
         final chatId = target.chatId;
@@ -141,6 +155,9 @@ _selectedBlocklistTargets(List<ComposerRecipient> recipients) {
 
 ComposerRecipientKey _blocklistRecipientKey(Contact target) {
   final transport = target.configuredTransport;
+  if (target is _MailboxBlockRecipient) {
+    return ComposerRecipientKey('email:${target.mailbox}:${target.address}');
+  }
   final chatId = target.chatId;
   if (transport == MessageTransport.xmpp && chatId != null) {
     return ComposerRecipientKey('xmpp-chat:$chatId');
@@ -162,7 +179,14 @@ Future<Contact?> _resolveBlocklistTargetTransport(
   Contact target,
   String? selfJid,
 ) async {
-  if (target.hasBackingChat) return target.chatId == null ? null : target;
+  if (target.hasBackingChat) {
+    if (target.chatId == null) return null;
+    if (target.configuredTransport != MessageTransport.email) return target;
+    final mailbox = target.chat!.accountJid;
+    final sender = target.preferredEmailAddress;
+    if (mailbox == null || sender == null) return null;
+    return _MailboxBlockRecipient(sender, mailbox);
+  }
   final address = target.resolvedAddress;
   if (address == null || address.isEmpty) return null;
   final transport =
@@ -173,7 +197,15 @@ Future<Contact?> _resolveBlocklistTargetTransport(
       (transport.isXmpp && validatedAccountAddress(selfJid) == null)) {
     return null;
   }
-  return target.withTransport(transport);
+  if (transport.isEmail) {
+    final mailbox = await chooseBlockMailbox(context);
+    return mailbox == null ? null : _MailboxBlockRecipient(address, mailbox);
+  }
+  return Contact.address(
+    address: address,
+    transport: transport,
+    shareSignatureEnabled: target.shareSignatureEnabled,
+  );
 }
 
 Future<MessageTransport?> _resolveBlocklistAddressTransport(
@@ -186,6 +218,8 @@ Future<MessageTransport?> _resolveBlocklistAddressTransport(
     address: address,
     endpointConfig: endpointConfig,
     hintBehavior: AddressTransportHintBehavior.promptWithHint,
+    choiceTitle: context.l10n.blocklistChooseTarget,
+    choiceMessage: address,
   );
 }
 

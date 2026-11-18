@@ -3799,8 +3799,12 @@ class MUCManager extends mox.MUCManager {
 
 extension ChatSpamActions on XmppBase {
   bool canManageChatBlock(Chat chat) {
-    final accountJid = validatedBareAddress(chat.accountJid);
-    final peerJid = validatedBareAddress(chat.peerJid);
+    final accountJid = chat.defaultTransport.isEmail
+        ? validatedEmailAddress(chat.accountJid)
+        : validatedBareAddress(chat.accountJid);
+    final peerJid = chat.defaultTransport.isEmail
+        ? validatedEmailAddress(chat.peerJid)
+        : validatedBareAddress(chat.peerJid);
     final principalJid = validatedBareAddress(myJid);
     return chat.type == ChatType.chat &&
         !chat.isDetachedArchive &&

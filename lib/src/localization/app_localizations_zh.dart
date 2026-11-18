@@ -15,6 +15,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeTabNew => '新消息';
 
   @override
+  String emailBlockMailboxDescription(String mailbox) {
+    return '适用于 $mailbox。';
+  }
+
+  @override
+  String get emailGlobalBlockManagement => '所有邮箱都已屏蔽此发件人。请前往设置 → 屏蔽列表管理此规则。';
+
+  @override
+  String get blocklistChooseTarget => '选择要在哪个账户屏蔽';
+
+  @override
   String get blocklistSaveFailed => '服务器已应用更改，但无法在此设备上保存屏蔽列表。';
 
   @override

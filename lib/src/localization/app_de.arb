@@ -1,6 +1,9 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Neu",
+  "emailBlockMailboxDescription": "Gilt für {mailbox}.",
+  "emailGlobalBlockManagement": "Dieser Absender ist in allen E-Mail-Konten blockiert. Verwalte die Regel unter Einstellungen → Blockierliste.",
+  "blocklistChooseTarget": "Konto zum Blockieren auswählen",
   "blocklistSaveFailed": "Der Server hat die Änderung übernommen. Die Blockierliste konnte auf diesem Gerät nicht gespeichert werden.",
   "emailBlockAllAccountsDescription": "Gilt für diesen Absender in allen deinen E-Mail-Konten in Axichat.",
   "emailBlockRuleChanged": "Die gespeicherte Blockiereinstellung wurde geändert.",

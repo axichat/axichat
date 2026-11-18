@@ -15742,7 +15742,8 @@ ON CONFLICT(address) DO UPDATE SET
     }
     await transaction(() async {
       await emailBlocklistAccessor.deleteOne(normalized);
-      if (normalized.isValidEmailAddress) {
+      if (EmailBlockRule.fromId(normalized)?.sender.isValidEmailAddress ==
+          true) {
         await into(emailBlockRetractions).insertOnConflictUpdate(
           EmailBlockRetractionsCompanion.insert(
             address: normalized,
@@ -15779,8 +15780,20 @@ ON CONFLICT(address) DO UPDATE SET
 
   @override
   Future<bool> isEmailChatBlocked(String chatId) async {
-    final peer = await _emailPeerForChat(chatId);
-    return peer != null && await isEmailAddressBlocked(peer);
+    final rule = await _mailboxBlockForChat(chatId);
+    return rule != null &&
+        (await isEmailAddressBlocked(rule.id) ||
+            await isEmailAddressBlocked(rule.sender));
+  }
+
+  Future<EmailBlockRule?> _mailboxBlockForChat(String chatId) async {
+    final chat = await getChat(chatId);
+    if (chat == null) throw StateError('Email policy requires a stored chat.');
+    if (chat.type != ChatType.chat || !chat.supportsEmail) return null;
+    return EmailBlockRule.forMailbox(
+      chat.accountJid,
+      chat.antiAbuseTargetAddress,
+    );
   }
 
   Future<String?> _emailPeerForChat(String chatId) async {
@@ -15805,18 +15818,16 @@ ON CONFLICT(address) DO UPDATE SET
 
   @override
   Future<void> incrementEmailChatBlockCount(String chatId) async {
-    final peer = await _emailPeerForChat(chatId);
-    if (peer == null) {
-      return;
-    }
+    final rule = await _mailboxBlockForChat(chatId);
+    if (rule == null) return;
     await customUpdate(
       '''
 UPDATE email_blocklist
 SET blocked_message_count = blocked_message_count + 1,
     last_blocked_message_at = CURRENT_TIMESTAMP
-WHERE address = ?
+WHERE address IN (?, ?)
 ''',
-      variables: [Variable<String>(peer)],
+      variables: [Variable<String>(rule.id), Variable<String>(rule.sender)],
       updates: {emailBlocklist},
     );
   }

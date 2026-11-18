@@ -1,6 +1,9 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "新消息",
+  "emailBlockMailboxDescription": "适用于 {mailbox}。",
+  "emailGlobalBlockManagement": "所有邮箱都已屏蔽此发件人。请前往设置 → 屏蔽列表管理此规则。",
+  "blocklistChooseTarget": "选择要在哪个账户屏蔽",
   "blocklistSaveFailed": "服务器已应用更改，但无法在此设备上保存屏蔽列表。",
   "emailBlockAllAccountsDescription": "适用于 Axichat 中所有邮箱账户的此发件人。",
   "emailBlockRuleChanged": "已保存的屏蔽设置已更改。",

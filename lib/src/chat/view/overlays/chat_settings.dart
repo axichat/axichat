@@ -1186,6 +1186,9 @@ class _ChatSenderActions extends StatelessWidget {
         builder: (context, chats) =>
             BlocBuilder<BlocklistCubit, BlocklistState>(
               builder: (context, blocking) {
+                final legacyBlock =
+                    blocking.entryForConversation(chat)?.isGlobalEmailBlock ==
+                    true;
                 final actions = <AxiMenuAction>[
                   AxiMenuAction(
                     key: (chat.chatId, 'placement'),
@@ -1269,15 +1272,22 @@ class _ChatSenderActions extends StatelessWidget {
                       loading: blocking.isUpdatingConversation(chat),
                       enabled:
                           state.canManageBlock &&
+                          !legacyBlock &&
                           !state.senderActionPending &&
                           blocking is! BlocklistLoading,
-                      disabledReason: state.canManageBlock
+                      disabledReason: legacyBlock
+                          ? context.l10n.emailGlobalBlockManagement
+                          : state.canManageBlock
                           ? null
                           : context.l10n.senderActionUnavailable,
-                      description: !state.canManageBlock
+                      description: legacyBlock
+                          ? context.l10n.emailGlobalBlockManagement
+                          : !state.canManageBlock
                           ? context.l10n.senderActionUnavailable
                           : chat.defaultTransport.isEmail
-                          ? context.l10n.emailBlockAllAccountsDescription
+                          ? context.l10n.emailBlockMailboxDescription(
+                              chat.accountJid!,
+                            )
                           : null,
                       onPressed: () async {
                         onSelected?.call();
@@ -1338,11 +1348,16 @@ class _ChatBlockControl extends StatelessWidget {
       return BlocBuilder<BlocklistCubit, BlocklistState>(
         builder: (context, blocking) => AxiListButton.destructiveGhost(
           loading: blocking.isUpdatingConversation(chat),
-          disabledReason: state.canManageBlock
+          disabledReason:
+              blocking.entryForConversation(chat)?.isGlobalEmailBlock == true
+              ? context.l10n.emailGlobalBlockManagement
+              : state.canManageBlock
               ? null
               : context.l10n.senderActionUnavailable,
           onPressed:
               state.canManageBlock &&
+                  blocking.entryForConversation(chat)?.isGlobalEmailBlock !=
+                      true &&
                   !state.senderActionPending &&
                   blocking is! BlocklistLoading
               ? () => context.read<BlocklistCubit>().setConversationBlocked(
@@ -1359,9 +1374,14 @@ class _ChatBlockControl extends StatelessWidget {
                     ? context.l10n.blocklistBlock
                     : context.l10n.blocklistUnblock,
               ),
-              if (chat.defaultTransport.isEmail)
+              if (chat.defaultTransport.isEmail && chat.accountJid != null)
                 Text(
-                  context.l10n.emailBlockAllAccountsDescription,
+                  blocking.entryForConversation(chat)?.isGlobalEmailBlock ==
+                          true
+                      ? context.l10n.emailGlobalBlockManagement
+                      : context.l10n.emailBlockMailboxDescription(
+                          chat.accountJid!,
+                        ),
                   style: context.textTheme.muted,
                 ),
             ],

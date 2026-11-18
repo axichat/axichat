@@ -15,11 +15,11 @@ class EmailBlocklistAccessor
   @override
   Future<EmailBlocklistEntry?> selectOne(String address) => (select(
     table,
-  )..where((tbl) => tbl.address.equals(address))).getSingleOrNull();
+  )..where((tbl) => tbl.ruleId.equals(address))).getSingleOrNull();
 
   @override
   Future<void> deleteOne(String address) =>
-      (delete(table)..where((tbl) => tbl.address.equals(address))).go();
+      (delete(table)..where((tbl) => tbl.ruleId.equals(address))).go();
 
   Stream<List<EmailBlocklistEntry>> watchEntries() => select(table).watch();
 

@@ -1,6 +1,9 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Nouveaux",
+  "emailBlockMailboxDescription": "S’applique à {mailbox}.",
+  "emailGlobalBlockManagement": "Cet expéditeur est bloqué sur tous vos comptes e-mail. Gérez cette règle dans Paramètres → Liste de blocage.",
+  "blocklistChooseTarget": "Choisir où bloquer",
   "blocklistSaveFailed": "Le serveur a appliqué la modification. La liste de blocage n’a pas pu être enregistrée sur cet appareil.",
   "emailBlockAllAccountsDescription": "S’applique à cet expéditeur sur tous vos comptes e-mail dans Axichat.",
   "emailBlockRuleChanged": "Le réglage de blocage enregistré a changé.",

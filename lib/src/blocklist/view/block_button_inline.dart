@@ -110,8 +110,11 @@ class _EmailBlockButton extends StatelessWidget {
       builder: (context, disabled) {
         VoidCallback? onPressed = disabled
             ? null
-            : () {
-                context.read<BlocklistCubit>().block(
+            : () async {
+                final mailbox = await chooseBlockMailbox(context);
+                if (mailbox == null || !context.mounted) return;
+                await context.read<BlocklistCubit>().block(
+                  mailbox: mailbox,
                   address: address,
                   transport: MessageTransport.email,
                 );

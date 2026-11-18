@@ -292,8 +292,16 @@ mixin _EmailRecipientQueries on _$XmppDrift {
               )
               .not() &
           notExistsQuery(
-            select(emailBlocklist)
-              ..where((entry) => entry.address.equalsExp(messages.senderJid)),
+            select(emailBlocklist)..where(
+              (entry) =>
+                  entry.ruleId.equalsExp(messages.senderJid.lower()) |
+                  entry.ruleId.equalsExp(
+                    const Constant(EmailBlockRule.mailboxPrefix) +
+                        chats.accountJid.lower() +
+                        const Constant(' ') +
+                        messages.senderJid.lower(),
+                  ),
+            ),
           ) &
           notExistsQuery(
             select(blocklist)

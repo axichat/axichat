@@ -1908,7 +1908,14 @@ class _ContactDetailsActions extends StatelessWidget {
   }
 
   Future<void> _blockContact(BuildContext context) async {
+    final mailbox = contact.hasEmailContact
+        ? await chooseBlockMailbox(context)
+        : null;
+    if (!context.mounted || (contact.hasEmailContact && mailbox == null)) {
+      return;
+    }
     await context.read<BlocklistCubit>().blockContact(
+      mailbox: mailbox,
       address: contact.address,
       includeEmail: contact.hasEmailContact,
       includeXmpp: contact.hasXmppRoster,
@@ -1919,11 +1926,43 @@ class _ContactDetailsActions extends StatelessWidget {
     BuildContext context,
     List<BlocklistEntry> entries,
   ) async {
-    await context.read<BlocklistCubit>().unblockContact(
-      address: contact.address,
-      includeEmail: entries.any((entry) => entry.isEmail),
-      includeXmpp: entries.any((entry) => entry.isXmpp),
-    );
+    final entry = entries.length == 1
+        ? entries.single
+        : await showFadeScaleDialog<BlocklistEntry>(
+            context: context,
+            builder: (dialogContext) => AxiDialog(
+              title: Text(dialogContext.l10n.blocklistUnblock),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final entry in entries)
+                      AxiListButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(entry),
+                        child: Text(
+                          '${entry.transport.menuLabel(dialogContext.l10n)} · ${entry.accountJid ?? dialogContext.l10n.chatsAllAccounts}',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+    if (entry == null || !context.mounted) return;
+    if (entry.isEmail &&
+        entry.accountJid == null &&
+        await confirm(
+              context,
+              title: context.l10n.blocklistUnblock,
+              message: context.l10n.emailBlockAllAccountsDescription,
+              confirmLabel: context.l10n.blocklistUnblock,
+            ) !=
+            true) {
+      return;
+    }
+    if (context.mounted) {
+      await context.read<BlocklistCubit>().unblock(entry: entry);
+    }
   }
 
   Future<void> _showFolderRule(BuildContext context) async {

@@ -117,6 +117,24 @@ abstract class AppLocalizations {
   /// **'New'**
   String get homeTabNew;
 
+  /// No description provided for @emailBlockMailboxDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to {mailbox}.'**
+  String emailBlockMailboxDescription(String mailbox);
+
+  /// No description provided for @emailGlobalBlockManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'This sender is blocked on all email accounts. Manage this rule in Settings → Blocklist.'**
+  String get emailGlobalBlockManagement;
+
+  /// No description provided for @blocklistChooseTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where to block'**
+  String get blocklistChooseTarget;
+
   /// No description provided for @blocklistSaveFailed.
   ///
   /// In en, this message translates to:

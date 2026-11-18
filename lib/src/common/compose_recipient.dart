@@ -343,24 +343,21 @@ extension ComposeContactAddress on Contact {
 extension RecipientSuggestionIdentity on Chat {
   bool usesChatRecipient({
     required bool allowAddressTargets,
-    required bool useXmppChatTargets,
-  }) =>
-      !allowAddressTargets ||
-      type != ChatType.chat ||
-      (useXmppChatTargets && defaultTransport.isXmpp);
+    required bool useAccountChatTargets,
+  }) => !allowAddressTargets || type != ChatType.chat || useAccountChatTargets;
 }
 
 extension ChatRecipientSuggestions on Iterable<Chat> {
   List<Contact> recipientSuggestionContacts({
     required bool allowAddressTargets,
-    bool useXmppChatTargets = false,
+    bool useAccountChatTargets = false,
     required bool shareSignatureEnabled,
   }) {
     final targets = <String, Contact>{};
     for (final chat in this) {
       if (chat.usesChatRecipient(
         allowAddressTargets: allowAddressTargets,
-        useXmppChatTargets: useXmppChatTargets,
+        useAccountChatTargets: useAccountChatTargets,
       )) {
         targets['chat:${chat.chatId}'] = Contact.chat(
           chat: chat,

@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 
@@ -35,29 +35,37 @@ class EmailBlockingService {
     yield* db.watchEmailBlocklist();
   }
 
-  Future<void> block(String address) async {
-    final normalized = normalizedAddressValue(address);
-    if (normalized == null || normalized.isEmpty) return;
+  Future<void> block(String address, {required String mailbox}) async {
+    final rule = EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) {
+      throw const FormatException('Invalid email block identity.');
+    }
+    final normalized = rule.id;
     final db = await _db;
     await db.addEmailBlock(normalized);
     await _onBlock?.call(normalized);
   }
 
-  Future<void> unblock(String address) async {
-    final normalized = normalizedAddressValue(address);
-    if (normalized == null || normalized.isEmpty) return;
+  Future<void> unblock(String address, {required String mailbox}) async {
+    final rule = EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) {
+      throw const FormatException('Invalid email block identity.');
+    }
+    final normalized = rule.id;
     final db = await _db;
     await db.removeEmailBlock(normalized);
     await _onUnblock?.call(normalized);
   }
 
-  Future<bool> isBlocked(String address) async {
-    final normalized = normalizedAddressValue(address);
-    if (normalized == null || normalized.isEmpty) {
-      return false;
+  Future<bool> isBlocked(String address, {required String mailbox}) async {
+    final rule = EmailBlockRule.forMailbox(mailbox, address);
+    if (rule == null) {
+      throw const FormatException('Invalid email block identity.');
     }
+    final normalized = rule.id;
     final db = await _db;
-    return db.isEmailAddressBlocked(normalized);
+    return await db.isEmailAddressBlocked(normalized) ||
+        await db.isEmailAddressBlocked(rule.sender);
   }
 
   Future<bool> isChatBlocked(String chatId) async {

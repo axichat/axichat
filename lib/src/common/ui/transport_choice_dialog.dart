@@ -248,6 +248,8 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   required String address,
   required EndpointConfig endpointConfig,
   Iterable<String> xmppDomainHints = const <String>[],
+  String? choiceTitle,
+  String? choiceMessage,
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
 }) async {
@@ -300,6 +302,8 @@ Future<MessageTransport?> resolveAddressTransportChoice(
     context,
     address: address,
     defaultTransport: hinted,
+    title: choiceTitle,
+    message: choiceMessage,
   );
 }
 
@@ -307,10 +311,12 @@ Future<MessageTransport?> showTransportChoiceDialog(
   BuildContext context, {
   required String address,
   MessageTransport? defaultTransport,
+  String? title,
+  String? message,
 }) {
   final l10n = context.l10n;
-  final title = l10n.chatTransportChoiceTitle;
-  final message = l10n.chatTransportChoiceMessage(address);
+  final dialogTitle = title ?? l10n.chatTransportChoiceTitle;
+  final dialogMessage = message ?? l10n.chatTransportChoiceMessage(address);
   final cancelLabel = l10n.chatAttachmentExportCancel;
   final emailLabel = MessageTransport.email.label;
   return showFadeScaleDialog<MessageTransport>(
@@ -342,7 +348,7 @@ Future<MessageTransport?> showTransportChoiceDialog(
         constraints: BoxConstraints(
           maxWidth: dialogContext.sizing.dialogMaxWidth,
         ),
-        title: Text(title, style: dialogContext.modalHeaderTextStyle),
+        title: Text(dialogTitle, style: dialogContext.modalHeaderTextStyle),
         actions: [
           AxiButton.outline(
             onPressed: () => pop(null),
@@ -352,7 +358,7 @@ Future<MessageTransport?> showTransportChoiceDialog(
           emailButton,
         ],
         child: Text(
-          message,
+          dialogMessage,
           style: dialogContext.textTheme.small,
           textAlign: TextAlign.start,
         ),
@@ -361,11 +367,26 @@ Future<MessageTransport?> showTransportChoiceDialog(
   );
 }
 
+Future<String?> chooseBlockMailbox(BuildContext context) async {
+  final accounts = await context.read<ChatsCubit>().conversationAccountChoices(
+    transports: {MessageTransport.email},
+    forSending: false,
+  );
+  if (!context.mounted) return null;
+  return showConversationAccountDialog(
+    context,
+    accounts: accounts,
+    transport: MessageTransport.email,
+    title: context.l10n.meetingAccountRequired,
+  );
+}
+
 Future<String?> showConversationAccountDialog(
   BuildContext context, {
   required List<ConversationAccountChoice> accounts,
   String? selectedAccount,
   MessageTransport? transport,
+  String? title,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
@@ -383,7 +404,7 @@ Future<String?> showConversationAccountDialog(
         title: Text(
           available.isEmpty
               ? context.l10n.conversationAccountUnavailable
-              : context.l10n.chatForwardedFromLabel,
+              : title ?? context.l10n.chatForwardedFromLabel,
           style: context.modalHeaderTextStyle,
         ),
         actions: [

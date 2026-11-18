@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
@@ -897,26 +898,17 @@ class Contact extends Equatable implements Insertable<Contact> {
     transport: transport ?? chat.defaultTransport,
   );
 
-  factory Contact.address({
-    String? nativeID,
+  Contact.address({
+    this.nativeID,
     required String address,
     String? displayName,
-    bool shareSignatureEnabled = false,
-    MessageTransport? transport,
-  }) {
-    final trimmed = address.trim();
-    final resolvedDisplayName = displayName?.trim();
-    return Contact._(
-      nativeID: nativeID,
-      chat: null,
-      address: trimmed,
-      providedDisplayName: resolvedDisplayName?.isNotEmpty == true
-          ? resolvedDisplayName
-          : null,
-      shareSignatureEnabled: shareSignatureEnabled,
-      transport: transport,
-    );
-  }
+    this.shareSignatureEnabled = false,
+    this.transport,
+  }) : address = address.trim(),
+       chat = null,
+       providedDisplayName = displayName == null || displayName.trim().isEmpty
+           ? null
+           : displayName.trim();
 
   final String? nativeID;
   final Chat? chat;
@@ -1461,7 +1453,7 @@ sealed class EmailBlocklistEntry
     with _$EmailBlocklistEntry
     implements Insertable<EmailBlocklistEntry> {
   const factory EmailBlocklistEntry({
-    required String address,
+    required String ruleId,
     required DateTime blockedAt,
     @Default(0) int blockedMessageCount,
     DateTime? lastBlockedMessageAt,
@@ -1470,10 +1462,14 @@ sealed class EmailBlocklistEntry
 
   const EmailBlocklistEntry._();
 
+  EmailBlockRule get rule =>
+      EmailBlockRule.fromId(ruleId) ??
+      (throw StateError('Invalid email block rule identity.'));
+
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{
-      'address': Variable<String>(address),
+      'address': Variable<String>(ruleId),
       'blocked_at': Variable<DateTime>(blockedAt),
       'blocked_message_count': Variable<int>(blockedMessageCount),
     };
@@ -1491,7 +1487,7 @@ typedef AddressBlockEntry = EmailBlocklistEntry;
 
 @UseRowClass(EmailBlocklistEntry)
 class EmailBlocklist extends Table {
-  TextColumn get address => text()();
+  TextColumn get ruleId => text().named('address')();
 
   DateTimeColumn get blockedAt =>
       dateTime().clientDefault(() => DateTime.timestamp())();
@@ -1504,7 +1500,7 @@ class EmailBlocklist extends Table {
   TextColumn get sourceId => text().nullable()();
 
   @override
-  Set<Column> get primaryKey => {address};
+  Set<Column> get primaryKey => {ruleId};
 }
 
 class EmailBlockRetractions extends Table {

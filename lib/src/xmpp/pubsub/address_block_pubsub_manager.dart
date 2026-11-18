@@ -55,7 +55,7 @@ final class AddressBlockSyncPayload {
   }
 
   static AddressBlockSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
-    if (node.tag != _blockTag) {
+    if (node.tag != _blockTag && node.tag != 'mailbox-block') {
       return null;
     }
     if (node.attributes['xmlns']?.toString() != addressBlockPubSubNode) {
@@ -69,10 +69,24 @@ final class AddressBlockSyncPayload {
     if (resolvedAddress == null || resolvedAddress.isEmpty) {
       return null;
     }
-    final normalizedAddress = resolvedAddress.validatedBareJid(
-      maxBytes: syncAddressMaxBytes,
-    );
-    if (normalizedAddress == null) {
+    if (node.tag == _blockTag &&
+        (!isWithinUtf8ByteLimit(
+              resolvedAddress,
+              maxBytes: syncAddressMaxBytes,
+            ) ||
+            (validatedEmailAddress(resolvedAddress) == null &&
+                validatedBareAddress(resolvedAddress) != resolvedAddress))) {
+      return null;
+    }
+    final rule = node.tag == 'mailbox-block'
+        ? EmailBlockRule.forMailbox(
+            node.attributes['mailbox']?.toString(),
+            resolvedAddress,
+          )
+        : EmailBlockRule.fromId(resolvedAddress);
+    if (rule == null ||
+        (node.tag == _blockTag && rule.mailbox != null) ||
+        (itemId != null && rule.id != itemId.trim().toLowerCase())) {
       return null;
     }
 
@@ -91,18 +105,21 @@ final class AddressBlockSyncPayload {
     final resolvedSourceId = _normalizeSourceId(rawSourceId);
 
     return AddressBlockSyncPayload(
-      address: normalizedAddress,
+      address: rule.id,
       updatedAt: parsedUpdatedAt.toUtc(),
       sourceId: resolvedSourceId,
     );
   }
 
   mox.XMLNode toXml() {
+    final rule = EmailBlockRule.fromId(address);
+    if (rule == null) throw const FormatException('Invalid email block rule.');
     return mox.XMLNode.xmlns(
-      tag: _blockTag,
+      tag: rule.mailbox == null ? _blockTag : 'mailbox-block',
       xmlns: addressBlockPubSubNode,
       attributes: {
-        _blockAddressAttr: address,
+        _blockAddressAttr: rule.sender,
+        'mailbox': ?rule.mailbox,
         _blockUpdatedAtAttr: updatedAt.toUtc().toIso8601String(),
         _blockSourceIdAttr: sourceId,
       },
