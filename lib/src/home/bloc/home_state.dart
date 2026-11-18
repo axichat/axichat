@@ -102,18 +102,27 @@ class TabSearchState extends Equatable {
     this.sort = SearchSortOrder.newestFirst,
     this.filterId,
     this.recipient,
+    this.sender,
   });
 
   final String query;
   final SearchSortOrder sort;
   final SearchFilterId? filterId;
   final EmailRecipientFilter? recipient;
+  final EmailRecipientFilter? sender;
+
+  EmailRecipientFilter? senderForAccount(String? accountJid) =>
+      sender?.inMailbox(accountJid);
+
+  EmailRecipientFilter? recipientForAccount(String? accountJid) =>
+      recipient?.inMailbox(accountJid);
 
   TabSearchState copyWith({
     String? query,
     SearchSortOrder? sort,
     Object? filterId = _homeStateUnset,
     Object? recipient = _homeStateUnset,
+    Object? sender = _homeStateUnset,
   }) {
     return TabSearchState(
       query: query ?? this.query,
@@ -121,6 +130,9 @@ class TabSearchState extends Equatable {
       filterId: filterId == _homeStateUnset
           ? this.filterId
           : filterId as SearchFilterId?,
+      sender: sender == _homeStateUnset
+          ? this.sender
+          : sender as EmailRecipientFilter?,
       recipient: recipient == _homeStateUnset
           ? this.recipient
           : recipient as EmailRecipientFilter?,
@@ -128,7 +140,7 @@ class TabSearchState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [query, sort, filterId, recipient];
+  List<Object?> get props => [query, sort, filterId, recipient, sender];
 }
 
 class HomeState extends Equatable {

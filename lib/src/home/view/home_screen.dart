@@ -507,12 +507,20 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
 
   @override
   Widget build(BuildContext context) {
+    final accountJid = context.select(
+      (ChatsCubit cubit) => cubit.state.accountFilterJid,
+    );
     return BlocConsumer<HomeBloc, HomeState>(
       listener: _syncSearchState,
       builder: (context, searchState) => FolderMessagesList(
         showRecipientFilter: searchState.active,
         showRecipientFilterControl: false,
-        recipientFilter: searchState.stateForSlot(widget.searchSlot).recipient,
+        recipientFilter: searchState
+            .stateForSlot(widget.searchSlot)
+            .recipientForAccount(accountJid),
+        senderFilter: searchState
+            .stateForSlot(widget.searchSlot)
+            .senderForAccount(accountJid),
         emptyLabel: widget.folder.isImportant
             ? context.l10n.importantMessagesEmpty
             : context.l10n.folderMessagesEmpty,

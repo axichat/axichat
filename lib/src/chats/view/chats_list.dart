@@ -133,6 +133,9 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
       query: search.query,
       sort: search.sort,
       accountJid: state.accountFilterJid,
+      sender: search.senderForAccount(state.accountFilterJid),
+      filter: search.recipientForAccount(state.accountFilterJid),
+      showFilterButton: false,
       onOpen: (result) => unawaited(
         context.read<ChatsCubit>().openImportantMessage(
           jid: result.chat.chatId,

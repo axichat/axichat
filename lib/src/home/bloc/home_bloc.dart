@@ -156,7 +156,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _emitSearchState(
       emit,
       event.slot,
-      current.copyWith(recipient: event.recipient),
+      event.bySender
+          ? current.copyWith(sender: event.recipient)
+          : current.copyWith(recipient: event.recipient),
     );
   }
 

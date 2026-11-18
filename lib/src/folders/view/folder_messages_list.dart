@@ -30,6 +30,7 @@ class FolderMessagesList extends StatelessWidget {
     this.showRecipientFilter = false,
     this.showRecipientFilterControl = true,
     this.recipientFilter,
+    this.senderFilter,
   });
 
   final String emptyLabel;
@@ -41,6 +42,7 @@ class FolderMessagesList extends StatelessWidget {
   final bool showRecipientFilter;
   final bool showRecipientFilterControl;
   final EmailRecipientFilter? recipientFilter;
+  final EmailRecipientFilter? senderFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -164,6 +166,7 @@ class FolderMessagesList extends StatelessWidget {
           if (!showRecipientFilter) return list;
           return EmailRecipientSearch(
             filter: recipientFilter,
+            sender: senderFilter,
             showFilterButton: showRecipientFilterControl,
             query: state.query,
             sort: state.sortOrder,

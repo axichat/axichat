@@ -20,6 +20,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Future<EmailRecipientFilter?> showEmailRecipientPicker(
   BuildContext context, {
   String? accountJid,
+  bool bySender = false,
 }) {
   final locate = context.read;
   final theme = ShadTheme.of(context);
@@ -35,8 +36,9 @@ Future<EmailRecipientFilter?> showEmailRecipientPicker(
         create: (_) => EmailRecipientSearchCubit(
           messageService: locate<XmppService>(),
           accountJid: accountJid,
+          suggestSenders: bySender,
         ),
-        child: const _EmailRecipientPicker(),
+        child: _EmailRecipientPicker(bySender: bySender),
       ),
     ),
   );
@@ -49,17 +51,20 @@ class EmailRecipientFilterButton extends StatelessWidget {
     required this.onChanged,
     this.accountJid,
     this.compact = false,
+    this.bySender = false,
   });
 
   final EmailRecipientFilter? value;
   final String? accountJid;
   final ValueChanged<EmailRecipientFilter?> onChanged;
   final bool compact;
+  final bool bySender;
 
   Future<void> _select(BuildContext context) async {
     final selected = await showEmailRecipientPicker(
       context,
       accountJid: accountJid,
+      bySender: bySender,
     );
     if (!context.mounted || selected == null) return;
     onChanged(selected);
@@ -76,15 +81,15 @@ class EmailRecipientFilterButton extends StatelessWidget {
           onPressed: () => unawaited(_select(context)),
           child: Text(
             value == null
-                ? (compact
-                      ? context.l10n.emailRecipientTo
-                      : context.l10n.emailAddressedTo)
-                : compact
-                ? context.l10n.commonLabeledValue(
-                    context.l10n.emailRecipientTo,
+                ? (bySender
+                      ? context.l10n.chatForwardedFromLabel
+                      : context.l10n.emailRecipientTo)
+                : context.l10n.commonLabeledValue(
+                    bySender
+                        ? context.l10n.chatForwardedFromLabel
+                        : context.l10n.emailRecipientTo,
                     value!.address,
-                  )
-                : context.l10n.emailAddressedToValue(value!.address),
+                  ),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -100,7 +105,8 @@ class EmailRecipientFilterButton extends StatelessWidget {
 }
 
 class _EmailRecipientPicker extends StatefulWidget {
-  const _EmailRecipientPicker();
+  const _EmailRecipientPicker({required this.bySender});
+  final bool bySender;
 
   @override
   State<_EmailRecipientPicker> createState() => _EmailRecipientPickerState();
@@ -118,11 +124,15 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<EmailRecipientSearchCubit>().state;
+    final addresses = state.matchingAddresses;
+    final exactFilter = state.exactFilter;
     final locate = context.read;
     final l10n = context.l10n;
     return AxiSheetScaffold.scroll(
       header: AxiSheetHeader(
-        title: Text(l10n.emailAddressedTo),
+        title: Text(
+          widget.bySender ? l10n.chatForwardedFromLabel : l10n.emailRecipientTo,
+        ),
         onClose: () => Navigator.of(context).maybePop(),
       ),
       children: [
@@ -139,29 +149,30 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
           },
         ),
         SizedBox(height: context.spacing.s),
-        if (state.exactFilter case final filter?)
+        if (exactFilter != null && !addresses.contains(exactFilter.address))
           AxiListButton(
             leading: const Icon(LucideIcons.search),
-            onPressed: () => Navigator.of(context).pop(filter),
-            child: Text(l10n.emailRecipientFindExact(filter.address)),
-          ),
-        for (final group in state.suggestionGroups.entries) ...[
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: context.spacing.s),
-            child: Text(group.key, style: context.textTheme.muted),
-          ),
-          for (final suggestion in group.value)
-            AxiListButton(
-              onPressed: () => Navigator.of(context).pop(
-                EmailRecipientFilter(
-                  address: suggestion.address,
-                  accountJid: suggestion.accountJid,
-                ),
-              ),
-              child: Text(suggestion.address),
+            onPressed: () => Navigator.of(context).pop(exactFilter),
+            child: Text(
+              widget.bySender
+                  ? l10n.commonLabeledValue(
+                      l10n.chatForwardedFromLabel,
+                      exactFilter.address,
+                    )
+                  : l10n.emailRecipientFindExact(exactFilter.address),
             ),
-        ],
-        if (state.suggestionGroups.isEmpty)
+          ),
+        for (final address in addresses)
+          AxiListButton(
+            onPressed: () => Navigator.of(context).pop(
+              EmailRecipientFilter(
+                address: address,
+                accountJid: state.scopeAccountJid,
+              ),
+            ),
+            child: Text(address),
+          ),
+        if (addresses.isEmpty && exactFilter == null)
           Text(
             l10n.emailRecipientNoSuggestions,
             style: context.textTheme.muted,
@@ -182,6 +193,7 @@ class EmailRecipientSearch extends StatelessWidget {
     this.chatId,
     this.collectionId,
     this.filter,
+    this.sender,
     this.showFilterButton = true,
   });
 
@@ -190,6 +202,7 @@ class EmailRecipientSearch extends StatelessWidget {
   final String? accountJid;
   final String? chatId;
   final String? collectionId;
+  final EmailRecipientFilter? sender;
   final EmailRecipientFilter? filter;
   final bool showFilterButton;
   final Widget child;
@@ -208,6 +221,7 @@ class EmailRecipientSearch extends StatelessWidget {
       query: query,
       sort: sort,
       accountJid: accountJid,
+      sender: sender,
       filter: filter,
       showFilterButton: showFilterButton,
       onOpen: onOpen,
@@ -224,6 +238,7 @@ class _EmailRecipientSearchBody extends StatefulWidget {
     required this.child,
     required this.onOpen,
     required this.filter,
+    required this.sender,
     required this.showFilterButton,
   });
 
@@ -234,6 +249,7 @@ class _EmailRecipientSearchBody extends StatefulWidget {
   final ValueChanged<EmailRecipientSearchResult> onOpen;
   final EmailRecipientFilter? filter;
   final bool showFilterButton;
+  final EmailRecipientFilter? sender;
 
   @override
   State<_EmailRecipientSearchBody> createState() =>
@@ -248,6 +264,7 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
       unawaited(
         context.read<EmailRecipientSearchCubit>().search(
           filter: widget.filter,
+          sender: widget.sender,
           query: widget.query,
           sort: widget.sort,
         ),
@@ -260,12 +277,14 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query != widget.query ||
         oldWidget.sort != widget.sort ||
+        oldWidget.sender != widget.sender ||
         oldWidget.filter != widget.filter ||
         oldWidget.showFilterButton != widget.showFilterButton) {
       final state = context.read<EmailRecipientSearchCubit>().state;
       unawaited(
         context.read<EmailRecipientSearchCubit>().search(
           filter: widget.showFilterButton ? state.filter : widget.filter,
+          sender: widget.showFilterButton ? state.sender : widget.sender,
           query: widget.query,
           sort: widget.sort,
         ),
@@ -285,22 +304,28 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: EmailRecipientFilterButton(
-                value: state.filter,
-                accountJid: widget.accountJid,
-                onChanged: (filter) =>
-                    context.read<EmailRecipientSearchCubit>().search(
-                      filter: filter,
-                      query: widget.query,
-                      sort: widget.sort,
-                    ),
-              ),
+            child: Wrap(
+              spacing: context.spacing.s,
+              runSpacing: context.spacing.xs,
+              children: [
+                for (final bySender in [true, false])
+                  EmailRecipientFilterButton(
+                    bySender: bySender,
+                    value: bySender ? state.sender : state.filter,
+                    accountJid: widget.accountJid,
+                    onChanged: (value) =>
+                        context.read<EmailRecipientSearchCubit>().search(
+                          filter: bySender ? state.filter : value,
+                          sender: bySender ? value : state.sender,
+                          query: widget.query,
+                          sort: widget.sort,
+                        ),
+                  ),
+              ],
             ),
           ),
         Expanded(
-          child: state.filter == null
+          child: state.filter == null && state.sender == null
               ? widget.child
               : EmailRecipientResults(
                   state: state,
@@ -615,7 +640,9 @@ class _EmailRecipientMatchesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AxiSheetScaffold(
     header: AxiSheetHeader(
-      title: Text(context.l10n.emailAddressedToValue(address)),
+      title: Text(
+        context.l10n.commonLabeledValue(context.l10n.emailRecipientTo, address),
+      ),
       onClose: () => Navigator.of(context).maybePop(),
     ),
     body: EmailRecipientResults(

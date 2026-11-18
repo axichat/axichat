@@ -2451,7 +2451,7 @@ class DeltaEventConsumer {
     if (!isCurrent() || db is! LocalPromptStateStore) return;
     final progressStore = db as LocalPromptStateStore;
     final progressId =
-        'email_recipient_metadata_v1_${jsonEncode([accountJid, deltaAccountId])}';
+        'email_recipient_metadata_v2_${jsonEncode([accountJid, deltaAccountId])}';
     int? afterMessageId;
     if (!retryUnavailable) {
       final stored = await _trackDatabaseOperation(
@@ -2521,8 +2521,7 @@ class DeltaEventConsumer {
         accountJid == null ||
         messageId == null ||
         message.deltaAccountId != _core.accountId ||
-        accountJid != normalizedAddressValue(_selfJidProvider?.call()) ||
-        message.isFromAccount(accountJid)) {
+        accountJid != normalizedAddressValue(_selfJidProvider?.call())) {
       return;
     }
     try {

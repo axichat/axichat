@@ -48,6 +48,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
           excludeSubject: false,
           subjectFilter: null,
           recipient: null,
+          sender: null,
         ),
       );
       return;
@@ -62,7 +63,8 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     if (state.query.trim().isNotEmpty ||
         state.subjectFilter?.trim().isNotEmpty == true ||
         state.importantOnly ||
-        state.recipient != null) {
+        state.recipient != null ||
+        state.sender != null) {
       await _scheduleSearch(immediate: true);
     }
   }
@@ -70,6 +72,11 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<void> updateQuery(String value) async {
     emit(state.copyWith(query: value));
     await _scheduleSearch();
+  }
+
+  Future<void> updateSender(EmailRecipientFilter? sender) async {
+    emit(state.copyWith(sender: sender));
+    await _scheduleSearch(immediate: true);
   }
 
   Future<void> updateRecipient(EmailRecipientFilter? recipient) async {
@@ -136,12 +143,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<void> _scheduleSearch({bool immediate = false}) async {
     final generation = await _invalidateSearch();
     if (generation != _searchGeneration) return;
-    final hasQuery = state.query.trim().isNotEmpty;
-    final hasSubject = state.subjectFilter?.isNotEmpty == true;
-    if (!hasQuery &&
-        !hasSubject &&
-        !state.importantOnly &&
-        state.recipient == null) {
+    if (!state.hasSearchCriteria) {
       emit(
         state.copyWith(
           status: RequestStatus.none,
@@ -162,15 +164,9 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   }
 
   Future<void> _performSearch(int generation) async {
-    if (generation != _searchGeneration) return;
+    if (generation != _searchGeneration || !state.hasSearchCriteria) return;
     final query = state.query.trim();
     final subject = state.subjectFilter?.trim();
-    if (query.isEmpty &&
-        (subject == null || subject.isEmpty) &&
-        !state.importantOnly &&
-        state.recipient == null) {
-      return;
-    }
     emit(state.copyWith(status: RequestStatus.loading, error: null));
     try {
       final results = _messageService.searchChatMessagesStream(
@@ -183,6 +179,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
             ? SystemMessageCollection.important.id
             : null,
         recipient: state.recipient,
+        sender: state.sender,
         sortOrder: state.sort,
         limit: resultLimit,
       );

@@ -30,6 +30,7 @@ class AxiDropdownOption<T> {
     required this.label,
     this.child,
     this.selectedChild,
+    this.sectionLabel,
     this.leading,
     this.trailing,
     this.enabled = true,
@@ -39,6 +40,7 @@ class AxiDropdownOption<T> {
   final String label;
   final Widget? child;
   final Widget? selectedChild;
+  final String? sectionLabel;
   final Widget? leading;
   final Widget? trailing;
   final bool enabled;
@@ -208,6 +210,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
               AxiMenuAction(
                 key: ValueKey<T>(option.value),
                 label: option.label,
+                sectionLabel: option.sectionLabel,
                 child:
                     widget.optionBuilder?.call(
                       context,

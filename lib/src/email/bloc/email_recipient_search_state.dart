@@ -11,6 +11,7 @@ class EmailRecipientSearchState extends Equatable {
     this.sort = SearchSortOrder.newestFirst,
     this.hasMore = false,
     this.filter,
+    this.sender,
     this.results = const [],
     this.loading = false,
     this.failed = false,
@@ -24,6 +25,7 @@ class EmailRecipientSearchState extends Equatable {
   final SearchSortOrder sort;
   final bool hasMore;
   final EmailRecipientFilter? filter;
+  final EmailRecipientFilter? sender;
   final List<EmailRecipientSearchResult> results;
   final bool loading;
   final bool failed;
@@ -31,19 +33,17 @@ class EmailRecipientSearchState extends Equatable {
 
   EmailRecipientFilter? get exactFilter {
     final address = validatedEmailAddress(suggestionsQuery)?.toLowerCase();
-    if (address == null || !address.isValidEmailAddress) return null;
+    if (address == null) return null;
     return EmailRecipientFilter(address: address, accountJid: scopeAccountJid);
   }
 
-  Map<String, List<EmailRecipientSuggestion>> get suggestionGroups {
-    final groups = <String, List<EmailRecipientSuggestion>>{};
-    for (final suggestion in suggestions) {
-      if (!suggestion.address.contains(suggestionsQuery.trim().toLowerCase())) {
-        continue;
-      }
-      groups.putIfAbsent(suggestion.accountJid, () => []).add(suggestion);
-    }
-    return groups;
+  List<String> get matchingAddresses {
+    final query = suggestionsQuery.trim().toLowerCase();
+    final addresses = {
+      for (final suggestion in suggestions)
+        if (suggestion.address.contains(query)) suggestion.address,
+    };
+    return addresses.toList(growable: false);
   }
 
   EmailRecipientSearchState copyWith({
@@ -53,6 +53,7 @@ class EmailRecipientSearchState extends Equatable {
     SearchSortOrder? sort,
     bool? hasMore,
     Object? filter = _unset,
+    Object? sender = _unset,
     List<EmailRecipientSearchResult>? results,
     bool? loading,
     bool? failed,
@@ -63,6 +64,9 @@ class EmailRecipientSearchState extends Equatable {
     query: query ?? this.query,
     sort: sort ?? this.sort,
     hasMore: hasMore ?? this.hasMore,
+    sender: identical(sender, _unset)
+        ? this.sender
+        : sender as EmailRecipientFilter?,
     filter: identical(filter, _unset)
         ? this.filter
         : filter as EmailRecipientFilter?,
@@ -80,6 +84,7 @@ class EmailRecipientSearchState extends Equatable {
     sort,
     hasMore,
     filter,
+    sender,
     results,
     loading,
     failed,

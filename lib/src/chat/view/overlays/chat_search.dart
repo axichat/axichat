@@ -216,16 +216,24 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                           runSpacing: spacing.s,
                           children: [
                             if (emailSearchScope)
-                              EmailRecipientFilterButton(
-                                value: state.recipient,
-                                accountJid: context
-                                    .watch<ChatBloc>()
-                                    .state
-                                    .chat
-                                    ?.accountJid,
-                                onChanged: (value) => locate<ChatSearchCubit>()
-                                    .updateRecipient(value),
-                              ),
+                              for (final bySender in const [true, false])
+                                EmailRecipientFilterButton(
+                                  bySender: bySender,
+                                  value: bySender
+                                      ? state.sender
+                                      : state.recipient,
+                                  accountJid: context
+                                      .watch<ChatBloc>()
+                                      .state
+                                      .chat
+                                      ?.accountJid,
+                                  onChanged: (value) => bySender
+                                      ? locate<ChatSearchCubit>().updateSender(
+                                          value,
+                                        )
+                                      : locate<ChatSearchCubit>()
+                                            .updateRecipient(value),
+                                ),
                             AxiDropdown<SearchSortOrder>(
                               value: state.sort,
                               onChanged: (value) =>
@@ -355,13 +363,6 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                   SizedBox(height: spacing.s),
                 Builder(
                   builder: (context) {
-                    final trimmedQuery = state.query.trim();
-                    final hasSubject = state.subjectFilter?.isNotEmpty == true;
-                    final queryEmpty =
-                        trimmedQuery.isEmpty &&
-                        !hasSubject &&
-                        !state.importantOnly &&
-                        state.recipient == null;
                     Widget? statusChild;
                     if (state.error != null) {
                       statusChild = Text(
@@ -386,7 +387,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                           ),
                         ],
                       );
-                    } else if (queryEmpty) {
+                    } else if (!state.hasSearchCriteria) {
                       statusChild = Text(
                         l10n.chatSearchEmptyPrompt,
                         style: context.textTheme.muted,

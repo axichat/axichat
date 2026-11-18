@@ -7360,6 +7360,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     SearchSortOrder sortOrder = SearchSortOrder.newestFirst,
     int limit = 200,
   }) async {
@@ -7369,7 +7370,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (trimmed.isEmpty &&
         trimmedSubject.isEmpty &&
         (normalizedCollectionId == null || normalizedCollectionId.isEmpty) &&
-        recipient == null) {
+        recipient == null &&
+        sender == null) {
       return const [];
     }
     return await _dbOpReturning<XmppDatabase, List<Message>>(
@@ -7381,6 +7383,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         collectionId: normalizedCollectionId,
         recipient: recipient,
+        sender: sender,
         limit: limit,
         ascending: sortOrder == SearchSortOrder.oldestFirst,
       ),
@@ -7395,6 +7398,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     SearchSortOrder sortOrder = SearchSortOrder.newestFirst,
     int limit = 200,
   }) => _chatListQueryInputs().switchMap(
@@ -7407,6 +7411,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         collectionId: collectionId,
         recipient: recipient,
+        sender: sender,
         unknownSenderPolicy: input.policy,
         requestPlacements: input.placements,
         limit: limit,
@@ -7476,11 +7481,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Stream<List<EmailRecipientSuggestion>> emailRecipientSuggestionsStream({
     String? accountJid,
+    bool bySender = false,
   }) => _chatListQueryInputs().switchMap(
     (input) =>
         createSingleItemStream<List<EmailRecipientSuggestion>, XmppDatabase>(
           watchFunction: (db) async => db.watchEmailRecipientSuggestions(
             accountJid: accountJid,
+            bySender: bySender,
             unknownSenderPolicy: input.policy,
             requestPlacements: input.placements,
           ),
@@ -7496,7 +7503,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   );
 
   Stream<List<EmailRecipientSearchResult>> emailRecipientSearchStream({
-    required String address,
+    String? address,
+    EmailRecipientFilter? sender,
     String? accountJid,
     String? chatId,
     String? collectionId,
@@ -7510,6 +7518,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             unknownSenderPolicy: input.policy,
             requestPlacements: input.placements,
             address: address,
+            sender: sender,
             accountJid: accountJid,
             chatId: chatId,
             collectionId: collectionId,

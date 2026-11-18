@@ -457,6 +457,7 @@ abstract interface class XmppDatabase implements Database {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
@@ -473,6 +474,7 @@ abstract interface class XmppDatabase implements Database {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
@@ -884,6 +886,7 @@ abstract interface class XmppDatabase implements Database {
         const {},
 
     String? accountJid,
+    bool bySender = false,
   });
 
   Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
@@ -892,7 +895,8 @@ abstract interface class XmppDatabase implements Database {
         requestPlacements =
         const {},
 
-    required String address,
+    String? address,
+    EmailRecipientFilter? sender,
     String? accountJid,
     String? chatId,
     String? collectionId,
@@ -4183,6 +4187,7 @@ ORDER BY
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
@@ -4217,6 +4222,7 @@ ORDER BY
               filter: filter,
               collectionId: collectionId,
               recipient: recipient,
+              sender: sender,
               unknownSenderPolicy: unknownSenderPolicy,
               requestPlacements: requestPlacements,
               limit: limit,
@@ -4233,6 +4239,7 @@ ORDER BY
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     String? collectionId,
     EmailRecipientFilter? recipient,
+    EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
@@ -4243,10 +4250,11 @@ ORDER BY
     final normalizedQuery = query?.trim().toLowerCase() ?? '';
     final normalizedSubject = subject?.trim().toLowerCase() ?? '';
     final normalizedCollectionId = collectionId?.trim() ?? '';
+    final hasAddressFilter = recipient != null || sender != null;
     final hasQuery = normalizedQuery.isNotEmpty;
     final hasSubject = normalizedSubject.isNotEmpty;
     final hasCollectionFilter = normalizedCollectionId.isNotEmpty;
-    if (!hasQuery && !hasSubject && !hasCollectionFilter && recipient == null) {
+    if (!hasQuery && !hasSubject && !hasCollectionFilter && !hasAddressFilter) {
       return const [];
     }
     final ruleChat = hasCollectionFilter ? await getChat(chatId) : null;
@@ -4277,12 +4285,14 @@ ORDER BY
     final ftsClause = hasQuery ? 'AND messages_fts MATCH ?' : '';
     final recipientContext = GenerationContext.fromDb(this)
       ..hasMultipleTables = true;
-    if (recipient != null) {
+    if (hasAddressFilter) {
       existsQuery(
         _recipientMessages(
           chatId: chatId,
-          address: recipient.address,
-          accountJid: recipient.accountJid,
+          address: recipient?.address,
+          accountJid: recipient?.accountJid,
+          bySender: recipient == null,
+          sender: sender,
           unknownSenderPolicy: unknownSenderPolicy,
           requestPlacements: requestPlacements,
         )..where(
@@ -4343,9 +4353,13 @@ ORDER BY
           OR (${ruleContext.sql}))
         '''
         : '';
-    final selectable = customSelect(
-      '''
-      SELECT m.*
+    final selectedColumns = hasAddressFilter
+        ? 'm.chat_jid AS chat_id, m.stanza_i_d AS message_id, '
+              'm.origin_i_d AS raw_origin, m.sender_jid AS raw_sender'
+        : 'm.*';
+    final sql =
+        '''
+      SELECT $selectedColumns
       FROM messages m
       $ftsJoin
       LEFT JOIN message_copies mc
@@ -4358,7 +4372,7 @@ ORDER BY
         $ftsClause
         AND m.retracted = 0
         $collectionClause
-        ${recipient == null ? '' : 'AND (${recipientContext.sql})'}
+        ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
           CASE WHEN ? = 0 THEN
@@ -4375,24 +4389,40 @@ ORDER BY
                  LOWER(TRIM($subjectExpression)) LIKE ? ESCAPE '\\'
           END
         )
-      ORDER BY m.timestamp $orderClause, m.stanza_i_d $orderClause
-      ${recipient == null ? 'LIMIT ?' : ''}
-      ''',
-      variables: [
-        Variable<String>(chatId),
-        Variable<String>(chatId),
-        if (hasQuery) Variable<String>(ftsQuery),
-        if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
-        if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
-        ...ruleContext.introducedVariables,
-        ...recipientContext.introducedVariables,
-        Variable<int>(filterValue),
-        Variable<int>(hasSubject ? 1 : 0),
-        Variable<int>(excludeSubject ? 1 : 0),
-        Variable<String>(subjectPattern),
-        Variable<String>(subjectPattern),
-        if (recipient == null) Variable<int>(limit),
-      ],
+      ${hasAddressFilter ? '' : 'ORDER BY m.timestamp $orderClause, m.stanza_i_d $orderClause LIMIT ?'}
+      ''';
+    final variables = <Variable>[
+      Variable<String>(chatId),
+      Variable<String>(chatId),
+      if (hasQuery) Variable<String>(ftsQuery),
+      if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
+      if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
+      ...ruleContext.introducedVariables,
+      ...recipientContext.introducedVariables,
+      Variable<int>(filterValue),
+      Variable<int>(hasSubject ? 1 : 0),
+      Variable<int>(excludeSubject ? 1 : 0),
+      Variable<String>(subjectPattern),
+      Variable<String>(subjectPattern),
+      if (!hasAddressFilter) Variable<int>(limit),
+    ];
+    if (hasAddressFilter) {
+      if (limit < 0) throw RangeError.value(limit, 'limit');
+      if (limit == 0) return const [];
+      final rows = await _loadAddressSearchPage(
+        sql,
+        variables: variables,
+        ascending: ascending,
+        messageIdAscending: ascending,
+        limit: limit,
+      );
+      return rows
+          .map((row) => messages.map(row.data, tablePrefix: 'messages'))
+          .toList(growable: false);
+    }
+    final selectable = customSelect(
+      sql,
+      variables: variables,
       readsFrom: {
         messages,
         messageCopies,
@@ -4410,22 +4440,7 @@ ORDER BY
       },
     );
     final items = await selectable.map((row) => messages.map(row.data)).get();
-    final visible = _filterMessagesForDisplay(items);
-    if (recipient == null) return visible;
-    final grouped = <(String, String), Message>{};
-    for (final message in visible) {
-      final group = message.emailRfcGroupKey;
-      final key = group == null
-          ? ('message', message.stanzaID)
-          : ('email', group);
-      final existing = grouped[key];
-      if (existing == null ||
-          message.emailContentCompletenessRank >
-              existing.emailContentCompletenessRank) {
-        grouped[key] = message;
-      }
-    }
-    return grouped.values.take(limit).toList(growable: false);
+    return _filterMessagesForDisplay(items);
   }
 
   @override

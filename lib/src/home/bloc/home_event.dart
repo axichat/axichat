@@ -66,13 +66,19 @@ final class HomeSearchFilterChanged extends HomeEvent {
 }
 
 final class HomeSearchRecipientChanged extends HomeEvent {
-  const HomeSearchRecipientChanged(this.recipient, {required this.slot});
+  const HomeSearchRecipientChanged(
+    this.recipient, {
+    required this.slot,
+    this.bySender = false,
+  });
+
+  final bool bySender;
 
   final EmailRecipientFilter? recipient;
   final HomeSearchSlot slot;
 
   @override
-  List<Object?> get props => [recipient, slot];
+  List<Object?> get props => [recipient, slot, bySender];
 }
 
 final class HomeRefreshRequested extends HomeEvent {

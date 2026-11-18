@@ -67,6 +67,10 @@ class EmailRecipientFilter extends Equatable {
   final String address;
   final String? accountJid;
 
+  EmailRecipientFilter inMailbox(String? mailbox) => mailbox == accountJid
+      ? this
+      : EmailRecipientFilter(address: address, accountJid: mailbox);
+
   @override
   List<Object?> get props => [address, accountJid];
 }

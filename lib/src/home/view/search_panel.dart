@@ -188,6 +188,9 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
         final currentTabState = state.stateForSlot(searchSlot);
         final sortValue = currentTabState.sort;
         final sortLabel = searchPresentation.sortLabels.label(sortValue, l10n);
+        final filterAccount = context.select(
+          (ChatsCubit cubit) => cubit.state.accountFilterJid,
+        );
         final selectedFilterId = currentTabState.filterId;
         final effectiveFilterId = filters.isEmpty
             ? null
@@ -261,19 +264,35 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                           spacing: spacing.s,
                           runSpacing: spacing.s,
                           children: [
-                            if (searchSlot == HomeSearchSlot.foldersImportant ||
+                            if ((searchSlot == HomeSearchSlot.chats &&
+                                    (effectiveFilterId == null ||
+                                        effectiveFilterId ==
+                                            SearchFilterId.all ||
+                                        effectiveFilterId ==
+                                            SearchFilterId.email)) ||
+                                searchSlot == HomeSearchSlot.foldersImportant ||
                                 searchSlot == HomeSearchSlot.foldersCollection)
-                              EmailRecipientFilterButton(
-                                compact: true,
-                                value: currentTabState.recipient,
-                                onChanged: (recipient) =>
-                                    locate<HomeBloc>().add(
-                                      HomeSearchRecipientChanged(
-                                        recipient,
-                                        slot: searchSlot!,
+                              for (final bySender in const [true, false])
+                                EmailRecipientFilterButton(
+                                  bySender: bySender,
+                                  compact: true,
+                                  accountJid: filterAccount,
+                                  value: bySender
+                                      ? currentTabState.senderForAccount(
+                                          filterAccount,
+                                        )
+                                      : currentTabState.recipientForAccount(
+                                          filterAccount,
+                                        ),
+                                  onChanged: (recipient) =>
+                                      locate<HomeBloc>().add(
+                                        HomeSearchRecipientChanged(
+                                          recipient,
+                                          bySender: bySender,
+                                          slot: searchSlot!,
+                                        ),
                                       ),
-                                    ),
-                              ),
+                                ),
                             AxiDropdown<SearchSortOrder>(
                               value: sortValue,
                               onChanged: (value) {
@@ -323,12 +342,25 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                                 },
                                 options: filters
                                     .map(
-                                      (filter) =>
-                                          AxiDropdownOption<SearchFilterId>(
-                                            value: filter.id,
-                                            label: filter.label,
-                                            child: Text(filter.label),
-                                          ),
+                                      (
+                                        filter,
+                                      ) => AxiDropdownOption<SearchFilterId>(
+                                        value: filter.id,
+                                        label: filter.label,
+                                        sectionLabel: tab != HomeTab.chats
+                                            ? null
+                                            : switch (filter.id) {
+                                                SearchFilterId.favorites =>
+                                                  l10n.homeTabChats,
+                                                SearchFilterId.xmpp =>
+                                                  l10n.attachmentGalleryTypeFilterLabel,
+                                                SearchFilterId
+                                                    .contactFolderImportant =>
+                                                  l10n.homeTabFolders,
+                                                _ => null,
+                                              },
+                                        child: Text(filter.label),
+                                      ),
                                     )
                                     .toList(),
                                 selectedBuilder: (_, value) => Text(

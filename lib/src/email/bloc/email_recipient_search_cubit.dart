@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -21,10 +20,14 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     this.accountJid,
     this.chatId,
     this.collectionId,
+    bool suggestSenders = false,
   }) : _messageService = messageService,
        super(EmailRecipientSearchState(scopeAccountJid: accountJid)) {
     _suggestions = _messageService
-        .emailRecipientSuggestionsStream(accountJid: accountJid)
+        .emailRecipientSuggestionsStream(
+          accountJid: accountJid,
+          bySender: suggestSenders,
+        )
         .listen((values) => emit(state.copyWith(suggestions: values)));
   }
 
@@ -43,12 +46,14 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
 
   Future<void> search({
     required EmailRecipientFilter? filter,
+    EmailRecipientFilter? sender,
     required String query,
     required SearchSortOrder sort,
   }) {
     _resultLimit = _pageSize;
     return _search(
       filter: filter,
+      sender: sender,
       query: query,
       sort: sort,
       clearResults: true,
@@ -62,6 +67,7 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     _resultLimit = nextLimit;
     await _search(
       filter: state.filter,
+      sender: state.sender,
       query: state.query,
       sort: state.sort,
       clearResults: false,
@@ -70,6 +76,7 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
 
   Future<void> retry() => _search(
     filter: state.filter,
+    sender: state.sender,
     query: state.query,
     sort: state.sort,
     clearResults: false,
@@ -77,6 +84,7 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
 
   Future<void> _search({
     required EmailRecipientFilter? filter,
+    EmailRecipientFilter? sender,
     required String query,
     required SearchSortOrder sort,
     required bool clearResults,
@@ -87,24 +95,28 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     emit(
       state.copyWith(
         filter: filter,
+        sender: sender,
         results: clearResults ? const [] : state.results,
         query: query,
         sort: sort,
         hasMore: clearResults ? false : state.hasMore,
-        loading: filter != null,
+        loading: filter != null || sender != null,
         failed: false,
       ),
     );
     await previous?.cancel();
-    if (generation != _generation || filter == null) return;
-    if (accountJid != null && filter.accountJid != accountJid) {
+    if (generation != _generation || (filter == null && sender == null)) return;
+    if (accountJid != null &&
+        ((filter != null && filter.accountJid != accountJid) ||
+            (sender != null && sender.accountJid != accountJid))) {
       emit(state.copyWith(loading: false, failed: true));
       return;
     }
     _results = _messageService
         .emailRecipientSearchStream(
-          address: filter.address,
-          accountJid: filter.accountJid,
+          address: filter?.address,
+          sender: sender,
+          accountJid: filter?.accountJid,
           chatId: chatId,
           collectionId: collectionId,
           query: query,

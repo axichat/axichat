@@ -9070,14 +9070,8 @@ class _ChatState extends State<Chat> {
       key: _scaffoldMessengerKey,
       child: BlocBuilder<ChatSearchCubit, ChatSearchState>(
         builder: (context, searchState) {
-          final trimmedQuery = searchState.query.trim();
-          final hasSubjectFilter =
-              searchState.subjectFilter?.isNotEmpty == true;
           final searchFiltering =
-              searchState.active &&
-              (trimmedQuery.isNotEmpty ||
-                  hasSubjectFilter ||
-                  searchState.recipient != null);
+              searchState.active && searchState.hasSearchCriteria;
           final searchResults = searchState.results;
           final profileJid = context.watch<ProfileCubit>().state.jid;
           final trimmedProfileJid = profileJid.trim();
