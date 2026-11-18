@@ -401,13 +401,26 @@ class _ProfileBodyState extends State<_ProfileBody>
                               MediaQuery.viewPaddingOf(context).bottom,
                             ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          OperationOverlay(padding: EdgeInsets.zero),
-                          EmailHistoryImportOperationOverlay(inline: true),
-                        ],
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: context.sizing.menuMaxWidth,
+                        ),
+                        child: const SingleChildScrollView(
+                          primary: false,
+                          reverse: true,
+                          hitTestBehavior: HitTestBehavior.translucent,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              OperationOverlay(
+                                padding: EdgeInsets.zero,
+                                embeddedInScrollView: true,
+                              ),
+                              EmailHistoryImportOperationOverlay(inline: true),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -16,15 +16,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class OperationOverlay extends StatelessWidget {
-  const OperationOverlay({super.key, this.visibleKinds, this.padding});
+  const OperationOverlay({
+    super.key,
+    this.visibleKinds,
+    this.padding,
+    this.embeddedInScrollView = false,
+  });
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
+  final bool embeddedInScrollView;
 
   @override
   Widget build(BuildContext context) => _OperationOverlay(
     visibleKinds: visibleKinds,
     padding: padding,
+    embeddedInScrollView: embeddedInScrollView,
     visibility: context.watch<SettingsCubit>().state.reconnectOverlayVisibility,
   );
 }
@@ -33,11 +40,13 @@ class _OperationOverlay extends StatefulWidget {
   const _OperationOverlay({
     required this.visibleKinds,
     required this.padding,
+    required this.embeddedInScrollView,
     required this.visibility,
   });
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
+  final bool embeddedInScrollView;
   final ReconnectOverlayVisibility visibility;
 
   @override
@@ -539,12 +548,15 @@ class _OperationOverlayState extends State<_OperationOverlay>
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: context.sizing.menuMaxWidth,
-                  maxHeight: context.sizing.menuMaxHeight,
+                  maxHeight: widget.embeddedInScrollView
+                      ? double.infinity
+                      : context.sizing.menuMaxHeight,
                 ),
                 child: AnimatedList(
                   key: _listKey,
                   initialItemCount: _entries.length,
                   shrinkWrap: true,
+                  primary: widget.embeddedInScrollView ? false : null,
                   physics: const NeverScrollableScrollPhysics(),
                   padding: EdgeInsets.zero,
                   clipBehavior: Clip.none,
