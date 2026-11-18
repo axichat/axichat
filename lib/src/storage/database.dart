@@ -321,6 +321,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> saveLinkedXmppMamSyncState(LinkedXmppMamSyncState state);
 
+  Future<void> savePendingMessageRetraction(PendingMessageRetraction request);
+  Future<List<PendingMessageRetraction>> pendingMessageRetractionsFor(
+    Message message,
+  );
+  Future<void> deletePendingMessageRetraction(PendingMessageRetraction request);
+
   Future<void> saveLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation, {
     required int maxRetainedForAccount,
@@ -1960,6 +1966,7 @@ extension SpamXmppDatabase on XmppDatabase {
     MeetingParticipants,
     MeetingMessages,
     MeetingScanCursors,
+    PendingMessageRetractions,
   ],
   daos: [
     MessagesAccessor,
@@ -2349,6 +2356,33 @@ class XmppDrift extends _$XmppDrift
         updatedAt: state.updatedAt.toUtc(),
       ),
     );
+  }
+
+  @override
+  Future<void> savePendingMessageRetraction(
+    PendingMessageRetraction request,
+  ) async {
+    await into(
+      pendingMessageRetractions,
+    ).insert(request, mode: InsertMode.insertOrIgnore);
+  }
+
+  @override
+  Future<List<PendingMessageRetraction>> pendingMessageRetractionsFor(
+    Message message,
+  ) =>
+      (select(pendingMessageRetractions)..where(
+            (row) =>
+                row.chatId.equals(message.chatId) &
+                row.referenceId.isIn(message.referenceIds),
+          ))
+          .get();
+
+  @override
+  Future<void> deletePendingMessageRetraction(
+    PendingMessageRetraction request,
+  ) async {
+    await delete(pendingMessageRetractions).delete(request);
   }
 
   @override
@@ -4574,7 +4608,7 @@ ORDER BY
     required String accountJid,
     required String emailMessageId,
   }) async {
-    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final normalizedAccountJid = validatedEmailAddress(accountJid);
     final normalizedEmailMessageId = genuineEmailMessageId(emailMessageId);
     if (normalizedAccountJid == null || normalizedEmailMessageId == null) {
       return null;
@@ -4590,7 +4624,7 @@ ORDER BY
         continue;
       }
       final chat = await getChat(message.chatId);
-      if (!sameBareAddress(chat?.accountJid, normalizedAccountJid)) {
+      if (!sameNormalizedAddressValue(chat?.accountJid, normalizedAccountJid)) {
         continue;
       }
       matchingGroups.putIfAbsent(rfcGroupKey, () => <Message>[]).add(message);
@@ -6644,6 +6678,16 @@ ORDER BY timestamp ASC, rowid ASC
       chatId: message.chatId,
       stanzaId: messageId,
     ));
+    if (existingMessage != null &&
+        currentChat?.type == ChatType.groupChat &&
+        !message.isEmailBacked &&
+        !existingMessage.canMergeRoomMessage(message)) {
+      return const MessageSaveResult(
+        change: MessageSaveChange.ignored,
+        unreadDelta: 0,
+        chatSummaryChanged: false,
+      );
+    }
     final Message? existingDeltaMessage;
     if (existingMessage == null && message.deltaMsgId != null) {
       existingDeltaMessage = await getMessageByDeltaId(
@@ -7389,6 +7433,7 @@ LIMIT 1
       final directMetadataId = existing.fileMetadataID;
       if (directMetadataId != null) metadataIds.add(directMetadataId);
       await update(messages).replace(existing.retractedCopy);
+      await _withdrawSavedDraftQuotes(existing);
       metadataIds.addAll(
         await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
       );
@@ -7399,6 +7444,110 @@ LIMIT 1
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
     }
+  }
+
+  Future<void> _withdrawSavedDraftQuotes(Message original) async {
+    final chat = await getChat(original.chatId);
+    if (chat == null) return;
+    bool matches(DraftQuoteTarget? target) =>
+        target?.snapshot != null &&
+        !target!.snapshot!.retracted &&
+        target.snapshot!.isFromChat(chat) &&
+        target.matchesSource(original);
+    final replacements = <String, Map<String, String>>{};
+    for (final value in await getAllDraftReplicaValues()) {
+      if (!matches(value.document?.quoteTarget)) continue;
+      final successor = await _withdrawReplicaQuote(value);
+      (replacements[value.draftSyncId] ??= {})[value.actorId] =
+          successor.itemId;
+    }
+    for (final entry in replacements.entries) {
+      final draft = await getDraftBySyncId(entry.key);
+      final selectedActor = draft?.draftSourceId;
+      final String? preferredItemId;
+      if (selectedActor == null) {
+        preferredItemId = null;
+      } else if (entry.value.containsKey(selectedActor)) {
+        preferredItemId = entry.value[selectedActor];
+      } else {
+        preferredItemId = DraftReplicaValue.itemIdFor(
+          draftSyncId: entry.key,
+          actorId: selectedActor,
+        );
+      }
+      await _projectDraftReplicaValues(
+        syncId: entry.key,
+        preferredItemId: preferredItemId,
+        existingOverride: draft,
+      );
+    }
+    final legacy = await (select(
+      drafts,
+    )..where((row) => row.quoteSnapshot.isNotNull())).get();
+    for (final draft in legacy) {
+      if (matches(draft.quoteTarget)) {
+        await (update(drafts)..where((row) => row.id.equals(draft.id))).write(
+          DraftsCompanion(quoteSnapshot: Value(draft.quoteSnapshot!.withdrawn)),
+        );
+      }
+    }
+  }
+
+  Future<DraftReplicaValue> _withdrawReplicaQuote(
+    DraftReplicaValue head,
+  ) async {
+    final redacted = head.copyWith(
+      document: head.document!.withWithdrawnQuote(),
+      publicationState: 'pending',
+      clearSyncIssue: true,
+    );
+    if (head.fullContext.counters.length > draftSyncMaxCausalActors) {
+      await update(draftReplicaValues).replace(redacted);
+      return redacted;
+    }
+    final actor = const Uuid().v5(
+      Namespace.url.value,
+      jsonEncode([
+        'urn:axi:drafts/quote-withdrawal',
+        head.itemId,
+        head.counter,
+      ]),
+    );
+    final successor = redacted.copyWith(
+      actorId: actor,
+      itemId: DraftReplicaValue.itemIdFor(
+        draftSyncId: head.draftSyncId,
+        actorId: actor,
+      ),
+      counter: 1,
+      causalContext: head.fullContext,
+    );
+    await _storeDraftReplicaValue(
+      successor,
+      attachmentMetadata: const [],
+      requireCompleteAttachmentMetadata: false,
+    );
+    return successor;
+  }
+
+  Future<bool> _hasWithdrawnDraftSource(DraftDocument document) async {
+    final target = document.quoteTarget;
+    final snapshot = target?.snapshot;
+    if (target == null ||
+        snapshot == null ||
+        snapshot.retracted ||
+        target.xmppReferenceId == null) {
+      return false;
+    }
+    final chat = await getDirectChat(
+      accountJid: snapshot.sourceAccountJid,
+      peerJid: snapshot.sourcePeerJid,
+    );
+    if (chat == null || !snapshot.isFromChat(chat)) return false;
+    final rows = await getMessagesByProtocolReferenceIds([
+      target.xmppReferenceId!,
+    ], chatId: chat.chatId);
+    return rows.where(target.matchesSource).singleOrNull?.retracted == true;
   }
 
   Future<void> _clearNotDeliveredMessageError(
@@ -8540,6 +8689,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
           currentContext.nextCounter(actorId)) {
         throw DraftMutationException.staleEditor;
       }
+      if (await _hasWithdrawnDraftSource(document)) {
+        document = document.withWithdrawnQuote();
+      }
       final value = DraftReplicaValue(
         itemId: itemId,
         draftSyncId: syncId,
@@ -8957,6 +9109,29 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
       if (value.counter == existing.counter) {
         if (!_draftReplicaValuesHaveSameImmutableContent(existing, value)) {
+          if (existing.fullContext.counters.length > draftSyncMaxCausalActors &&
+              existing.document?.quoteSnapshot != null &&
+              value.document?.quoteSnapshot != null) {
+            if (value.document!.quoteSnapshot!.retracted &&
+                _draftReplicaValuesHaveSameImmutableContent(
+                  existing.copyWith(
+                    document: existing.document!.withWithdrawnQuote(),
+                  ),
+                  value,
+                )) {
+              await update(draftReplicaValues).replace(value);
+              return true;
+            }
+            if (existing.document!.quoteSnapshot!.retracted &&
+                _draftReplicaValuesHaveSameImmutableContent(
+                  existing,
+                  value.copyWith(
+                    document: value.document!.withWithdrawnQuote(),
+                  ),
+                )) {
+              return false;
+            }
+          }
           throw const FormatException(
             'Draft replica dot refers to different content.',
           );
@@ -9012,7 +9187,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         await _deleteDraftReplicaValue(candidate.itemId);
       }
     }
-    return headIds.contains(value.itemId);
+    if (!headIds.contains(value.itemId)) return false;
+    if (value.document case final document?) {
+      if (await _hasWithdrawnDraftSource(document)) {
+        await _withdrawReplicaQuote(value);
+      }
+    }
+    return true;
   }
 
   void _validateDraftReplicaValue(DraftReplicaValue value) {

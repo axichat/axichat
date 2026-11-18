@@ -6988,10 +6988,67 @@ class EmailService {
     required String? htmlBody,
   }) {
     final quotedContent = quotedMessage.replyQuoteParts;
-    final sender = sanitizeUnicodeControls(
-      quotedMessage.senderJid,
-    ).value.trim();
-    final timestamp = quotedMessage.timestamp;
+    return _syntheticReplyEnvelopeForContent(
+      body: body,
+      subject: subject,
+      htmlBody: htmlBody,
+      quotedBody: quotedContent.body,
+      quotedSubject: quotedContent.subject,
+      quotedSender: quotedMessage.senderJid,
+      timestamp: quotedMessage.timestamp,
+    );
+  }
+
+  ({String subject, String body, String? htmlBody})
+  syntheticEmailDraftReplyEnvelope({
+    required String body,
+    required String? subject,
+    required DraftQuoteTarget quoteTarget,
+    Message? quotedMessage,
+    String? htmlBody,
+  }) {
+    final snapshot = quoteTarget.snapshot;
+    if (snapshot == null) {
+      throw ArgumentError.value(
+        quoteTarget,
+        'quoteTarget',
+        'Missing quote snapshot.',
+      );
+    }
+    Message? matchingMessage;
+    if (quotedMessage != null &&
+        quotedMessage.senderJid == snapshot.senderJid &&
+        quotedMessage.readableParts.body == snapshot.body &&
+        quotedMessage.readableParts.subject == snapshot.subject &&
+        quotedMessage.isEmailBacked == (quoteTarget.emailMessageId != null)) {
+      matchingMessage = quotedMessage;
+    }
+    final parts = quotedMessage?.retracted == true
+        ? (subject: null, body: '')
+        : quoteTarget.savedQuoteParts(matchingMessage);
+    final timestamp = snapshot.timestamp ?? matchingMessage?.timestamp;
+    return _syntheticReplyEnvelopeForContent(
+      body: body,
+      subject: subject,
+      htmlBody: htmlBody,
+      quotedBody: parts.body,
+      quotedSubject: parts.subject,
+      quotedSender: snapshot.senderJid,
+      timestamp: timestamp,
+    );
+  }
+
+  ({String subject, String body, String? htmlBody})
+  _syntheticReplyEnvelopeForContent({
+    required String body,
+    required String? subject,
+    required String? htmlBody,
+    required String quotedBody,
+    required String? quotedSubject,
+    required String quotedSender,
+    required DateTime? timestamp,
+  }) {
+    final sender = sanitizeUnicodeControls(quotedSender).value.trim();
     final attribution = timestamp == null
         ? _l10n.emailReplySenderAttribution(sender)
         : _l10n.emailReplyAttribution(
@@ -7001,15 +7058,15 @@ class EmailService {
     final envelope = syntheticReplyEnvelope(
       body: body,
       subject: subject,
-      quotedSubject: quotedContent.subject,
-      quotedBody: quotedContent.body,
+      quotedSubject: quotedSubject,
+      quotedBody: quotedBody,
       quotedSenderLabel: sender,
       quotedAttribution: attribution,
     );
     final normalizedBody = envelope.body.trim();
     final quotedText = syntheticReplyQuotedText(
-      quotedSubject: quotedContent.subject,
-      quotedBody: quotedContent.body,
+      quotedSubject: quotedSubject,
+      quotedBody: quotedBody,
     );
     return (
       subject: envelope.subject,
@@ -13534,6 +13591,7 @@ class EmailService {
       storedMessage = stored?.chatId == candidate.chatId ? stored : null;
     }
     if (storedMessage == null ||
+        storedMessage.retracted ||
         storedMessage.isEmailBacked != candidate.isEmailBacked) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
     }

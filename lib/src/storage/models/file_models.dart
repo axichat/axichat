@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -773,6 +774,10 @@ final class DraftQuoteSnapshot {
     required this.senderJid,
     required this.body,
     this.subject,
+    this.emailReplyBody,
+    this.emailReplyBodyIsOriginal = false,
+    this.retracted = false,
+    this.timestamp,
   });
 
   final String sourceAccountJid;
@@ -780,6 +785,20 @@ final class DraftQuoteSnapshot {
   final String senderJid;
   final String body;
   final String? subject;
+
+  final String? emailReplyBody;
+  final bool emailReplyBodyIsOriginal;
+  final bool retracted;
+
+  DraftQuoteSnapshot get withdrawn => DraftQuoteSnapshot._(
+    sourceAccountJid: sourceAccountJid,
+    sourcePeerJid: sourcePeerJid,
+    senderJid: senderJid,
+    body: '',
+    retracted: true,
+    timestamp: timestamp,
+  );
+  final DateTime? timestamp;
 
   bool isFromChat(Chat chat) =>
       chat.defaultTransport.addressKey(chat.accountJid) == sourceAccountJid &&
@@ -799,12 +818,19 @@ final class DraftQuoteSnapshot {
       return null;
     }
     final content = message.readableParts;
+    final replyBody = message.isEmailBacked
+        ? message.replyQuoteParts.body
+        : null;
     return DraftQuoteSnapshot._(
       sourceAccountJid: accountJid,
       sourcePeerJid: peerJid,
       senderJid: message.senderJid,
       body: content.body,
       subject: content.subject,
+      emailReplyBody: replyBody == content.body ? null : replyBody,
+      emailReplyBodyIsOriginal: replyBody == content.body && !message.retracted,
+      retracted: message.retracted,
+      timestamp: message.timestamp?.toUtc(),
     );
   }
 
@@ -814,6 +840,10 @@ final class DraftQuoteSnapshot {
     'senderJid': senderJid,
     'body': body,
     if (subject != null) 'subject': subject,
+    if (emailReplyBody != null) 'emailReplyBody': emailReplyBody,
+    if (emailReplyBodyIsOriginal) 'emailReplyBodyIsOriginal': true,
+    if (retracted) 'retracted': true,
+    if (timestamp != null) 'timestamp': timestamp!.toIso8601String(),
   };
 
   static DraftQuoteSnapshot? fromJson(Object? value) {
@@ -823,11 +853,28 @@ final class DraftQuoteSnapshot {
     final sender = value['senderJid'];
     final body = value['body'];
     final subject = value['subject'];
+    final emailReplyBody = value['emailReplyBody'];
+    final original = value['emailReplyBodyIsOriginal'];
+    final retracted = value['retracted'];
+    final timestampValue = value['timestamp'];
     if (account is! String ||
         peer is! String ||
         sender is! String ||
         body is! String ||
-        (subject != null && subject is! String)) {
+        (subject != null && subject is! String) ||
+        (emailReplyBody != null && emailReplyBody is! String) ||
+        (original != null && original is! bool) ||
+        (retracted != null && retracted is! bool) ||
+        (original == true && emailReplyBody != null) ||
+        (retracted == true &&
+            (body.isNotEmpty || subject != null || emailReplyBody != null)) ||
+        (timestampValue != null && timestampValue is! String)) {
+      return null;
+    }
+    final timestamp = timestampValue is String
+        ? DateTime.tryParse(timestampValue)
+        : null;
+    if (timestampValue != null && (timestamp == null || !timestamp.isUtc)) {
       return null;
     }
     final accountJid = normalizedAddressValue(account);
@@ -839,6 +886,10 @@ final class DraftQuoteSnapshot {
       senderJid: sender,
       body: body,
       subject: subject as String?,
+      emailReplyBody: emailReplyBody as String?,
+      emailReplyBodyIsOriginal: original == true,
+      retracted: retracted == true,
+      timestamp: timestamp,
     );
   }
 
@@ -850,11 +901,24 @@ final class DraftQuoteSnapshot {
           sourcePeerJid == other.sourcePeerJid &&
           senderJid == other.senderJid &&
           body == other.body &&
-          subject == other.subject;
+          subject == other.subject &&
+          emailReplyBody == other.emailReplyBody &&
+          emailReplyBodyIsOriginal == other.emailReplyBodyIsOriginal &&
+          retracted == other.retracted &&
+          timestamp == other.timestamp;
 
   @override
-  int get hashCode =>
-      Object.hash(sourceAccountJid, sourcePeerJid, senderJid, body, subject);
+  int get hashCode => Object.hash(
+    sourceAccountJid,
+    sourcePeerJid,
+    senderJid,
+    body,
+    subject,
+    emailReplyBody,
+    emailReplyBodyIsOriginal,
+    retracted,
+    timestamp,
+  );
 }
 
 class DraftQuoteSnapshotConverter
@@ -890,6 +954,49 @@ final class DraftQuoteTarget {
   final String? emailMessageId;
   final String? emailAccountJid;
   final DraftQuoteSnapshot? snapshot;
+
+  ({String? subject, String body}) savedQuoteParts(Message? source) {
+    final saved = snapshot!;
+    if (saved.retracted) return (subject: null, body: '');
+    final String body;
+    if (emailMessageId == null || saved.emailReplyBodyIsOriginal) {
+      body = saved.body;
+    } else {
+      body =
+          saved.emailReplyBody ??
+          (source != null &&
+                  source.isEmailBacked &&
+                  source.senderJid == saved.senderJid &&
+                  source.readableParts.subject == saved.subject &&
+                  source.readableParts.body == saved.body
+              ? source.replyQuoteParts.body
+              : emailReplyBody(body: saved.body));
+    }
+    return (subject: saved.subject, body: body);
+  }
+
+  bool matchesSource(Message message) {
+    if (snapshot != null && snapshot!.senderJid != message.senderJid) {
+      return false;
+    }
+    if (emailMessageId != null) {
+      return message.isEmailBacked &&
+          genuineEmailMessageId(message.originID) == emailMessageId;
+    }
+    if (message.isEmailBacked) return false;
+    if (stanzaId != null) return message.trimmedStanzaId == stanzaId;
+    if (originId != null) return message.trimmedOriginId == originId;
+    return mucStanzaId != null && message.trimmedMucStanzaId == mucStanzaId;
+  }
+
+  DraftQuoteTarget get withdrawn => DraftQuoteTarget._(
+    stanzaId: stanzaId,
+    originId: originId,
+    mucStanzaId: mucStanzaId,
+    emailMessageId: emailMessageId,
+    emailAccountJid: emailAccountJid,
+    snapshot: snapshot?.withdrawn,
+  );
 
   String? get xmppReferenceId =>
       emailMessageId == null && emailAccountJid == null
@@ -1750,6 +1857,33 @@ final class DraftDocument {
       quotingEmailMessageId: quotingEmailMessageId,
       quotingEmailAccountJid: quotingEmailAccountJid,
       quoteSnapshot: quoteSnapshot,
+      attachmentMetadataIds: attachmentMetadataIds,
+      calendarTaskIcsMessage: calendarTaskIcsMessage,
+      forwardedBlocks: forwardedBlocks,
+      mayHaveBeenSent: mayHaveBeenSent,
+    );
+  }
+
+  DraftQuoteTarget? get quoteTarget => DraftQuoteTarget.fromDraft(
+    stanzaId: quotingStanzaId,
+    originId: quotingOriginId,
+    mucStanzaId: quotingMucStanzaId,
+    emailMessageId: quotingEmailMessageId,
+    emailAccountJid: quotingEmailAccountJid,
+    snapshot: quoteSnapshot,
+  );
+
+  DraftDocument withWithdrawnQuote() {
+    return DraftDocument(
+      recipients: authoritativeRecipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quotingStanzaId,
+      quotingOriginId: quotingOriginId,
+      quotingMucStanzaId: quotingMucStanzaId,
+      quotingEmailMessageId: quotingEmailMessageId,
+      quotingEmailAccountJid: quotingEmailAccountJid,
+      quoteSnapshot: quoteSnapshot!.withdrawn,
       attachmentMetadataIds: attachmentMetadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,

@@ -607,12 +607,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     );
     final stableIdData = get<mox.StableIdData>();
     final stableStanzaIds = stableIdData?.stanzaIds;
-    final String? mucStanzaId = isGroupChat
-        ? stableIdData?.stanzaIds
-              ?.where((stanzaId) => stanzaId.by.toBare().toString() == peerJid)
-              .map((stanzaId) => stanzaId.id.trim())
-              .firstWhere((id) => id.isNotEmpty, orElse: () => '')
-        : '';
     final accountServerStanzaId = !isGroupChat
         ? stableStanzaIds
               ?.where(
@@ -667,9 +661,9 @@ abstract class Message with _$Message implements Insertable<Message> {
       replyOriginId: null,
       replyMucStanzaId: isGroupChat ? replyId : null,
       originID: stableIdData?.originId,
-      mucStanzaId: mucStanzaId == null || mucStanzaId.isEmpty
-          ? null
-          : mucStanzaId,
+      mucStanzaId: isGroupChat
+          ? resolveRoomStanzaId(stableStanzaIds, peerJid).id
+          : null,
       serverStanzaId:
           accountServerStanzaId == null ||
               accountServerStanzaId.id.trim().isEmpty
@@ -781,6 +775,25 @@ abstract class Message with _$Message implements Insertable<Message> {
     final parsedSender = parseJid(senderJid);
     return parsedSender != null && parsedSender.resource.trim().isNotEmpty;
   }
+
+  bool conflictsWithRoomAuthor({String? occupantId, String? realJid}) =>
+      (effectiveSenderRealJid != null &&
+          realJid != null &&
+          !sameBareAddress(effectiveSenderRealJid, realJid)) ||
+      (occupantID != null && occupantId != null && occupantID != occupantId);
+
+  bool canMergeRoomMessage(Message incoming) =>
+      senderJid == incoming.senderJid &&
+      (trimmedMucStanzaId == null ||
+          incoming.trimmedMucStanzaId == null ||
+          trimmedMucStanzaId == incoming.trimmedMucStanzaId) &&
+      (trimmedOriginId == null ||
+          incoming.trimmedOriginId == null ||
+          trimmedOriginId == incoming.trimmedOriginId) &&
+      !conflictsWithRoomAuthor(
+        occupantId: incoming.occupantID,
+        realJid: incoming.effectiveSenderRealJid,
+      );
 
   bool isFromAccount(String? accountJid) {
     if (isEmailBacked) {
@@ -1327,6 +1340,23 @@ extension MessageContent on Message {
     if (html == null) return '';
     return HtmlContentCodec.toPlainText(html);
   }
+}
+
+({bool valid, String? id}) resolveRoomStanzaId(
+  List<mox.StanzaId>? references,
+  String roomJid,
+) {
+  String? id;
+  for (final reference in references ?? const <mox.StanzaId>[]) {
+    if (reference.by.toBare().toString() != roomJid) continue;
+    if (id != null ||
+        reference.by.toString() != roomJid ||
+        normalizeWireMessageReferenceValue(reference.id) != reference.id) {
+      return (valid: false, id: null);
+    }
+    id = reference.id;
+  }
+  return (valid: true, id: id);
 }
 
 String? normalizeWireMessageReferenceValue(String? raw) {
@@ -2513,4 +2543,19 @@ final class EmailMessageView {
   );
 
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
+}
+
+@DataClassName('PendingMessageRetraction')
+class PendingMessageRetractions extends Table {
+  TextColumn get authorEvidence => text()();
+  TextColumn get chatId =>
+      text().references(Chats, #chatId, onDelete: KeyAction.cascade)();
+  TextColumn get referenceId => text()();
+  TextColumn get senderJid => text()();
+  TextColumn get occupantId => text().nullable()();
+  TextColumn get senderRealJid => text().nullable()();
+  BoolColumn get nonAnonymous => boolean()();
+  BoolColumn get legacyOrigin => boolean()();
+  @override
+  Set<Column<Object>> get primaryKey => {chatId, referenceId, authorEvidence};
 }

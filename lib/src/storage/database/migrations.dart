@@ -1283,6 +1283,7 @@ LIMIT 1
       schema.linkedXmppBlocks,
       schema.linkedXmppMamSyncStates,
       schema.linkedXmppPendingMutations,
+      schema.pendingMessageRetractions,
       schema.emailRecipients,
       schema.recipientFolderRules,
       schema.messageDeletions,

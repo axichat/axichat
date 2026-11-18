@@ -1353,7 +1353,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<
-    ({String? subject, String body, String? htmlBody, Message? quotedMessage})
+    ({
+      String? subject,
+      String body,
+      String? htmlBody,
+      Message? quotedMessage,
+      bool hasQuotedHistory,
+    })
   >
   _prepareEmailDraftContent({
     required List<EmailRecipientIntent> targets,
@@ -1385,6 +1391,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (quoteTarget != null && quotedMessage == null && snapshot == null) {
       throw const DraftSendFailedException();
     }
+    if (quotedMessage?.retracted == true || snapshot?.retracted == true) {
+      quoteTarget = null;
+      quotedMessage = null;
+    }
     if (snapshot != null && quotedMessage != null) {
       for (final target in targets) {
         final chatId = target.sourceChatId;
@@ -1406,24 +1416,17 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final String? effectiveSubject;
     final String trimmedBody;
     final String? htmlBody;
-    if (snapshot != null) {
-      final reply = syntheticReplyEnvelope(
+    if (quoteTarget?.snapshot != null) {
+      final reply = emailService.syntheticEmailDraftReplyEnvelope(
         body: assembled.plainText,
         subject: subject,
-        quotedBody: snapshot.body,
-        quotedSubject: snapshot.subject,
-        quotedSenderLabel: displaySafeAddress(snapshot.senderJid),
+        htmlBody: assembled.htmlBody,
+        quoteTarget: quoteTarget!,
+        quotedMessage: quotedMessage,
       );
       effectiveSubject = reply.subject;
       trimmedBody = reply.body;
-      htmlBody = syntheticReplyHtmlBody(
-        authoredBody: assembled.plainText,
-        htmlBody: assembled.htmlBody,
-        quotedText: syntheticReplyQuotedText(
-          quotedSubject: snapshot.subject,
-          quotedBody: snapshot.body,
-        ),
-      );
+      htmlBody = reply.htmlBody;
     } else {
       final reply = emailService.syntheticEmailReplyEnvelope(
         body: assembled.plainText,
@@ -1444,6 +1447,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       body: trimmedBody,
       htmlBody: htmlBody,
       quotedMessage: quotedMessage,
+      hasQuotedHistory: quoteTarget != null,
     );
   }
 
@@ -1455,6 +1459,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       String body,
       String? htmlBody,
       Message? quotedMessage,
+      bool hasQuotedHistory,
     })
     content,
     required List<Attachment> attachments,
@@ -1497,6 +1502,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         htmlCaption: htmlCaption,
         subject: effectiveSubject,
         quotedMessage: quotedMessage,
+        hasQuotedHistory: content.hasQuotedHistory,
         shareId: shareId,
         useSubjectToken: includeSignatureToken,
         tokenAsSignature: includeSignatureToken,
@@ -1600,29 +1606,43 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         throw XmppMessageException();
       }
       final snapshot = quoteTarget?.snapshot;
-      var quotedMessage =
-          quoteTarget == null || quoteTarget.xmppReferenceId == null
+      final sourceMessage = quoteTarget == null || snapshot?.retracted == true
           ? null
           : await _messageService.loadMessageByDraftQuoteTarget(
               quoteTarget,
-              chatId: chatId,
+              chatId:
+                  (snapshot == null && quoteTarget.emailMessageId == null) ||
+                      snapshot?.isFromChat(targetChat) == true
+                  ? chatId
+                  : null,
             );
-      if (quoteTarget != null && quotedMessage == null && snapshot == null) {
+      var quotedMessage =
+          sourceMessage?.chatId == chatId &&
+              quoteTarget?.xmppReferenceId != null
+          ? sourceMessage
+          : null;
+      if (quoteTarget != null && sourceMessage == null && snapshot == null) {
         throw XmppMessageException();
       }
       var targetBody = trimmedBody;
       var targetHtml = htmlBody;
-      if (snapshot != null) {
+      if (sourceMessage?.retracted == true || snapshot?.retracted == true) {
+        quotedMessage = null;
+      } else if (snapshot != null ||
+          (sourceMessage != null && quotedMessage == null)) {
+        final parts = snapshot == null
+            ? sourceMessage!.replyQuoteParts
+            : quoteTarget!.savedQuoteParts(sourceMessage);
         if (quotedMessage != null) {
           quotedMessage = quotedMessage.copyWith(
-            body: snapshot.body,
-            subject: snapshot.subject,
+            body: parts.body,
+            subject: parts.subject,
             htmlBody: null,
           );
         } else {
           final quotedText = syntheticReplyQuotedText(
-            quotedSubject: snapshot.subject,
-            quotedBody: snapshot.body,
+            quotedSubject: parts.subject,
+            quotedBody: parts.body,
           );
           final replyBody = composeSyntheticReplyBody(
             body: assembled.plainText,

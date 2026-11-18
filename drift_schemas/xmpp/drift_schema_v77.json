@@ -5794,6 +5794,131 @@
     {
       "id": 53,
       "references": [
+        33
+      ],
+      "type": "table",
+      "data": {
+        "name": "pending_message_retractions",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "author_evidence",
+            "getter_name": "authorEvidence",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "chat_id",
+            "getter_name": "chatId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "REFERENCES chats (jid) ON DELETE CASCADE",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "REFERENCES chats (jid) ON DELETE CASCADE"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "chats",
+                    "column": "jid"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "cascade"
+                }
+              }
+            ]
+          },
+          {
+            "name": "reference_id",
+            "getter_name": "referenceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sender_jid",
+            "getter_name": "senderJid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occupant_id",
+            "getter_name": "occupantId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sender_real_jid",
+            "getter_name": "senderRealJid",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "non_anonymous",
+            "getter_name": "nonAnonymous",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"non_anonymous\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"non_anonymous\" IN (0, 1))"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "legacy_origin",
+            "getter_name": "legacyOrigin",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"legacy_origin\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"legacy_origin\" IN (0, 1))"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "explicit_pk": [
+          "chat_id",
+          "reference_id",
+          "author_evidence"
+        ]
+      }
+    },
+    {
+      "id": 54,
+      "references": [
         4
       ],
       "type": "index",
@@ -5823,7 +5948,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 55,
       "references": [
         5
       ],
@@ -5837,7 +5962,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 56,
       "references": [
         5
       ],
@@ -5860,7 +5985,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 57,
       "references": [
         5
       ],
@@ -5879,7 +6004,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 58,
       "references": [
         5
       ],
@@ -5906,7 +6031,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 59,
       "references": [
         5
       ],
@@ -5929,7 +6054,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 60,
       "references": [
         5
       ],
@@ -5952,7 +6077,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 61,
       "references": [
         5
       ],
@@ -5975,7 +6100,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 62,
       "references": [
         6
       ],
@@ -5998,7 +6123,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 63,
       "references": [
         9
       ],
@@ -6029,7 +6154,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 64,
       "references": [
         9
       ],
@@ -6060,7 +6185,7 @@
       }
     },
     {
-      "id": 64,
+      "id": 65,
       "references": [
         9
       ],
@@ -6083,7 +6208,7 @@
       }
     },
     {
-      "id": 65,
+      "id": 66,
       "references": [
         10
       ],
@@ -6110,7 +6235,7 @@
       }
     },
     {
-      "id": 66,
+      "id": 67,
       "references": [
         11
       ],
@@ -6137,7 +6262,7 @@
       }
     },
     {
-      "id": 67,
+      "id": 68,
       "references": [
         12
       ],
@@ -6168,7 +6293,7 @@
       }
     },
     {
-      "id": 68,
+      "id": 69,
       "references": [
         13
       ],
@@ -6191,7 +6316,7 @@
       }
     },
     {
-      "id": 69,
+      "id": 70,
       "references": [
         13
       ],
@@ -6222,7 +6347,7 @@
       }
     },
     {
-      "id": 70,
+      "id": 71,
       "references": [
         19
       ],
@@ -6245,7 +6370,7 @@
       }
     },
     {
-      "id": 71,
+      "id": 72,
       "references": [
         33
       ],
@@ -6264,7 +6389,7 @@
       }
     },
     {
-      "id": 72,
+      "id": 73,
       "references": [
         33
       ],
@@ -6287,7 +6412,7 @@
       }
     },
     {
-      "id": 73,
+      "id": 74,
       "references": [
         34
       ],
@@ -6306,7 +6431,7 @@
       }
     },
     {
-      "id": 74,
+      "id": 75,
       "references": [
         49
       ],
@@ -6329,7 +6454,7 @@
       }
     },
     {
-      "id": 75,
+      "id": 76,
       "references": [
         51
       ],
@@ -6835,6 +6960,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"meeting_scan_cursors\" (\"delta_account_id\" INTEGER NOT NULL, \"last_delta_msg_id\" INTEGER NOT NULL, PRIMARY KEY (\"delta_account_id\"));"
+        }
+      ]
+    },
+    {
+      "name": "pending_message_retractions",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"pending_message_retractions\" (\"author_evidence\" TEXT NOT NULL, \"chat_id\" TEXT NOT NULL REFERENCES chats (jid) ON DELETE CASCADE, \"reference_id\" TEXT NOT NULL, \"sender_jid\" TEXT NOT NULL, \"occupant_id\" TEXT NULL, \"sender_real_jid\" TEXT NULL, \"non_anonymous\" INTEGER NOT NULL CHECK (\"non_anonymous\" IN (0, 1)), \"legacy_origin\" INTEGER NOT NULL CHECK (\"legacy_origin\" IN (0, 1)), PRIMARY KEY (\"chat_id\", \"reference_id\", \"author_evidence\"));"
         }
       ]
     },

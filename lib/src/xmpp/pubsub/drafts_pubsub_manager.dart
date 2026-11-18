@@ -639,6 +639,10 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
           maxBytes: draftSyncMaxBodyBytes,
         ) ||
         !isWithinUtf8ByteLimit(
+          document.quoteSnapshot?.emailReplyBody,
+          maxBytes: draftSyncMaxBodyBytes,
+        ) ||
+        !isWithinUtf8ByteLimit(
           document.quoteSnapshot?.subject,
           maxBytes: draftSyncMaxSubjectBytes,
         ) ||

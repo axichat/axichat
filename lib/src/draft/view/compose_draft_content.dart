@@ -99,7 +99,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   void initState() {
     super.initState();
     _quoteTarget = widget.seed.quoteTarget;
-    unawaited(_loadLegacyQuote());
+    unawaited(_loadQuote());
   }
 
   @override
@@ -110,20 +110,26 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       return;
     }
     _quoteTarget = widget.seed.quoteTarget;
-    unawaited(_loadLegacyQuote());
+    unawaited(_loadQuote());
   }
 
-  Future<void> _loadLegacyQuote() async {
+  Future<void> _loadQuote() async {
     final target = _quoteTarget;
-    if (target == null || target.snapshot != null) return;
+    if (target == null || target.snapshot?.retracted == true) return;
     final draftId = widget.seed.id;
     final sourceChatId = widget.seed.resolvedRecipients.length == 1
         ? widget.seed.resolvedRecipients.single.chat?.chatId
         : null;
-    if (target.emailMessageId == null && sourceChatId == null) return;
+    if (target.snapshot == null &&
+        target.emailMessageId == null &&
+        sourceChatId == null) {
+      return;
+    }
     final loaded = await context.read<DraftCubit>().loadDraftQuoteTarget(
       target,
-      chatId: target.emailMessageId == null ? sourceChatId : null,
+      chatId: target.snapshot == null && target.emailMessageId == null
+          ? sourceChatId
+          : null,
     );
     if (!mounted ||
         widget.seed.id != draftId ||
@@ -271,6 +277,7 @@ class _DraftQuoteBanner extends StatelessWidget {
     if (message == null) {
       return context.l10n.chatQuotedNoContent;
     }
+    if (message.retracted) return context.l10n.chatMessageRetracted;
     final body = message.body.trim();
     if (body.isNotEmpty) {
       return body;

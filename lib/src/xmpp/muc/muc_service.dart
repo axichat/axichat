@@ -1118,6 +1118,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
+  bool _roomDisclosesOccupantJids(String roomJid) =>
+      roomStateFor(roomJid)?.selfPresenceStatusCodes.contains('100') == true;
+
+  @override
   bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
     if (event.type != _messageTypeGroupchat) {
       return super._isInboundMessageMutationAuthorized(event);

@@ -62,6 +62,7 @@ final class Schema77 extends i0.VersionedSchema {
     meetingParticipants,
     meetingMessages,
     meetingScanCursors,
+    pendingMessageRetractions,
     linkedXmppPendingMutationTarget,
     idxMessagesPendingProviderMoves,
     idxMessagesChatTimestamp,
@@ -1074,6 +1075,26 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(delta_account_id)'],
       columns: [_column_254, _column_294],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape53 pendingMessageRetractions = Shape53(
+    source: i0.VersionedTable(
+      entityName: 'pending_message_retractions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(chat_id, reference_id, author_evidence)'],
+      columns: [
+        _column_295,
+        _column_296,
+        _column_18,
+        _column_19,
+        _column_297,
+        _column_34,
+        _column_298,
+        _column_299,
+      ],
       attachedDatabase: database,
     ),
     alias: null,
@@ -4724,6 +4745,67 @@ i1.GeneratedColumn<int> _column_294(String aliasedName) =>
       false,
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
+    );
+
+class Shape53 extends i0.VersionedTable {
+  Shape53({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get authorEvidence =>
+      columnsByName['author_evidence']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get chatId =>
+      columnsByName['chat_id']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get referenceId =>
+      columnsByName['reference_id']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get senderJid =>
+      columnsByName['sender_jid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get occupantId =>
+      columnsByName['occupant_id']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get senderRealJid =>
+      columnsByName['sender_real_jid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get nonAnonymous =>
+      columnsByName['non_anonymous']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get legacyOrigin =>
+      columnsByName['legacy_origin']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<String> _column_295(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'author_evidence',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_296(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'chat_id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL REFERENCES chats(jid)ON DELETE CASCADE',
+    );
+i1.GeneratedColumn<String> _column_297(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'occupant_id',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<int> _column_298(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'non_anonymous',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (non_anonymous IN (0, 1))',
+    );
+i1.GeneratedColumn<int> _column_299(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'legacy_origin',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (legacy_origin IN (0, 1))',
     );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema77 schema) from76To77,

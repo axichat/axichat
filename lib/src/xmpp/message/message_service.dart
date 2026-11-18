@@ -50,6 +50,8 @@ abstract interface class LinkedXmppConnectionProvider {
   XmppConnection? connectionForAccount(String accountJid);
 }
 
+enum _RetractionTarget { unresolved, wrongAuthor, authorized }
+
 enum _InboundMutationDisposition {
   notMutation,
   unresolved,
@@ -5549,10 +5551,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final serverStanzaId = normalizeWireMessageReferenceValue(
       message.serverStanzaId,
     );
-    final stableKey = _stableKeyForEvent(
-      event,
-      scopeOriginIdBySender: !isPrincipalAccount,
-    );
+    final stableKey = _stableKeyForEvent(event, scopeToSender: true);
 
     message = message.copyWith(
       timestamp: message.timestamp ?? DateTime.timestamp(),
@@ -5671,11 +5670,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     message = _applyArchivedUnreadState(message, event);
     message = await _resolveInboundReplyIds(message, chatType: chatType);
 
-    if (persistedMetadata != null) {
-      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(persistedMetadata));
-      message = message.copyWith(fileMetadataID: persistedMetadata.id);
-    }
-
     await _handleFile(event, message.senderJid);
 
     final oldOmemoData = event.get<mox.OmemoData>();
@@ -5724,11 +5718,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final correctionTargetId = event.extensions
           .get<mox.LastMessageCorrectionData>()
           ?.id;
-      await _storeMessage(message, correctionTargetId: correctionTargetId);
+      await _storeMessage(
+        message,
+        inboundMetadata: persistedMetadata,
+        correctionTargetId: correctionTargetId,
+      );
       final storedMessage = await loadMessageByStanzaId(
         message.stanzaID,
         chatId: message.chatId,
       );
+      if (chatType == ChatType.groupChat &&
+          storedMessage != null &&
+          !storedMessage.canMergeRoomMessage(message)) {
+        return LinkedXmppIngestionOutcome.protocolOnly;
+      }
       if (storedMessage?.retracted == true) message = storedMessage!;
       if (correctionTargetId != null && storedMessage == null) {
         return LinkedXmppIngestionOutcome.durableMutation;
@@ -5815,6 +5818,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<FileMetadataData?> _storeMessage(
     Message message, {
     Attachment? attachment,
+    FileMetadataData? inboundMetadata,
     FileMetadataData? uploadedMetadata,
     String? correctionTargetId,
   }) async {
@@ -5842,6 +5846,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     try {
       await _dbOp<XmppDatabase>((db) async {
         await db.transaction(() async {
+          if (inboundMetadata != null) {
+            if (resolvedChatType == ChatType.groupChat) {
+              final existing = await db.getMessageByStanzaID(
+                message.stanzaID,
+                chatId: message.chatId,
+              );
+              if (existing != null && !existing.canMergeRoomMessage(message)) {
+                return;
+              }
+            }
+            await db.saveFileMetadata(inboundMetadata);
+          }
           if (attachment != null) {
             if (attachment.metadataId != message.fileMetadataID) {
               throw const FormatException(
@@ -5881,11 +5897,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 : null,
           );
           if (result.change == MessageSaveChange.ignored) return;
+          final stored = await db.getMessageByStanzaID(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
+          if (stored == null) return;
           messageSaved = true;
+          await _applyPendingRetractions(db, stored, resolvedChatType);
           if (!isPrincipalAccount) {
             await _applyPendingXmppMutations(
               db: db,
-              message: message,
+              message: stored,
               accountJid: accountJid,
             );
           }
@@ -6529,7 +6551,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String? _stableKeyForEvent(
     mox.MessageEvent event, {
-    bool scopeOriginIdBySender = false,
+    bool scopeToSender = false,
   }) {
     final stableIdData = event.extensions.get<mox.StableIdData>();
     final stanzaIds = stableIdData?.stanzaIds;
@@ -6537,14 +6559,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final stanza = stanzaIds.first;
       return 'sid:${stanza.id}@${stanza.by.toBare()}';
     }
+    final sender = scopeToSender && event.type == _messageTypeGroupchat
+        ? event.from
+        : event.from.toBare();
     if (stableIdData?.originId case final origin?) {
-      if (scopeOriginIdBySender) {
-        return 'oid:${event.from.toBare()}:$origin';
-      }
-      return 'oid:$origin';
+      return scopeToSender ? 'oid:$sender:$origin' : 'oid:$origin';
     }
     if (event.id != null) {
-      return 'mid:${event.id}-${event.from.toBare()}';
+      return 'mid:${event.id}-$sender';
     }
     return null;
   }
@@ -6663,6 +6685,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required XmppDatabase db,
     required Message message,
   }) async {
+    if (message.isMucOccupantSender) {
+      final roomId = message.trimmedMucStanzaId;
+      final originId = message.trimmedOriginId;
+      final candidates = await db.getMessagesByProtocolReferenceIds([
+        ?roomId,
+        ?originId,
+        message.stanzaID,
+      ], chatId: message.chatId);
+      return candidates.where((stored) {
+        if (stored.senderJid != message.senderJid) return false;
+        final storedRoomId = stored.trimmedMucStanzaId;
+        if (roomId != null && storedRoomId != null) {
+          return roomId == storedRoomId;
+        }
+        return stored.stanzaID == message.stanzaID ||
+            (originId != null && originId == stored.trimmedOriginId);
+      }).singleOrNull;
+    }
     final serverStanzaId = message.serverStanzaId?.trim();
     final serverStanzaBy = message.serverStanzaBy?.trim();
     if (serverStanzaId != null &&
@@ -6718,6 +6758,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         existing = await _storedXmppDuplicate(db: db, message: incoming);
         final incomingMucStanzaId = incoming.trimmedMucStanzaId;
         if (existing == null) return;
+        if (incoming.isMucOccupantSender &&
+            !existing.canMergeRoomMessage(incoming)) {
+          return;
+        }
         duplicateMessageId = existing.stanzaID;
         if (incoming.archiveTimestamp != null &&
             existing.archiveTimestamp == null) {
@@ -6865,6 +6909,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
         }
         if (shouldUpdateSenderRealJid || shouldUpdateOccupantID) {
+          updatedMessageId = existing.stanzaID;
           await db.hydrateMessageMucIdentity(
             messageId: existing.stanzaID,
             senderRealJid: shouldUpdateSenderRealJid
@@ -6899,6 +6944,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (updatedMessage != null) {
             final chat = await db.getChat(updatedMessage.chatId);
             final accountJid = normalizedBareAddressValue(chat?.accountJid);
+            if (chat != null) {
+              await _applyPendingRetractions(db, updatedMessage, chat.type);
+            }
             if (accountJid != null && !sameBareAddress(accountJid, myJid)) {
               await _applyPendingXmppMutations(
                 db: db,
@@ -6955,36 +7003,50 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ) async {
     final stanzaId = event.stanzaId.trim();
     final mucStanzaId = event.mucStanzaId.trim();
-    final roomJid = _normalizeMucRoomJidCandidate(event.roomJid);
+    final roomJid = _normalizeMucRoomJidCandidate(
+      event.sender.toBare().toString(),
+    );
     if (stanzaId.isEmpty || mucStanzaId.isEmpty || roomJid == null) {
       return;
     }
 
-    String? updatedMessageId;
-    await _dbOp<XmppDatabase>((db) async {
-      final existing = await db.getMessageByStanzaId(
-        chatId: roomJid,
-        stanzaId: stanzaId,
-      );
-      if (existing == null) return;
-      if (!sameNormalizedAddressValue(existing.chatId, roomJid)) return;
-      final existingMucStanzaId = existing.trimmedMucStanzaId;
-      if (existingMucStanzaId != null && existingMucStanzaId.isNotEmpty) {
-        return;
-      }
-      updatedMessageId = existing.stanzaID;
-      await db.saveMessageMucStanzaId(
-        messageId: existing.stanzaID,
-        mucStanzaId: mucStanzaId,
-        chatId: existing.chatId,
-      );
-    });
-    if (updatedMessageId == null) {
-      return;
-    }
-
     final updatedMessage = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(updatedMessageId!, chatId: roomJid),
+      (db) => db.transaction(() async {
+        final existing = await db.getMessageByStanzaID(
+          stanzaId,
+          chatId: roomJid,
+        );
+        if (existing == null ||
+            existing.senderJid != event.sender.toString() ||
+            existing.trimmedMucStanzaId != null ||
+            (existing.trimmedOriginId != null &&
+                event.originId != null &&
+                existing.trimmedOriginId != event.originId) ||
+            _roomRetractionAuthor(
+                  original: existing,
+                  from: event.sender,
+                  occupantId: event.occupantId,
+                  realJid: event.senderRealJid,
+                  nonAnonymous: _roomDisclosesOccupantJids(roomJid),
+                ) !=
+                _RetractionTarget.authorized) {
+          return null;
+        }
+        await db.saveMessageMucStanzaId(
+          messageId: existing.stanzaID,
+          mucStanzaId: mucStanzaId,
+          chatId: existing.chatId,
+        );
+        final stored = await db.getMessageByStanzaID(
+          existing.stanzaID,
+          chatId: roomJid,
+        );
+        if (stored == null || stored.trimmedMucStanzaId != mucStanzaId) {
+          return null;
+        }
+        await _applyPendingRetractions(db, stored, ChatType.groupChat);
+        return db.getMessageByStanzaID(stored.stanzaID, chatId: roomJid);
+      }),
     );
     if (updatedMessage == null) {
       return;
@@ -12056,6 +12118,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       final normalizedChatId = sourceChatId?.trim();
       if (message == null ||
+          !target.matchesSource(message) ||
           (normalizedChatId != null &&
               normalizedChatId.isNotEmpty &&
               message.chatId != normalizedChatId)) {
@@ -12070,18 +12133,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (sourceChatId == null || sourceChatId.isEmpty) {
       return null;
     }
-    return loadMessageByProtocolReferenceId(
-      xmppReferenceId,
-      chatId: sourceChatId,
+    final candidates = await _dbOpReturning<XmppDatabase, List<Message>>(
+      (db) => db.getMessagesByProtocolReferenceIds([
+        xmppReferenceId,
+      ], chatId: sourceChatId!),
     );
+    return candidates.where(target.matchesSource).singleOrNull;
   }
 
   Future<DraftQuoteTarget?> loadDraftQuoteTarget(
     DraftQuoteTarget target, {
     String? chatId,
   }) async {
-    if (target.snapshot != null) return target;
     final message = await loadMessageByDraftQuoteTarget(target, chatId: chatId);
+    if (target.snapshot != null) {
+      return message?.retracted == true ? target.withdrawn : target;
+    }
     if (message == null) return null;
     final chat = await loadChat(message.chatId);
     if (chat == null) return null;
@@ -15739,6 +15806,97 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return message.copyWith(acked: true);
   }
 
+  bool _roomDisclosesOccupantJids(String roomJid) => false;
+
+  _RetractionTarget _roomRetractionAuthor({
+    required Message original,
+    required mox.JID from,
+    required String? occupantId,
+    required String? realJid,
+    required bool nonAnonymous,
+  }) {
+    if (from.resource.isEmpty ||
+        !sameBareAddress(original.senderJid, from.toBare().toString())) {
+      return _RetractionTarget.wrongAuthor;
+    }
+    if (original.conflictsWithRoomAuthor(
+      occupantId: occupantId,
+      realJid: realJid,
+    )) {
+      return _RetractionTarget.wrongAuthor;
+    }
+    if (nonAnonymous) {
+      return original.senderJid == from.toString()
+          ? _RetractionTarget.authorized
+          : _RetractionTarget.wrongAuthor;
+    }
+    return occupantId != null &&
+            occupantId.isNotEmpty &&
+            original.occupantID == occupantId
+        ? _RetractionTarget.authorized
+        : _RetractionTarget.unresolved;
+  }
+
+  _RetractionTarget _resolveRetractionTarget(
+    Message original,
+    PendingMessageRetraction request,
+    ChatType type,
+  ) {
+    if (original.isEmailBacked || original.chatId != request.chatId) {
+      return _RetractionTarget.unresolved;
+    }
+    final sender = mox.JID.fromString(request.senderJid);
+    if (type != ChatType.groupChat) {
+      final reference = request.legacyOrigin
+          ? original.trimmedOriginId
+          : original.stanzaID;
+      if (reference != request.referenceId) return _RetractionTarget.unresolved;
+      if (original.authorizedForMutation(from: sender)) {
+        return _RetractionTarget.authorized;
+      }
+      return request.legacyOrigin
+          ? _RetractionTarget.unresolved
+          : _RetractionTarget.wrongAuthor;
+    }
+    final roomId = original.trimmedMucStanzaId;
+    final reference = request.legacyOrigin || roomId == null
+        ? original.trimmedOriginId
+        : roomId;
+    if (reference != request.referenceId) {
+      return _RetractionTarget.unresolved;
+    }
+    final author = _roomRetractionAuthor(
+      original: original,
+      from: sender,
+      occupantId: request.occupantId,
+      realJid: request.senderRealJid,
+      nonAnonymous: request.nonAnonymous,
+    );
+    if (author == _RetractionTarget.wrongAuthor &&
+        (request.legacyOrigin || roomId == null)) {
+      return _RetractionTarget.unresolved;
+    }
+    return author;
+  }
+
+  Future<void> _applyPendingRetractions(
+    XmppDatabase db,
+    Message original,
+    ChatType type,
+  ) async {
+    for (final request in await db.pendingMessageRetractionsFor(original)) {
+      final target = _resolveRetractionTarget(original, request, type);
+      if (target == _RetractionTarget.unresolved) continue;
+      if (target == _RetractionTarget.authorized) {
+        await db.markMessageRetracted(
+          original.stanzaID,
+          chatId: original.chatId,
+        );
+      }
+      await db.deletePendingMessageRetraction(request);
+    }
+  }
+
   bool _archivedTombstoneAuthorizesRetraction({
     required Chat chat,
     required Message stored,
@@ -15758,42 +15916,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         event.from.toBare().toString() != roomJid) {
       return false;
     }
-    final roomReferences = event.extensions
-        .get<mox.StableIdData>()
-        ?.stanzaIds
-        ?.where((reference) => reference.by.toBare().toString() == roomJid)
-        .toList(growable: false);
-    if (roomReferences != null && roomReferences.length > 1) return false;
-    final roomReference = roomReferences?.singleOrNull;
-    String? roomStanzaId;
-    if (roomReference != null) {
-      final referenceId = normalizeWireMessageReferenceValue(roomReference.id);
-      if (roomReference.by.toString() != roomJid ||
-          referenceId == null ||
-          referenceId != roomReference.id ||
-          (stored.trimmedMucStanzaId != null &&
-              referenceId != stored.trimmedMucStanzaId)) {
-        return false;
-      }
-      roomStanzaId = referenceId;
-    }
-    if (stored.authorizedForMutation(
-      from: event.from,
-      actorRealJid: actorRealJid,
-    )) {
-      return true;
-    }
-    if (actorRealJid != null ||
-        roomStanzaId == null ||
-        roomStanzaId != stored.trimmedMucStanzaId) {
+    final roomReference = resolveRoomStanzaId(
+      event.get<mox.StableIdData>()?.stanzaIds,
+      roomJid,
+    );
+    final roomStanzaId = roomReference.id;
+    if (!roomReference.valid ||
+        (roomStanzaId != null &&
+            stored.trimmedMucStanzaId != null &&
+            roomStanzaId != stored.trimmedMucStanzaId)) {
       return false;
     }
-    return _messageAuthorizedForMutation(
-      message: stored,
-      event: event,
-      targetId: roomStanzaId,
-      actorRealJid: actorRealJid,
-    );
+    final occupantId = event.get<mox.OccupantIdData>()?.id;
+    if (occupantId != null ||
+        stored.occupantID != null ||
+        _roomDisclosesOccupantJids(roomJid)) {
+      return _roomRetractionAuthor(
+            original: stored,
+            from: event.from,
+            occupantId: occupantId,
+            realJid: actorRealJid,
+            nonAnonymous: _roomDisclosesOccupantJids(roomJid),
+          ) ==
+          _RetractionTarget.authorized;
+    }
+    return roomStanzaId != null &&
+        roomStanzaId == stored.trimmedMucStanzaId &&
+        stored.senderJid == event.from.toString() &&
+        (actorRealJid == null ||
+            sameBareAddress(stored.effectiveSenderRealJid, actorRealJid));
   }
 
   Future<bool> _handleArchivedRetractionTombstone(
@@ -15878,64 +16029,82 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _InboundMutationDisposition.permanentlyRejected;
     }
 
-    final isPrincipalAccount = sameBareAddress(accountJid, myJid);
     final actorRealJid = _senderRealJidForInboundMessageEvent(
       event,
       chatType: event.type == _messageTypeGroupchat
           ? ChatType.groupChat
           : ChatType.chat,
     );
-    final disposition =
-        await _dbOpReturning<XmppDatabase, _InboundMutationDisposition>((
-          db,
-        ) async {
-          final message = await _messageByDirectionalReference(
-            db: db,
-            chatId: chatId,
-            referenceId: retraction.id,
-            preferredSenderJid: event.from.toBare().toString(),
-            allowUniqueFallback: false,
-          );
-          if (await db.isDeletedMessageReference(
-            chatId: chatId,
-            senderJid: event.type == _messageTypeGroupchat
-                ? event.from.toString()
-                : event.from.toBare().toString(),
-            referenceId: retraction.id,
-          )) {
-            return _InboundMutationDisposition.permanentlyRejected;
-          }
-          if (message != null) {
-            if (!_messageAuthorizedForMutation(
-              message: message,
-              event: event,
-              targetId: retraction.id,
-              actorRealJid: actorRealJid,
-            )) {
-              return isPrincipalAccount
-                  ? _InboundMutationDisposition.unresolved
-                  : _InboundMutationDisposition.permanentlyRejected;
-            }
-            await db.markMessageRetracted(
-              message.stanzaID,
-              chatId: message.chatId,
-            );
-            return _InboundMutationDisposition.applied;
-          }
-          return _InboundMutationDisposition.unresolved;
-        });
-    if (disposition != _InboundMutationDisposition.unresolved) {
-      return disposition;
-    }
-    if (isPrincipalAccount) {
+    final isRoom = event.type == _messageTypeGroupchat;
+    final sender = isRoom
+        ? event.from.toString()
+        : event.from.toBare().toString();
+    final occupantId = event.get<mox.OccupantIdData>()?.id;
+    final nonAnonymous =
+        isRoom && _roomDisclosesOccupantJids(event.from.toBare().toString());
+    final legacyOrigin = event.get<LegacyOriginRetraction>() != null;
+    final request = PendingMessageRetraction(
+      chatId: chatId,
+      authorEvidence: jsonEncode([
+        sender,
+        occupantId,
+        actorRealJid,
+        nonAnonymous,
+        legacyOrigin,
+      ]),
+      legacyOrigin: legacyOrigin,
+      referenceId: retraction.id,
+      senderJid: sender,
+      occupantId: occupantId,
+      senderRealJid: actorRealJid,
+      nonAnonymous: nonAnonymous,
+    );
+    if (isRoom &&
+        (event.from.resource.isEmpty ||
+            (!request.nonAnonymous &&
+                (request.occupantId == null || request.occupantId!.isEmpty)))) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
-    return _savePendingXmppMutation(
-      event: event,
-      accountJid: accountJid,
-      chatId: chatId,
-      referenceId: retraction.id,
-      kind: LinkedXmppPendingMutationKind.retraction,
+    return _dbOpReturning<XmppDatabase, _InboundMutationDisposition>(
+      (db) => db.transaction(() async {
+        if (await db.isDeletedMessageReference(
+          chatId: chatId,
+          senderJid: sender,
+          referenceId: retraction.id,
+        )) {
+          return _InboundMutationDisposition.permanentlyRejected;
+        }
+        final candidates = await db.getMessagesByProtocolReferenceIds([
+          retraction.id,
+        ], chatId: chatId);
+        final type = isRoom ? ChatType.groupChat : ChatType.chat;
+        Message? matched;
+        var wrongAuthor = false;
+        for (final message in candidates) {
+          switch (_resolveRetractionTarget(message, request, type)) {
+            case _RetractionTarget.authorized:
+              if (matched != null) {
+                return _InboundMutationDisposition.permanentlyRejected;
+              }
+              matched = message;
+            case _RetractionTarget.wrongAuthor:
+              wrongAuthor = true;
+            case _RetractionTarget.unresolved:
+              break;
+          }
+        }
+        if (matched != null) {
+          await db.markMessageRetracted(matched.stanzaID, chatId: chatId);
+          await db.deletePendingMessageRetraction(request);
+          return _InboundMutationDisposition.applied;
+        }
+        if (wrongAuthor) {
+          await db.deletePendingMessageRetraction(request);
+          return _InboundMutationDisposition.permanentlyRejected;
+        }
+        await db.savePendingMessageRetraction(request);
+        return _InboundMutationDisposition.durablyQueued;
+      }),
     );
   }
 
