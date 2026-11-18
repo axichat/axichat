@@ -21,7 +21,6 @@ abstract class ChatsState with _$ChatsState {
     @Default(SearchSortOrder.newestFirst) SearchSortOrder searchSortOrder,
     @Default('') String spamSearchQuery,
     @Default(false) bool spamSearchActive,
-    SearchFilterId? spamSearchFilter,
     @Default(SearchSortOrder.newestFirst) SearchSortOrder spamSearchSortOrder,
     @Default(<String>{}) Set<String> rosterContacts,
     @Default(<String, String>{}) Map<String, String> contactFolderRules,
@@ -40,14 +39,10 @@ abstract class ChatsState with _$ChatsState {
     @Default(SearchSortOrder.newestFirst)
     SearchSortOrder requestSearchSortOrder,
     SearchFilterId? requestSearchFilter,
-    @Default(<String>{}) Set<String> manageableSpamChatIds,
-    @Default(<String>{}) Set<String> spamActionChatIds,
     @Default(<String>{}) Set<String> contactActionChatIds,
-    @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,
     ProviderSpamMoveUpdate? providerSpamMoveUpdate,
-    ({String chatId, String title})? removedSpamFilter,
   }) = _ChatsState;
 
   const ChatsState._();
@@ -96,9 +91,7 @@ abstract class ChatsState with _$ChatsState {
   int get matchingRequestsUnreadCount =>
       messageRequests.fold(0, (count, chat) => count + chat.unreadCount);
 
-  bool get isSpamFiltered =>
-      spamSearchQuery.isNotEmpty ||
-      (spamSearchFilter != null && spamSearchFilter != SearchFilterId.all);
+  bool get isSpamFiltered => spamSearchQuery.isNotEmpty;
 
   List<Chat> get messageRequestsPreview =>
       List<Chat>.unmodifiable(messageRequests.take(3));

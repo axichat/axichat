@@ -17,7 +17,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailBlockRuleChanged =>
-      'La regla guardada ha cambiado. Se omitió este reintento.';
+      'Ha cambiado el ajuste de bloqueo guardado.';
 
   @override
   String get emailBlockProjectionPending =>

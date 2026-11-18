@@ -26,12 +26,14 @@ enum EmailReaderFailure {
 final class EmailMessageReaderState extends Equatable {
   const EmailMessageReaderState({
     this.view,
+    this.canReplyAll,
     this.phase = EmailReaderPhase.loading,
     this.pending = const [],
     this.failure,
   });
 
   final EmailMessageView? view;
+  final bool? canReplyAll;
   final EmailReaderPhase phase;
   final List<EmailReaderOperation> pending;
   final EmailReaderFailure? failure;
@@ -43,11 +45,12 @@ final class EmailMessageReaderState extends Equatable {
     EmailReaderFailure? failure,
   }) => EmailMessageReaderState(
     view: view,
+    canReplyAll: canReplyAll,
     phase: phase,
     pending: List.unmodifiable(pending),
     failure: failure,
   );
 
   @override
-  List<Object?> get props => [view, phase, pending, failure];
+  List<Object?> get props => [view, canReplyAll, phase, pending, failure];
 }

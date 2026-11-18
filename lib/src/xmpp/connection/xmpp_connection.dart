@@ -224,8 +224,6 @@ class XmppConnection extends mox.XmppConnection {
             as T?;
       case == ContactsPubSubManager:
         return pubSubHubManager?.getDelegate<ContactsPubSubManager>() as T?;
-      case == SpamPubSubManager:
-        return pubSubHubManager?.getDelegate<SpamPubSubManager>() as T?;
       case == AddressBlockPubSubManager:
         return pubSubHubManager?.getDelegate<AddressBlockPubSubManager>() as T?;
       default:

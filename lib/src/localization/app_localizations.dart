@@ -120,7 +120,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailBlockRuleChanged.
   ///
   /// In en, this message translates to:
-  /// **'The saved rule changed. This retry was skipped.'**
+  /// **'The saved block setting changed.'**
   String get emailBlockRuleChanged;
 
   /// No description provided for @emailBlockProjectionPending.

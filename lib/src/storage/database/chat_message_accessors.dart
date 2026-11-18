@@ -106,74 +106,52 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 part.senderJid.lower().equalsExp(message.senderJid.lower()),
           ),
         );
-    final latest = CustomExpression<int>(
-      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid AND ${attachedDatabase._visibleMessageSqlPredicate('messages')} ORDER BY timestamp DESC, rowid DESC LIMIT 1)',
-    );
     final query =
         select(table).join([
-            leftOuterJoin(
-              message,
-              message.chatId.equalsExp(table.chatId) &
-                  ((table.spam.equals(true) & message.rowId.equalsExp(latest)) |
-                      providerGroup) &
-                  CustomExpression<bool>(
-                    attachedDatabase._visibleMessageSqlPredicate(
-                      'spam_message',
-                    ),
-                  ),
+          innerJoin(
+            message,
+            message.chatId.equalsExp(table.chatId) &
+                providerGroup &
+                CustomExpression<bool>(
+                  attachedDatabase._visibleMessageSqlPredicate('spam_message'),
+                ),
+          ),
+        ])..orderBy([
+          OrderingTerm(
+            expression: coalesce<DateTime>([
+              message.timestamp,
+              table.lastChangeTimestamp,
+            ]),
+            mode: OrderingMode.desc,
+          ),
+          OrderingTerm(expression: message.rowId, mode: OrderingMode.desc),
+        ]);
+    return query.watch().map((rows) {
+      final grouped = <Object, ({Chat chat, List<Message> parts})>{};
+      for (final row in rows) {
+        final messagePart = row.readTable(message);
+        final group = messagePart.emailRfcGroupKey;
+        final Object key = switch (group) {
+          null => (chatId: messagePart.chatId, stanzaId: messagePart.stanzaID),
+          final String group => group,
+        };
+        grouped
+            .putIfAbsent(
+              key,
+              () => (chat: row.readTable(table), parts: <Message>[]),
+            )
+            .parts
+            .add(messagePart);
+      }
+      return List<SpamListEntry>.unmodifiable([
+        for (final group in grouped.values)
+          if (group.parts.any((part) => part.providerSpam))
+            SpamListEntry(
+              chat: group.chat,
+              messages: List.unmodifiable(group.parts),
             ),
-          ])
-          ..where(table.spam.equals(true) | providerGroup)
-          ..orderBy([
-            OrderingTerm(
-              expression: coalesce<DateTime>([
-                message.timestamp,
-                table.lastChangeTimestamp,
-              ]),
-              mode: OrderingMode.desc,
-            ),
-            OrderingTerm(expression: message.rowId, mode: OrderingMode.desc),
-          ]);
-    return query
-        .map((row) {
-          final storedMessage = row.readTableOrNull(message);
-          return SpamListEntry(
-            chat: row.readTable(table),
-            messages: storedMessage == null
-                ? const <Message>[]
-                : [storedMessage],
-          );
-        })
-        .watch()
-        .map((entries) {
-          final grouped = <Object, SpamListEntry>{};
-          for (final entry in entries) {
-            final message = entry.message;
-            final rfcGroupKey = message?.emailRfcGroupKey;
-            final Object key;
-            if (entry.chat.spam || message == null) {
-              key = (chatId: entry.chat.chatId);
-            } else if (rfcGroupKey == null) {
-              key = (chatId: message.chatId, stanzaId: message.stanzaID);
-            } else {
-              key = rfcGroupKey;
-            }
-            final previous = grouped[key];
-            if (previous == null) {
-              grouped[key] = entry;
-            } else {
-              grouped[key] = SpamListEntry(
-                chat: entry.chat,
-                messages: [...previous.messages, ...entry.messages],
-              );
-            }
-          }
-          return List<SpamListEntry>.unmodifiable(
-            grouped.values.where(
-              (entry) => entry.chat.spam || entry.isProviderSpam,
-            ),
-          );
-        });
+      ]);
+    });
   }
 
   Stream<List<Chat>> watchRange({required int start, required int end}) =>
@@ -283,7 +261,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return query.watch().map((rows) {
       final byAccount =
           <
-            ({String accountJid, MessageTransport transport}),
+            ({String? accountJid, MessageTransport transport}),
             ({int chats, int requests})
           >{};
       var chatCount = 0;
@@ -291,20 +269,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       for (final row in rows) {
         final accountJid = row.read(table.accountJid);
         final transport = row.read(table.transport);
-        if (accountJid == null || transport == null) {
-          throw StateError('Unread aggregate has no account or transport');
-        }
         final counts = (
           chats: row.read(chats) ?? 0,
           requests: row.read(requests) ?? 0,
         );
+        chatCount += counts.chats;
+        requestCount += counts.requests;
+        if (transport == null) {
+          throw StateError("Unread aggregate has no transport");
+        }
         byAccount[(
               accountJid: accountJid,
               transport: MessageTransport.values[transport],
             )] =
             counts;
-        chatCount += counts.chats;
-        requestCount += counts.requests;
       }
       return ChatUnreadCounts(
         chats: chatCount,
@@ -338,17 +316,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       recentLimit: recentLimit,
       predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
-    final recentSpamJids = _recentJidsQuery(
-      recentLimit: recentLimit,
-      predicate: table.spam.equals(true) & table.hidden.equals(false),
-    );
     return _orderedQuery(
       predicate:
           table.provisional.equals(false) &
           ((table.unreadCount.isBiggerThanValue(0) & eligible) |
               table.chatId.isInQuery(recentJids) |
-              table.chatId.isInQuery(recentArchivedJids) |
-              table.chatId.isInQuery(recentSpamJids)),
+              table.chatId.isInQuery(recentArchivedJids)),
     );
   }
 

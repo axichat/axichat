@@ -17,7 +17,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailBlockRuleChanged =>
-      'La règle enregistrée a changé. Cette nouvelle tentative a été ignorée.';
+      'Le réglage de blocage enregistré a changé.';
 
   @override
   String get emailBlockProjectionPending =>

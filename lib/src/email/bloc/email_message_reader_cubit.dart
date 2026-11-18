@@ -40,8 +40,44 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   late final StreamSubscription<EmailMessageView?> _subscription;
   final List<EmailReaderOperation> _pending = [];
 
+  Object? _replyLookup;
+
+  Future<void> _checkReplyAll(Message message, Object lookup) async {
+    try {
+      final addresses = await _emailService.replyAllAddressesForMessage(
+        message,
+      );
+      if (!identical(_replyLookup, lookup) ||
+          state.phase != EmailReaderPhase.ready) {
+        return;
+      }
+      emit(
+        EmailMessageReaderState(
+          view: state.view,
+          canReplyAll: addresses.length > 1,
+          phase: state.phase,
+          pending: state.pending,
+          failure: state.failure,
+        ),
+      );
+    } on FormatException {
+      return;
+    } on TimeoutException {
+      return;
+    } on EmailServiceException {
+      return;
+    } on XmppException {
+      return;
+    } on IOException {
+      return;
+    } finally {
+      if (identical(_replyLookup, lookup)) _replyLookup = null;
+    }
+  }
+
   void _received(EmailMessageView? view) {
     if (state.phase == EmailReaderPhase.deleted) return;
+    if (view == null) _replyLookup = null;
     if (view != null &&
         (view.message.chatId != chatId ||
             view.message.stanzaID != stanzaId ||
@@ -51,11 +87,17 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     emit(
       EmailMessageReaderState(
         view: view,
+        canReplyAll: view == null ? null : state.canReplyAll,
         phase: view == null ? EmailReaderPhase.missing : EmailReaderPhase.ready,
         pending: List.unmodifiable(_pending),
         failure: state.failure,
       ),
     );
+    if (view != null && state.canReplyAll == null && _replyLookup == null) {
+      final lookup = Object();
+      _replyLookup = lookup;
+      unawaited(_checkReplyAll(view.message, lookup));
+    }
   }
 
   void _loadFailed(Object error, StackTrace stack) {
@@ -203,6 +245,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
 
   @override
   Future<void> close() async {
+    _replyLookup = null;
     await _subscription.cancel();
     await _queue.pending;
     await super.close();

@@ -28,7 +28,7 @@ class ChatUnreadCounts extends Equatable {
   @override
   List<Object?> get props => [chats, requests, byAccount];
   final Map<
-    ({String accountJid, MessageTransport transport}),
+    ({String? accountJid, MessageTransport transport}),
     ({int chats, int requests})
   >
   byAccount;
@@ -1491,6 +1491,13 @@ class EmailBlocklist extends Table {
 
   TextColumn get sourceId => text().nullable()();
 
+  @override
+  Set<Column> get primaryKey => {address};
+}
+
+class EmailBlockRetractions extends Table {
+  TextColumn get address => text()();
+  TextColumn get revision => text()();
   @override
   Set<Column> get primaryKey => {address};
 }

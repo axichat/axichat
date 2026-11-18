@@ -15,7 +15,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailBlockAllAccountsDescription => '适用于 Axichat 中所有邮箱账户的此发件人。';
 
   @override
-  String get emailBlockRuleChanged => '已保存的规则已更改。已跳过此次重试。';
+  String get emailBlockRuleChanged => '已保存的屏蔽设置已更改。';
 
   @override
   String get emailBlockProjectionPending => '已在 Axichat 中保存。邮箱更改正在等待同步。';
@@ -9857,7 +9857,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailBlockAllAccountsDescription => '適用於 Axichat 中所有電郵帳戶的此寄件者。';
 
   @override
-  String get emailBlockRuleChanged => '已儲存的規則已變更。已略過這次重試。';
+  String get emailBlockRuleChanged => '已儲存的封鎖設定已變更。';
 
   @override
   String get emailBlockProjectionPending => '已在 Axichat 中儲存。郵箱變更正在等候同步。';

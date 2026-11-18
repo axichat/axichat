@@ -1249,6 +1249,14 @@ LIMIT 1
     required int releasedFrom,
   }) async {
     await _dropMessageSearchInfrastructure();
+    await m.createTable(schema.emailBlockRetractions);
+    await customStatement(
+      'UPDATE chats SET spam = 0, spam_updated_at = NULL WHERE spam = 1',
+    );
+    await customStatement('UPDATE messages SET warning = ? WHERE warning = ?', [
+      MessageWarning.none.index,
+      MessageWarning.emailSpamQuarantined.index,
+    ]);
     await m.addColumn(schema.chats, schema.chats.accountJid);
     await m.addColumn(schema.chats, schema.chats.peerJid);
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
@@ -1272,6 +1280,7 @@ LIMIT 1
     for (final table in <TableInfo<Table, Object?>>[
       schema.legacyOmemoStates,
       schema.linkedXmppAccounts,
+      schema.linkedXmppBlocks,
       schema.linkedXmppMamSyncStates,
       schema.linkedXmppPendingMutations,
       schema.emailRecipients,

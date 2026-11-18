@@ -298,7 +298,6 @@ abstract class ChatState with _$ChatState {
     bool? contactBannerVisible,
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
-    @Default(false) bool canReportSpam,
     @Default(false) bool canManageBlock,
     String? openChatJid,
     @Default(0) int openChatRequestId,

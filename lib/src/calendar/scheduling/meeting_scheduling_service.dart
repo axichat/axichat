@@ -272,7 +272,8 @@ final class MeetingSchedulingService {
       if (accountAddress == null) {
         continue;
       }
-      if (record.message.warning == MessageWarning.emailSpamQuarantined) {
+      if (record.message.providerSpam ||
+          record.message.warning == MessageWarning.emailSpamQuarantined) {
         continue;
       }
       final String? body = await _readSchedulingFile(record.metadata.path);

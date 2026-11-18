@@ -1225,8 +1225,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sessionMode.allowsRemoteActivity && xmppService != null;
     return _withRosterContactAvailability(
       source.copyWith(
-        canReportSpam:
-            remoteActionsAvailable && xmppService.canSetChatSpam(chat),
+
         canManageBlock:
             remoteActionsAvailable && xmppService.canManageChatBlock(chat),
       ),

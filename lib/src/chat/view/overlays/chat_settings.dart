@@ -1290,34 +1290,6 @@ class _ChatSenderActions extends StatelessWidget {
                             );
                       },
                     ),
-                  if (chat.spam)
-                    AxiMenuAction(
-                      key: (chat.chatId, 'remove-filter'),
-                      label: context.l10n.spamNotSpamAxichat,
-                      description: context.l10n.spamRestoreAxichatDescription,
-                      icon: LucideIcons.filterX,
-                      loading: chats.spamUpdatingJids.contains(chat.chatId),
-                      enabled:
-                          !state.senderActionPending &&
-                          state.canReportSpam &&
-                          !chats.spamUpdatingJids.contains(chat.chatId),
-                      disabledReason: state.canReportSpam
-                          ? null
-                          : context.l10n.senderActionUnavailable,
-                      onPressed: () async {
-                        onSelected?.call();
-                        final result = await context
-                            .read<ChatsCubit>()
-                            .moveSpamToInbox(chatId: chat.chatId);
-                        if (context.mounted && result == false) {
-                          ShadToaster.maybeOf(context)?.show(
-                            FeedbackToast.error(
-                              message: context.l10n.chatSpamUpdateFailed,
-                            ),
-                          );
-                        }
-                      },
-                    ),
                 ];
                 if (!inSettings) return AxiMenu(actions: actions);
                 return Column(

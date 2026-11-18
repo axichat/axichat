@@ -125,7 +125,6 @@ final class _DeltaIngestTiming {
   int existingAutocryptMs = 0;
   int originIdMs = 0;
   int blocklistMs = 0;
-  int spamCheckMs = 0;
   int contentMs = 0;
   int quoteMs = 0;
   int newDiagnosticMs = 0;
@@ -148,7 +147,6 @@ final class _DeltaIngestTiming {
     if (existingAutocryptMs > 0) 'existingAutocryptMs': existingAutocryptMs,
     if (originIdMs > 0) 'originIdMs': originIdMs,
     if (blocklistMs > 0) 'blocklistMs': blocklistMs,
-    if (spamCheckMs > 0) 'spamCheckMs': spamCheckMs,
     if (contentMs > 0) 'contentMs': contentMs,
     if (quoteMs > 0) 'quoteMs': quoteMs,
     if (newDiagnosticMs > 0) 'newDiagnosticMs': newDiagnosticMs,
@@ -2721,37 +2719,6 @@ class DeltaEventConsumer {
           );
         }
       }
-      var warning = MessageWarning.none;
-      if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
-        final spam = await _timedDeltaTraceStep(
-          () => _withStoredEmailChat(
-            db: db,
-            chat: resolvedChat,
-            nativeChatId: chatId,
-            operation: () => db.isEmailChatSpam(resolvedChat.chatId),
-          ),
-          (elapsedMs) => timing.spamCheckMs += elapsedMs,
-        );
-        if (spam) {
-          warning = MessageWarning.emailSpamQuarantined;
-          await _timedDeltaTraceStep(
-            () => db.markEmailChatsSpam(
-              address: emailAddress,
-              spam: true,
-              spamUpdatedAt: timestamp,
-            ),
-            (elapsedMs) => timing.spamCheckMs += elapsedMs,
-          );
-          await _timedDeltaTraceStep(
-            () => db.markChatSpam(
-              jid: resolvedChat.chatId,
-              spam: true,
-              spamUpdatedAt: timestamp,
-            ),
-            (elapsedMs) => timing.spamCheckMs += elapsedMs,
-          );
-        }
-      }
       final deliveryStatus = msg.deliveryStatus;
       final resolvedError = _messageErrorForDelta(msg);
       var message = Message(
@@ -2761,7 +2728,6 @@ class DeltaEventConsumer {
         timestamp: timestamp,
         originID: nativeOriginId,
         error: resolvedError,
-        warning: warning,
         encryptionProtocol: _encryptionProtocolForDelta(msg),
         received: deliveryStatus.received,
         acked: deliveryStatus.acked,

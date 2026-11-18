@@ -272,12 +272,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
   }
 
-  static final Map<String, RegisteredStateKey> _contactBannerKeys = {};
-
   RegisteredStateKey _contactBannerKey(String chatId) =>
-      _contactBannerKeys.putIfAbsent(
-        chatId,
-        () => XmppStateStore.registerKey('chat_contact_banner_$chatId'),
+      XmppStateStore.registerKey(
+        'chat_contact_banner.v2.${sha256.convert(utf8.encode(chatId))}',
       );
 
   Future<bool> chatContactBannerVisible({required String chatId}) async {
@@ -298,6 +295,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _requireChatSettingsSession(epoch);
       final stored = store.read(key: _contactBannerKey(chatId));
       if (stored is bool) return stored;
+      final legacy = 'chat_contact_banner_$chatId';
+      if (utf8.encode(legacy).length <= 255) {
+        final preference = store.read(key: XmppStateStore.registerKey(legacy));
+        if (preference is bool) return preference;
+      }
       if (chat.savedContact) return false;
       if (!await store.write(key: _contactBannerKey(chatId), value: true)) {
         throw XmppAbortedException();
@@ -1717,7 +1719,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           parts: view.parts,
           attachments: view.attachments,
           attachmentMessages: view.attachmentMessages,
-          canReplyAll: view.canReplyAll,
         );
       });
 
@@ -2788,10 +2789,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }, operationEpoch: operationEpoch);
   }
 
-  Future<void> toggleChatSpam({required String jid, required bool spam}) async {
-    await _dbOp<XmppDatabase>((db) => db.markChatSpam(jid: jid, spam: spam));
-  }
-
   Future<List<Message>> loadCompleteChatHistory({
     required String jid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
@@ -3820,19 +3817,5 @@ extension ChatSpamActions on XmppBase {
             accountJid == principalJid ||
             linkedBlockingManager(accountJid)?.ready == true) &&
         accountJid != peerJid;
-  }
-
-  bool canSetChatSpam(Chat chat) {
-    if (chat.type != ChatType.chat ||
-        chat.isAxichatWelcomeThread ||
-        chat.isAxiImServerAnnouncementThread) {
-      return false;
-    }
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    if (accountJid == null || peerJid == null || accountJid == peerJid) {
-      return false;
-    }
-    return sameBareAddress(chat.accountJid, myJid) && canManageChatBlock(chat);
   }
 }

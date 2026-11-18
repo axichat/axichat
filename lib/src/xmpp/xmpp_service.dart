@@ -98,7 +98,6 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_support.dart';
 import 'package:axichat/src/xmpp/pubsub/settings_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/reminders_pubsub_manager.dart';
-import 'package:axichat/src/xmpp/pubsub/spam_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:crypto/crypto.dart' show sha1, sha256;
@@ -5094,10 +5093,6 @@ class XmppService extends XmppBase
         sync: true,
       );
     }
-    if (_spamSyncUpdateController.isClosed) {
-      _spamSyncUpdateController =
-          StreamController<anti_abuse.SpamSyncUpdate>.broadcast();
-    }
     if (_addressBlockSyncUpdateController.isClosed) {
       _addressBlockSyncUpdateController =
           StreamController<anti_abuse.AddressBlockSyncUpdate>.broadcast();
@@ -5129,9 +5124,6 @@ class XmppService extends XmppBase
     }
     if (!_mailPushHintController.isClosed) {
       await _mailPushHintController.close();
-    }
-    if (!_spamSyncUpdateController.isClosed) {
-      await _spamSyncUpdateController.close();
     }
     if (!_addressBlockSyncUpdateController.isClosed) {
       await _addressBlockSyncUpdateController.close();

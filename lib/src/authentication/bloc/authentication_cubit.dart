@@ -454,7 +454,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   StreamSubscription<ExternalEmailAccountsSnapshot>?
   _externalEmailAccountsSubscription;
   StreamSubscription<List<String>>? _emailHistoryImportAccountsSubscription;
-  StreamSubscription<SpamSyncUpdate>? _spamSyncSubscription;
   StreamSubscription<EmailBlocklistSyncUpdate>? _addressBlockSyncSubscription;
   VoidCallback? _foregroundListener;
   String? _blockedSignupCredentialKey;
@@ -839,22 +838,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       .listen((_) {});
 
   void _attachXmppAntiAbuseSubscriptions(EmailService emailService) {
-    _spamSyncSubscription = _xmppService.spamSyncUpdateStream.listen((update) {
-      if (update.origin.isLocal) {
-        return;
-      }
-      Future<void>(() async {
-        try {
-          await emailService.applySpamSyncUpdate(update);
-        } on Exception catch (error, stackTrace) {
-          _log.fine(
-            'Failed to apply spam sync update from XMPP stream.',
-            error,
-            stackTrace,
-          );
-        }
-      });
-    });
     _addressBlockSyncSubscription = _xmppService.addressBlockSyncUpdateStream
         .listen((update) {
           if (update.origin.isLocal) {
@@ -875,8 +858,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> _cancelXmppAntiAbuseSubscriptions() async {
-    await _spamSyncSubscription?.cancel();
-    _spamSyncSubscription = null;
     await _addressBlockSyncSubscription?.cancel();
     _addressBlockSyncSubscription = null;
   }

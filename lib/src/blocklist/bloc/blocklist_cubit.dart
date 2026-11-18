@@ -368,6 +368,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     var unavailable = false;
     var unconfirmed = false;
     var emailProjectionPending = false;
+    final completedTargets = List.of(operationTargets);
     for (var index = 0; index < normalizedChatIds.length; index += 1) {
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       final target = chatTargets[index];
@@ -396,8 +397,11 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       try {
         if (target.transport.isEmail) {
-          if (await _blockEmail(address: target.address) ==
-              EmailCoreBlockStateResult.deferred) {
+          final result = await _blockEmail(address: target.address);
+          if (result == EmailCoreBlockStateResult.superseded) {
+            completedTargets.remove(target);
+          }
+          if (result == EmailCoreBlockStateResult.deferred) {
             emailProjectionPending = true;
           }
         } else {
@@ -457,15 +461,17 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
-      operationTargets.length == 1
+      completedTargets.isEmpty
+          ? const BlocklistNotice(BlocklistNoticeType.emailRuleChanged)
+          : completedTargets.length == 1
           ? BlocklistNotice(
               BlocklistNoticeType.blocked,
-              address: operationTargets.single.address,
+              address: completedTargets.single.address,
               emailProjectionPending: emailProjectionPending,
             )
           : BlocklistNotice(
               BlocklistNoticeType.blockedMultiple,
-              count: operationTargets.length,
+              count: completedTargets.length,
               emailProjectionPending: emailProjectionPending,
             ),
       operation: operation,
@@ -684,7 +690,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
             ? BlocklistNoticeType.blocked
             : BlocklistNoticeType.unblocked,
         count: operation.targets.length,
-        address: operation.address,
+        address: operation.targets.length == 1
+            ? operation.targets.single.address
+            : operation.address,
         emailProjectionPending: pending,
       ),
       operation: operation,
@@ -903,14 +911,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
   Future<void> unblockAll() async {
     if (state is BlocklistLoading) return;
     final actionEpoch = _xmppService.lifecycleEpoch;
-    final operation = BlocklistOperation(
+    var operation = const BlocklistOperation(
       type: BlocklistOperationType.unblockAll,
-      targets: [
-        for (final address in _blockedEmailAddresses())
-          BlocklistTarget(address: address, transport: MessageTransport.email),
-      ],
     );
-    if (actionEpoch != _xmppService.lifecycleEpoch) return;
     if (state.hasUnavailableBlock || _xmppBlocklist == null) {
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.accountUnavailable),
@@ -918,19 +921,44 @@ class BlocklistCubit extends Cubit<BlocklistState>
       );
       return;
     }
-    _emitLoading(operation: operation);
-    var failed = false;
-    var unconfirmed = false;
     final linkedBlocks = [
       for (final row in _xmppBlocklist!)
         if (row.entry.accountJid != principalJid) row.entry,
     ];
+    _emitLoading(operation: operation);
+    try {
+      final addresses = await _xmppService.savedEmailBlockAddresses();
+      operation = BlocklistOperation(
+        type: BlocklistOperationType.unblockAll,
+        targets: [
+          for (final address in addresses)
+            BlocklistTarget(
+              address: address,
+              transport: MessageTransport.email,
+            ),
+        ],
+      );
+    } on XmppException {
+      if (actionEpoch == sessionEpoch) {
+        _emitFailure(
+          const BlocklistNotice(BlocklistNoticeType.unblockAllFailed),
+          operation: operation,
+        );
+      }
+      return;
+    }
+    if (actionEpoch != _xmppService.lifecycleEpoch) return;
+    _emitLoading(operation: operation);
+    var failed = false;
+    var unconfirmed = false;
+    var superseded = false;
     var emailProjectionPending = false;
     try {
       for (final target in operation.targets) {
         if (actionEpoch != _xmppService.lifecycleEpoch) return;
-        if (await _unblockEmail(address: target.address) ==
-            EmailCoreBlockStateResult.deferred) {
+        final result = await _unblockEmail(address: target.address);
+        if (result == EmailCoreBlockStateResult.superseded) superseded = true;
+        if (result == EmailCoreBlockStateResult.deferred) {
           emailProjectionPending = true;
         }
       }
@@ -979,7 +1007,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitSuccess(
       BlocklistNotice(
-        BlocklistNoticeType.unblockAllSuccess,
+        superseded
+            ? BlocklistNoticeType.emailRuleChanged
+            : BlocklistNoticeType.unblockAllSuccess,
         emailProjectionPending: emailProjectionPending,
       ),
       operation: operation,
@@ -1228,31 +1258,6 @@ class BlocklistCubit extends Cubit<BlocklistState>
       );
     }
     return normalizedTargets;
-  }
-
-  List<String> _blockedEmailAddresses() {
-    final addresses = <String>[];
-    final seen = <String>{};
-    final emailBlocklist = _emailBlocklist;
-    if (emailBlocklist != null) {
-      for (final entry in emailBlocklist) {
-        final normalized = normalizedAddressValue(entry.address);
-        if (normalized != null && seen.add(normalized)) {
-          addresses.add(normalized);
-        }
-      }
-      return addresses;
-    }
-    for (final entry in state.items ?? const <BlocklistEntry>[]) {
-      if (!entry.transport.isEmail) {
-        continue;
-      }
-      final normalized = normalizedAddressValue(entry.address);
-      if (normalized != null && seen.add(normalized)) {
-        addresses.add(normalized);
-      }
-    }
-    return addresses;
   }
 
   bool _isInvalidBlocklistTarget(BlocklistTarget target) {

@@ -10,7 +10,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 typedef _SpamSearchInputs = ({bool active, TabSearchState tabState});
 
@@ -29,9 +28,7 @@ class SpamList extends StatelessWidget {
         child: BlocBuilder<ChatsCubit, ChatsState>(
           buildWhen: (previous, current) =>
               previous.items != current.items ||
-              previous.spamEntries != current.spamEntries ||
-              previous.manageableSpamChatIds != current.manageableSpamChatIds ||
-              previous.spamUpdatingJids != current.spamUpdatingJids,
+              previous.spamEntries != current.spamEntries,
           builder: (context, state) {
             if (state.items == null) {
               return Center(
@@ -40,11 +37,7 @@ class SpamList extends StatelessWidget {
                 ),
               );
             }
-            return _SpamListBody(
-              items: state.spamEntries,
-              manageableChatIds: state.manageableSpamChatIds,
-              updatingJids: state.spamUpdatingJids,
-            );
+            return _SpamListBody(items: state.spamEntries);
           },
         ),
       ),
@@ -87,7 +80,6 @@ class _SpamSearchSyncState extends State<_SpamSearchSync> {
     context.read<ChatsCubit>().updateSpamSearchSnapshot(
       active: inputs.active,
       query: inputs.tabState.query,
-      filterId: inputs.tabState.filterId,
       sortOrder: inputs.tabState.sort,
     );
   }
@@ -97,14 +89,8 @@ class _SpamSearchSyncState extends State<_SpamSearchSync> {
 }
 
 class _SpamListBody extends StatelessWidget {
-  const _SpamListBody({
-    required this.items,
-    required this.manageableChatIds,
-    required this.updatingJids,
-  });
+  const _SpamListBody({required this.items});
   final List<SpamListEntry> items;
-  final Set<String> manageableChatIds;
-  final Set<String> updatingJids;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
@@ -112,13 +98,7 @@ class _SpamListBody extends StatelessWidget {
       return AxiCollectionListView(
         itemKeys: [
           for (final entry in items)
-            entry.isProviderEntry
-                ? (
-                    'email',
-                    entry.chat.chatId,
-                    entry.providerSpamMessage.stanzaID,
-                  )
-                : ('chat', entry.chat.chatId),
+            (entry.chat.chatId, entry.providerSpamMessage.stanzaID),
         ],
         emptyLabel: state.isSpamFiltered
             ? context.l10n.searchNoMatches
@@ -152,20 +132,15 @@ class _SpamListBody extends StatelessWidget {
         itemBuilder: (_, index, focusNode) => _SpamEntryRow(
           entry: items[index],
           focusNode: focusNode,
-          canRestore: manageableChatIds.contains(items[index].chat.chatId),
-          restoring: updatingJids.contains(items[index].chat.chatId),
           onOpen: () async {
             final entry = items[index];
-            if (entry.isProviderEntry) {
-              final message = entry.providerSpamMessage;
-              await showEmailMessageReader(
-                context,
-                chatId: message.chatId,
-                stanzaId: message.stanzaID,
-              );
-            } else {
-              await context.read<ChatsCubit>().openChat(jid: entry.chat.chatId);
-            }
+
+            final message = entry.providerSpamMessage;
+            await showEmailMessageReader(
+              context,
+              chatId: message.chatId,
+              stanzaId: message.stanzaID,
+            );
           },
         ),
       );
@@ -173,62 +148,32 @@ class _SpamListBody extends StatelessWidget {
   );
 }
 
-class _SpamEntryRow extends StatefulWidget {
+class _SpamEntryRow extends StatelessWidget {
   const _SpamEntryRow({
     required this.entry,
     required this.focusNode,
-    required this.canRestore,
-    required this.restoring,
     required this.onOpen,
   });
   final SpamListEntry entry;
   final FocusNode focusNode;
-  final bool canRestore;
-  final bool restoring;
   final Future<void> Function() onOpen;
 
   @override
-  State<_SpamEntryRow> createState() => _SpamEntryRowState();
-}
-
-class _SpamEntryRowState extends State<_SpamEntryRow> {
-  final AxiPopoverController _menu = AxiPopoverController();
-
-  @override
-  void dispose() {
-    _menu.dispose();
-    super.dispose();
-  }
-
-  Future<void> _restore() async {
-    _menu.hide();
-    final result = await context.read<ChatsCubit>().moveSpamToInbox(
-      chatId: widget.entry.chat.chatId,
-    );
-    if (mounted && result == false) {
-      ShadToaster.maybeOf(
-        context,
-      )?.show(FeedbackToast.error(message: context.l10n.chatSpamUpdateFailed));
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
     final chat = entry.chat;
-    final message = entry.message;
+    final message = entry.providerSpamMessage;
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.xxs,
       ),
       child: AxiListTile(
-        focusNode: widget.focusNode,
+        focusNode: focusNode,
         paintSurface: false,
         contentPadding: EdgeInsets.symmetric(vertical: context.spacing.xs),
         minVerticalPadding: context.spacing.xs,
         titleAlignment: ListTileTitleAlignment.top,
-        onTap: widget.onOpen,
+        onTap: onOpen,
         titleWidget: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -237,7 +182,7 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
               children: [
                 Expanded(
                   child: Text(
-                    entry.isProviderEntry ? message!.senderJid : chat.title,
+                    message.senderJid,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: entry.unreadCount > 0
@@ -265,95 +210,24 @@ class _SpamEntryRowState extends State<_SpamEntryRow> {
                   ),
               ],
             ),
-            if (entry.isProviderEntry)
-              Text(
-                message!.subject?.isNotEmpty == true
-                    ? message.subject!
-                    : context.l10n.draftNoSubject,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.chatPreviewSubject,
-              ),
             Text(
-              entry.isProviderEntry
-                  ? entry.previewText
-                  : chat.lastMessage ?? '',
+              message.subject?.isNotEmpty == true
+                  ? message.subject!
+                  : context.l10n.draftNoSubject,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.chatPreviewSubject,
+            ),
+            Text(
+              entry.previewText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.supporting,
             ),
             if (chat.accountJid case final String account)
               AccountAddressLabel(address: account),
-            Wrap(
-              spacing: context.spacing.s,
-              children: [
-                if (entry.isProviderSpam)
-                  AxiStatusChip(
-                    label: context.l10n.spamSourceProviderShort,
-                    tone: AxiStatusChipTone.warning,
-                    style: context.textTheme.metadata,
-                  ),
-                if (chat.spam)
-                  AxiStatusChip(
-                    label: context.l10n.spamSourceAxichatShort,
-                    tone: AxiStatusChipTone.warning,
-                    style: context.textTheme.metadata,
-                  ),
-              ],
-            ),
           ],
         ),
-        actions: entry.isProviderEntry
-            ? null
-            : [
-                AxiPopover(
-                  controller: _menu,
-                  padding: EdgeInsets.zero,
-                  decoration: ShadDecoration.none,
-                  shadows: const [],
-                  popover: (_) => AxiMenu(
-                    actions: [
-                      AxiMenuAction(
-                        key: (chat.chatId, 'restore'),
-                        label: context.l10n.spamNotSpamAxichat,
-                        icon: LucideIcons.inbox,
-                        description: context.l10n.spamRestoreAxichatDescription,
-                        enabled: widget.canRestore && !widget.restoring,
-                        loading: widget.restoring,
-                        disabledReason: widget.canRestore
-                            ? null
-                            : context.l10n.senderActionUnavailable,
-                        onPressed: _restore,
-                      ),
-                      for (final message in entry.providerSpamGroups.map(
-                        SpamListEntry.providerSpamRepresentative,
-                      ))
-                        AxiMenuAction(
-                          key: (chat.chatId, message.stanzaID),
-                          label: context.l10n.providerSpamNotSpam,
-                          description:
-                              message.displaySubject ??
-                              context.l10n.draftNoSubject,
-                          icon: LucideIcons.mail,
-                          onPressed: () {
-                            _menu.hide();
-                            showEmailMessageReader(
-                              context,
-                              chatId: chat.chatId,
-                              stanzaId: message.stanzaID,
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                  child: AxiIconButton.ghost(
-                    iconData: LucideIcons.ellipsisVertical,
-                    semanticLabel: context.l10n.commonMoreOptions,
-                    tooltip: context.l10n.commonMoreOptions,
-                    onPressed: _menu.toggle,
-                  ),
-                ),
-              ],
       ),
     );
   }

@@ -1,7 +1,7 @@
 {
   "homeTabNew": "Nuevos",
   "emailBlockAllAccountsDescription": "Se aplica a este remitente en todas tus cuentas de correo en Axichat.",
-  "emailBlockRuleChanged": "La regla guardada ha cambiado. Se omitió este reintento.",
+  "emailBlockRuleChanged": "Ha cambiado el ajuste de bloqueo guardado.",
   "emailBlockProjectionPending": "Guardado en Axichat. Los cambios de los buzones están pendientes de sincronización.",
   "spamSourceProviderShort": "Spam del proveedor",
   "spamSourceAxichatShort": "Regla de spam de Axichat",

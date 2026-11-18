@@ -1759,6 +1759,8 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> removeEmailBlock(String address);
+  Future<Map<String, String>> pendingEmailUnblocks();
+  Future<void> confirmEmailUnblock(String address, String revision);
 
   Future<bool> isEmailAddressBlocked(String address);
 
@@ -1950,6 +1952,7 @@ extension SpamXmppDatabase on XmppDatabase {
     Stickers,
     StickerPacks,
     EmailBlocklist,
+    EmailBlockRetractions,
     EmailSpamlist,
     LocalPromptStates,
     EmailHistoryImportJournalRows,
@@ -5826,15 +5829,6 @@ ORDER BY timestamp ASC, rowid ASC
     ]);
     final knownSender = chatsAccessor._knownSender;
     final savedContact = chatsAccessor._savedContact;
-    final canReplyAll = existsQuery(
-      select(emailRecipients)..where(
-        (recipient) =>
-            recipient.chatId.equalsExp(selected.chatId) &
-            recipient.messageId.equalsExp(selected.stanzaID) &
-            recipient.address.equalsExp(chats.accountJid).not() &
-            recipient.address.equalsExp(selected.senderJid).not(),
-      ),
-    );
     final query =
         select(selected).join([
             innerJoin(chats, chats.chatId.equalsExp(selected.chatId)),
@@ -5856,7 +5850,7 @@ ORDER BY timestamp ASC, rowid ASC
                   fileMetadata.id.equalsExp(messageAttachments.fileMetadataId),
             ),
           ])
-          ..addColumns([knownSender, savedContact, canReplyAll])
+          ..addColumns([knownSender, savedContact])
           ..where(
             selected.chatId.equals(chatId) & selected.stanzaID.equals(stanzaId),
           )
@@ -5898,7 +5892,6 @@ ORDER BY timestamp ASC, rowid ASC
         parts: parts.values,
         attachments: attachments,
         attachmentMessages: attachmentMessages,
-        canReplyAll: rows.first.read(canReplyAll) == true,
       );
     });
   }
@@ -15293,21 +15286,26 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return;
     }
     final resolvedBlockedAt = (blockedAt ?? DateTime.timestamp()).toUtc();
-    await customUpdate(
-      '''
+    await transaction(() async {
+      await (delete(
+        emailBlockRetractions,
+      )..where((row) => row.address.equals(normalized))).go();
+      await customUpdate(
+        '''
 INSERT INTO email_blocklist(address, blocked_at, source_id)
 VALUES(?, ?, ?)
 ON CONFLICT(address) DO UPDATE SET
   blocked_at = excluded.blocked_at,
   source_id = COALESCE(excluded.source_id, email_blocklist.source_id)
 ''',
-      variables: [
-        Variable<String>(normalized),
-        Variable<String>(resolvedBlockedAt.toIso8601String()),
-        Variable<String>(sourceId),
-      ],
-      updates: {emailBlocklist},
-    );
+        variables: [
+          Variable<String>(normalized),
+          Variable<String>(resolvedBlockedAt.toIso8601String()),
+          Variable<String>(sourceId),
+        ],
+        updates: {emailBlocklist},
+      );
+    });
   }
 
   @override
@@ -15316,7 +15314,31 @@ ON CONFLICT(address) DO UPDATE SET
     if (normalized.isEmpty) {
       return;
     }
-    await emailBlocklistAccessor.deleteOne(normalized);
+    await transaction(() async {
+      await emailBlocklistAccessor.deleteOne(normalized);
+      if (normalized.isValidEmailAddress) {
+        await into(emailBlockRetractions).insertOnConflictUpdate(
+          EmailBlockRetractionsCompanion.insert(
+            address: normalized,
+            revision: const Uuid().v4(),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  Future<Map<String, String>> pendingEmailUnblocks() async => {
+    for (final row in await select(emailBlockRetractions).get())
+      row.address: row.revision,
+  };
+
+  @override
+  Future<void> confirmEmailUnblock(String address, String revision) async {
+    await (delete(emailBlockRetractions)..where(
+          (row) => row.address.equals(address) & row.revision.equals(revision),
+        ))
+        .go();
   }
 
   @override
@@ -15363,19 +15385,12 @@ ON CONFLICT(address) DO UPDATE SET
     }
     await customUpdate(
       '''
-INSERT INTO email_blocklist(
-  address,
-  blocked_at,
-  blocked_message_count,
-  last_blocked_message_at,
-  source_id
-)
-VALUES(?, CURRENT_TIMESTAMP, 1, CURRENT_TIMESTAMP, ?)
-ON CONFLICT(address) DO UPDATE SET
-  blocked_message_count = blocked_message_count + 1,
-  last_blocked_message_at = excluded.last_blocked_message_at
+UPDATE email_blocklist
+SET blocked_message_count = blocked_message_count + 1,
+    last_blocked_message_at = CURRENT_TIMESTAMP
+WHERE address = ?
 ''',
-      variables: [Variable<String>(peer), const Variable<String>(null)],
+      variables: [Variable<String>(peer)],
       updates: {emailBlocklist},
     );
   }

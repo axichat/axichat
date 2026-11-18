@@ -1,7 +1,7 @@
 {
   "homeTabNew": "Nouveaux",
   "emailBlockAllAccountsDescription": "S’applique à cet expéditeur sur tous vos comptes e-mail dans Axichat.",
-  "emailBlockRuleChanged": "La règle enregistrée a changé. Cette nouvelle tentative a été ignorée.",
+  "emailBlockRuleChanged": "Le réglage de blocage enregistré a changé.",
   "emailBlockProjectionPending": "Enregistré dans Axichat. Les modifications des boîtes mail sont en attente de synchronisation.",
   "spamSourceProviderShort": "Spam du fournisseur",
   "spamSourceAxichatShort": "Règle antispam Axichat",

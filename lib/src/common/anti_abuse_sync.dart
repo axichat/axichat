@@ -14,22 +14,6 @@ enum SyncOrigin {
   bool get isRemote => this == SyncOrigin.remote;
 }
 
-class SpamSyncUpdate {
-  const SpamSyncUpdate({
-    required this.address,
-    required this.isSpam,
-    required this.updatedAt,
-    required this.sourceId,
-    required this.origin,
-  });
-
-  final String address;
-  final bool isSpam;
-  final DateTime updatedAt;
-  final String sourceId;
-  final SyncOrigin origin;
-}
-
 class AddressBlockSyncUpdate {
   const AddressBlockSyncUpdate({
     required this.address,

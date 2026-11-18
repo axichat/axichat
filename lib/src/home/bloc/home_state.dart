@@ -96,12 +96,6 @@ List<HomeSearchFilter> contactsSearchFilters(AppLocalizations l10n) => [
   HomeSearchFilter(id: SearchFilterId.email, label: l10n.chatsFilterEmailOnly),
 ];
 
-List<HomeSearchFilter> spamSearchFilters(AppLocalizations l10n) => [
-  HomeSearchFilter(id: SearchFilterId.all, label: l10n.spamFilterAll),
-  HomeSearchFilter(id: SearchFilterId.email, label: l10n.spamFilterEmail),
-  HomeSearchFilter(id: SearchFilterId.xmpp, label: l10n.spamFilterXmpp),
-];
-
 class TabSearchState extends Equatable {
   const TabSearchState({
     this.query = '',

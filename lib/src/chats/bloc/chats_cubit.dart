@@ -176,10 +176,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       visibleItems: derived.visibleItems,
       archivedItems: derived.archivedItems,
       selectedChats: derived.selectedChats,
-      manageableSpamChatIds: _deriveManageableSpamChatIds(
-        items: items,
-        xmppService: xmppService,
-      ),
     );
   }
 
@@ -464,13 +460,11 @@ class ChatsCubit extends Cubit<ChatsState> {
   void updateSpamSearchSnapshot({
     required bool active,
     required String query,
-    required SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
   }) {
     final normalizedQuery = active ? query.trim() : '';
     if (state.spamSearchActive == active &&
         state.spamSearchQuery == normalizedQuery &&
-        state.spamSearchFilter == filterId &&
         state.spamSearchSortOrder == sortOrder) {
       return;
     }
@@ -479,12 +473,10 @@ class ChatsCubit extends Cubit<ChatsState> {
         spamEntries: _deriveSpamEntries(
           _spamEntries,
           query: normalizedQuery,
-          filterId: filterId,
           sortOrder: sortOrder,
         ),
         spamSearchActive: active,
         spamSearchQuery: normalizedQuery,
-        spamSearchFilter: filterId,
         spamSearchSortOrder: sortOrder,
       ),
     );
@@ -505,13 +497,9 @@ class ChatsCubit extends Cubit<ChatsState> {
         spamEntries: _deriveSpamEntries(
           entries,
           query: state.spamSearchQuery,
-          filterId: state.spamSearchFilter,
           sortOrder: state.spamSearchSortOrder,
         ),
-        manageableSpamChatIds: _deriveManageableSpamChatIds(
-          items: entries.map((entry) => entry.chat),
-          xmppService: _xmppService,
-        ),
+
         spamUnreadCount: entries
             .where((entry) => !entry.chat.hidden)
             .fold<int>(0, (sum, entry) => sum + entry.unreadCount),
@@ -522,7 +510,6 @@ class ChatsCubit extends Cubit<ChatsState> {
   List<SpamListEntry> _deriveSpamEntries(
     List<SpamListEntry> entries, {
     required String query,
-    required SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
   }) {
     final normalized = query.trim().toLowerCase();
@@ -530,10 +517,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         .where(
           (entry) =>
               !entry.chat.hidden &&
-              (filterId != SearchFilterId.email ||
-                  entry.chat.transport.isEmail) &&
-              (filterId != SearchFilterId.xmpp ||
-                  entry.chat.transport.isXmpp) &&
               (normalized.isEmpty ||
                   entry.chat.title.toLowerCase().contains(normalized) ||
                   entry.chat.peerJid?.toLowerCase().contains(normalized) ==
@@ -598,7 +581,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           for (final chat in chats)
             if (_xmppService.canManageChatContact(chat)) chat.chatId,
         },
-        spamActionChatIds: _spamActionChatIds([...?state.items, ...chats]),
+
         messageRequests: _deriveRequestItems(
           chats,
           query: state.requestSearchQuery,
@@ -850,24 +833,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  static Set<String> _deriveManageableSpamChatIds({
-    required Iterable<Chat> items,
-    required XmppService xmppService,
-  }) => {
-    for (final chat in items)
-      if (chat.spam &&
-          (chat.defaultTransport.isEmail ||
-              (chat.type != ChatType.note &&
-                  chat.defaultTransport.isXmpp &&
-                  xmppService.isPrincipalXmppChatActionTarget(chat))))
-        chat.chatId,
-  };
-
-  Set<String> _spamActionChatIds(Iterable<Chat> chats) => {
-    for (final chat in chats)
-      if (!chat.spam && _xmppService.canSetChatSpam(chat)) chat.chatId,
-  };
-
   void _updateChats(List<Chat> items) {
     final availableJids = items.map((chat) => chat.chatId).toSet();
     final retainedSelection = state.selectedJids
@@ -911,7 +876,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       state.copyWith(
         navigation: nextNavigation,
         items: items,
-        spamActionChatIds: _spamActionChatIds([...items, ..._messageRequests]),
+
         selectedJids: retainedSelection,
         visibleItems: derived.visibleItems,
         archivedItems: derived.archivedItems,
@@ -1371,65 +1336,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       waitForConfirmation: waitForConfirmation,
     );
   }
-
-  Future<bool?> setSpamStatus({
-    required String chatId,
-    required bool spam,
-  }) async {
-    final storedChatId = chatId.trim();
-    if (storedChatId.isEmpty) {
-      throw StateError('Cannot update spam state without a chat identity.');
-    }
-    if (state.spamUpdatingJids.contains(storedChatId)) {
-      return null;
-    }
-    emit(
-      state.copyWith(
-        spamUpdatingJids: {...state.spamUpdatingJids, storedChatId},
-        removedSpamFilter: null,
-      ),
-    );
-    bool success = false;
-    try {
-      final chat = await _xmppService.loadChat(storedChatId);
-      if (chat == null) {
-        throw StateError('Cannot update spam state for a missing chat.');
-      }
-      if (!_xmppService.canSetChatSpam(chat)) return false;
-      if (chat.defaultTransport.isEmail) {
-        final address = chat.antiAbuseTargetAddress;
-        if (address.isEmpty) {
-          throw StateError('Email chat $storedChatId has no spam address.');
-        }
-        await _xmppService.setSpamStatus(jid: address, spam: spam);
-        success = true;
-      } else {
-        success = await _xmppService.setXmppChatSpamStatus(
-          chatId: storedChatId,
-          spam: spam,
-        );
-      }
-      if (success && !spam) {
-        emit(
-          state.copyWith(
-            removedSpamFilter: (chatId: storedChatId, title: chat.title),
-          ),
-        );
-      }
-    } on XmppException {
-      success = false;
-    } finally {
-      emit(
-        state.copyWith(
-          spamUpdatingJids: {...state.spamUpdatingJids}..remove(storedChatId),
-        ),
-      );
-    }
-    return success;
-  }
-
-  Future<bool?> moveSpamToInbox({required String chatId}) =>
-      setSpamStatus(chatId: chatId, spam: false);
 
   Future<List<Message>> loadChatHistory(String jid) {
     return _chatsService.loadCompleteChatHistory(jid: jid);

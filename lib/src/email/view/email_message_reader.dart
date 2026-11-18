@@ -170,36 +170,7 @@ class _EmailReaderActions extends StatelessWidget {
         SizedBox(width: context.spacing.s),
         AxiMore(
           ghost: true,
-          actions: [
-            if (view.chat.spam)
-              AxiMenuAction(
-                key: (view.chat.chatId, 'remove-filter'),
-                label: context.l10n.spamNotSpamAxichat,
-                description: context.l10n.spamRestoreAxichatDescription,
-                icon: LucideIcons.filterX,
-                loading: state.spamUpdatingJids.contains(view.chat.chatId),
-                enabled:
-                    !state.spamUpdatingJids.contains(view.chat.chatId) &&
-                    state.manageableSpamChatIds.contains(view.chat.chatId),
-                disabledReason:
-                    state.manageableSpamChatIds.contains(view.chat.chatId)
-                    ? null
-                    : context.l10n.senderActionUnavailable,
-                onPressed: () async {
-                  final result = await context
-                      .read<ChatsCubit>()
-                      .moveSpamToInbox(chatId: view.chat.chatId);
-                  if (context.mounted && result == false) {
-                    ShadToaster.maybeOf(context)?.show(
-                      FeedbackToast.error(
-                        message: context.l10n.chatSpamUpdateFailed,
-                      ),
-                    );
-                  }
-                },
-              ),
-            ...actions.where((action) => !action.primary),
-          ],
+          actions: [...actions.where((action) => !action.primary)],
         ),
       ],
     ),
@@ -436,13 +407,6 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                   context.l10n.spamSourceProvider,
                                   style: context.textTheme.muted,
                                 ),
-                              if (view.chat.spam)
-                                Text(
-                                  view.message.providerSpam
-                                      ? context.l10n.spamSourceAxichat
-                                      : context.l10n.spamProviderStillFiltered,
-                                  style: context.textTheme.muted,
-                                ),
                               SizedBox(height: context.spacing.m),
                               if (!view.hasReadableContent)
                                 Text(
@@ -546,7 +510,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                     view.message,
                                     ComposerHandoffAction.reply,
                                   ),
-                                  onReplyAll: view.canReplyAll
+                                  onReplyAll: state.canReplyAll != false
                                       ? () => _navigate(
                                           view.message,
                                           ComposerHandoffAction.replyAll,

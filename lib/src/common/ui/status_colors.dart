@@ -22,5 +22,9 @@ extension AxiStatusColors on ShadColorScheme {
 
   Color get yellow => axiYellow;
 
+  Color get warningIconOnCard => card.computeLuminance() > 0.5
+      ? Color.lerp(axiYellow, foreground, 0.45)!
+      : axiYellow;
+
   Color get red => axiRed;
 }

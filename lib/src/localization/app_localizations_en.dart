@@ -16,8 +16,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Applies to this sender across all your email accounts in Axichat.';
 
   @override
-  String get emailBlockRuleChanged =>
-      'The saved rule changed. This retry was skipped.';
+  String get emailBlockRuleChanged => 'The saved block setting changed.';
 
   @override
   String get emailBlockProjectionPending =>

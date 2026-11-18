@@ -1,7 +1,7 @@
 {
   "homeTabNew": "Neu",
   "emailBlockAllAccountsDescription": "Gilt für diesen Absender in allen deinen E-Mail-Konten in Axichat.",
-  "emailBlockRuleChanged": "Die gespeicherte Regel wurde geändert. Dieser erneute Versuch wurde übersprungen.",
+  "emailBlockRuleChanged": "Die gespeicherte Blockiereinstellung wurde geändert.",
   "emailBlockProjectionPending": "In Axichat gespeichert. Die Postfachänderungen warten auf die Synchronisierung.",
   "spamSourceProviderShort": "Spam beim Anbieter",
   "spamSourceAxichatShort": "Axichat-Spamregel",

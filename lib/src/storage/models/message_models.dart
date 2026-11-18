@@ -2084,6 +2084,9 @@ class _ParsedInvite {
 }
 
 @UseRowClass(Message)
+@TableIndex.sql(
+  'CREATE INDEX idx_messages_pending_provider_moves ON messages(delta_account_id, delta_msg_id) WHERE provider_spam_move_target IS NOT NULL AND delta_account_id IS NOT NULL AND delta_msg_id IS NOT NULL',
+)
 @TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
 @TableIndex(name: 'idx_messages_stanza_id', columns: {#stanzaID})
 @TableIndex(
@@ -2415,33 +2418,8 @@ final class SpamListEntry {
   Message get providerSpamMessage => providerSpamRepresentative(messages);
   static Message providerSpamRepresentative(Iterable<Message> parts) =>
       parts.firstWhere((part) => part.providerSpam);
-  bool get isProviderEntry => !chat.spam;
-  bool get isProviderSpam => messages.any((message) => message.providerSpam);
-
-  List<List<Message>> get providerSpamGroups {
-    final groups = <Object, List<Message>>{};
-    for (final message in messages) {
-      final group = message.emailRfcGroupKey;
-      final Object key;
-      if (group == null) {
-        key = (chatId: message.chatId, stanzaId: message.stanzaID);
-      } else {
-        key = group;
-      }
-      groups.putIfAbsent(key, () => []).add(message);
-    }
-    return List.unmodifiable(
-      groups.values
-          .where((parts) => parts.any((part) => part.providerSpam))
-          .map((parts) => List<Message>.unmodifiable(parts)),
-    );
-  }
-
-  int get unreadCount => chat.spam
-      ? chat.unreadCount
-      : messages.any((message) => !message.displayed && message.received)
-      ? 1
-      : 0;
+  int get unreadCount =>
+      messages.any((message) => !message.displayed && message.received) ? 1 : 0;
   DateTime get timestamp => message?.timestamp ?? chat.lastChangeTimestamp;
   String get previewText => messages
       .map((message) => message.plainText.trim())
@@ -2457,7 +2435,6 @@ final class EmailMessageView {
     required Iterable<Message> parts,
     required Map<String, FileMetadataData> attachments,
     Map<String, Message> attachmentMessages = const {},
-    this.canReplyAll = false,
   }) : parts = List<Message>.unmodifiable(parts),
        attachments = Map<String, FileMetadataData>.unmodifiable(attachments),
        attachmentMessages = Map<String, Message>.unmodifiable(
@@ -2469,7 +2446,6 @@ final class EmailMessageView {
   final List<Message> parts;
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
-  final bool canReplyAll;
 
   Iterable<Message> get _readableParts => parts.where(
     (part) =>

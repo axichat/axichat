@@ -156,18 +156,18 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                         size: context.sizing.menuItemIconSize,
                         color: chat.savedContact
                             ? context.colorScheme.foreground
-                            : context.colorScheme.yellow,
+                            : context.colorScheme.warningIconOnCard,
                       ),
                       SizedBox(width: context.spacing.s),
                       Expanded(
-                        child: Text(
+                        child: Semantics(liveRegion: true, child: Text(
                           chat.savedContact
                               ? context.l10n.senderSaved
                               : chat.isMessageRequest
                               ? context.l10n.unknownSenderTitle
                               : context.l10n.senderNotSaved,
                           style: context.textTheme.sectionTitle,
-                        ),
+                        )),
                       ),
                       AxiIconButton.ghost(
                         iconData: LucideIcons.x,

@@ -1,7 +1,7 @@
 {
   "homeTabNew": "新訊息",
   "emailBlockAllAccountsDescription": "適用於 Axichat 中所有電郵帳戶的此寄件者。",
-  "emailBlockRuleChanged": "已儲存的規則已變更。已略過這次重試。",
+  "emailBlockRuleChanged": "已儲存的封鎖設定已變更。",
   "emailBlockProjectionPending": "已在 Axichat 中儲存。郵箱變更正在等候同步。",
   "spamSourceProviderShort": "服務商垃圾郵件",
   "spamSourceAxichatShort": "Axichat 垃圾郵件規則",
