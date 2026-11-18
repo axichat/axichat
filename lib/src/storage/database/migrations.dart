@@ -523,6 +523,7 @@ SELECT jid,
        account_jid,
        peer_jid,
        email_address,
+       email_from_address,
        ${legacySettingSelections.join(',\n       ')}
 FROM chats
 ORDER BY chat_settings_updated_at DESC,
@@ -536,10 +537,17 @@ ORDER BY chat_settings_updated_at DESC,
         continue;
       }
 
-      final accountJid = normalizedBareAddressValue(
+      final transportId = legacyInt(row.data['transport']);
+      if (transportId == null ||
+          transportId < 0 ||
+          transportId >= MessageTransport.values.length) {
+        continue;
+      }
+      final transport = MessageTransport.values[transportId];
+      final accountJid = transport.addressKey(
         row.data['account_jid']?.toString(),
       );
-      final peerJid = normalizedAddressKey(row.data['peer_jid']?.toString());
+      final peerJid = transport.addressKey(row.data['peer_jid']?.toString());
       ChatSettingsSyncIdentity? identity;
       if (row.read<int>('transport') == MessageTransport.xmpp.index &&
           row.read<int>('type') != ChatType.note.index &&
@@ -551,7 +559,8 @@ ORDER BY chat_settings_updated_at DESC,
         );
       } else if (accountJid != null && peerJid != null) {
         identity = ChatSettingsSyncIdentity(
-          accountJid: sameBareAddress(accountJid, principalAccountJid)
+          accountJid:
+              sameNormalizedAddressValue(accountJid, principalAccountJid)
               ? null
               : accountJid,
           addressKey: peerJid,
@@ -559,21 +568,21 @@ ORDER BY chat_settings_updated_at DESC,
       } else if (accountJid != null || peerJid != null) {
         continue;
       } else {
-        final transportIndex = legacyInt(row.data['transport']);
-        if (transportIndex == null ||
-            transportIndex < 0 ||
-            transportIndex >= MessageTransport.values.length ||
-            !MessageTransport.values[transportIndex].isEmail) {
-          continue;
-        }
-        final emailAddress = normalizedAddressKey(
+        if (!transport.isEmail) continue;
+        final emailAddress = transport.addressKey(
           row.data['email_address']?.toString(),
         );
-        if (emailAddress == null) {
+        final emailAccount = transport.addressKey(
+          row.data['email_from_address']?.toString(),
+        );
+        if (emailAddress == null || emailAccount == null) {
           continue;
         }
         identity = ChatSettingsSyncIdentity(
-          accountJid: null,
+          accountJid:
+              sameNormalizedAddressValue(emailAccount, principalAccountJid)
+              ? null
+              : emailAccount,
           addressKey: emailAddress,
         );
       }
@@ -1159,8 +1168,10 @@ LIMIT 1
             ))
             .get();
     for (final chat in legacyChats) {
-      final accountJid = normalizedBareAddressValue(chat.emailFromAddress);
-      final peerJid = normalizedBareAddressValue(chat.emailAddress);
+      final accountJid = MessageTransport.email.addressKey(
+        chat.emailFromAddress,
+      );
+      final peerJid = MessageTransport.email.addressKey(chat.emailAddress);
       if (accountJid == null ||
           accountJid.isDeltaPlaceholderJid ||
           peerJid == null ||

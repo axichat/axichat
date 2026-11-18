@@ -13,7 +13,6 @@ class ShareTokenHtmlCodec {
   static const String _tokenStyleAttribute = 'style';
   static const String _tokenTagName = 'span';
   static const String _tokenFooterSeparator = '<br /><br />';
-  static const String _emptyBody = '';
   static const String _space = ' ';
   static const String _tokenElementPatternSource =
       '<$_tokenTagName\\b[^>]*$_tokenDataAttribute="[^"]+"[^>]*>.*?</$_tokenTagName>';
@@ -54,14 +53,7 @@ class ShareTokenHtmlCodec {
       return trimmed;
     }
 
-    final tokenText = asSignature
-        ? ShareTokenCodec.injectToken(
-            token: token,
-            body: _emptyBody,
-            asSignature: true,
-            footerLabel: footerLabel,
-          )
-        : ShareTokenCodec.decorateToken(token);
+    final tokenText = ShareTokenCodec.decorateToken(token);
     final role = asSignature ? _tokenRoleFooter : _tokenRolePrefix;
     final tokenElement = _buildTokenElement(
       token: token,
@@ -69,9 +61,6 @@ class ShareTokenHtmlCodec {
       role: role,
     );
 
-    if (asSignature) {
-      return '$tokenElement$trimmed';
-    }
     return '$tokenElement$_space$trimmed';
   }
 

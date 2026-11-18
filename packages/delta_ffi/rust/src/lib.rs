@@ -1045,15 +1045,12 @@ fn _headers_to_c_string(headers: &[u8]) -> *mut std::os::raw::c_char {
         .filter(|byte| *byte != NULL_BYTE)
         .collect();
     let decoded = String::from_utf8_lossy(&sanitized).to_string();
-    CString::new(decoded)
-        .unwrap_or_else(|_| CString::new(Vec::new()).unwrap())
-        .into_raw()
+    _string_to_c(decoded)
 }
 
 fn _string_to_c(value: String) -> *mut c_char {
-    CString::new(value)
-        .unwrap_or_else(|_| CString::new("{}").unwrap())
-        .into_raw()
+    let value = CString::new(value).unwrap_or_else(|_| CString::new("{}").unwrap());
+    unsafe { libc::strdup(value.as_ptr()) }
 }
 
 unsafe fn _c_string_arg(value: *const c_char) -> Option<String> {
@@ -1521,11 +1518,87 @@ pub unsafe extern "C" fn dc_get_msg_mime_headers(
 
 fn mailbox_addresses(header: &mailparse::MailHeader<'_>) -> Option<Vec<String>> {
     let mut recipients = Vec::new();
-    for address in mailparse::addrparse_header(header).ok()?.iter() {
-        match address {
-            mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
-            mailparse::MailAddr::Group(group) => {
-                recipients.extend(group.addrs.iter().map(|address| address.addr.clone()));
+    let mut parts = Vec::new();
+    let mut part = Vec::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut literal = false;
+    let mut angle = false;
+    let mut group = false;
+    let mut comments = 0usize;
+    for &ch in header.get_value_raw() {
+        if escaped {
+            if comments == 0 {
+                part.push(ch);
+            }
+            escaped = false;
+            continue;
+        }
+        if ch == b'\\' && (quoted || literal || comments > 0) {
+            if comments == 0 {
+                part.push(ch);
+            }
+            escaped = true;
+            continue;
+        }
+        if comments > 0 {
+            match ch {
+                b'(' => comments += 1,
+                b')' => comments -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        match ch {
+            b'"' if !literal => quoted = !quoted,
+            b'(' if !quoted && !literal => {
+                comments = 1;
+                part.push(b' ');
+                continue;
+            }
+            b')' if !quoted && !literal => return None,
+            b'[' if !quoted && !literal => literal = true,
+            b']' if !quoted && literal => literal = false,
+            b'<' if !quoted && !literal && !angle => angle = true,
+            b'>' if !quoted && !literal && angle => angle = false,
+            b':' if !quoted && !literal && !angle => {
+                if group {
+                    return None;
+                }
+                group = true;
+            }
+            b';' if !quoted && !literal && !angle => {
+                if !group {
+                    return None;
+                }
+                group = false;
+            }
+            b',' if !quoted && !literal && !angle && !group => {
+                parts.push(std::mem::take(&mut part));
+                continue;
+            }
+            _ => {}
+        }
+        part.push(ch);
+    }
+    if quoted || literal || angle || group || comments > 0 || escaped {
+        return None;
+    }
+    parts.push(part);
+    for item in parts {
+        if item.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let mut raw = b"To: ".to_vec();
+        raw.extend(item);
+        raw.extend_from_slice(b"\r\n");
+        let (item_header, _) = mailparse::parse_header(&raw).ok()?;
+        for address in mailparse::addrparse_header(&item_header).ok()?.iter() {
+            match address {
+                mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
+                mailparse::MailAddr::Group(group) => {
+                    recipients.extend(group.addrs.iter().map(|address| address.addr.clone()));
+                }
             }
         }
     }

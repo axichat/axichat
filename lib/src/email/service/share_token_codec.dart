@@ -19,9 +19,11 @@ class ShareTokenCodec {
     '^\\s*\\[s:([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]\\s*',
     caseSensitive: false,
   );
+  static const _footerLabel =
+      r'(?:Please do not remove:|Bitte nicht entfernen:|Por favor no lo elimines:|Merci de ne pas supprimer :|请勿删除：|請勿移除：)';
   static final RegExp _footerPattern = RegExp(
     '(?:^|\\r?\\n)'
-    '(?![ \\t]*>)[^\\r\\n]*?\\[s:'
+    '[ \\t]*(?:$_footerLabel[ \\t]+)?\\[s:'
     '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]'
     '[ \\t]*(?:\\r?\\n)*\$',
     caseSensitive: false,
@@ -33,7 +35,7 @@ class ShareTokenCodec {
     r'(?:^|(?:\r?\n){2})(>[^\r\n]*(?:\r?\n>[^\r\n]*)*)$',
   );
   static final RegExp _replyFooterPattern = RegExp(
-    '(?:^|\\r?\\n)(?![ \\t]*>)[^\\r\\n]*?\\[s:'
+    '(?:^|\\r?\\n)[ \\t]*(?:$_footerLabel[ \\t]+)?\\[s:'
     '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]'
     '[ \\t]*(?:\\r?\\n){2}'
     '(>[^\\r\\n]*(?:\\r?\\n>[^\\r\\n]*)*)'
@@ -86,6 +88,19 @@ class ShareTokenCodec {
       return normalized.substring(0, _maxCapabilityLength);
     }
     return normalized;
+  }
+
+  static bool quotesFooter(String? text, String token) {
+    if (text == null) return false;
+    return text.split('\n').any((line) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('>')) return false;
+      final footer = trimmed.substring(1).trim();
+      final match = _footerPattern.firstMatch(footer);
+      return match != null &&
+          match.start == 0 &&
+          match.group(1)!.toUpperCase() == token;
+    });
   }
 
   static String decorateToken(String token) => '[s:${token.toUpperCase()}]';

@@ -430,22 +430,11 @@ final class EmailTimelineBody {
       preparedHtml: foldedHtml ?? expandedPreparedHtml,
       hasCollapsedHistory: foldedHtml != null || foldedText != original,
       quotedPreparedHtml: quotedPreparedHtml,
-      quotedTextHtml: quotedPreparedHtml == null
-          ? null
-          : _plainQuoteHtml(
-              htmlRanges != null || prepared == null
-                  ? quotedPreparedHtml
-                  : _quotedDisplayHtml(
-                          prepared: null,
-                          text: _timelineText(
-                            original,
-                            plainRanges,
-                            expanded: true,
-                          ),
-                          history: historyByFirstWord,
-                        ) ??
-                        quotedPreparedHtml,
-            ),
+      quotedTextHtml: _plainQuoteHtml(
+        original,
+        plainRanges,
+        htmlRanges?.nested ?? const [],
+      ),
       historySources: List<Message>.unmodifiable(history),
       historyHtml: Map<int, String>.unmodifiable({
         for (final parent in history)
@@ -465,7 +454,7 @@ final class EmailTimelineBody {
       prepared ?? emailQuotedTextHtml(text),
     );
     var body = document.body;
-    if (body == null) return null;
+    if (_EmailHtmlText.read(body) == null || body == null) return null;
     var converted = false;
     for (final quote
         in document.querySelectorAll('blockquote, li, td, th').reversed) {
@@ -476,7 +465,7 @@ final class EmailTimelineBody {
     if (_EmailHtmlText.read(body)?.nestMarkedQuotes(body) == true) {
       converted = true;
     }
-    if (converted) {
+    if (converted || prepared == null) {
       document = HtmlContentCodec.parseDocument(
         _withHtmlQuoteAttributions(document.outerHtml),
       );
@@ -516,49 +505,85 @@ final class EmailTimelineBody {
     return document.outerHtml;
   }
 
-  static String _plainQuoteHtml(String html) {
-    final document = HtmlContentCodec.parseDocument(html);
-    List<dom.Node> convert(List<dom.Node> nodes) {
-      final result = <dom.Node>[];
-      final pending = <dom.Node>[];
-      void flush() {
-        if (pending.isEmpty) return;
-        final fragment = dom.Element.tag('div')
-          ..nodes.addAll(pending.map((node) => node.clone(true)));
-        final text = HtmlContentCodec.toEmailDisplayText(
-          fragment.outerHtml,
-          includeLinkTargets: false,
-        );
-        if (text.trim().isNotEmpty) {
-          result.add(dom.Element.tag('axi-email-text')..text = text);
-        }
-        pending.clear();
-      }
-
-      for (final node in nodes) {
-        if (node is dom.Element && node.localName == 'blockquote') {
-          flush();
-          result.add(
-            dom.Element.tag('blockquote')..nodes.addAll(convert(node.nodes)),
-          );
-        } else if (node is dom.Element &&
-            node.querySelector('blockquote') != null) {
-          flush();
-          result.addAll(convert(node.nodes));
-        } else {
-          pending.add(node);
-        }
-      }
-      flush();
-      return result;
+  static String? _plainQuoteHtml(
+    String text,
+    List<({int start, int end})> ranges,
+    List<List<({int start, int end})>> nested,
+  ) {
+    if (ranges.isEmpty) return null;
+    final root = dom.Element.tag('div');
+    final stack = [root];
+    var cursor = 0;
+    var nodes = 0;
+    void appendText(String part) {
+      if (part.isEmpty) return;
+      stack.last.append(dom.Element.tag('axi-email-text')..text = part);
+      nodes++;
     }
 
-    final body = document.body!;
-    final nodes = convert(body.nodes);
-    body.nodes
-      ..clear()
-      ..addAll(nodes);
-    return document.outerHtml;
+    final indices = List.filled(nested.length, 0);
+    final leading =
+        ranges.length == 1 &&
+        text.substring(0, ranges.first.start).trim().isEmpty &&
+        text.substring(ranges.first.end).trim().isNotEmpty;
+    if (leading) {
+      appendText(
+        text
+            .substring(ranges.first.end)
+            .replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), ''),
+      );
+    }
+    for (final range in ranges) {
+      if (!leading) appendText(text.substring(cursor, range.start));
+      cursor = range.end;
+      final lines = text.substring(range.start, range.end).split('\n');
+      var offset = range.start;
+      var pending = <String>[];
+      for (final line in lines) {
+        final marker = _quotePrefix.firstMatch(line);
+        final rawPrefix = marker?.group(0);
+        var depth = rawPrefix == null ? 1 : '>'.allMatches(rawPrefix).length;
+        for (var i = 0; i < nested.length; i++) {
+          final intervals = nested[i];
+          while (indices[i] < intervals.length &&
+              intervals[indices[i]].end <= offset) {
+            indices[i]++;
+          }
+          if (indices[i] < intervals.length &&
+              intervals[indices[i]].start < offset + line.length &&
+              depth < i + 2) {
+            depth = i + 2;
+          }
+        }
+        if (depth > 32 || nodes > _maxParagraphNodes) return null;
+        if (stack.length != depth + 1) {
+          appendText(pending.join('\n'));
+          pending = [];
+          while (stack.length > depth + 1) {
+            stack.removeLast();
+          }
+          while (stack.length < depth + 1) {
+            final quote = dom.Element.tag('blockquote');
+            stack.last.append(quote);
+            stack.add(quote);
+            nodes++;
+          }
+        }
+        final lastMarker = rawPrefix?.lastIndexOf('>') ?? -1;
+        var start = lastMarker + 1;
+        if (lastMarker >= 0 &&
+            start < line.length &&
+            (line[start] == ' ' || line[start] == '\t')) {
+          start++;
+        }
+        pending.add(line.substring(start));
+        offset += line.length + 1;
+      }
+      appendText(pending.join('\n'));
+      stack.length = 1;
+    }
+    if (!leading) appendText(text.substring(cursor));
+    return root.outerHtml;
   }
 
   static String _plainBodyText(Message message, {String? html}) {
@@ -574,7 +599,7 @@ final class EmailTimelineBody {
   }
 
   static ({
-    List<({int start, int end})> marked,
+    List<List<({int start, int end})>> nested,
     List<({int start, int end})> folded,
   })?
   _htmlQuoteRangesInPlainText(
@@ -610,10 +635,49 @@ final class EmailTimelineBody {
       ),
     );
     if (folded == null) return null;
+    final literals =
+        _mapQuoteRanges(htmlWords, plainWords, htmlText.literalRanges) ??
+        const [];
+    final levels = <int, List<({int start, int end})>>{};
+    for (final entry in htmlText.quotes.entries) {
+      var depth = 1;
+      for (
+        var parent = entry.key.parent;
+        parent != null;
+        parent = parent.parent
+      ) {
+        if (parent.localName == 'blockquote') depth++;
+      }
+      if (depth > 1) (levels[depth] ??= []).add(entry.value);
+    }
     return (
-      marked: _mergeRanges(original, marked),
-      folded: _mergeRanges(original, folded),
+      nested: [
+        for (var depth = 2; depth < levels.length + 2; depth++)
+          _mapQuoteRanges(
+                htmlWords,
+                plainWords,
+                _mergeRanges(htmlText.text, levels[depth]!),
+              ) ??
+              const [],
+      ],
+      folded: _foldingRanges(
+        original,
+        history,
+        markedRanges: marked,
+        additionalRanges: folded,
+        literalRanges: [
+          for (final r in literals)
+            (start: _literalLineStart(original, r.start), end: r.end),
+        ],
+      ),
     );
+  }
+
+  static int _literalLineStart(String text, int start) {
+    final line = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+    return RegExp(r'^[ \t>]*$').hasMatch(text.substring(line, start))
+        ? line
+        : start;
   }
 
   static String? _foldPlainTextQuotesInHtml(
@@ -709,8 +773,9 @@ final class EmailTimelineBody {
             }
             node.nodes.insert(0, attribution);
             changed = true;
-          } else if (separator == null) {
-            parent.insertBefore(dom.Element.tag('br'), node);
+          } else {
+            node.nodes.insert(0, separator ?? dom.Element.tag('br'));
+            node.nodes.insert(0, attribution);
             changed = true;
           }
         }

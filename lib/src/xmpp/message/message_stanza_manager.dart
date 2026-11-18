@@ -750,6 +750,22 @@ StanzaErrorConditionData? _parseStanzaErrorCondition(mox.Stanza stanza) {
   return StanzaErrorConditionData(condition: condition, type: normalizedType);
 }
 
+final class RoomOccupantIdData implements mox.StanzaHandlerExtension {
+  const RoomOccupantIdData(this.id, {required this.valid});
+
+  factory RoomOccupantIdData.fromStanza(mox.Stanza stanza) {
+    final elements = stanza.findTags('occupant-id', xmlns: mox.occupantIdXmlns);
+    if (elements.isEmpty) return const RoomOccupantIdData(null, valid: true);
+    final id = elements.singleOrNull?.attributes['id'];
+    return id is String && id.trim().isNotEmpty && id == id.trim()
+        ? RoomOccupantIdData(id, valid: true)
+        : const RoomOccupantIdData(null, valid: false);
+  }
+
+  final String? id;
+  final bool valid;
+}
+
 final class LegacyOriginRetraction implements mox.StanzaHandlerExtension {
   const LegacyOriginRetraction();
 }
@@ -1000,6 +1016,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
   void _emitInboundGroupchatMucStanzaId(
     mox.Stanza stanza,
     MucUserItemData? item,
+    RoomOccupantIdData occupant,
   ) {
     final stanzaId = stanza.id?.trim();
     if (stanzaId == null || stanzaId.isEmpty) return;
@@ -1032,15 +1049,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     }
     final roomId = resolveRoomStanzaId(references, roomJid).id;
     if (roomId == null) return;
-    final occupantIds = stanza.findTags(
-      'occupant-id',
-      xmlns: mox.occupantIdXmlns,
-    );
-    if (occupantIds.length > 1) return;
-    final occupantId = occupantIds.singleOrNull?.attributes['id'];
-    if (occupantId != null && (occupantId is! String || occupantId.isEmpty)) {
-      return;
-    }
+    if (!occupant.valid) return;
     final originIds = stanza.findTags('origin-id', xmlns: mox.stableIdXmlns);
     if (originIds.length > 1) return;
     final originId = originIds.singleOrNull?.attributes['id'];
@@ -1049,7 +1058,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
       InboundGroupchatMucStanzaIdEvent(
         stanzaId: stanzaId,
         sender: sender,
-        occupantId: occupantId as String?,
+        occupantId: occupant.id,
         senderRealJid: item?.jid,
         originId: originId as String?,
         mucStanzaId: roomId,
@@ -1080,7 +1089,11 @@ class MessageStanzaManager extends mox.XmppManagerBase {
       state.extensions.set(mucUserItem);
     }
 
-    _emitInboundGroupchatMucStanzaId(stanza, mucUserItem);
+    if (stanza.type == _messageTypeGroupchat) {
+      final occupant = RoomOccupantIdData.fromStanza(stanza);
+      state.extensions.set(occupant);
+      _emitInboundGroupchatMucStanzaId(stanza, mucUserItem, occupant);
+    }
 
     if (_isMucInvite(stanza)) {
       state.done = true;

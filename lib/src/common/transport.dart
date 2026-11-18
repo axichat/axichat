@@ -28,7 +28,14 @@ extension MessageTransportBehavior on MessageTransport {
   bool get isEmail => this == MessageTransport.email;
 
   String? validatedAddress(String? address) => switch (this) {
-    MessageTransport.xmpp => validatedBareAddress(address),
+    MessageTransport.xmpp =>
+      validatedEmailAddress(address) != null &&
+              !sameNormalizedAddressValue(
+                validatedBareAddress(address),
+                address,
+              )
+          ? null
+          : validatedBareAddress(address),
     MessageTransport.email => validatedEmailAddress(address),
   };
 
@@ -109,6 +116,10 @@ MessageTransport? hintTransportForAddress(
   final domain = _hintDomainForAddress(address);
   if (domain == null || domain.isEmpty) {
     return null;
+  }
+  if (MessageTransport.xmpp.validatedAddress(address) == null &&
+      MessageTransport.email.validatedAddress(address) != null) {
+    return MessageTransport.email;
   }
   final extraXmppDomainHints = _normalizedHintDomains(xmppDomainHints);
   if (_matchesHintedDomain(domain, extraXmppDomainHints)) {

@@ -999,8 +999,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     required String accountAddress,
     bool provisional = false,
   }) async {
-    final account = validatedBareAddress(accountAddress)?.toLowerCase();
     final transport = target.configuredTransport;
+    final account = transport?.addressKey(accountAddress);
     if (account == null || transport == null) throw XmppMessageException();
     final sourceChat = target.chat;
     final String? peer;
@@ -1016,8 +1016,8 @@ class ChatsCubit extends Cubit<ChatsState> {
           stored.isDetachedArchive) {
         throw XmppMessageException();
       }
-      final owner = validatedBareAddress(stored.accountJid)?.toLowerCase();
-      peer = validatedBareAddress(stored.peerJid)?.toLowerCase();
+      final owner = transport.addressKey(stored.accountJid);
+      peer = transport.addressKey(stored.peerJid);
       if (owner == null || peer == null) throw XmppMessageException();
       if (owner == account) {
         final accounts = await conversationAccountChoices(
@@ -1044,7 +1044,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       }
       if (stored.type != ChatType.chat) throw XmppMessageException();
     } else {
-      peer = validatedBareAddress(target.address)?.toLowerCase();
+      peer = transport.addressKey(target.address);
       if (peer == null) throw XmppMessageException();
     }
     final Chat conversation;
@@ -1065,9 +1065,8 @@ class ChatsCubit extends Cubit<ChatsState> {
           provisional: provisional,
         );
     }
-    if (validatedBareAddress(conversation.accountJid)?.toLowerCase() !=
-            account ||
-        validatedBareAddress(conversation.peerJid)?.toLowerCase() != peer ||
+    if (transport.addressKey(conversation.accountJid) != account ||
+        transport.addressKey(conversation.peerJid) != peer ||
         (transport.isEmail
             ? !conversation.supportsEmail
             : !conversation.defaultTransport.isXmpp)) {

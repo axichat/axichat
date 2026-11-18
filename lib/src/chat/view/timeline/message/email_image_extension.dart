@@ -144,14 +144,11 @@ List<HtmlExtension> createEmailHtmlExtensions({
 }) {
   return <HtmlExtension>[
     if (collapseQuotes)
-      TagExtension(
-        tagsToExtend: {'blockquote'},
-        builder: (context) => _EmailQuotedBlock(
+      TagWrapExtension(
+        tagsToWrap: {'blockquote'},
+        builder: (child) => _EmailQuotedBlock(
           foregroundColor: quoteForegroundColor,
-          child: CssBoxWidget.withInlineSpanChildren(
-            children: context.inlineSpanChildren!,
-            style: context.style!,
-          ),
+          child: child,
         ),
       ),
     const EmailHtmlStructureExtension(),

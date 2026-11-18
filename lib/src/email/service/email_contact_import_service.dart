@@ -400,7 +400,14 @@ class EmailContactImportService {
         if (email == null) {
           continue;
         }
-        final List<String> candidates = _extractEmailCandidates(email);
+        final List<String> candidates = _extractEmailCandidates(
+          email,
+          xmpp: const [
+            _jidHeaderToken,
+            _jabberHeaderToken,
+            _xmppHeaderToken,
+          ].any(headers[emailIndex].toLowerCase().contains),
+        );
         if (candidates.isEmpty) {
           continue;
         }
@@ -477,7 +484,7 @@ class EmailContactImportService {
     return _HeaderlessRowParseResult(emails: emails, displayName: displayName);
   }
 
-  List<String> _extractEmailCandidates(String value) {
+  List<String> _extractEmailCandidates(String value, {bool xmpp = false}) {
     final String trimmed = value.trim();
     if (trimmed.isEmpty) {
       return const <String>[];
@@ -486,7 +493,7 @@ class EmailContactImportService {
     final String candidate = bracketed ?? trimmed;
     final Iterable<String> parts = candidate.split(_vcardEmailSplitExpression);
     return parts
-        .map(_normalizeImportedContactAddress)
+        .map((part) => _normalizeImportedContactAddress(part, xmpp: xmpp))
         .where((part) => part.isNotEmpty)
         .toList();
   }
@@ -515,7 +522,7 @@ class EmailContactImportService {
     return trimmed;
   }
 
-  String _normalizeImportedContactAddress(String value) {
+  String _normalizeImportedContactAddress(String value, {bool xmpp = false}) {
     final normalized = value.trim().toLowerCase();
     final stripped = _stripAddressScheme(value);
     final queryIndex = stripped.indexOf('?');
@@ -525,7 +532,7 @@ class EmailContactImportService {
                 !normalized.startsWith(_xmppPrefix))
         ? stripped
         : stripped.substring(_startIndex, queryIndex);
-    if (normalized.startsWith(_xmppPrefix)) {
+    if (xmpp || normalized.startsWith(_xmppPrefix)) {
       return normalizedAddressValueOrEmpty(validatedBareAddress(withoutQuery));
     }
     return normalizedAddressValueOrEmpty(withoutQuery);
@@ -653,7 +660,14 @@ class EmailContactImportService {
         if (value == null || value.trim().isEmpty) {
           continue;
         }
-        final List<String> emails = _splitVcardEmails(value);
+        final List<String> emails = _splitVcardEmails(
+          value,
+          xmpp: const {
+            _vcardJabberKey,
+            _vcardXmppKey,
+            _vcardJabberIdKey,
+          }.contains(_vcardFieldName(upper)),
+        );
         if (emails.isNotEmpty) {
           currentEmails.addAll(emails);
         }
@@ -766,14 +780,14 @@ class EmailContactImportService {
     return value.isEmpty ? null : value;
   }
 
-  List<String> _splitVcardEmails(String value) {
+  List<String> _splitVcardEmails(String value, {required bool xmpp}) {
     final String trimmed = value.trim();
     if (trimmed.isEmpty) {
       return const <String>[];
     }
     final Iterable<String> parts = trimmed.split(_vcardEmailSplitExpression);
     return parts
-        .map(_normalizeImportedContactAddress)
+        .map((part) => _normalizeImportedContactAddress(part, xmpp: xmpp))
         .where((part) => part.isNotEmpty)
         .toList();
   }

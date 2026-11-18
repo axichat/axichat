@@ -106,6 +106,7 @@ String? syntheticReplyHtmlBody({
 String emailQuotedTextHtml(String quotedText, {String? quoteStyle}) {
   final buffer = StringBuffer();
   var depth = 0;
+  var nodes = 0;
   for (final line in LineSplitter.split(quotedText.trim())) {
     var offset = 0;
     var lineDepth = 0;
@@ -127,6 +128,10 @@ String emailQuotedTextHtml(String quotedText, {String? quoteStyle}) {
       } else if (nextMarker > offset) {
         offset++;
       }
+    }
+    nodes += 2 + (lineDepth > depth ? lineDepth - depth : 0);
+    if (lineDepth > 32 || nodes > 5000) {
+      return '<pre>${const HtmlEscape(HtmlEscapeMode.element).convert(quotedText)}</pre>';
     }
     while (depth > lineDepth) {
       buffer.write('</blockquote>');
@@ -163,7 +168,24 @@ String emailReplyBody({required String body, String? htmlBody}) {
   final document = HtmlContentCodec.parseDocument(html);
   final root = document.body;
   if (root == null) return _emailReplyPlainBody(body);
-  final quotes = root.querySelectorAll('blockquote');
+  final quotes = <dom.Element>[];
+  final literal = <dom.Element>[];
+  var nodesLeft = 5000;
+  bool collect(dom.Node node, int depth) {
+    if (--nodesLeft < 0 || depth > 40) return false;
+    if (node is dom.Element) {
+      if (node.localName == 'blockquote') quotes.add(node);
+      if (node.localName == 'code' || node.localName == 'pre') {
+        literal.add(node);
+      }
+    }
+    for (final child in node.nodes) {
+      if (!collect(child, depth + 1)) return false;
+    }
+    return true;
+  }
+
+  if (!collect(root, 0)) return _emailReplyPlainBody(body);
   final history = <dom.Element>{...quotes};
   for (final quote in quotes) {
     var previous = quote.previousElementSibling;
@@ -183,15 +205,31 @@ String emailReplyBody({required String body, String? htmlBody}) {
     for (final node in history) {
       node.remove();
     }
+    var protectedMarker = '\uE000';
+    final originalText = root.text;
+    while (originalText.contains(protectedMarker)) {
+      protectedMarker += protectedMarker;
+    }
+    void protect(dom.Node node) {
+      if (node is dom.Text) {
+        node.text = node.text.replaceAll('>', protectedMarker);
+      } else {
+        for (final child in node.nodes) {
+          protect(child);
+        }
+      }
+    }
+
+    for (final node in literal) {
+      protect(node);
+    }
     final visible = HtmlContentCodec.toEmailBodyDisplayText(
       HtmlContentCodec.serializeHtml(root, childrenOnly: true),
       preserveParagraphs: body.isEmpty,
     );
-    return root.querySelector('code, pre') == null
-        ? _emailReplyPlainBody(visible)
-        : visible;
+    return _emailReplyPlainBody(visible).replaceAll(protectedMarker, '>');
   }
-  if (quotes.isEmpty && root.querySelector('code, pre') == null) {
+  if (quotes.isEmpty && literal.isEmpty) {
     return _emailReplyPlainBody(body);
   }
 
@@ -245,6 +283,22 @@ String emailReplyBody({required String body, String? htmlBody}) {
           code: code || node.localName == 'pre' || node.localName == 'code',
         )) {
           return false;
+        }
+      }
+      if (node.localName == 'a') {
+        final target = HtmlContentCodec.plainTextAnchorTarget(
+          node,
+          label: node.text,
+        );
+        if (target != null && body.contains(target)) {
+          if (!visit(
+            dom.Text(' $target'),
+            depth + 1,
+            quoted: quoted,
+            code: code,
+          )) {
+            return false;
+          }
         }
       }
       if (block) rendered.writeln();

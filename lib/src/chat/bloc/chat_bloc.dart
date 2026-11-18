@@ -1225,7 +1225,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sessionMode.allowsRemoteActivity && xmppService != null;
     return _withRosterContactAvailability(
       source.copyWith(
-
         canManageBlock:
             remoteActionsAvailable && xmppService.canManageChatBlock(chat),
       ),
@@ -1408,7 +1407,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required RfcEmailGroup? group,
   }) {
     if (group == null) {
-      final html = state.emailFullHtmlByDeltaId[message.deltaMsgId];
+      final html = _resolvedEmailHtmlBodyForMessage(message);
       return html == null ||
               message.retracted ||
               message.chatId != state.chat?.chatId

@@ -629,7 +629,9 @@ abstract class Message with _$Message implements Insertable<Message> {
       }
     }
 
-    final rawOccupantId = get<mox.OccupantIdData>()?.id.trim();
+    final rawOccupantId = isGroupChat
+        ? get<RoomOccupantIdData>()?.id
+        : get<mox.OccupantIdData>()?.id.trim();
     final occupantId = rawOccupantId == null || rawOccupantId.isEmpty
         ? null
         : rawOccupantId;
@@ -780,7 +782,10 @@ abstract class Message with _$Message implements Insertable<Message> {
       (effectiveSenderRealJid != null &&
           realJid != null &&
           !sameBareAddress(effectiveSenderRealJid, realJid)) ||
-      (occupantID != null && occupantId != null && occupantID != occupantId);
+      (occupantID != null &&
+          occupantID != senderJid &&
+          occupantId != null &&
+          occupantID != occupantId);
 
   bool canMergeRoomMessage(Message incoming) =>
       senderJid == incoming.senderJid &&

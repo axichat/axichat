@@ -428,6 +428,12 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
   });
 
+  Future<Set<String>> applyNativeEmailChatDeletion(
+    int accountId,
+    int nativeChatId, {
+    required Future<String?> Function() detachMappedChat,
+  });
+
   Future<ChatDeletionSelection> captureChatDeletion(String chatId);
   Future<void> deleteMessagesLocally({
     required ChatDeletionSelection selection,
@@ -583,7 +589,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Message>> getUndisplayedMessagesByDeltaChat({
     required int deltaAccountId,
     required int deltaChatId,
-    required int limit,
+    int? limit,
   });
 
   Future<Message?> getOldestUnreadEmailBackedMessageForChat(
@@ -744,7 +750,10 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> ensureEmailEncryptionStatusMarkerForChat(String chatId);
 
-  Future<int> countUnreadMessagesForChat(String jid);
+  Future<int> countUnreadMessagesForChat(
+    String jid, {
+    ({int accountId, int chatId})? excludeNativeChat,
+  });
 
   Future<int> repairUnreadCountForChat(String jid);
 
@@ -1196,6 +1205,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<DraftReplicaValue>> getDraftReplicaValues(String syncId);
 
   Future<List<DraftReplicaValue>> getAllDraftReplicaValues();
+  Stream<Map<String, String>> watchPendingDraftQuoteWithdrawals();
 
   Future<bool> draftCausalTokenIsCurrent({
     required int id,
@@ -3752,6 +3762,54 @@ ORDER BY
   }
 
   @override
+  Future<Set<String>> applyNativeEmailChatDeletion(
+    int accountId,
+    int nativeChatId, {
+    required Future<String?> Function() detachMappedChat,
+  }) async {
+    final affected = <String>{};
+    final orphanIds = await transaction(() async {
+      final metadata = <String>{};
+      final ids = await customSelect(
+        'SELECT DISTINCT chat_jid FROM messages WHERE delta_account_id = ? AND delta_chat_id = ?',
+        variables: [
+          Variable.withInt(accountId),
+          Variable.withInt(nativeChatId),
+        ],
+        readsFrom: {messages},
+      ).get();
+      for (final row in ids) {
+        final chatId = row.read<String>('chat_jid');
+        affected.add(chatId);
+        while (true) {
+          final selected =
+              await (select(messages)
+                    ..where(
+                      (m) =>
+                          m.chatId.equals(chatId) &
+                          m.deltaAccountId.equals(accountId) &
+                          m.deltaChatId.equals(nativeChatId) &
+                          const CustomExpression<int>(
+                            r"json_extract(pseudo_message_data, '$.emailNativeGroupId')",
+                          ).equals(nativeChatId),
+                    )
+                    ..limit(100))
+                  .get();
+          if (selected.isEmpty) break;
+          metadata.addAll(await _deleteMessageRows(chatId, selected));
+        }
+      }
+      final detached = await detachMappedChat();
+      if (detached != null) affected.add(detached);
+      return metadata;
+    });
+    for (final id in orphanIds) {
+      await _deleteFileMetadataIfOrphaned(id);
+    }
+    return affected;
+  }
+
+  @override
   Future<ChatDeletionSelection> captureChatDeletion(String chatId) =>
       transaction(() async {
         final chat = await getChat(chatId);
@@ -4961,26 +5019,28 @@ ORDER BY timestamp ASC, rowid ASC
   Future<List<Message>> getUndisplayedMessagesByDeltaChat({
     required int deltaAccountId,
     required int deltaChatId,
-    required int limit,
+    int? limit,
   }) {
-    if (deltaAccountId <= 0 || deltaChatId <= 0 || limit <= 0) {
+    if (deltaAccountId <= 0 ||
+        deltaChatId <= 0 ||
+        (limit != null && limit <= 0)) {
       return Future.value(const <Message>[]);
     }
-    return (select(messages)
-          ..where(
-            (tbl) =>
-                tbl.deltaAccountId.equals(deltaAccountId) &
-                tbl.deltaChatId.equals(deltaChatId) &
-                tbl.deltaMsgId.isNotNull() &
-                tbl.displayed.equals(false),
-          )
-          ..orderBy([
-            (tbl) => OrderingTerm.asc(tbl.timestamp),
-            (tbl) => OrderingTerm.asc(tbl.deltaMsgId),
-            (tbl) => OrderingTerm.asc(tbl.stanzaID),
-          ])
-          ..limit(limit))
-        .get();
+    final query = (select(messages)
+      ..where(
+        (tbl) =>
+            tbl.deltaAccountId.equals(deltaAccountId) &
+            tbl.deltaChatId.equals(deltaChatId) &
+            tbl.deltaMsgId.isNotNull() &
+            tbl.displayed.equals(false),
+      )
+      ..orderBy([
+        (tbl) => OrderingTerm.asc(tbl.timestamp),
+        (tbl) => OrderingTerm.asc(tbl.deltaMsgId),
+        (tbl) => OrderingTerm.asc(tbl.stanzaID),
+      ]));
+    if (limit != null) query.limit(limit);
+    return query.get();
   }
 
   @override
@@ -6901,6 +6961,7 @@ ORDER BY timestamp ASC, rowid ASC
       }
 
       if (persisted.retracted) {
+        await _withdrawSavedDraftQuotes(persisted);
         return result(MessageSaveChange.unchanged);
       }
 
@@ -7521,13 +7582,9 @@ LIMIT 1
       await update(draftReplicaValues).replace(redacted);
       return redacted;
     }
-    final actor = const Uuid().v5(
-      Namespace.url.value,
-      jsonEncode([
-        'urn:axi:drafts/quote-withdrawal',
-        head.itemId,
-        head.counter,
-      ]),
+    final actor = DraftReplicaValue.quoteWithdrawalActor(
+      head.itemId,
+      head.counter,
     );
     final successor = redacted.copyWith(
       actorId: actor,
@@ -8209,7 +8266,10 @@ WHERE delta_account_id = ?
   }
 
   @override
-  Future<int> countUnreadMessagesForChat(String jid) async {
+  Future<int> countUnreadMessagesForChat(
+    String jid, {
+    ({int accountId, int chatId})? excludeNativeChat,
+  }) async {
     final normalizedJid = jid.trim();
     if (normalizedJid.isEmpty) {
       return 0;
@@ -8228,6 +8288,11 @@ WHERE delta_account_id = ?
     var unreadCount = 0;
     final unreadEmailGroups = <String>{};
     for (final message in candidates) {
+      if (excludeNativeChat != null &&
+          message.deltaAccountId == excludeNativeChat.accountId &&
+          message.deltaChatId == excludeNativeChat.chatId) {
+        continue;
+      }
       if (!message.hasUnreadContent) {
         continue;
       }
@@ -8319,7 +8384,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 UPDATE messages
 SET occupant_i_d = ?
 WHERE chat_jid = ? AND stanza_i_d = ?
-  AND (occupant_i_d IS NULL OR trim(occupant_i_d) = '')
+  AND (occupant_i_d IS NULL OR trim(occupant_i_d) = '' OR occupant_i_d = sender_jid)
 ''',
         variables: [
           Variable<String>(normalizedOccupantID),
@@ -8605,6 +8670,21 @@ WHERE chat_jid = ? AND stanza_i_d = ?
           ]))
         .get();
   }
+
+  @override
+  Stream<Map<String, String>> watchPendingDraftQuoteWithdrawals() =>
+      customSelect(
+        'SELECT item_id, counter, draft_sync_id FROM draft_replica_values '
+        "WHERE publication_state = 'pending' AND "
+        r"json_extract(document, '$.quoteSnapshot.retracted') = 1",
+        readsFrom: {draftReplicaValues},
+      ).watch().map(
+        (rows) => {
+          for (final row in rows)
+            '${row.read<String>('item_id')}:${row.read<int>('counter')}': row
+                .read<String>('draft_sync_id'),
+        },
+      );
 
   @override
   Future<List<DraftReplicaValue>> getAllDraftReplicaValues() =>
@@ -9258,6 +9338,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       if (_replicasWithdrewQuote(otherValues, document) ||
           await _hasWithdrawnDraftSource(document)) {
         await _withdrawReplicaQuote(value);
+      } else if (document.quoteTarget?.snapshot?.retracted == true) {
+        for (final head in heads) {
+          final quote = head.document?.quoteTarget;
+          if (quote != null && document.quoteTarget!.isWithdrawalOf(quote)) {
+            await _withdrawReplicaQuote(head);
+          }
+        }
       }
     }
     return true;

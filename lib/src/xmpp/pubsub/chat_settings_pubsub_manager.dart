@@ -144,11 +144,11 @@ final class ChatSettingsSyncPayload {
     if (node.attributes['xmlns']?.toString() != chatSettingsPubSubNode) {
       return null;
     }
-    final addressKey = normalizedAddressKey(
+    final addressKey = normalizedAddressValue(
       node.attributes[_addressAttr]?.toString(),
     );
     final accountAttributePresent = node.attributes.containsKey(_accountAttr);
-    final accountJid = normalizedBareAddressValue(
+    final accountJid = normalizedAddressValue(
       node.attributes[_accountAttr]?.toString(),
     );
     final rawUpdatedAt = node.attributes[_updatedAtAttr]?.toString().trim();

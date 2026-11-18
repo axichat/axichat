@@ -1216,6 +1216,7 @@ dependencies = [
  "brotli",
  "deltachat",
  "deltachat_ffi",
+ "libc",
  "mailparse",
  "pgp",
  "serde_json",

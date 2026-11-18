@@ -116,6 +116,12 @@ Future<Contact?> selectRecipientAddress(
   BuildContext context,
   Contact target,
 ) async {
+  if (target.chatType == ChatType.chat && target.composeAddress == null) {
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+    return null;
+  }
   final candidate = target.asComposeAddress;
   if (!candidate.needsTransportSelection) return candidate;
   final address = candidate.composeAddress;
@@ -245,6 +251,33 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
 }) async {
+  final emailAvailable =
+      endpointConfig.smtpEnabled &&
+      MessageTransport.email.validatedAddress(address) != null;
+  final xmppAvailable =
+      endpointConfig.xmppEnabled &&
+      MessageTransport.xmpp.validatedAddress(address) != null;
+  if (!emailAvailable && !xmppAvailable) {
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+    return null;
+  }
+  if (!xmppAvailable) return MessageTransport.email;
+  if (!emailAvailable) {
+    if (endpointConfig.smtpEnabled &&
+        hintTransportForAddress(
+              address,
+              xmppDomainHints: {endpointConfig.domain, ...xmppDomainHints},
+            ) ==
+            MessageTransport.email) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+      return null;
+    }
+    return MessageTransport.xmpp;
+  }
   final known = await context.read<ChatsCubit>().knownRecipientTransport(
     address,
   );
@@ -252,15 +285,6 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   if (known != null &&
       hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
     return known;
-  }
-  if (endpointConfig.smtpEnabled && !endpointConfig.xmppEnabled) {
-    return Future.value(MessageTransport.email);
-  }
-  if (!endpointConfig.smtpEnabled && endpointConfig.xmppEnabled) {
-    return Future.value(MessageTransport.xmpp);
-  }
-  if (!endpointConfig.smtpEnabled && !endpointConfig.xmppEnabled) {
-    return Future.value();
   }
   final hinted =
       known ??

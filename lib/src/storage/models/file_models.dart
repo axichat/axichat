@@ -327,6 +327,12 @@ final class DraftRecipientData {
   final String role;
   final MessageTransport? transport;
 
+  bool get isUnresolvedAddressForTransport => switch (kind) {
+    DraftRecipientKind.address || DraftRecipientKind.legacy =>
+      transport != null && transport!.addressKey(displayAddress) == null,
+    _ => false,
+  };
+
   String get displayAddress => switch (kind) {
     DraftRecipientKind.address => address!,
     DraftRecipientKind.xmpp => peerJid!,
@@ -1261,7 +1267,7 @@ final class DraftRecipients {
           _ => false,
         },
       };
-      if (added) {
+      if (added || recipient.isUnresolvedAddressForTransport) {
         resolved.add(recipient);
       }
     }
@@ -1281,7 +1287,9 @@ final class DraftRecipients {
         DraftRecipientKind.address || DraftRecipientKind.legacy => null,
       };
       if (account == null) continue;
-      final validated = validatedBareAddress(account);
+      final validated = recipient.kind == DraftRecipientKind.email
+          ? validatedEmailAddress(account)
+          : validatedBareAddress(account);
       if (validated == null || !sameFullAddress(validated, account)) {
         throw StateError('Draft recipient has an invalid account address.');
       }
@@ -2553,6 +2561,24 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
   final List<String> attachmentMetadataIds;
   final String publicationState;
   final String? syncIssue;
+
+  static String quoteWithdrawalActor(String itemId, int counter) =>
+      const Uuid().v5(
+        Namespace.url.value,
+        jsonEncode(['urn:axi:drafts/quote-withdrawal', itemId, counter]),
+      );
+
+  bool get isQuoteWithdrawalSuccessor =>
+      counter == 1 &&
+      document?.quoteSnapshot?.retracted == true &&
+      causalContext.counters.entries.any(
+        (entry) =>
+            actorId ==
+            quoteWithdrawalActor(
+              itemIdFor(draftSyncId: draftSyncId, actorId: entry.key),
+              entry.value,
+            ),
+      );
 
   static String itemIdFor({
     required String draftSyncId,

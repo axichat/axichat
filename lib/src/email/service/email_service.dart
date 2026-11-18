@@ -10968,27 +10968,80 @@ class EmailService {
       chatId,
       accountId: accountId,
     );
-    if (messageIds.isEmpty) return;
+    final db = await _databaseBuilder();
+    final unread = await db.getUndisplayedMessagesByDeltaChat(
+      deltaAccountId: accountId,
+      deltaChatId: chatId,
+    );
+    final unreadById = {
+      for (final row in unread)
+        if (!row.displayed && row.deltaMsgId != null) row.deltaMsgId!: row,
+    };
+    final candidates = {...messageIds, ...unreadById.keys};
+    if (candidates.isEmpty) return;
     final statuses = await _transport
         .getMessageStatuses(
-          messageIds.toList(growable: false),
+          candidates.toList(growable: false),
           accountId: accountId,
         )
         .timeout(_foregroundFetchTimeout);
     if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
-    for (final status in statuses) {
-      if (!messageIds.contains(status.id) ||
-          status.chatId != chatId ||
-          status.isOutgoing ||
-          (status.state != DeltaMessageState.inNoticed &&
-              status.state != DeltaMessageState.inSeen)) {
-        continue;
+    final seenChats = <String>{};
+    final possiblyPosted = <String>{};
+    final suppressed = <int>{};
+    await db.transaction(() async {
+      for (final status in statuses) {
+        if (!candidates.contains(status.id) ||
+            status.chatId != chatId ||
+            status.isOutgoing ||
+            (status.state != DeltaMessageState.inNoticed &&
+                status.state != DeltaMessageState.inSeen)) {
+          continue;
+        }
+        final row = unreadById[status.id];
+        if (row != null && status.isIncomingSeen) {
+          final current = await db.getMessageByDeltaId(
+            status.id,
+            deltaAccountId: accountId,
+          );
+          if (current != null &&
+              current.deltaChatId == chatId &&
+              current.chatId == row.chatId) {
+            await db.markMessageDisplayed(
+              current.stanzaID,
+              chatId: current.chatId,
+            );
+            await db.markDeltaMessagesSeenSynced(
+              deltaMsgIds: [status.id],
+              deltaAccountId: accountId,
+            );
+            seenChats.add(current.chatId);
+            if (!messageIds.contains(status.id)) {
+              possiblyPosted.add(current.chatId);
+            }
+          }
+        }
+        suppressed.add(status.id);
       }
+      for (final id in seenChats) {
+        await db.repairUnreadCountForChat(id);
+      }
+    });
+    if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+    for (final id in suppressed) {
       _notificationQueue.dropMessage(
         chatId: chatId,
-        msgId: status.id,
+        msgId: id,
         accountId: accountId,
       );
+    }
+    for (final id in possiblyPosted) {
+      if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
+      if (await db.countUnreadMessagesForChat(id) == 0) {
+        await _notificationService?.dismissMessageNotification(
+          threadKey: _notificationThreadKey(id),
+        );
+      }
     }
   }
 
@@ -11050,7 +11103,12 @@ class EmailService {
       final db = await _databaseBuilder();
       return [
         for (final id in event.affectedChatIds)
-          if (await db.countUnreadMessagesForChat(id) == 0) id,
+          if (await db.countUnreadMessagesForChat(
+                id,
+                excludeNativeChat: (accountId: accountId, chatId: event.data1),
+              ) ==
+              0)
+            id,
       ];
     });
     for (final id in empty) {

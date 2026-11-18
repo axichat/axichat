@@ -3545,8 +3545,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (item.accountJid == null) {
         accountJid = principalJid;
       } else {
-        final address = validatedBareAddress(item.accountJid)?.toLowerCase();
-        if (address == null || sameBareAddress(address, principalJid)) {
+        final address = MessageTransport.email.addressKey(item.accountJid);
+        if (address == null ||
+            sameNormalizedAddressValue(address, principalJid)) {
           return null;
         }
         accountJid = address;
@@ -3670,7 +3671,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (chat.type == ChatType.note) return null;
     if (chat.type == ChatType.chat && chat.defaultTransport.isEmail) {
       final peer = _normalizeEmailConversationPeer(chat.peerJid);
-      final accountJid = validatedBareAddress(chat.accountJid)?.toLowerCase();
+      final accountJid = MessageTransport.email.addressKey(chat.accountJid);
       final principalJid = validatedBareAddress(myJid)?.toLowerCase();
       if (peer == null || accountJid == null || principalJid == null) {
         return null;
@@ -3713,9 +3714,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   String? _normalizeEmailConversationPeer(String? address) {
-    final normalized = address?.trim().toLowerCase();
-    if (normalized == null || normalized.isEmpty) return null;
-    return normalized.isValidEmailAddress ? normalized : null;
+    return MessageTransport.email.addressKey(address);
   }
 
   String? _normalizeBareChatJid(String jid) {

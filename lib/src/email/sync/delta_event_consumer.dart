@@ -25,6 +25,7 @@ import 'package:axichat/src/email/util/email_link_media_metadata.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/email/util/share_token_html.dart';
+import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -1202,6 +1203,7 @@ class DeltaEventConsumer {
       for (final entry in entriesByChatId.values) {
         if (cancelled()) return;
         final chatId = entry.chatId;
+        _deltaCoreChatCache.remove(chatId);
         if (await _isDeltaSystemChat(chatId)) {
           continue;
         }
@@ -2026,41 +2028,32 @@ class DeltaEventConsumer {
   Future<Set<String>> _handleChatDeleted(int chatId) async {
     if (chatId <= _deltaChatLastSpecialId) return {};
     final db = await _db();
-    return db.transaction(() async {
-      final chat = await db.getChatByDeltaChatId(
-        chatId,
-        accountId: _deltaAccountId,
-      );
-      final rows = await db.getMessagesByDeltaChat(
-        deltaAccountId: _deltaAccountId,
-        deltaChatId: chatId,
-      );
-      final byChat = <String, List<String>>{};
-      for (final message in rows) {
-        if (message.chatId != chat?.chatId) {
-          byChat.putIfAbsent(message.chatId, () => []).add(message.stanzaID);
-        }
-      }
-      for (final entry in byChat.entries) {
-        await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
-      }
-      if (chat != null) {
-        await db.deleteEmailChatAccount(
-          chatId: chat.chatId,
-          deltaAccountId: _deltaAccountId,
-          deltaChatId: chatId,
+    return db.applyNativeEmailChatDeletion(
+      _deltaAccountId,
+      chatId,
+      detachMappedChat: () async {
+        final chat = await db.getChatByDeltaChatId(
+          chatId,
+          accountId: _deltaAccountId,
         );
-        await _repairActiveDeltaChatReference(
-          chatId: chat.chatId,
-          removedDeltaChatId: chatId,
-          db: db,
-        );
-        if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
-          await db.removeChat(chat.chatId);
+        if (chat != null) {
+          await db.deleteEmailChatAccount(
+            chatId: chat.chatId,
+            deltaAccountId: _deltaAccountId,
+            deltaChatId: chatId,
+          );
+          await _repairActiveDeltaChatReference(
+            chatId: chat.chatId,
+            removedDeltaChatId: chatId,
+            db: db,
+          );
+          if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
+            await db.removeChat(chat.chatId);
+          }
         }
-      }
-      return {...byChat.keys, if (chat != null) chat.chatId};
-    });
+        return chat?.chatId;
+      },
+    );
   }
 
   Future<bool> _canRemoveDetachedEmailChat({
@@ -2719,7 +2712,18 @@ class DeltaEventConsumer {
       }
       if (existingByDeltaId != null) {
         existingState = 'existing';
-        final existing = existingByDeltaId;
+        var existing = existingByDeltaId;
+        if (!msg.isOutgoing &&
+            remote?.type == DeltaChatType.group &&
+            existing.pseudoMessageData?['emailNativeGroupId'] != chatId) {
+          existing = existing.copyWith(
+            pseudoMessageData: {
+              ...?existing.pseudoMessageData,
+              'emailNativeGroupId': chatId,
+            },
+          );
+          await db.updateMessage(existing);
+        }
         await _timedDeltaTraceStep(
           () => _logEmailPartDiagnostic(
             stage: 'ingest-existing-delta',
@@ -2810,10 +2814,12 @@ class DeltaEventConsumer {
           (elapsedMs) => timing.blocklistMs += elapsedMs,
         );
         if (blocked) {
-          await _timedDeltaTraceStep(
-            () => db.incrementEmailChatBlockCount(resolvedChat.chatId),
-            (elapsedMs) => timing.blocklistMs += elapsedMs,
-          );
+          if (source == 'incomingMsg') {
+            await _timedDeltaTraceStep(
+              () => db.incrementEmailChatBlockCount(resolvedChat.chatId),
+              (elapsedMs) => timing.blocklistMs += elapsedMs,
+            );
+          }
           result = 'blockedAddress';
           unreadStateResolved = true;
           return outcome(
@@ -2837,11 +2843,18 @@ class DeltaEventConsumer {
         acked: deliveryStatus.acked,
         displayed: deliveryStatus.displayed,
         deltaSeenSynced: msg.isIncomingSeen,
+        pseudoMessageData: !isOutgoing && remote?.type == DeltaChatType.group
+            ? {'emailNativeGroupId': chatId}
+            : null,
         deltaAccountId: deltaAccountId,
         deltaChatId: chatId,
         deltaMsgId: msg.id,
       );
       message = await _withProviderSpamState(message);
+      message = await _timedDeltaTraceStep(
+        () => _withReplyParent(db: db, message: message, msg: msg),
+        (elapsedMs) => timing.quoteMs += elapsedMs,
+      );
       message = await _timedDeltaTraceStep(
         () => _buildDeltaMessageContent(
           db: db,
@@ -2852,10 +2865,6 @@ class DeltaEventConsumer {
           timing: timing.content,
         ),
         (elapsedMs) => timing.contentMs += elapsedMs,
-      );
-      message = await _timedDeltaTraceStep(
-        () => _withReplyParent(db: db, message: message, msg: msg),
-        (elapsedMs) => timing.quoteMs += elapsedMs,
       );
       await _timedDeltaTraceStep(
         () => _logEmailPartDiagnostic(
@@ -5236,21 +5245,73 @@ class DeltaEventConsumer {
       html: rawHtml,
     );
     if (match == null) {
+      final parentId = message.replyStanzaId;
+      if (parentId == null ||
+          sameNormalizedAddressValue(message.senderJid, _selfJid)) {
+        return message;
+      }
+      final parent = await db.getMessageByStanzaID(
+        parentId,
+        chatId: message.chatId,
+      );
+      if (parent == null ||
+          parent.retracted ||
+          parent.deltaAccountId != deltaAccountId ||
+          parent.deltaMsgId == null ||
+          !sameNormalizedAddressValue(parent.senderJid, _selfJid)) {
+        return message;
+      }
+      final shareId = await db.getShareIdForDeltaMessage(
+        parent.deltaMsgId!,
+        deltaAccountId: deltaAccountId,
+      );
+      if (shareId == null) return message;
+      final token = (await db.getMessageShareById(shareId))?.subjectToken;
+      if (token != null &&
+          ShareTokenCodec.quotesFooter(rawBody, token) &&
+          await db.getShareIdForDeltaMessage(
+                msgId,
+                deltaAccountId: deltaAccountId,
+              ) ==
+              null) {
+        await db.insertMessageCopy(
+          shareId: shareId,
+          dcMsgId: msgId,
+          dcChatId: chatId,
+          dcAccountId: deltaAccountId,
+        );
+      }
       return message;
     }
     final share = await db.getMessageShareByToken(match.token);
     final cleanedHtml = ShareTokenHtmlCodec.stripInjectedToken(
       message.htmlBody,
     );
-    final sanitized = message.copyWith(
-      body: match.cleanedBody,
-      htmlBody: cleanedHtml,
-    );
+    String? body = match.cleanedBody;
     if (share != null) {
       final existingShareId = await db.getShareIdForDeltaMessage(
         msgId,
         deltaAccountId: deltaAccountId,
       );
+      if (existingShareId == share.shareId &&
+          share.subject != null &&
+          message.subject == share.subject &&
+          body == share.subject &&
+          sameNormalizedAddressValue(message.senderJid, _selfJid)) {
+        final saved = await db.getMessageByDeltaId(
+          msgId,
+          deltaAccountId: deltaAccountId,
+        );
+        if (saved != null &&
+            saved.chatId == message.chatId &&
+            saved.deltaChatId == chatId &&
+            saved.subject == share.subject &&
+            saved.body?.trim().isNotEmpty != true &&
+            sameNormalizedAddressValue(saved.senderJid, _selfJid) &&
+            HtmlContentCodec.toPlainText(saved.htmlBody ?? '').trim().isEmpty) {
+          body = saved.body;
+        }
+      }
       if (existingShareId == null) {
         await db.insertMessageCopy(
           shareId: share.shareId,
@@ -5260,22 +5321,14 @@ class DeltaEventConsumer {
         );
       }
     }
-    return sanitized;
+    return message.copyWith(body: body, htmlBody: cleanedHtml);
   }
 
   bool _isDeltaMessageMarkerId(int msgId) =>
       msgId == DeltaMessageId.marker1 || msgId == DeltaMessageId.dayMarker;
 
   Future<bool> _isDeltaSystemChat(int chatId) async {
-    final db = await _db();
     final remote = await _loadDeltaCoreChat(chatId);
-    final mapped = await db.getChatByDeltaChatId(
-      chatId,
-      accountId: _deltaAccountId,
-    );
-    if (mapped != null) {
-      return false;
-    }
     return _isDeltaCoreSystemChat(chatId: chatId, remote: remote);
   }
 
@@ -5312,7 +5365,7 @@ class DeltaEventConsumer {
       return chat;
     }
     final sender = validatedEmailAddress(message.senderAddress);
-    if (sender == null) {
+    if (sender == null || sender.isDeltaPlaceholderJid) {
       _log.fine(
         'Skipping native group message ${message.id} without a valid sender.',
       );
@@ -5340,7 +5393,8 @@ class DeltaEventConsumer {
     if (_mapChatType(remote.type) != ChatType.chat) {
       return true;
     }
-    return normalizedAddressValue(remote.contactAddress) == null;
+    final address = validatedEmailAddress(remote.contactAddress);
+    return address == null || address.isDeltaPlaceholderJid;
   }
 }
 

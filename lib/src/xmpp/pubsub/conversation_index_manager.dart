@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
@@ -94,7 +93,7 @@ final class ConvItem {
     this.hidden,
     this.mutedUntil,
   }) : kind = ConvItemKind.email,
-       peer = _normalizeEmailPeer(peer),
+       peer = _requiredEmailAddress(peer),
        accountJid = accountJid == null
            ? null
            : _requiredEmailAddress(accountJid);
@@ -172,8 +171,8 @@ final class ConvItem {
   }
 
   static String _requiredEmailAddress(String address) {
-    final normalized = validatedBareAddress(address)?.toLowerCase();
-    if (normalized == null || !normalized.isValidEmailAddress) {
+    final normalized = validatedEmailAddress(address)?.toLowerCase();
+    if (normalized == null) {
       throw const FormatException('Invalid email account address.');
     }
     return normalized;
@@ -291,8 +290,7 @@ final class ConvItem {
   static String? _parsePeerForKind(String rawPeer, ConvItemKind kind) {
     switch (kind) {
       case ConvItemKind.email:
-        final normalized = _normalizeEmailPeer(rawPeer);
-        return normalized.isValidEmailAddress ? normalized : null;
+        return validatedEmailAddress(rawPeer)?.toLowerCase();
       case ConvItemKind.direct:
       case ConvItemKind.group:
       case ConvItemKind.linked:

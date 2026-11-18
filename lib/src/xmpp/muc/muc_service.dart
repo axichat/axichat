@@ -1118,8 +1118,23 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  bool _roomDisclosesOccupantJids(String roomJid) =>
-      roomStateFor(roomJid)?.selfPresenceStatusCodes.contains('100') == true;
+  Future<List<String>?> _roomRetractionFeatures(String roomJid) async {
+    final query = await _fetchRoomDiscoQuery(roomJid, requireRoomSender: true);
+    if (query == null) return null;
+    final features = [
+      for (final child in query.findTags('feature'))
+        if (child.attributes['var'] case final String value) value,
+    ];
+    return features.contains(_mucDiscoFeature) ? features : null;
+  }
+
+  @override
+  bool _isCurrentRoomSelfOccupant(mox.JID from) {
+    final room = roomStateFor(from.toBare().toString());
+    return room != null &&
+        room.hasPresentSelfOccupant &&
+        room.isSelfOccupantId(from.toString());
+  }
 
   @override
   bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
@@ -2812,6 +2827,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     final roomState = roomStateFor(normalizedRoomJid);
     final occupantJid = roomState?.myOccupantJid?.trim();
     final occupant = roomState?.selfOccupant;
+    final key = occupant?.occupantId;
+    final wireOccupantId = key != null && !roomState!.isRoomNickOccupantId(key)
+        ? key
+        : null;
     final occupantNick = occupant?.nick.trim();
     final rememberedNick = _roomNicknameForKey(normalizedRoomJid)?.trim();
     final resolvedNick = occupantNick?.isNotEmpty == true
@@ -2822,7 +2841,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         roomState?.isRoomNickOccupantId(occupantJid) == true) {
       return MucActorIdentity.room(
         occupantJid: occupantJid,
-        occupantId: occupant?.occupantId,
+        occupantId: wireOccupantId,
         senderRealJid: accountBareJid,
       );
     }
@@ -2831,7 +2850,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
     return MucActorIdentity.room(
       occupantJid: '$normalizedRoomJid/$resolvedNick',
-      occupantId: occupant?.occupantId,
+      occupantId: wireOccupantId,
       senderRealJid: accountBareJid,
     );
   }
@@ -4729,6 +4748,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   Future<mox.XMLNode?> _fetchRoomInfoForm(String roomJid) async {
+    final query = await _fetchRoomDiscoQuery(roomJid);
+    return query?.firstTag(_dataFormTag, xmlns: _dataFormXmlns);
+  }
+
+  Future<mox.XMLNode?> _fetchRoomDiscoQuery(
+    String roomJid, {
+    bool requireRoomSender = false,
+  }) async {
     final stanza = mox.Stanza.iq(
       type: _iqTypeGet,
       to: roomJid,
@@ -4746,9 +4773,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (result.attributes[_iqTypeAttr]?.toString() != _iqTypeResult) {
       return null;
     }
-    final query = result.firstTag(_queryTag, xmlns: _discoInfoXmlns);
-    final form = query?.firstTag(_dataFormTag, xmlns: _dataFormXmlns);
-    return form;
+    if (requireRoomSender && result.attributes['from'] != roomJid) return null;
+    return result.firstTag(_queryTag, xmlns: _discoInfoXmlns);
   }
 
   Future<mox.XMLNode?> fetchRoomConfigurationForm(String roomJid) async {
