@@ -10617,7 +10617,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return customSelect(
       '''
 SELECT
-  chat_jid,
+  chat_id,
   message_reference_id,
   max(message_stanza_id) AS message_stanza_id,
   max(message_origin_id) AS message_origin_id,
@@ -10626,8 +10626,8 @@ SELECT
   count(*) AS pin_count,
   max(CASE WHEN pinner_jid = ? THEN 1 ELSE 0 END) AS pinned_by_self
 FROM message_pins
-WHERE chat_jid = ? AND active = 1
-GROUP BY chat_jid, message_reference_id
+WHERE chat_id = ? AND active = 1
+GROUP BY chat_id, message_reference_id
 ORDER BY pinned_at DESC, message_reference_id DESC
 ''',
       variables: [Variable<String>(selfPinnerJid), Variable<String>(chatId)],
@@ -10637,7 +10637,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
 
   PinnedMessageAggregate? _pinnedMessageAggregateFromRow(QueryRow row) {
     return PinnedMessageAggregate(
-      chatId: row.read<String>('chat_jid'),
+      chatId: row.read<String>('chat_id'),
       messageReferenceId: row.read<String>('message_reference_id'),
       messageStanzaId: row.read<String?>('message_stanza_id'),
       messageOriginId: row.read<String?>('message_origin_id'),
