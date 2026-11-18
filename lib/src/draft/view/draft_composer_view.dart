@@ -10,6 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
@@ -182,9 +183,11 @@ class DraftComposerView extends StatelessWidget {
     );
     final sectionSpacing = presentation.compact ? spacing.s : spacing.m;
     final smallGap = presentation.compact ? spacing.xs : spacing.s;
-    final fieldPadding = presentation.compact
+    final fieldPadding = presentation.compact || context.designMode.isRefined
         ? EdgeInsets.symmetric(
-            horizontal: context.designMode.isRefined ? spacing.m : spacing.s,
+            horizontal: context.designMode.isRefined
+                ? recipientHeaderTextInset(context)
+                : spacing.s,
             vertical: spacing.s,
           )
         : null;
@@ -276,9 +279,18 @@ class DraftComposerView extends StatelessWidget {
                           readOnly: !enabled,
                           retainInputConnectionOnReadOnly: true,
                           maxLines: 1,
-                          padding: context.designMode.isRefined
+                          padding: fieldPadding,
+                          constraints:
+                              fieldPadding == null ||
+                                  !context.designMode.isRefined
                               ? null
-                              : fieldPadding,
+                              : BoxConstraints(
+                                  minHeight: fieldPadding
+                                      .deflateSize(
+                                        Size(0, context.sizing.inputHeight),
+                                      )
+                                      .height,
+                                ),
                           textInputAction: TextInputAction.next,
                           onSubmitted: enabled
                               ? (_) => onSubjectSubmitted()
@@ -505,7 +517,7 @@ class DraftComposerView extends StatelessWidget {
                     ),
                 ],
               ),
-              SizedBox(height: sectionSpacing),
+              SizedBox(height: spacing.s),
             ],
           ),
         ),
@@ -513,13 +525,20 @@ class DraftComposerView extends StatelessWidget {
     );
     final Widget composer;
     if (presentation.fillsViewport) {
-      composer = _DraftComposerFillLayout(
-        minimumHeight: minimumContentHeight!,
-        prefix: prefix,
-        body: body,
-        bodyTools: bodyTools,
-        forwarded: forwarded,
-        suffix: suffix,
+      composer = SizedBox(
+        height: minimumContentHeight,
+        child: AxiPinnedScrollView(
+          fillViewport: true,
+          minimumViewportHeight: minimumContentHeight,
+          header: const SizedBox.shrink(),
+          body: _DraftComposerFillLayout(
+            prefix: prefix,
+            body: body,
+            bodyTools: bodyTools,
+            forwarded: forwarded,
+          ),
+          footer: suffix,
+        ),
       );
     } else {
       composer = Column(
@@ -603,202 +622,87 @@ class _DraftBodyUndoButtons extends StatelessWidget {
 
 class _DraftComposerFillLayout extends MultiChildRenderObjectWidget {
   _DraftComposerFillLayout({
-    required double minimumHeight,
     required Widget prefix,
     required Widget body,
     required Widget bodyTools,
     required Widget forwarded,
-    required Widget suffix,
-  }) : minimumHeight = minimumHeight,
-       assert(minimumHeight >= 0),
-       super(children: <Widget>[prefix, body, bodyTools, forwarded, suffix]);
-
-  final double minimumHeight;
+  }) : super(children: [prefix, body, bodyTools, forwarded]);
 
   @override
-  RenderObject createRenderObject(BuildContext context) {
-    return _RenderDraftComposerFillLayout(minimumHeight: minimumHeight);
-  }
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderDraftComposerFillLayout renderObject,
-  ) {
-    renderObject.minimumHeight = minimumHeight;
-  }
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDraftComposerFillLayout();
 }
 
 class _DraftComposerFillParentData extends ContainerBoxParentData<RenderBox> {}
 
 class _RenderDraftComposerFillLayout extends RenderBox
     with
-        ContainerRenderObjectMixin<RenderBox, _DraftComposerFillParentData>,
+        ContainerRenderObjectMixin<
+          RenderBox,
+          ContainerBoxParentData<RenderBox>
+        >,
         RenderBoxContainerDefaultsMixin<
           RenderBox,
-          _DraftComposerFillParentData
+          ContainerBoxParentData<RenderBox>
         > {
-  _RenderDraftComposerFillLayout({required double minimumHeight})
-    : _minimumHeight = minimumHeight;
-
-  double _minimumHeight;
-
-  double get minimumHeight => _minimumHeight;
-
-  set minimumHeight(double value) {
-    if (_minimumHeight == value) {
-      return;
-    }
-    _minimumHeight = value;
-    markNeedsLayout();
-  }
-
   @override
   void setupParentData(RenderBox child) {
-    if (child.parentData is! _DraftComposerFillParentData) {
+    if (child.parentData is! ContainerBoxParentData<RenderBox>) {
       child.parentData = _DraftComposerFillParentData();
     }
   }
 
-  BoxConstraints _constraintsForChild(
-    BoxConstraints constraints, {
-    double minHeight = 0,
-  }) {
-    return BoxConstraints(
-      minWidth: constraints.minWidth,
-      maxWidth: constraints.maxWidth,
-      minHeight: minHeight,
-      maxHeight: double.infinity,
+  Size _measure(BoxConstraints constraints, {required bool dry}) {
+    final prefix = firstChild!;
+    final body = childAfter(prefix)!;
+    final bodyTools = childAfter(body)!;
+    final forwarded = lastChild!;
+    final fullWidth = BoxConstraints.tightFor(width: constraints.maxWidth);
+    Size measure(RenderBox child, BoxConstraints childConstraints) {
+      if (dry) return child.getDryLayout(childConstraints);
+      child.layout(childConstraints, parentUsesSize: true);
+      return child.size;
+    }
+
+    final prefixHeight = measure(prefix, fullWidth).height;
+    final bodyToolsHeight = measure(bodyTools, fullWidth).height;
+    final forwardedHeight = measure(forwarded, fullWidth).height;
+    final bodyHeight = measure(
+      body,
+      fullWidth.copyWith(
+        minHeight: math.max(
+          0,
+          constraints.minHeight - prefixHeight - bodyToolsHeight,
+        ),
+      ),
+    ).height;
+    if (!dry) {
+      (prefix.parentData! as ContainerBoxParentData<RenderBox>).offset =
+          Offset.zero;
+      (body.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(
+        0,
+        prefixHeight,
+      );
+      (bodyTools.parentData! as ContainerBoxParentData<RenderBox>).offset =
+          Offset(0, prefixHeight + bodyHeight);
+      (forwarded.parentData! as ContainerBoxParentData<RenderBox>).offset =
+          Offset(0, prefixHeight + bodyHeight + bodyToolsHeight);
+    }
+    return constraints.constrain(
+      Size(
+        constraints.maxWidth,
+        prefixHeight + bodyHeight + bodyToolsHeight + forwardedHeight,
+      ),
     );
   }
 
   @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final prefix = firstChild;
-    final suffix = lastChild;
-    if (prefix == null || suffix == null || identical(prefix, suffix)) {
-      return constraints.constrain(Size.zero);
-    }
-    final body = childAfter(prefix);
-    final bodyTools = body == null ? null : childAfter(body);
-    final forwarded = bodyTools == null ? null : childAfter(bodyTools);
-    if (body == null ||
-        bodyTools == null ||
-        forwarded == null ||
-        childAfter(forwarded) != suffix) {
-      return constraints.constrain(Size.zero);
-    }
-    final childConstraints = _constraintsForChild(constraints);
-    final prefixSize = prefix.getDryLayout(childConstraints);
-    final bodyToolsSize = bodyTools.getDryLayout(childConstraints);
-    final forwardedSize = forwarded.getDryLayout(childConstraints);
-    final suffixSize = suffix.getDryLayout(childConstraints);
-    final targetHeight = math.max(minimumHeight, constraints.minHeight);
-    final bodyMinimumHeight = math.max(
-      0.0,
-      targetHeight -
-          prefixSize.height -
-          bodyToolsSize.height -
-          suffixSize.height,
-    );
-    final bodySize = body.getDryLayout(
-      _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
-    );
-    return constraints.constrain(
-      Size(
-        [
-          prefixSize,
-          bodySize,
-          bodyToolsSize,
-          forwardedSize,
-          suffixSize,
-        ].map((size) => size.width).reduce(math.max),
-        prefixSize.height +
-            bodySize.height +
-            bodyToolsSize.height +
-            forwardedSize.height +
-            suffixSize.height,
-      ),
-    );
-  }
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _measure(constraints, dry: true);
 
   @override
   void performLayout() {
-    final prefix = firstChild;
-    final suffix = lastChild;
-    assert(prefix != null && suffix != null && !identical(prefix, suffix));
-    final body = prefix == null ? null : childAfter(prefix);
-    final bodyTools = body == null ? null : childAfter(body);
-    final forwarded = bodyTools == null ? null : childAfter(bodyTools);
-    assert(
-      body != null &&
-          suffix != null &&
-          !identical(body, suffix) &&
-          forwarded != null &&
-          childAfter(forwarded) == suffix,
-    );
-    if (prefix == null ||
-        body == null ||
-        bodyTools == null ||
-        forwarded == null ||
-        suffix == null) {
-      size = constraints.constrain(Size.zero);
-      return;
-    }
-    final childConstraints = _constraintsForChild(constraints);
-    prefix.layout(childConstraints, parentUsesSize: true);
-    bodyTools.layout(childConstraints, parentUsesSize: true);
-    forwarded.layout(childConstraints, parentUsesSize: true);
-    suffix.layout(childConstraints, parentUsesSize: true);
-    final targetHeight = math.max(minimumHeight, constraints.minHeight);
-    final bodyMinimumHeight = math.max(
-      0.0,
-      targetHeight -
-          prefix.size.height -
-          bodyTools.size.height -
-          suffix.size.height,
-    );
-    body.layout(
-      _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
-      parentUsesSize: true,
-    );
-    size = constraints.constrain(
-      Size(
-        [
-          prefix,
-          body,
-          bodyTools,
-          forwarded,
-          suffix,
-        ].map((child) => child.size.width).reduce(math.max),
-        prefix.size.height +
-            body.size.height +
-            bodyTools.size.height +
-            forwarded.size.height +
-            suffix.size.height,
-      ),
-    );
-    final prefixParentData = prefix.parentData! as _DraftComposerFillParentData;
-    final bodyParentData = body.parentData! as _DraftComposerFillParentData;
-    final suffixParentData = suffix.parentData! as _DraftComposerFillParentData;
-    final bodyToolsParentData =
-        bodyTools.parentData! as _DraftComposerFillParentData;
-    final forwardedParentData =
-        forwarded.parentData! as _DraftComposerFillParentData;
-    prefixParentData.offset = Offset.zero;
-    bodyParentData.offset = Offset(0, prefix.size.height);
-    bodyToolsParentData.offset = Offset(
-      0,
-      prefix.size.height + body.size.height,
-    );
-    forwardedParentData.offset = Offset(
-      0,
-      bodyToolsParentData.offset.dy + bodyTools.size.height,
-    );
-    suffixParentData.offset = Offset(
-      0,
-      forwardedParentData.offset.dy + forwarded.size.height,
-    );
+    size = _measure(constraints, dry: false);
   }
 
   @override
@@ -1246,6 +1150,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
           AxiMenuAction(
             key: (pending.id, 'retry'),
             label: l10n.chatAttachmentRetry,
+            description: pending.errorMessage?.label(l10n),
             icon: LucideIcons.refreshCcw,
             onPressed: () => onRetry(pending),
           ),
@@ -1293,22 +1198,29 @@ class _DraftAttachmentsSection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.draftAttachmentsLabel,
-                      style: context.textTheme.fieldLabelSecondary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: context.designMode.isRefined
+                      ? recipientHeaderTextInset(context)
+                      : 0,
+                ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        l10n.draftAttachmentsLabel,
+                        style: context.textTheme.fieldLabelSecondary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: context.spacing.xs),
-                  Text(
-                    '${l10n.commonBulletSymbol}$attachmentCount',
-                    style: context.textTheme.metadata,
-                  ),
-                ],
+                    SizedBox(width: context.spacing.xs),
+                    Text(
+                      '${l10n.commonBulletSymbol}$attachmentCount',
+                      style: context.textTheme.metadata,
+                    ),
+                  ],
+                ),
               ),
             ),
             SizedBox(width: context.spacing.xs),

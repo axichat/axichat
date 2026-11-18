@@ -130,3 +130,6 @@ class ChipsBarCountBadge extends StatelessWidget {
     );
   }
 }
+
+double recipientHeaderTextInset(BuildContext context) =>
+    context.sizing.menuItemIconSize + context.spacing.xxs;

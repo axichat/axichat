@@ -752,249 +752,244 @@ class DraftFormState extends State<DraftForm> {
                 final autovalidateMode = _showValidationMessages
                     ? AutovalidateMode.always
                     : AutovalidateMode.disabled;
-                return SingleChildScrollView(
-                  padding: widget.minimumContentHeight == null
-                      ? EdgeInsets.only(
-                          bottom: MediaQuery.viewPaddingOf(context).bottom,
-                        )
-                      : EdgeInsets.only(
-                          bottom:
-                              MediaQuery.viewPaddingOf(context).bottom +
-                              MediaQuery.viewInsetsOf(context).bottom +
-                              context.spacing.l,
-                        ),
-                  child: Form(
-                    key: _formKey,
-                    autovalidateMode: autovalidateMode,
-                    child: BlocConsumer<DraftCubit, DraftState>(
-                      listener: (context, state) {
-                        if (state is DraftSending) {
-                          if (state.ownerId == _sendOwnerId && mounted) {
-                            setState(() {
-                              _sendErrorMessage = null;
-                              if (!state.preparing) {
-                                _pendingAttachments = _pendingAttachments
-                                    .map(
-                                      (pending) => pending.copyWith(
-                                        status:
-                                            PendingAttachmentStatus.uploading,
-                                        clearErrorMessage: true,
-                                      ),
-                                    )
-                                    .toList();
-                              }
-                            });
-                          }
-                        } else if (state is DraftFailure) {
-                          if (state.ownerId != _sendOwnerId) return;
-                          if (mounted) {
-                            setState(() {
-                              _sendErrorMessage = _draftFailureMessage(
-                                state.type,
-                                l10n,
-                              );
-                            });
-                          }
+                final form = Form(
+                  key: _formKey,
+                  autovalidateMode: autovalidateMode,
+                  child: BlocConsumer<DraftCubit, DraftState>(
+                    listener: (context, state) {
+                      if (state is DraftSending) {
+                        if (state.ownerId == _sendOwnerId && mounted) {
+                          setState(() {
+                            _sendErrorMessage = null;
+                            if (!state.preparing) {
+                              _pendingAttachments = _pendingAttachments
+                                  .map(
+                                    (pending) => pending.copyWith(
+                                      status: PendingAttachmentStatus.uploading,
+                                      clearErrorMessage: true,
+                                    ),
+                                  )
+                                  .toList();
+                            }
+                          });
                         }
-                      },
-                      builder: (context, state) {
-                        final sendFlowActive =
-                            _preparingSend ||
-                            state.isSendingOwner(_sendOwnerId);
-                        final enabled =
-                            !widget.reopening &&
-                            !sendFlowActive &&
-                            !_savingDraft &&
-                            !_discardingDraft &&
-                            !_duplicatingDraft;
-                        final editable = enabled;
-                        final bodyText = _bodyTextController.text.trim();
-                        final subjectText = _subjectTextController.text.trim();
-                        final pendingAttachments = _pendingAttachments;
-                        final hasAttachments = pendingAttachments.isNotEmpty;
-                        final hasForwardedBlocks = _forwardedBlocks.isNotEmpty;
-                        final hasQuoteTarget = widget.quoteTarget != null;
-                        final hasPreparingAttachments = pendingAttachments.any(
-                          (pending) => pending.isPreparing,
-                        );
-                        final activeRecipients = _recipients.includedRecipients;
-                        final hasActiveRecipients = activeRecipients.isNotEmpty;
-                        final hasEmailRecipients =
-                            activeRecipients.hasEmailRecipients;
-                        final hasContent = _hasContent();
-                        final recipientCount = activeRecipients.length;
-                        var effectiveRecipientCount =
-                            recipientCount - widget.recipientCountAdjustment;
-                        if (effectiveRecipientCount < 0) {
-                          effectiveRecipientCount = 0;
-                        }
-                        final recipientOnlyDraftAllowed =
-                            effectiveRecipientCount > 0;
-                        final canSave =
-                            editable &&
-                            _recipients.canSaveDraft &&
-                            (recipientOnlyDraftAllowed ||
-                                _hasMeaningfulBodyText(bodyText) ||
-                                subjectText.isNotEmpty ||
-                                hasQuoteTarget ||
-                                hasAttachments ||
-                                hasForwardedBlocks);
-                        final canDiscard =
-                            enabled &&
-                            (id != null ||
-                                recipientOnlyDraftAllowed ||
-                                _hasMeaningfulBodyText(bodyText) ||
-                                subjectText.isNotEmpty ||
-                                hasQuoteTarget ||
-                                hasAttachments ||
-                                hasForwardedBlocks);
-                        final sendBlocker =
-                            activeRecipients.any(
-                              (recipient) => !recipient.available,
-                            )
-                            ? l10n.chatComposerDraftRecipientsUnavailable
-                            : _sendValidationMessage(
-                                hasActiveRecipients: hasActiveRecipients,
-                                hasContent: hasContent,
-                                emailRecipientsUnavailable:
-                                    !endpointConfig.smtpEnabled &&
-                                    hasEmailRecipients,
-                              );
-                        final bool showSendBlockerMessage =
-                            _showValidationMessages &&
-                            sendBlocker != null &&
-                            sendBlocker != l10n.draftNoRecipients;
-                        final String? sendErrorMessage = _sendErrorMessage;
-                        final readyToSend =
-                            editable &&
-                            sendBlocker == null &&
-                            !_addingAttachment &&
-                            !_loadingAttachments &&
-                            !hasPreparingAttachments;
-                        final bool showAutosaveHint =
-                            !_hasPendingRecipientInput &&
-                            _autosaveEnabled &&
-                            _lastAutosaveAt != null &&
-                            _sameDraftSignature(
-                              _lastSavedSignature,
-                              _currentDraftSignature(),
+                      } else if (state is DraftFailure) {
+                        if (state.ownerId != _sendOwnerId) return;
+                        if (mounted) {
+                          setState(() {
+                            _sendErrorMessage = _draftFailureMessage(
+                              state.type,
+                              l10n,
                             );
-                        return DraftComposerView(
-                          presentation: widget.minimumContentHeight == null
-                              ? DraftComposerPresentation.standalone
-                              : DraftComposerPresentation.standaloneMobile,
-                          minimumContentHeight: widget.minimumContentHeight,
-                          enabled: editable,
-                          showValidationMessages: _showValidationMessages,
-                          recipients: _recipients,
-                          recipientInputController: _recipientInputController,
-                          recipientInputFocusNode: _recipientInputFocusNode,
-                          recipientInputError: _hasPendingRecipientInput
-                              ? (_showPendingRecipientError
-                                    ? l10n.composerPendingRecipientRequired
-                                    : l10n.composerPendingRecipientUnsaved)
-                              : null,
-                          availableChats: chats,
-                          rosterItems: rosterItems,
-                          databaseSuggestionAddresses:
-                              chatsState.recipientAddressSuggestions,
-                          selfJid: selfJid,
-                          selfIdentity: selfIdentity,
-                          latestStatuses: _latestEmailRecipientStatuses,
-                          collapsedRecipientsByDefault: false,
-                          suggestionAddresses: widget.suggestionAddresses,
-                          suggestionDomains: widget.suggestionDomains,
-                          recipientAddError: _recipientAddError,
-                          onRecipientAdded: _handleRecipientAdded,
-                          onRecipientRemoved: _handleRecipientRemoved,
-                          subjectController: _subjectTextController,
-                          subjectFocusNode: _subjectFocusNode,
-                          bodyController: _bodyTextController,
-                          bodyFocusNode: _bodyFocusNode,
-                          bodyUndoController: _bodyUndoController,
-                          onSubjectSubmitted: _bodyFocusNode.requestFocus,
-                          forwardedPreview: _forwardedBlocks.isEmpty
-                              ? null
-                              : _DraftForwardedPreview(
-                                  blocks: _forwardedBlocks,
-                                  enabled: editable,
-                                  baseFontSize:
-                                      settingsState.messageTextSize.fontSize,
-                                  showImages: _forwardPreviewShowImages,
-                                  originalContentUnblocked:
-                                      _forwardPreviewUnblockedOriginal,
-                                  onShowImages: _handleForwardShowImages,
-                                  onUnblockOriginal:
-                                      _handleForwardUnblockOriginal,
-                                  onConvert: _handleForwardConvert,
-                                  onRestore: _handleForwardRestore,
-                                  onLinkTap: (url) => unawaited(
-                                    _handleForwardPreviewLinkTap(url),
-                                  ),
+                          });
+                        }
+                      }
+                    },
+                    builder: (context, state) {
+                      final sendFlowActive =
+                          _preparingSend || state.isSendingOwner(_sendOwnerId);
+                      final enabled =
+                          !widget.reopening &&
+                          !sendFlowActive &&
+                          !_savingDraft &&
+                          !_discardingDraft &&
+                          !_duplicatingDraft;
+                      final editable = enabled;
+                      final bodyText = _bodyTextController.text.trim();
+                      final subjectText = _subjectTextController.text.trim();
+                      final pendingAttachments = _pendingAttachments;
+                      final hasAttachments = pendingAttachments.isNotEmpty;
+                      final hasForwardedBlocks = _forwardedBlocks.isNotEmpty;
+                      final hasQuoteTarget = widget.quoteTarget != null;
+                      final hasPreparingAttachments = pendingAttachments.any(
+                        (pending) => pending.isPreparing,
+                      );
+                      final activeRecipients = _recipients.includedRecipients;
+                      final hasActiveRecipients = activeRecipients.isNotEmpty;
+                      final hasEmailRecipients =
+                          activeRecipients.hasEmailRecipients;
+                      final hasContent = _hasContent();
+                      final recipientCount = activeRecipients.length;
+                      var effectiveRecipientCount =
+                          recipientCount - widget.recipientCountAdjustment;
+                      if (effectiveRecipientCount < 0) {
+                        effectiveRecipientCount = 0;
+                      }
+                      final recipientOnlyDraftAllowed =
+                          effectiveRecipientCount > 0;
+                      final canSave =
+                          editable &&
+                          _recipients.canSaveDraft &&
+                          (recipientOnlyDraftAllowed ||
+                              _hasMeaningfulBodyText(bodyText) ||
+                              subjectText.isNotEmpty ||
+                              hasQuoteTarget ||
+                              hasAttachments ||
+                              hasForwardedBlocks);
+                      final canDiscard =
+                          enabled &&
+                          (id != null ||
+                              recipientOnlyDraftAllowed ||
+                              _hasMeaningfulBodyText(bodyText) ||
+                              subjectText.isNotEmpty ||
+                              hasQuoteTarget ||
+                              hasAttachments ||
+                              hasForwardedBlocks);
+                      final sendBlocker =
+                          activeRecipients.any(
+                            (recipient) => !recipient.available,
+                          )
+                          ? l10n.chatComposerDraftRecipientsUnavailable
+                          : _sendValidationMessage(
+                              hasActiveRecipients: hasActiveRecipients,
+                              hasContent: hasContent,
+                              emailRecipientsUnavailable:
+                                  !endpointConfig.smtpEnabled &&
+                                  hasEmailRecipients,
+                            );
+                      final bool showSendBlockerMessage =
+                          _showValidationMessages &&
+                          sendBlocker != null &&
+                          sendBlocker != l10n.draftNoRecipients;
+                      final String? sendErrorMessage = _sendErrorMessage;
+                      final readyToSend =
+                          editable &&
+                          sendBlocker == null &&
+                          !_addingAttachment &&
+                          !_loadingAttachments &&
+                          !hasPreparingAttachments;
+                      final bool showAutosaveHint =
+                          !_hasPendingRecipientInput &&
+                          _autosaveEnabled &&
+                          _lastAutosaveAt != null &&
+                          _sameDraftSignature(
+                            _lastSavedSignature,
+                            _currentDraftSignature(),
+                          );
+                      return DraftComposerView(
+                        presentation: widget.minimumContentHeight == null
+                            ? DraftComposerPresentation.standalone
+                            : DraftComposerPresentation.standaloneMobile,
+                        minimumContentHeight: widget.minimumContentHeight,
+                        enabled: editable,
+                        showValidationMessages: _showValidationMessages,
+                        recipients: _recipients,
+                        recipientInputController: _recipientInputController,
+                        recipientInputFocusNode: _recipientInputFocusNode,
+                        recipientInputError: _hasPendingRecipientInput
+                            ? (_showPendingRecipientError
+                                  ? l10n.composerPendingRecipientRequired
+                                  : l10n.composerPendingRecipientUnsaved)
+                            : null,
+                        availableChats: chats,
+                        rosterItems: rosterItems,
+                        databaseSuggestionAddresses:
+                            chatsState.recipientAddressSuggestions,
+                        selfJid: selfJid,
+                        selfIdentity: selfIdentity,
+                        latestStatuses: _latestEmailRecipientStatuses,
+                        collapsedRecipientsByDefault: false,
+                        suggestionAddresses: widget.suggestionAddresses,
+                        suggestionDomains: widget.suggestionDomains,
+                        recipientAddError: _recipientAddError,
+                        onRecipientAdded: _handleRecipientAdded,
+                        onRecipientRemoved: _handleRecipientRemoved,
+                        subjectController: _subjectTextController,
+                        subjectFocusNode: _subjectFocusNode,
+                        bodyController: _bodyTextController,
+                        bodyFocusNode: _bodyFocusNode,
+                        bodyUndoController: _bodyUndoController,
+                        onSubjectSubmitted: _bodyFocusNode.requestFocus,
+                        forwardedPreview: _forwardedBlocks.isEmpty
+                            ? null
+                            : _DraftForwardedPreview(
+                                blocks: _forwardedBlocks,
+                                enabled: editable,
+                                baseFontSize:
+                                    settingsState.messageTextSize.fontSize,
+                                showImages: _forwardPreviewShowImages,
+                                originalContentUnblocked:
+                                    _forwardPreviewUnblockedOriginal,
+                                onShowImages: _handleForwardShowImages,
+                                onUnblockOriginal:
+                                    _handleForwardUnblockOriginal,
+                                onConvert: _handleForwardConvert,
+                                onRestore: _handleForwardRestore,
+                                onLinkTap: (url) => unawaited(
+                                  _handleForwardPreviewLinkTap(url),
                                 ),
-                          banner: _partialSendNoticeVisible
-                              ? _DraftPartialSendBanner(banner: widget.banner)
-                              : widget.banner,
-                          subjectTrailing: widget.subjectTrailing,
-                          loadingAttachments: _loadingAttachments,
-                          loadingAttachmentCount: _normalizedMetadataIds([
-                            ...widget.attachmentMetadataIds,
-                            ...widget.forwardedSourceAttachmentMetadataIds,
-                          ]).length,
-                          attachments: _pendingAttachments,
-                          addingAttachment: _addingAttachment,
-                          onAddAttachment: _handleAttachmentAdded,
-                          onAttachmentsDropped:
-                              editable &&
-                                  !_addingAttachment &&
-                                  !_loadingAttachments &&
-                                  !hasPreparingAttachments
-                              ? _handleAttachmentsDropped
-                              : null,
-                          onAttachmentRetry: _handlePendingAttachmentRetry,
-                          onAttachmentRemove: _handlePendingAttachmentRemoved,
-                          onAttachmentPressed: _handlePendingAttachmentPressed,
-                          onAttachmentPreview: _showAttachmentPreview,
-                          readyToSend: readyToSend,
-                          sending: sendFlowActive,
-                          disabledSendReason: sendBlocker,
-                          onSendPressed: readyToSend ? _handleSendDraft : null,
-                          showSendBlockerMessage: showSendBlockerMessage,
-                          sendBlockerMessage: sendBlocker,
-                          sendErrorMessage: sendBlocker == null
-                              ? sendErrorMessage
-                              : null,
-                          showSendingStatus: sendFlowActive,
-                          showAutosaveHint: showAutosaveHint,
-                          autosaveEnabled: _autosaveEnabled,
-                          autosaveSaving: _autosaveInFlight,
-                          autosaveUpdating: _updatingAutosavePreference,
-                          onAutosaveChanged: _recipients.canSaveDraft
-                              ? _handleAutosaveEnabledChanged
-                              : null,
-                          canDiscard: canDiscard,
-                          canSave: canSave,
-                          canDuplicate:
-                              canSave &&
-                              state.isCurrentDraft(
-                                draftId: id,
-                                causalToken: _baseCausalToken,
                               ),
-                          onDiscardPressed: _handleDiscard,
-                          onSavePressed: _handleSaveDraft,
-                          onDuplicatePressed: _handleDuplicateDraft,
-                          onTaskDropped:
-                              editable &&
-                                  !_addingAttachment &&
-                                  !_loadingAttachments &&
-                                  !hasPreparingAttachments
-                              ? _handleTaskDrop
-                              : null,
-                          tapRegionGroup: _recipientTextInputTapRegionGroup,
-                        );
-                      },
-                    ),
+                        banner: _partialSendNoticeVisible
+                            ? _DraftPartialSendBanner(banner: widget.banner)
+                            : widget.banner,
+                        subjectTrailing: widget.subjectTrailing,
+                        loadingAttachments: _loadingAttachments,
+                        loadingAttachmentCount: _normalizedMetadataIds([
+                          ...widget.attachmentMetadataIds,
+                          ...widget.forwardedSourceAttachmentMetadataIds,
+                        ]).length,
+                        attachments: _pendingAttachments,
+                        addingAttachment: _addingAttachment,
+                        onAddAttachment: _handleAttachmentAdded,
+                        onAttachmentsDropped:
+                            editable &&
+                                !_addingAttachment &&
+                                !_loadingAttachments &&
+                                !hasPreparingAttachments
+                            ? _handleAttachmentsDropped
+                            : null,
+                        onAttachmentRetry: _handlePendingAttachmentRetry,
+                        onAttachmentRemove: _handlePendingAttachmentRemoved,
+                        onAttachmentPressed: _handlePendingAttachmentPressed,
+                        onAttachmentPreview: _showAttachmentPreview,
+                        readyToSend: readyToSend,
+                        sending: sendFlowActive,
+                        disabledSendReason: sendBlocker,
+                        onSendPressed: readyToSend ? _handleSendDraft : null,
+                        showSendBlockerMessage: showSendBlockerMessage,
+                        sendBlockerMessage: sendBlocker,
+                        sendErrorMessage: sendBlocker == null
+                            ? sendErrorMessage
+                            : null,
+                        showSendingStatus: sendFlowActive,
+                        showAutosaveHint: showAutosaveHint,
+                        autosaveEnabled: _autosaveEnabled,
+                        autosaveSaving: _autosaveInFlight,
+                        autosaveUpdating: _updatingAutosavePreference,
+                        onAutosaveChanged: _recipients.canSaveDraft
+                            ? _handleAutosaveEnabledChanged
+                            : null,
+                        canDiscard: canDiscard,
+                        canSave: canSave,
+                        canDuplicate:
+                            canSave &&
+                            state.isCurrentDraft(
+                              draftId: id,
+                              causalToken: _baseCausalToken,
+                            ),
+                        onDiscardPressed: _handleDiscard,
+                        onSavePressed: _handleSaveDraft,
+                        onDuplicatePressed: _handleDuplicateDraft,
+                        onTaskDropped:
+                            editable &&
+                                !_addingAttachment &&
+                                !_loadingAttachments &&
+                                !hasPreparingAttachments
+                            ? _handleTaskDrop
+                            : null,
+                        tapRegionGroup: _recipientTextInputTapRegionGroup,
+                      );
+                    },
                   ),
+                );
+                if (widget.minimumContentHeight != null) {
+                  return form;
+                }
+                return SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewPaddingOf(context).bottom,
+                  ),
+                  child: form,
                 );
               },
             );

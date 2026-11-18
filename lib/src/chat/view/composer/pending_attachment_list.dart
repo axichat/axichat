@@ -222,6 +222,7 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
               AxiMenuAction(
                 key: (pending.id, 'retry'),
                 label: l10n.chatAttachmentRetry,
+                description: pending.errorMessage?.label(l10n),
                 icon: LucideIcons.refreshCw,
                 onPressed: widget.onRetry,
               ),
@@ -240,7 +241,11 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
     final interactive = Semantics(
       hint: [
         if (pending.status != PendingAttachmentStatus.queued)
-          _statusLabel(pending.status, l10n),
+          if (pending.status == PendingAttachmentStatus.failed)
+            pending.errorMessage?.label(l10n) ??
+                _statusLabel(pending.status, l10n)
+          else
+            _statusLabel(pending.status, l10n),
         if (actions.isNotEmpty) l10n.chatAttachmentMenuHint,
       ].join('. '),
       child: AttachmentPreviewTapTarget(
@@ -429,8 +434,9 @@ class _PendingFileAttachment extends StatelessWidget {
                             color: colors.mutedForeground,
                           ),
                         ),
-                        if (pending.status !=
-                            PendingAttachmentStatus.queued) ...[
+                        if (!isFailed &&
+                            pending.status !=
+                                PendingAttachmentStatus.queued) ...[
                           SizedBox(width: spacing.xs),
                           PendingAttachmentStatusInlineBadge(
                             status: pending.status,
@@ -438,6 +444,14 @@ class _PendingFileAttachment extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (isFailed)
+                      Text(
+                        pending.errorMessage?.label(context.l10n) ??
+                            context.l10n.chatAttachmentStatusFailed,
+                        style: context.textTheme.metadata.copyWith(
+                          color: context.colorScheme.destructive,
+                        ),
+                      ),
                   ],
                 ),
               ),

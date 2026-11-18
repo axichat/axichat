@@ -553,7 +553,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   focusNode: _focusNode,
                                   tapRegionGroup: _tapRegionGroup,
                                   fieldOuterPadding: spacing.s,
-                                  fieldInnerPadding: spacing.m,
+                                  fieldInnerPadding:
+                                      recipientHeaderTextInset(context) -
+                                      spacing.s,
                                   backgroundColor: barBackground,
                                   avatarPathsByJid: avatarPathsByJid,
                                   selfIdentity: widget.selfIdentity,

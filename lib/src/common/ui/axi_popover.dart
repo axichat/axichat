@@ -339,9 +339,14 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _inputPopoverAnimation.duration = context.reduceOrnamentalMotion
-        ? Duration.zero
-        : context.motion.composerBannerTransitionDuration;
+    _inputPopoverAnimation
+      ..duration = context.reduceOrnamentalMotion
+          ? Duration.zero
+          : resolveFadeScaleDuration(context)
+      ..reverseDuration = context.reduceOrnamentalMotion
+          ? Duration.zero
+          : widget.reverseDuration ??
+                ShadTheme.of(context).popoverTheme.reverseDuration;
     widget.controller._ownerView = View.of(context);
     _outsideTouchTapRecognizer.gestureSettings =
         MediaQuery.maybeGestureSettingsOf(context);

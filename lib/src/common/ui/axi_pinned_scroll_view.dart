@@ -12,6 +12,7 @@ class AxiPinnedScrollView extends StatefulWidget {
     this.footer,
     this.physics,
     this.fillViewport = false,
+    this.minimumViewportHeight,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class AxiPinnedScrollView extends StatefulWidget {
   final Widget? footer;
   final ScrollPhysics? physics;
   final bool fillViewport;
+  final double? minimumViewportHeight;
 
   @override
   State<AxiPinnedScrollView> createState() => _AxiPinnedScrollViewState();
@@ -54,10 +56,25 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
               Scrollbar(
                 controller: _bodyController,
                 thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: _bodyController,
-                  physics: widget.physics,
-                  child: widget.body,
+                child: LayoutBuilder(
+                  builder: (context, bodyConstraints) => SingleChildScrollView(
+                    controller: _bodyController,
+                    physics: widget.physics,
+                    child: widget.fillViewport
+                        ? ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight:
+                                  bodyConstraints.minHeight +
+                                  (widget.minimumViewportHeight == null
+                                      ? 0
+                                      : (widget.minimumViewportHeight! -
+                                                constraints.maxHeight)
+                                            .clamp(0.0, double.infinity)),
+                            ),
+                            child: widget.body,
+                          )
+                        : widget.body,
+                  ),
                 ),
               ),
               widget.footer ?? const SizedBox.shrink(),

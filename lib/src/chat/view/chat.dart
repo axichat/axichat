@@ -7540,6 +7540,7 @@ class _ChatState extends State<Chat> {
           key: (pending.id, 'retry'),
           icon: LucideIcons.refreshCw,
           label: l10n.chatAttachmentRetry,
+          description: pending.errorMessage?.label(l10n),
           onPressed: () => _retryPendingAttachment(
             pending,
             chat: chat,
