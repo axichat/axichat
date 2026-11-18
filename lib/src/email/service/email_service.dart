@@ -11037,7 +11037,11 @@ class EmailService {
     }
     for (final id in possiblyPosted) {
       if (epoch != _deltaOperationQueueEpoch || !_canProcessDeltaWork) return;
-      if (await db.countUnreadMessagesForChat(id) == 0) {
+      if (await db.countUnreadMessagesForChat(
+            id,
+            activeEmailSourcesOnly: true,
+          ) ==
+          0) {
         await _notificationService?.dismissMessageNotification(
           threadKey: _notificationThreadKey(id),
         );
@@ -11066,12 +11070,14 @@ class EmailService {
         deltaAccountId: accountId,
       );
       if (message == null || message.deltaChatId != chatId) return null;
-      final chat = await db.getChat(message.chatId);
-      if (chat == null) return null;
-      if (chat.unreadCount != _emptyUnreadCount) {
+      if (await db.countUnreadMessagesForChat(
+            message.chatId,
+            activeEmailSourcesOnly: true,
+          ) !=
+          0) {
         return null;
       }
-      return _notificationThreadKey(chat.chatId);
+      return _notificationThreadKey(message.chatId);
     });
     if (threadKey == null || !_canProcessDeltaWork) {
       return;
@@ -11105,6 +11111,7 @@ class EmailService {
         for (final id in event.affectedChatIds)
           if (await db.countUnreadMessagesForChat(
                 id,
+                activeEmailSourcesOnly: true,
                 excludeNativeChat: (accountId: accountId, chatId: event.data1),
               ) ==
               0)

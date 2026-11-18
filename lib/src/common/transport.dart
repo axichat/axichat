@@ -29,11 +29,12 @@ extension MessageTransportBehavior on MessageTransport {
 
   String? validatedAddress(String? address) => switch (this) {
     MessageTransport.xmpp =>
-      validatedEmailAddress(address) != null &&
-              !sameNormalizedAddressValue(
-                validatedBareAddress(address),
-                address,
-              )
+      addressAutocompleteParts(address)?.localPart.contains('/') == true ||
+              validatedEmailAddress(address) != null &&
+                  !sameNormalizedAddressValue(
+                    validatedBareAddress(address),
+                    address,
+                  )
           ? null
           : validatedBareAddress(address),
     MessageTransport.email => validatedEmailAddress(address),

@@ -433,7 +433,7 @@ final class EmailTimelineBody {
       quotedTextHtml: _plainQuoteHtml(
         original,
         plainRanges,
-        htmlRanges?.nested ?? const [],
+        htmlRanges?.levels ?? const [],
       ),
       historySources: List<Message>.unmodifiable(history),
       historyHtml: Map<int, String>.unmodifiable({
@@ -508,7 +508,7 @@ final class EmailTimelineBody {
   static String? _plainQuoteHtml(
     String text,
     List<({int start, int end})> ranges,
-    List<List<({int start, int end})>> nested,
+    List<List<({int start, int end})>> levels,
   ) {
     if (ranges.isEmpty) return null;
     final root = dom.Element.tag('div');
@@ -521,7 +521,14 @@ final class EmailTimelineBody {
       nodes++;
     }
 
-    final indices = List.filled(nested.length, 0);
+    final indices = List.filled(levels.length, 0);
+    final siblingStarts = SplayTreeMap<int, int>();
+    for (var level = 0; level < levels.length; level++) {
+      for (final interval in levels[level].skip(1)) {
+        final start = _literalLineStart(text, interval.start);
+        siblingStarts.putIfAbsent(start, () => level + 1);
+      }
+    }
     final leading =
         ranges.length == 1 &&
         text.substring(0, ranges.first.start).trim().isEmpty &&
@@ -533,29 +540,27 @@ final class EmailTimelineBody {
             .replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), ''),
       );
     }
-    for (final range in ranges) {
-      if (!leading) appendText(text.substring(cursor, range.start));
-      cursor = range.end;
-      final lines = text.substring(range.start, range.end).split('\n');
-      var offset = range.start;
+    bool appendQuoteLines(int start, int end) {
+      final lines = text.substring(start, end).split('\n');
+      var offset = start;
       var pending = <String>[];
       for (final line in lines) {
         final marker = _quotePrefix.firstMatch(line);
         final rawPrefix = marker?.group(0);
         var depth = rawPrefix == null ? 1 : '>'.allMatches(rawPrefix).length;
-        for (var i = 0; i < nested.length; i++) {
-          final intervals = nested[i];
+        for (var i = 0; i < levels.length; i++) {
+          final intervals = levels[i];
           while (indices[i] < intervals.length &&
               intervals[indices[i]].end <= offset) {
             indices[i]++;
           }
           if (indices[i] < intervals.length &&
               intervals[indices[i]].start < offset + line.length &&
-              depth < i + 2) {
-            depth = i + 2;
+              depth < i + 1) {
+            depth = i + 1;
           }
         }
-        if (depth > 32 || nodes > _maxParagraphNodes) return null;
+        if (depth > 32 || nodes > _maxParagraphNodes) return false;
         if (stack.length != depth + 1) {
           appendText(pending.join('\n'));
           pending = [];
@@ -580,6 +585,22 @@ final class EmailTimelineBody {
         offset += line.length + 1;
       }
       appendText(pending.join('\n'));
+      return true;
+    }
+
+    for (final range in ranges) {
+      if (!leading) appendText(text.substring(cursor, range.start));
+      cursor = range.end;
+      var start = range.start;
+      var boundary = siblingStarts.firstKeyAfter(start);
+      while (boundary != null && boundary < range.end) {
+        if (!appendQuoteLines(start, boundary)) return null;
+        final keep = siblingStarts[boundary]!;
+        if (stack.length > keep) stack.length = keep;
+        start = boundary;
+        boundary = siblingStarts.firstKeyAfter(start);
+      }
+      if (!appendQuoteLines(start, range.end)) return null;
       stack.length = 1;
     }
     if (!leading) appendText(text.substring(cursor));
@@ -599,7 +620,7 @@ final class EmailTimelineBody {
   }
 
   static ({
-    List<List<({int start, int end})>> nested,
+    List<List<({int start, int end})>> levels,
     List<({int start, int end})> folded,
   })?
   _htmlQuoteRangesInPlainText(
@@ -648,17 +669,20 @@ final class EmailTimelineBody {
       ) {
         if (parent.localName == 'blockquote') depth++;
       }
-      if (depth > 1) (levels[depth] ??= []).add(entry.value);
+      (levels[depth] ??= []).add(entry.value);
     }
     return (
-      nested: [
-        for (var depth = 2; depth < levels.length + 2; depth++)
-          _mapQuoteRanges(
-                htmlWords,
-                plainWords,
-                _mergeRanges(htmlText.text, levels[depth]!),
-              ) ??
-              const [],
+      levels: [
+        for (var depth = 1; depth <= levels.length; depth++)
+          _includeQuoteAttributions(
+            original,
+            _mapQuoteRanges(
+                  htmlWords,
+                  plainWords,
+                  levels[depth]!..sort((a, b) => a.start.compareTo(b.start)),
+                ) ??
+                [],
+          ),
       ],
       folded: _foldingRanges(
         original,

@@ -98,6 +98,7 @@ final class _DeltaContentTiming {
   int rfc822FetchMs = 0;
   int rfc822VisibleHtmlMs = 0;
   int forwardedMetadataMs = 0;
+  int quoteMs = 0;
   int shareMetadataMs = 0;
   int attachmentMetadataMs = 0;
 
@@ -108,6 +109,7 @@ final class _DeltaContentTiming {
       'contentRfc822VisibleHtmlMs': rfc822VisibleHtmlMs,
     if (forwardedMetadataMs > 0) 'contentForwardedMs': forwardedMetadataMs,
     if (shareMetadataMs > 0) 'contentShareMs': shareMetadataMs,
+    if (quoteMs > 0) 'quoteMs': quoteMs,
     if (attachmentMetadataMs > 0) 'contentAttachmentMs': attachmentMetadataMs,
   };
 }
@@ -127,7 +129,6 @@ final class _DeltaIngestTiming {
   int originIdMs = 0;
   int blocklistMs = 0;
   int contentMs = 0;
-  int quoteMs = 0;
   int newDiagnosticMs = 0;
   int storeMs = 0;
   int encryptionMarkerMs = 0;
@@ -149,7 +150,6 @@ final class _DeltaIngestTiming {
     if (originIdMs > 0) 'originIdMs': originIdMs,
     if (blocklistMs > 0) 'blocklistMs': blocklistMs,
     if (contentMs > 0) 'contentMs': contentMs,
-    if (quoteMs > 0) 'quoteMs': quoteMs,
     if (newDiagnosticMs > 0) 'newDiagnosticMs': newDiagnosticMs,
     if (storeMs > 0) 'storeMs': storeMs,
     if (encryptionMarkerMs > 0) 'encryptionMarkerMs': encryptionMarkerMs,
@@ -2852,10 +2852,6 @@ class DeltaEventConsumer {
       );
       message = await _withProviderSpamState(message);
       message = await _timedDeltaTraceStep(
-        () => _withReplyParent(db: db, message: message, msg: msg),
-        (elapsedMs) => timing.quoteMs += elapsedMs,
-      );
-      message = await _timedDeltaTraceStep(
         () => _buildDeltaMessageContent(
           db: db,
           message: message,
@@ -3706,8 +3702,8 @@ class DeltaEventConsumer {
       existing: existing,
       msg: msg,
     );
-    next = await _withReplyParent(db: db, message: next, msg: msg);
     if (reuseDecision.reuse) {
+      next = await _withReplyParent(db: db, message: next, msg: msg);
       final statusUpdate = await _persistStatusOnlyUpdate(
         db: db,
         existing: existing,
@@ -4668,6 +4664,12 @@ class DeltaEventConsumer {
       },
     );
     next = await _timedDeltaTraceStep(
+      () => _withReplyParent(db: db, message: next, msg: msg),
+      (elapsedMs) {
+        if (timing != null) timing.quoteMs += elapsedMs;
+      },
+    );
+    next = await _timedDeltaTraceStep(
       () => _applyShareMetadata(
         db: db,
         message: next,
@@ -5247,6 +5249,7 @@ class DeltaEventConsumer {
     if (match == null) {
       final parentId = message.replyStanzaId;
       if (parentId == null ||
+          message.isForwarded ||
           sameNormalizedAddressValue(message.senderJid, _selfJid)) {
         return message;
       }

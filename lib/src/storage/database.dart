@@ -260,6 +260,11 @@ final class MdsDisplayedCursor {
   final Message message;
 }
 
+extension PendingRetractionEvidence on PendingMessageRetraction {
+  static const discoveryPrefix = 'room-discovery:';
+  bool get awaitsRoomDiscovery => authorEvidence.startsWith(discoveryPrefix);
+}
+
 abstract interface class XmppDatabase implements Database {
   Stream<
     List<
@@ -325,7 +330,10 @@ abstract interface class XmppDatabase implements Database {
   Future<List<PendingMessageRetraction>> pendingMessageRetractionsFor(
     Message message,
   );
-  Future<void> deletePendingMessageRetraction(PendingMessageRetraction request);
+  Future<List<PendingMessageRetraction>> roomRetractionsAwaitingDiscovery(
+    String accountJid,
+  );
+  Future<bool> deletePendingMessageRetraction(PendingMessageRetraction request);
 
   Future<void> saveLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation, {
@@ -752,6 +760,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<int> countUnreadMessagesForChat(
     String jid, {
+    bool activeEmailSourcesOnly = false,
     ({int accountId, int chatId})? excludeNativeChat,
   });
 
@@ -2377,9 +2386,19 @@ class XmppDrift extends _$XmppDrift
   Future<void> savePendingMessageRetraction(
     PendingMessageRetraction request,
   ) async {
-    await into(
-      pendingMessageRetractions,
-    ).insert(request, mode: InsertMode.insertOrIgnore);
+    await transaction(() async {
+      await into(
+        pendingMessageRetractions,
+      ).insert(request, mode: InsertMode.insertOrIgnore);
+      await customUpdate(
+        'DELETE FROM pending_message_retractions WHERE rowid IN ('
+        'SELECT r.rowid FROM pending_message_retractions r JOIN chats c ON c.jid = r.chat_id '
+        'WHERE c.account_jid IS (SELECT account_jid FROM chats WHERE jid = ?) '
+        'ORDER BY r.rowid DESC LIMIT -1 OFFSET 256)',
+        variables: [Variable.withString(request.chatId)],
+        updates: {pendingMessageRetractions},
+      );
+    });
   }
 
   @override
@@ -2394,11 +2413,30 @@ class XmppDrift extends _$XmppDrift
           .get();
 
   @override
-  Future<void> deletePendingMessageRetraction(
-    PendingMessageRetraction request,
+  Future<List<PendingMessageRetraction>> roomRetractionsAwaitingDiscovery(
+    String accountJid,
   ) async {
-    await delete(pendingMessageRetractions).delete(request);
+    final rows =
+        await (select(pendingMessageRetractions).join([
+              innerJoin(
+                chats,
+                chats.chatId.equalsExp(pendingMessageRetractions.chatId),
+                useColumns: false,
+              ),
+            ])..where(
+              chats.accountJid.equals(accountJid) &
+                  pendingMessageRetractions.authorEvidence.like(
+                    '${PendingRetractionEvidence.discoveryPrefix}%',
+                  ),
+            ))
+            .get();
+    return [for (final row in rows) row.readTable(pendingMessageRetractions)];
   }
+
+  @override
+  Future<bool> deletePendingMessageRetraction(
+    PendingMessageRetraction request,
+  ) async => await delete(pendingMessageRetractions).delete(request) != 0;
 
   @override
   Future<void> saveLinkedXmppPendingMutation(
@@ -7578,7 +7616,7 @@ LIMIT 1
       publicationState: 'pending',
       clearSyncIssue: true,
     );
-    if (head.fullContext.counters.length > draftSyncMaxCausalActors) {
+    if (head.fullContext.counters.length >= draftSyncMaxCausalActors) {
       await update(draftReplicaValues).replace(redacted);
       return redacted;
     }
@@ -8268,6 +8306,7 @@ WHERE delta_account_id = ?
   @override
   Future<int> countUnreadMessagesForChat(
     String jid, {
+    bool activeEmailSourcesOnly = false,
     ({int accountId, int chatId})? excludeNativeChat,
   }) async {
     final normalizedJid = jid.trim();
@@ -8280,6 +8319,23 @@ WHERE delta_account_id = ?
               (tbl) =>
                   tbl.chatId.equals(normalizedJid) &
                   tbl.displayed.equals(false) &
+                  (!activeEmailSourcesOnly
+                      ? const Constant(true)
+                      : existsQuery(
+                              select(emailChatAccounts)..where(
+                                (source) =>
+                                    source.chatId.equalsExp(tbl.chatId) &
+                                    source.deltaAccountId.equalsExp(
+                                      tbl.deltaAccountId,
+                                    ) &
+                                    source.deltaChatId.equalsExp(
+                                      tbl.deltaChatId,
+                                    ),
+                              ),
+                            ) |
+                            const CustomExpression<int>(
+                              r"json_extract(pseudo_message_data, '$.emailNativeGroupId')",
+                            ).equalsExp(tbl.deltaChatId)) &
                   (chat?.spam == true
                       ? const Constant(true)
                       : tbl.providerSpam.equals(false)),
@@ -9255,7 +9311,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
       if (value.counter == existing.counter) {
         if (!_draftReplicaValuesHaveSameImmutableContent(existing, value)) {
-          if (existing.fullContext.counters.length > draftSyncMaxCausalActors &&
+          if (existing.fullContext.counters.length >=
+                  draftSyncMaxCausalActors &&
               existing.document?.quoteSnapshot != null &&
               value.document?.quoteSnapshot != null) {
             if (value.document!.quoteSnapshot!.retracted &&

@@ -1585,6 +1585,7 @@ fn mailbox_addresses(header: &mailparse::MailHeader<'_>) -> Option<Vec<String>> 
         return None;
     }
     parts.push(part);
+    let mut found_address_or_group = false;
     for item in parts {
         if item.iter().all(u8::is_ascii_whitespace) {
             continue;
@@ -1594,6 +1595,7 @@ fn mailbox_addresses(header: &mailparse::MailHeader<'_>) -> Option<Vec<String>> 
         raw.extend_from_slice(b"\r\n");
         let (item_header, _) = mailparse::parse_header(&raw).ok()?;
         for address in mailparse::addrparse_header(&item_header).ok()?.iter() {
+            found_address_or_group = true;
             match address {
                 mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
                 mailparse::MailAddr::Group(group) => {
@@ -1602,7 +1604,16 @@ fn mailbox_addresses(header: &mailparse::MailHeader<'_>) -> Option<Vec<String>> 
             }
         }
     }
-    Some(recipients)
+    for address in &mut recipients {
+        if let Some((local, domain)) = address.rsplit_once('@') {
+            *address = format!(
+                "{}@{}",
+                local.trim_end_matches([' ', '\t']),
+                domain.trim_start_matches([' ', '\t'])
+            );
+        }
+    }
+    found_address_or_group.then_some(recipients)
 }
 
 #[no_mangle]
