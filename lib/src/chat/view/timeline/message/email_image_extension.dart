@@ -139,11 +139,71 @@ TagExtension createEmailImageExtension({required bool shouldLoad}) {
 
 List<HtmlExtension> createEmailHtmlExtensions({
   required bool shouldLoadImages,
+  bool collapseQuotes = false,
+  Color? quoteForegroundColor,
 }) {
   return <HtmlExtension>[
+    if (collapseQuotes)
+      TagExtension(
+        tagsToExtend: {'blockquote'},
+        builder: (context) => _EmailQuotedBlock(
+          foregroundColor: quoteForegroundColor,
+          child: CssBoxWidget.withInlineSpanChildren(
+            children: context.inlineSpanChildren!,
+            style: context.style!,
+          ),
+        ),
+      ),
     const EmailHtmlStructureExtension(),
     createEmailImageExtension(shouldLoad: shouldLoadImages),
   ];
+}
+
+class _EmailQuotedBlock extends StatefulWidget {
+  const _EmailQuotedBlock({required this.child, this.foregroundColor});
+
+  final Widget child;
+  final Color? foregroundColor;
+
+  @override
+  State<_EmailQuotedBlock> createState() => _EmailQuotedBlockState();
+}
+
+class _EmailQuotedBlockState extends State<_EmailQuotedBlock> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xs,
+      children: [
+        if (_expanded)
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth <= context.sizing.menuMinWidth
+                ? widget.child
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(start: context.borderSide),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: context.spacing.s,
+                      ),
+                      child: widget.child,
+                    ),
+                  ),
+          ),
+        EmailQuotedHistoryToggle(
+          expanded: _expanded,
+          foregroundColor: widget.foregroundColor,
+          onPressed: () => setState(() => _expanded = !_expanded),
+        ),
+      ],
+    );
+  }
 }
 
 Map<String, Style> createEmailHtmlStyles({

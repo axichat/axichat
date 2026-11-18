@@ -1296,6 +1296,19 @@ extension MessageContent on Message {
       ? ChatSubjectCodec.splitEmailBody(body: plainText, subject: subject)
       : ChatSubjectCodec.splitDisplayBody(body: plainText, subject: subject);
 
+  ({String? subject, String body}) get replyQuoteParts {
+    final parts = readableParts;
+    return isEmailBacked && !retracted
+        ? (
+            subject: parts.subject,
+            body: emailReplyBody(
+              body: body ?? '',
+              htmlBody: normalizedHtmlBody,
+            ),
+          )
+        : parts;
+  }
+
   String? get displaySubject => readableParts.subject;
 
   String get readableText {

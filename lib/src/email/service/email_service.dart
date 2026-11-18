@@ -6363,6 +6363,7 @@ class EmailService {
     String? htmlCaption,
     bool useSubjectToken = true,
     bool tokenAsSignature = true,
+    bool hasQuotedHistory = false,
     String? shareId,
     String? subject,
     String? quotedStanzaId,
@@ -6501,7 +6502,7 @@ class EmailService {
       htmlBody: bodyPayload.htmlBody,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
-      tokenBeforeQuotedHistory: quotedChat != null,
+      tokenBeforeQuotedHistory: quotedChat != null || hasQuotedHistory,
     );
     final captionPayload = _outgoingTextPayload(
       body: calendarMethod == null
@@ -6512,7 +6513,7 @@ class EmailService {
           : effectiveBodyPayload.htmlBody,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
-      tokenBeforeQuotedHistory: quotedChat != null,
+      tokenBeforeQuotedHistory: quotedChat != null || hasQuotedHistory,
     );
     final participants = _shareParticipants(
       shareId: effectiveShareId,
@@ -6986,7 +6987,7 @@ class EmailService {
     required String? subject,
     required String? htmlBody,
   }) {
-    final quotedContent = quotedMessage.readableParts;
+    final quotedContent = quotedMessage.replyQuoteParts;
     final sender = sanitizeUnicodeControls(
       quotedMessage.senderJid,
     ).value.trim();
@@ -17333,7 +17334,10 @@ class EmailService {
     _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
     final storedQuotedMessage = source.message;
     final syntheticReply = _syntheticReplyEnvelope(
-      storedQuotedMessage,
+      storedQuotedMessage.isEmailBacked &&
+              storedQuotedMessage.senderJid == quotedMessage.senderJid
+          ? quotedMessage
+          : storedQuotedMessage,
       body: body,
       subject: subject,
       htmlBody: htmlBody,

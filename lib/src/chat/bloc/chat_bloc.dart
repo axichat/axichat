@@ -1408,7 +1408,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required RfcEmailGroup? group,
   }) {
     if (group == null) {
-      return message;
+      final html = state.emailFullHtmlByDeltaId[message.deltaMsgId];
+      return html == null ||
+              message.retracted ||
+              message.chatId != state.chat?.chatId
+          ? message
+          : message.copyWith(htmlBody: html);
     }
     final body = _rfcEmailGroupPlainBody(group);
     final htmlBody = _singleRfcEmailGroupHtmlBody(group);
@@ -11586,7 +11591,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required String chatId,
   }) {
     if (quotedDraft == null || quotedDraft.chatId == chatId) return body;
-    final content = quotedDraft.readableParts;
+    final content = quotedDraft.replyQuoteParts;
     return composeSyntheticReplyBody(
       body: body,
       quotedText: syntheticReplyQuotedText(
@@ -11605,7 +11610,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (quotedDraft == null || quotedDraft.chatId == chatId) {
       return (attachment: attachment, htmlCaption: htmlCaption);
     }
-    final content = quotedDraft.readableParts;
+    final content = quotedDraft.replyQuoteParts;
     final quotedText = syntheticReplyQuotedText(
       quotedSubject: content.subject,
       quotedBody: content.body,

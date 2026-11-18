@@ -108,6 +108,8 @@ class _MessageHtmlBody extends StatefulWidget {
     required this.linkColor,
     required this.shouldLoadImages,
     required this.onLinkTap,
+    this.collapseQuotes = false,
+    this.showQuoteControlsOnly = false,
   });
 
   final String html;
@@ -117,6 +119,8 @@ class _MessageHtmlBody extends StatefulWidget {
   final Color linkColor;
   final bool shouldLoadImages;
   final ValueChanged<String> onLinkTap;
+  final bool collapseQuotes;
+  final bool showQuoteControlsOnly;
 
   @override
   State<_MessageHtmlBody> createState() => _MessageHtmlBodyState();
@@ -142,6 +146,8 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   List<html_widget.HtmlExtension>? _extensions;
   Map<String, html_widget.Style>? _styles;
   bool? _extensionsShouldLoadImages;
+  bool? _extensionsCollapseQuotes;
+  bool? _extensionsQuoteControlsOnly;
   double? _styleFallbackFontSize;
   Color? _styleTextColor;
   Color? _styleLinkColor;
@@ -260,13 +266,30 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     var extensionsChanged = false;
     void refreshExtensions() {
       _extensionsShouldLoadImages = widget.shouldLoadImages;
+      _extensionsCollapseQuotes = widget.collapseQuotes;
+      _extensionsQuoteControlsOnly = widget.showQuoteControlsOnly;
       _extensions = createEmailHtmlExtensions(
         shouldLoadImages: widget.shouldLoadImages,
+        collapseQuotes: widget.collapseQuotes,
+        quoteForegroundColor: widget.linkColor,
       );
+      if (widget.collapseQuotes) {
+        _extensions!.insert(
+          0,
+          _EmailQuoteTextExtension(
+            baseStyle: widget.textStyle,
+            linkStyle: widget.textStyle.copyWith(color: widget.linkColor),
+            onLinkTap: widget.onLinkTap,
+            hideUnquotedText: widget.showQuoteControlsOnly,
+          ),
+        );
+      }
       extensionsChanged = true;
     }
 
-    if (_extensionsShouldLoadImages != widget.shouldLoadImages) {
+    if (_extensionsShouldLoadImages != widget.shouldLoadImages ||
+        _extensionsCollapseQuotes != widget.collapseQuotes ||
+        _extensionsQuoteControlsOnly != widget.showQuoteControlsOnly) {
       refreshExtensions();
       parserInputsChanged = true;
     }
@@ -316,6 +339,45 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _EmailQuoteTextExtension extends html_widget.HtmlExtension {
+  const _EmailQuoteTextExtension({
+    required this.baseStyle,
+    required this.linkStyle,
+    required this.onLinkTap,
+    required this.hideUnquotedText,
+  });
+
+  final TextStyle baseStyle;
+  final TextStyle linkStyle;
+  final ValueChanged<String> onLinkTap;
+  final bool hideUnquotedText;
+
+  @override
+  Set<String> get supportedTags => {'axi-email-text'};
+
+  @override
+  InlineSpan build(html_widget.ExtensionContext context) {
+    var parent = context.element!.parentNode;
+    while (parent != null &&
+        !(parent is html_dom.Element && parent.localName == 'blockquote')) {
+      parent = parent.parentNode;
+    }
+    if (hideUnquotedText && parent == null) {
+      return const WidgetSpan(child: SizedBox.shrink());
+    }
+    return WidgetSpan(
+      child: _ParsedMessageBody(
+        text: context.element!.text,
+        baseStyle: baseStyle,
+        linkStyle: linkStyle,
+        details: const [],
+        onLinkTap: onLinkTap,
+        onLinkLongPress: onLinkTap,
+      ),
     );
   }
 }

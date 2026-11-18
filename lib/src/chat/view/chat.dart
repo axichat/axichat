@@ -3011,10 +3011,12 @@ class _ChatState extends State<Chat> {
   void _appendCollapsedEmailPreviewBubbleContent({
     required BuildContext context,
     required String collapsedEmailPreviewText,
+    required TextStyle linkStyle,
     required TextStyle baseTextStyle,
     required List<InlineSpan> messageDetails,
     required Map<int, double> detailOpticalOffsetFactors,
     required List<Widget> bubbleTextChildren,
+    String? quotedTextHtml,
   }) {
     bubbleTextChildren.add(
       Text(
@@ -3024,6 +3026,21 @@ class _ChatState extends State<Chat> {
         style: baseTextStyle,
       ),
     );
+    if (quotedTextHtml != null) {
+      bubbleTextChildren.add(
+        _MessageHtmlBody(
+          html: quotedTextHtml,
+          exceededBudget: false,
+          textStyle: baseTextStyle,
+          textColor: baseTextStyle.color ?? context.colorScheme.foreground,
+          linkColor: linkStyle.color ?? context.colorScheme.primary,
+          shouldLoadImages: false,
+          collapseQuotes: true,
+          showQuoteControlsOnly: true,
+          onLinkTap: _handleLinkTap,
+        ),
+      );
+    }
     bubbleTextChildren.add(
       Padding(
         padding: EdgeInsets.only(top: context.spacing.xs),
@@ -3057,6 +3074,7 @@ class _ChatState extends State<Chat> {
     required List<InlineSpan> messageDetails,
     required Map<int, double> detailOpticalOffsetFactors,
     required List<Widget> bubbleTextChildren,
+    bool collapseQuotes = false,
   }) {
     final shouldLoadImagesInWebView =
         autoLoadEmailImages ||
@@ -3224,6 +3242,7 @@ class _ChatState extends State<Chat> {
                 textColor: textColor,
                 linkColor: linkColor,
                 shouldLoadImages: false,
+                collapseQuotes: collapseQuotes,
                 onLinkTap: _handleLinkTap,
               ),
       );
@@ -3272,6 +3291,11 @@ class _ChatState extends State<Chat> {
     var showQuoteToggle = false;
     for (var index = 0; index < visibleBlocks.length; index += 1) {
       final block = visibleBlocks[index];
+      final quotedPreparedHtml =
+          !isSingleSelection &&
+              !_multiSelectedMessageIds.contains(timelineMessageId)
+          ? block.emailDisplayBody?.quotedPreparedHtml
+          : null;
       if (index > 0) {
         bubbleTextChildren.add(SizedBox(height: context.spacing.s));
       }
@@ -3315,6 +3339,7 @@ class _ChatState extends State<Chat> {
       showQuoteToggle =
           showQuoteToggle ||
           !isSingleSelection &&
+              quotedPreparedHtml == null &&
               !_multiSelectedMessageIds.contains(timelineMessageId) &&
               !shouldRenderOriginalHtmlBody &&
               block.emailDisplayBody?.hasCollapsedHistory == true &&
@@ -3347,11 +3372,14 @@ class _ChatState extends State<Chat> {
               ? visibleSanitizedHtmlText
               : displayMessageText,
           emailDerivation: emailDerivation,
-          preparedHtmlBody: quotedHistoryExpanded
-              ? (block.emailDisplayBody?.expandedPreparedHtml ??
-                    emailDerivation.preparedFlutterHtml)
-              : (block.emailDisplayBody?.preparedHtml ??
-                    emailDerivation.preparedFlutterHtml),
+          preparedHtmlBody:
+              quotedPreparedHtml ??
+              (quotedHistoryExpanded
+                  ? (block.emailDisplayBody?.expandedPreparedHtml ??
+                        emailDerivation.preparedFlutterHtml)
+                  : (block.emailDisplayBody?.preparedHtml ??
+                        emailDerivation.preparedFlutterHtml)),
+          collapseQuotes: quotedPreparedHtml != null,
           timelineMessageId: timelineMessageId,
           sourceMessageId: block.sourceMessageId,
           originalContentKey: blockOriginalContentKey,
@@ -3372,6 +3400,9 @@ class _ChatState extends State<Chat> {
               '${bubbleContentKey}_email_block_${block.sourceMessageId}',
           displayMessageText: displayMessageText,
           trimmedDisplayMessageText: displayMessageText.trim(),
+          quotedPreparedHtml: quotedPreparedHtml == null
+              ? null
+              : block.emailDisplayBody?.quotedTextHtml,
           baseTextStyle: baseTextStyle,
           linkStyle: linkStyle,
           messageDetails: blockDetails,
@@ -3403,8 +3434,31 @@ class _ChatState extends State<Chat> {
     required List<InlineSpan> messageDetails,
     required Map<int, double> detailOpticalOffsetFactors,
     required List<Widget> bubbleTextChildren,
+    String? quotedPreparedHtml,
   }) {
-    if (trimmedDisplayMessageText.isNotEmpty) {
+    if (quotedPreparedHtml != null) {
+      bubbleTextChildren.add(
+        _MessageHtmlBody(
+          key: ValueKey<Object>(bubbleContentKey),
+          html: quotedPreparedHtml,
+          exceededBudget: false,
+          textStyle: baseTextStyle,
+          textColor: baseTextStyle.color ?? context.colorScheme.foreground,
+          linkColor: linkStyle.color ?? context.colorScheme.primary,
+          shouldLoadImages: false,
+          collapseQuotes: true,
+          onLinkTap: _handleLinkTap,
+        ),
+      );
+      if (messageDetails.isNotEmpty) {
+        bubbleTextChildren.add(
+          ChatInlineDetails(
+            details: messageDetails,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          ),
+        );
+      }
+    } else if (trimmedDisplayMessageText.isNotEmpty) {
       bubbleTextChildren.add(
         _ParsedMessageBody(
           contentKey: bubbleContentKey,
@@ -3659,6 +3713,11 @@ class _ChatState extends State<Chat> {
     final quotedHistoryExpanded =
         isSingleSelection ||
         _expandedEmailQuoteMessageIds.contains(messageModel.stanzaID);
+    final quotedPreparedHtml =
+        !isSingleSelection &&
+            !_multiSelectedMessageIds.contains(messageModel.stanzaID)
+        ? timelineMessageItem.emailDisplayBody?.quotedPreparedHtml
+        : null;
     final rawRenderedText = quotedHistoryExpanded
         ? (timelineMessageItem.emailDisplayBody?.originalText ??
               timelineMessageItem.renderedText)
@@ -3811,6 +3870,7 @@ class _ChatState extends State<Chat> {
             true;
     final showQuoteToggle =
         !isSingleSelection &&
+        quotedPreparedHtml == null &&
         !_multiSelectedMessageIds.contains(messageModel.stanzaID) &&
         groupedEmailBodyBlocks.isEmpty &&
         shouldRenderTextContent &&
@@ -3843,6 +3903,10 @@ class _ChatState extends State<Chat> {
       _appendCollapsedEmailPreviewBubbleContent(
         context: context,
         collapsedEmailPreviewText: collapsedEmailPreviewText,
+        quotedTextHtml: quotedPreparedHtml == null
+            ? null
+            : timelineMessageItem.emailDisplayBody?.quotedTextHtml,
+        linkStyle: linkStyle,
         baseTextStyle: baseTextStyle,
         messageDetails: showQuoteToggle ? const [] : messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
@@ -3870,11 +3934,16 @@ class _ChatState extends State<Chat> {
               ? visibleSanitizedHtmlText
               : displayMessageText,
           emailDerivation: inlineEmailDerivation,
-          preparedHtmlBody: quotedHistoryExpanded
-              ? (timelineMessageItem.emailDisplayBody?.expandedPreparedHtml ??
-                    inlineEmailDerivation.preparedFlutterHtml)
-              : (timelineMessageItem.emailDisplayBody?.preparedHtml ??
-                    inlineEmailDerivation.preparedFlutterHtml),
+          preparedHtmlBody:
+              quotedPreparedHtml ??
+              (quotedHistoryExpanded
+                  ? (timelineMessageItem
+                            .emailDisplayBody
+                            ?.expandedPreparedHtml ??
+                        inlineEmailDerivation.preparedFlutterHtml)
+                  : (timelineMessageItem.emailDisplayBody?.preparedHtml ??
+                        inlineEmailDerivation.preparedFlutterHtml)),
+          collapseQuotes: quotedPreparedHtml != null,
           timelineMessageId: messageModel.stanzaID,
           sourceMessageId: messageModel.stanzaID,
           originalContentKey: originalEmailContentKey,
@@ -3894,6 +3963,9 @@ class _ChatState extends State<Chat> {
         bubbleContentKey: bubbleContentKey,
         displayMessageText: textBubbleMessageText,
         trimmedDisplayMessageText: trimmedTextBubbleMessageText,
+        quotedPreparedHtml: quotedPreparedHtml == null
+            ? null
+            : timelineMessageItem.emailDisplayBody?.quotedTextHtml,
         baseTextStyle: baseTextStyle,
         linkStyle: linkStyle,
         messageDetails: showQuoteToggle ? const [] : messageDetails,

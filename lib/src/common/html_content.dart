@@ -634,7 +634,10 @@ pre, code {
     return false;
   }
 
-  static String toEmailBodyDisplayText(String html) {
+  static String toEmailBodyDisplayText(
+    String html, {
+    bool preserveParagraphs = true,
+  }) {
     final document = parseDocument(_truncateHtmlInput(html));
     _limitEmailBodyNodes(
       document.nodes,
@@ -682,7 +685,10 @@ pre, code {
         );
       }
     }
-    return _emailDisplayTextFromNodes(document.body?.nodes ?? const []);
+    return _emailDisplayTextFromNodes(
+      document.body?.nodes ?? const [],
+      preserveParagraphs: preserveParagraphs,
+    );
   }
 
   static void _limitEmailBodyNodes(
@@ -713,6 +719,7 @@ pre, code {
   static String _emailDisplayTextFromNodes(
     List<dom.Node> nodes, {
     bool includeLinkTargets = true,
+    bool preserveParagraphs = true,
   }) {
     final buffer = StringBuffer();
     _appendPlainText(
@@ -725,7 +732,7 @@ pre, code {
       ),
       0,
       includeLinkTargets: includeLinkTargets,
-      preserveParagraphs: true,
+      preserveParagraphs: preserveParagraphs,
     );
     return buffer
         .toString()
@@ -3923,17 +3930,26 @@ pre, code {
     if (!includeLinkTargets) {
       return;
     }
+    final target = plainTextAnchorTarget(node, label: label);
+    if (target == null) return;
+    _appendPlainTextInlineSeparator(buffer);
+    buffer.write(target);
+  }
+
+  static String? plainTextAnchorTarget(
+    dom.Element node, {
+    required String label,
+  }) {
     final href = node.attributes[_hrefAttribute];
     if (href == null) {
-      return;
+      return null;
     }
     final safeHref = _sanitizeUriValue(href, _sanitizedLinkSchemes);
     if (safeHref == null ||
         _plainTextAnchorLabelContainsHref(label, safeHref)) {
-      return;
+      return null;
     }
-    _appendPlainTextInlineSeparator(buffer);
-    buffer.write(safeHref);
+    return safeHref;
   }
 
   static bool _plainTextAnchorLabelContainsHref(String label, String href) {
