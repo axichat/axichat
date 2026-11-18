@@ -6536,7 +6536,8 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 }
 
-class XmppStreamManagementManager extends mox.StreamManagementManager {
+class XmppStreamManagementManager extends mox.StreamManagementManager
+    implements mox.CarbonsSessionStore {
   XmppStreamManagementManager({required this.owner})
     : super(ackTimeout: ackTimeoutDuration);
 
@@ -6599,6 +6600,76 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
   final streamResumptionEndpointSecurityKey = XmppStateStore.registerKey(
     '${keyPrefix}_resSecurity',
   );
+  static final _carbonsSessionKey = XmppStateStore.registerKey(
+    '${keyPrefix}_carbons',
+  );
+
+  String? _accountForStream(mox.JID account, String streamId) {
+    if (!account.isBare() ||
+        streamId.isEmpty ||
+        state.streamResumptionId != streamId ||
+        !identical(
+          owner._connection.getManager<XmppStreamManagementManager>(),
+          this,
+        )) {
+      return null;
+    }
+    final accountJid = validatedBareAddress(account.toString())?.toLowerCase();
+    return accountJid == owner.myJid ? accountJid : null;
+  }
+
+  @override
+  Future<bool> loadCarbonsEnabled(mox.JID account, String streamId) async {
+    try {
+      return await owner._dbOpReturning<XmppStateStore, bool>((ss) {
+        final accountJid = _accountForStream(account, streamId);
+        if (accountJid == null) return false;
+        return switch (ss.read(key: _carbonsSessionKey)) {
+          {'account': final String jid, 'stream': final String id} =>
+            jid == accountJid && id == streamId,
+          _ => false,
+        };
+      });
+    } on XmppAbortedException {
+      return false;
+    } on XmppUnknownException catch (error, stackTrace) {
+      _log.warning(
+        'Unable to load carbons state for resumption.',
+        error,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
+  @override
+  Future<void> saveCarbonsEnabled(
+    mox.JID account,
+    String streamId, {
+    required bool enabled,
+  }) async {
+    try {
+      await owner._dbOp<XmppStateStore>((ss) async {
+        final accountJid = _accountForStream(account, streamId);
+        if (accountJid == null) return;
+        final saved = enabled
+            ? await ss.write(
+                key: _carbonsSessionKey,
+                value: {'account': accountJid, 'stream': streamId},
+              )
+            : await ss.delete(key: _carbonsSessionKey);
+        if (!saved) {
+          _log.warning('Unable to persist carbons state for resumption.');
+        }
+      });
+    } on XmppUnknownException catch (error, stackTrace) {
+      _log.warning(
+        'Unable to persist carbons state for resumption.',
+        error,
+        stackTrace,
+      );
+    }
+  }
 
   Future<void> clearPersistedState() async {
     await owner._dbOp<XmppStateStore>((ss) async {
@@ -6607,6 +6678,7 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
       await ss.delete(key: streamResumptionIDKey);
       await ss.delete(key: streamResumptionLocationKey);
       await ss.delete(key: streamResumptionEndpointSecurityKey);
+      await ss.delete(key: _carbonsSessionKey);
       owner._connection.socketWrapper.restoreConnectedEndpointSecurity(null);
     }, awaitDatabase: true);
   }
@@ -6623,6 +6695,7 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
         await ss.write(key: streamResumptionIDKey, value: resumptionId);
       } else {
         await ss.delete(key: streamResumptionIDKey);
+        await ss.delete(key: _carbonsSessionKey);
       }
       final resumptionLocation = state.streamResumptionLocation;
       final endpointSecurity =

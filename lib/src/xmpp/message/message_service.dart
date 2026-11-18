@@ -9299,6 +9299,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationName: _mamGlobalBootstrapOperationName,
         run: () async {
           final runEpoch = _bootstrapOperationEpoch;
+          while (_mamGlobalSyncOwner == null && _mamGlobalSyncFuture != null) {
+            try {
+              await _mamGlobalSyncFuture;
+            } on XmppException catch (error, stackTrace) {
+              _log.fine(
+                'Previous stream archive sync failed.',
+                error,
+                stackTrace,
+              );
+            }
+            if (_bootstrapRunAborted(runEpoch)) throw XmppAbortedException();
+          }
           final outcome =
               await (_activeGlobalMamSync ?? syncGlobalMamCatchUp());
           if (_bootstrapRunAborted(runEpoch) ||
