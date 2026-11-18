@@ -79,34 +79,27 @@ class _ChatSettingsButtons extends StatelessWidget {
               !chat.isDetachedArchive &&
               !chat.isAxichatWelcomeThread &&
               validatedBareAddress(chat.peerJid) != null)
-            Padding(
-              padding: context.designMode.isRefined
-                  ? EdgeInsets.zero
-                  : itemPadding,
-              child: AxiListButton(
-                leading: const Icon(LucideIcons.folder),
-                onPressed: () => showFolderRuleSheet(
-                  context,
-                  address: chat.peerJid!,
-                  displayName: chat.title,
-                  title: l10n.contactFolderRuleTitle,
-                ),
-                child: Text(l10n.contactFolderRuleTitle),
+            AxiListButton(
+              leading: Icon(
+                LucideIcons.folder,
+                size: context.sizing.iconButtonIconSize,
               ),
+              onPressed: () => showFolderRuleSheet(
+                context,
+                address: chat.peerJid!,
+                displayName: chat.title,
+                title: l10n.contactFolderRuleTitle,
+              ),
+              child: Text(l10n.contactFolderRuleTitle),
             ),
           if (canRenameContact && onRenameContact != null)
-            Padding(
-              padding: context.designMode.isRefined
-                  ? EdgeInsets.zero
-                  : itemPadding,
-              child: AxiListButton(
-                leading: Icon(
-                  LucideIcons.pencilLine,
-                  size: context.sizing.menuItemIconSize,
-                ),
-                onPressed: onRenameContact,
-                child: Text(l10n.chatContactRenameTooltip),
+            AxiListButton(
+              leading: Icon(
+                LucideIcons.pencilLine,
+                size: context.sizing.iconButtonIconSize,
               ),
+              onPressed: onRenameContact,
+              child: Text(l10n.chatContactRenameTooltip),
             ),
           Padding(
             padding: itemPadding,
@@ -161,16 +154,13 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           if (encryptionControlAvailability.isVisible &&
               chat.type == ChatType.chat)
-            Padding(
-              padding: itemPadding,
-              child: AxiListButton(
-                leading: Icon(
-                  LucideIcons.shieldCheck,
-                  size: context.sizing.menuItemIconSize,
-                ),
-                onPressed: () => showAdvancedEncryption(context, chat.chatId),
-                child: Text(l10n.verificationAdvancedTitle),
+            AxiListButton(
+              leading: Icon(
+                LucideIcons.shieldCheck,
+                size: context.sizing.iconButtonIconSize,
               ),
+              onPressed: () => showAdvancedEncryption(context, chat.chatId),
+              child: Text(l10n.verificationAdvancedTitle),
             ),
           if (chat.defaultTransport.isXmpp)
             Padding(
@@ -373,32 +363,57 @@ class _ChatSettingsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
     final spacing = context.spacing;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showDivider) ...[
-          SizedBox(height: spacing.m),
-          const AxiModalEdgeDivider(),
-        ],
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.m,
-            vertical: spacing.s,
-          ),
-          child: Semantics(
-            header: true,
-            child: AxiSelectionArea(
-              child: Text(
-                label.toUpperCase(),
-                style: context.textTheme.sectionLabelM,
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showDivider) ...[
+            SizedBox(height: spacing.m),
+            const AxiModalEdgeDivider(),
+          ],
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.m,
+              vertical: spacing.s,
+            ),
+            child: Semantics(
+              container: true,
+              header: true,
+              child: AxiSelectionArea(
+                child: Text(
+                  label.toUpperCase(),
+                  style: context.textTheme.sectionLabelM,
+                ),
               ),
             ),
           ),
-        ),
-        ...children,
-      ],
+          _ChatSettingsColumn(children: children),
+        ],
+      ),
     );
   }
+}
+
+class _ChatSettingsColumn extends StatelessWidget {
+  const _ChatSettingsColumn({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: context.sizing.profileCompactMaxWidth,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
 }
 
 class _ChatCapabilitiesSection extends StatefulWidget {
@@ -514,36 +529,40 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const AxiModalEdgeDivider(),
-          Semantics(
-            expanded: _expanded,
-            child: AxiListButton(
-              onPressed: () => setState(() => _expanded = !_expanded),
-              trailing: Icon(
-                _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                size: sizing.menuItemIconSize,
+          _ChatSettingsColumn(
+            children: [
+              Semantics(
+                expanded: _expanded,
+                child: AxiListButton(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  trailing: Icon(
+                    _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                    size: sizing.menuItemIconSize,
+                  ),
+                  child: Text(l10n.chatSettingsCapabilitiesTitle),
+                ),
               ),
-              child: Text(l10n.chatSettingsCapabilitiesTitle),
-            ),
+              if (_expanded)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: spacing.s,
+                    children: [
+                      Text(subtitle, style: context.textTheme.metadata),
+                      if (entries.isEmpty)
+                        Text(
+                          l10n.chatSettingsCapabilitiesEmpty,
+                          style: context.textTheme.supporting,
+                        )
+                      else
+                        for (final entry in entries)
+                          Text(entry.label, style: context.textTheme.body),
+                    ],
+                  ),
+                ),
+            ],
           ),
-          if (_expanded)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: spacing.m),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: spacing.s,
-                children: [
-                  Text(subtitle, style: context.textTheme.metadata),
-                  if (entries.isEmpty)
-                    Text(
-                      l10n.chatSettingsCapabilitiesEmpty,
-                      style: context.textTheme.supporting,
-                    )
-                  else
-                    for (final entry in entries)
-                      Text(entry.label, style: context.textTheme.body),
-                ],
-              ),
-            ),
         ],
       );
     }
@@ -767,10 +786,12 @@ class _ChatViewFilterControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final sizing = context.sizing;
-    final messageFilterOptions = _messageFilterOptions(l10n);
+    String label(MessageTimelineFilter value) => switch (value) {
+      MessageTimelineFilter.allWithContact => l10n.chatFilterAllLabel,
+      MessageTimelineFilter.directOnly => l10n.chatFilterDirectOnlyLabel,
+    };
     return _ChatSettingsRow(
       title: l10n.chatFilterTitle,
-      subtitle: filter.statusLabel(l10n),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
         child: AxiDropdown<MessageTimelineFilter>(
@@ -779,24 +800,21 @@ class _ChatViewFilterControl extends StatelessWidget {
           onChanged: (value) {
             onChanged(value);
           },
-          options: messageFilterOptions
+          options: MessageTimelineFilter.values
               .map(
                 (option) => AxiDropdownOption<MessageTimelineFilter>(
-                  value: option.filter,
-                  label: option.filter.menuLabel(l10n),
+                  value: option,
+                  label: label(option),
                   child: Text(
-                    option.filter.menuLabel(l10n),
+                    label(option),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               )
               .toList(),
-          selectedBuilder: (_, value) => Text(
-            value.menuLabel(l10n),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          selectedBuilder: (_, value) =>
+              Text(label(value), maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),
     );
@@ -1313,7 +1331,7 @@ class _ChatSenderActions extends StatelessWidget {
                         key: ValueKey(action.key),
                         leading: Icon(
                           action.icon,
-                          size: context.sizing.menuItemIconSize,
+                          size: context.sizing.iconButtonIconSize,
                         ),
                         loading: action.loading,
                         disabledReason: action.disabledReason,

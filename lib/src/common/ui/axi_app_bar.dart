@@ -12,12 +12,14 @@ class AxiAppBar extends StatelessWidget {
     this.showTitle = true,
     this.leading,
     this.startInset,
+    this.expandHeight = false,
   });
 
   final Widget? trailing;
   final bool showTitle;
   final Widget? leading;
   final double? startInset;
+  final bool expandHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -63,12 +65,12 @@ class AxiAppBar extends StatelessWidget {
                 Align(alignment: Alignment.centerRight, child: trailing!),
             ],
           );
+    final canGrow =
+        expandHeight || showTitle || (leading != null && trailing != null);
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: context.sizing.appBarHeight,
-        maxHeight: showTitle || (leading != null && trailing != null)
-            ? double.infinity
-            : context.sizing.appBarHeight,
+        maxHeight: canGrow ? double.infinity : context.sizing.appBarHeight,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
@@ -77,9 +79,7 @@ class AxiAppBar extends StatelessWidget {
             start: startInset ?? spacing.m,
             end: spacing.m,
           ),
-          child: showTitle || (leading != null && trailing != null)
-              ? Align(heightFactor: 1, child: content)
-              : content,
+          child: canGrow ? Align(heightFactor: 1, child: content) : content,
         ),
       ),
     );

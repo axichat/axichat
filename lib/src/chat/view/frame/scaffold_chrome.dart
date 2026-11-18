@@ -488,12 +488,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
                         avatarTitleSpacing +
                         titleMinWidth);
         return _ChatHeaderLayout(
-          titleInset:
-              leadingWidth +
-              appBarTitleSpacing +
-              (showTitleAvatar
-                  ? context.sizing.iconButtonSize + avatarTitleSpacing
-                  : 0),
+          identityInset: leadingWidth + appBarTitleSpacing,
           child: Scaffold(
             backgroundColor: context.colorScheme.background,
             appBar: _ChatScaffoldAppBar(
@@ -596,16 +591,16 @@ class _ChatScaffoldLayout extends StatelessWidget {
 }
 
 class _ChatHeaderLayout extends InheritedWidget {
-  const _ChatHeaderLayout({required this.titleInset, required super.child});
+  const _ChatHeaderLayout({required this.identityInset, required super.child});
 
-  final double titleInset;
+  final double identityInset;
 
   static _ChatHeaderLayout of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_ChatHeaderLayout>()!;
 
   @override
   bool updateShouldNotify(_ChatHeaderLayout oldWidget) =>
-      titleInset != oldWidget.titleInset;
+      identityInset != oldWidget.identityInset;
 }
 
 class _ChatScaffoldAppBar extends StatelessWidget

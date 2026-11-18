@@ -166,24 +166,18 @@ class _ChatSubrouteShell extends StatelessWidget {
     required this.title,
     required this.onCloseRoute,
     required this.child,
-    this.leadingCloseButton = false,
   });
 
   final String title;
   final VoidCallback onCloseRoute;
   final Widget child;
-  final bool leadingCloseButton;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ChatIndexedHeader(
-          title: title,
-          onClose: onCloseRoute,
-          leadingCloseButton: leadingCloseButton,
-        ),
+        _ChatIndexedHeader(title: title, onClose: onCloseRoute),
         Expanded(child: child),
       ],
     );
@@ -191,93 +185,57 @@ class _ChatSubrouteShell extends StatelessWidget {
 }
 
 class _ChatIndexedHeader extends StatelessWidget {
-  const _ChatIndexedHeader({
-    required this.title,
-    required this.onClose,
-    this.leadingCloseButton = false,
-  });
+  const _ChatIndexedHeader({required this.title, required this.onClose});
 
   final String title;
   final VoidCallback onClose;
-  final bool leadingCloseButton;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    if (leadingCloseButton) {
+    final identityInset = _ChatHeaderLayout.of(context).identityInset;
+    final startPadding = context.spacing.m;
+    final leadingWidth = identityInset - startPadding;
+    final close = AxiIconButton.ghost(
+      iconData: LucideIcons.x,
+      semanticLabel: context.l10n.commonClose,
+      tooltip: context.l10n.commonClose,
+      onPressed: onClose,
+    );
+    final heading = Semantics(
+      container: true,
+      header: true,
+      child: AxiSelectionArea(
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.pageTitleTextStyle,
+        ),
+      ),
+    );
+    if (leadingWidth < context.sizing.iconButtonTapTarget) {
       return AxiAppBar(
         showTitle: false,
-        leading: Row(
-          children: [
-            AxiIconButton.ghost(
-              iconData: LucideIcons.x,
-              semanticLabel: context.l10n.commonClose,
-              tooltip: context.l10n.commonClose,
-              onPressed: onClose,
-            ),
-            SizedBox(width: spacing.s),
-            Expanded(
-              child: AxiSelectionArea(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.pageTitleTextStyle,
-                ),
-              ),
-            ),
-          ],
-        ),
+        startInset: identityInset,
+        leading: heading,
+        trailing: close,
       );
     }
-    if (context.designMode.isRefined) {
-      return AxiAppBar(
-        showTitle: false,
-        startInset: _ChatHeaderLayout.of(context).titleInset,
-        leading: AxiSelectionArea(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.pageTitleTextStyle,
+    return AxiAppBar(
+      showTitle: false,
+      expandHeight: true,
+      startInset: startPadding,
+      leading: Row(
+        children: [
+          SizedBox(
+            width: leadingWidth,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: close,
+            ),
           ),
-        ),
-        trailing: AxiIconButton.ghost(
-          iconData: LucideIcons.x,
-          semanticLabel: context.l10n.commonClose,
-          tooltip: context.l10n.commonClose,
-          onPressed: onClose,
-        ),
-      );
-    }
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: SizedBox(
-        height: context.sizing.appBarHeight,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.m),
-          child: Row(
-            children: [
-              AxiIconButton.ghost(
-                iconData: LucideIcons.x,
-                semanticLabel: context.l10n.commonClose,
-                tooltip: context.l10n.commonClose,
-                onPressed: onClose,
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: AxiSelectionArea(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.pageTitleTextStyle,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+          Expanded(child: heading),
+        ],
       ),
     );
   }
@@ -313,7 +271,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
         child: _ChatSubrouteShell(
           title: context.l10n.chatSettings,
           onCloseRoute: onCloseRoute,
-          leadingCloseButton: true,
           child: _ChatSettingsButtons(
             state: state,
             onViewFilterChanged: onViewFilterChanged,
@@ -611,7 +568,13 @@ class _ChatRouteOverlayStack extends StatelessWidget {
       children: [
         TickerMode(
           enabled: currentRoute.allowsChatInteraction,
-          child: chatMainBody,
+          child: ExcludeFocus(
+            excluding: !currentRoute.allowsChatInteraction,
+            child: ExcludeSemantics(
+              excluding: !currentRoute.allowsChatInteraction,
+              child: chatMainBody,
+            ),
+          ),
         ),
         AxiIosEdgeSwipeDismiss(
           enabled: currentRoute.isDismissibleSubroute,
