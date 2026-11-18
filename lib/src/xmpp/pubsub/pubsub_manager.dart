@@ -440,6 +440,7 @@ class PubSubManager extends mox.PubSubManager {
   static const String _draftsNode = 'urn:axi:drafts';
   static const String _spamNode = 'urn:axi:spam';
   static const String _addressBlockNode = 'urn:axi:address-blocklist';
+  static const String _mailboxBlockNode = 'urn:axi:mailbox-blocklist';
   static const String _calendarSnapshotNode = 'urn:axi:calendar:personal';
   static const String _legacyOmemoDeviceListNode =
       'eu.siacs.conversations.axolotl.devicelist';
@@ -523,7 +524,8 @@ class PubSubManager extends mox.PubSubManager {
       _conversationAnnotationsNode => XmppOperationKind.pubSubConversations,
       _draftsNode => XmppOperationKind.pubSubDrafts,
       _spamNode => XmppOperationKind.pubSubSpam,
-      _addressBlockNode => XmppOperationKind.pubSubAddressBlock,
+      _addressBlockNode ||
+      _mailboxBlockNode => XmppOperationKind.pubSubAddressBlock,
       _calendarSnapshotNode => XmppOperationKind.pubSubCalendarSnapshot,
       mox.userAvatarMetadataXmlns => XmppOperationKind.pubSubAvatarMetadata,
       mox.userAvatarDataXmlns => XmppOperationKind.pubSubAvatarMetadata,

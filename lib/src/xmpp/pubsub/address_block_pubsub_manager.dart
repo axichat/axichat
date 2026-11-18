@@ -13,7 +13,9 @@ import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 const String addressBlockPubSubNode = 'urn:axi:address-blocklist';
-const String addressBlockNotifyFeature = 'urn:axi:address-blocklist+notify';
+const String mailboxBlockPubSubNode = 'urn:axi:mailbox-blocklist';
+const String addressBlockNotifyFeature = '$addressBlockPubSubNode+notify';
+const String mailboxBlockNotifyFeature = '$mailboxBlockPubSubNode+notify';
 
 const int addressBlockSyncMaxItems = 500;
 
@@ -58,7 +60,10 @@ final class AddressBlockSyncPayload {
     if (node.tag != _blockTag && node.tag != 'mailbox-block') {
       return null;
     }
-    if (node.attributes['xmlns']?.toString() != addressBlockPubSubNode) {
+    final namespace = node.tag == _blockTag
+        ? addressBlockPubSubNode
+        : mailboxBlockPubSubNode;
+    if (node.attributes['xmlns'] != namespace) {
       return null;
     }
 
@@ -116,7 +121,9 @@ final class AddressBlockSyncPayload {
     if (rule == null) throw const FormatException('Invalid email block rule.');
     return mox.XMLNode.xmlns(
       tag: rule.mailbox == null ? _blockTag : 'mailbox-block',
-      xmlns: addressBlockPubSubNode,
+      xmlns: rule.mailbox == null
+          ? addressBlockPubSubNode
+          : mailboxBlockPubSubNode,
       attributes: {
         _blockAddressAttr: rule.sender,
         'mailbox': ?rule.mailbox,
@@ -167,14 +174,31 @@ final class AddressBlockSyncRetractedEvent extends mox.XmppEvent {
   final String address;
 }
 
-final class AddressBlockPubSubManager
-    extends PepItemPubSubNodeManager<AddressBlockSyncPayload>
-    implements PubSubHubDelegate {
+final class AddressBlockPubSubManager extends AddressBlockNodeManager {
   AddressBlockPubSubManager({String? maxItems})
-    : _maxItems = maxItems ?? _defaultMaxItems,
-      super(managerId);
+    : super(managerId, addressBlockPubSubNode, maxItems: maxItems);
 
   static const String managerId = 'axi.address_block';
+}
+
+final class MailboxBlockPubSubManager extends AddressBlockNodeManager {
+  MailboxBlockPubSubManager({String? maxItems})
+    : super(managerId, mailboxBlockPubSubNode, maxItems: maxItems);
+
+  static const String managerId = 'axi.mailbox_block';
+}
+
+sealed class AddressBlockNodeManager
+    extends PepItemPubSubNodeManager<AddressBlockSyncPayload>
+    implements PubSubHubDelegate {
+  AddressBlockNodeManager(super.managerId, this.nodeId, {String? maxItems})
+    : _maxItems = maxItems ?? _defaultMaxItems;
+
+  bool owns(String id) {
+    final rule = EmailBlockRule.fromId(id);
+    return rule != null &&
+        (rule.mailbox == null) == (nodeId == addressBlockPubSubNode);
+  }
 
   final String _maxItems;
 
@@ -188,7 +212,7 @@ final class AddressBlockPubSubManager
   Stream<AddressBlockSyncUpdate> get updates => _updatesController.stream;
 
   @override
-  String get nodeId => addressBlockPubSubNode;
+  final String nodeId;
 
   @override
   String get maxItemsValue => _maxItems;
@@ -217,15 +241,18 @@ final class AddressBlockPubSubManager
   }
 
   Future<bool> publishBlock(AddressBlockSyncPayload payload) =>
-      publishItem(payload);
+      owns(payload.address) ? publishItem(payload) : Future.value(false);
 
-  Future<bool> retractBlock(String address) => retractItem(address);
+  Future<bool> retractBlock(String address) =>
+      owns(address) ? retractItem(address) : Future.value(false);
 
   @override
   AddressBlockSyncPayload? parsePayload(
     mox.XMLNode payload, {
     String? itemId,
-  }) => AddressBlockSyncPayload.fromXml(payload, itemId: itemId);
+  }) => payload.attributes['xmlns'] == nodeId
+      ? AddressBlockSyncPayload.fromXml(payload, itemId: itemId)
+      : null;
 
   @override
   String itemIdOf(AddressBlockSyncPayload payload) => payload.itemId;
@@ -243,6 +270,7 @@ final class AddressBlockPubSubManager
 
   @override
   void emitRetractionId(String address) {
+    if (!owns(address)) return;
     if (!_updatesController.isClosed) {
       _updatesController.add(AddressBlockSyncRetracted(address));
     }
