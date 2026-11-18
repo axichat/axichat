@@ -2,6 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+
+import 'package:drift/isolate.dart' show DriftRemoteException;
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:axichat/src/common/hosted_endpoint_config.dart';
 import 'dart:collection';
 import 'dart:convert';
@@ -215,6 +218,8 @@ final class XmppContactDirectoryException extends XmppException {}
 final class XmppPresenceException extends XmppException {}
 
 final class XmppBlocklistException extends XmppException {}
+
+final class XmppBlockSaveException extends XmppBlocklistException {}
 
 final class XmppBlockUnsupportedException extends XmppException {}
 

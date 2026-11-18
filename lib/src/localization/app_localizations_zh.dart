@@ -15,6 +15,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeTabNew => '新消息';
 
   @override
+  String get blocklistSaveFailed => '服务器已应用更改，但无法在此设备上保存屏蔽列表。';
+
+  @override
   String get emailBlockAllAccountsDescription => '适用于 Axichat 中所有邮箱账户的此发件人。';
 
   @override

@@ -20,9 +20,7 @@ class BlockMenuItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading &&
-          state.operation.matches(address: jid, transport: transport),
+      selector: (state) => state is BlocklistLoading,
       builder: (context, disabled) {
         return AxiMenuItem(
           action: AxiMenuAction(
@@ -59,9 +57,7 @@ class ReportSpamMenuItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading &&
-          state.operation.matches(address: jid, transport: transport),
+      selector: (state) => state is BlocklistLoading,
       builder: (context, disabled) {
         return AxiMenuItem(
           action: AxiMenuAction(

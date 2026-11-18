@@ -15,6 +15,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeTabNew => 'Nuevos';
 
   @override
+  String get blocklistSaveFailed =>
+      'El servidor aplicó el cambio. No se pudo guardar la lista de bloqueos en este dispositivo.';
+
+  @override
   String get emailBlockAllAccountsDescription =>
       'Se aplica a este remitente en todas tus cuentas de correo en Axichat.';
 

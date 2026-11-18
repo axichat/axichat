@@ -741,9 +741,6 @@ Future<bool> _isBlockedInboundSender(
   Future<bool> Function(String jid) isJidBlocked,
   String? accountJid,
 ) async {
-  if (event.type == _messageTypeGroupchat) {
-    return false;
-  }
   final fromBare = normalizedBareAddressValue(event.from.toBare().toString());
   if (fromBare == null) {
     return false;
@@ -752,7 +749,7 @@ Future<bool> _isBlockedInboundSender(
   if (accountBare != null && fromBare == accountBare) {
     return false;
   }
-  return isJidBlocked(fromBare);
+  return isJidBlocked(event.from.toString());
 }
 
 bool _isDefaultDomainSystemMessage(Message message) {

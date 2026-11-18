@@ -21,6 +21,7 @@ part 'blocklist_state.dart';
 
 extension BlocklistNoticeLocalization on BlocklistNotice {
   String resolve(AppLocalizations l10n) => switch (type) {
+    BlocklistNoticeType.localSaveFailed => l10n.blocklistSaveFailed,
     BlocklistNoticeType.accountUnavailable => l10n.senderActionUnavailable,
     BlocklistNoticeType.changeUnconfirmed => l10n.blocklistChangeUnconfirmed,
     BlocklistNoticeType.emailRuleChanged => l10n.emailBlockRuleChanged,
@@ -182,6 +183,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     try {
       await _blockXmpp(address: normalized, reportReason: reportReason);
+    } on XmppBlockUnconfirmedException {
+      if (actionEpoch == sessionEpoch) {
+        _emitFailure(
+          const BlocklistNotice(BlocklistNoticeType.changeUnconfirmed),
+          operation: operation,
+        );
+      }
+      return;
     } on XmppBlockUnsupportedException catch (_) {
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
@@ -275,6 +284,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     } on XmppException catch (error) {
       if (epoch != sessionEpoch) return;
       final notice = switch (error) {
+        XmppBlockSaveException() => BlocklistNoticeType.localSaveFailed,
         XmppBlockUnsupportedException() =>
           blocked
               ? BlocklistNoticeType.blockUnsupported
@@ -366,6 +376,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     final failed = <BlocklistTarget>[];
     var unsupported = false;
     var unavailable = false;
+    var saveFailed = false;
     var unconfirmed = false;
     var emailProjectionPending = false;
     final completedTargets = List.of(operationTargets);
@@ -380,6 +391,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
           failed.add(target);
           unavailable = true;
         }
+      } on XmppBlockSaveException {
+        failed.add(target);
+        saveFailed = true;
       } on XmppBlockUnavailableException {
         failed.add(target);
         unavailable = true;
@@ -407,6 +421,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
         } else {
           await _blockXmpp(address: target.address);
         }
+      } on XmppBlockUnconfirmedException {
+        failed.add(target);
+        unconfirmed = true;
       } on XmppBlockUnsupportedException catch (_) {
         failed.add(target);
         unsupported = true;
@@ -422,6 +439,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     if (failed.isNotEmpty) {
       if (actionEpoch != sessionEpoch) return;
+      if (saveFailed) {
+        _emitFailure(
+          const BlocklistNotice(BlocklistNoticeType.localSaveFailed),
+          operation: operation,
+        );
+        return;
+      }
       if (unconfirmed) {
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.changeUnconfirmed),
@@ -560,6 +584,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
       }
       try {
         await _blockXmpp(address: normalized, reportReason: reportReason);
+      } on XmppBlockUnconfirmedException {
+        if (actionEpoch == sessionEpoch) {
+          _emitFailure(
+            const BlocklistNotice(BlocklistNoticeType.changeUnconfirmed),
+            operation: operation,
+          );
+        }
+        return;
       } on XmppBlockUnsupportedException catch (_) {
         if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
@@ -778,6 +810,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
         accountJid: account,
         jid: normalized,
       );
+    } on XmppBlockSaveException {
+      if (actionEpoch == sessionEpoch) {
+        _emitFailure(
+          const BlocklistNotice(BlocklistNoticeType.localSaveFailed),
+          operation: operation,
+        );
+      }
+      return;
     } on XmppBlockUnavailableException {
       if (actionEpoch != sessionEpoch) return;
       _emitFailure(
@@ -879,6 +919,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
       }
       try {
         await _xmppService.unblock(jid: jid);
+      } on XmppBlockUnconfirmedException {
+        if (actionEpoch == sessionEpoch) {
+          _emitFailure(
+            const BlocklistNotice(BlocklistNoticeType.changeUnconfirmed),
+            operation: operation,
+          );
+        }
+        return;
       } on XmppBlockUnsupportedException catch (_) {
         if (actionEpoch != _xmppService.lifecycleEpoch) return;
         _emitFailure(
@@ -951,6 +999,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (actionEpoch != _xmppService.lifecycleEpoch) return;
     _emitLoading(operation: operation);
     var failed = false;
+    var saveFailed = false;
     var unconfirmed = false;
     var superseded = false;
     var emailProjectionPending = false;
@@ -972,13 +1021,20 @@ class BlocklistCubit extends Cubit<BlocklistState>
     }
     if (actionEpoch != _xmppService.lifecycleEpoch) return;
     try {
+      final byAccount = <String, Set<String>>{};
       for (final entry in linkedBlocks) {
-        if (actionEpoch != _xmppService.lifecycleEpoch) return;
+        (byAccount[entry.accountJid] ??= {}).add(entry.jid);
+      }
+      for (final account in byAccount.entries) {
+        if (actionEpoch != sessionEpoch) return;
         try {
-          await _xmppService.unblockAccountPeer(
-            accountJid: entry.accountJid,
-            jid: entry.jid,
+          await _xmppService.unblockLinkedAccountPeers(
+            account.key,
+            account.value,
           );
+        } on XmppBlockSaveException {
+          failed = true;
+          saveFailed = true;
         } on XmppBlockUnconfirmedException {
           failed = true;
           unconfirmed = true;
@@ -988,6 +1044,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
       }
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       await _xmppService.unblockAll();
+    } on XmppBlockUnconfirmedException {
+      failed = true;
+      unconfirmed = true;
     } on XmppBlockUnsupportedException catch (_) {
       failed = true;
     } on XmppBlocklistException catch (_) {
@@ -997,7 +1056,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         BlocklistNotice(
-          unconfirmed
+          saveFailed
+              ? BlocklistNoticeType.localSaveFailed
+              : unconfirmed
               ? BlocklistNoticeType.changeUnconfirmed
               : BlocklistNoticeType.unblockAllFailed,
         ),

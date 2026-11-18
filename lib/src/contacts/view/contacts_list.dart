@@ -2106,7 +2106,7 @@ class _ContactDetailsActions extends StatelessWidget {
                     ? AxiButtonVariant.ghost
                     : AxiButtonVariant.destructiveGhost,
                 loading: blockOperationInFlight,
-                onPressed: disabled
+                onPressed: disabled || blocklistState is BlocklistLoading
                     ? null
                     : contactBlocked
                     ? () => _unblockContact(context, contactBlockEntries)
@@ -2133,7 +2133,7 @@ class _ContactDetailsActions extends StatelessWidget {
             AxiButton.destructive(
               widthBehavior: AxiButtonWidth.expand,
               loading: blockOperationInFlight,
-              onPressed: disabled
+              onPressed: disabled || blocklistState is BlocklistLoading
                   ? null
                   : contactBlocked
                   ? () => _unblockContact(context, contactBlockEntries)

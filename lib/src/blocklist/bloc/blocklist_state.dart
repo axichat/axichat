@@ -359,6 +359,7 @@ BlocklistEntry? blocklistEntryForChat({
 
 enum BlocklistNoticeType {
   accountUnavailable,
+  localSaveFailed,
   emailRuleChanged,
   changeUnconfirmed,
   invalidJid,

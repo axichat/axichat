@@ -39,12 +39,7 @@ class BlockButtonInline extends StatelessWidget {
       );
     }
     return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading &&
-          state.operation.matches(
-            address: jid,
-            transport: MessageTransport.xmpp,
-          ),
+      selector: (state) => state is BlocklistLoading,
       builder: (context, disabled) {
         final onPressed = disabled
             ? null
@@ -111,12 +106,7 @@ class _EmailBlockButton extends StatelessWidget {
       );
     }
     return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-      selector: (state) =>
-          state is BlocklistLoading &&
-          state.operation.matches(
-            address: address,
-            transport: MessageTransport.email,
-          ),
+      selector: (state) => state is BlocklistLoading,
       builder: (context, disabled) {
         VoidCallback? onPressed = disabled
             ? null

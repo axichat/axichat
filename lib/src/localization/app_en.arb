@@ -1,6 +1,7 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "New",
+  "blocklistSaveFailed": "The server applied the change. The blocklist could not be saved on this device.",
   "emailBlockAllAccountsDescription": "Applies to this sender across all your email accounts in Axichat.",
   "emailBlockRuleChanged": "The saved block setting changed.",
   "emailBlockProjectionPending": "Saved in Axichat. Mailbox changes are waiting to sync.",

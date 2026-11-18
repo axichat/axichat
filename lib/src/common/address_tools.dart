@@ -108,6 +108,22 @@ mox.JID? parseJid(String? raw) {
   }
 }
 
+mox.JID? normalizedBlockJid(String raw) {
+  final jid = parseJid(raw);
+  if (jid == null || jid.domain.isEmpty) return null;
+  return mox.JID(
+    jid.local.toLowerCase(),
+    jid.domain.toLowerCase(),
+    jid.resource,
+  );
+}
+
+Set<String> matchingXmppBlockRules(String sender) {
+  final jid = normalizedBlockJid(sender);
+  if (jid == null) return {};
+  return {jid.toString(), jid.toBare().toString(), jid.domain};
+}
+
 mox.JID parseJidOrThrow(String raw) {
   final normalized = normalizeAddress(raw);
   if (normalized == null) {

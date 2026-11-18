@@ -45,7 +45,7 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
     if (accountBare != null && fromBare == accountBare) {
       return false;
     }
-    return isJidBlocked(fromBare);
+    return isJidBlocked(from.toString());
   }
 
   Future<void> receivePresence(

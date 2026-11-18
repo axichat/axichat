@@ -1,6 +1,7 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Nuevos",
+  "blocklistSaveFailed": "El servidor aplicó el cambio. No se pudo guardar la lista de bloqueos en este dispositivo.",
   "emailBlockAllAccountsDescription": "Se aplica a este remitente en todas tus cuentas de correo en Axichat.",
   "emailBlockRuleChanged": "Ha cambiado el ajuste de bloqueo guardado.",
   "emailBlockProjectionPending": "Guardado en Axichat. Los cambios de los buzones están pendientes de sincronización.",

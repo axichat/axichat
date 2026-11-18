@@ -396,22 +396,60 @@ class XmppConnection extends mox.XmppConnection {
     return null;
   }
 
-  Future<void> block(String jid) async {
-    if (getManager<mox.BlockingManager>() case final bm?) {
-      if (!await bm.block([jid])) throw XmppBlocklistException();
-    }
-  }
+  Future<void> block(String jid) => _changeBlocks({jid}, blocked: true);
 
-  Future<void> unblock(String jid) async {
-    if (getManager<mox.BlockingManager>() case final bm?) {
-      if (!await bm.unblock([jid])) throw XmppBlocklistException();
-    }
-  }
+  Future<void> unblock(String jid) => _changeBlocks({jid}, blocked: false);
 
-  Future<void> unblockAll() async {
-    if (getManager<mox.BlockingManager>() case final bm?) {
-      if (!await bm.unblockAll()) throw XmppBlocklistException();
+  Future<void> unblockAll() => _changeBlocks({}, blocked: false);
+
+  Future<void> _changeBlocks(Set<String> jids, {required bool blocked}) async {
+    if (getManager<mox.BlockingManager>() == null) {
+      throw XmppBlockUnsupportedException();
     }
+    if (await getConnectionState() != ConnectionState.connected) {
+      throw XmppBlocklistException();
+    }
+    final owner = connectionSettings;
+    try {
+      await _sendBlockIq(sendStanza, _blockCommand(jids, blocked: blocked));
+      return;
+    } on TimeoutException {
+      if (await getConnectionState() != ConnectionState.connected ||
+          !identical(connectionSettings, owner)) {
+        throw XmppBlockUnconfirmedException();
+      }
+    } on SocketException {
+      throw XmppBlockUnconfirmedException();
+    }
+    try {
+      final snapshot = await _sendBlockIq(
+        sendStanza,
+        mox.Stanza.iq(
+          type: 'get',
+          children: [
+            mox.XMLNode.xmlns(tag: 'blocklist', xmlns: _blockingXmlns),
+          ],
+        ),
+      );
+      final list = snapshot.firstTag('blocklist', xmlns: _blockingXmlns);
+      final rules = list == null
+          ? null
+          : LinkedXmppBlockingManager._blockItems(list);
+      if (identical(connectionSettings, owner) &&
+          rules != null &&
+          (jids.isEmpty
+              ? rules.isEmpty
+              : jids.every((jid) => rules.contains(jid) == blocked))) {
+        return;
+      }
+    } on TimeoutException {
+      throw XmppBlockUnconfirmedException();
+    } on SocketException {
+      throw XmppBlockUnconfirmedException();
+    } on XmppBlocklistException {
+      throw XmppBlockUnconfirmedException();
+    }
+    throw XmppBlockUnconfirmedException();
   }
 
   void setFastToken(String? value) =>

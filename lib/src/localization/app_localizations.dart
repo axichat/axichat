@@ -117,6 +117,12 @@ abstract class AppLocalizations {
   /// **'New'**
   String get homeTabNew;
 
+  /// No description provided for @blocklistSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server applied the change. The blocklist could not be saved on this device.'**
+  String get blocklistSaveFailed;
+
   /// No description provided for @emailBlockAllAccountsDescription.
   ///
   /// In en, this message translates to:

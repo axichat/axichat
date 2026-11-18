@@ -19,7 +19,6 @@ const String _stanzaIdTag = 'stanza-id';
 const String _stanzaIdByAttr = 'by';
 const String _stanzaIdIdAttr = 'id';
 const String _blockingIqTypeSet = 'set';
-const String _blockingIqTypeResult = 'result';
 const String _blockingPresenceUpdateFailureLog =
     'Failed to update presence for newly blocked contacts.';
 const String _blocklistFetchOnLoginOperationName =
@@ -78,6 +77,37 @@ final class SpamReportStanzaId {
   );
 }
 
+mox.Stanza _blockCommand(Set<String> jids, {required bool blocked}) =>
+    mox.Stanza.iq(
+      type: 'set',
+      children: [
+        mox.XMLNode.xmlns(
+          tag: blocked ? 'block' : 'unblock',
+          xmlns: _blockingXmlns,
+          children: [
+            for (final jid in jids)
+              mox.XMLNode(tag: 'item', attributes: {'jid': jid}),
+          ],
+        ),
+      ],
+    );
+
+Future<mox.XMLNode> _sendBlockIq(
+  Future<mox.XMLNode?> Function(mox.StanzaDetails) send,
+  mox.Stanza iq,
+) async {
+  final response = await send(
+    mox.StanzaDetails(iq, bypassQueue: true, shouldEncrypt: false),
+  ).timeout(LinkedXmppBlockingManager._deadline);
+  if (response == null ||
+      (response.attributes['type'] != 'result' &&
+          response.attributes['type'] != 'error')) {
+    throw TimeoutException('No blocklist acknowledgement.');
+  }
+  if (response.attributes['type'] == 'error') throw XmppBlocklistException();
+  return response;
+}
+
 final class LinkedXmppBlockingManager extends mox.BlockingManager {
   LinkedXmppBlockingManager({
     required this.streamEpoch,
@@ -89,6 +119,8 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
   final Future<void> Function(Set<String>) save;
   final void Function() onAvailabilityChanged;
   final AsyncQueue _operations = AsyncQueue();
+  final AsyncQueue _storage = AsyncQueue();
+  Future<void>? _pushRefresh;
   static const _deadline = Duration(seconds: 15);
   int? _readyEpoch;
   int? _unsupportedEpoch;
@@ -96,7 +128,12 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
 
   bool get ready => _readyEpoch != null && _readyEpoch == streamEpoch();
 
-  bool blocksIncomingPeer(String jid) => ready && _jids.contains(jid);
+  bool get hasResolvedSupport =>
+      ready ||
+      (_unsupportedEpoch != null && _unsupportedEpoch == streamEpoch());
+
+  bool blocksIncomingPeer(String jid) =>
+      ready && matchingXmppBlockRules(jid).any(_jids.contains);
 
   @override
   Future<bool> isSupported() async {
@@ -110,24 +147,18 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     return result.get<mox.DiscoInfo>().features.contains(_blockingXmlns);
   }
 
-  Future<mox.XMLNode> _request(mox.Stanza iq) async {
-    final response = await getAttributes()
-        .sendStanza(
-          mox.StanzaDetails(iq, bypassQueue: true, shouldEncrypt: false),
-        )
-        .timeout(_deadline);
-    if (response == null || response.attributes['type'] != 'result') {
-      throw XmppBlocklistException();
-    }
-    return response;
-  }
+  Future<mox.XMLNode> _request(mox.Stanza iq) =>
+      _sendBlockIq(getAttributes().sendStanza, iq);
 
   Future<void> refresh() {
     final epoch = streamEpoch();
     return _operations.run(() async {
       if (epoch == null || epoch != streamEpoch()) return;
       if (!ready && !await isSupported().timeout(_deadline)) {
-        if (epoch == streamEpoch()) _unsupportedEpoch = epoch;
+        if (epoch == streamEpoch() && _unsupportedEpoch != epoch) {
+          _unsupportedEpoch = epoch;
+          onAvailabilityChanged();
+        }
         return;
       }
       if (epoch != streamEpoch()) return;
@@ -152,32 +183,39 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     _readyEpoch = epoch;
     _unsupportedEpoch = null;
     try {
-      await save(jids);
+      await _saveSnapshot(epoch);
     } finally {
       if (becameReady && ready) onAvailabilityChanged();
     }
   }
 
-  Set<String>? _blockItems(mox.XMLNode list) {
+  Future<void> _saveSnapshot(int epoch) => _storage.run(() async {
+    if (epoch != streamEpoch()) return;
+    try {
+      await save(_jids);
+    } on SqliteException {
+      throw XmppBlockSaveException();
+    } on DriftRemoteException {
+      throw XmppBlockSaveException();
+    }
+  });
+
+  static Set<String>? _blockItems(mox.XMLNode list) {
     final jids = <String>{};
     for (final item in list.findTags('item')) {
       final jid = item.attributes['jid'];
-      final parsed = jid is String ? parseJid(jid) : null;
+      final parsed = jid is String ? normalizedBlockJid(jid) : null;
       if (parsed == null) return null;
-      jids.add(
-        mox
-            .JID(
-              parsed.local.toLowerCase(),
-              parsed.domain.toLowerCase(),
-              parsed.resource,
-            )
-            .toString(),
-      );
+      jids.add(parsed.toString());
     }
     return jids;
   }
 
-  Future<void> setBlocked(String jid, {required bool blocked}) {
+  Future<void> setBlocked(String jid, {required bool blocked}) =>
+      setItemsBlocked({jid}, blocked: blocked);
+
+  Future<void> setItemsBlocked(Set<String> jids, {required bool blocked}) {
+    if (jids.isEmpty) throw ArgumentError.value(jids, 'jids');
     final epoch = streamEpoch();
     return _operations.run(() async {
       if (epoch != null &&
@@ -188,49 +226,58 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
       if (epoch == null || epoch != streamEpoch() || !ready) {
         throw XmppBlockUnavailableException();
       }
+      final before = _jids;
       try {
-        await _request(
-          mox.Stanza.iq(
-            type: 'set',
-            children: [
-              mox.XMLNode.xmlns(
-                tag: blocked ? 'block' : 'unblock',
-                xmlns: _blockingXmlns,
-                children: [
-                  mox.XMLNode(tag: 'item', attributes: {'jid': jid}),
-                ],
-              ),
-            ],
-          ),
-        );
+        await _request(_blockCommand(jids, blocked: blocked));
       } on TimeoutException {
-        if (epoch == streamEpoch()) {
-          try {
-            await _refreshSnapshot(epoch);
-            if (epoch == streamEpoch() && _jids.contains(jid) == blocked) {
-              return;
-            }
-          } on TimeoutException {
-            throw XmppBlockUnconfirmedException();
-          } on SocketException {
-            throw XmppBlockUnconfirmedException();
-          } on XmppBlocklistException {
-            throw XmppBlockUnconfirmedException();
-          }
-        }
-        throw XmppBlockUnconfirmedException();
+        return _confirmItems(epoch, jids, blocked: blocked);
       } on SocketException {
         throw XmppBlockUnconfirmedException();
       }
-      if (epoch != streamEpoch()) return;
-      if (blocked) {
-        _jids.add(jid);
-      } else {
-        _jids.remove(jid);
+      if (epoch != streamEpoch()) throw XmppBlockUnconfirmedException();
+      if (!identical(before, _jids) &&
+          !jids.every((jid) => _jids.contains(jid) == blocked)) {
+        return _confirmItems(epoch, jids, blocked: blocked);
       }
-      await save(_jids);
+      try {
+        _jids = blocked ? _jids.union(jids) : _jids.difference(jids);
+        await _saveSnapshot(epoch);
+      } on XmppBlockSaveException {
+        if (epoch == streamEpoch()) {
+          fireAndForget(
+            refresh,
+            operationName:
+                'LinkedXmppBlockingManager.reconcileAfterSaveFailure',
+          );
+        }
+        rethrow;
+      }
     });
   }
+
+  Future<void> _confirmItems(
+    int epoch,
+    Set<String> jids, {
+    required bool blocked,
+  }) async {
+    if (epoch != streamEpoch()) throw XmppBlockUnconfirmedException();
+    try {
+      await _refreshSnapshot(epoch);
+    } on TimeoutException {
+      throw XmppBlockUnconfirmedException();
+    } on SocketException {
+      throw XmppBlockUnconfirmedException();
+    } on XmppBlocklistException {
+      throw XmppBlockUnconfirmedException();
+    }
+    if (epoch != streamEpoch() ||
+        !jids.every((jid) => _jids.contains(jid) == blocked)) {
+      throw XmppBlockUnconfirmedException();
+    }
+  }
+
+  Future<void> _refreshAfterPush() =>
+      _pushRefresh ??= refresh().whenComplete(() => _pushRefresh = null);
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
@@ -255,6 +302,8 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
             iq.from != account.domain)) {
       return state;
     }
+    final epoch = streamEpoch();
+    final previous = _jids;
     if (ready) {
       final block = iq.firstTag('block', xmlns: _blockingXmlns);
       final unblock = iq.firstTag('unblock', xmlns: _blockingXmlns);
@@ -270,6 +319,20 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
         }
       }
     }
+    if (epoch != null && !identical(previous, _jids)) {
+      fireAndForget(() async {
+        try {
+          await _saveSnapshot(epoch);
+        } finally {
+          if (epoch == streamEpoch()) await _refreshAfterPush();
+        }
+      }, operationName: 'LinkedXmppBlockingManager.savePush');
+    } else if (epoch != null) {
+      fireAndForget(
+        _refreshAfterPush,
+        operationName: 'LinkedXmppBlockingManager.refresh',
+      );
+    }
     await getAttributes().sendStanza(
       mox.StanzaDetails(
         mox.Stanza.iq(type: 'result', id: iq.id, to: iq.from),
@@ -278,7 +341,6 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
         bypassQueue: true,
       ),
     );
-    fireAndForget(refresh, operationName: 'LinkedXmppBlockingManager.refresh');
     return state..done = true;
   }
 }
@@ -588,7 +650,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
   Future<void> _updateBlocklistCache(List<BlocklistData> items) async {
     final previous = Set<String>.from(_blockedJids);
     final next = <String>{
-      for (final entry in items) ?normalizedBareAddressValue(entry.jid),
+      for (final entry in items) ?normalizedBlockJid(entry.jid)?.toString(),
     };
     _blockedJids
       ..clear()
@@ -619,29 +681,17 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<bool> isJidBlocked(String jid) async {
-    final normalized = normalizedBareAddressValue(jid);
-    if (normalized == null) {
-      return false;
-    }
-    if (_blockedJids.contains(normalized)) {
-      return true;
-    }
     if (_blocklistCacheReady) {
-      return false;
+      return matchingXmppBlockRules(jid).any(_blockedJids.contains);
     }
-    final db = await database;
-    final blocked = await db.isJidBlocked(normalized);
-    if (blocked) {
-      _blockedJids.add(normalized);
-    }
-    return blocked;
+    return (await database).isJidBlocked(jid);
   }
 
   Future<bool> isXmppChatPeerBlocked({required String chatId}) async {
     final db = await database;
     final chat = await db.getChat(chatId);
     if (chat == null ||
-        chat.type != ChatType.chat ||
+        (chat.type != ChatType.chat && chat.type != ChatType.groupChat) ||
         !chat.defaultTransport.isXmpp) {
       return false;
     }
@@ -1205,6 +1255,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (accountJid == _principalXmppAccountJidForAction()) {
       return isJidBlocked(peerJid);
     }
+    final manager = linkedBlockingManager(accountJid);
+    if (manager != null && manager.ready)
+      return manager.blocksIncomingPeer(peerJid);
     return (await database).isLinkedXmppPeerBlocked(accountJid, peerJid);
   }
 
@@ -1215,6 +1268,15 @@ mixin BlockingService on XmppBase, BaseStreamService {
       : _connectionForAccount(
           accountJid,
         )?.getManagerById<LinkedXmppBlockingManager>(mox.blockingManager);
+
+  Future<void> unblockLinkedAccountPeers(
+    String accountJid,
+    Set<String> jids,
+  ) async {
+    final manager = linkedBlockingManager(accountJid);
+    if (manager == null) throw XmppBlockUnavailableException();
+    await manager.setItemsBlocked(jids, blocked: false);
+  }
 
   Future<void> unblockAccountPeer({
     required String accountJid,
@@ -1277,14 +1339,19 @@ mixin BlockingService on XmppBase, BaseStreamService {
         ),
       ],
     );
-    final result = await _connection.sendStanza(
-      mox.StanzaDetails(
+    if (await _connection.getConnectionState() != ConnectionState.connected) {
+      throw XmppBlocklistException();
+    }
+    try {
+      await _sendBlockIq(
+        _connection.sendStanza,
         mox.Stanza.iq(type: _blockingIqTypeSet, children: [blockNode]),
-        shouldEncrypt: false,
-      ),
-    );
-    if (result == null ||
-        result.attributes[_iqTypeAttr]?.toString() != _blockingIqTypeResult) {
+      );
+    } on TimeoutException {
+      throw XmppBlockUnconfirmedException();
+    } on SocketException {
+      throw XmppBlockUnconfirmedException();
+    } on XmppBlocklistException {
       throw XmppSpamReportException();
     }
   }

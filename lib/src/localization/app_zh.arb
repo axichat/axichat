@@ -1,6 +1,7 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "新消息",
+  "blocklistSaveFailed": "服务器已应用更改，但无法在此设备上保存屏蔽列表。",
   "emailBlockAllAccountsDescription": "适用于 Axichat 中所有邮箱账户的此发件人。",
   "emailBlockRuleChanged": "已保存的屏蔽设置已更改。",
   "emailBlockProjectionPending": "已在 Axichat 中保存。邮箱更改正在等待同步。",

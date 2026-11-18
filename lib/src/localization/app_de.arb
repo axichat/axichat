@@ -1,6 +1,7 @@
 {
   "emailInternetMessageIdLabel": "Message-ID",
   "homeTabNew": "Neu",
+  "blocklistSaveFailed": "Der Server hat die Änderung übernommen. Die Blockierliste konnte auf diesem Gerät nicht gespeichert werden.",
   "emailBlockAllAccountsDescription": "Gilt für diesen Absender in allen deinen E-Mail-Konten in Axichat.",
   "emailBlockRuleChanged": "Die gespeicherte Blockiereinstellung wurde geändert.",
   "emailBlockProjectionPending": "In Axichat gespeichert. Die Postfachänderungen warten auf die Synchronisierung.",

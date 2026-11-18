@@ -2095,17 +2095,8 @@ class XmppDrift extends _$XmppDrift
     return normalized;
   }
 
-  String? _normalizeBlocklistJid(String jid) {
-    final normalized = normalizedAddressKey(jid);
-    if (normalized != null && normalized.isNotEmpty) {
-      return normalized;
-    }
-    final trimmed = jid.trim();
-    if (trimmed.isEmpty) {
-      return null;
-    }
-    return trimmed.toLowerCase();
-  }
+  String? _normalizeBlocklistJid(String jid) =>
+      normalizedBlockJid(jid)?.toString();
 
   String _chatTitleForIdentifier(String identifier, {String? selfJid}) {
     final trimmed = identifier.trim();
@@ -14780,12 +14771,14 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     String accountJid,
     String peerJid,
   ) async =>
-      (await (select(linkedXmppBlocks)..where(
-            (row) =>
-                row.principalJid.equals(principalAccountJid) &
-                row.accountJid.equals(accountJid) &
-                row.jid.equals(peerJid),
-          ))
+      (await (select(linkedXmppBlocks)
+            ..where(
+              (row) =>
+                  row.principalJid.equals(principalAccountJid) &
+                  row.accountJid.equals(accountJid) &
+                  row.jid.isIn(matchingXmppBlockRules(peerJid)),
+            )
+            ..limit(1))
           .getSingleOrNull()) !=
       null;
 
@@ -14838,7 +14831,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (normalized == null) {
       return false;
     }
-    return await blocklistAccessor.selectOne(normalized) != null;
+    return (await (select(blocklist)
+              ..where(
+                (entry) => entry.jid.isIn(matchingXmppBlockRules(normalized)),
+              )
+              ..limit(1))
+            .getSingleOrNull()) !=
+        null;
   }
 
   @override

@@ -80,6 +80,7 @@ final class _LinkedXmppSession {
   final Completer<void> _firstNegotiation = Completer<void>();
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
   bool _archiveAvailable = false;
+  int? _archiveStartedEpoch;
   bool _bootstrapOnNegotiation = false;
   XmppConnection? _connection;
   _LinkedXmppPresenceManager? _presenceManager;
@@ -229,7 +230,10 @@ final class _LinkedXmppSession {
               : null,
           save: (jids) =>
               database.replaceLinkedXmppBlocks(account.accountJid, jids),
-          onAvailabilityChanged: onBlockingAvailabilityChanged,
+          onAvailabilityChanged: () {
+            onBlockingAvailabilityChanged();
+            _startArchiveWhenReady(connection, _negotiatedStreamEpoch);
+          },
         ),
         presenceManager,
         PubSubManager(),
@@ -453,6 +457,7 @@ final class _LinkedXmppSession {
       }
       if (event is mox.StreamNegotiationsDoneEvent) {
         await _connection?.completeReconnect();
+        _archiveAvailable = false;
         _negotiatedStreamEpoch += 1;
         final streamEpoch = _negotiatedStreamEpoch;
         _phase = _LinkedXmppSessionPhase.syncing;
@@ -542,6 +547,15 @@ final class _LinkedXmppSession {
     final legacyOmemo = connection.getManagerById<LegacyOmemoManager>(
       LegacyOmemoManager.managerId,
     );
+    final blocking = connection.getManagerById<LinkedXmppBlockingManager>(
+      mox.blockingManager,
+    );
+    if (blocking != null) {
+      fireAndForget(
+        blocking.refresh,
+        operationName: 'LinkedXmppSession.blocklistBootstrap',
+      );
+    }
     fireAndForget(
       () => _resolveArchiveReadiness(connection, streamEpoch: streamEpoch),
       operationName: 'LinkedXmppSession.archiveBootstrap',
@@ -598,10 +612,6 @@ final class _LinkedXmppSession {
     final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
     final disco = connection.getManagerById<mox.DiscoManager>(mox.discoManager);
     try {
-      final blocking = connection.getManagerById<LinkedXmppBlockingManager>(
-        mox.blockingManager,
-      );
-      await blocking?.refresh();
       if (!_isCurrentStream(streamEpoch) || manager == null || disco == null) {
         return;
       }
@@ -615,9 +625,7 @@ final class _LinkedXmppSession {
         return;
       }
       _archiveAvailable = true;
-      await _archiveOperations.run(
-        () => _syncArchive(manager, streamEpoch: streamEpoch),
-      );
+      _startArchiveWhenReady(connection, streamEpoch);
     } on LinkedXmppAccountException catch (error, stackTrace) {
       if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
       _log.warning(
@@ -634,6 +642,43 @@ final class _LinkedXmppSession {
         error,
         stackTrace,
       );
+    }
+  }
+
+  void _startArchiveWhenReady(XmppConnection connection, int streamEpoch) {
+    if (!_isCurrentStream(streamEpoch) ||
+        !_archiveAvailable ||
+        _archiveStartedEpoch == streamEpoch) {
+      return;
+    }
+    final blocking = connection.getManagerById<LinkedXmppBlockingManager>(
+      mox.blockingManager,
+    );
+    if (blocking != null && !blocking.hasResolvedSupport) return;
+    final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
+    if (manager == null) return;
+    _archiveStartedEpoch = streamEpoch;
+    fireAndForget(
+      () => _archiveOperations.run(() async {
+        if (_isCurrentStream(streamEpoch)) {
+          await _syncArchive(manager, streamEpoch: streamEpoch);
+        }
+      }),
+      operationName: 'LinkedXmppSession.archiveCatchUp',
+    );
+  }
+
+  Future<void> _ensureArchiveBlocklist() async {
+    final blocking = outboundConnection
+        ?.getManagerById<LinkedXmppBlockingManager>(mox.blockingManager);
+    if (blocking == null || blocking.hasResolvedSupport) return;
+    try {
+      await blocking.refresh();
+    } on Exception catch (error) {
+      throw LinkedXmppAccountException(LinkedXmppAccountFailure.archive, error);
+    }
+    if (!blocking.hasResolvedSupport) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
     }
   }
 
@@ -805,6 +850,7 @@ final class _LinkedXmppSession {
         LinkedXmppAccountFailure.connection,
       );
     }
+    await _ensureArchiveBlocklist();
     final syncState = await database.getLinkedXmppMamSyncState(
       principalJid: principalJid,
       accountJid: account.accountJid,
@@ -879,6 +925,7 @@ final class _LinkedXmppSession {
         LinkedXmppAccountFailure.connection,
       );
     }
+    await _ensureArchiveBlocklist();
     final manager = _connection?.getManagerById<mox.MAMManager>(mox.mamManager);
     if (manager == null) {
       throw const LinkedXmppAccountException(

@@ -87,7 +87,9 @@ class _BlocklistAddSheet extends StatelessWidget {
             final selection = _selectedBlocklistTargets(recipients);
             final selectedCount =
                 selection.xmppChatIds.length + selection.targets.length;
-            return selectedCount > 0 && selectedCount == recipients.length;
+            return state is! BlocklistLoading &&
+                selectedCount > 0 &&
+                selectedCount == recipients.length;
           },
           onSubmit: (context, recipients) {
             final selection = _selectedBlocklistTargets(recipients);
