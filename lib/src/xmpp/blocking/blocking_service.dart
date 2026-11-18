@@ -1202,16 +1202,29 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<void> requestBlocklist() async {
+    final epoch = _bootstrapOperationEpoch;
     if (await _connection.requestBlocklist() case final blocked?) {
-      await _dbOp<XmppDatabase>((db) => db.replaceBlocklist(blocked));
+      await _dbOp<XmppDatabase>((db) {
+        if (epoch != _bootstrapOperationEpoch) throw XmppAbortedException();
+        return db.replaceBlocklist(blocked);
+      });
     }
   }
 
-  Future<bool> _blocksIncomingXmppPeer(
-    String accountJid,
-    String peerJid,
+  Future<bool> _isBlockedInboundSender(
+    mox.MessageEvent event,
+    String? accountJid,
   ) async {
+    if (event.type == _messageTypeGroupchat) return false;
+    if (accountJid == null) throw XmppAbortedException();
+    final peerJid = normalizedBareAddressValue(event.from.toBare().toString());
+    if (peerJid == null || peerJid == accountJid) return false;
     if (accountJid == _principalXmppAccountJidForAction()) {
+      if (event.isFromMAM) {
+        return _dbOpReturning<XmppDatabase, bool>(
+          (db) => db.isJidBlocked(peerJid),
+        );
+      }
       return isJidBlocked(peerJid);
     }
     return linkedBlockingManager(accountJid)?.blocksIncomingPeer(peerJid) ==
