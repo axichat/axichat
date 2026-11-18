@@ -6141,7 +6141,7 @@ class _ChatState extends State<Chat> {
         _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
       }
       if (outcome.draftCheckpoint case final checkpoint?) {
-        _lastSavedInlineDraftSignature = checkpoint.recipientsSaved
+        _lastSavedInlineDraftSignature = checkpoint.allRecipientsSaved
             ? _currentInlineDraftSignature(chatState)
             : null;
       }

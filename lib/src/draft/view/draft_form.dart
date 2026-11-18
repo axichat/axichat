@@ -3126,11 +3126,17 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted || saveEpoch != _saveEpoch) {
       return;
     }
+    final savedRecipients = _recipients.includedRecipients.where(
+      (recipient) => recipient.target.chatType != ChatType.groupChat,
+    );
     setState(() {
-      _lastSavedSignature = checkpoint.recipientsSaved
+      _lastSavedSignature = checkpoint.allRecipientsSaved
           ? _currentDraftSignature()
           : _draftSignature(
-              recipientSignatures: const [],
+              recipientSignatures: <String>[
+                ...savedRecipients.map((recipient) => recipient.key),
+                ...savedRecipients.recipientTransportSignatures,
+              ],
               body: draft.body ?? '',
               subject: draft.subject ?? '',
               quoteTarget: draft.quoteTarget,
@@ -3139,7 +3145,7 @@ class DraftFormState extends State<DraftForm> {
             );
       _lastAutosaveAt = null;
     });
-    if (!checkpoint.recipientsSaved) return;
+    if (!checkpoint.allRecipientsSaved) return;
     final onDraftSaved = widget.onDraftSaved;
     if (onDraftSaved != null) {
       await onDraftSaved(draft);

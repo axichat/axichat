@@ -1218,15 +1218,17 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     );
     if (index == -1) return;
     final entry = nextStack[index];
-    final recipientKeys = entry.recipients
-        .map((recipient) => recipient.recipientKey)
-        .toList(growable: false);
+    final recipientKeys = <String>[
+      for (final recipient in entry.recipients)
+        if (checkpoint.allRecipientsSaved || !recipient.isGroup)
+          recipient.recipientKey,
+    ];
     nextStack[index] = entry.copyWith(
       draftId: draft.id,
       draftCausalToken: draft.causalToken,
       mayHaveBeenSent: draft.mayHaveBeenSent,
       savedComposerText: draft.body ?? '',
-      savedRecipientKeys: checkpoint.recipientsSaved ? recipientKeys : const [],
+      savedRecipientKeys: recipientKeys,
     );
     _emit(
       state.copyWith(
