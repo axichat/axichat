@@ -28,7 +28,6 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
-import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -48,8 +47,6 @@ import 'package:uuid/uuid.dart';
 class DraftForm extends StatefulWidget {
   const DraftForm({
     super.key,
-    this.reopening = false,
-    this.onReopened,
     this.id,
     this.causalToken,
     this.body = '',
@@ -72,10 +69,8 @@ class DraftForm extends StatefulWidget {
     this.onDiscarded,
     this.onDraftSaved,
     this.minimumContentHeight,
-  }) : assert(!reopening || onReopened != null);
+  });
 
-  final bool reopening;
-  final ValueChanged<ResolvedDraft?>? onReopened;
   final int? id;
   final DraftCausalToken? causalToken;
   final String body;
@@ -203,7 +198,6 @@ class DraftFormState extends State<DraftForm> {
   ({Future<void> completion, Future<Draft?> persistedDraft})?
   _draftPersistenceOperation;
   Future<void>? _autosavePreferenceOperation;
-  Future<ResolvedDraft?>? _reopenOperation;
   Future<void>? _attachmentSnapshotOperation;
   Future<void>? _attachmentHydrationOperation;
   Future<void>? _attachmentPreparationOperation;
@@ -222,8 +216,7 @@ class DraftFormState extends State<DraftForm> {
     if (!_requireResolvedRecipientInput()) {
       return null;
     }
-    if (widget.reopening ||
-        _preparingSend ||
+    if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
@@ -313,7 +306,6 @@ class DraftFormState extends State<DraftForm> {
         );
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
-    unawaited(_reopen());
   }
 
   @override
@@ -335,9 +327,6 @@ class DraftFormState extends State<DraftForm> {
   @override
   void didUpdateWidget(covariant DraftForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reopening && !widget.reopening) {
-      _scheduleAutosave();
-    }
     final newId = widget.id;
     if (newId != null && newId != id) {
       id = newId;
@@ -346,7 +335,6 @@ class DraftFormState extends State<DraftForm> {
         oldWidget.quoteTarget != widget.quoteTarget) {
       _scheduleAutosave();
     }
-    unawaited(_reopen());
   }
 
   @override
@@ -756,6 +744,9 @@ class DraftFormState extends State<DraftForm> {
                   key: _formKey,
                   autovalidateMode: autovalidateMode,
                   child: BlocConsumer<DraftCubit, DraftState>(
+                    buildWhen: (previous, current) =>
+                        previous.isSendingOwner(_sendOwnerId) !=
+                        current.isSendingOwner(_sendOwnerId),
                     listener: (context, state) {
                       if (state is DraftSending) {
                         if (state.ownerId == _sendOwnerId && mounted) {
@@ -789,7 +780,6 @@ class DraftFormState extends State<DraftForm> {
                       final sendFlowActive =
                           _preparingSend || state.isSendingOwner(_sendOwnerId);
                       final enabled =
-                          !widget.reopening &&
                           !sendFlowActive &&
                           !_savingDraft &&
                           !_discardingDraft &&
@@ -961,12 +951,7 @@ class DraftFormState extends State<DraftForm> {
                             : null,
                         canDiscard: canDiscard,
                         canSave: canSave,
-                        canDuplicate:
-                            canSave &&
-                            state.isCurrentDraft(
-                              draftId: id,
-                              causalToken: _baseCausalToken,
-                            ),
+                        canDuplicate: canSave,
                         onDiscardPressed: _handleDiscard,
                         onSavePressed: _handleSaveDraft,
                         onDuplicatePressed: _handleDuplicateDraft,
@@ -2037,7 +2022,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _scheduleAutosave() {
-    if (!mounted || widget.reopening || _preparingSend) {
+    if (!mounted || _preparingSend) {
       return;
     }
     if (!_autosaveEnabled || !_recipients.canSaveDraft) {
@@ -2266,7 +2251,6 @@ class DraftFormState extends State<DraftForm> {
 
   Future<void> _handleAutosaveTick() async {
     if (!mounted ||
-        widget.reopening ||
         _preparingSend ||
         _autosaveInFlight ||
         _savingDraft ||
@@ -2677,8 +2661,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> handleCloseRequest() async {
-    if (widget.reopening ||
-        _preparingSend ||
+    if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
@@ -2719,85 +2702,6 @@ class DraftFormState extends State<DraftForm> {
       _scheduleAutosave();
     }
     return closed;
-  }
-
-  Future<void> _reopen() async {
-    if (!widget.reopening || _reopenOperation != null) return;
-    final onReopened = widget.onReopened!;
-    final operation = _prepareForReopen();
-    _reopenOperation = operation;
-    ResolvedDraft? resolvedDraft;
-    try {
-      resolvedDraft = await operation;
-    } finally {
-      _reopenOperation = null;
-      onReopened(mounted ? resolvedDraft : null);
-    }
-  }
-
-  Future<ResolvedDraft?> _prepareForReopen() async {
-    if (_attachmentReleaseClaimed ||
-        _preparingSend ||
-        _savingDraft ||
-        _discardingDraft ||
-        _duplicatingDraft ||
-        context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
-      return null;
-    }
-    _autosaveTimer?.cancel();
-    try {
-      await _awaitDraftPersistenceReadiness();
-      await _autosavePreferenceOperation;
-      if (!mounted) return null;
-      final draftId = id;
-      if (draftId == null) return null;
-      final latest = await context.read<DraftCubit>().loadDraft(draftId);
-      if (!mounted) return null;
-      if (latest == null) {
-        _showToast(context.l10n.chatDraftUnavailable);
-        return null;
-      }
-      if (!latest.hasConflict && latest.causalToken == _baseCausalToken) {
-        return null;
-      }
-      if (_shouldPromptBeforeClose()) {
-        final action = await _confirmCloseAction(
-          allowSave: _recipients.canSaveDraft,
-        );
-        if (!mounted ||
-            action == null ||
-            action == _DraftFormCloseAction.cancel) {
-          return null;
-        }
-        if (action == _DraftFormCloseAction.save) {
-          if (await _saveDraft(reason: _DraftSaveReason.manual) == null ||
-              !mounted) {
-            return null;
-          }
-        }
-      }
-      final result = await prepareResolvedDraftForEditing(context, draftId);
-      if (!mounted) return null;
-      if (result is DraftReadyForEditing) return result.draft;
-      if (result == DraftNotOpened.deleted) {
-        _closeComposer();
-      } else if (result != DraftNotOpened.cancelled) {
-        _showToast(context.l10n.chatDraftUnavailable);
-      }
-    } on DraftMutationException {
-      if (mounted) _showToast(context.l10n.draftConflictChanged);
-    } on DraftAttachmentHydrationException {
-      if (mounted) _showToast(context.l10n.draftAttachmentFailed);
-    } on ComposerAttachmentStagingException {
-      if (mounted) _showToast(context.l10n.chatDraftSaveFailed);
-    } on FileSystemException {
-      if (mounted) _showToast(context.l10n.chatDraftSaveFailed);
-    } on XmppException {
-      if (mounted) _showToast(context.l10n.chatDraftUnavailable);
-    } finally {
-      _scheduleAutosave();
-    }
-    return null;
   }
 
   bool _shouldPromptBeforeClose() {

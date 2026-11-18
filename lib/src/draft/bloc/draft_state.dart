@@ -20,25 +20,6 @@ sealed class DraftState extends Equatable {
 
   bool isSendingOwner(String ownerId) => sendingOwnerIds.contains(ownerId);
 
-  bool isCurrentDraft({
-    required int? draftId,
-    required DraftCausalToken? causalToken,
-  }) {
-    if (draftId == null) {
-      return true;
-    }
-    if (causalToken == null) {
-      return false;
-    }
-    for (final draft in items ?? const <Draft>[]) {
-      if (draft.id == draftId) {
-        return !draft.hasConflict &&
-            draft.causalToken?.sameRevision(causalToken) == true;
-      }
-    }
-    return false;
-  }
-
   @override
   List<Object?> get props => [
     items,

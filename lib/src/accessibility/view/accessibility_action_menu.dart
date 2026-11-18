@@ -3827,7 +3827,7 @@ Future<void> _resumeDraft(BuildContext context, Draft draft) async {
       owner.mounted &&
       owner.state.composerRevision == revision &&
       owner.state.myJid == principal;
-  if (context.read<ComposeWindowCubit>().requestReopenDraft(draft.id)) {
+  if (context.read<ComposeWindowCubit>().showOpenDraft(draft.id) != null) {
     _AccessibilityMenuScope.of(context)._closeMenu();
     return;
   }

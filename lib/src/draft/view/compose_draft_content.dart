@@ -16,12 +16,10 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-class ComposeDraftContent extends StatelessWidget {
+class ComposeDraftContent extends StatefulWidget {
   const ComposeDraftContent({
     super.key,
     required this.seed,
-    this.reopening = false,
-    this.onReopened,
     this.draftFormKey,
     this.recipientCountAdjustment = 0,
     this.subjectTrailing,
@@ -32,8 +30,6 @@ class ComposeDraftContent extends StatelessWidget {
   });
 
   final ComposeDraftSeed seed;
-  final bool reopening;
-  final ValueChanged<ResolvedDraft?>? onReopened;
   final GlobalKey<DraftFormState>? draftFormKey;
   final int recipientCountAdjustment;
   final Widget? subjectTrailing;
@@ -43,56 +39,10 @@ class ComposeDraftContent extends StatelessWidget {
   final double? minimumContentHeight;
 
   @override
-  Widget build(BuildContext context) {
-    return _ComposeDraftFormContent(
-      seed: seed,
-      reopening: reopening,
-      onReopened: onReopened,
-      draftFormKey: draftFormKey,
-      recipientCountAdjustment: recipientCountAdjustment,
-      subjectTrailing: subjectTrailing,
-      onClosed: onClosed,
-      onDiscarded: onDiscarded,
-      onDraftSaved: onDraftSaved,
-      minimumContentHeight: minimumContentHeight,
-      showQuoteBanner: true,
-    );
-  }
+  State<ComposeDraftContent> createState() => _ComposeDraftContentState();
 }
 
-class _ComposeDraftFormContent extends StatefulWidget {
-  const _ComposeDraftFormContent({
-    required this.seed,
-    required this.reopening,
-    required this.onReopened,
-    required this.showQuoteBanner,
-    this.draftFormKey,
-    this.recipientCountAdjustment = 0,
-    this.subjectTrailing,
-    this.onClosed,
-    this.onDiscarded,
-    this.onDraftSaved,
-    this.minimumContentHeight,
-  });
-
-  final ComposeDraftSeed seed;
-  final bool reopening;
-  final ValueChanged<ResolvedDraft?>? onReopened;
-  final bool showQuoteBanner;
-  final GlobalKey<DraftFormState>? draftFormKey;
-  final int recipientCountAdjustment;
-  final Widget? subjectTrailing;
-  final VoidCallback? onClosed;
-  final VoidCallback? onDiscarded;
-  final FutureOr<void> Function(Draft)? onDraftSaved;
-  final double? minimumContentHeight;
-
-  @override
-  State<_ComposeDraftFormContent> createState() =>
-      _ComposeDraftFormContentState();
-}
-
-class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
+class _ComposeDraftContentState extends State<ComposeDraftContent> {
   DraftQuoteTarget? _quoteTarget;
 
   @override
@@ -102,21 +52,9 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     unawaited(_loadQuote());
   }
 
-  @override
-  void didUpdateWidget(covariant _ComposeDraftFormContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.seed.id == widget.seed.id &&
-        oldWidget.seed.quoteTarget == widget.seed.quoteTarget) {
-      return;
-    }
-    _quoteTarget = widget.seed.quoteTarget;
-    unawaited(_loadQuote());
-  }
-
   Future<void> _loadQuote() async {
     final target = _quoteTarget;
     if (target == null || target.snapshot?.retracted == true) return;
-    final draftId = widget.seed.id;
     final sourceChatId = widget.seed.resolvedRecipients.length == 1
         ? widget.seed.resolvedRecipients.single.chat?.chatId
         : null;
@@ -131,10 +69,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
           ? sourceChatId
           : null,
     );
-    if (!mounted ||
-        widget.seed.id != draftId ||
-        _quoteTarget != target ||
-        loaded == null) {
+    if (!mounted || _quoteTarget != target || loaded == null) {
       return;
     }
     setState(() {
@@ -153,7 +88,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       EndpointConfig.defaultDomain,
       ...suggestionAddresses.map(_domainFromAddress).whereType<String>(),
     };
-    final quoteTarget = widget.showQuoteBanner ? _quoteTarget : null;
+    final quoteTarget = _quoteTarget;
     final initial = widget.seed.resolvedRecipients.isEmpty
         ? (
             recipients: _initialRecipients(
@@ -168,8 +103,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
           );
     return DraftForm(
       key: widget.draftFormKey,
-      reopening: widget.reopening,
-      onReopened: widget.onReopened,
       id: widget.seed.id,
       causalToken: widget.seed.causalToken,
       initialRecipients: initial.recipients,
@@ -190,7 +123,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       banner: quoteTarget == null
           ? null
           : _DraftQuoteBanner(
-              enabled: !widget.reopening,
               snapshot: quoteTarget.snapshot,
               onClear: _handleQuoteCleared,
             ),
@@ -242,13 +174,8 @@ String? _domainFromAddress(String? value) {
 }
 
 class _DraftQuoteBanner extends StatelessWidget {
-  const _DraftQuoteBanner({
-    required this.enabled,
-    required this.snapshot,
-    required this.onClear,
-  });
+  const _DraftQuoteBanner({required this.snapshot, required this.onClear});
 
-  final bool enabled;
   final DraftQuoteSnapshot? snapshot;
   final VoidCallback onClear;
 
@@ -264,7 +191,6 @@ class _DraftQuoteBanner extends StatelessWidget {
         ? context.l10n.chatSenderYou
         : displaySafeAddress(senderJid);
     return ComposerQuoteBanner(
-      enabled: enabled,
       senderLabel: senderLabel,
       previewText: _previewText(context),
       isSelf: isSelf,

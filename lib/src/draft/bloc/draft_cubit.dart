@@ -1203,15 +1203,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         operation: () => _messageService.loadDraftConflictHeads(id),
       );
 
-  Future<bool> canSendDraft({
-    required int id,
-    required DraftCausalToken causalToken,
-  }) => _serializeDraftMutation(
-    draftId: id,
-    operation: () =>
-        _messageService.canSendDraft(id: id, causalToken: causalToken),
-  );
-
   Future<({bool resolved, Draft? draft})> resolveDraftConflict({
     required int id,
     required String selectedItemId,

@@ -2566,8 +2566,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
-    bool preserveBaseAttachments = false,
-    bool preserveBaseDocumentFields = false,
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autosaveEnabled = false,
   }) => _saveDraft(
@@ -2585,8 +2583,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     quoteSnapshot: quoteSnapshot,
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
-    preserveBaseAttachments: preserveBaseAttachments,
-    preserveBaseDocumentFields: preserveBaseDocumentFields,
     forwardedBlocks: forwardedBlocks,
     autosaveEnabled: autosaveEnabled,
   );
@@ -2665,8 +2661,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required DraftQuoteSnapshot? quoteSnapshot,
     required List<Attachment> attachments,
     required List<FileMetadataData> preservedAttachmentMetadata,
-    bool preserveBaseAttachments = false,
-    bool preserveBaseDocumentFields = false,
     required List<DraftForwardedBlock> forwardedBlocks,
     required bool autosaveEnabled,
     DraftMutationOperation? sendOperation,
@@ -2761,20 +2755,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     .where((head) => head.dot == opened)
                     .firstOrNull;
                 final baseDocument = editorRevision?.document;
-                if (baseCausalToken != null &&
-                    baseDocument == null &&
-                    (preserveBaseAttachments || preserveBaseDocumentFields)) {
-                  throw DraftMutationException.staleEditor;
-                }
                 final draftRecipients = kind == _DraftSaveKind.roomSend
                     ? const <DraftRecipientData>[]
                     : await _portableDraftRecipientsInDb(db, recipients);
                 final preservedMetadataIds = DraftAttachmentMetadataIds(
-                  preserveBaseAttachments && baseDocument != null
-                      ? baseDocument.attachmentMetadataIds
-                      : preservedAttachmentMetadata
-                            .map((metadata) => metadata.id)
-                            .toList(growable: false),
+                  preservedAttachmentMetadata
+                      .map((metadata) => metadata.id)
+                      .toList(growable: false),
                 ).values;
                 final baseAttachmentMetadataIds = kind == _DraftSaveKind.edit
                     ? baseDocument?.attachmentMetadataIds ?? const <String>[]
@@ -2835,38 +2822,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 final document = DraftDocument(
                   recipients: draftRecipients,
                   body: body,
-                  subject: preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.subject
-                      : subject,
-                  quotingStanzaId:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quotingStanzaId
-                      : quoteTarget?.stanzaId,
-                  quotingOriginId:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quotingOriginId
-                      : quoteTarget?.originId,
-                  quotingMucStanzaId:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quotingMucStanzaId
-                      : quoteTarget?.mucStanzaId,
-                  quotingEmailMessageId:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quotingEmailMessageId
-                      : quoteTarget?.emailMessageId,
-                  quotingEmailAccountJid:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quotingEmailAccountJid
-                      : quoteTarget?.emailAccountJid,
-                  quoteSnapshot:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.quoteSnapshot
-                      : quoteTarget?.snapshot,
+                  subject: subject,
+                  quotingStanzaId: quoteTarget?.stanzaId,
+                  quotingOriginId: quoteTarget?.originId,
+                  quotingMucStanzaId: quoteTarget?.mucStanzaId,
+                  quotingEmailMessageId: quoteTarget?.emailMessageId,
+                  quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+                  quoteSnapshot: quoteTarget?.snapshot,
                   attachmentMetadataIds: attachmentMetadata.values,
-                  forwardedBlocks:
-                      preserveBaseDocumentFields && baseDocument != null
-                      ? baseDocument.forwardedBlocks
-                      : forwardedBlocks,
+                  forwardedBlocks: forwardedBlocks,
                   mayHaveBeenSent:
                       kind != _DraftSaveKind.edit ||
                       baseCausalToken?.mayHaveBeenSent == true,
@@ -3299,24 +3263,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (attempt == null || !token.context.contains(attempt)) return false;
     }
     return true;
-  }
-
-  Future<bool> canSendDraft({
-    required int id,
-    required DraftCausalToken causalToken,
-  }) async {
-    if (_draftMutationTails[(epoch: lifecycleEpoch, draftId: id)]?._sending ==
-        true) {
-      return false;
-    }
-    final actorId = await _ensureDraftSourceId();
-    return _dbOpReturning<XmppDatabase, bool>(
-      (db) => db.transaction(() async {
-        final current = await db.getDraft(id);
-        final heads = await db.getDraftReplicaValues(causalToken.draftId);
-        return _canPrepareDraftSend(current, causalToken, heads, actorId);
-      }),
-    );
   }
 
   Future<List<DraftReplicaValue>> loadDraftConflictHeads(int id) async {

@@ -211,14 +211,11 @@ final class DraftCausalToken {
       identical(this, other) ||
       other is DraftCausalToken &&
           editorOpeningRevision == other.editorOpeningRevision &&
-          sameRevision(other);
-
-  bool sameRevision(DraftCausalToken other) =>
-      other.draftId == draftId &&
-      other.context == context &&
-      other.mayHaveBeenSent == mayHaveBeenSent &&
-      other.headItemIds.length == headItemIds.length &&
-      other.headItemIds.containsAll(headItemIds);
+          other.draftId == draftId &&
+          other.context == context &&
+          other.mayHaveBeenSent == mayHaveBeenSent &&
+          other.headItemIds.length == headItemIds.length &&
+          other.headItemIds.containsAll(headItemIds);
 
   @override
   int get hashCode => Object.hash(

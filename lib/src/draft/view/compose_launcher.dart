@@ -118,7 +118,7 @@ class _ComposeSourceScopeState extends State<ComposeSourceScope> {
         return;
       }
       if (revealEditor != null && revealEditor()) return;
-      if (context.read<ComposeWindowCubit>().requestReopenDraft(draftId)) {
+      if (context.read<ComposeWindowCubit>().showOpenDraft(draftId) != null) {
         return;
       }
       final result = await prepareResolvedDraftForEditing(

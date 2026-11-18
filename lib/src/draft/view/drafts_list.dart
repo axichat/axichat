@@ -68,7 +68,7 @@ class _DraftsListState extends State<DraftsList> {
     if (_openingDraftIds.contains(draftId)) {
       return;
     }
-    if (context.read<ComposeWindowCubit>().requestReopenDraft(draftId)) {
+    if (context.read<ComposeWindowCubit>().showOpenDraft(draftId) != null) {
       return;
     }
     setState(() => _openingDraftIds.add(draftId));
@@ -226,25 +226,18 @@ class _DraftsListState extends State<DraftsList> {
             );
           }
 
-          return BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
-            buildWhen: (previous, current) =>
-                previous.reopeningWindowIds != current.reopeningWindowIds,
-            builder: (context, windowState) => _DraftsListBody(
-              items: state.visibleItems ?? cachedVisibleItems ?? items,
-              l10n: l10n,
-              openingDraftIds: {
-                ..._openingDraftIds,
-                ...windowState.reopeningDraftIds,
-              },
-              deletingDraftIds: _deletingDraftIds,
-              duplicatingDraftIds: _duplicatingDraftIds,
-              syncIssues: state.syncIssues,
-              retryingSyncItems: state.retryingSyncItems,
-              onOpenDraft: _openDraft,
-              onDeleteDraft: _deleteDraft,
-              onDuplicateDraft: _duplicateDraft,
-              onRetryDraftSync: _retryDraftSync,
-            ),
+          return _DraftsListBody(
+            items: state.visibleItems ?? cachedVisibleItems ?? items,
+            l10n: l10n,
+            openingDraftIds: _openingDraftIds,
+            deletingDraftIds: _deletingDraftIds,
+            duplicatingDraftIds: _duplicatingDraftIds,
+            syncIssues: state.syncIssues,
+            retryingSyncItems: state.retryingSyncItems,
+            onOpenDraft: _openDraft,
+            onDeleteDraft: _deleteDraft,
+            onDuplicateDraft: _duplicateDraft,
+            onRetryDraftSync: _retryDraftSync,
           );
         },
       ),
