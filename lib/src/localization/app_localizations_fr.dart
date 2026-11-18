@@ -9,6 +9,9 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get emailInternetMessageIdLabel => 'Message-ID';
+
+  @override
   String get homeTabNew => 'Nouveaux';
 
   @override
@@ -95,7 +98,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'E-mail indisponible sur cet appareil.';
 
   @override
-  String get conversationAccountEmailOnly => 'E-mail uniquement';
+  String get conversationAccountEmailOnly =>
+      'Ce compte peut uniquement envoyer des e-mails. Cette conversation utilise XMPP.';
 
   @override
   String get conversationAccountMixedTransports =>
@@ -1293,6 +1297,56 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftErrorTitle => 'Oups';
 
   @override
+  String settingsPaletteName(String scheme) {
+    String _temp0 = intl.Intl.selectLogic(scheme, {
+      'blue': 'Bleu',
+      'gray': 'Gris',
+      'green': 'Vert',
+      'neutral': 'Neutre',
+      'orange': 'Orange',
+      'red': 'Rouge',
+      'rose': 'Rose',
+      'slate': 'Ardoise',
+      'stone': 'Pierre',
+      'violet': 'Violet',
+      'yellow': 'Jaune',
+      'zinc': 'Zinc',
+      'other': '$scheme',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsPlanNameUnavailable => 'Nom de l’offre indisponible';
+
+  @override
+  String get draftEmptyTitle => 'Brouillon vide';
+
+  @override
+  String settingsOverridesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count exceptions de discussion',
+      one: '1 exception de discussion',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsSenderNameDefault(String name) {
+    return 'Nom d’expéditeur par défaut : $name';
+  }
+
+  @override
+  String get chatEncryptionSummary =>
+      'Chiffrer le texte et les fichiers avec OMEMO.';
+
+  @override
+  String get emailRecipientRulesIntro =>
+      'Regroupez les e-mails reçus selon leur adresse À ou Cc.';
+
+  @override
   String get draftNoRecipients => 'Aucun destinataire';
 
   @override
@@ -2394,7 +2448,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de mettre à jour l’autorisation des notifications. Réessayez.';
 
   @override
-  String get notificationsRequiresRestart => 'Fortement recommandé';
+  String get notificationsRequiresRestart =>
+      'Continuez à recevoir des messages quand Axichat est en arrière-plan.';
 
   @override
   String get notificationsDialogTitle =>
@@ -10004,7 +10059,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get verificationCompareDescription =>
-      'Comparez les empreintes des appareils en personne ou par un autre canal de confiance. Marquez un appareil comme vérifié uniquement si son empreinte correspond. Les décisions de vérification s’appliquent à cette installation.';
+      'Ne marquez un appareil comme vérifié que si son empreinte correspond à celle que vous avez vérifiée en personne ou par un canal de confiance. Si vous vérifiez un appareil ici, vous devrez approuver sur cette installation les nouvelles empreintes associées à cette adresse.';
 
   @override
   String get verificationRefresh => 'Actualiser les appareils';
@@ -10519,7 +10574,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Acceptez ou répondez pour déplacer cette conversation vers les discussions.';
+      'Répondre déplace aussi cette conversation vers les discussions.';
 
   @override
   String get spamNotSpamAxichat => 'Pas du spam dans Axichat';
@@ -10619,6 +10674,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'À';
+
+  @override
+  String get emailRecipientRuleAddress => 'À ou Cc';
 
   @override
   String get emailRecipientCc => 'Cc';

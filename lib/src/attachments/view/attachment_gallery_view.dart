@@ -218,6 +218,15 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                 entry.item.metadata.id,
               ),
           ];
+          final showControls =
+              state.items.isNotEmpty ||
+              state.query.isNotEmpty ||
+              state.typeFilter != AttachmentGalleryTypeFilter.all ||
+              state.sourceFilter != AttachmentGallerySourceFilter.all ||
+              !state.status.isSuccess;
+          final includesEmail =
+              widget.chatOverride == null ||
+              widget.chatOverride!.transport == MessageTransport.email;
           final itemIndexes = <Key, int>{
             for (var index = 0; index < itemKeys.length; index++)
               ValueKey(itemKeys[index]): index,
@@ -226,45 +235,53 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
             child: CustomScrollView(
               controller: _galleryScroll,
               slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      spacing.m,
-                      spacing.s,
-                      spacing.m,
-                      0,
-                    ),
-                    child: AttachmentGalleryControls(
-                      searchController: _searchController,
-                      showEmailHistoryHint:
-                          widget.chatOverride == null ||
-                          widget.chatOverride!.transport ==
-                              MessageTransport.email,
-                      sortOption: state.sortOption,
-                      onSortChanged: (value) {
-                        context.read<AttachmentGalleryBloc>().add(
-                          AttachmentGallerySortChanged(sortOption: value),
-                        );
-                      },
-                      typeFilter: state.typeFilter,
-                      onTypeFilterChanged: (value) {
-                        context.read<AttachmentGalleryBloc>().add(
-                          AttachmentGalleryTypeFilterChanged(typeFilter: value),
-                        );
-                      },
-                      sourceFilter: state.sourceFilter,
-                      onSourceFilterChanged: (value) {
-                        context.read<AttachmentGalleryBloc>().add(
-                          AttachmentGallerySourceFilterChanged(
-                            sourceFilter: value,
-                          ),
-                        );
-                      },
-                      onClearSearch: _searchController.clear,
+                if (showControls) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        spacing.m,
+                        spacing.s,
+                        spacing.m,
+                        0,
+                      ),
+                      child: AttachmentGalleryControls(
+                        searchController: _searchController,
+                        showEmailHistoryHint: includesEmail,
+                        sortOption: state.sortOption,
+                        onSortChanged: (value) {
+                          context.read<AttachmentGalleryBloc>().add(
+                            AttachmentGallerySortChanged(sortOption: value),
+                          );
+                        },
+                        typeFilter: state.typeFilter,
+                        onTypeFilterChanged: (value) {
+                          context.read<AttachmentGalleryBloc>().add(
+                            AttachmentGalleryTypeFilterChanged(
+                              typeFilter: value,
+                            ),
+                          );
+                        },
+                        sourceFilter: state.sourceFilter,
+                        onSourceFilterChanged: (value) {
+                          context.read<AttachmentGalleryBloc>().add(
+                            AttachmentGallerySourceFilterChanged(
+                              sourceFilter: value,
+                            ),
+                          );
+                        },
+                        onClearSearch: _searchController.clear,
+                      ),
                     ),
                   ),
-                ),
-                SliverToBoxAdapter(child: SizedBox(height: spacing.m)),
+                  SliverToBoxAdapter(child: SizedBox(height: spacing.m)),
+                ],
+                if (!showControls && includesEmail)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                      child: const _GalleryEmailHistoryHint(),
+                    ),
+                  ),
                 AxiCollectionFocus.sliver(
                   controller: _collectionFocus,
                   itemKeys: itemKeys,
@@ -386,9 +403,6 @@ class AttachmentGalleryControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final historyLocation =
-        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.s,
@@ -405,27 +419,37 @@ class AttachmentGalleryControls extends StatelessWidget {
           sourceFilter: sourceFilter,
           onSourceFilterChanged: onSourceFilterChanged,
         ),
-        if (showEmailHistoryHint)
-          BlocSelector<
-            ConnectivityCubit,
-            ConnectivityState,
-            EmailHistoryImportPromptStatus
-          >(
-            selector: (state) => state.emailEnabled
-                ? state.emailState.historyImportPromptStatus
-                : EmailHistoryImportPromptStatus.hidden,
-            builder: (context, status) =>
-                status == EmailHistoryImportPromptStatus.visible ||
-                    status.isFailed
-                ? AxiHighlightedSubstringText(
-                    text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
-                    substring: historyLocation,
-                    style: context.textTheme.muted,
-                    highlightStyle: context.textTheme.muted.strong,
-                  )
-                : const SizedBox.shrink(),
-          ),
+        if (showEmailHistoryHint) const _GalleryEmailHistoryHint(),
       ],
+    );
+  }
+}
+
+class _GalleryEmailHistoryHint extends StatelessWidget {
+  const _GalleryEmailHistoryHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final historyLocation =
+        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
+    return BlocSelector<
+      ConnectivityCubit,
+      ConnectivityState,
+      EmailHistoryImportPromptStatus
+    >(
+      selector: (state) => state.emailEnabled
+          ? state.emailState.historyImportPromptStatus
+          : EmailHistoryImportPromptStatus.hidden,
+      builder: (context, status) =>
+          status == EmailHistoryImportPromptStatus.visible || status.isFailed
+          ? AxiHighlightedSubstringText(
+              text: l10n.emailSearchOnDeviceHistoryHint(historyLocation),
+              substring: historyLocation,
+              style: context.textTheme.muted,
+              highlightStyle: context.textTheme.muted.strong,
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

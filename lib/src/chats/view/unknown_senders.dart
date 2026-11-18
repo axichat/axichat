@@ -191,42 +191,46 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.chat.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: widget.chat.unreadCount > 0
-                              ? context.textTheme.chatTitleUnread
-                              : context.textTheme.chatTitle,
-                        ),
-                      ),
-                      SizedBox(width: context.spacing.s),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth / 2,
-                        ),
-                        child: Text(
-                          _chatListTimestampLabel(
-                            context,
-                            widget.chat.lastChangeTimestamp.toLocal(),
-                            DateTime.now(),
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: context.spacing.s,
+                  children: [
+                    Text(
+                      widget.chat.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: widget.chat.unreadCount > 0
+                          ? context.textTheme.chatTitleUnread
+                          : context.textTheme.chatTitle,
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _chatListTimestampLabel(
+                              context,
+                              widget.chat.lastChangeTimestamp.toLocal(),
+                              DateTime.now(),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.metadata,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.metadata,
                         ),
-                      ),
-                      if (widget.chat.unreadCount > 0)
-                        Padding(
-                          padding: EdgeInsets.only(left: context.spacing.xs),
-                          child: AxiCountBadge(count: widget.chat.unreadCount),
-                        ),
-                    ],
-                  ),
+                        if (widget.chat.unreadCount > 0)
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: context.spacing.xs,
+                            ),
+                            child: AxiCountBadge(
+                              count: widget.chat.unreadCount,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
                 if (widget.chat.peerJid case final String peer
                     when peer != widget.chat.title)
@@ -255,7 +259,12 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                     style: context.textTheme.supporting,
                   ),
                 if (widget.chat.accountJid case final String account)
-                  AccountAddressLabel(address: account),
+                  Text(
+                    context.l10n.chatReceivedThroughLabel(account),
+                    style: context.textTheme.metadata,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 SizedBox(height: context.spacing.xs),
                 Row(
                   children: [

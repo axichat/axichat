@@ -110,7 +110,14 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
                 vertical: context.spacing.s,
               ),
               title: l10n.notificationsMessageToggle,
-              subtitle: statusSublabel,
+              subtitleWidget: statusSublabel == null
+                  ? null
+                  : AxiSelectionArea(
+                      child: Text(
+                        statusSublabel,
+                        style: context.textTheme.supporting,
+                      ),
+                    ),
               actions: [
                 Semantics(
                   label: l10n.notificationsMessageToggle,

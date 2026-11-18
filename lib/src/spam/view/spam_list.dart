@@ -162,15 +162,17 @@ class _SpamEntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final chat = entry.chat;
     final message = entry.providerSpamMessage;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: context.spacing.xxs,
-      ),
+    final subject = message.displaySubject?.trim();
+    final preview = entry.previewText.trim();
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: AxiListTile(
         focusNode: focusNode,
         paintSurface: false,
-        contentPadding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: context.spacing.m,
+          vertical: context.spacing.s,
+        ),
         minVerticalPadding: context.spacing.xs,
         titleAlignment: ListTileTitleAlignment.top,
         onTap: onOpen,
@@ -210,22 +212,29 @@ class _SpamEntryRow extends StatelessWidget {
                   ),
               ],
             ),
+            SizedBox(height: context.spacing.xxs),
             Text(
-              message.subject?.isNotEmpty == true
-                  ? message.subject!
+              subject != null && subject.isNotEmpty
+                  ? subject
                   : context.l10n.draftNoSubject,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.chatPreviewSubject,
             ),
-            Text(
-              entry.previewText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.supporting,
-            ),
-            if (chat.accountJid case final String account)
-              AccountAddressLabel(address: account),
+            if (preview.isNotEmpty && preview != subject)
+              Text(
+                preview,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.supporting,
+              ),
+            if (chat.accountJid case final String account) ...[
+              SizedBox(height: context.spacing.xs),
+              Text(
+                context.l10n.chatReceivedThroughLabel(account),
+                style: context.textTheme.accountLabel,
+              ),
+            ],
           ],
         ),
       ),

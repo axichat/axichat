@@ -196,7 +196,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
       final l10n = context.l10n;
       final tooltip = state.accountFilterJid == null
           ? l10n.chatsFilterAccounts
-          : l10n.chatsAccountLabel(state.accountFilterJid!);
+          : l10n.commonLabeledValue(
+              l10n.chatsFilterAccounts,
+              state.accountFilterJid!,
+            );
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
@@ -256,6 +259,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
         ),
         child: context.designMode.isRefined && state.accountFilterJid != null
             ? AxiButton.outline(
+                semanticLabel: tooltip,
                 tooltip: tooltip,
                 leading: Icon(
                   LucideIcons.atSign,
@@ -355,29 +359,6 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                           ),
                   maxHeight: _chatsFilterMenuMaxHeight(context),
                   actions: [
-                    if (linkedAccounts != null)
-                      AxiMenuAction(
-                        key: 'manage-xmpp-accounts',
-                        sectionLabel: l10n.settingsButtonLabel,
-                        label: l10n.linkedXmppAccountsTitle,
-                        icon: LucideIcons.messagesSquare,
-                        trailing: const Icon(LucideIcons.chevronRight),
-                        onPressed: () =>
-                            onManage(ProfileRoute.linkedXmppAccountsLocation),
-                      ),
-                    if (settings.endpointConfig.smtpEnabled)
-                      AxiMenuAction(
-                        key: 'manage-email-accounts',
-                        sectionLabel: linkedAccounts == null
-                            ? l10n.settingsButtonLabel
-                            : null,
-                        label: l10n.profileLinkedEmailAccounts,
-                        icon: LucideIcons.mail,
-                        trailing: const Icon(LucideIcons.chevronRight),
-                        onPressed: () => onManage(
-                          ProfileRoute.externalEmailAccountsLocation,
-                        ),
-                      ),
                     AxiMenuAction(
                       key: 'all-accounts',
                       sectionLabel: l10n.chatsFilterAccounts,
@@ -419,6 +400,29 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                             ? const Icon(LucideIcons.check)
                             : null,
                         onPressed: () => onSelected(accountJid),
+                      ),
+                    if (linkedAccounts != null)
+                      AxiMenuAction(
+                        key: 'manage-xmpp-accounts',
+                        sectionLabel: l10n.settingsButtonLabel,
+                        label: l10n.linkedXmppAccountsTitle,
+                        icon: LucideIcons.messagesSquare,
+                        trailing: const Icon(LucideIcons.chevronRight),
+                        onPressed: () =>
+                            onManage(ProfileRoute.linkedXmppAccountsLocation),
+                      ),
+                    if (settings.endpointConfig.smtpEnabled)
+                      AxiMenuAction(
+                        key: 'manage-email-accounts',
+                        sectionLabel: linkedAccounts == null
+                            ? l10n.settingsButtonLabel
+                            : null,
+                        label: l10n.profileLinkedEmailAccounts,
+                        icon: LucideIcons.mail,
+                        trailing: const Icon(LucideIcons.chevronRight),
+                        onPressed: () => onManage(
+                          ProfileRoute.externalEmailAccountsLocation,
+                        ),
                       ),
                   ],
                 );

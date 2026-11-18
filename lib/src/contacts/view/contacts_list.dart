@@ -513,7 +513,10 @@ class _ContactsListBody extends StatelessWidget {
               ],
             ),
           ),
-          padding: EdgeInsets.only(top: spacing.m, bottom: spacing.m),
+          padding: EdgeInsets.only(
+            top: spacing.m,
+            bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+          ),
           itemKeys: [for (final contact in items) contact.address],
           itemBuilder: (context, index, focusNode) =>
               _ContactListTile(contact: items[index], focusNode: focusNode),
@@ -881,7 +884,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
           final normalizedAddress = _normalizedContactAddress();
           return AxiInputDialog(
             title: Text(l10n.rosterAddTitle),
-            callbackText: l10n.rosterAddLabel,
+            callbackText: l10n.rosterAddTitle,
             loading: loading,
             callback:
                 normalizedAddress == null ||
@@ -898,10 +901,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   ? CrossAxisAlignment.start
                   : CrossAxisAlignment.center,
               children: [
-                const PrincipalAccountActionNotice(),
-                SizedBox(
-                  height: context.designMode.isRefined ? spacing.m : spacing.s,
-                ),
                 if (context.designMode.isRefined) ...[
                   Text(
                     l10n.contactsAddressLabel,
@@ -959,6 +958,10 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                     supportsEmail: supportsEmail,
                     supportsXmpp: supportsXmpp,
                   ),
+                ),
+                SizedBox(height: spacing.s),
+                PrincipalAccountActionNotice(
+                  messageForAccount: l10n.chatsAccountLabel,
                 ),
               ],
             ),

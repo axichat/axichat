@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -1153,4 +1154,82 @@ String _resolveOperationLabel(
     XmppOperationLabelKey.omemoPreKeyRotationFailure =>
       l10n.xmppOperationOmemoPreKeyRotationFailure,
   };
+}
+
+class EmailHistoryImportOperationOverlay extends StatelessWidget {
+  const EmailHistoryImportOperationOverlay({
+    super.key,
+    this.extraBottomInset = 0,
+    this.inline = false,
+  });
+  final double extraBottomInset;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = context.select(
+      (ConnectivityCubit cubit) => cubit.state.emailState,
+    );
+    final accountAddresses = email.historyImportAccountAddresses;
+    if (!email.historyImportPromptStatus.isImporting &&
+        accountAddresses.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final notice = IgnorePointer(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
+        child: InBoundsFadeScale(
+          child: AxiModalSurface(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.m,
+                vertical: context.spacing.s,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AxiProgressIndicator(color: context.colorScheme.primary),
+                  SizedBox(width: context.spacing.s),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.emailSyncMessageHistorySyncing,
+                          style: context.textTheme.p,
+                        ),
+                        for (final address in accountAddresses)
+                          Text(address, style: context.textTheme.small),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (inline) {
+      return Padding(
+        padding: EdgeInsets.only(top: context.spacing.s),
+        child: notice,
+      );
+    }
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: context.spacing.m,
+          right: context.spacing.m,
+          bottom:
+              context.spacing.l +
+              MediaQuery.viewInsetsOf(context).bottom +
+              extraBottomInset,
+        ),
+        child: notice,
+      ),
+    );
+  }
 }

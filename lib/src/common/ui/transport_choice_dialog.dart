@@ -174,7 +174,10 @@ Future<Contact?> selectConversationRecipient(
       } else {
         final accounts = await context
             .read<ChatsCubit>()
-            .conversationAccountChoices(transports: {transport});
+            .conversationAccountChoices(
+              transports: {transport},
+              forSending: false,
+            );
         if (!context.mounted) return null;
         account = accountPicker == null
             ? await showConversationAccountDialog(
@@ -356,7 +359,7 @@ Future<String?> showConversationAccountDialog(
         title: Text(
           available.isEmpty
               ? context.l10n.conversationAccountUnavailable
-              : context.l10n.conversationSendingAccount,
+              : context.l10n.chatForwardedFromLabel,
           style: context.modalHeaderTextStyle,
         ),
         actions: [

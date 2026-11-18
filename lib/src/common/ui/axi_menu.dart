@@ -197,11 +197,15 @@ class _AxiMenuState extends State<AxiMenu> {
         if (!widget.isInline && action.sectionLabel != null)
           Padding(
             padding: EdgeInsets.fromLTRB(
-              context.spacing.s,
+              context.designMode.isRefined
+                  ? context.spacing.m
+                  : context.spacing.s,
               action == widget.actions.first
                   ? context.spacing.s
                   : context.spacing.m,
-              context.spacing.s,
+              context.designMode.isRefined
+                  ? context.spacing.m
+                  : context.spacing.s,
               context.spacing.xs,
             ),
             child: Semantics(

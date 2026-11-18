@@ -121,6 +121,9 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   final bool _ownsNetworkAvailabilityService;
   NetworkAvailability _networkAvailability;
 
+  String? get defaultEmailSenderDisplayName =>
+      _emailService?.defaultSenderDisplayName;
+
   bool get _hasActiveEmailSession =>
       _emailEnabled &&
       (_emailService?.hasActiveSession ?? false) &&

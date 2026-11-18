@@ -96,6 +96,22 @@ class _AxiListTileState extends State<AxiListTile> {
   bool _hovered = false;
   bool _pressed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_highlightModeChanged);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_highlightModeChanged);
+    super.dispose();
+  }
+
+  void _highlightModeChanged(FocusHighlightMode mode) {
+    if (_focused) setState(() {});
+  }
+
   void _setPressed(bool value) {
     if (_pressed == value) return;
     setState(() => _pressed = value);
@@ -266,7 +282,11 @@ class _AxiListTileState extends State<AxiListTile> {
         decoration: ShapeDecoration(
           shape: RoundedSuperellipseBorder(
             borderRadius: context.radius,
-            side: _focused
+            side:
+                _focused &&
+                    (widget.focusNode?.hasPrimaryFocus ?? true) &&
+                    FocusManager.instance.highlightMode ==
+                        FocusHighlightMode.traditional
                 ? context.borderSide.copyWith(color: colors.ring)
                 : BorderSide.none,
           ),

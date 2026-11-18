@@ -9,6 +9,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get emailInternetMessageIdLabel => 'Message-ID';
+
+  @override
   String get homeTabNew => '新消息';
 
   @override
@@ -73,7 +76,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountXmppOnly => '此设备上无法使用电子邮件。';
 
   @override
-  String get conversationAccountEmailOnly => '仅限邮件';
+  String get conversationAccountEmailOnly => '此账号只能发送电子邮件。此对话使用 XMPP。';
 
   @override
   String get conversationAccountMixedTransports => '不支持混合收件人';
@@ -1177,6 +1180,48 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftErrorTitle => '糟糕';
 
   @override
+  String settingsPaletteName(String scheme) {
+    String _temp0 = intl.Intl.selectLogic(scheme, {
+      'blue': '蓝色',
+      'gray': '灰色',
+      'green': '绿色',
+      'neutral': '中性色',
+      'orange': '橙色',
+      'red': '红色',
+      'rose': '玫瑰色',
+      'slate': '石板色',
+      'stone': '石色',
+      'violet': '紫罗兰色',
+      'yellow': '黄色',
+      'zinc': '锌灰色',
+      'other': '$scheme',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsPlanNameUnavailable => '暂时无法获取套餐名称';
+
+  @override
+  String get draftEmptyTitle => '空草稿';
+
+  @override
+  String settingsOverridesCount(int count) {
+    return '$count 个聊天使用自定义设置';
+  }
+
+  @override
+  String settingsSenderNameDefault(String name) {
+    return '默认发件人姓名：$name';
+  }
+
+  @override
+  String get chatEncryptionSummary => '使用 OMEMO 加密消息正文和文件。';
+
+  @override
+  String get emailRecipientRulesIntro => '按收件人或抄送地址归类收到的邮件。';
+
+  @override
   String get draftNoRecipients => '没有收件人';
 
   @override
@@ -2204,7 +2249,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsPermissionFailed => '无法更新通知权限。请重试。';
 
   @override
-  String get notificationsRequiresRestart => '强烈建议';
+  String get notificationsRequiresRestart => 'Axichat 在后台运行时继续接收消息。';
 
   @override
   String get notificationsDialogTitle => '启用消息通知';
@@ -9289,7 +9334,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get verificationCompareDescription =>
-      '请当面或通过其他可信渠道比对设备指纹。仅在指纹匹配时将设备标记为已验证。验证决定仅适用于此安装。';
+      '请当面或通过可信渠道核对指纹，确认一致后再将设备标记为已验证。在此验证某台设备后，该地址的新指纹都需要你在本机批准。';
 
   @override
   String get verificationRefresh => '刷新设备';
@@ -9750,7 +9795,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageSendingAccess => '邮件发送';
 
   @override
-  String get unknownSenderReplyNotice => '接受或回复后，此会话将移至聊天。';
+  String get unknownSenderReplyNotice => '回复也会将此对话移至聊天。';
 
   @override
   String get spamNotSpamAxichat => '在 Axichat 中取消垃圾邮件标记';
@@ -9847,6 +9892,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientTo => '收件人';
 
   @override
+  String get emailRecipientRuleAddress => '收件人或抄送';
+
+  @override
   String get emailRecipientCc => '抄送';
 
   @override
@@ -9859,6 +9907,9 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get emailInternetMessageIdLabel => 'Message-ID';
 
   @override
   String get homeTabNew => '新訊息';
@@ -9925,7 +9976,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountXmppOnly => '此裝置上無法使用電郵。';
 
   @override
-  String get conversationAccountEmailOnly => '僅限電郵';
+  String get conversationAccountEmailOnly => '此帳戶只能傳送電郵。此對話使用 XMPP。';
 
   @override
   String get conversationAccountMixedTransports => '不支援混合收件人';
@@ -11029,6 +11080,48 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftErrorTitle => '糟了';
 
   @override
+  String settingsPaletteName(String scheme) {
+    String _temp0 = intl.Intl.selectLogic(scheme, {
+      'blue': '藍色',
+      'gray': '灰色',
+      'green': '綠色',
+      'neutral': '中性色',
+      'orange': '橙色',
+      'red': '紅色',
+      'rose': '玫瑰色',
+      'slate': '石板色',
+      'stone': '石色',
+      'violet': '紫羅蘭色',
+      'yellow': '黃色',
+      'zinc': '鋅灰色',
+      'other': '$scheme',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsPlanNameUnavailable => '暫時無法取得計劃名稱';
+
+  @override
+  String get draftEmptyTitle => '空白草稿';
+
+  @override
+  String settingsOverridesCount(int count) {
+    return '$count 個聊天使用自訂設定';
+  }
+
+  @override
+  String settingsSenderNameDefault(String name) {
+    return '預設寄件者名稱：$name';
+  }
+
+  @override
+  String get chatEncryptionSummary => '使用 OMEMO 加密訊息內容及檔案。';
+
+  @override
+  String get emailRecipientRulesIntro => '按收件人或副本地址分類收到的電郵。';
+
+  @override
   String get draftNoRecipients => '沒有收件者';
 
   @override
@@ -12057,7 +12150,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get notificationsPermissionFailed => '無法更新通知權限。請重試。';
 
   @override
-  String get notificationsRequiresRestart => '強烈建議';
+  String get notificationsRequiresRestart => 'Axichat 在背景執行時繼續接收訊息。';
 
   @override
   String get notificationsDialogTitle => '啟用訊息通知';
@@ -19143,7 +19236,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get verificationCompareDescription =>
-      '請當面或透過其他可信渠道比對裝置指紋。只有指紋相符時，才將裝置標記為已驗證。驗證決定只適用於此安裝。';
+      '請當面或透過可信渠道核對指紋，確認相符後才將裝置標記為已驗證。在此驗證某部裝置後，該地址的新指紋都需要你在本機批准。';
 
   @override
   String get verificationRefresh => '重新整理裝置';
@@ -19604,7 +19697,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get manageSendingAccess => '郵件傳送';
 
   @override
-  String get unknownSenderReplyNotice => '接受或回覆後，此對話將移至聊天。';
+  String get unknownSenderReplyNotice => '回覆亦會將此對話移至聊天。';
 
   @override
   String get spamNotSpamAxichat => '在 Axichat 中取消垃圾郵件標記';
@@ -19699,6 +19792,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailRecipientTo => '收件人';
+
+  @override
+  String get emailRecipientRuleAddress => '收件人或副本';
 
   @override
   String get emailRecipientCc => '副本';

@@ -738,7 +738,7 @@ class _ChatEncryptionControl extends StatelessWidget {
     );
     return _ChatSettingsRow(
       title: l10n.chatEncryptionTitle,
-      subtitle: l10n.chatEncryptionDescription,
+      subtitle: l10n.chatEncryptionSummary,
       loading: loading,
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),

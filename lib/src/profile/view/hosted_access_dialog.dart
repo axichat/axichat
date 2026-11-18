@@ -53,7 +53,7 @@ class HostedAccountAccessButton extends StatelessWidget {
           children: [
             Text(label ?? context.l10n.settingsCurrentPlan),
             Text(
-              state.hostedAccount.statusLabel(context.l10n),
+              context.l10n.settingsPlanNameUnavailable,
               style: context.textTheme.supporting,
             ),
           ],

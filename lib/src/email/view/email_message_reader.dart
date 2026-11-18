@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -18,6 +19,7 @@ import 'package:axichat/src/email/bloc/email_message_reader_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +107,13 @@ Future<void> showEmailMessageReader(
         BlocProvider.value(value: locate<DraftCubit>()),
         BlocProvider.value(value: locate<ComposeWindowCubit>()),
         BlocProvider.value(value: locate<ChatsCubit>()),
+        BlocProvider<EmailMessageRecipientsCubit>(
+          create: (_) => EmailMessageRecipientsCubit(
+            messageService: locate<XmppService>(),
+            chatId: chatId,
+            messageId: stanzaId,
+          ),
+        ),
         BlocProvider<EmailMessageReaderCubit>(
           create: (_) => EmailMessageReaderCubit(
             chatId: chatId,
@@ -281,35 +290,87 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
     }
   }
 
-  Future<void> _details(EmailMessageView view) => showFadeScaleDialog<void>(
-    context: context,
-    useRootNavigator: true,
-    builder: (dialogContext) => AxiDialog(
-      title: Text(dialogContext.l10n.chatActionDetails),
-      child: AxiSelectionArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              dialogContext.l10n.chatMessageDetailsSenderLabel,
-              style: dialogContext.textTheme.muted,
-            ),
-            Text(view.message.senderJid),
-            if (view.chat.accountJid case final String account)
-              AccountAddressLabel(address: account),
-            Text(view.message.subject ?? dialogContext.l10n.draftNoSubject),
-            if (view.message.timestamp case final DateTime timestamp)
-              Text(
-                MaterialLocalizations.of(
-                  dialogContext,
-                ).formatFullDate(timestamp.toLocal()),
+  Future<void> _details(EmailMessageView view) {
+    final locate = context.read;
+    return showFadeScaleDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) => BlocProvider.value(
+        value: locate<EmailMessageRecipientsCubit>(),
+        child: Builder(
+          builder: (context) {
+            final l10n = context.l10n;
+            final groups = context.watch<EmailMessageRecipientsCubit>().groups;
+            final material = MaterialLocalizations.of(context);
+            final timestamp = view.message.timestamp?.toLocal();
+            final entries = <(String, String)>[
+              (l10n.chatMessageDetailsSenderLabel, view.message.senderJid),
+              for (final group in groups.entries)
+                if (group.value.isNotEmpty)
+                  (
+                    group.key == EmailRecipientKind.to
+                        ? l10n.emailRecipientTo
+                        : l10n.emailRecipientCc,
+                    group.value.map((entry) => entry.address).join('\n'),
+                  ),
+              if (view.chat.accountJid case final String account)
+                (l10n.emailRecipientMailbox, account),
+              (
+                l10n.chatMessageSubjectLabel,
+                view.message.displaySubject ?? l10n.draftNoSubject,
               ),
-          ],
+              if (timestamp != null)
+                (
+                  l10n.chatForwardedDateLabel,
+                  l10n.commonDateTimeLabel(
+                    material.formatFullDate(timestamp),
+                    material.formatTimeOfDay(
+                      TimeOfDay.fromDateTime(timestamp),
+                      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                        context,
+                      ),
+                    ),
+                  ),
+                ),
+              if (genuineEmailMessageId(view.message.originID)
+                  case final String messageId)
+                (l10n.emailInternetMessageIdLabel, messageId),
+              if (view.attachments.isNotEmpty)
+                (
+                  l10n.draftAttachmentsLabel,
+                  view.attachments.values
+                      .map((file) => file.filename)
+                      .join('\n'),
+                ),
+            ];
+            return AxiDialog(
+              title: Text(l10n.chatActionDetails),
+              child: AxiSelectionArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: context.spacing.s,
+                  children: [
+                    for (final (label, value) in entries)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: context.textTheme.fieldLabelSecondary,
+                          ),
+                          Text(value, style: context.textTheme.body),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) => MultiBlocListener(

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
@@ -277,16 +278,36 @@ class _ProfileBodyState extends State<_ProfileBody>
               ProfilePage.delete => const _ProfileFormPage(
                 child: UnregisterForm(),
               ),
-              ProfilePage.externalEmailAccounts => _ProfileFormPage(
-                padding: EdgeInsets.symmetric(
-                  vertical: context.designMode.isRefined
-                      ? spacing.l
-                      : spacing.m,
+              ProfilePage.externalEmailAccounts => ExternalEmailAccountsPage(
+                pageBuilder: (title, body) => _ProfilePageScaffold(
+                  title: title,
+                  onBack: _popSubpage,
+                  demoOffline: demoOffline,
+                  backgroundColor: profileSidebarColor,
+                  body: SafeArea(
+                    top: false,
+                    child: _ProfileFormPage(
+                      padding: EdgeInsets.symmetric(
+                        vertical: context.designMode.isRefined
+                            ? spacing.l
+                            : spacing.m,
+                      ),
+                      child: body,
+                    ),
+                  ),
                 ),
-                child: const ExternalEmailAccountsPage(),
               ),
-              ProfilePage.linkedXmppAccounts => const _ProfileFormPage(
-                child: LinkedXmppAccountsPage(),
+              ProfilePage.linkedXmppAccounts => LinkedXmppAccountsPage(
+                pageBuilder: (title, body) => _ProfilePageScaffold(
+                  title: title,
+                  onBack: _popSubpage,
+                  demoOffline: demoOffline,
+                  backgroundColor: profileSidebarColor,
+                  body: SafeArea(
+                    top: false,
+                    child: _ProfileFormPage(child: body),
+                  ),
+                ),
               ),
             };
             final Widget mainPage = _ProfilePageScaffold(
@@ -329,6 +350,8 @@ class _ProfileBodyState extends State<_ProfileBody>
                     ProfilePage.avatar,
                     ProfilePage.blocklist,
                     ProfilePage.archives,
+                    ProfilePage.linkedXmppAccounts,
+                    ProfilePage.externalEmailAccounts,
                   }.contains(_profileRoute)
                 ? subpage
                 : _ProfilePageScaffold(
@@ -359,9 +382,35 @@ class _ProfileBodyState extends State<_ProfileBody>
                     ],
                   ),
                 ),
-                const Material(
+                Material(
                   type: MaterialType.transparency,
-                  child: OperationOverlay(),
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left:
+                            context.spacing.m +
+                            MediaQuery.viewPaddingOf(context).left,
+                        right:
+                            context.spacing.m +
+                            MediaQuery.viewPaddingOf(context).right,
+                        bottom:
+                            context.spacing.l +
+                            math.max(
+                              MediaQuery.viewInsetsOf(context).bottom,
+                              MediaQuery.viewPaddingOf(context).bottom,
+                            ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          OperationOverlay(padding: EdgeInsets.zero),
+                          EmailHistoryImportOperationOverlay(inline: true),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             );
@@ -378,8 +427,10 @@ class _ProfilePageScaffold extends StatelessWidget {
     required this.backgroundColor,
     required this.body,
     this.onBack,
+    this.title,
   });
 
+  final String? title;
   final bool demoOffline;
   final Color backgroundColor;
   final Widget body;
@@ -418,7 +469,7 @@ class _ProfilePageScaffold extends StatelessWidget {
               ),
         title: AxiSelectionArea(
           child: Text(
-            context.l10n.settingsButtonLabel,
+            title ?? context.l10n.settingsButtonLabel,
             style: context.pageTitleTextStyle,
           ),
         ),

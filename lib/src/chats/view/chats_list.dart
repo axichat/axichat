@@ -366,7 +366,7 @@ class _ChatTileSlot extends StatelessWidget {
     return ListItemPadding(
       padding: EdgeInsets.fromLTRB(
         horizontalPadding,
-        textScaler.scale(chat.unreadCount > 0 ? spacing.m : spacing.xs),
+        textScaler.scale(spacing.xs),
         horizontalPadding,
         textScaler.scale(
           context.designMode.isRefined ? spacing.xs : spacing.xs + spacing.xxs,
@@ -1210,15 +1210,6 @@ class _ChatListTileState extends State<ChatListTile> {
     final AxiCountBadgeMetrics? unreadBadgeMetrics = showUnreadBadge
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
-    final unreadCutoutVerticalClearance = spacing.xs;
-    final unreadMinDepth = spacing.m;
-    final double unreadDepth = showUnreadBadge
-        ? math.max(
-            unreadMinDepth,
-            (unreadBadgeMetrics!.size.height / 2) +
-                unreadCutoutVerticalClearance,
-          )
-        : 0.0;
     final subtitlePreview = _subtitlePreview(
       item.lastMessage,
       preview: item.lastMessagePreview,
@@ -1375,12 +1366,15 @@ class _ChatListTileState extends State<ChatListTile> {
     final iconCutoutThickness = iconButtonSize + (cutoutGap * 2);
     final iconCutoutRadius = context.radii.squircle;
     final cutouts = <CutoutSpec>[
-      if (showUnreadBadge)
+      if (unreadBadgeMetrics != null)
         CutoutSpec(
           edge: CutoutEdge.top,
           alignment: const Alignment(0.8, -1),
-          depth: unreadDepth + spacing.xxs,
-          thickness: unreadBadgeMetrics!.size.width + (spacing.xxs * 2),
+          depth: unreadBadgeMetrics.size.height / textScaler.scale(1),
+          thickness:
+              unreadBadgeMetrics.size.width / textScaler.scale(1) +
+              (spacing.xxs * 2),
+          interiorClearance: spacing.xxs,
           cornerRadius: context.radii.squircle,
           child: _UnreadBadge(
             count: unreadCount,
@@ -1722,12 +1716,12 @@ class _ChatListTileState extends State<ChatListTile> {
     if (chat.type == ChatType.note ||
         chat.isDetachedArchive ||
         chat.isAxichatWelcomeThread) {
-      _showMessage(message);
+      _showMessage(context.l10n.commonLabeledValue(message, chat.displayName));
       return;
     }
-    ShadToaster.maybeOf(
-      context,
-    )?.show(FeedbackToast(tone: tone, message: message));
+    ShadToaster.maybeOf(context)?.show(
+      FeedbackToast(tone: tone, title: chat.displayName, message: message),
+    );
   }
 
   Future<void> _exportChatFromContextMenu(Chat chat) async {

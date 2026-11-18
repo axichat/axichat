@@ -16,8 +16,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 enum _ExternalEmailAccountsPageMode { list, form }
 
 class ExternalEmailAccountsPage extends StatefulWidget {
-  const ExternalEmailAccountsPage({super.key, this.initialAddress});
+  const ExternalEmailAccountsPage({
+    super.key,
+    this.initialAddress,
+    this.pageBuilder,
+  });
 
+  final Widget Function(String title, Widget body)? pageBuilder;
   final String? initialAddress;
 
   @override
@@ -65,16 +70,23 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
             : management.accounts.accountFor(selectedAddress);
         if (_mode == _ExternalEmailAccountsPageMode.list ||
             (selectedAddress != null && selectedAccount == null)) {
-          return Padding(
+          final list = Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
             child: _ExternalEmailAccountList(
+              showTitle: widget.pageBuilder == null,
               management: management,
               onAdd: _showForm,
               onEdit: (account) => _showForm(account.address),
             ),
           );
+          return widget.pageBuilder?.call(
+                context.l10n.externalEmailAccountsTitle,
+                list,
+              ) ??
+              list;
         }
         return _ExternalEmailAccountForm(
+          pageBuilder: widget.pageBuilder,
           key: ValueKey<String?>(selectedAddress),
           account: selectedAccount,
           management: management,
@@ -88,11 +100,13 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
 
 class _ExternalEmailAccountList extends StatelessWidget {
   const _ExternalEmailAccountList({
+    required this.showTitle,
     required this.management,
     required this.onAdd,
     required this.onEdit,
   });
 
+  final bool showTitle;
   final ExternalEmailAccountManagementState management;
   final VoidCallback onAdd;
   final ValueChanged<ExternalEmailAccountSummary> onEdit;
@@ -105,12 +119,13 @@ class _ExternalEmailAccountList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: spacing.m,
       children: [
-        Text(
-          context.l10n.externalEmailAccountsTitle,
-          style: context.designMode.isRefined
-              ? context.textTheme.pageTitle
-              : context.textTheme.large,
-        ),
+        if (showTitle)
+          Text(
+            context.l10n.externalEmailAccountsTitle,
+            style: context.designMode.isRefined
+                ? context.textTheme.pageTitle
+                : context.textTheme.large,
+          ),
         if (management.accounts.accounts.isEmpty)
           AxiSelectionArea(
             child: Text(
@@ -213,6 +228,7 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
 
 class _ExternalEmailAccountForm extends StatefulWidget {
   const _ExternalEmailAccountForm({
+    this.pageBuilder,
     super.key,
     required this.account,
     required this.management,
@@ -220,6 +236,7 @@ class _ExternalEmailAccountForm extends StatefulWidget {
     required this.onDone,
   });
 
+  final Widget Function(String title, Widget body)? pageBuilder;
   final ExternalEmailAccountSummary? account;
   final ExternalEmailAccountManagementState management;
   final VoidCallback onCancel;
@@ -487,23 +504,24 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     final actionAddress = widget.management.actionAddress;
     final provider = _provider;
     if (provider == null) {
-      return Padding(
+      final list = Padding(
         padding: EdgeInsets.symmetric(horizontal: spacing.m),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: context.designMode.isRefined ? spacing.xs : spacing.s,
           children: [
-            Padding(
-              padding: context.designMode.isRefined
-                  ? EdgeInsets.only(bottom: spacing.m)
-                  : EdgeInsets.zero,
-              child: Text(
-                context.l10n.emailChooseProvider,
-                style: context.designMode.isRefined
-                    ? context.textTheme.pageTitle
-                    : context.textTheme.large,
+            if (widget.pageBuilder == null)
+              Padding(
+                padding: context.designMode.isRefined
+                    ? EdgeInsets.only(bottom: spacing.m)
+                    : EdgeInsets.zero,
+                child: Text(
+                  context.l10n.emailChooseProvider,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.pageTitle
+                      : context.textTheme.large,
+                ),
               ),
-            ),
             for (final option in ExternalEmailProvider.values)
               AxiListButton(
                 onPressed: () => _selectProvider(option),
@@ -532,8 +550,16 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
           ],
         ),
       );
+      return widget.pageBuilder?.call(context.l10n.emailChooseProvider, list) ??
+          list;
     }
-    return Column(
+    final title = widget.account == null
+        ? context.l10n.externalEmailAccountAdd
+        : context.l10n.externalEmailAccountUpdatePassword;
+    final passwordLabel = provider == ExternalEmailProvider.gmail
+        ? context.l10n.externalEmailAccountAppPasswordLabel
+        : context.l10n.authPassword;
+    final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: spacing.m,
       children: [
@@ -545,14 +571,13 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: spacing.m,
               children: [
-                Text(
-                  widget.account == null
-                      ? context.l10n.externalEmailAccountAdd
-                      : context.l10n.externalEmailAccountUpdatePassword,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.pageTitle
-                      : context.textTheme.large,
-                ),
+                if (widget.pageBuilder == null)
+                  Text(
+                    title,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.pageTitle
+                        : context.textTheme.large,
+                  ),
                 AxiDropdown<ExternalEmailProvider>(
                   widthBehavior: context.designMode.isRefined
                       ? AxiButtonWidth.expand
@@ -620,15 +645,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       style: context.textTheme.small,
                     )
                   else ...[
-                    _EmailProviderInstructions(provider: provider),
                     _ExternalEmailAccountFieldLabel(
-                      label: context.l10n.authPassword,
+                      label: passwordLabel,
                       child: PasswordInput(
                         showLabel: !context.designMode.isRefined,
                         controller: _passwordController,
                         focusNode: _passwordFocusNode,
-                        semanticsLabel: context.l10n.authPassword,
-                        placeholder: context.l10n.authPassword,
+                        semanticsLabel: passwordLabel,
+                        placeholder: passwordLabel,
                         autofocus: false,
                         readOnly: _busy,
                         textInputAction: TextInputAction.done,
@@ -637,6 +661,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                         onSubmitted: _busy ? null : (_) => _save(),
                       ),
                     ),
+                    _EmailProviderInstructions(provider: provider),
                     if (context.designMode.isRefined)
                       AxiDisclosureButton(
                         label: context.l10n.emailAdvancedSettings,
@@ -810,6 +835,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         ],
       ],
     );
+    return widget.pageBuilder?.call(title, form) ?? form;
   }
 }
 

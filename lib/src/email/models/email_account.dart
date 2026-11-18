@@ -18,7 +18,12 @@ enum EmailSendingAvailability {
   subscriptionRequired,
   authenticationRequired,
   eligibilityUnknown,
-  unavailable,
+  unavailable;
+
+  bool get permitsConversationOpening => switch (this) {
+    available || subscriptionRequired || eligibilityUnknown => true,
+    authenticationRequired || unavailable => false,
+  };
 }
 
 enum ExternalEmailAccountStatus {

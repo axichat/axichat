@@ -80,7 +80,10 @@ class VerificationSheet extends StatelessWidget {
               ),
               Text(l10n.verificationOwnDevices, style: context.textTheme.h4),
               for (final device in state.ownDevices)
-                VerificationSelector(device: device),
+                SizedBox(
+                  width: double.infinity,
+                  child: VerificationSelector(device: device),
+                ),
               Text(
                 l10n.verificationContactDevices,
                 style: context.textTheme.h4,
@@ -91,15 +94,27 @@ class VerificationSheet extends StatelessWidget {
                   style: context.textTheme.muted,
                 ),
               for (final device in state.peerDevices)
-                VerificationSelector(device: device),
+                SizedBox(
+                  width: double.infinity,
+                  child: VerificationSelector(device: device),
+                ),
               if (state.inactiveDevices.isNotEmpty) ...[
                 Text(
                   l10n.verificationInactiveDevices,
                   style: context.textTheme.h4,
                 ),
                 for (final device in state.inactiveDevices)
-                  VerificationSelector(device: device),
+                  SizedBox(
+                    width: double.infinity,
+                    child: VerificationSelector(device: device),
+                  ),
               ],
+              AxiSelectionArea(
+                child: Text(
+                  l10n.chatEncryptionDescription,
+                  style: context.textTheme.muted,
+                ),
+              ),
             ],
           ),
         ),
@@ -124,16 +139,31 @@ class VerificationSelector extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(device.address.jid, style: context.textTheme.muted),
-            Text(
-              l10n.verificationDeviceIdLabel(
-                device.address.deviceId.toString(),
-              ),
-            ),
             if (device.current) Text(l10n.verificationCurrentDevice),
             if (!device.active) Text(l10n.verificationInactive),
             if (device.trust case final trust?) ...[
               Text(trust.level.label(l10n)),
-              DisplayFingerprint(fingerprint: trust.fingerprint),
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: context.spacing.xs,
+                  children: [
+                    Text(
+                      l10n.profileDeviceFingerprint,
+                      style: context.textTheme.fieldLabelSecondary,
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      l10n.verificationDeviceIdLabel(
+                        device.address.deviceId.toString(),
+                      ),
+                      style: context.textTheme.metadata,
+                      textAlign: TextAlign.center,
+                    ),
+                    DisplayFingerprint(fingerprint: trust.fingerprint),
+                  ],
+                ),
+              ),
               if (device.canManage) ...[
                 AxiTextFormField(
                   key: ValueKey((
@@ -206,11 +236,18 @@ class VerificationSelector extends StatelessWidget {
                   ],
                 ),
               ],
-            ] else
+            ] else ...[
+              Text(
+                l10n.verificationDeviceIdLabel(
+                  device.address.deviceId.toString(),
+                ),
+                style: context.textTheme.metadata,
+              ),
               Text(
                 l10n.verificationKeyUnavailable,
                 style: context.textTheme.muted,
               ),
+            ],
           ],
         ),
       ),

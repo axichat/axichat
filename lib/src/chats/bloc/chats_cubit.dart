@@ -940,15 +940,17 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<List<ConversationAccountChoice>> conversationAccountChoices({
     required Set<MessageTransport> transports,
+    bool forSending = true,
   }) async {
     final xmppAccounts = {
-      for (final account
-          in await _chatsService.xmppConversationAccountChoices())
-        account.address: account,
+      if (transports.contains(MessageTransport.xmpp))
+        for (final account
+            in await _chatsService.xmppConversationAccountChoices())
+          account.address: account,
     };
     final emailService = _emailService;
     final emailAccounts = <String, ConversationAccountChoice>{
-      if (emailService != null)
+      if (emailService != null && transports.contains(MessageTransport.email))
         for (final account
             in await emailService.emailConversationAccountChoices())
           account.address: account,
@@ -958,19 +960,18 @@ class ChatsCubit extends Cubit<ChatsState> {
       final xmpp = xmppAccounts[address];
       final email = emailAccounts[address];
       final ConversationAccountUnavailableReason? reason;
-      if (transports.isEmpty) {
-        reason = ConversationAccountUnavailableReason.unavailable;
-      } else if (transports.length > 1 && (xmpp == null || email == null)) {
-        reason = ConversationAccountUnavailableReason.mixedTransports;
-      } else if (transports.contains(MessageTransport.xmpp) && xmpp == null) {
-        reason = ConversationAccountUnavailableReason.emailOnly;
-      } else if (transports.contains(MessageTransport.email) && email == null) {
-        reason = ConversationAccountUnavailableReason.xmppOnly;
-      } else if (transports.contains(MessageTransport.xmpp) &&
+      if (transports.length > 1 && (xmpp == null || email == null)) continue;
+      if (transports.contains(MessageTransport.xmpp) &&
           xmpp!.unavailableReason != null) {
         reason = xmpp.unavailableReason;
       } else if (transports.contains(MessageTransport.email)) {
-        reason = email!.unavailableReason;
+        reason = switch (email!.unavailableReason) {
+          ConversationAccountUnavailableReason.subscriptionRequired ||
+          ConversationAccountUnavailableReason.sendingAccessUnknown
+              when !forSending =>
+            null,
+          final reason => reason,
+        };
       } else {
         reason = null;
       }
@@ -1019,9 +1020,13 @@ class ChatsCubit extends Cubit<ChatsState> {
       peer = validatedBareAddress(stored.peerJid)?.toLowerCase();
       if (owner == null || peer == null) throw XmppMessageException();
       if (owner == account) {
-        if (!(await conversationAccountAddresses(
-              transport: transport,
-            )).contains(account) ||
+        final accounts = await conversationAccountChoices(
+          transports: {transport},
+          forSending: !provisional,
+        );
+        if (!accounts.any(
+              (choice) => choice.address == account && choice.isAvailable,
+            ) ||
             (stored.type == ChatType.groupChat &&
                 owner != normalizedBareAddressValue(selfJid))) {
           throw XmppMessageException();

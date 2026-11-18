@@ -135,7 +135,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
       decoration: const ShadDecoration(),
       shadows: const [],
       preserveTextInputFocus: true,
-      semanticsLabel: context.l10n.conversationSendingAccount,
+      semanticsLabel: context.l10n.chatForwardedFromLabel,
       anchor: ShadAnchorAuto(
         targetAnchor: Alignment.topRight,
         followerAnchor: Alignment.topLeft,
@@ -182,7 +182,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                   key: account.address,
                   label: account.address,
                   sectionLabel: identical(account, _accounts.first)
-                      ? context.l10n.conversationSendingAccount
+                      ? context.l10n.chatForwardedFromLabel
                       : null,
                   description:
                       account.unavailableReason?.resolve(context.l10n) ??

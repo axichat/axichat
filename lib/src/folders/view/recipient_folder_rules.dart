@@ -24,6 +24,7 @@ Future<void> showRecipientFolderRuleEditor(
   final theme = ShadTheme.of(context);
   return showAdaptiveBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
     surfacePadding: EdgeInsets.zero,
@@ -46,6 +47,7 @@ Future<void> showRecipientFolderRules(BuildContext context) {
   final theme = ShadTheme.of(context);
   return showAdaptiveBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
     surfacePadding: EdgeInsets.zero,
@@ -71,15 +73,18 @@ class _RecipientRulesList extends StatelessWidget {
         title: Text(l10n.emailRecipientRules),
         onClose: () => Navigator.of(context).maybePop(),
       ),
-      footer: AxiButton.outline(
-        onPressed: state.ruleSaving
-            ? null
-            : () => unawaited(showRecipientFolderRuleEditor(context)),
-        leading: const Icon(LucideIcons.plus),
-        child: Text(l10n.emailRecipientRuleCreate),
+      footer: Padding(
+        padding: EdgeInsets.all(context.spacing.m),
+        child: AxiButton.outline(
+          onPressed: state.ruleSaving
+              ? null
+              : () => unawaited(showRecipientFolderRuleEditor(context)),
+          leading: const Icon(LucideIcons.plus),
+          child: Text(l10n.emailRecipientRuleCreate),
+        ),
       ),
       children: [
-        Text(l10n.emailRecipientRuleScope, style: context.textTheme.muted),
+        Text(l10n.emailRecipientRulesIntro, style: context.textTheme.muted),
         SizedBox(height: context.spacing.m),
         if (state.recipientRules.isEmpty) Text(l10n.emailRecipientRulesEmpty),
         for (final rule in state.recipientRules)
@@ -254,7 +259,10 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           onChanged: (value) => setState(() => _account = value),
         ),
         SizedBox(height: context.spacing.m),
-        Text(l10n.emailAddressedTo, style: context.textTheme.small.strong),
+        Text(
+          l10n.emailRecipientRuleAddress,
+          style: context.textTheme.small.strong,
+        ),
         SizedBox(height: context.spacing.s),
         AxiInput(
           controller: _address,
@@ -263,7 +271,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             setState(() {});
           },
           enabled: !busy,
-          semanticsLabel: l10n.emailAddressedTo,
+          semanticsLabel: l10n.emailRecipientRuleAddress,
           placeholder: Text(l10n.emailRecipientExactAddress),
         ),
         SizedBox(height: context.spacing.m),

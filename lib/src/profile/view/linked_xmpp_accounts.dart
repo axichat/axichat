@@ -18,7 +18,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 enum _LinkedXmppAccountsPageMode { list, form }
 
 class LinkedXmppAccountsPage extends StatefulWidget {
-  const LinkedXmppAccountsPage({super.key});
+  const LinkedXmppAccountsPage({super.key, this.pageBuilder});
+
+  final Widget Function(String title, Widget body)? pageBuilder;
 
   @override
   State<LinkedXmppAccountsPage> createState() => _LinkedXmppAccountsPageState();
@@ -80,13 +82,23 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
                   .firstOrNull;
         if (_mode == _LinkedXmppAccountsPageMode.list ||
             (selectedAccountJid != null && selectedAccount == null)) {
-          return _LinkedXmppAccountList(
+          final list = _LinkedXmppAccountList(
+            showTitle: widget.pageBuilder == null,
             state: state,
             onAdd: _showAdd,
             onEdit: _showEdit,
           );
+          return widget.pageBuilder?.call(
+                context.l10n.linkedXmppAccountsTitle,
+                list,
+              ) ??
+              list;
         }
-        return _LinkedXmppAccountForm(
+        final title = selectedAccount == null
+            ? context.l10n.linkedXmppAddAccount
+            : context.l10n.linkedXmppEditAccount;
+        final form = _LinkedXmppAccountForm(
+          showTitle: widget.pageBuilder == null,
           key: ValueKey<String>(selectedAccountJid ?? 'new'),
           account: selectedAccount,
           status: selectedAccountJid == null
@@ -96,13 +108,16 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
           onDone: _showList,
           onCancel: _showList,
         );
+        return widget.pageBuilder?.call(title, form) ?? form;
       },
     );
   }
 }
 
 class _LinkedXmppAccountList extends StatelessWidget {
+  final bool showTitle;
   const _LinkedXmppAccountList({
+    required this.showTitle,
     required this.state,
     required this.onAdd,
     required this.onEdit,
@@ -120,12 +135,13 @@ class _LinkedXmppAccountList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: spacing.m,
       children: [
-        Text(
-          context.l10n.linkedXmppAccountsTitle,
-          style: context.designMode.isRefined
-              ? context.textTheme.pageTitle
-              : context.textTheme.large,
-        ),
+        if (showTitle)
+          Text(
+            context.l10n.linkedXmppAccountsTitle,
+            style: context.designMode.isRefined
+                ? context.textTheme.pageTitle
+                : context.textTheme.large,
+          ),
         if (state.accounts.isEmpty)
           AxiSelectionArea(
             child: Text(
@@ -275,7 +291,9 @@ class _LinkedXmppStatusChip extends StatelessWidget {
 }
 
 class _LinkedXmppAccountForm extends StatefulWidget {
+  final bool showTitle;
   const _LinkedXmppAccountForm({
+    required this.showTitle,
     super.key,
     required this.account,
     required this.status,
@@ -490,14 +508,15 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: spacing.m,
         children: [
-          Text(
-            widget.account == null
-                ? context.l10n.linkedXmppAddAccount
-                : context.l10n.linkedXmppEditAccount,
-            style: context.designMode.isRefined
-                ? context.textTheme.pageTitle
-                : context.textTheme.large,
-          ),
+          if (widget.showTitle)
+            Text(
+              widget.account == null
+                  ? context.l10n.linkedXmppAddAccount
+                  : context.l10n.linkedXmppEditAccount,
+              style: context.designMode.isRefined
+                  ? context.textTheme.pageTitle
+                  : context.textTheme.large,
+            ),
           _LinkedXmppFieldLabel(
             label: context.l10n.linkedXmppAccountJidLabel,
             child: context.designMode.isRefined

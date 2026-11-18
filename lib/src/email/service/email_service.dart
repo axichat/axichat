@@ -2894,6 +2894,11 @@ class EmailService {
   bool _isPortConfigKey(String key) =>
       key == _mailPortConfigKey || key == _sendPortConfigKey;
 
+  String? get defaultSenderDisplayName {
+    final account = activeAccount;
+    return account == null ? null : _resolvedSenderDisplayName(account, null);
+  }
+
   EmailAccount? get activeAccount => _credentialSession.activeAccount;
 
   EmailAccount? get sessionCredentials => _credentialSession.sessionCredentials;
@@ -5601,7 +5606,11 @@ class EmailService {
     final generation = _credentialSession.generation;
     await _ensureReady();
     final scope = _requireActiveScope();
-    if (!canSendFromAddress(accountAddress)) {
+    if (provisional
+        ? !sendingAvailabilityForAddress(
+            accountAddress,
+          ).permitsConversationOpening
+        : !canSendFromAddress(accountAddress)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final account = await _accountBindingForAddress(accountAddress);
@@ -5616,7 +5625,9 @@ class EmailService {
         final db = await _databaseBuilder();
         if (scope != _requireActiveScope() ||
             generation != _credentialSession.generation ||
-            !canSendFromAddress(accountAddress)) {
+            !sendingAvailabilityForAddress(
+              accountAddress,
+            ).permitsConversationOpening) {
           throw const EmailProvisioningAccountUnavailableException();
         }
         return db.transaction(() async {
@@ -12176,7 +12187,12 @@ class EmailService {
     bool preserveHistoryImportPromptStatus = true,
     bool preserveHistoryImportAccountAddresses = true,
   }) {
+    final updatesImportProgress =
+        _syncState.status == EmailSyncStatus.ready &&
+        (!preserveHistoryImportPromptStatus ||
+            !preserveHistoryImportAccountAddresses);
     if (next.status == EmailSyncStatus.ready &&
+        !updatesImportProgress &&
         (!hasActiveSession ||
             !_acceptsRuntimeWork ||
             !_transport.isIoRunning ||

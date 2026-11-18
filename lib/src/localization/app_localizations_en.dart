@@ -9,6 +9,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get emailInternetMessageIdLabel => 'Message-ID';
+
+  @override
   String get homeTabNew => 'New';
 
   @override
@@ -91,7 +94,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conversationAccountXmppOnly => 'Email unavailable on this device.';
 
   @override
-  String get conversationAccountEmailOnly => 'Email only';
+  String get conversationAccountEmailOnly =>
+      'This account can send email only. This conversation uses XMPP.';
 
   @override
   String get conversationAccountMixedTransports =>
@@ -1256,6 +1260,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftErrorTitle => 'Whoops';
 
   @override
+  String settingsPaletteName(String scheme) {
+    String _temp0 = intl.Intl.selectLogic(scheme, {
+      'blue': 'Blue',
+      'gray': 'Gray',
+      'green': 'Green',
+      'neutral': 'Neutral',
+      'orange': 'Orange',
+      'red': 'Red',
+      'rose': 'Rose',
+      'slate': 'Slate',
+      'stone': 'Stone',
+      'violet': 'Violet',
+      'yellow': 'Yellow',
+      'zinc': 'Zinc',
+      'other': '$scheme',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsPlanNameUnavailable => 'Plan name unavailable';
+
+  @override
+  String get draftEmptyTitle => 'Empty draft';
+
+  @override
+  String settingsOverridesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chat overrides',
+      one: '1 chat override',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsSenderNameDefault(String name) {
+    return 'Default sender name: $name';
+  }
+
+  @override
+  String get chatEncryptionSummary =>
+      'Encrypt message text and files with OMEMO.';
+
+  @override
+  String get emailRecipientRulesIntro =>
+      'Group incoming email by its To or Cc address.';
+
+  @override
   String get draftNoRecipients => 'No recipients';
 
   @override
@@ -2335,7 +2389,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not update notification permission. Try again.';
 
   @override
-  String get notificationsRequiresRestart => 'Strongly recommended';
+  String get notificationsRequiresRestart =>
+      'Keep receiving messages while Axichat is in the background.';
 
   @override
   String get notificationsDialogTitle => 'Enable message notifications';
@@ -9791,7 +9846,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verificationCompareDescription =>
-      'Compare device fingerprints in person or through another trusted channel. Mark a device verified only when its fingerprint matches. Verification decisions apply to this installation.';
+      'Only mark a device verified after its fingerprint matches one you checked in person or through a trusted channel. If you verify a device here, new fingerprints for that address will need your approval on this installation.';
 
   @override
   String get verificationRefresh => 'Refresh devices';
@@ -10295,7 +10350,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Accept or reply to move this conversation into Chats.';
+      'Replying also moves this conversation to Chats.';
 
   @override
   String get spamNotSpamAxichat => 'Not spam in Axichat';
@@ -10395,6 +10450,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'To';
+
+  @override
+  String get emailRecipientRuleAddress => 'To or Cc';
 
   @override
   String get emailRecipientCc => 'Cc';

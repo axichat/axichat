@@ -9,6 +9,9 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get emailInternetMessageIdLabel => 'Message-ID';
+
+  @override
   String get homeTabNew => 'Nuevos';
 
   @override
@@ -95,7 +98,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'Correo no disponible en este dispositivo.';
 
   @override
-  String get conversationAccountEmailOnly => 'Solo correo';
+  String get conversationAccountEmailOnly =>
+      'Esta cuenta solo puede enviar correo. Esta conversación usa XMPP.';
 
   @override
   String get conversationAccountMixedTransports =>
@@ -1284,6 +1288,56 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftErrorTitle => 'Ups';
 
   @override
+  String settingsPaletteName(String scheme) {
+    String _temp0 = intl.Intl.selectLogic(scheme, {
+      'blue': 'Azul',
+      'gray': 'Gris',
+      'green': 'Verde',
+      'neutral': 'Neutro',
+      'orange': 'Naranja',
+      'red': 'Rojo',
+      'rose': 'Rosa',
+      'slate': 'Pizarra',
+      'stone': 'Piedra',
+      'violet': 'Violeta',
+      'yellow': 'Amarillo',
+      'zinc': 'Zinc',
+      'other': '$scheme',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsPlanNameUnavailable => 'Nombre del plan no disponible';
+
+  @override
+  String get draftEmptyTitle => 'Borrador vacío';
+
+  @override
+  String settingsOverridesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count excepciones de chat',
+      one: '1 excepción de chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsSenderNameDefault(String name) {
+    return 'Nombre de remitente predeterminado: $name';
+  }
+
+  @override
+  String get chatEncryptionSummary =>
+      'Cifra el texto y los archivos con OMEMO.';
+
+  @override
+  String get emailRecipientRulesIntro =>
+      'Agrupa el correo entrante por la dirección de Para o Cc.';
+
+  @override
   String get draftNoRecipients => 'Sin destinatarios';
 
   @override
@@ -2382,7 +2436,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo actualizar el permiso de notificaciones. Inténtalo de nuevo.';
 
   @override
-  String get notificationsRequiresRestart => 'Muy recomendable';
+  String get notificationsRequiresRestart =>
+      'Sigue recibiendo mensajes cuando Axichat está en segundo plano.';
 
   @override
   String get notificationsDialogTitle => 'Activar notificaciones de mensajes';
@@ -9959,7 +10014,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get verificationCompareDescription =>
-      'Compara las huellas de los dispositivos en persona o por otro canal de confianza. Marca un dispositivo como verificado solo si su huella coincide. Las decisiones de verificación se aplican a esta instalación.';
+      'Marca un dispositivo como verificado solo si su huella coincide con la que comprobaste en persona o por un canal de confianza. Si verificas un dispositivo aquí, tendrás que aprobar en esta instalación las nuevas huellas de esa dirección.';
 
   @override
   String get verificationRefresh => 'Actualizar dispositivos';
@@ -10470,7 +10525,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Acepta o responde para mover esta conversación a Chats.';
+      'Responder también mueve esta conversación a Chats.';
 
   @override
   String get spamNotSpamAxichat => 'No es spam en Axichat';
@@ -10571,6 +10626,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'Para';
+
+  @override
+  String get emailRecipientRuleAddress => 'Para o Cc';
 
   @override
   String get emailRecipientCc => 'Cc';

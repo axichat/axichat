@@ -105,6 +105,12 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @emailInternetMessageIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Message-ID'**
+  String get emailInternetMessageIdLabel;
+
   /// No description provided for @homeTabNew.
   ///
   /// In en, this message translates to:
@@ -228,7 +234,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountEmailOnly.
   ///
   /// In en, this message translates to:
-  /// **'Email only'**
+  /// **'This account can send email only. This conversation uses XMPP.'**
   String get conversationAccountEmailOnly;
 
   /// No description provided for @conversationAccountMixedTransports.
@@ -2301,6 +2307,48 @@ abstract class AppLocalizations {
   /// **'Whoops'**
   String get draftErrorTitle;
 
+  /// No description provided for @settingsPaletteName.
+  ///
+  /// In en, this message translates to:
+  /// **'{scheme, select, blue{Blue} gray{Gray} green{Green} neutral{Neutral} orange{Orange} red{Red} rose{Rose} slate{Slate} stone{Stone} violet{Violet} yellow{Yellow} zinc{Zinc} other{{scheme}}}'**
+  String settingsPaletteName(String scheme);
+
+  /// No description provided for @settingsPlanNameUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan name unavailable'**
+  String get settingsPlanNameUnavailable;
+
+  /// No description provided for @draftEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty draft'**
+  String get draftEmptyTitle;
+
+  /// No description provided for @settingsOverridesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 chat override} other{{count} chat overrides}}'**
+  String settingsOverridesCount(int count);
+
+  /// No description provided for @settingsSenderNameDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default sender name: {name}'**
+  String settingsSenderNameDefault(String name);
+
+  /// No description provided for @chatEncryptionSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt message text and files with OMEMO.'**
+  String get chatEncryptionSummary;
+
+  /// No description provided for @emailRecipientRulesIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Group incoming email by its To or Cc address.'**
+  String get emailRecipientRulesIntro;
+
   /// No description provided for @draftNoRecipients.
   ///
   /// In en, this message translates to:
@@ -4209,7 +4257,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsRequiresRestart.
   ///
   /// In en, this message translates to:
-  /// **'Strongly recommended'**
+  /// **'Keep receiving messages while Axichat is in the background.'**
   String get notificationsRequiresRestart;
 
   /// No description provided for @notificationsDialogTitle.
@@ -16878,7 +16926,7 @@ abstract class AppLocalizations {
   /// No description provided for @verificationCompareDescription.
   ///
   /// In en, this message translates to:
-  /// **'Compare device fingerprints in person or through another trusted channel. Mark a device verified only when its fingerprint matches. Verification decisions apply to this installation.'**
+  /// **'Only mark a device verified after its fingerprint matches one you checked in person or through a trusted channel. If you verify a device here, new fingerprints for that address will need your approval on this installation.'**
   String get verificationCompareDescription;
 
   /// No description provided for @verificationRefresh.
@@ -17724,7 +17772,7 @@ abstract class AppLocalizations {
   /// No description provided for @unknownSenderReplyNotice.
   ///
   /// In en, this message translates to:
-  /// **'Accept or reply to move this conversation into Chats.'**
+  /// **'Replying also moves this conversation to Chats.'**
   String get unknownSenderReplyNotice;
 
   /// No description provided for @spamNotSpamAxichat.
@@ -17894,6 +17942,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'To'**
   String get emailRecipientTo;
+
+  /// No description provided for @emailRecipientRuleAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'To or Cc'**
+  String get emailRecipientRuleAddress;
 
   /// No description provided for @emailRecipientCc.
   ///

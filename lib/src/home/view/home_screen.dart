@@ -741,17 +741,17 @@ class _FoldersOverviewPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.only(top: spacing.s, bottom: spacing.xxl),
         children: [
-          for (final row in messageCollectionRows) ...[
-            row,
-            SizedBox(height: spacing.xs),
-          ],
-          SizedBox(height: spacing.s),
           const _FoldersCreateListItem(),
           AxiListButton(
             leading: const Icon(LucideIcons.listFilter),
             onPressed: () => unawaited(showRecipientFolderRules(context)),
             child: Text(context.l10n.emailRecipientRules),
           ),
+          const AxiModalEdgeDivider(),
+          for (final row in messageCollectionRows) ...[
+            row,
+            SizedBox(height: spacing.xs),
+          ],
         ],
       ),
     );
@@ -3168,21 +3168,6 @@ class _EmailHistoryImportOperationOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final importing = context.select<ConnectivityCubit, bool>(
-      (cubit) => cubit.state.emailState.historyImportPromptStatus.isImporting,
-    );
-    final accountAddresses = context.select<AuthenticationCubit, List<String>>((
-      cubit,
-    ) {
-      return switch (cubit.state) {
-        AuthenticationComplete(:final externalEmailAccounts) =>
-          externalEmailAccounts.backfillingAddresses,
-        _ => const <String>[],
-      };
-    });
-    if (!importing && accountAddresses.isEmpty) {
-      return const SizedBox.shrink();
-    }
     final mediaQuery = MediaQuery.of(context);
     final openJid = context.select<ChatsCubit, String?>(
       (cubit) => cubit.state.openJid,
@@ -3193,55 +3178,8 @@ class _EmailHistoryImportOperationOverlay extends StatelessWidget {
     final chatOpenOverlayFloorInset = openJid == null || !compactLayout
         ? 0.0
         : context.spacing.xl;
-    return IgnorePointer(
-      ignoring: true,
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: context.spacing.m,
-            right: context.spacing.m,
-            bottom:
-                context.spacing.l +
-                mediaQuery.viewInsets.bottom +
-                chatOpenOverlayFloorInset,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
-            child: InBoundsFadeScale(
-              child: AxiModalSurface(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.m,
-                    vertical: context.spacing.s,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AxiProgressIndicator(color: context.colorScheme.primary),
-                      SizedBox(width: context.spacing.s),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.l10n.emailSyncMessageHistorySyncing,
-                              style: context.textTheme.p,
-                            ),
-                            for (final address in accountAddresses)
-                              Text(address, style: context.textTheme.small),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return EmailHistoryImportOperationOverlay(
+      extraBottomInset: chatOpenOverlayFloorInset,
     );
   }
 }

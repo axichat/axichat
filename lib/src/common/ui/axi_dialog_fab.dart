@@ -29,6 +29,7 @@ class AxiDialogFab extends StatelessWidget {
       text: label,
       onPressed: () => showFadeScaleDialog(
         context: context,
+        useRootNavigator: true,
         builder: dialogBuilder,
         barrierDismissible: barrierDismissible,
       ),

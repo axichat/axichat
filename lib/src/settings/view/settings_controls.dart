@@ -382,17 +382,37 @@ class _SettingsControlsState extends State<SettingsControls> {
             ),
             BlocBuilder<ConnectivityCubit, ConnectivityState>(
               builder: (context, connectivityState) {
-                final importBusy = connectivityState
-                    .emailState
-                    .historyImportPromptStatus
-                    .isImporting;
-                return _SettingsActionButton(
-                  iconData: LucideIcons.inbox,
-                  label: context.l10n.emailHistoryImportTitle,
-                  loading: importBusy,
-                  onPressed: emailEnabled && !importBusy
-                      ? () async => await _handleEmailHistoryImport(context)
-                      : null,
+                final email = connectivityState.emailState;
+                final importing =
+                    email.historyImportPromptStatus.isImporting ||
+                    email.historyImportAccountAddresses.isNotEmpty;
+                return Semantics(
+                  liveRegion: importing,
+                  child: AxiListButton(
+                    leading: Icon(
+                      LucideIcons.inbox,
+                      size: context.sizing.iconButtonIconSize,
+                    ),
+                    loading: importing,
+                    onPressed: emailEnabled && !importing
+                        ? () async => await _handleEmailHistoryImport(context)
+                        : null,
+                    child: importing
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(context.l10n.emailSyncMessageHistorySyncing),
+                              for (final address
+                                  in email.historyImportAccountAddresses)
+                                Text(
+                                  address,
+                                  style: context.textTheme.supporting,
+                                ),
+                            ],
+                          )
+                        : Text(context.l10n.emailHistoryImportTitle),
+                  ),
                 );
               },
             ),
@@ -514,16 +534,21 @@ class _SettingsControlsState extends State<SettingsControls> {
                       .map(
                         (colorScheme) => AxiDropdownOption<ShadColor>(
                           value: colorScheme,
-                          label: colorScheme.name,
-                          child: Text(
+                          label: context.l10n.settingsPaletteName(
                             colorScheme.name,
+                          ),
+                          child: Text(
+                            context.l10n.settingsPaletteName(colorScheme.name),
                             style: context.textTheme.small,
                           ),
                         ),
                       )
                       .toList(),
                   selectedBuilder: (BuildContext context, ShadColor value) =>
-                      Text(value.name, style: context.textTheme.small),
+                      Text(
+                        context.l10n.settingsPaletteName(value.name),
+                        style: context.textTheme.small,
+                      ),
                 ),
               ),
             ),
@@ -806,11 +831,30 @@ class _SettingsControlsState extends State<SettingsControls> {
             if (xmppEnabled) ...[
               Padding(
                 padding: compactTilePadding,
-                child: AxiSelectionArea(
-                  child: Text(
-                    context.l10n.settingsAttachmentDownloadDefaultsDescription,
-                    style: context.textTheme.supporting,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AxiSelectionArea(
+                      child: Text(
+                        context
+                            .l10n
+                            .settingsAttachmentDownloadDefaultsDescription,
+                        style: context.textTheme.supporting,
+                      ),
+                    ),
+                    _SettingsOverrideSummary(
+                      chats: _chatOverridesFor(
+                        ChatSettingId.attachmentAutoDownload,
+                        chatItems,
+                      ),
+                      resetSettingId: ChatSettingId.attachmentAutoDownload,
+                      hasPendingSync: chatItems.any(
+                        (chat) => chat.isChatSettingNotSynced(
+                          ChatSettingId.attachmentAutoDownload,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               _SettingsSwitchRow(
@@ -1310,6 +1354,9 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final defaultName = context.select<ConnectivityCubit, String?>(
+      (cubit) => cubit.defaultEmailSenderDisplayName,
+    );
     return _SettingsControlRow(
       title: l10n.settingsEmailSenderDisplayName,
       titleChipLabel:
@@ -1321,6 +1368,9 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
       subtitle: switch (settingsState.emailSenderDisplayName) {
         final String displayName => l10n.settingsEmailSenderDisplayNameCurrent(
           displayName,
+        ),
+        null when defaultName != null => l10n.settingsSenderNameDefault(
+          defaultName,
         ),
         null => l10n.settingsEmailSenderDisplayNameDescription,
       },
@@ -2059,6 +2109,8 @@ class _SettingsOverrideSummary extends StatefulWidget {
 }
 
 class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
+  static const _inlineLimit = 3;
+  bool _expanded = false;
   bool _resetting = false;
   bool _resetFailed = false;
 
@@ -2071,25 +2123,27 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
-    final chatNames = widget.chats
-        .map((chat) => _chatOverrideLabel(chat, context.l10n))
-        .join(', ');
+    final showChats = widget.chats.length <= _inlineLimit || _expanded;
     return Padding(
-      padding: EdgeInsets.only(top: spacing.s),
-      child: Wrap(
-        spacing: spacing.s,
-        runSpacing: spacing.s,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: EdgeInsets.only(top: spacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing.xs,
         children: [
-          if (widget.chats.isNotEmpty)
-            AxiSelectionArea(
-              child: Text(
-                context.l10n.settingsOverridesList(chatNames),
-                style: context.textTheme.muted.copyWith(
-                  color: context.colorScheme.mutedForeground,
+          if (widget.chats.length > _inlineLimit)
+            AxiDisclosureButton(
+              label: context.l10n.settingsOverridesCount(widget.chats.length),
+              expanded: _expanded,
+              onPressed: () => setState(() => _expanded = !_expanded),
+            ),
+          if (showChats)
+            for (final chat in widget.chats)
+              AxiSelectionArea(
+                child: Text(
+                  _chatOverrideLabel(chat, context.l10n),
+                  style: context.textTheme.muted,
                 ),
               ),
-            ),
           if (!_resetting && (_resetFailed || widget.hasPendingSync))
             _SettingsStatusChip(
               kind: _resetFailed
@@ -2097,7 +2151,9 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
                   : _SettingsStatusKind.notSynced,
             ),
           if (widget.resetSettingId != null &&
-              (widget.chats.isNotEmpty || _resetting))
+              ((showChats && widget.chats.isNotEmpty) ||
+                  _resetting ||
+                  _resetFailed))
             AxiButton.outline(
               size: AxiButtonSize.sm,
               loading: _resetting,
@@ -2293,11 +2349,6 @@ ChatSettingId? _chatOverrideSettingFor(GlobalSettingId settingId) {
     GlobalSettingId.emailComposerWatermark =>
       ChatSettingId.emailComposerWatermark,
     GlobalSettingId.shareSignature => ChatSettingId.shareSignature,
-    GlobalSettingId.attachmentAutoDownloadImages ||
-    GlobalSettingId.attachmentAutoDownloadVideos ||
-    GlobalSettingId.attachmentAutoDownloadDocuments ||
-    GlobalSettingId.attachmentAutoDownloadArchives =>
-      ChatSettingId.attachmentAutoDownload,
     GlobalSettingId.notificationPreviews => ChatSettingId.notificationPreview,
     GlobalSettingId.chatNotificationsMuted ||
     GlobalSettingId.emailNotificationsMuted =>
@@ -2324,8 +2375,8 @@ String _chatOverrideLabel(Chat chat, AppLocalizations l10n) {
   final account = chat.accountJid?.trim();
   return [
     if (displayName.isNotEmpty) displayName,
-    if (peer != null && peer.isNotEmpty && peer != displayName) '<$peer>',
-    if (account != null && account.isNotEmpty) l10n.chatsLinkedThrough(account),
+    if (peer != null && peer.isNotEmpty && peer != displayName) peer,
+    if (account != null && account.isNotEmpty) l10n.chatsAccountLabel(account),
   ].join(' · ');
 }
 

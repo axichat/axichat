@@ -289,7 +289,10 @@ class _DraftsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
-        padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
+        padding: EdgeInsets.only(
+          top: spacing.m,
+          bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+        ),
         itemKeys: [for (final item in items) item.id],
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
@@ -391,6 +394,21 @@ class _DraftListTileState extends State<_DraftListTile> {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
+    final draft = widget.draft;
+    final String title;
+    if (draft.recipients.jids.isNotEmpty) {
+      title = draft.recipients.jids.join(', ');
+    } else if (draft.subject?.trim().isNotEmpty == true ||
+        draft.body?.trim().isNotEmpty == true ||
+        draft.quoteTarget != null ||
+        draft.forwardedBlocks.isNotEmpty ||
+        draft.hasAttachments ||
+        draft.hasCalendarTaskIcs ||
+        draft.hasConflict) {
+      title = context.l10n.draftNoRecipients;
+    } else {
+      title = context.l10n.draftEmptyTitle;
+    }
     final timestamp = widget.draft.draftUpdatedAt.toLocal();
     final now = DateTime.now();
     final material = MaterialLocalizations.of(context);
@@ -510,9 +528,7 @@ class _DraftListTileState extends State<_DraftListTile> {
                   titleWidget: AxiAdaptiveRow(
                     wrapWhenBothLong: true,
                     leading: Text(
-                      widget.draft.recipients.jids.isEmpty
-                          ? context.l10n.draftNoRecipients
-                          : widget.draft.recipients.jids.join(', '),
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.textTheme.chatTitle,
