@@ -1519,6 +1519,37 @@ pub unsafe extern "C" fn dc_get_msg_mime_headers(
     _headers_to_c_string(&headers)
 }
 
+fn mailbox_addresses(header: &mailparse::MailHeader<'_>) -> Option<Vec<String>> {
+    let mut recipients = Vec::new();
+    for address in mailparse::addrparse_header(header).ok()?.iter() {
+        match address {
+            mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
+            mailparse::MailAddr::Group(group) => {
+                recipients.extend(group.addrs.iter().map(|address| address.addr.clone()));
+            }
+        }
+    }
+    Some(recipients)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_parse_mailbox_list(value: *const c_char) -> *mut c_char {
+    let Some(value) = _c_string_arg(value) else {
+        return ptr::null_mut();
+    };
+    if value.is_empty() || value.contains(['\r', '\n']) {
+        return ptr::null_mut();
+    }
+    let raw = format!("To: {value}\r\n");
+    let addresses = mailparse::parse_header(raw.as_bytes())
+        .ok()
+        .and_then(|(header, _)| mailbox_addresses(&header));
+    match addresses {
+        Some(addresses) => _string_to_c(json!(addresses).to_string()),
+        None => ptr::null_mut(),
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
     context: *mut dc_context_t,
@@ -1551,17 +1582,9 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
             "cc" => &mut cc,
             _ => continue,
         };
-        let addresses = match mailparse::addrparse_header(&header) {
-            Ok(addresses) => addresses,
-            Err(_) => return ptr::null_mut(),
-        };
-        for address in addresses.iter() {
-            match address {
-                mailparse::MailAddr::Single(address) => recipients.push(address.addr.clone()),
-                mailparse::MailAddr::Group(group) => {
-                    recipients.extend(group.addrs.iter().map(|address| address.addr.clone()));
-                }
-            }
+        match mailbox_addresses(&header) {
+            Some(addresses) => recipients.extend(addresses),
+            None => return ptr::null_mut(),
         }
     }
     _string_to_c(json!({ "to": to, "cc": cc }).to_string())

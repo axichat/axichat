@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
+import 'package:delta_ffi/delta_safe.dart';
 import 'package:path/path.dart' as p;
 
 final RegExp _emailHeaderCrlfPattern = RegExp(r'[\r\n]+');
@@ -79,84 +80,9 @@ List<String> resolveEmailReplyAllRecipients({
 }
 
 List<String> _mailboxAddresses(String value) {
-  final tokens = <({String value, int? opening, int? closing})>[];
-  var token = StringBuffer();
-  int? openingBracket;
-  int? closingBracket;
-  var quoted = false;
-  var escaped = false;
-  var angle = false;
-  var comments = 0;
-  for (final rune in value.runes) {
-    final character = String.fromCharCode(rune);
-    if (escaped) {
-      if (comments == 0) token.write(character);
-      escaped = false;
-      continue;
-    }
-    if (character == '\\' && (quoted || comments > 0)) {
-      escaped = true;
-      if (comments == 0) token.write(character);
-      continue;
-    }
-    if (!quoted && character == '(') {
-      comments++;
-      continue;
-    }
-    if (comments > 0) {
-      if (character == ')') comments--;
-      continue;
-    }
-    if (character == '"') quoted = !quoted;
-    if (!quoted) {
-      if (character == '<') {
-        if (openingBracket != null) {
-          throw const FormatException('Invalid mailbox brackets.');
-        }
-        openingBracket = token.length;
-        angle = true;
-      } else if (character == '>') {
-        if (!angle) throw const FormatException('Invalid mailbox brackets.');
-        closingBracket = token.length;
-        angle = false;
-      } else if (!angle && character == ',') {
-        tokens.add((
-          value: token.toString(),
-          opening: openingBracket,
-          closing: closingBracket,
-        ));
-        token = StringBuffer();
-        openingBracket = null;
-        closingBracket = null;
-        continue;
-      } else if (!angle &&
-          (character == ':' || character == ';' || character == ')')) {
-        throw const FormatException('Unsupported mailbox group syntax.');
-      }
-    }
-    token.write(character);
-  }
-  if (quoted || angle || escaped || comments != 0) {
-    throw const FormatException('Incomplete mailbox list.');
-  }
-  tokens.add((
-    value: token.toString(),
-    opening: openingBracket,
-    closing: closingBracket,
-  ));
   final addresses = <String>[];
-  for (final token in tokens) {
-    final String address;
-    if (token.opening case final bracket?) {
-      final end = token.closing;
-      if (end == null || token.value.substring(end + 1).trim().isNotEmpty) {
-        throw const FormatException('Invalid mailbox address.');
-      }
-      address = token.value.substring(bracket + 1, end).trim();
-    } else {
-      address = token.value.trim();
-    }
-    final valid = validatedEmailAddress(address);
+  for (final mailbox in parseDeltaMailboxList(value)) {
+    final valid = validatedEmailAddress(mailbox);
     if (valid == null) throw const FormatException('Invalid mailbox address.');
     addresses.add(valid.toLowerCase());
   }

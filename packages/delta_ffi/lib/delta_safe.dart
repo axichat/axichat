@@ -26,6 +26,19 @@ typedef DeltaContextBackgroundFetchRunner = Future<bool> Function({
   required int timeoutSeconds,
 });
 
+List<String> parseDeltaMailboxList(String value) {
+  if (value.contains('\u0000')) {
+    throw const FormatException('Invalid mailbox list.');
+  }
+  final parse = loadDeltaLibrary().lookupFunction<
+      ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>),
+      ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>)>('axichat_dc_parse_mailbox_list');
+  final raw = _withCString(value, (ptr) => _takeString(parse(ptr)));
+  if (raw == null) throw const FormatException('Invalid mailbox list.');
+  return (jsonDecode(raw) as List).cast<String>();
+}
+
 class DeltaSafe {
   DeltaSafe({
     DeltaChatBindings? bindings,
