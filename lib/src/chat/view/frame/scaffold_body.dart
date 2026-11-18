@@ -131,12 +131,12 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
           return const SizedBox.shrink();
         }
         return BlocBuilder<BlocklistCubit, BlocklistState>(
-          builder: (context, blocking) => Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.xs,
+          builder: (context, blocking) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.colorScheme.card,
+              border: Border(bottom: context.borderSide),
             ),
-            child: AxiModalSurface(
+            child: Padding(
               padding: EdgeInsets.fromLTRB(
                 context.spacing.m,
                 context.spacing.xxs,
@@ -152,16 +152,20 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       Icon(
                         chat.savedContact
                             ? LucideIcons.userCheck
-                            : LucideIcons.userX,
+                            : LucideIcons.circleQuestionMark,
                         size: context.sizing.menuItemIconSize,
-                        color: context.colorScheme.destructive,
+                        color: chat.savedContact
+                            ? context.colorScheme.foreground
+                            : context.colorScheme.yellow,
                       ),
                       SizedBox(width: context.spacing.s),
                       Expanded(
                         child: Text(
                           chat.savedContact
                               ? context.l10n.senderSaved
-                              : context.l10n.accessibilityUnknownContact,
+                              : chat.isMessageRequest
+                              ? context.l10n.unknownSenderTitle
+                              : context.l10n.senderNotSaved,
                           style: context.textTheme.sectionTitle,
                         ),
                       ),
@@ -175,11 +179,9 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       ),
                     ],
                   ),
-                  if (!chat.savedContact) ...[
+                  if (chat.isMessageRequest && !chat.savedContact) ...[
                     Text(
-                      chat.isMessageRequest
-                          ? context.l10n.unknownSenderPrivacy
-                          : context.l10n.senderNotSaved,
+                      context.l10n.unknownSenderReplyNotice,
                       style: context.textTheme.supporting,
                     ),
                     SizedBox(height: context.spacing.s),
@@ -198,71 +200,72 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: chat.isMessageRequest
-                            ? AxiButton.primary(
-                                tooltip: context.l10n.messageRequestMoveToChats,
-                                leading: Icon(
-                                  LucideIcons.inbox,
-                                  size: context.sizing.menuItemIconSize,
-                                ),
-                                loading:
-                                    state.requestAcceptanceStatus.isLoading,
-                                onPressed: state.senderActionPending
-                                    ? null
-                                    : () => context.read<ChatBloc>().add(
-                                        ChatRequestAccepted(
-                                          chatId: chat.chatId,
+                      if (!chat.savedContact || chat.isMessageRequest) ...[
+                        Flexible(
+                          child: chat.isMessageRequest
+                              ? AxiButton.primary(
+                                  tooltip:
+                                      context.l10n.messageRequestMoveToChats,
+                                  leading: Icon(
+                                    LucideIcons.inbox,
+                                    size: context.sizing.menuItemIconSize,
+                                  ),
+                                  loading:
+                                      state.requestAcceptanceStatus.isLoading,
+                                  onPressed: state.senderActionPending
+                                      ? null
+                                      : () => context.read<ChatBloc>().add(
+                                          ChatRequestAccepted(
+                                            chatId: chat.chatId,
+                                          ),
                                         ),
-                                      ),
-                                child: Text(
-                                  context.l10n.messageRequestMoveToChats,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  child: Text(
+                                    context.l10n.messageRequestMoveToChats,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : !chat.savedContact &&
+                                    !state.requestAcceptanceStatus.isSuccess
+                              ? AxiButton.primary(
+                                  tooltip: context.l10n.rosterAddTitle,
+                                  leading: Icon(
+                                    LucideIcons.userPlus,
+                                    size: context.sizing.menuItemIconSize,
+                                  ),
+                                  disabledReason: state.canAddContact
+                                      ? null
+                                      : context.l10n.senderActionUnavailable,
+                                  loading: state.contactAddStatus.isLoading,
+                                  onPressed:
+                                      !state.senderActionPending &&
+                                          state.canAddContact
+                                      ? () => context.read<ChatBloc>().add(
+                                          ChatContactChanged(
+                                            chatId: chat.chatId,
+                                            contact: true,
+                                            failureMessage: context
+                                                .l10n
+                                                .senderContactUpdateFailed,
+                                          ),
+                                        )
+                                      : null,
+                                  child: Text(
+                                    context.l10n.rosterAddTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    context.l10n.senderInChats,
+                                    style: context.textTheme.small,
+                                  ),
                                 ),
-                              )
-                            : !chat.savedContact &&
-                                  !state.requestAcceptanceStatus.isSuccess
-                            ? AxiButton.primary(
-                                tooltip: context.l10n.rosterAddTitle,
-                                leading: Icon(
-                                  LucideIcons.userPlus,
-                                  size: context.sizing.menuItemIconSize,
-                                ),
-                                disabledReason: state.canAddContact
-                                    ? null
-                                    : context.l10n.senderActionUnavailable,
-                                loading: state.contactAddStatus.isLoading,
-                                onPressed:
-                                    !state.senderActionPending &&
-                                        state.canAddContact
-                                    ? () => context.read<ChatBloc>().add(
-                                        ChatContactChanged(
-                                          chatId: chat.chatId,
-                                          contact: true,
-                                          failureMessage: context
-                                              .l10n
-                                              .senderContactUpdateFailed,
-                                        ),
-                                      )
-                                    : null,
-                                child: Text(
-                                  context.l10n.rosterAddTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              )
-                            : Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  chat.savedContact
-                                      ? context.l10n.senderSaved
-                                      : context.l10n.senderInChats,
-                                  style: context.textTheme.small,
-                                ),
-                              ),
-                      ),
-                      SizedBox(width: context.spacing.s),
+                        ),
+                        SizedBox(width: context.spacing.s),
+                      ],
                       AxiPopover(
                         controller: _actions,
                         padding: EdgeInsets.zero,

@@ -4294,6 +4294,7 @@
   "chatsFavoriteAdded": "Ajouté aux favoris",
   "chatsFavoriteRemoved": "Retiré des favoris",
   "meetingInvitationTimeLabel": "Heure de l’invitation : {time} ({zone})",
+  "unknownSenderTitle": "Expéditeur inconnu",
   "messageRequestsTitle": "Expéditeurs inconnus",
   "messageRequestsEmpty": "Aucun expéditeur inconnu",
   "messageRequestMoveToChats": "Déplacer vers Discussions",

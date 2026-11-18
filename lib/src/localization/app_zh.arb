@@ -4294,6 +4294,7 @@
   "chatsFavoriteAdded": "已添加到收藏",
   "chatsFavoriteRemoved": "已从收藏中移除",
   "meetingInvitationTimeLabel": "邀请时间：{time}（{zone}）",
+  "unknownSenderTitle": "未知发件人",
   "messageRequestsTitle": "未知发件人",
   "messageRequestsEmpty": "没有未知发件人",
   "messageRequestMoveToChats": "移至聊天",

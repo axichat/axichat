@@ -10309,6 +10309,9 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get unknownSenderTitle => 'Unbekannter Absender';
+
+  @override
   String get messageRequestsTitle => 'Unbekannte Absender';
 
   @override

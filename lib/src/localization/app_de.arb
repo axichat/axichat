@@ -4294,6 +4294,7 @@
   "chatsFavoriteAdded": "Zu Favoriten hinzugefügt",
   "chatsFavoriteRemoved": "Aus Favoriten entfernt",
   "meetingInvitationTimeLabel": "Zeit der Einladung: {time} ({zone})",
+  "unknownSenderTitle": "Unbekannter Absender",
   "messageRequestsTitle": "Unbekannte Absender",
   "messageRequestsEmpty": "Keine unbekannten Absender",
   "messageRequestMoveToChats": "Zu Chats verschieben",

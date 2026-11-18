@@ -4539,6 +4539,7 @@
   "chatsFavoriteRemoved": "Removed from favorites",
   "meetingInvitationTimeLabel": "Invitation time: {time} ({zone})",
   "@meetingInvitationTimeLabel": {"placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
+  "unknownSenderTitle": "Unknown sender",
   "messageRequestsTitle": "Unknown senders",
   "messageRequestsEmpty": "No unknown senders",
   "messageRequestMoveToChats": "Move to Chats",

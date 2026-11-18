@@ -9595,6 +9595,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get unknownSenderTitle => '未知发件人';
+
+  @override
   String get messageRequestsTitle => '未知发件人';
 
   @override
@@ -19431,6 +19434,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String meetingInvitationTimeLabel(String time, String zone) {
     return '邀請時間：$time（$zone）';
   }
+
+  @override
+  String get unknownSenderTitle => '未知寄件人';
 
   @override
   String get messageRequestsTitle => '未知寄件者';

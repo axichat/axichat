@@ -10340,6 +10340,9 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get unknownSenderTitle => 'Expéditeur inconnu';
+
+  @override
   String get messageRequestsTitle => 'Expéditeurs inconnus';
 
   @override

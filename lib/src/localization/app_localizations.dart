@@ -17433,6 +17433,12 @@ abstract class AppLocalizations {
   /// **'Invitation time: {time} ({zone})'**
   String meetingInvitationTimeLabel(String time, String zone);
 
+  /// No description provided for @unknownSenderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown sender'**
+  String get unknownSenderTitle;
+
   /// No description provided for @messageRequestsTitle.
   ///
   /// In en, this message translates to:
