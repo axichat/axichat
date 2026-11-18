@@ -1264,20 +1264,20 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/moxxmpp"
-      ref: "v0.6.7"
-      resolved-ref: "8ec7c60128af001af9a09f399922dcf85aca2a7d"
+      ref: "v0.6.6"
+      resolved-ref: "85a79d6b6239581e462172341035026f2070526b"
       url: "https://gitlab.com/axichat/moxxmpp.git"
     source: git
-    version: "0.6.7"
+    version: "0.6.6"
   moxxmpp_socket_tcp:
     dependency: "direct main"
     description:
       path: "packages/moxxmpp_socket_tcp"
-      ref: "v0.6.7"
-      resolved-ref: "8ec7c60128af001af9a09f399922dcf85aca2a7d"
+      ref: "v0.6.6"
+      resolved-ref: "85a79d6b6239581e462172341035026f2070526b"
       url: "https://gitlab.com/axichat/moxxmpp.git"
     source: git
-    version: "0.4.4"
+    version: "0.4.3"
   msix:
     dependency: "direct dev"
     description:

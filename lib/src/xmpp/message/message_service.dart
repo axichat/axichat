@@ -9350,20 +9350,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationName: _mamGlobalBootstrapOperationName,
         run: () async {
           final runEpoch = _bootstrapOperationEpoch;
-          while (_mamGlobalSyncOwner == null && _mamGlobalSyncFuture != null) {
-            try {
-              await _mamGlobalSyncFuture;
-            } on XmppException catch (error, stackTrace) {
-              _log.fine(
-                'Previous stream archive sync failed.',
-                error,
-                stackTrace,
-              );
-            }
-            if (_bootstrapRunAborted(runEpoch)) throw XmppAbortedException();
-          }
-          final outcome =
-              await (_activeGlobalMamSync ?? syncGlobalMamCatchUp());
+          final outcome = await _syncMamForNegotiatedStream(
+            pageSize: mamLoginBackfillMessageLimit,
+            manualRefresh: false,
+          );
           if (_bootstrapRunAborted(runEpoch) ||
               outcome == MamGlobalSyncOutcome.skippedInFlight) {
             throw XmppAbortedException();
@@ -13190,23 +13180,32 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUpForRefresh({
     int pageSize = 50,
+  }) => _syncMamForNegotiatedStream(pageSize: pageSize, manualRefresh: true);
+
+  Future<MamGlobalSyncOutcome> _syncMamForNegotiatedStream({
+    required int pageSize,
+    required bool manualRefresh,
   }) async {
-    if (!_hasMamNegotiatedStream) {
-      _log.info('Global MAM refresh skipped: no negotiated stream.');
+    final runEpoch = _bootstrapOperationEpoch;
+    if (!_hasMamNegotiatedStream || _bootstrapRunAborted(runEpoch)) {
       return MamGlobalSyncOutcome.failed;
     }
-    final activeSync = _activeGlobalMamSync;
-    if (activeSync != null) return activeSync;
-    if (_mamNegotiationResumed) {
-      _log.info('Global MAM refresh skipped: stream resumed.');
+    if (manualRefresh && _mamNegotiationResumed && !_mamGlobalSyncInFlight) {
       return MamGlobalSyncOutcome.skippedResumed;
     }
-    _log.info(
-      'Global MAM refresh requested: '
-      'pageSize=$pageSize '
-      'inFlight=$_mamGlobalSyncInFlight '
-      'completedSinceConnect=$_mamGlobalSyncCompletedSinceConnect.',
-    );
+    while (_mamGlobalSyncOwner == null && _mamGlobalSyncFuture != null) {
+      try {
+        await _mamGlobalSyncFuture;
+      } on XmppException catch (error, stackTrace) {
+        _log.fine('Previous stream archive sync failed.', error, stackTrace);
+      }
+      if (_bootstrapRunAborted(runEpoch)) return MamGlobalSyncOutcome.failed;
+    }
+    final active = _activeGlobalMamSync;
+    if (active != null) return active;
+    if (!manualRefresh && _mamGlobalSyncCompletedSinceConnect) {
+      return MamGlobalSyncOutcome.completed;
+    }
     return syncGlobalMamCatchUp(pageSize: pageSize);
   }
 

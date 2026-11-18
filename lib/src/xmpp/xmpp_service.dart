@@ -1947,9 +1947,9 @@ class XmppService extends XmppBase
     try {
       final manager = _eventManager;
       if (event is mox.StreamNegotiationsDoneEvent) {
-        await _handleRootStreamNegotiationsDone(event);
-        await manager.executeHandlers(event);
-        return;
+        final epoch = _bootstrapOperationEpoch;
+        await _handleRootStreamNegotiationsDone(event, epoch);
+        if (_bootstrapRunAborted(epoch)) return;
       }
       await manager.executeHandlers(event);
     } on XmppException catch (error, stackTrace) {
@@ -1969,6 +1969,7 @@ class XmppService extends XmppBase
 
   Future<void> _handleRootStreamNegotiationsDone(
     mox.StreamNegotiationsDoneEvent event,
+    int epoch,
   ) async {
     _ensureNetworkAvailabilityListener();
     _hasMamNegotiatedStream = true;
@@ -1980,40 +1981,47 @@ class XmppService extends XmppBase
         : null;
     _setConnectionState(ConnectionState.connected);
     await _setClientState(_clientLifecycleActive, force: !event.resumed);
+    if (_bootstrapRunAborted(epoch)) return;
     if (!_streamNegotiationsDone.isCompleted) {
       _streamNegotiationsDone.complete();
     }
     await _connection.completeReconnect();
+    if (_bootstrapRunAborted(epoch)) return;
     scheduleForegroundNotificationSnapshotPublish();
-    await _runAutomaticPostNegotiationWork(
-      event.resumed
-          ? XmppBootstrapTrigger.resumedNegotiation
-          : XmppBootstrapTrigger.fullNegotiation,
-    );
-  }
-
-  Future<void> _runAutomaticPostNegotiationWork(
-    XmppBootstrapTrigger trigger,
-  ) async {
-    try {
-      if (_connection.carbonsEnabled != true) {
-        _xmppLogger.info('Enabling carbons...');
-        if (!await _connection.enableCarbons()) {
-          _xmppLogger.warning('Failed to enable carbons.');
-        }
-      }
-    } on Exception catch (error, stackTrace) {
-      _xmppLogger.warning('Failed to enable carbons.', error, stackTrace);
+    if (_connection.carbonsEnabled != true) {
+      unawaited(_enableCarbonsAfterNegotiation(_connection, epoch));
     }
+    final trigger = event.resumed
+        ? XmppBootstrapTrigger.resumedNegotiation
+        : XmppBootstrapTrigger.fullNegotiation;
     if (_bootstrapOperations.values.any(
       (operation) => operation.triggers.contains(trigger),
     )) {
       unawaited(
         fireAndForget(
           () => _runBootstrapOperations(trigger),
-          operationName: 'XmppService.runAutomaticPostNegotiationWork',
+          operationName: 'XmppService.runBootstrapOperations',
         ),
       );
+    }
+  }
+
+  Future<void> _enableCarbonsAfterNegotiation(
+    XmppConnection connection,
+    int epoch,
+  ) async {
+    _xmppLogger.info('Enabling carbons...');
+    try {
+      final enabled = await connection.enableCarbons().timeout(
+        const Duration(seconds: 20),
+      );
+      if (!enabled && !_bootstrapRunAborted(epoch)) {
+        _xmppLogger.warning('Failed to enable carbons.');
+      }
+    } on Exception catch (error, stackTrace) {
+      if (!_bootstrapRunAborted(epoch)) {
+        _xmppLogger.warning('Failed to enable carbons.', error, stackTrace);
+      }
     }
   }
 
