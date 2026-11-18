@@ -736,22 +736,6 @@ bool _hasInvalidArchiveOrigin(mox.MessageEvent event, String? accountJid) {
   return fromBare != normalizedAccount && toBare != normalizedAccount;
 }
 
-Future<bool> _isBlockedInboundSender(
-  mox.MessageEvent event,
-  Future<bool> Function(String jid) isJidBlocked,
-  String? accountJid,
-) async {
-  final fromBare = normalizedBareAddressValue(event.from.toBare().toString());
-  if (fromBare == null) {
-    return false;
-  }
-  final accountBare = normalizedBareAddressValue(accountJid);
-  if (accountBare != null && fromBare == accountBare) {
-    return false;
-  }
-  return isJidBlocked(event.from.toString());
-}
-
 bool _isDefaultDomainSystemMessage(Message message) {
   final defaultDomain = EndpointConfig.defaultDomain.toLowerCase();
   final sender = normalizedBareAddressValue(message.senderJid);
@@ -5326,11 +5310,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final normalizedAccountJid = normalizedBareAddressValue(accountJid);
     if (normalizedAccountJid == null ||
         !_connectionBelongsToAccount(connection, normalizedAccountJid) ||
-        await _isBlockedInboundSender(
-          event,
-          (jid) => _blocksIncomingXmppPeer(normalizedAccountJid, jid),
-          normalizedAccountJid,
-        )) {
+        await _isBlockedInboundSender(event, normalizedAccountJid)) {
       return;
     }
     await _acknowledgeMessageOnAccount(
@@ -5413,11 +5393,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (event.encryptionError != null) metadata = null;
     final principalAccountJid = myJid;
     final isPrincipalAccount = accountJid == principalAccountJid;
-    if (await _isBlockedInboundSender(
-      event,
-      (jid) => _blocksIncomingXmppPeer(accountJid, jid),
-      accountJid,
-    )) {
+    if (await _isBlockedInboundSender(event, accountJid)) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     final peerJid = _peerJidForEvent(event, accountJid: accountJid);
@@ -9344,6 +9320,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       XmppBootstrapOperation(
         key: _mamGlobalBootstrapOperationName,
         priority: 1,
+        startAfter: _blocklistFetchOnLoginOperationName,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
           XmppBootstrapTrigger.resumedNegotiation,
@@ -17371,7 +17348,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chatId = work.chatId;
     final calendarMamSession = _calendarMamSessionFor(chatId);
 
-    if (await _isBlockedInboundSender(event, isJidBlocked, myJid?.toString())) {
+    if (await _isBlockedInboundSender(event, myJid)) {
       if (event.isFromMAM) {
         await _recordRejectedCalendarEnvelope(
           syncMessage: syncMessage,

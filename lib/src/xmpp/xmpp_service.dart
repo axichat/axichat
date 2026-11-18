@@ -902,6 +902,7 @@ final class XmppBootstrapOperation {
     required this.operationName,
     required this.run,
     this.lane,
+    this.startAfter,
   });
 
   final Object key;
@@ -910,6 +911,7 @@ final class XmppBootstrapOperation {
   final String operationName;
   final Future<void> Function() run;
   final Object? lane;
+  final Object? startAfter;
 }
 
 final class XmppMailPushHint {
@@ -2135,24 +2137,32 @@ class XmppService extends XmppBase
         'trigger=$trigger '
         'operationCount=${operations.length}.',
       );
+      final scheduled = <Object, Future<void>>{};
+      var previousPriorities = Future<void>.value();
       var index = 0;
-      while (index < operations.length && !_bootstrapRunAborted(runEpoch)) {
+      while (index < operations.length) {
         final priority = operations[index].priority;
-        final futures = <Future<void>>[];
+        final futures = <Future<void>>[previousPriorities];
         while (index < operations.length &&
             operations[index].priority == priority) {
-          futures.add(
-            _startBootstrapOperationIfAllowed(
-              operations[index],
-              runEpoch: runEpoch,
-              completedOperations: completedOperations,
-              laneOutcomes: laneOutcomes,
-            ),
-          );
-          index++;
+          final operation = operations[index++];
+          final ready = scheduled[operation.startAfter] ?? previousPriorities;
+          final future = ready
+              .then(
+                (_) => _startBootstrapOperationIfAllowed(
+                  operation,
+                  runEpoch: runEpoch,
+                  completedOperations: completedOperations,
+                  laneOutcomes: laneOutcomes,
+                ),
+              )
+              .onError<Exception>((_, _) {});
+          scheduled[operation.key] = future;
+          futures.add(future);
         }
-        await _waitForBootstrapOperations(futures);
+        previousPriorities = Future.wait<void>(futures);
       }
+      await previousPriorities;
     } finally {
       _xmppLogger.fine(
         'XMPP bootstrap run completed: '
@@ -2165,20 +2175,6 @@ class XmppService extends XmppBase
       operations: operations,
       completedOperations: completedOperations,
       aborted: _bootstrapRunAborted(runEpoch),
-    );
-  }
-
-  Future<void> _waitForBootstrapOperations(List<Future<void>> futures) async {
-    if (futures.isEmpty) {
-      return;
-    }
-    await Future.wait<void>(
-      futures.map(
-        (future) => future.catchError(
-          (Object _, StackTrace _) {},
-          test: (Object error) => error is Exception,
-        ),
-      ),
     );
   }
 
