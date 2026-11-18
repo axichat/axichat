@@ -38,6 +38,7 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
+import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -1314,30 +1315,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 ),
                 BlocListener<ChatsCubit, ChatsState>(
                   listenWhen: (previous, current) =>
-                      previous.removedSpamFilter != current.removedSpamFilter &&
-                      current.removedSpamFilter != null,
-                  listener: (context, state) {
-                    final removed = state.removedSpamFilter;
-                    if (removed == null ||
-                        !context
-                            .read<AuthenticationCubit>()
-                            .state
-                            .allowsAuthenticatedOperations) {
-                      return;
-                    }
-                    ShadToaster.maybeOf(context)?.show(
-                      FeedbackToast.success(
-                        message: context.l10n.chatSpamRestored(removed.title),
-                        actionLabel: context.l10n.chatMessageOpenChat,
-                        onAction: () => context.read<ChatsCubit>().openChat(
-                          jid: removed.chatId,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                BlocListener<ChatsCubit, ChatsState>(
-                  listenWhen: (previous, current) =>
                       !listEquals(previous.items, current.items),
                   listener: _syncSystemShareTargets,
                 ),
@@ -1775,6 +1752,18 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         }
       }
       _notificationIntentAwaitingRoute = false;
+      if (HomeRoute.screenKey.currentContext == null) {
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      final home = HomeRoute.screenKey.currentContext;
+      if (!mounted ||
+          home == null ||
+          !home.mounted ||
+          !context.read<AuthenticationCubit>().state.allowsForegroundAccess ||
+          _pendingNotificationChatJid != pendingJid ||
+          !HomeScreen.revealChatsForIntent(home)) {
+        return;
+      }
       await chatsCubit.openChat(jid: pendingJid);
       if (_pendingNotificationChatJid == pendingJid) {
         _pendingNotificationChatJid = null;

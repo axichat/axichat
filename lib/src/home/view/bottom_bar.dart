@@ -455,7 +455,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                       final avatar = SelfAxiAvatar(
                         size: sizing.iconButtonIconSize + spacing.xxs,
                       );
-                      final Widget navBar = GNav(
+                      final navBar = GNav(
                         key: _bottomNavBarKey,
                         selectedIndex: safeSelectedIndex,
                         duration: baseAnimationDuration,
@@ -621,7 +621,64 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                               end: spacing.xs,
                               bottom: showCancelBucket ? 0 : spacing.s,
                             ),
-                            child: navBar,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final tabs = navBar.tabs;
+                                var labelWidth = 0.0;
+                                for (final tab in tabs) {
+                                  final label = TextPainter(
+                                    text: TextSpan(
+                                      text: tab.text,
+                                      style: navBar.textStyle,
+                                    ),
+                                    textDirection: Directionality.of(context),
+                                    textScaler: MediaQuery.textScalerOf(
+                                      context,
+                                    ),
+                                  )..layout();
+                                  if (label.width > labelWidth) {
+                                    labelWidth = label.width;
+                                  }
+                                  label.dispose();
+                                }
+                                final requiredWidth =
+                                    labelWidth +
+                                    navBar.gap +
+                                    tabs.length *
+                                        (sizing.iconButtonIconSize +
+                                            spacing.xxs +
+                                            navBar.padding.horizontal +
+                                            navBar.tabMargin.horizontal);
+                                if (requiredWidth <= constraints.maxWidth) {
+                                  return navBar;
+                                }
+                                return Row(
+                                  key: _bottomNavBarKey,
+                                  children: [
+                                    for (final (index, tab) in tabs.indexed)
+                                      Expanded(
+                                        key: tab.key,
+                                        child: AxiIconButton(
+                                          iconData: tab.icon,
+                                          icon: tab.leading,
+                                          semanticLabel: tab.text,
+                                          tooltip: tab.text,
+                                          selected: index == safeSelectedIndex,
+                                          onPressed:
+                                              calendarDisabled &&
+                                                  HomeDestination
+                                                      .values[index]
+                                                      .isCalendar
+                                              ? null
+                                              : () => navBar.onTabChange?.call(
+                                                  index,
+                                                ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
                           ),
                           cancelBucket,
                         ],

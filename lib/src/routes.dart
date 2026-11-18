@@ -176,6 +176,8 @@ class HomeRoute extends TransitionGoRouteData
     with $HomeRoute, AuthenticationRouteData {
   const HomeRoute();
 
+  static final screenKey = GlobalKey();
+
   static const String path = '/';
 
   @override
@@ -198,7 +200,8 @@ class HomeRoute extends TransitionGoRouteData
   void replace(BuildContext context) => context.replace(location);
 
   @override
-  Widget build(BuildContext context, GoRouterState state) => const HomeScreen();
+  Widget build(BuildContext context, GoRouterState state) =>
+      HomeScreen(key: screenKey);
 }
 
 class MeetingsShellBranchData extends StatefulShellBranchData {

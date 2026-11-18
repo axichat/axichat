@@ -7,7 +7,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
@@ -22,7 +21,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftsList extends StatefulWidget {
-  const DraftsList({super.key});
+  const DraftsList({super.key, this.accountJid});
+  final String? accountJid;
 
   @override
   State<DraftsList> createState() => _DraftsListState();
@@ -39,6 +39,12 @@ class _DraftsListState extends State<DraftsList> {
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
+  @override
+  void didUpdateWidget(DraftsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountJid != widget.accountJid) _syncSearchSnapshot(context.read<HomeBloc>().state);
+  }
+
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
     final query = searchState.active ? tabState.query.trim().toLowerCase() : '';
@@ -51,7 +57,7 @@ class _DraftsListState extends State<DraftsList> {
     context.read<DraftCubit>().updateSearchSnapshot(
       DraftSearchSnapshot(
         query: query,
-        accountJid: context.read<ChatsCubit>().state.accountFilterJid,
+        accountJid: widget.accountJid,
         filterAttachmentsOnly: filterAttachmentsOnly,
         sortOrder: sortOrder,
       ),
@@ -193,12 +199,6 @@ class _DraftsListState extends State<DraftsList> {
       listeners: [
         BlocListener<HomeBloc, HomeState>(
           listener: (context, searchState) => _syncSearchSnapshot(searchState),
-        ),
-        BlocListener<ChatsCubit, ChatsState>(
-          listenWhen: (previous, current) =>
-              previous.accountFilterJid != current.accountFilterJid,
-          listener: (context, _) =>
-              _syncSearchSnapshot(context.read<HomeBloc>().state),
         ),
       ],
       child: BlocBuilder<DraftCubit, DraftState>(

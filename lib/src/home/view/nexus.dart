@@ -17,7 +17,6 @@ class Nexus extends StatefulWidget {
     this.navRailCollapsed = false,
     this.onToggleNavRail,
     this.active = true,
-    this.syncHomeTabSelection = true,
   });
 
   final Map<HomeTab, int> badgeCounts;
@@ -27,7 +26,6 @@ class Nexus extends StatefulWidget {
   final bool navRailCollapsed;
   final VoidCallback? onToggleNavRail;
   final bool active;
-  final bool syncHomeTabSelection;
 
   @override
   State<Nexus> createState() => _NexusState();
@@ -76,9 +74,7 @@ class _NexusState extends State<Nexus> {
     if (homeBloc.state.activeTab != targetTab) {
       homeBloc.add(HomeActiveTabChanged(targetTab));
     }
-    if (widget.syncHomeTabSelection) {
-      _HomeShellScope.maybeOf(context)?.setHomeTabIndex(index);
-    }
+    _HomeShellScope.maybeOf(context)?.setHomeTabIndex(index);
   }
 
   @override
@@ -280,20 +276,85 @@ class _NexusScaffold extends StatelessWidget {
   }
 }
 
+class DraftsDestination extends StatefulWidget {
+  const DraftsDestination({
+    super.key,
+    this.searchKey,
+    required this.tab,
+    required this.active,
+    required this.navPlacement,
+  });
+  final Key? searchKey;
+  final HomeTabEntry tab;
+  final bool active;
+  final NavPlacement navPlacement;
+  @override
+  State<DraftsDestination> createState() => _DraftsDestinationState();
+}
+
+class _DraftsDestinationState extends State<DraftsDestination> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _selectDrafts();
+  }
+
+  @override
+  void didUpdateWidget(DraftsDestination oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _selectDrafts();
+  }
+
+  void _selectDrafts() {
+    if (widget.active &&
+        context.read<HomeBloc>().state.activeTab != HomeTab.drafts) {
+      context.read<HomeBloc>().add(const HomeActiveTabChanged(HomeTab.drafts));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<HomeBloc, HomeState>(
+    builder: (context, state) => Column(
+      children: [
+        _NexusHeader(
+          tabs: [widget.tab],
+          searchState: state,
+          navPlacement: widget.navPlacement,
+        ),
+        _HomeSearchPanel(
+          key: widget.searchKey,
+          tabs: [widget.tab],
+          active: widget.active,
+        ),
+        Expanded(
+          child: _NexusPullToRefresh(
+            navPlacement: widget.navPlacement,
+            activeTab: HomeTab.drafts,
+            child: Scaffold(
+              body: widget.tab.body,
+              floatingActionButton: widget.tab.fab,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _NexusHeader extends StatelessWidget {
   const _NexusHeader({
     required this.tabs,
     required this.searchState,
     required this.navPlacement,
-    required this.demoPhase,
-    required this.onTriggerDemoInteractivePhase,
+    this.demoPhase = _HomeDemoPhase.idle,
+    this.onTriggerDemoInteractivePhase,
   });
 
   final List<HomeTabEntry> tabs;
   final HomeState searchState;
   final NavPlacement navPlacement;
   final _HomeDemoPhase demoPhase;
-  final VoidCallback onTriggerDemoInteractivePhase;
+  final VoidCallback? onTriggerDemoInteractivePhase;
 
   @override
   Widget build(BuildContext context) {
@@ -334,7 +395,7 @@ List<AppBarActionItem> _createNexusHeaderActions(
   required HomeState searchState,
   required NavPlacement navPlacement,
   required _HomeDemoPhase demoPhase,
-  required VoidCallback onTriggerDemoInteractivePhase,
+  required VoidCallback? onTriggerDemoInteractivePhase,
 }) {
   final l10n = context.l10n;
   final locate = context.read;
@@ -347,7 +408,9 @@ List<AppBarActionItem> _createNexusHeaderActions(
     activeTab: searchState.activeTab,
   );
   return <AppBarActionItem>[
-    if (kEnableDemoChats && demoPhase == _HomeDemoPhase.idle)
+    if (onTriggerDemoInteractivePhase != null &&
+        kEnableDemoChats &&
+        demoPhase == _HomeDemoPhase.idle)
       AppBarActionItem(
         key: 'demo-start',
         label: l10n.commonStart,

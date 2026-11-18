@@ -1491,7 +1491,10 @@ class _HomeShellState extends State<HomeShell> {
       HomeTabEntry(
         id: HomeTab.drafts,
         label: l10n.homeTabDrafts,
-        body: const DraftsList(key: PageStorageKey('Drafts')),
+        body: DraftsList(
+          key: const PageStorageKey('Drafts'),
+          accountJid: chatsState.accountFilterJid,
+        ),
         fab: const DraftButton(),
         searchFilters: _draftsSearchFilters(l10n),
       ),
@@ -1507,7 +1510,6 @@ class _HomeShellState extends State<HomeShell> {
         id: HomeTab.spam,
         label: l10n.homeTabSpam,
         body: const SpamList(searchSlot: HomeSearchSlot.spam),
-        searchFilters: spamSearchFilters(l10n),
       ),
     ];
     final initialTabFilters = <HomeTab, SearchFilterId?>{
@@ -1756,6 +1758,13 @@ HomeSecondaryPane resolveHomeSecondaryPane({
 }
 
 class HomeScreen extends StatefulWidget {
+  static bool revealChatsForIntent(BuildContext context) {
+    final scope = _HomeShellScope.maybeOf(context);
+    if (scope == null || !scope.homeBranchActive) return false;
+    scope.showChatsForIntent();
+    return true;
+  }
+
   const HomeScreen({super.key});
 
   @override
@@ -2201,78 +2210,70 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
     if (homeNotifier == null) {
       return widget.child;
     }
-    return ValueListenableBuilder<int>(
-      valueListenable: homeNotifier,
-      builder: (context, activeIndex, _) {
-        final bottomNotifier = widget.bottomNavIndex;
-        final content =
-            BlocSelector<
-              ChatsCubit,
-              ChatsState,
-              ({bool hasOpenChatStack, bool openChatOnPrimaryRoute})
-            >(
-              selector: (state) => (
-                hasOpenChatStack: state.openStack.isNotEmpty,
-                openChatOnPrimaryRoute:
-                    state.openStack.isNotEmpty && state.openChatRoute.isMain,
-              ),
-              builder: (context, chatNavigationState) {
-                final hasOpenChatStack = chatNavigationState.hasOpenChatStack;
-                final openChatOnPrimaryRoute =
-                    chatNavigationState.openChatOnPrimaryRoute;
-                final selectedBottomIndex = bottomNotifier?.value ?? 0;
-                final bool isPrimaryCalendar =
-                    HomeDestination.values[selectedBottomIndex].isCalendar;
-                final keyboardVisible =
-                    MediaQuery.viewInsetsOf(context).bottom > 0;
-                final canPop =
-                    !keyboardVisible &&
-                    selectedBottomIndex != HomeDestination.drafts.index &&
-                    (isPrimaryCalendar ||
-                        (!openChatOnPrimaryRoute && activeIndex == 0));
-                return PopScope(
-                  canPop: canPop,
-                  onPopInvokedWithResult: (didPop, _) {
-                    if (didPop) return;
-                    if (_surfaceController.dismissTopSurface()) return;
-                    if (canPop) return;
-                    if (keyboardVisible) {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      return;
-                    }
-                    final locate = context.read;
-                    if (selectedBottomIndex == HomeDestination.drafts.index) {
-                      _HomeShellScope.maybeOf(
-                        context,
-                      )?.setBottomNavIndex(HomeDestination.home.index);
-                      return;
-                    }
-                    if (openChatOnPrimaryRoute && hasOpenChatStack) {
-                      final chatsState = locate<ChatsCubit>().state;
-                      if (chatsState.openStack.skip(1).isNotEmpty) {
-                        locate<ChatsCubit>().popChat();
-                        return;
-                      }
-                      locate<ChatsCubit>().closeAllChats();
-                      return;
-                    }
-                    if (homeNotifier.value != 0) {
-                      _HomeShellScope.maybeOf(context)?.setHomeTabIndex(0);
-                    }
-                  },
-                  child: AxiSurfaceScope(
-                    controller: _surfaceController,
-                    child: widget.child,
-                  ),
-                );
+    final bottomNotifier = widget.bottomNavIndex;
+    return ListenableBuilder(
+      listenable: Listenable.merge([homeNotifier, bottomNotifier]),
+      builder: (context, _) {
+        final activeIndex = homeNotifier.value;
+        return BlocSelector<
+          ChatsCubit,
+          ChatsState,
+          ({bool hasOpenChatStack, bool openChatOnPrimaryRoute})
+        >(
+          selector: (state) => (
+            hasOpenChatStack: state.openStack.isNotEmpty,
+            openChatOnPrimaryRoute:
+                state.openStack.isNotEmpty && state.openChatRoute.isMain,
+          ),
+          builder: (context, chatNavigationState) {
+            final hasOpenChatStack = chatNavigationState.hasOpenChatStack;
+            final openChatOnPrimaryRoute =
+                chatNavigationState.openChatOnPrimaryRoute;
+            final selectedBottomIndex = bottomNotifier?.value ?? 0;
+            final bool isPrimaryCalendar =
+                HomeDestination.values[selectedBottomIndex].isCalendar;
+            final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+            final canPop =
+                !keyboardVisible &&
+                selectedBottomIndex != HomeDestination.drafts.index &&
+                (isPrimaryCalendar ||
+                    (!openChatOnPrimaryRoute && activeIndex == 0));
+            return PopScope(
+              canPop: canPop,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                if (_surfaceController.dismissTopSurface()) return;
+                if (canPop) return;
+                if (keyboardVisible) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  return;
+                }
+                final locate = context.read;
+                if (selectedBottomIndex == HomeDestination.drafts.index) {
+                  _HomeShellScope.maybeOf(
+                    context,
+                  )?.setBottomNavIndex(HomeDestination.home.index);
+                  return;
+                }
+                if (openChatOnPrimaryRoute && hasOpenChatStack) {
+                  final chatsState = locate<ChatsCubit>().state;
+                  if (chatsState.openStack.skip(1).isNotEmpty) {
+                    locate<ChatsCubit>().popChat();
+                    return;
+                  }
+                  locate<ChatsCubit>().closeAllChats();
+                  return;
+                }
+                if (homeNotifier.value != 0) {
+                  _HomeShellScope.maybeOf(context)?.setHomeTabIndex(0);
+                }
               },
+              child: AxiSurfaceScope(
+                controller: _surfaceController,
+                child: widget.child,
+              ),
             );
-        if (bottomNotifier == null) {
-          return content;
-        }
-        return ValueListenableBuilder<int>(
-          valueListenable: bottomNotifier,
-          builder: (context, _, child) => content,
+          },
         );
       },
     );
@@ -2420,7 +2421,7 @@ class _HomeContent extends StatefulWidget {
 class _HomeContentState extends State<_HomeContent> {
   String? _chatSessionScopeKey;
   GlobalKey? _chatSessionKey;
-  final GlobalKey<_NexusState> _draftsNexusKey = GlobalKey<_NexusState>();
+  final _draftSearchKey = GlobalKey<_HomeSearchPanelState>();
   final GlobalKey<_NexusState> _nexusKey = GlobalKey<_NexusState>(
     debugLabel: 'home_nexus',
   );
@@ -2687,23 +2688,15 @@ class _HomeContentState extends State<_HomeContent> {
                           )
                         else
                           const SizedBox.shrink(),
-                        DefaultTabController(
-                          length: 1,
-                          child: Nexus(
-                            key: _draftsNexusKey,
-                            tabs: [
-                              tabs.singleWhere(
-                                (tab) => tab.id == HomeTab.drafts,
-                              ),
-                            ],
-                            badgeCounts: badgeCounts.tabs,
-                            navPlacement: navPlacement,
-                            showNavigationRail: false,
-                            active:
-                                homeBranchActive &&
-                                destination == HomeDestination.drafts,
-                            syncHomeTabSelection: false,
+                        DraftsDestination(
+                          searchKey: _draftSearchKey,
+                          tab: tabs.singleWhere(
+                            (tab) => tab.id == HomeTab.drafts,
                           ),
+                          active:
+                              homeBranchActive &&
+                              destination == HomeDestination.drafts,
+                          navPlacement: navPlacement,
                         ),
                       ],
                     );
@@ -2765,12 +2758,13 @@ class _HomeContentState extends State<_HomeContent> {
               hasCalendarBloc: hasCalendarBloc,
               bottomNavIndex: bottomNavIndex,
               shortcutFocusNode: shortcutFocusNode,
-              onToggleSearch: () =>
-                  (bottomNavIndex?.value == HomeDestination.drafts.index
-                          ? _draftsNexusKey
-                          : _nexusKey)
-                      .currentState
-                      ?.toggleSearchFromKeyboard(),
+              onToggleSearch: () {
+                if (bottomNavIndex?.value == HomeDestination.drafts.index) {
+                  _draftSearchKey.currentState?.toggleFromKeyboard();
+                } else {
+                  _nexusKey.currentState?.toggleSearchFromKeyboard();
+                }
+              },
               child: scaffold,
             ),
           ),
