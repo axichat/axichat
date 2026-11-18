@@ -837,8 +837,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               );
             }
             final preparedDraft = preparedCheckpoint?.draft;
-            if (preparedCheckpoint?.contentsSaved == true &&
-                preparedDraft != null &&
+            if (preparedDraft != null &&
                 attachments.length !=
                     preparedDraft.attachmentMetadata.values.length) {
               return finishManagedSend(

@@ -6,12 +6,13 @@ part of 'package:axichat/src/xmpp/xmpp_service.dart';
 final class XmppReactionLimitException extends XmppMessageException {}
 
 final class DraftSendCheckpoint {
-  const DraftSendCheckpoint.savedContents(this.draft) : contentsSaved = true;
+  const DraftSendCheckpoint.savedContents(this.draft) : recipientsSaved = true;
 
-  const DraftSendCheckpoint.warningOnly(this.draft) : contentsSaved = false;
+  const DraftSendCheckpoint.withoutRecipients(this.draft)
+    : recipientsSaved = false;
 
   final Draft draft;
-  final bool contentsSaved;
+  final bool recipientsSaved;
 }
 
 enum _DraftMutationPhase { queued, executing, settled }
@@ -2633,7 +2634,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sendOperation: sendOperation,
     );
     return hasRoom
-        ? DraftSendCheckpoint.warningOnly(saved)
+        ? DraftSendCheckpoint.withoutRecipients(saved)
         : DraftSendCheckpoint.savedContents(saved);
   }
 
@@ -2680,6 +2681,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw const FormatException(
           'Existing draft save requires its causal token.',
         );
+      }
+      if (baseCausalToken != null && baseCausalToken.reviewedRevision == null) {
+        throw DraftMutationException.staleEditor;
       }
       final actorId = await _ensureDraftSourceId();
       final draftSyncId = switch ((baseCausalToken, existingDraft)) {
@@ -2861,7 +2865,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     opened != null) {
                   if (baseDocument?.hasSameContent(
                         document,
-                        includeSendAttempt: false,
+                        includeSendHistory: false,
                       ) ==
                       true) {
                     unchanged = editorRevision!
@@ -2966,6 +2970,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ...draftSave.retiredMetadataIds,
         },
       );
+      if (kind == _DraftSaveKind.edit && baseCausalToken != null) {
+        return draftSave.draft.copyWith(
+          editorOpeningRevision: baseCausalToken.reviewedRevision,
+        );
+      }
       return draftSave.draft;
     } finally {
       if (kind == _DraftSaveKind.edit) {
@@ -3256,7 +3265,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String actorId,
   ) {
     final opened = token.headDot;
+    final reviewed = token.reviewedRevision;
     if (opened == null ||
+        reviewed == null ||
         current == null ||
         current.draftSyncId != token.draftId ||
         current.draftCausalContext.nextCounter(actorId) !=
@@ -3265,11 +3276,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     for (final head in heads) {
-      if (token.context.contains(head.dot)) continue;
-      if (head.kind == DraftReplicaKind.sent &&
-          head.causalContext.contains(opened)) {
+      final sent = head.sentRevisions;
+      if (sent.contains(opened) || sent.contains(reviewed)) {
         return false;
       }
+      if (token.context.contains(head.dot)) continue;
       final document = head.document;
       if (document == null || !document.mayHaveBeenSent) continue;
       final attempt = document.lastSendAttempt;

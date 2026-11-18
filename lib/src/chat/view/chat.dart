@@ -6135,10 +6135,10 @@ class _ChatState extends State<Chat> {
         _inlineComposerDraftId = remainingDraft.id;
         _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
       }
-      if (outcome.draftCheckpoint?.contentsSaved == true) {
-        _lastSavedInlineDraftSignature = _currentInlineDraftSignature(
-          chatState,
-        );
+      if (outcome.draftCheckpoint case final checkpoint?) {
+        _lastSavedInlineDraftSignature = checkpoint.recipientsSaved
+            ? _currentInlineDraftSignature(chatState)
+            : null;
       }
       if (remainingDraft != null) {
         final draftId = remainingDraft.id;

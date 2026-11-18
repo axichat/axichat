@@ -7709,8 +7709,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppCompletedRecipientKeys = <ComposerRecipientKey>{};
     var retainedAttachments = List<PendingAttachment>.from(attachments);
     try {
-      if (preparedCheckpoint?.contentsSaved == true &&
-          preparedDraft != null &&
+      if (preparedDraft != null &&
           preparedDraft.attachmentMetadata.values.length !=
               queuedAttachments.length) {
         throw XmppMessageException();

@@ -417,8 +417,9 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
       return attachmentMetadata.isEmpty;
     }
     if (!_validDocument(document!) ||
-        !document!.hasValidSendAttempt(
-          causalContext.including(DraftDot(actorId: actorId, counter: counter)),
+        !document!.hasValidSendHistory(
+          causalContext,
+          DraftDot(actorId: actorId, counter: counter),
         )) {
       return false;
     }

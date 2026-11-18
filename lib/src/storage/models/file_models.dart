@@ -174,12 +174,23 @@ final class DraftCausalToken {
     required this.context,
     required Iterable<String> headItemIds,
     this.mayHaveBeenSent = false,
+    this.editorOpeningRevision,
   }) : headItemIds = Set<String>.unmodifiable(headItemIds);
 
   final String draftId;
   final DraftCausalContext context;
   final Set<String> headItemIds;
   final bool mayHaveBeenSent;
+
+  final DraftDot? editorOpeningRevision;
+
+  DraftDot? get reviewedRevision => switch (editorOpeningRevision) {
+    null => headDot,
+    final DraftDot opening
+        when opening.counter > 0 && context.contains(opening) =>
+      opening,
+    _ => null,
+  };
 
   DraftDot? get headDot {
     if (headItemIds.length != 1) return null;
@@ -199,17 +210,22 @@ final class DraftCausalToken {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DraftCausalToken &&
-          other.draftId == draftId &&
-          other.context == context &&
-          other.mayHaveBeenSent == mayHaveBeenSent &&
-          other.headItemIds.length == headItemIds.length &&
-          other.headItemIds.containsAll(headItemIds);
+          editorOpeningRevision == other.editorOpeningRevision &&
+          sameRevision(other);
+
+  bool sameRevision(DraftCausalToken other) =>
+      other.draftId == draftId &&
+      other.context == context &&
+      other.mayHaveBeenSent == mayHaveBeenSent &&
+      other.headItemIds.length == headItemIds.length &&
+      other.headItemIds.containsAll(headItemIds);
 
   @override
   int get hashCode => Object.hash(
     draftId,
     context,
     mayHaveBeenSent,
+    editorOpeningRevision,
     Object.hashAll(headItemIds.toList(growable: false)..sort()),
   );
 }
@@ -993,6 +1009,23 @@ final class DraftQuoteTarget {
     return (subject: saved.subject, body: body);
   }
 
+  bool isWithdrawalOf(DraftQuoteTarget target) {
+    final source = snapshot;
+    final submitted = target.snapshot;
+    return source != null &&
+        source.retracted &&
+        submitted != null &&
+        !submitted.retracted &&
+        source.sourceAccountJid == submitted.sourceAccountJid &&
+        source.sourcePeerJid == submitted.sourcePeerJid &&
+        source.senderJid == submitted.senderJid &&
+        stanzaId == target.stanzaId &&
+        originId == target.originId &&
+        mucStanzaId == target.mucStanzaId &&
+        emailMessageId == target.emailMessageId &&
+        emailAccountJid == target.emailAccountJid;
+  }
+
   bool matchesSource(Message message) {
     if (snapshot != null && snapshot!.senderJid != message.senderJid) {
       return false;
@@ -1607,6 +1640,7 @@ final class DraftDocument {
     this.calendarTaskIcsMessage,
     this.mayHaveBeenSent = false,
     this.lastSendAttempt,
+    this.sentRevisions = const DraftCausalContext.empty(),
   }) : _legacyJids = jids;
 
   static const String _jidsKey = 'jids';
@@ -1622,6 +1656,7 @@ final class DraftDocument {
   static const String _attachmentMetadataIdsKey = 'attachmentMetadataIds';
   static const String _calendarTaskIcsMessageKey = 'calendarTaskIcsMessage';
   static const String _forwardedBlocksKey = 'forwardedBlocks';
+  static const String _sentRevisionsKey = 'sentRevisions';
   static const String _lastSendAttemptKey = 'lastSendAttempt';
   static const String _mayHaveBeenSentKey = 'mayHaveBeenSent';
 
@@ -1658,6 +1693,7 @@ final class DraftDocument {
   final List<DraftForwardedBlock> forwardedBlocks;
   final bool mayHaveBeenSent;
   final DraftDot? lastSendAttempt;
+  final DraftCausalContext sentRevisions;
 
   List<DraftRecipientData> get authoritativeRecipients => recipients.isEmpty
       ? DraftRecipients(
@@ -1691,7 +1727,7 @@ final class DraftDocument {
   ].join('\n');
 
   Map<String, dynamic> toJson({
-    bool includeSendAttempt = true,
+    bool includeSendHistory = true,
   }) => <String, dynamic>{
     _recipientsKey: authoritativeRecipients
         .map((recipient) => recipient.toJson())
@@ -1713,8 +1749,10 @@ final class DraftDocument {
         .map((block) => block.toJson())
         .toList(growable: false),
     if (mayHaveBeenSent) _mayHaveBeenSentKey: true,
-    if (lastSendAttempt case final attempt? when includeSendAttempt)
+    if (lastSendAttempt case final attempt? when includeSendHistory)
       _lastSendAttemptKey: {attempt.actorId: attempt.counter},
+    if (includeSendHistory && sentRevisions.counters.isNotEmpty)
+      _sentRevisionsKey: sentRevisions.toJson(),
   };
 
   static DraftDocument fromJson(Map<String, dynamic> json) {
@@ -1736,6 +1774,17 @@ final class DraftDocument {
     final rawMayHaveBeenSent = json[_mayHaveBeenSentKey];
     if (json.containsKey(_mayHaveBeenSentKey) && rawMayHaveBeenSent is! bool) {
       return null;
+    }
+    var sentRevisions = const DraftCausalContext.empty();
+    if (json.containsKey(_sentRevisionsKey)) {
+      final raw = json[_sentRevisionsKey];
+      if (raw is! Map<String, dynamic> ||
+          raw.keys.any((actor) => actor.trim() != actor)) {
+        return null;
+      }
+      final parsed = DraftCausalContext.tryFromJson(raw);
+      if (parsed == null) return null;
+      sentRevisions = parsed;
     }
     DraftDot? lastSendAttempt;
     if (json.containsKey(_lastSendAttemptKey)) {
@@ -1866,22 +1915,29 @@ final class DraftDocument {
       forwardedBlocks: List<DraftForwardedBlock>.unmodifiable(forwardedBlocks),
       mayHaveBeenSent: rawMayHaveBeenSent == true,
       lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
     );
   }
 
-  bool hasValidSendAttempt(DraftCausalContext revision) {
+  bool hasValidSendHistory(DraftCausalContext parents, DraftDot revision) {
+    if (sentRevisions.counters.entries.any(
+      (entry) =>
+          entry.value <= 0 || (parents.counters[entry.key] ?? 0) < entry.value,
+    )) {
+      return false;
+    }
     final attempt = lastSendAttempt;
     if (attempt == null) return true;
     return mayHaveBeenSent &&
         attempt.actorId.isNotEmpty &&
         attempt.actorId.trim() == attempt.actorId &&
         attempt.counter > 0 &&
-        revision.contains(attempt);
+        (revision == attempt || parents.contains(attempt));
   }
 
-  bool hasSameContent(DraftDocument other, {bool includeSendAttempt = true}) =>
-      jsonEncode(toJson(includeSendAttempt: includeSendAttempt)) ==
-      jsonEncode(other.toJson(includeSendAttempt: includeSendAttempt));
+  bool hasSameContent(DraftDocument other, {bool includeSendHistory = true}) =>
+      jsonEncode(toJson(includeSendHistory: includeSendHistory)) ==
+      jsonEncode(other.toJson(includeSendHistory: includeSendHistory));
 
   DraftDocument withAttachmentMetadataIds(List<String> metadataIds) {
     return DraftDocument(
@@ -1899,6 +1955,7 @@ final class DraftDocument {
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
     );
   }
 
@@ -1918,6 +1975,7 @@ final class DraftDocument {
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
     );
   }
 
@@ -1946,10 +2004,18 @@ final class DraftDocument {
       forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
     );
   }
 
-  DraftDocument withSendAttempt(DraftDot attempt) {
+  DraftDocument withSendHistory({
+    required DraftCausalContext sentRevisions,
+    required DraftDot? lastSendAttempt,
+  }) {
+    if (sentRevisions == this.sentRevisions &&
+        lastSendAttempt == this.lastSendAttempt) {
+      return this;
+    }
     return DraftDocument(
       recipients: authoritativeRecipients,
       body: body,
@@ -1963,8 +2029,9 @@ final class DraftDocument {
       attachmentMetadataIds: attachmentMetadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
-      mayHaveBeenSent: true,
-      lastSendAttempt: attempt,
+      mayHaveBeenSent: mayHaveBeenSent || lastSendAttempt != null,
+      lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
     );
   }
 }
@@ -2199,6 +2266,7 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     required String draftSourceId,
     @Default(DraftCausalContext.empty()) DraftCausalContext draftCausalContext,
     @Default(<String>[]) List<String> draftHeadItemIds,
+    DraftDot? editorOpeningRevision,
     @Default('') String draftConflictSearchText,
     @Default(false) bool draftConflictHasAttachments,
     @Default(<DraftRecipientData>[]) List<DraftRecipientData> draftRecipients,
@@ -2238,6 +2306,7 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       draftId: draftId,
       context: draftCausalContext,
       headItemIds: headIds,
+      editorOpeningRevision: editorOpeningRevision,
       mayHaveBeenSent: mayHaveBeenSent,
     );
   }
@@ -2508,6 +2577,12 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
       'sourceId': sourceId.trim(),
     }),
   );
+
+  DraftCausalContext get sentRevisions => switch (kind) {
+    DraftReplicaKind.sent => causalContext,
+    DraftReplicaKind.content => document!.sentRevisions,
+    DraftReplicaKind.discarded => const DraftCausalContext.empty(),
+  };
 
   DraftDot get dot => DraftDot(actorId: actorId, counter: counter);
 

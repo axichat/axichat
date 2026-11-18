@@ -32,7 +32,8 @@ sealed class DraftState extends Equatable {
     }
     for (final draft in items ?? const <Draft>[]) {
       if (draft.id == draftId) {
-        return !draft.hasConflict && draft.causalToken == causalToken;
+        return !draft.hasConflict &&
+            draft.causalToken?.sameRevision(causalToken) == true;
       }
     }
     return false;

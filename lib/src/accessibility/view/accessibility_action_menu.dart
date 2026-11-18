@@ -1225,12 +1225,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       draftId: draft.id,
       draftCausalToken: draft.causalToken,
       mayHaveBeenSent: draft.mayHaveBeenSent,
-      savedComposerText: checkpoint.contentsSaved
-          ? state.composerText
-          : entry.savedComposerText,
-      savedRecipientKeys: checkpoint.contentsSaved
-          ? recipientKeys
-          : entry.savedRecipientKeys,
+      savedComposerText: draft.body ?? '',
+      savedRecipientKeys: checkpoint.recipientsSaved ? recipientKeys : const [],
     );
     _emit(
       state.copyWith(

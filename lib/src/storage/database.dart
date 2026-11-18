@@ -8709,10 +8709,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       if (counter < currentContext.nextCounter(actorId)) {
         throw DraftMutationException.staleEditor;
       }
+      DraftDot? lastSendAttempt = document.lastSendAttempt;
       if (preparingSend) {
-        document = document.withSendAttempt(
-          DraftDot(actorId: actorId, counter: counter),
-        );
+        lastSendAttempt = DraftDot(actorId: actorId, counter: counter);
       } else if (document.mayHaveBeenSent &&
           observedToken?.mayHaveBeenSent == true) {
         final opened = observedToken!.headDot;
@@ -8724,10 +8723,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
             .where(observedContext.contains)
             .toSet();
         if (attempts.length == 1) {
-          document = document.withSendAttempt(attempts.single);
+          lastSendAttempt = attempts.single;
         }
       }
-      if (await _hasWithdrawnDraftSource(document)) {
+      document = document.withSendHistory(
+        lastSendAttempt: lastSendAttempt,
+        sentRevisions: _observedSentRevisions(heads, observedContext),
+      );
+      final withdrawnInDraft = _replicasWithdrewQuote(heads, document);
+      if (preparingSend && withdrawnInDraft) {
+        throw DraftMutationException.staleEditor;
+      }
+      if (withdrawnInDraft || await _hasWithdrawnDraftSource(document)) {
         document = document.withWithdrawnQuote();
       }
       final value = DraftReplicaValue(
@@ -8759,6 +8766,33 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
       return (draft: projected, value: value);
     });
+  }
+
+  DraftCausalContext _observedSentRevisions(
+    List<DraftReplicaValue> heads,
+    DraftCausalContext observed,
+  ) {
+    final sent = <String, int>{};
+    for (final head in heads) {
+      for (final entry in head.sentRevisions.counters.entries) {
+        final seen = observed.counters[entry.key];
+        if (seen == null) continue;
+        final counter = entry.value < seen ? entry.value : seen;
+        if (counter > (sent[entry.key] ?? 0)) sent[entry.key] = counter;
+      }
+    }
+    return DraftCausalContext(sent);
+  }
+
+  bool _replicasWithdrewQuote(
+    List<DraftReplicaValue> heads,
+    DraftDocument document,
+  ) {
+    final quote = document.quoteTarget;
+    return quote != null &&
+        heads.any(
+          (head) => head.document?.quoteTarget?.isWithdrawalOf(quote) == true,
+        );
   }
 
   @override
@@ -9015,7 +9049,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         causalContext: context,
         kind: selected.kind,
         createdAt: createdAt.toUtc(),
-        document: selected.document,
+        document: selected.document?.withSendHistory(
+          sentRevisions: _observedSentRevisions(current, context),
+          lastSendAttempt: selected.document?.lastSendAttempt,
+        ),
         attachmentMetadataIds: selected.attachmentMetadataIds,
         publicationState: 'pending',
         syncIssue: null,
@@ -9218,7 +9255,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     }
     if (!headIds.contains(value.itemId)) return false;
     if (value.document case final document?) {
-      if (await _hasWithdrawnDraftSource(document)) {
+      if (_replicasWithdrewQuote(otherValues, document) ||
+          await _hasWithdrawnDraftSource(document)) {
         await _withdrawReplicaQuote(value);
       }
     }
@@ -9237,8 +9275,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         (value.causalContext.counters[value.actorId] ?? 0) >= value.counter) {
       throw const FormatException('Invalid draft replica identity.');
     }
-    if (value.document?.hasValidSendAttempt(value.fullContext) == false) {
-      throw const FormatException('Invalid draft send attempt.');
+    if (value.document?.hasValidSendHistory(value.causalContext, value.dot) ==
+        false) {
+      throw const FormatException('Invalid draft send history.');
     }
     if (value.kind.hasDocument != (value.document != null)) {
       throw const FormatException('Invalid draft replica document kind.');

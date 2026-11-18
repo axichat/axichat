@@ -3212,9 +3212,6 @@ class DraftFormState extends State<DraftForm> {
       _partialSendNoticeVisible =
           draft.mayHaveBeenSent || _partialSendNoticeVisible;
     });
-    if (!checkpoint.contentsSaved) {
-      return;
-    }
     await _applySavedDraftAttachmentMetadata(
       draft: draft,
       deleteDraftAttachmentMetadata: context
@@ -3226,9 +3223,19 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     setState(() {
-      _lastSavedSignature = _currentDraftSignature();
+      _lastSavedSignature = checkpoint.recipientsSaved
+          ? _currentDraftSignature()
+          : _draftSignature(
+              recipientSignatures: const [],
+              body: draft.body ?? '',
+              subject: draft.subject ?? '',
+              quoteTarget: draft.quoteTarget,
+              attachmentSignatures: draft.attachmentMetadata.values,
+              forwardedBlocks: draft.forwardedBlocks,
+            );
       _lastAutosaveAt = null;
     });
+    if (!checkpoint.recipientsSaved) return;
     final onDraftSaved = widget.onDraftSaved;
     if (onDraftSaved != null) {
       await onDraftSaved(draft);
