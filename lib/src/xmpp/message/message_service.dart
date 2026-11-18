@@ -6,14 +6,13 @@ part of 'package:axichat/src/xmpp/xmpp_service.dart';
 final class XmppReactionLimitException extends XmppMessageException {}
 
 final class DraftSendCheckpoint {
-  const DraftSendCheckpoint.savedContents(this.draft)
-    : allRecipientsSaved = true;
+  const DraftSendCheckpoint.savedContents(this.draft) : recipientsSaved = true;
 
-  const DraftSendCheckpoint.excludingRooms(this.draft)
-    : allRecipientsSaved = false;
+  const DraftSendCheckpoint.withoutRecipients(this.draft)
+    : recipientsSaved = false;
 
   final Draft draft;
-  final bool allRecipientsSaved;
+  final bool recipientsSaved;
 }
 
 enum _DraftMutationPhase { queued, executing, settled }
@@ -1920,9 +1919,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<List<DraftRecipientData>> _portableDraftRecipientsInDb(
     XmppDatabase db,
-    Iterable<DraftRecipientSelection> selections, {
-    bool omitRooms = false,
-  }) async {
+    Iterable<DraftRecipientSelection> selections,
+  ) async {
     final recipients = <DraftRecipientData>[];
     for (final selection in selections) {
       switch (selection.kind) {
@@ -1937,7 +1935,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             throw const FormatException('Selected draft chat is unavailable.');
           }
           if (chat.type == ChatType.groupChat) {
-            if (omitRooms) continue;
             throw const FormatException('Group chat drafts are unsupported.');
           }
           final transport = selection.transport ?? chat.defaultTransport;
@@ -2626,7 +2623,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sendOperation: sendOperation,
     );
     return hasRoom
-        ? DraftSendCheckpoint.excludingRooms(saved)
+        ? DraftSendCheckpoint.withoutRecipients(saved)
         : DraftSendCheckpoint.savedContents(saved);
   }
 
@@ -2740,11 +2737,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     .where((head) => head.dot == opened)
                     .firstOrNull;
                 final baseDocument = editorRevision?.document;
-                final draftRecipients = await _portableDraftRecipientsInDb(
-                  db,
-                  recipients,
-                  omitRooms: kind == _DraftSaveKind.roomSend,
-                );
+                final draftRecipients = kind == _DraftSaveKind.roomSend
+                    ? const <DraftRecipientData>[]
+                    : await _portableDraftRecipientsInDb(db, recipients);
                 final preservedMetadataIds = DraftAttachmentMetadataIds(
                   preservedAttachmentMetadata
                       .map((metadata) => metadata.id)
