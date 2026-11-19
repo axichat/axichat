@@ -546,6 +546,11 @@ final class EmailTimelineBody {
       var pending = <String>[];
       for (final line in lines) {
         final marker = _quotePrefix.firstMatch(line);
+        if (marker == null && line.trim().isEmpty && stack.length > 1) {
+          pending.add(line);
+          offset += line.length + 1;
+          continue;
+        }
         final rawPrefix = marker?.group(0);
         var depth = rawPrefix == null ? 1 : '>'.allMatches(rawPrefix).length;
         for (var i = 0; i < levels.length; i++) {
@@ -589,7 +594,13 @@ final class EmailTimelineBody {
     }
 
     for (final range in ranges) {
-      if (!leading) appendText(text.substring(cursor, range.start));
+      if (!leading) {
+        appendText(
+          text
+              .substring(cursor, range.start)
+              .replaceFirst(RegExp(r'\n(?:[ \t]*\n)?$'), ''),
+        );
+      }
       cursor = range.end;
       var start = range.start;
       var boundary = siblingStarts.firstKeyAfter(start);

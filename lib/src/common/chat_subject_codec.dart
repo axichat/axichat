@@ -116,7 +116,7 @@ class ChatSubjectCodec {
     if (rawBody == null || rawBody.isEmpty) {
       return '';
     }
-    if (RegExp(r'<\/?[A-Za-z][^>]*>').hasMatch(rawBody)) {
+    if (HtmlContentCodec.containsRecognizedHtml(rawBody)) {
       return HtmlContentCodec.toPlainText(rawBody).trim();
     }
     return rawBody;
