@@ -320,6 +320,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           tabs: [widget.tab],
           searchState: state,
           navPlacement: widget.navPlacement,
+          showAccountFilter: false,
         ),
         _HomeSearchPanel(
           key: widget.searchKey,
@@ -346,6 +347,7 @@ class _NexusHeader extends StatelessWidget {
     required this.tabs,
     required this.searchState,
     required this.navPlacement,
+    this.showAccountFilter = true,
     this.demoPhase = _HomeDemoPhase.idle,
     this.onTriggerDemoInteractivePhase,
   });
@@ -353,6 +355,7 @@ class _NexusHeader extends StatelessWidget {
   final List<HomeTabEntry> tabs;
   final HomeState searchState;
   final NavPlacement navPlacement;
+  final bool showAccountFilter;
   final _HomeDemoPhase demoPhase;
   final VoidCallback? onTriggerDemoInteractivePhase;
 
@@ -361,6 +364,7 @@ class _NexusHeader extends StatelessWidget {
     final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
     if (foldersSection == null) {
       return _NexusHeaderBody(
+        showAccountFilter: showAccountFilter,
         headerActions: _createNexusHeaderActions(
           context,
           tabs: tabs,
@@ -375,6 +379,7 @@ class _NexusHeader extends StatelessWidget {
       valueListenable: foldersSection,
       builder: (context, _, _) {
         return _NexusHeaderBody(
+          showAccountFilter: showAccountFilter,
           headerActions: _createNexusHeaderActions(
             context,
             tabs: tabs,
@@ -449,9 +454,13 @@ List<AppBarActionItem> _createNexusHeaderActions(
 }
 
 class _NexusHeaderBody extends StatelessWidget {
-  const _NexusHeaderBody({required this.headerActions});
+  const _NexusHeaderBody({
+    required this.headerActions,
+    required this.showAccountFilter,
+  });
 
   final List<AppBarActionItem> headerActions;
+  final bool showAccountFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -462,10 +471,11 @@ class _NexusHeaderBody extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: spacing.xs),
-            child: ChatsAccountFilterButton(locate: context.read),
-          ),
+          if (showAccountFilter)
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: spacing.xs),
+              child: ChatsAccountFilterButton(locate: context.read),
+            ),
           AppBarActions(
             actions: headerActions,
             spacing: spacing.xs,

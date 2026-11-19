@@ -56,21 +56,14 @@ class DraftSearchSnapshot extends Equatable {
     required this.query,
     required this.filterAttachmentsOnly,
     required this.sortOrder,
-    this.accountJid,
   });
 
   final String query;
   final bool filterAttachmentsOnly;
-  final String? accountJid;
   final DraftSortOrder sortOrder;
 
   @override
-  List<Object?> get props => [
-    query,
-    filterAttachmentsOnly,
-    sortOrder,
-    accountJid,
-  ];
+  List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
 }
 
 enum DraftSendFailureType {
@@ -1915,21 +1908,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   List<Draft> _computeVisibleItems(List<Draft> items) {
     final snapshot = _searchSnapshot;
     var visibleItems = List<Draft>.from(items);
-    if (snapshot.accountJid case final accountJid?) {
-      visibleItems = visibleItems
-          .where(
-            (draft) => draft.recipients.values.any(
-              (recipient) => switch (recipient.kind) {
-                DraftRecipientKind.email =>
-                  recipient.accountAddress == accountJid,
-                DraftRecipientKind.xmpp => recipient.accountJid == accountJid,
-                DraftRecipientKind.address ||
-                DraftRecipientKind.legacy => false,
-              },
-            ),
-          )
-          .toList();
-    }
     if (snapshot.filterAttachmentsOnly) {
       visibleItems = visibleItems
           .where((draft) => draft.hasAttachments)

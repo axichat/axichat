@@ -1606,11 +1606,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  void _claimPreparedDraftSend(int id, DraftMutationOperation? operation) {
-    if (operation == null) return;
-    _requireDraftNotSending(id, sendOperation: operation);
+  void _claimPreparedDraftSend(
+    int id,
+    DraftMutationOperation? operation, {
+    required int? previousDraftId,
+  }) {
+    if (operation == null) {
+      _requireDraftNotSending(id);
+      return;
+    }
+    _requireActiveDraftSendOperation(operation, draftId: previousDraftId);
+    final key = (epoch: operation._epoch, draftId: id);
+    final pending = _draftMutationTails[key];
+    if (pending != null && !identical(pending, operation)) {
+      throw DraftMutationException.sendInProgress;
+    }
     operation._draftId = id;
-    _draftMutationTails[(epoch: operation._epoch, draftId: id)] = operation;
+    _draftMutationTails[key] = operation;
   }
 
   StreamSubscription<Map<String, String>>? _draftWithdrawalSubscription;
@@ -2593,18 +2605,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if ((id == null) != (baseCausalToken == null)) {
       throw DraftMutationException.staleEditor;
     }
-    final hasRoom = await _dbOpReturning<XmppDatabase, bool>((db) async {
+    final containsRoom = await _dbOpReturning<XmppDatabase, bool>((db) async {
+      String? account;
       for (final recipient in recipients) {
         if (recipient.kind != DraftRecipientSelectionKind.chat) continue;
         final chatId = recipient.chatId;
         if (chatId == null) throw const FormatException('Missing draft chat.');
-        if ((await db.getChat(chatId))?.type == ChatType.groupChat) return true;
+        final chat = await db.getChat(chatId);
+        if (chat?.type != ChatType.groupChat) continue;
+        final owner = validatedBareAddress(chat!.accountJid);
+        if (owner == null || (account != null && owner != account)) {
+          throw XmppMessageException();
+        }
+        account = owner;
       }
-      return false;
+      return account != null;
     });
-    if (hasRoom && id == null) return null;
+    if (containsRoom && id == null) return null;
     final saved = await _saveDraft(
-      kind: hasRoom ? _DraftSaveKind.roomSend : _DraftSaveKind.send,
+      kind: containsRoom ? _DraftSaveKind.roomSend : _DraftSaveKind.send,
       id: id,
       baseCausalToken: baseCausalToken,
       recipients: recipients,
@@ -2622,7 +2641,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       autosaveEnabled: autosaveEnabled,
       sendOperation: sendOperation,
     );
-    return hasRoom
+    return containsRoom
         ? DraftSendCheckpoint.withoutRecipients(saved)
         : DraftSendCheckpoint.savedContents(saved);
   }
@@ -2718,19 +2737,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 if (id != null) {
                   _requireDraftNotSending(id, sendOperation: sendOperation);
                 }
-                final current = id == null ? null : await db.getDraft(id);
+                final stored = id == null ? null : await db.getDraft(id);
+                if (stored != null && stored.draftSyncId != draftSyncId) {
+                  throw DraftMutationException.staleEditor;
+                }
+                final current = stored == null && id != null
+                    ? await db.getDraftBySyncId(draftSyncId)
+                    : stored;
                 final currentHeads = await db.getDraftReplicaValues(
                   draftSyncId,
                 );
                 if (kind != _DraftSaveKind.edit &&
                     opened != null &&
-                    ((current != null && current.draftSyncId != draftSyncId) ||
-                        !currentHeads.any(
-                          (head) =>
-                              head.fullContext.contains(opened) &&
-                              (current != null ||
-                                  head.kind == DraftReplicaKind.sent),
-                        ))) {
+                    !currentHeads.any(
+                      (head) =>
+                          head.fullContext.contains(opened) &&
+                          (current != null ||
+                              head.kind == DraftReplicaKind.sent),
+                    )) {
                   throw DraftMutationException.staleEditor;
                 }
                 final editorRevision = currentHeads
@@ -2879,11 +2903,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   attachmentMetadata: attachmentMetadataRows,
                   autosaveEnabled: current?.autosaveEnabled ?? autosaveEnabled,
                 );
-                _requireDraftNotSending(
+                _claimPreparedDraftSend(
                   result.draft.id,
-                  sendOperation: sendOperation,
+                  sendOperation,
+                  previousDraftId: id,
                 );
-                _claimPreparedDraftSend(result.draft.id, sendOperation);
                 return (
                   attachmentMetadata: attachmentMetadata,
                   createdRevision: true,
@@ -3775,6 +3799,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       kind: payload.kind,
       createdAt: payload.createdAt.toUtc(),
       document: payload.document,
+      withdrawnQuoteIds: payload.withdrawnQuoteIds,
       attachmentMetadataIds: payload.attachmentMetadataIds,
       publicationState: publicationState,
       syncIssue: null,
@@ -3943,6 +3968,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         kind: value.kind,
         createdAt: value.createdAt,
         document: null,
+        withdrawnQuoteIds: value.withdrawnQuoteIds,
         attachmentMetadata: const <FileMetadataData>[],
       );
       return (
@@ -3983,6 +4009,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       kind: value.kind,
       createdAt: value.createdAt,
       document: value.document,
+      withdrawnQuoteIds: value.withdrawnQuoteIds,
       attachmentMetadata: attachmentMetadata,
     );
     return (

@@ -1500,10 +1500,7 @@ class _HomeShellState extends State<HomeShell> {
       HomeTabEntry(
         id: HomeTab.drafts,
         label: l10n.homeTabDrafts,
-        body: DraftsList(
-          key: const PageStorageKey('Drafts'),
-          accountJid: chatsState.accountFilterJid,
-        ),
+        body: const DraftsList(key: PageStorageKey('Drafts')),
         fab: const DraftButton(),
         searchFilters: _draftsSearchFilters(l10n),
       ),

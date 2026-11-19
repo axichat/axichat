@@ -999,21 +999,23 @@ final class DraftQuoteTarget {
     return (subject: saved.subject, body: body);
   }
 
-  bool isWithdrawalOf(DraftQuoteTarget target) {
-    final source = snapshot;
-    final submitted = target.snapshot;
-    return source != null &&
-        source.retracted &&
-        submitted != null &&
-        !submitted.retracted &&
-        source.sourceAccountJid == submitted.sourceAccountJid &&
-        source.sourcePeerJid == submitted.sourcePeerJid &&
-        source.senderJid == submitted.senderJid &&
-        stanzaId == target.stanzaId &&
-        originId == target.originId &&
-        mucStanzaId == target.mucStanzaId &&
-        emailMessageId == target.emailMessageId &&
-        emailAccountJid == target.emailAccountJid;
+  String? get quoteIdentity {
+    final quote = snapshot;
+    if (quote == null) return null;
+    return const Uuid().v5(
+      Namespace.url.value,
+      jsonEncode([
+        'urn:axi:drafts/withdrawn-quote',
+        quote.sourceAccountJid,
+        quote.sourcePeerJid,
+        quote.senderJid,
+        stanzaId,
+        originId,
+        mucStanzaId,
+        emailMessageId,
+        emailAccountJid,
+      ]),
+    );
   }
 
   bool matchesSource(Message message) {
@@ -2486,6 +2488,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     required this.attachmentMetadataIds,
     required this.publicationState,
     required this.syncIssue,
+    this.withdrawnQuoteIds = const <String>[],
   });
 
   factory DraftReplicaValue.fromLegacy({
@@ -2543,6 +2546,18 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
   final List<String> attachmentMetadataIds;
   final String publicationState;
   final String? syncIssue;
+  final List<String> withdrawnQuoteIds;
+
+  static bool validWithdrawnQuoteIds(List<String> ids) =>
+      ids.toSet().length == ids.length &&
+      ids.every(
+        (id) => id == id.toLowerCase() && Uuid.isValidUUID(fromString: id),
+      );
+
+  String? get withdrawnQuoteId {
+    final quote = document?.quoteTarget;
+    return quote?.snapshot?.retracted == true ? quote?.quoteIdentity : null;
+  }
 
   static String quoteWithdrawalActor(String itemId, int counter) =>
       const Uuid().v5(
@@ -2649,6 +2664,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     String? publicationState,
     String? syncIssue,
     bool clearSyncIssue = false,
+    List<String>? withdrawnQuoteIds,
   }) {
     return DraftReplicaValue(
       itemId: itemId ?? this.itemId,
@@ -2663,6 +2679,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
           attachmentMetadataIds ?? this.attachmentMetadataIds,
       publicationState: publicationState ?? this.publicationState,
       syncIssue: clearSyncIssue ? null : syncIssue ?? this.syncIssue,
+      withdrawnQuoteIds: withdrawnQuoteIds ?? this.withdrawnQuoteIds,
     );
   }
 
@@ -2681,6 +2698,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
           : Value(document),
       attachmentMetadataIds: Value(attachmentMetadataIds),
       publicationState: Value(publicationState),
+      withdrawnQuoteIds: Value(withdrawnQuoteIds),
       syncIssue: syncIssue == null && nullToAbsent
           ? const Value.absent()
           : Value(syncIssue),
@@ -2720,6 +2738,9 @@ class DraftReplicaValues extends Table {
       text().withDefault(const Constant('pending'))();
 
   TextColumn get syncIssue => text().nullable()();
+
+  TextColumn get withdrawnQuoteIds =>
+      text().map(ListConverter<String>()).withDefault(const Constant('[]'))();
 
   @override
   Set<Column<Object>> get primaryKey => {itemId};

@@ -360,6 +360,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     required this.kind,
     required this.createdAt,
     required this.document,
+    this.withdrawnQuoteIds = const <String>[],
     required List<FileMetadataData> attachmentMetadata,
   }) : attachmentMetadata = List<FileMetadataData>.unmodifiable(
          attachmentMetadata,
@@ -372,6 +373,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
   static const String _counterAttr = 'counter';
   static const String _kindAttr = 'kind';
   static const String _createdAtAttr = 'created_at';
+  static const String _withdrawnQuotesAttr = 'withdrawn_quotes';
   static const String _contextTag = 'context';
   static const String _contextEntryTag = 'entry';
   static const String _snapshotTag = 'snapshot';
@@ -385,6 +387,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
   final DraftReplicaKind kind;
   final DateTime createdAt;
   final DraftDocument? document;
+  final List<String> withdrawnQuoteIds;
   final List<FileMetadataData> attachmentMetadata;
 
   @override
@@ -403,6 +406,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
               actorId: actorId,
             ) ||
         counter <= 0 ||
+        !DraftReplicaValue.validWithdrawnQuoteIds(withdrawnQuoteIds) ||
         causalContext.counters.length > draftSyncMaxCausalActors ||
         (causalContext.counters[actorId] ?? 0) >= counter ||
         causalContext.counters.entries.any(
@@ -540,6 +544,9 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
       kind: kind,
       createdAt: createdAt,
       document: document,
+      withdrawnQuoteIds:
+          node.attributes[_withdrawnQuotesAttr]?.toString().split(' ') ??
+          const <String>[],
       attachmentMetadata: attachmentMetadata,
     );
     return payload.isValid ? payload : null;
@@ -560,6 +567,8 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
         _counterAttr: counter.toString(),
         _kindAttr: kind.name,
         _createdAtAttr: createdAt.toUtc().toIso8601String(),
+        if (withdrawnQuoteIds.isNotEmpty)
+          _withdrawnQuotesAttr: withdrawnQuoteIds.join(' '),
       },
       children: <mox.XMLNode>[
         if (causalContext.counters.isNotEmpty)

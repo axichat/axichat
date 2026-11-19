@@ -21,8 +21,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftsList extends StatefulWidget {
-  const DraftsList({super.key, this.accountJid});
-  final String? accountJid;
+  const DraftsList({super.key});
 
   @override
   State<DraftsList> createState() => _DraftsListState();
@@ -39,12 +38,6 @@ class _DraftsListState extends State<DraftsList> {
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
-  @override
-  void didUpdateWidget(DraftsList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.accountJid != widget.accountJid) _syncSearchSnapshot(context.read<HomeBloc>().state);
-  }
-
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
     final query = searchState.active ? tabState.query.trim().toLowerCase() : '';
@@ -57,7 +50,6 @@ class _DraftsListState extends State<DraftsList> {
     context.read<DraftCubit>().updateSearchSnapshot(
       DraftSearchSnapshot(
         query: query,
-        accountJid: widget.accountJid,
         filterAttachmentsOnly: filterAttachmentsOnly,
         sortOrder: sortOrder,
       ),

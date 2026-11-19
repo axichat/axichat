@@ -8911,14 +8911,26 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return DraftCausalContext(sent);
   }
 
+  List<String> _draftWithdrawnQuoteIds(Iterable<DraftReplicaValue> values) =>
+      <String>{
+        for (final value in values) ...[
+          ...value.withdrawnQuoteIds,
+          ?value.withdrawnQuoteId,
+        ],
+      }.toList()..sort();
+
   bool _replicasWithdrewQuote(
     List<DraftReplicaValue> heads,
     DraftDocument document,
   ) {
     final quote = document.quoteTarget;
-    return quote != null &&
+    final identity = quote?.quoteIdentity;
+    return identity != null &&
+        quote?.snapshot?.retracted == false &&
         heads.any(
-          (head) => head.document?.quoteTarget?.isWithdrawalOf(quote) == true,
+          (head) =>
+              head.withdrawnQuoteIds.contains(identity) ||
+              head.withdrawnQuoteId == identity,
         );
   }
 
@@ -9333,6 +9345,16 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         for (final metadata in attachmentMetadata) {
           await _saveIncomingDraftMetadata(metadata);
         }
+        final withdrawalIds = _draftWithdrawnQuoteIds([existing, value]);
+        if (!_sameOrderedStrings(existing.withdrawnQuoteIds, withdrawalIds)) {
+          await (update(
+            draftReplicaValues,
+          )..where((row) => row.itemId.equals(existing.itemId))).write(
+            DraftReplicaValuesCompanion(
+              withdrawnQuoteIds: Value(withdrawalIds),
+            ),
+          );
+        }
         if (value.publicationState == 'published') {
           await markDraftReplicaValuePublished(value.itemId, value.counter);
         }
@@ -9352,6 +9374,12 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         throw const FormatException('Cyclic draft causal relationship.');
       }
     }
+    value = value.copyWith(
+      withdrawnQuoteIds: _draftWithdrawnQuoteIds([
+        value,
+        ...otherValues.where(value.dominates),
+      ]),
+    );
     for (final metadata in attachmentMetadata) {
       await _saveIncomingDraftMetadata(metadata);
     }
@@ -9382,17 +9410,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
     }
     if (!headIds.contains(value.itemId)) return false;
-    if (value.document case final document?) {
-      if (_replicasWithdrewQuote(otherValues, document) ||
-          await _hasWithdrawnDraftSource(document)) {
-        await _withdrawReplicaQuote(value);
-      } else if (document.quoteTarget?.snapshot?.retracted == true) {
-        for (final head in heads) {
-          final quote = head.document?.quoteTarget;
-          if (quote != null && document.quoteTarget!.isWithdrawalOf(quote)) {
-            await _withdrawReplicaQuote(head);
-          }
-        }
+    final document = value.document;
+    if (document != null &&
+        (_replicasWithdrewQuote([value, ...otherValues], document) ||
+            await _hasWithdrawnDraftSource(document))) {
+      await _withdrawReplicaQuote(value);
+    }
+    for (final head in heads) {
+      final concurrentDocument = head.document;
+      if (head.itemId != value.itemId &&
+          concurrentDocument != null &&
+          _replicasWithdrewQuote([value], concurrentDocument)) {
+        await _withdrawReplicaQuote(head);
       }
     }
     return true;
@@ -9409,6 +9438,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         value.causalContext.counters.length > draftSyncMaxCausalActors ||
         (value.causalContext.counters[value.actorId] ?? 0) >= value.counter) {
       throw const FormatException('Invalid draft replica identity.');
+    }
+    if (!DraftReplicaValue.validWithdrawnQuoteIds(value.withdrawnQuoteIds)) {
+      throw const FormatException('Invalid withdrawn quote identities.');
     }
     if (value.document?.hasValidSendHistory(value.causalContext, value.dot) ==
         false) {
