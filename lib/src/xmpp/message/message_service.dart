@@ -1109,7 +1109,7 @@ final _capabilityCacheKey = XmppStateStore.registerKey(
   'message_peer_capabilities',
 );
 const String _mamGlobalLastIdKeyName = 'mam_global_last_id';
-const String _mamEmptyArchiveKeyName = 'mam_global_confirmed_empty';
+const String _mamForwardFromStartKeyName = 'mam_global_confirmed_empty';
 const String _mamGlobalLastSyncKeyName = 'mam_global_last_sync';
 const String _mamGlobalDeniedUntilKeyName = 'mam_global_denied_until';
 final _mamGlobalLastIdKey = XmppStateStore.registerKey(_mamGlobalLastIdKeyName);
@@ -8530,6 +8530,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _mamDiscoChatLimit = 500;
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
   Future<MamGlobalSyncOutcome>? _mamGlobalSyncFuture;
+  Completer<MamGlobalSyncOutcome>? _scheduledMamCatchUp;
   Future<MamGlobalSyncOutcome>? get _activeGlobalMamSync =>
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
@@ -9364,6 +9365,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           final sync = _syncMamForNegotiatedStream(
             pageSize: mamLoginBackfillMessageLimit,
           );
+          _scheduledMamCatchUp?.complete(
+            sync.onError<Exception>((_, _) => MamGlobalSyncOutcome.failed),
+          );
+          _scheduledMamCatchUp = null;
           if (previous != null) {
             await Future.any<MamGlobalSyncOutcome>([
               previous.onError<XmppException>(
@@ -9670,12 +9675,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       emitXmppOperation(_mamGlobalStartEvent);
       String? after = await _loadMamGlobalLastId();
       final anchor = after == null ? await _loadMamGlobalLastSync() : null;
-      final emptyKey = _mamScopedKey(_mamEmptyArchiveKeyName);
+      final forwardFromStartKey = _mamScopedKey(_mamForwardFromStartKeyName);
       final queryLatest =
           after == null &&
           anchor == null &&
           !await _dbOpReturning<XmppStateStore, bool>(
-            (store) => store.read(key: emptyKey) == true,
+            (store) => store.read(key: forwardFromStartKey) == true,
           );
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
@@ -9736,7 +9741,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             syncOwner: syncOwner,
           );
         } else if (before == '' &&
-            result.complete &&
+            (result.complete || !startedWithCarbons) &&
             result.messages.isEmpty &&
             result.rsm?.first == null &&
             lastId == null &&
@@ -9746,7 +9751,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               operationEpoch: operationEpoch,
               syncOwner: syncOwner,
             );
-            if (!await store.write(key: emptyKey, value: true)) {
+            if (!await store.write(key: forwardFromStartKey, value: true)) {
               throw XmppMessageException();
             }
           }, awaitDatabase: true);
@@ -13282,12 +13287,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Duration handoffTimeout = _mamHandoffTimeout,
   }) async {
     try {
-      return await _untilMamDisconnect(
-        () => _syncMamForNegotiatedStream(
-          pageSize: pageSize,
-          manualHandoffTimeout: handoffTimeout,
-        ).timeout(handoffTimeout, onTimeout: () => MamGlobalSyncOutcome.failed),
-      );
+      return await _untilMamDisconnect(() {
+        final sync =
+            _scheduledMamCatchUp?.future ??
+            _syncMamForNegotiatedStream(
+              pageSize: pageSize,
+              manualHandoffTimeout: handoffTimeout,
+            );
+        return sync.timeout(
+          handoffTimeout,
+          onTimeout: () => MamGlobalSyncOutcome.failed,
+        );
+      });
     } on XmppDisconnectedException {
       return MamGlobalSyncOutcome.failed;
     }
