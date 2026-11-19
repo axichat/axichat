@@ -1739,13 +1739,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         if (view == null) return null;
         final chat = await applyStoredChatSettings(view.chat);
         if (chat == null) return null;
-        return EmailMessageView(
-          chat: chat,
-          message: view.message,
-          parts: view.parts,
-          attachments: view.attachments,
-          attachmentMessages: view.attachmentMessages,
-        );
+        return view.withChatSettings(chat);
       });
 
   Stream<List<SpamListEntry>> spamEntriesStream() =>

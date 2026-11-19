@@ -9023,7 +9023,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final prepareInDraft = message.needsNativeForwardPreparation(chat);
       final group = prepareInDraft || message.emailPartRoot != null
           ? null
-          : await _loadRfcEmailActionGroupFor(message);
+          : await _loadRfcEmailActionGroupFor(message, forwarding: true);
       if (prepareInDraft ||
           group?.messages.any(
                 (part) => part.needsNativeForwardPreparation(chat),
@@ -9073,7 +9073,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               originalSubject: content.subject,
               originalPlainText: group == null
                   ? content.body
-                  : group.plainBody(_resolvedEmailHtmlBodyForMessage),
+                  : group.forwardedPlainBody(_resolvedEmailHtmlBodyForMessage),
               originalHtml: group == null
                   ? content.htmlBody
                   : group.forwardedHtmlBody(_resolvedEmailHtmlBodyForMessage),
@@ -9110,7 +9110,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<RfcEmailGroup?> _loadRfcEmailActionGroupFor(Message message) async {
+  Future<RfcEmailGroup?> _loadRfcEmailActionGroupFor(
+    Message message, {
+    bool forwarding = false,
+  }) async {
     if (message.emailRfcGroupKey == null) {
       return null;
     }
@@ -9131,17 +9134,24 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return _rfcEmailActionGroupForMessages(
       message: message,
       messages: messagesByMessageId.values,
+      forwarding: forwarding,
     );
   }
 
   RfcEmailGroup? _rfcEmailActionGroupForMessages({
     required Message message,
     required Iterable<Message> messages,
+    bool forwarding = false,
   }) {
     final groupsByMessageId = buildRfcEmailGroupsByMessageId(
       messages: messages.toList(growable: false),
       attachmentsForMessage: _stateAttachmentMetadataIdsForMessage,
-      bodyTextForMessage: _rfcEmailMessagePlainBody,
+      bodyTextForMessage: forwarding
+          ? (part) => forwardedEmailBodyText(
+              part,
+              _resolvedEmailHtmlBodyForMessage(part),
+            )
+          : _rfcEmailMessagePlainBody,
       isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
       requireMeaningfulBody: false,
     );

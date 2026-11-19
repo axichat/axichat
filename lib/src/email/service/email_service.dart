@@ -15154,7 +15154,7 @@ class EmailService {
         db: db,
         message: message,
       );
-      for (final candidate in messageCandidates) {
+      for (final candidate in message.selectedEmailParts(messageCandidates)) {
         final deltaId = candidate.deltaMsgId;
         final deltaAccountId = candidate.deltaAccountId;
         if (deltaId == null || deltaAccountId == null) {
@@ -15269,13 +15269,7 @@ class EmailService {
       chatId: message.chatId,
       originID: originId,
     );
-    final groupedSiblings = siblings
-        .where(message.hasSameEmailRfcGroup)
-        .toList(growable: false);
-    if (groupedSiblings.isEmpty) {
-      return [message];
-    }
-    return groupedSiblings;
+    return siblings.where(message.hasSameEmailRfcGroup).toList(growable: false);
   }
 
   Future<bool> deleteMessages(List<Message> messages) async {
@@ -15334,14 +15328,18 @@ class EmailService {
       await _transport.accountIds(),
     );
     final candidates = <(String, String), Message>{};
+    final wireSiblings = <(String, String)>{};
     for (final message in deltaMessages) {
-      for (final sibling in await _messageCandidatesForRfcGroup(
+      final siblings = await _messageCandidatesForRfcGroup(
         db: db,
         message: message,
-      )) {
+      );
+      wireSiblings.addAll(siblings.map((part) => (part.chatId, part.stanzaID)));
+      for (final sibling in message.selectedEmailParts(siblings)) {
         candidates[(sibling.chatId, sibling.stanzaID)] = sibling;
       }
     }
+    if (!wireSiblings.every(candidates.containsKey)) return false;
     final idsByAccount = <int, LinkedHashSet<int>>{};
     final localMessageIdsByAccount =
         <int, Map<int, ({String chatId, String stanzaId})>>{};

@@ -176,97 +176,110 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     _htmlAnchorKey = GlobalKey();
   }
 
-  static html_dom.Node? _groupVisibleQuotes(
-    html_dom.Node node, {
+  static void _groupVisibleQuotes(
+    html_dom.Element root, {
     required bool hideUnquotedText,
   }) {
-    if (node is html_dom.Text) return node.text.trim().isEmpty ? null : node;
-    if (node is! html_dom.Element || node.localName == 'br') return null;
-    if (hideUnquotedText && node.localName == 'axi-email-text') {
-      node.remove();
-      return null;
-    }
-    final children = node.nodes.toList();
-    final run = <({int index, html_dom.Element quote})>[];
-    html_dom.Element? onlyQuote;
-    var hasOtherContent = false;
-    void finishRun() {
-      if (run.isEmpty) return;
-      for (var i = run.first.index - 1; i >= 0; i--) {
-        final previous = children[i];
-        if (previous.parentNode != node ||
-            previous is html_dom.Comment ||
-            previous is html_dom.Text && previous.text.trim().isEmpty) {
-          continue;
-        }
-        if (previous is! html_dom.Element ||
-            (previous.localName != 'br' &&
-                previous.localName != 'axi-email-text' &&
-                !HtmlContentCodec.isBlockTagForText(previous.localName))) {
-          node.insertBefore(
-            html_dom.Element.tag('br'),
-            children[run.first.index],
-          );
-        }
-        break;
+    final runs = <List<html_dom.Element>>[];
+    var run = <html_dom.Element>[];
+
+    void visit(html_dom.Node node) {
+      if (node is html_dom.Text) {
+        if (node.text.trim().isNotEmpty) run = [];
+        return;
       }
-      if (run.length == 1) {
-        onlyQuote = run.single.quote;
+      if (node is! html_dom.Element || node.localName == 'br') return;
+      if (hideUnquotedText && node.localName == 'axi-email-text') {
+        node.remove();
+      } else if (node.localName == 'blockquote') {
+        if (run.isEmpty) runs.add(run);
+        run.add(node);
+      } else if (const {
+        'div',
+        'p',
+        'span',
+        'axi-email-text',
+      }.contains(node.localName)) {
+        for (final child in node.nodes.toList()) {
+          visit(child);
+        }
       } else {
-        final group = html_dom.Element.tag('blockquote');
-        node.insertBefore(group, children[run.first.index]);
-        for (var i = run.first.index; i <= run.last.index; i++) {
-          if (children[i].parentNode == node) group.append(children[i]);
-        }
-        for (final item in run) {
-          final quote = item.quote;
-          html_dom.Element? paragraph;
-          for (final child in quote.nodes.toList()) {
-            if (child is html_dom.Element && child.localName == 'blockquote') {
-              if (quote.attributes.isNotEmpty) {
-                final section = html_dom.Element.tag('div')
-                  ..attributes.addAll(quote.attributes)
-                  ..nodes.addAll(child.nodes.toList());
-                child.append(section);
-              }
-              quote.parentNode!.insertBefore(child, quote);
-              paragraph = null;
-            } else {
-              if (paragraph == null) {
-                paragraph = html_dom.Element.tag('div')
-                  ..attributes.addAll(quote.attributes);
-                quote.parentNode!.insertBefore(paragraph, quote);
-              }
-              paragraph.append(child);
-            }
-          }
-          quote.remove();
-        }
-        _groupVisibleQuotes(group, hideUnquotedText: false);
-        onlyQuote = group;
+        run = [];
+        _groupVisibleQuotes(node, hideUnquotedText: hideUnquotedText);
       }
-      run.clear();
     }
 
-    for (var i = 0; i < children.length; i++) {
-      final content = _groupVisibleQuotes(
-        children[i],
-        hideUnquotedText: hideUnquotedText && node.localName != 'blockquote',
-      );
-      if (content == null) continue;
-      if (content is html_dom.Element && content.localName == 'blockquote') {
-        run.add((index: i, quote: content));
-      } else {
-        finishRun();
-        hasOtherContent = true;
+    for (final child in root.nodes.toList()) {
+      visit(child);
+    }
+    for (final quotes in runs) {
+      final group = quotes.length == 1 ? quotes.single : _mergeQuoteRun(quotes);
+      final parent = group.parent!;
+      final previous = parent.nodes
+          .takeWhile((child) => child != group)
+          .where(
+            (child) =>
+                child is! html_dom.Comment &&
+                (child is! html_dom.Text || child.text.trim().isNotEmpty),
+          )
+          .lastOrNull;
+      if (previous != null &&
+          (previous is! html_dom.Element ||
+              (previous.localName != 'br' &&
+                  previous.localName != 'axi-email-text' &&
+                  !HtmlContentCodec.isBlockTagForText(previous.localName)))) {
+        parent.insertBefore(html_dom.Element.tag('br'), group);
       }
+      _groupVisibleQuotes(group, hideUnquotedText: false);
     }
-    finishRun();
-    if (!hasOtherContent &&
-        const {'div', 'p', 'span', 'axi-email-text'}.contains(node.localName)) {
-      return onlyQuote;
+  }
+
+  static html_dom.Element _mergeQuoteRun(List<html_dom.Element> quotes) {
+    final ancestors = <html_dom.Element>{};
+    for (var node = quotes.first.parent; node != null; node = node.parent) {
+      ancestors.add(node);
     }
-    return node;
+    var parent = quotes.last.parent!;
+    while (!ancestors.contains(parent)) {
+      parent = parent.parent!;
+    }
+
+    html_dom.Element boundary(html_dom.Element node, {required bool start}) {
+      while (node.parent != parent) {
+        final wrapper = node.parent!;
+        final index = wrapper.nodes.indexOf(node);
+        final outside = start
+            ? wrapper.nodes.sublist(0, index)
+            : wrapper.nodes.sublist(index + 1);
+        if (outside.isNotEmpty) {
+          final container = wrapper.parent!;
+          final sibling = wrapper.clone(false)..nodes.addAll(outside);
+          final position = container.nodes.indexOf(wrapper);
+          container.nodes.insert(start ? position : position + 1, sibling);
+          (start ? wrapper : sibling).attributes.remove('id');
+        }
+        node = wrapper;
+      }
+      return node;
+    }
+
+    final first = boundary(quotes.first, start: true);
+    final last = boundary(quotes.last, start: false);
+    final nodes = parent.nodes.sublist(
+      parent.nodes.indexOf(first),
+      parent.nodes.indexOf(last) + 1,
+    );
+    final group = html_dom.Element.tag('blockquote');
+    parent.insertBefore(group, first);
+    group.nodes.addAll(nodes);
+    for (final quote in quotes) {
+      quote.replaceWith(
+        html_dom.Element.tag('div')
+          ..attributes.addAll(quote.attributes)
+          ..nodes.addAll(quote.nodes.toList()),
+      );
+    }
+    return group;
   }
 
   static html_dom.Document _documentForHtml(String html) {

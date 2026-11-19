@@ -60,6 +60,11 @@ final class RfcEmailGroup {
     return bodies.length == 1 ? bodies.single : null;
   }
 
+  String forwardedPlainBody(String? Function(Message) htmlFor) => bodySources
+      .map((part) => forwardedEmailBodyText(part, htmlFor(part)))
+      .where((body) => body.isNotEmpty)
+      .join('\n\n');
+
   String? forwardedHtmlBody(String? Function(Message) htmlFor) {
     if (bodySources.length <= 1) return singleHtmlBody(htmlFor);
     final sections = [
@@ -72,10 +77,7 @@ final class RfcEmailGroup {
           final html = section.html;
           return html == null
               ? HtmlContentCodec.fromPlainText(
-                  rfcEmailBodyText(
-                    message: section.part,
-                    resolvedHtmlBody: null,
-                  ),
+                  forwardedEmailBodyText(section.part, null),
                 )
               : HtmlContentCodec.toHtmlFragment(html);
         })
@@ -398,6 +400,17 @@ final class _RfcEmailBodyCandidate {
   final bool authoritative;
 }
 
+String forwardedEmailBodyText(Message message, String? html) {
+  if (message.hasGeneratedEmailAttachmentCaption) return '';
+  final text = message.body?.trim() ?? '';
+  if (text.isNotEmpty &&
+      !(message.hasRfc822BodyContent &&
+          HtmlContentCodec.looksLikeCssBodyText(text))) {
+    return text;
+  }
+  return emailHtmlVisibleBodyText(html);
+}
+
 ({String? subject, String body, String? htmlBody}) forwardedMessageContent(
   Message message, {
   required String? resolvedHtmlBody,
@@ -415,21 +428,11 @@ final class _RfcEmailBodyCandidate {
         );
   final renderedText = display.body.trim();
   final originalSubject = display.subject?.trim();
-  var originalBody = renderedText;
-  if (isEmailMessage &&
-      message.hasRfc822BodyContent &&
-      HtmlContentCodec.looksLikeCssBodyText(originalBody)) {
-    originalBody = rfcEmailBodyText(
-      message: message,
-      resolvedHtmlBody: resolvedHtmlBody,
-    );
-  }
-  if (originalBody.isEmpty) {
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
-    if (normalizedHtml != null) {
-      originalBody = emailHtmlVisibleBodyText(normalizedHtml);
-    }
-  }
+  final originalBody = isEmailMessage
+      ? forwardedEmailBodyText(message, resolvedHtmlBody)
+      : renderedText.isEmpty
+      ? emailHtmlVisibleBodyText(resolvedHtmlBody)
+      : renderedText;
   final htmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
   final htmlDerivation = htmlBody == null
       ? null
@@ -464,18 +467,21 @@ extension EmailForwardContent on EmailMessageView {
       if (entry.value.stanzaID == part.stanzaID) entry.key,
   ];
 
-  RfcEmailGroup? _actionGroup({required bool useStoredParts}) =>
-      buildRfcEmailGroupsByMessageId(
-        messages: parts,
-        groupKeyForMessage: useStoredParts
-            ? (part) => part.emailPartRoot
-            : rfcEmailGroupKey,
-        attachmentsForMessage: _attachmentIds,
-        bodyTextForMessage: (part) =>
-            rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
-        isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
-        requireMeaningfulBody: false,
-      )[message.stanzaID];
+  RfcEmailGroup? _actionGroup({
+    required bool useStoredParts,
+    bool forwarding = false,
+  }) => buildRfcEmailGroupsByMessageId(
+    messages: parts,
+    groupKeyForMessage: useStoredParts
+        ? (part) => part.emailPartRoot
+        : rfcEmailGroupKey,
+    attachmentsForMessage: _attachmentIds,
+    bodyTextForMessage: (part) => forwarding
+        ? forwardedEmailBodyText(part, part.htmlBody)
+        : rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
+    isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
+    requireMeaningfulBody: false,
+  )[message.stanzaID];
 
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward({
@@ -486,7 +492,10 @@ extension EmailForwardContent on EmailMessageView {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
       throw const FormatException('Forwarded email content is unavailable.');
     }
-    final group = _actionGroup(useStoredParts: requireAllParts);
+    final group = _actionGroup(
+      useStoredParts: requireAllParts,
+      forwarding: true,
+    );
     if (requireAllParts &&
         parts.length > 1 &&
         group?.messages.length != parts.length) {
@@ -516,7 +525,7 @@ extension EmailForwardContent on EmailMessageView {
         originalSubject: content.subject,
         originalPlainText: group == null
             ? content.body
-            : group.plainBody((part) => part.htmlBody),
+            : group.forwardedPlainBody((part) => part.htmlBody),
         originalHtml: group == null
             ? content.htmlBody
             : group.forwardedHtmlBody((part) => part.htmlBody),

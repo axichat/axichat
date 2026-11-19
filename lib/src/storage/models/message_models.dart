@@ -1237,6 +1237,22 @@ extension MessageContent on Message {
       other.deltaChatId == deltaChatId &&
       other.senderJid == senderJid;
 
+  List<Message> selectedEmailParts(List<Message> candidates) {
+    final root = emailPartRoot;
+    final scoped = root == null
+        ? candidates
+        : candidates
+              .where(
+                (part) =>
+                    part.emailPartRoot == null || hasSameStoredEmailParts(part),
+              )
+              .toList();
+    final selected = emailPartsForSubject(scoped, subject);
+    return selected.any((part) => part.stanzaID == stanzaID)
+        ? selected
+        : [this];
+  }
+
   String _emailPartRoot(String mailbox, int root) =>
       jsonEncode([mailbox, deltaAccountId, deltaChatId, root]);
 
@@ -1773,6 +1789,7 @@ extension MessageForwardingX on Message {
   }
 
   String? resolveForwardedOriginalSenderLabel() {
+    if (isEmailBacked) return senderJid;
     final storedOriginalSender = forwardedOriginalSenderLabel;
     if (storedOriginalSender != null) {
       return storedOriginalSender;
@@ -1792,7 +1809,6 @@ extension MessageForwardingX on Message {
     if (bodySender != null && bodySender.isNotEmpty) {
       return bodySender;
     }
-    if (isEmailBacked) return normalizeAddress(senderJid);
     final resource = parseJid(senderJid)?.resource.trim();
     if (resource != null && resource.isNotEmpty) {
       return resource;
@@ -2593,23 +2609,61 @@ List<Message> emailPartsForSubject(
 }
 
 final class EmailMessageView {
-  EmailMessageView({
-    required this.chat,
-    required this.message,
+  factory EmailMessageView({
+    required Chat chat,
+    required Message message,
     required Iterable<Message> parts,
     required Map<String, FileMetadataData> attachments,
     Map<String, Message> attachmentMessages = const {},
-  }) : parts = List<Message>.unmodifiable(parts),
-       attachments = Map<String, FileMetadataData>.unmodifiable(attachments),
-       attachmentMessages = Map<String, Message>.unmodifiable(
-         attachmentMessages,
-       );
+  }) {
+    final candidates = List<Message>.unmodifiable(parts);
+    final selected = message.selectedEmailParts(candidates);
+    final selectedIds = selected.map((part) => part.stanzaID).toSet();
+    final excluded = candidates.any(
+      (part) => !selectedIds.contains(part.stanzaID),
+    );
+    final fileParts = {
+      for (final entry in attachmentMessages.entries)
+        if (selectedIds.contains(entry.value.stanzaID)) entry.key: entry.value,
+    };
+    return EmailMessageView._(
+      chat: chat,
+      message: message,
+      partCandidates: candidates,
+      parts: List.unmodifiable(selected),
+      attachments: Map.unmodifiable({
+        for (final entry in attachments.entries)
+          if (!excluded || fileParts.containsKey(entry.key))
+            entry.key: entry.value,
+      }),
+      attachmentMessages: Map.unmodifiable(fileParts),
+    );
+  }
+
+  const EmailMessageView._({
+    required this.chat,
+    required this.message,
+    required List<Message> partCandidates,
+    required this.parts,
+    required this.attachments,
+    required this.attachmentMessages,
+  }) : _partCandidates = partCandidates;
 
   final Chat chat;
   final Message message;
+  final List<Message> _partCandidates;
   final List<Message> parts;
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
+
+  EmailMessageView withChatSettings(Chat updatedChat) => EmailMessageView._(
+    chat: updatedChat,
+    message: message,
+    partCandidates: _partCandidates,
+    parts: parts,
+    attachments: attachments,
+    attachmentMessages: attachmentMessages,
+  );
 
   EmailMessageView? get storedContent {
     final root = message.emailPartRoot;
@@ -2623,7 +2677,9 @@ final class EmailMessageView {
         message.retracted) {
       return null;
     }
-    final members = parts.where(message.hasSameStoredEmailParts).toList();
+    final members = _partCandidates
+        .where(message.hasSameStoredEmailParts)
+        .toList();
     final roots = members.where(
       (row) =>
           row.deltaMsgId != null &&
@@ -2667,12 +2723,13 @@ final class EmailMessageView {
       files[id] = metadata;
       fileParts[id] = row;
     }
-    return EmailMessageView(
+    return EmailMessageView._(
       chat: chat,
       message: message,
-      parts: selected,
-      attachments: files,
-      attachmentMessages: fileParts,
+      partCandidates: _partCandidates,
+      parts: List.unmodifiable(selected),
+      attachments: Map.unmodifiable(files),
+      attachmentMessages: Map.unmodifiable(fileParts),
     );
   }
 
