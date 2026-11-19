@@ -523,25 +523,7 @@ class _EmailHistoryImportBannerState extends State<_EmailHistoryImportBanner> {
   Future<void> _handleImport(BuildContext context) async {
     setState(() => _pendingAction = _EmailHistoryImportBannerAction.import);
     try {
-      await context.read<ConnectivityCubit>().importExistingEmailHistory(
-        force: widget.status.isFailed,
-      );
-    } on EmailProvisioningException {
-      if (context.mounted) {
-        _showEmailHistoryImportFailed(context);
-      }
-    } on EmailServiceException {
-      if (context.mounted) {
-        _showEmailHistoryImportFailed(context);
-      }
-    } on EmailDeltaWorkerRuntimeException {
-      if (context.mounted) {
-        _showEmailHistoryImportFailed(context);
-      }
-    } on DeltaSafeException {
-      if (context.mounted) {
-        _showEmailHistoryImportFailed(context);
-      }
+      await showHistoryImport(context);
     } finally {
       if (mounted) {
         setState(() => _pendingAction = null);
@@ -562,14 +544,6 @@ class _EmailHistoryImportBannerState extends State<_EmailHistoryImportBanner> {
     }
   }
 
-  void _showEmailHistoryImportFailed(BuildContext context) {
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast.error(
-        message: context.l10n.emailHistoryImportFailedMessage,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -588,14 +562,14 @@ class _EmailHistoryImportBannerState extends State<_EmailHistoryImportBanner> {
         l10n.emailHistoryImportCompletedTitle,
       EmailHistoryImportPromptStatus.failed =>
         l10n.emailHistoryImportFailedTitle,
-      _ => l10n.emailHistoryImportTitle,
+      _ => l10n.historyImportTitle,
     };
     final body = switch (widget.status) {
       EmailHistoryImportPromptStatus.completed =>
         l10n.emailHistoryImportCompletedBody(completedLocation),
       EmailHistoryImportPromptStatus.failed =>
         l10n.emailHistoryImportFailedBody,
-      _ => l10n.emailHistoryImportBannerBody,
+      _ => l10n.historyImportDescription,
     };
     final importLabel = widget.status.isFailed
         ? l10n.emailHistoryImportBannerRetry

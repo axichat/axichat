@@ -329,6 +329,10 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<List<DeltaChatlistEntry>> getChatlist({int flags = 0, int? accountId});
   Future<DeltaChat?> getChat(int chatId, {int? accountId});
   Future<List<int>> getFreshMessageIds({int? accountId});
+  Future<String> fetchInboxHistoryPage({
+    required int accountId,
+    required int limit,
+  });
   Future<int> maxMessageId({int? accountId});
   Future<List<int>> messageIdsAfter({
     required int afterId,
@@ -3074,6 +3078,19 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return const <int>[];
     }
     return context.getFreshMessageIds();
+  }
+
+  @override
+  Future<String> fetchInboxHistoryPage({
+    required int accountId,
+    required int limit,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    if (session == null || session.accountId != accountId) {
+      throw const DeltaStateException('Inbox history account unavailable');
+    }
+    return session.context.fetchInboxHistoryPage(limit);
   }
 
   @override

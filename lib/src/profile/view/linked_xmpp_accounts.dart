@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -325,12 +326,18 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   LinkedXmppAccountFailure? _failure;
   late LinkedXmppEndpointSecurity _endpointSecurity;
 
-  bool get _requiresPassword =>
+  bool get _creatingAccount =>
       widget.account == null ||
+      !sameBareAddress(widget.account!.accountJid, _jidController.text);
+
+  bool get _canCorrectAddress =>
+      widget.account?.authenticatedAt == null || _creatingAccount;
+
+  bool get _requiresPassword =>
+      _creatingAccount ||
       widget.status == LinkedXmppAccountStatus.needsPassword;
 
-  String get _operationAccountJid =>
-      normalizedBareAddressValue(_jidController.text) ?? _jidController.text;
+  String get _operationAccountJid => _jidController.text.trim();
 
   bool get _rememberPasswordChanged =>
       _rememberPassword != _initialRememberPassword;
@@ -382,6 +389,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
 
   @override
   void dispose() {
+    _cancelPendingSave?.call();
     _jidController.dispose();
     _jidFocusNode.dispose();
     _passwordController.dispose();
@@ -428,38 +436,49 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     return null;
   }
 
+  VoidCallback? _cancelPendingSave;
+
   Future<void> _save() async {
-    if (_formKey.currentState?.validateAndFocus() != true) return;
+    if (_cancelPendingSave != null ||
+        _formKey.currentState?.validateAndFocus() != true) {
+      return;
+    }
     final hostOverride = _hostController.text.trim().isEmpty
         ? null
         : _hostController.text.trim();
     final portOverride = _portController.text.trim().isEmpty
         ? null
         : int.parse(_portController.text.trim());
-    final success = widget.account == null
-        ? await context.read<LinkedXmppAccountsCubit>().addAccount(
-            accountJid: _operationAccountJid,
-            password: _passwordController.text,
-            rememberPassword: _rememberPassword,
-            hostOverride: hostOverride,
-            portOverride: portOverride,
-            endpointSecurity: hostOverride == null ? null : _endpointSecurity,
-          )
-        : await context.read<LinkedXmppAccountsCubit>().updateAccount(
-            accountJid: _operationAccountJid,
-            password: _passwordController.text.isEmpty
-                ? null
-                : _passwordController.text,
-            rememberPassword:
-                _passwordController.text.isNotEmpty || _rememberPasswordChanged
-                ? _rememberPassword
-                : null,
-            hostOverride: hostOverride,
-            portOverride: portOverride,
-            endpointSecurity: hostOverride == null ? null : _endpointSecurity,
-          );
-    if (success && mounted) {
-      widget.onDone();
+    _cancelPendingSave = context.read<LinkedXmppAccountsCubit>().cancelSave;
+    try {
+      final success = _creatingAccount
+          ? await context.read<LinkedXmppAccountsCubit>().addAccount(
+              accountJid: _operationAccountJid,
+              password: _passwordController.text,
+              rememberPassword: _rememberPassword,
+              hostOverride: hostOverride,
+              portOverride: portOverride,
+              endpointSecurity: hostOverride == null ? null : _endpointSecurity,
+            )
+          : await context.read<LinkedXmppAccountsCubit>().updateAccount(
+              accountJid: widget.account!.accountJid,
+              password: _passwordController.text.isEmpty
+                  ? null
+                  : _passwordController.text,
+              rememberPassword:
+                  _passwordController.text.isNotEmpty ||
+                      _rememberPasswordChanged
+                  ? _rememberPassword
+                  : null,
+              hostOverride: hostOverride,
+              portOverride: portOverride,
+              endpointSecurity: hostOverride == null ? null : _endpointSecurity,
+            );
+      if (success && mounted) {
+        widget.onDone();
+      }
+    } finally {
+      _cancelPendingSave = null;
     }
   }
 
@@ -475,8 +494,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   Future<void> _loadOlderConversations() async {
     final account = widget.account;
     if (account == null) return;
-    await context.read<LinkedXmppAccountsCubit>().loadOlderConversations(
-      account.accountJid,
+    await showHistoryImport(
+      context,
+      source: HistorySource(MessageTransport.xmpp, account.accountJid),
     );
   }
 
@@ -525,7 +545,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     controller: _jidController,
                     focusNode: _jidFocusNode,
                     semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
-                    readOnly: widget.account != null || widget.state.busy,
+                    readOnly: !_canCorrectAddress || widget.state.busy,
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     validator: _validateJid,
@@ -543,7 +563,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     focusNode: _jidFocusNode,
                     semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
                     autofocus: false,
-                    readOnly: widget.account != null || widget.state.busy,
+                    readOnly: !_canCorrectAddress || widget.state.busy,
                     autocorrect: false,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
@@ -551,6 +571,11 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     autofillHints: const <String>[AutofillHints.username],
                   ),
           ),
+          if (_canCorrectAddress && widget.account != null)
+            Text(
+              context.l10n.historyCorrectAccountAddress,
+              style: context.textTheme.muted,
+            ),
           _LinkedXmppFieldLabel(
             label: context.l10n.authPassword,
             child: PasswordInput(
@@ -848,7 +873,10 @@ extension on LinkedXmppAccountFailure {
       l10n.linkedXmppCredentialStorageError,
     LinkedXmppAccountFailure.mamUnsupported =>
       l10n.linkedXmppMamUnsupportedError,
-    LinkedXmppAccountFailure.authentication => l10n.authPasswordIncorrect,
+    LinkedXmppAccountFailure.authentication =>
+      l10n.linkedXmppCredentialsRejected,
+    LinkedXmppAccountFailure.timeout => l10n.emailSetupTimeout,
+    LinkedXmppAccountFailure.certificate => l10n.emailSetupCertificateError,
     LinkedXmppAccountFailure.connection => l10n.authConnectionUnavailable,
     LinkedXmppAccountFailure.archive => l10n.xmppOperationMamGlobalFailure,
     LinkedXmppAccountFailure.invalidPrincipalJid ||

@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_provider.dart';
@@ -310,13 +311,27 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     });
   }
 
+  bool get _canCorrectAddress =>
+      _creatingAccount ||
+      widget.account!.status ==
+          ExternalEmailAccountStatus.authenticationRequired ||
+      widget.account!.status == ExternalEmailAccountStatus.error;
+
+  bool get _creatingAccount =>
+      widget.account == null ||
+      !sameNormalizedAddressValue(
+        widget.account!.address,
+        _addressController.text,
+      );
+
   ExternalEmailSettings _settings() {
     final provider = _provider;
     if (provider == null) throw ExternalEmailAccountFailure.invalidSettings;
     switch (_setupMode) {
       case ExternalEmailSetupMode.preset:
         final saved = widget.account?.settings;
-        if (saved != null &&
+        if (!_creatingAccount &&
+            saved != null &&
             saved.provider == provider &&
             saved.mode == ExternalEmailSetupMode.preset) {
           return saved;
@@ -375,6 +390,10 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     if (widget.account case final account?) {
       _provider = account.settings.provider;
       _applySettings(account.settings);
+      if (!account.settings.provider.acceptsAddressDomain(account.address)) {
+        _provider = ExternalEmailProvider.other;
+        _setupMode = ExternalEmailSetupMode.manual;
+      }
     }
   }
 
@@ -398,12 +417,28 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     super.dispose();
   }
 
+  String? _presetError(String value) {
+    final address = normalizedAddressValue(value);
+    final provider = _provider;
+    if (provider == null ||
+        address == null ||
+        !address.isValidEmailAddress ||
+        ExternalEmailProvider.isMicrosoftAddress(address) ||
+        provider.acceptsAddressDomain(address)) {
+      return null;
+    }
+    return context.l10n.emailPresetDomainError(
+      addressDomainPart(address)!,
+      provider.label(context.l10n),
+    );
+  }
+
   String? _validateAddress(String value) {
     final address = normalizedAddressValue(value);
     if (address == null || !address.isValidEmailAddress) {
       return context.l10n.externalEmailAccountInvalidAddress;
     }
-    return null;
+    return _presetError(value);
   }
 
   String? _validatePassword(String value) {
@@ -414,7 +449,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   }
 
   Future<void> _save() async {
-    if (_busy || _formKey.currentState?.validateAndFocus() != true) {
+    if (_busy ||
+        _presetError(_addressController.text) != null ||
+        _formKey.currentState?.validateAndFocus() != true) {
       return;
     }
     final ExternalEmailSettings settings;
@@ -428,7 +465,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       setState(() => _validationFailure = failure);
       return;
     }
-    final operation = widget.account == null
+    final operation = _creatingAccount
         ? context.read<AuthenticationCubit>().connectExternalEmailAccount(
             address: _addressController.text,
             appPassword: _passwordController.text,
@@ -627,16 +664,22 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       suggestDomainsBeforeAt: true,
                       semanticsLabel:
                           context.l10n.externalEmailAccountAddressLabel,
-                      readOnly: widget.account != null || _busy,
+                      readOnly: !_canCorrectAddress || _busy,
                       textInputAction: TextInputAction.next,
                       onSubmitted: _busy
                           ? null
                           : (_) => _passwordFocusNode.requestFocus(),
+                      error: _presetError(_addressController.text),
                       validator: _validateAddress,
                       onChanged: (_) => setState(() {}),
                       autofillHints: const <String>[AutofillHints.username],
                     ),
                   ),
+                  if (_canCorrectAddress && widget.account != null)
+                    Text(
+                      context.l10n.historyCorrectAccountAddress,
+                      style: context.textTheme.muted,
+                    ),
                   if (ExternalEmailProvider.isMicrosoftAddress(
                     _addressController.text,
                   ))
@@ -796,6 +839,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                               normalizedAddressValue(_addressController.text),
                       onPressed:
                           _busy ||
+                              _presetError(_addressController.text) != null ||
                               provider == ExternalEmailProvider.microsoft ||
                               ExternalEmailProvider.isMicrosoftAddress(
                                 _addressController.text,
@@ -803,7 +847,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                           ? null
                           : _save,
                       child: Text(
-                        widget.account == null
+                        _creatingAccount
                             ? context.l10n.externalEmailAccountAdd
                             : context.l10n.commonSave,
                       ),
@@ -815,6 +859,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
           ),
         ),
         if (widget.account case final account?) ...[
+          AxiListButton(
+            leading: const Icon(LucideIcons.history),
+            onPressed: () => showHistoryImport(
+              context,
+              source: HistorySource(MessageTransport.email, account.address),
+            ),
+            child: Text(context.l10n.historyImportTitle),
+          ),
           ShadSeparator.horizontal(
             thickness: context.borderSide.width,
             color: context.borderSide.color,

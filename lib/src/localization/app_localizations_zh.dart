@@ -5529,6 +5529,47 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailContactsImportTitle => '导入联系人';
 
   @override
+  String get historyCorrectAccountAddress => '更改地址将关联另一个账户，并保留原有历史记录。';
+
+  @override
+  String get historyImportTitle => '导入消息历史';
+
+  @override
+  String get historyImportDescription => '选择账户和要检查的旧条目数，从最近可用的条目开始。';
+
+  @override
+  String get historyImportLimit => '最多检查';
+
+  @override
+  String get historyImportUnavailable => '账户不可用';
+
+  @override
+  String get historyImportQueued => '等待开始';
+
+  @override
+  String get historyImportChecking => '正在检查服务器';
+
+  @override
+  String get historyImportSaving => '正在将消息保存到此设备';
+
+  @override
+  String get historyImportMore => '还有更早的记录';
+
+  @override
+  String get historyImportEmpty => '未找到更早的条目';
+
+  @override
+  String get historyImportExhausted => '已到达存档开头';
+
+  @override
+  String get historyImportFailed => '导入中断。你可以从上次保存的页面重试。';
+
+  @override
+  String historyImportCounts(int checked, int limit, int added) {
+    return '已检查 $checked 条（最多 $limit 条）· 已添加 $added 条';
+  }
+
+  @override
   String get emailHistoryImportTitle => '导入邮件历史';
 
   @override
@@ -9432,6 +9473,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailProviderOther => '其他／自定义域名';
+
+  @override
+  String get linkedXmppCredentialsRejected => '服务器拒绝登录。请检查账户地址和密码。';
+
+  @override
+  String get emailPresetMismatch => '请选择此域的提供商或选择自定义域。';
+
+  @override
+  String emailPresetDomainError(String domain, String provider) {
+    return '$domain 与 $provider 的预设不匹配。请更改地址或选择其他提供商。';
+  }
 
   @override
   String get emailChooseProvider => '选择邮箱服务商';
@@ -15456,6 +15508,47 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailContactsImportTitle => '匯入聯絡人';
 
   @override
+  String get historyCorrectAccountAddress => '更改地址會連結另一個帳戶，並保留原有記錄。';
+
+  @override
+  String get historyImportTitle => '匯入訊息記錄';
+
+  @override
+  String get historyImportDescription => '選擇帳戶及要檢查的舊項目數量，從最近可用的項目開始。';
+
+  @override
+  String get historyImportLimit => '最多檢查';
+
+  @override
+  String get historyImportUnavailable => '帳戶無法使用';
+
+  @override
+  String get historyImportQueued => '等候開始';
+
+  @override
+  String get historyImportChecking => '正在檢查伺服器';
+
+  @override
+  String get historyImportSaving => '正在將訊息儲存至此裝置';
+
+  @override
+  String get historyImportMore => '還有更早的記錄';
+
+  @override
+  String get historyImportEmpty => '找不到更早的項目';
+
+  @override
+  String get historyImportExhausted => '已到達封存記錄的開頭';
+
+  @override
+  String get historyImportFailed => '匯入中斷。你可以從上次儲存的頁面重試。';
+
+  @override
+  String historyImportCounts(int checked, int limit, int added) {
+    return '已檢查 $checked 項（最多 $limit 項）· 已加入 $added 項';
+  }
+
+  @override
   String get emailHistoryImportTitle => '匯入電郵歷史';
 
   @override
@@ -19359,6 +19452,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailProviderOther => '其他／自訂網域';
+
+  @override
+  String get linkedXmppCredentialsRejected => '伺服器拒絕登入。請檢查帳戶地址及密碼。';
+
+  @override
+  String get emailPresetMismatch => '請選擇此網域的供應商或選擇自訂網域。';
+
+  @override
+  String emailPresetDomainError(String domain, String provider) {
+    return '$domain 與 $provider 的預設不符。請更改地址或選擇其他供應商。';
+  }
 
   @override
   String get emailChooseProvider => '選擇電郵服務供應商';

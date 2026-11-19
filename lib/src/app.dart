@@ -600,6 +600,9 @@ class _AxichatState extends State<Axichat> {
                             .endpointConfig;
                         final emailEnabled = endpointConfig.smtpEnabled;
                         return ConnectivityCubit(
+                          linkedXmpp: endpointConfig.xmppEnabled
+                              ? context.read<LinkedXmppAccountService>()
+                              : null,
                           xmppBase: context.read<XmppService>(),
                           emailEnabled: emailEnabled,
                           emailService: emailEnabled

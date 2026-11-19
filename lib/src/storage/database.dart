@@ -307,6 +307,10 @@ abstract interface class XmppDatabase implements Database {
     required String accountJid,
   });
 
+  Future<void> markLinkedXmppAccountAuthenticated({
+    required String principalJid,
+    required String accountJid,
+  });
   Future<void> saveLinkedXmppAccount(LinkedXmppAccount account);
 
   Future<void> deleteLinkedXmppAccount({
@@ -2265,6 +2269,24 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
+  Future<void> markLinkedXmppAccountAuthenticated({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    await (update(linkedXmppAccounts)..where(
+          (row) =>
+              row.principalJid.equals(principalJid) &
+              row.accountJid.equals(accountJid) &
+              row.authenticatedAt.isNull(),
+        ))
+        .write(
+          LinkedXmppAccountsCompanion(
+            authenticatedAt: Value(DateTime.timestamp()),
+          ),
+        );
+  }
+
+  @override
   Future<void> saveLinkedXmppAccount(LinkedXmppAccount account) async {
     final hostOverride = account.hostOverride?.trim();
     final portOverride = account.portOverride;
@@ -2289,6 +2311,7 @@ class XmppDrift extends _$XmppDrift
         portOverride: portOverride,
         endpointSecurity: account.endpointSecurity,
         linkedAt: account.linkedAt.toUtc(),
+        authenticatedAt: account.authenticatedAt,
       ),
     );
   }

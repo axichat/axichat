@@ -154,7 +154,8 @@ enum _NativeOperation {
   startIo(3),
   stopIo(4),
   removeAccount(5),
-  accountsBackgroundFetch(6);
+  accountsBackgroundFetch(6),
+  inboxHistory(7);
 
   const _NativeOperation(this.nativeValue);
 
@@ -1860,6 +1861,16 @@ class DeltaContextHandle implements ffi.Finalizable {
         _bindings.dc_array_unref(array);
       }
     }
+  }
+
+  Future<String> fetchInboxHistoryPage(int limit) async {
+    _ensureState(_opened, 'fetch Inbox history');
+    RangeError.checkValueInInterval(limit, 1, 200, 'limit');
+    final result = await _runNativeOperation(
+        _context.address, _NativeOperation.inboxHistory,
+        accounts: false, argument: limit);
+    if (!result.startsWith('{')) throw DeltaOperationException(result);
+    return result;
   }
 
   Future<int> maxMessageId() async {

@@ -196,7 +196,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       isMessageRequest: switch (chat.requestPlacement) {
         ChatRequestPlacement.requests => true,
         ChatRequestPlacement.chats => false,
-        null => !chat.knownSender && policy == UnknownSenderPolicy.requests,
+        null =>
+          !chat.providerInboxHistory &&
+              !chat.knownSender &&
+              policy == UnknownSenderPolicy.requests,
       },
     );
   }

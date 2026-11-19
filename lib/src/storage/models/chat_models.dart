@@ -477,6 +477,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     NotificationPreviewSetting? notificationPreviewSetting,
     ChatNotificationBehavior? notificationBehavior,
     ChatRequestPlacement? requestPlacement,
+    @Default(false) bool providerInboxHistory,
     @Default(false) bool knownSender,
     @Default(false) bool savedContact,
     @Default(true) bool hasNonSpamMessages,
@@ -530,6 +531,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(null) NotificationPreviewSetting? notificationPreviewSetting,
     @Default(null) ChatNotificationBehavior? notificationBehavior,
     @Default(null) ChatRequestPlacement? requestPlacement,
+    @Default(false) bool providerInboxHistory,
     @Default(false) bool knownSender,
     @Default(false) bool savedContact,
     @Default(true) bool hasNonSpamMessages,
@@ -596,7 +598,13 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
   const Chat._();
 
   bool allowsEmailRemoteImages({required bool globalEnabled}) =>
-      !spam && !isMessageRequest && (emailRemoteImagesEnabled ?? globalEnabled);
+      !spam &&
+      !isMessageRequest &&
+      (!providerInboxHistory ||
+          knownSender ||
+          requestPlacement == ChatRequestPlacement.chats ||
+          emailRemoteImagesEnabled == true) &&
+      (emailRemoteImagesEnabled ?? globalEnabled);
 
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -618,6 +626,9 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'spam': Variable<bool>(spam),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
+    if (providerInboxHistory) {
+      map['provider_inbox_history'] = const Variable<bool>(true);
+    }
     if (archiveSourceChatId != null) {
       map['archive_source_jid'] = Variable<String>(archiveSourceChatId!);
     }
@@ -705,6 +716,9 @@ class Chats extends Table {
   IntColumn get unreadCount => integer().withDefault(const Constant(0))();
 
   BoolColumn get open => boolean().withDefault(const Constant(false))();
+
+  BoolColumn get providerInboxHistory =>
+      boolean().withDefault(const Constant(false))();
 
   BoolColumn get muted => boolean().withDefault(const Constant(false))();
 

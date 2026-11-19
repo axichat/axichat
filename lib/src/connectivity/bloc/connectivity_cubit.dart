@@ -4,6 +4,12 @@
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
+import 'package:axichat/src/common/history_import.dart';
+import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/models/email_account.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
+import 'package:async/async.dart';
+import 'package:stream_transform/stream_transform.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -16,10 +22,12 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   ConnectivityCubit({
     required XmppBase xmppBase,
     required bool emailEnabled,
+    LinkedXmppAccountService? linkedXmpp,
     EmailService? emailService,
     Stream<NetworkAvailability>? networkAvailabilityStream,
     NetworkAvailability? initialNetworkAvailability,
-  }) : _xmppBase = xmppBase,
+  }) : _linkedXmpp = linkedXmpp,
+       _xmppBase = xmppBase,
        _emailEnabled = emailEnabled,
        _emailService = emailService,
        _networkAvailabilityStream =
@@ -116,6 +124,82 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
 
   final XmppBase _xmppBase;
   EmailService? _emailService;
+  final LinkedXmppAccountService? _linkedXmpp;
+
+  Stream<void> get historyChanges => stream.startWith(state).switchMap((_) {
+    final email = _emailService;
+    final linked = _linkedXmpp;
+    return StreamGroup.merge<void>([
+      Stream<void>.value(null),
+      if (_emailEnabled && email != null) ...[
+        email.historyImports.updates,
+        email.externalAccountsStream.map<void>((_) {}),
+      ],
+      if (linked != null) ...[
+        linked.historyImports.updates,
+        linked.statusStream.map<void>((_) {}),
+        linked.archiveDiscoveryPhaseStream.map<void>((_) {}),
+      ],
+    ]);
+  });
+
+  List<HistoryProgress> get historyProgress => [
+    if (_emailEnabled) ...?_emailService?.historyImports.progress,
+    if (_linkedXmpp case final linked?) ...linked.historyImports.progress,
+  ];
+
+  Map<HistorySource, bool> get historySources {
+    final email = _emailService;
+    final linked = _linkedXmpp;
+    final principal = _xmppBase.myJid;
+    return {
+      if (linked != null && principal != null)
+        HistorySource(MessageTransport.xmpp, principal):
+            state is ConnectivityConnected,
+      if (linked != null)
+        for (final e in linked.statuses.entries)
+          HistorySource(
+            MessageTransport.xmpp,
+            e.key,
+          ): linked.archiveDiscoveryPhases[e.key]?.needsRecentWindow == false &&
+              (e.value == LinkedXmppAccountStatus.connected ||
+                  e.value == LinkedXmppAccountStatus.encryptionUnavailable),
+      if (_emailEnabled && email != null) ...{
+        if (email.activeAccount case final account?)
+          HistorySource(MessageTransport.email, account.address):
+              email.hasActiveSession,
+        for (final account in email.externalAccounts.accounts)
+          HistorySource(
+            MessageTransport.email,
+            account.address,
+          ): switch (account.status) {
+            ExternalEmailAccountStatus.configured ||
+            ExternalEmailAccountStatus.connected => true,
+            _ => false,
+          },
+      },
+    };
+  }
+
+  Future<void> importHistory(HistorySource source, int limit) async {
+    if (historySources[source] != true) throw const HistoryImportUnavailable();
+    switch (source.transport) {
+      case MessageTransport.xmpp:
+        await _linkedXmpp!.importHistory(source.address, limit);
+      case MessageTransport.email:
+        await _emailService!.importInboxHistory(source.address, limit);
+    }
+  }
+
+  void dismissHistory(HistorySource source) {
+    switch (source.transport) {
+      case MessageTransport.xmpp:
+        _linkedXmpp?.historyImports.dismiss(source);
+      case MessageTransport.email:
+        _emailService?.historyImports.dismiss(source);
+    }
+  }
+
   bool _emailEnabled;
   final Stream<NetworkAvailability> _networkAvailabilityStream;
   final bool _ownsNetworkAvailabilityService;

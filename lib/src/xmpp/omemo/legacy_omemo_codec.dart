@@ -43,6 +43,18 @@ final class LegacyOmemoCodec {
       encrypted.xmlns == namespace &&
       encrypted.findTags('payload').isEmpty;
 
+  bool isProtocolOnlyArchiveStanza(
+    mox.Stanza stanza, {
+    required bool Function(String)? isMucJid,
+  }) {
+    final encrypted = stanza.firstTag('encrypted', xmlns: namespace);
+    if (encrypted == null) return false;
+    if (stanza.type == 'groupchat' || isKeyTransport(encrypted)) return true;
+    final from = stanza.from;
+    if (from == null || !mox.JID.isValidJID(from)) return false;
+    return isMucJid?.call(mox.JID.fromString(from).toBare().toString()) == true;
+  }
+
   LegacyOmemoEnvelope decode(mox.XMLNode encrypted) {
     if (encrypted.tag != 'encrypted' || encrypted.xmlns != namespace) {
       throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);

@@ -47,8 +47,16 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
   _archiveDiscoveryPhaseSubscription;
   final Set<Future<void>> _outstandingOperations = <Future<void>>{};
 
+  Completer<void>? _saveCancellation;
+
+  void cancelSave() {
+    final pending = _saveCancellation;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
   @override
   Future<void> close() async {
+    cancelSave();
     while (_outstandingOperations.isNotEmpty) {
       await Future.wait<void>(_outstandingOperations.toList(growable: false));
     }
@@ -73,6 +81,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
       principalJid: state.principalJid,
       accountJid: accountJid,
       password: password,
+      callerCancellation: _saveCancellation,
       rememberPassword: rememberPassword,
       hostOverride: hostOverride,
       portOverride: portOverride,
@@ -94,6 +103,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
       principalJid: state.principalJid,
       accountJid: accountJid,
       password: password,
+      callerCancellation: _saveCancellation,
       rememberPassword: rememberPassword,
       hostOverride: hostOverride,
       portOverride: portOverride,
@@ -167,6 +177,10 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     required String accountJid,
     required Future<void> Function() run,
   }) => _trackOperation(() async {
+    if (state.busy) return false;
+    if (operation == LinkedXmppAccountOperation.saving) {
+      _saveCancellation = Completer<void>();
+    }
     emit(
       state.copyWith(
         operation: operation,
@@ -181,6 +195,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     } on LinkedXmppAccountException catch (error) {
       failure = error.reason;
     } finally {
+      _saveCancellation = null;
       if (failure == null) {
         emit(
           state.copyWith(

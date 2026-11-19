@@ -1750,7 +1750,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailLoadTimedOutEmptyMessages.
   ///
   /// In en, this message translates to:
-  /// **'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import email history in Settings → Data.'**
+  /// **'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import message history in Settings → Data.'**
   String get chatEmailLoadTimedOutEmptyMessages;
 
   /// No description provided for @chatComposerEmailHint.
@@ -10169,6 +10169,84 @@ abstract class AppLocalizations {
   /// **'Import contacts'**
   String get emailContactsImportTitle;
 
+  /// No description provided for @historyCorrectAccountAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the address links a separate account and keeps the original history.'**
+  String get historyCorrectAccountAddress;
+
+  /// No description provided for @historyImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import message history'**
+  String get historyImportTitle;
+
+  /// No description provided for @historyImportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an account and how many older entries to check, starting with the most recent available.'**
+  String get historyImportDescription;
+
+  /// No description provided for @historyImportLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Check up to'**
+  String get historyImportLimit;
+
+  /// No description provided for @historyImportUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Account unavailable'**
+  String get historyImportUnavailable;
+
+  /// No description provided for @historyImportQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to start'**
+  String get historyImportQueued;
+
+  /// No description provided for @historyImportChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the server'**
+  String get historyImportChecking;
+
+  /// No description provided for @historyImportSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving messages on this device'**
+  String get historyImportSaving;
+
+  /// No description provided for @historyImportMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More history is available'**
+  String get historyImportMore;
+
+  /// No description provided for @historyImportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No older entries found'**
+  String get historyImportEmpty;
+
+  /// No description provided for @historyImportExhausted.
+  ///
+  /// In en, this message translates to:
+  /// **'Reached the beginning of the archive'**
+  String get historyImportExhausted;
+
+  /// No description provided for @historyImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import interrupted. You can retry from the last saved page.'**
+  String get historyImportFailed;
+
+  /// No description provided for @historyImportCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked {checked} of up to {limit} · Added {added}'**
+  String historyImportCounts(int checked, int limit, int added);
+
   /// No description provided for @emailHistoryImportTitle.
   ///
   /// In en, this message translates to:
@@ -17100,6 +17178,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other / custom domain'**
   String get emailProviderOther;
+
+  /// No description provided for @linkedXmppCredentialsRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected sign-in. Check the account address and password.'**
+  String get linkedXmppCredentialsRejected;
+
+  /// No description provided for @emailPresetMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the provider for this email domain or select Other / custom domain.'**
+  String get emailPresetMismatch;
+
+  /// No description provided for @emailPresetDomainError.
+  ///
+  /// In en, this message translates to:
+  /// **'{domain} doesn’t match the {provider} preset. Change the address or choose another provider.'**
+  String emailPresetDomainError(String domain, String provider);
 
   /// No description provided for @emailChooseProvider.
   ///

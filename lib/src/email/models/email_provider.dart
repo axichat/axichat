@@ -52,7 +52,7 @@ enum ExternalEmailProvider {
   final String helpUrl;
 
   List<String> get addressDomainSuggestions => switch (this) {
-    gmail => const ['gmail.com'],
+    gmail => const ['gmail.com', 'googlemail.com'],
     fastmail => const ['fastmail.com'],
     yahoo => const ['yahoo.com'],
     aol => const ['aol.com'],
@@ -66,8 +66,35 @@ enum ExternalEmailProvider {
     mailbox => const ['mailbox.org'],
     startMail => const ['startmail.com'],
     runbox => const ['runbox.com'],
-    purelymail || microsoft || other => const [],
+    purelymail => const [
+      'purelymail.com',
+      'cheapermail.com',
+      'placeq.com',
+      'rethinkmail.com',
+      'worldofmail.com',
+    ],
+    microsoft || other => const [],
   };
+
+  bool acceptsAddressDomain(String address) =>
+      this == other ||
+      addressDomainSuggestions.contains(
+        addressDomainPart(address)?.toLowerCase(),
+      );
+
+  String validateAddress(String address) {
+    final normalized = normalizedAddressValue(address);
+    if (normalized == null || !normalized.isValidEmailAddress) {
+      throw ExternalEmailAccountFailure.invalidAddress;
+    }
+    if (this == microsoft || isMicrosoftAddress(normalized)) {
+      throw ExternalEmailAccountFailure.unsupported;
+    }
+    if (!acceptsAddressDomain(normalized)) {
+      throw ExternalEmailAccountFailure.providerDomainMismatch;
+    }
+    return normalized;
+  }
 
   static const configKey = 'ui.axichat.email_provider';
   static const modeConfigKey = 'ui.axichat.email_setup_mode';
@@ -123,13 +150,7 @@ enum ExternalEmailProvider {
   }
 
   ExternalEmailSettings settingsFor(String address) {
-    final normalized = normalizedAddressValue(address);
-    if (normalized == null || !normalized.isValidEmailAddress) {
-      throw ExternalEmailAccountFailure.invalidAddress;
-    }
-    if (this == microsoft || isMicrosoftAddress(normalized)) {
-      throw ExternalEmailAccountFailure.unsupported;
-    }
+    final normalized = validateAddress(address);
     if (this == other) return const ExternalEmailSettings.unconfigured();
     final (imapHost, smtpHost, smtpPort) = switch (this) {
       gmail => ('imap.gmail.com', 'smtp.gmail.com', 465),

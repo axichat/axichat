@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/transport.dart';
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
@@ -1168,7 +1170,7 @@ String _resolveOperationLabel(
   };
 }
 
-class EmailHistoryImportOperationOverlay extends StatelessWidget {
+class EmailHistoryImportOperationOverlay extends StatefulWidget {
   const EmailHistoryImportOperationOverlay({
     super.key,
     this.extraBottomInset = 0,
@@ -1178,70 +1180,89 @@ class EmailHistoryImportOperationOverlay extends StatelessWidget {
   final bool inline;
 
   @override
-  Widget build(BuildContext context) {
-    final email = context.select(
-      (ConnectivityCubit cubit) => cubit.state.emailState,
-    );
-    final accountAddresses = email.historyImportAccountAddresses;
-    if (!email.historyImportPromptStatus.isImporting &&
-        accountAddresses.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final notice = IgnorePointer(
-      child: ConstrainedBox(
+  State<EmailHistoryImportOperationOverlay> createState() =>
+      _HistoryOverlayState();
+}
+
+class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
+  late final changes = context.read<ConnectivityCubit>().historyChanges;
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: changes,
+    builder: (context, _) {
+      final operations = context.watch<ConnectivityCubit>().historyProgress;
+      if (operations.isEmpty) return const SizedBox.shrink();
+      final notice = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
-        child: InBoundsFadeScale(
-          child: AxiModalSurface(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AxiProgressIndicator(color: context.colorScheme.primary),
-                  SizedBox(width: context.spacing.s),
-                  Flexible(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        child: AxiModalSurface(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final progress in operations)
+                  Padding(
+                    padding: EdgeInsets.all(context.spacing.s),
+                    child: Row(
                       children: [
-                        Text(
-                          context.l10n.emailSyncMessageHistorySyncing,
-                          style: context.textTheme.p,
+                        if (progress.busy) ...[
+                          const AxiProgressIndicator(),
+                          SizedBox(width: context.spacing.s),
+                        ],
+                        Expanded(
+                          child: AxiListButton(
+                            onPressed: () => showHistoryImport(
+                              context,
+                              source: progress.source,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${progress.source.transport.label} · ${progress.source.address}',
+                                  style: context.textTheme.small,
+                                ),
+                                HistoryProgressText(progress: progress),
+                              ],
+                            ),
+                          ),
                         ),
-                        for (final address in accountAddresses)
-                          Text(address, style: context.textTheme.small),
+                        if (!progress.busy)
+                          AxiIconButton(
+                            iconData: Icons.close,
+                            semanticLabel: context.l10n.commonClose,
+                            tooltip: context.l10n.commonClose,
+                            onPressed: () => context
+                                .read<ConnectivityCubit>()
+                                .dismissHistory(progress.source),
+                          ),
                       ],
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         ),
-      ),
-    );
-    if (inline) {
-      return Padding(
-        padding: EdgeInsets.only(top: context.spacing.s),
-        child: notice,
       );
-    }
-    return Align(
-      alignment: Alignment.bottomLeft,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: context.spacing.m,
-          right: context.spacing.m,
-          bottom:
-              context.spacing.l +
-              MediaQuery.viewInsetsOf(context).bottom +
-              extraBottomInset,
+      if (widget.inline) {
+        return Padding(
+          padding: EdgeInsets.only(top: context.spacing.s),
+          child: notice,
+        );
+      }
+      return Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: context.spacing.m,
+            right: context.spacing.m,
+            bottom:
+                context.spacing.l +
+                MediaQuery.viewInsetsOf(context).bottom +
+                widget.extraBottomInset,
+          ),
+          child: notice,
         ),
-        child: notice,
-      ),
-    );
-  }
+      );
+    },
+  );
 }

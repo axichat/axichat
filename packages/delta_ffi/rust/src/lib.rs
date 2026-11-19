@@ -256,7 +256,10 @@ pub unsafe extern "C" fn axichat_dc_context_prepare_operation(
     let Some(context_ref) = context.as_ref() else {
         return 0;
     };
-    if !matches!(kind, 1..=4) || (kind == 1 && argument <= 2) {
+    if !matches!(kind, 1..=4 | 7)
+        || (kind == 7 && !(1..=200).contains(&argument))
+        || (kind == 1 && argument <= 2)
+    {
         return 0;
     }
     _prepare_native_operation(
@@ -378,6 +381,15 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                     _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
                 };
                 if fetched { "1" } else { "0" }.to_string()
+            }
+            (_NativeOperationResource::Context(context), 7) => {
+                tokio::select! {
+                    biased;
+                    _ = cancellation.signal.notified() => "Canceled".to_string(),
+                    result = deltachat_core::inbox_history_page(context, operation.argument as u32) =>
+                        match result { Ok(page) => page.to_string(), Err(err) => format!("Inbox history fetch failed: {err:#}") },
+                    _ = tokio::time::sleep(Duration::from_secs(90)) => "Inbox history fetch timed out".to_string(),
+                }
             }
             (_NativeOperationResource::Context(context), 2) => {
                 #[allow(deprecated)]

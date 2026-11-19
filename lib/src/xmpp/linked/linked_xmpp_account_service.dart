@@ -2,8 +2,11 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/history_import.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/storage/credential_store.dart';
@@ -13,6 +16,7 @@ import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:logging/logging.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 part 'linked_xmpp_session.dart';
@@ -47,6 +51,8 @@ enum LinkedXmppAccountFailure {
   invalidEndpoint,
   credentialStorage,
   authentication,
+  certificate,
+  timeout,
   connection,
   mamUnsupported,
   archive,
@@ -294,10 +300,51 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     _historySessions.remove(normalizedSessionId);
   }
 
+  final historyImports = HistoryImports();
+
+  Future<void> importHistory(String accountJid, int limit) {
+    final principal = _principalJid;
+    if (principal == null ||
+        (accountJid != principal &&
+            (_archiveDiscoveryPhases[accountJid] == null ||
+                _archiveDiscoveryPhases[accountJid]!.needsRecentWindow))) {
+      throw const HistoryImportUnavailable();
+    }
+    return historyImports.import(
+      source: HistorySource(MessageTransport.xmpp, accountJid),
+      limit: limit,
+      fetch: (size, saving) async {
+        try {
+          _ensureActivePrincipal(principal);
+          final page = accountJid == principal
+              ? await _principalService.importPrincipalHistoryPage(
+                  accountJid,
+                  size,
+                )
+              : await loadOlderConversations(
+                  principalJid: principal,
+                  accountJid: accountJid,
+                  pageSize: size,
+                );
+          _ensureActivePrincipal(principal);
+          return HistoryPage(page.checked, page.added, page.complete);
+        } on LinkedXmppAccountException {
+          throw const HistoryImportUnavailable();
+        } on XmppException {
+          throw const HistoryImportUnavailable();
+        } on TimeoutException {
+          throw const HistoryImportUnavailable();
+        }
+      },
+    );
+  }
+
   Future<MamPageResult> loadOlderConversations({
     required String principalJid,
     required String accountJid,
+    int pageSize = _archiveDiscoveryPageSize,
   }) async {
+    RangeError.checkValueInInterval(pageSize, 1, _archiveDiscoveryPageSize);
     final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
     final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
     late final _LinkedXmppSession linkedSession;
@@ -306,7 +353,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       linkedSession = _archiveSessionFor(normalizedAccountJid);
     });
     final result = await linkedSession.loadOlderConversations(
-      pageSize: _archiveDiscoveryPageSize,
+      pageSize: pageSize,
     );
     await _operations.run(() async {
       _ensureActivePrincipal(normalizedPrincipalJid);
@@ -512,21 +559,125 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     unawaited(_pumpAccountChanges(iterator));
   });
 
-  Future<void> setForeground(bool foreground) => _operations.run(() async {
-    _ensureNotClosed();
-    _foreground = foreground;
-    if (_lifecycle != _LinkedXmppAccountLifecycle.active) {
-      return;
-    }
-    await _reconcileFromDatabaseLocked();
-  });
+  Future<void> setForeground(bool foreground) {
+    if (!foreground) cancelVerification();
+    return _operations.run(() async {
+      _ensureNotClosed();
+      _foreground = foreground;
+      if (_lifecycle != _LinkedXmppAccountLifecycle.active) {
+        return;
+      }
+      await _reconcileFromDatabaseLocked();
+    });
+  }
 
-  Future<void> deactivate() => _operations.run(
-    () => _deactivateLocked(
-      clearSessionPasswords: true,
-      clearCredentialPolicy: true,
-    ),
-  );
+  Future<void> deactivate() {
+    cancelVerification();
+    return _operations.run(
+      () => _deactivateLocked(
+        clearSessionPasswords: true,
+        clearCredentialPolicy: true,
+      ),
+    );
+  }
+
+  Completer<void> _verificationCancellation = Completer<void>();
+
+  void cancelVerification() {
+    _verificationCancellation.complete();
+    _verificationCancellation = Completer<void>();
+  }
+
+  Future<void> _verifyCredentials(
+    LinkedXmppAccount account,
+    String password,
+    Completer<void> cancellation,
+    Completer<void>? callerCancellation,
+  ) async {
+    _ensureActivePrincipal(account.principalJid);
+    if (cancellation.isCompleted ||
+        callerCancellation?.isCompleted == true ||
+        !_foreground) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    final connection = await _buildConnection();
+    try {
+      await _LinkedXmppSession.configureLogin(connection, account, password);
+      if (cancellation.isCompleted || callerCancellation?.isCompleted == true) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.connection,
+        );
+      }
+      final result = await Future.any([
+        connection.connect(
+          shouldReconnect: false,
+          waitForConnection: true,
+          waitUntilLogin: true,
+          enableReconnectOnSuccess: false,
+        ),
+        if (callerCancellation != null)
+          callerCancellation.future.then(
+            (_) => throw const LinkedXmppAccountException(
+              LinkedXmppAccountFailure.connection,
+            ),
+          ),
+        cancellation.future.then(
+          (_) => throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.connection,
+          ),
+        ),
+      ]).timeout(_LinkedXmppSession._connectTimeout);
+      if (result.isType<mox.XmppError>()) {
+        final error = result.get<mox.XmppError>();
+        throw LinkedXmppAccountException(_verificationFailure(error), error);
+      }
+      if (!result.get<bool>()) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.authentication,
+        );
+      }
+    } on TimeoutException {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.timeout);
+    } on HandshakeException {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.certificate,
+      );
+    } on SocketException {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    } finally {
+      try {
+        await connection.disableReconnectAndQuiesce();
+        await connection.dispose();
+      } finally {
+        await connection.socketWrapper.closeStreams();
+      }
+    }
+    if (cancellation.isCompleted || callerCancellation?.isCompleted == true) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    _ensureActivePrincipal(account.principalJid);
+  }
+
+  LinkedXmppAccountFailure _verificationFailure(mox.XmppError error) {
+    if (_LinkedXmppSession._isAuthenticationError(error)) {
+      return LinkedXmppAccountFailure.authentication;
+    }
+    if (error is mox.NegotiatorReturnedError) {
+      return _verificationFailure(error.error);
+    }
+    if (error is mox.TimeoutError) return LinkedXmppAccountFailure.timeout;
+    if (error is mox.StartTLSFailedError ||
+        (error is mox.SocketError && error.event.error is HandshakeException)) {
+      return LinkedXmppAccountFailure.certificate;
+    }
+    return LinkedXmppAccountFailure.connection;
+  }
 
   Future<void> addAccount({
     required String principalJid,
@@ -536,65 +687,76 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     String? hostOverride,
     int? portOverride,
     LinkedXmppEndpointSecurity? endpointSecurity,
-  }) => _operations.run(() async {
-    _ensureNotClosed();
-    if (validatedAccountAddress(accountJid) == null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.invalidAccountJid,
+    Completer<void>? callerCancellation,
+  }) {
+    final cancellation = _verificationCancellation;
+    return _operations.run(() async {
+      _ensureNotClosed();
+      if (validatedAccountAddress(accountJid) == null) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.invalidAccountJid,
+        );
+      }
+      final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
+      final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
+      if (normalizedPrincipalJid == normalizedAccountJid) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.principalAccountCannotBeLinked,
+        );
+      }
+      final normalizedPassword = _requiredPassword(password);
+      final endpoint = _validateEndpoint(
+        hostOverride: hostOverride,
+        portOverride: portOverride,
+        endpointSecurity: endpointSecurity,
       );
-    }
-    final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
-    final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
-    if (normalizedPrincipalJid == normalizedAccountJid) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.principalAccountCannotBeLinked,
+      final database = await _principalService.database;
+      if (await database.getLinkedXmppAccount(
+            principalJid: normalizedPrincipalJid,
+            accountJid: normalizedAccountJid,
+          ) !=
+          null) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.accountAlreadyLinked,
+        );
+      }
+
+      final account = LinkedXmppAccount(
+        principalJid: normalizedPrincipalJid,
+        accountJid: normalizedAccountJid,
+        enabled: true,
+        hostOverride: endpoint.host,
+        portOverride: endpoint.port,
+        endpointSecurity: endpoint.security,
+        linkedAt: DateTime.timestamp(),
+        authenticatedAt: DateTime.timestamp(),
       );
-    }
-    final normalizedPassword = _requiredPassword(password);
-    final endpoint = _validateEndpoint(
-      hostOverride: hostOverride,
-      portOverride: portOverride,
-      endpointSecurity: endpointSecurity,
-    );
-    final database = await _principalService.database;
-    if (await database.getLinkedXmppAccount(
+      await _verifyCredentials(
+        account,
+        normalizedPassword,
+        cancellation,
+        callerCancellation,
+      );
+      await database.saveLinkedXmppAccount(account);
+      try {
+        await _storePasswordLocked(
           principalJid: normalizedPrincipalJid,
           accountJid: normalizedAccountJid,
-        ) !=
-        null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.accountAlreadyLinked,
-      );
-    }
-
-    final account = LinkedXmppAccount(
-      principalJid: normalizedPrincipalJid,
-      accountJid: normalizedAccountJid,
-      enabled: true,
-      hostOverride: endpoint.host,
-      portOverride: endpoint.port,
-      endpointSecurity: endpoint.security,
-      linkedAt: DateTime.timestamp(),
-    );
-    await database.saveLinkedXmppAccount(account);
-    try {
-      await _storePasswordLocked(
-        principalJid: normalizedPrincipalJid,
-        accountJid: normalizedAccountJid,
-        password: normalizedPassword,
-        rememberPassword: rememberPassword,
-      );
-      await _principalService.applyCachedLinkedConversationAnnotations(
-        accountJid: normalizedAccountJid,
-      );
-    } on LinkedXmppAccountException {
-      await database.deleteLinkedXmppAccount(
-        principalJid: normalizedPrincipalJid,
-        accountJid: normalizedAccountJid,
-      );
-      rethrow;
-    }
-  });
+          password: normalizedPassword,
+          rememberPassword: rememberPassword,
+        );
+        await _principalService.applyCachedLinkedConversationAnnotations(
+          accountJid: normalizedAccountJid,
+        );
+      } on LinkedXmppAccountException {
+        await database.deleteLinkedXmppAccount(
+          principalJid: normalizedPrincipalJid,
+          accountJid: normalizedAccountJid,
+        );
+        rethrow;
+      }
+    });
+  }
 
   Future<void> updateAccount({
     required String principalJid,
@@ -604,123 +766,145 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     String? hostOverride,
     int? portOverride,
     LinkedXmppEndpointSecurity? endpointSecurity,
-  }) => _operations.run(() async {
-    _ensureNotClosed();
-    if (validatedAccountAddress(accountJid) == null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.invalidAccountJid,
-      );
-    }
-    final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
-    final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
-    final endpoint = _validateEndpoint(
-      hostOverride: hostOverride,
-      portOverride: portOverride,
-      endpointSecurity: endpointSecurity,
-    );
-    final database = await _principalService.database;
-    final existing = await database.getLinkedXmppAccount(
-      principalJid: normalizedPrincipalJid,
-      accountJid: normalizedAccountJid,
-    );
-    if (existing == null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.accountNotFound,
-      );
-    }
-
-    final passwordKey = linkedXmppPasswordCredentialKey(
-      principalJid: normalizedPrincipalJid,
-      accountJid: normalizedAccountJid,
-    );
-    final previousStoredPassword = await _readCredentialValue(passwordKey);
-    final hadSessionPassword = _sessionPasswords.containsKey(
-      normalizedAccountJid,
-    );
-    final previousSessionPassword = _sessionPasswords[normalizedAccountJid];
-    String? resolvedPassword;
-    bool? resolvedRememberPassword;
-    if (password != null) {
-      resolvedPassword = _requiredPassword(password);
-      resolvedRememberPassword =
-          rememberPassword ??
-          (_persistCredentials == true &&
-              previousStoredPassword?.isNotEmpty == true);
-    } else if (rememberPassword != null) {
-      resolvedPassword = previousSessionPassword;
-      if (resolvedPassword?.isNotEmpty != true &&
-          previousStoredPassword?.isNotEmpty == true) {
-        resolvedPassword = previousStoredPassword;
-      }
-      if (resolvedPassword == null && rememberPassword) {
+    Completer<void>? callerCancellation,
+  }) {
+    final cancellation = _verificationCancellation;
+    return _operations.run(() async {
+      _ensureNotClosed();
+      if (validatedAccountAddress(accountJid) == null) {
         throw const LinkedXmppAccountException(
-          LinkedXmppAccountFailure.passwordRequired,
+          LinkedXmppAccountFailure.invalidAccountJid,
         );
       }
-      resolvedRememberPassword = rememberPassword;
-    }
+      final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
+      final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
+      final endpoint = _validateEndpoint(
+        hostOverride: hostOverride,
+        portOverride: portOverride,
+        endpointSecurity: endpointSecurity,
+      );
+      final database = await _principalService.database;
+      final existing = await database.getLinkedXmppAccount(
+        principalJid: normalizedPrincipalJid,
+        accountJid: normalizedAccountJid,
+      );
+      if (existing == null) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.accountNotFound,
+        );
+      }
 
-    await database.saveLinkedXmppAccount(
-      LinkedXmppAccount(
-        principalJid: existing.principalJid,
-        accountJid: existing.accountJid,
-        enabled: existing.enabled,
-        hostOverride: endpoint.host,
-        portOverride: endpoint.port,
-        endpointSecurity: endpoint.security,
-        linkedAt: existing.linkedAt,
-      ),
-    );
-    if (resolvedRememberPassword == null) return;
-    try {
-      if (resolvedPassword == null) {
-        if (!await _credentialStore.delete(key: passwordKey)) {
+      final passwordKey = linkedXmppPasswordCredentialKey(
+        principalJid: normalizedPrincipalJid,
+        accountJid: normalizedAccountJid,
+      );
+      final previousStoredPassword = await _readCredentialValue(passwordKey);
+      final hadSessionPassword = _sessionPasswords.containsKey(
+        normalizedAccountJid,
+      );
+      final previousSessionPassword = _sessionPasswords[normalizedAccountJid];
+      String? resolvedPassword;
+      bool? resolvedRememberPassword;
+      if (password != null) {
+        resolvedPassword = _requiredPassword(password);
+        resolvedRememberPassword =
+            rememberPassword ??
+            (_persistCredentials == true &&
+                previousStoredPassword?.isNotEmpty == true);
+      } else if (rememberPassword != null) {
+        resolvedPassword = previousSessionPassword;
+        if (resolvedPassword?.isNotEmpty != true &&
+            previousStoredPassword?.isNotEmpty == true) {
+          resolvedPassword = previousStoredPassword;
+        }
+        if (resolvedPassword == null && rememberPassword) {
+          throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.passwordRequired,
+          );
+        }
+        resolvedRememberPassword = rememberPassword;
+      }
+
+      var edited = existing.copyWith(
+        hostOverride: Value(endpoint.host),
+        portOverride: Value(endpoint.port),
+        endpointSecurity: Value(endpoint.security),
+      );
+      if (password != null ||
+          existing.hostOverride != endpoint.host ||
+          existing.portOverride != endpoint.port ||
+          existing.endpointSecurity != endpoint.security) {
+        final candidate =
+            password ??
+            await _readPasswordLocked(
+              principalJid: normalizedPrincipalJid,
+              accountJid: normalizedAccountJid,
+            );
+        if (candidate == null) {
+          throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.passwordRequired,
+          );
+        }
+        await _verifyCredentials(
+          edited,
+          candidate,
+          cancellation,
+          callerCancellation,
+        );
+        edited = edited.copyWith(authenticatedAt: Value(DateTime.timestamp()));
+      }
+      await database.saveLinkedXmppAccount(edited);
+      if (resolvedRememberPassword == null) return;
+      try {
+        if (resolvedPassword == null) {
+          if (!await _credentialStore.delete(key: passwordKey)) {
+            throw const LinkedXmppAccountException(
+              LinkedXmppAccountFailure.credentialStorage,
+            );
+          }
+          _sessionPasswords.remove(normalizedAccountJid);
+        } else {
+          await _storePasswordLocked(
+            principalJid: normalizedPrincipalJid,
+            accountJid: normalizedAccountJid,
+            password: resolvedPassword,
+            rememberPassword: resolvedRememberPassword,
+          );
+        }
+      } on LinkedXmppAccountException {
+        await database.saveLinkedXmppAccount(existing);
+        final credentialRestored = previousStoredPassword == null
+            ? await _credentialStore.delete(key: passwordKey)
+            : await _credentialStore.write(
+                key: passwordKey,
+                value: previousStoredPassword,
+              );
+        if (hadSessionPassword) {
+          _sessionPasswords[normalizedAccountJid] = previousSessionPassword!;
+        } else {
+          _sessionPasswords.remove(normalizedAccountJid);
+        }
+        if (!credentialRestored) {
+          _setPasswordPersistence(
+            normalizedAccountJid,
+            LinkedXmppPasswordPersistence.unavailable,
+          );
           throw const LinkedXmppAccountException(
             LinkedXmppAccountFailure.credentialStorage,
           );
         }
-        _sessionPasswords.remove(normalizedAccountJid);
-      } else {
-        await _storePasswordLocked(
-          principalJid: normalizedPrincipalJid,
-          accountJid: normalizedAccountJid,
-          password: resolvedPassword,
-          rememberPassword: resolvedRememberPassword,
-        );
-      }
-    } on LinkedXmppAccountException {
-      await database.saveLinkedXmppAccount(existing);
-      final credentialRestored = previousStoredPassword == null
-          ? await _credentialStore.delete(key: passwordKey)
-          : await _credentialStore.write(
-              key: passwordKey,
-              value: previousStoredPassword,
-            );
-      if (hadSessionPassword) {
-        _sessionPasswords[normalizedAccountJid] = previousSessionPassword!;
-      } else {
-        _sessionPasswords.remove(normalizedAccountJid);
-      }
-      if (!credentialRestored) {
         _setPasswordPersistence(
           normalizedAccountJid,
-          LinkedXmppPasswordPersistence.unavailable,
+          previousStoredPassword != null
+              ? LinkedXmppPasswordPersistence.remembered
+              : hadSessionPassword
+              ? LinkedXmppPasswordPersistence.sessionOnly
+              : LinkedXmppPasswordPersistence.missing,
         );
-        throw const LinkedXmppAccountException(
-          LinkedXmppAccountFailure.credentialStorage,
-        );
+        rethrow;
       }
-      _setPasswordPersistence(
-        normalizedAccountJid,
-        previousStoredPassword != null
-            ? LinkedXmppPasswordPersistence.remembered
-            : hadSessionPassword
-            ? LinkedXmppPasswordPersistence.sessionOnly
-            : LinkedXmppPasswordPersistence.missing,
-      );
-      rethrow;
-    }
-  });
+    });
+  }
 
   Future<void> setEnabled({
     required String principalJid,
@@ -749,6 +933,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         portOverride: existing.portOverride,
         endpointSecurity: existing.endpointSecurity,
         linkedAt: existing.linkedAt,
+        authenticatedAt: existing.authenticatedAt,
       ),
     );
   });
@@ -818,6 +1003,9 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
               accountJid: normalizedAccountJid,
             );
           }
+          historyImports.forget(
+            HistorySource(MessageTransport.xmpp, normalizedAccountJid),
+          );
           _principalService.releaseLegacyOmemoEngineForAccount(
             principalJid: normalizedPrincipalJid,
             accountJid: normalizedAccountJid,
@@ -833,6 +1021,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
               portOverride: account.portOverride,
               endpointSecurity: account.endpointSecurity,
               linkedAt: account.linkedAt,
+              authenticatedAt: account.authenticatedAt,
             ),
           );
           _setPasswordPersistence(
@@ -922,19 +1111,22 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         }
       });
 
-  Future<void> close() => _operations.run(() async {
-    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
-      return;
-    }
-    await _deactivateLocked(
-      clearSessionPasswords: true,
-      clearCredentialPolicy: true,
-    );
-    _lifecycle = _LinkedXmppAccountLifecycle.closed;
-    await _statusController.close();
-    await _passwordPersistenceController.close();
-    await _archiveDiscoveryPhaseController.close();
-  });
+  Future<void> close() {
+    cancelVerification();
+    return _operations.run(() async {
+      if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
+        return;
+      }
+      await _deactivateLocked(
+        clearSessionPasswords: true,
+        clearCredentialPolicy: true,
+      );
+      _lifecycle = _LinkedXmppAccountLifecycle.closed;
+      await _statusController.close();
+      await _passwordPersistenceController.close();
+      await _archiveDiscoveryPhaseController.close();
+    });
+  }
 
   Future<void> _pumpAccountChanges(
     StreamIterator<List<LinkedXmppAccount>> iterator,
@@ -1144,6 +1336,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     buildEncryptionManagers: _buildEncryptionManagers,
     onStatus: onStatus,
     onBlockingAvailabilityChanged: _emitStatuses,
+    historyImports: historyImports,
     onMamSyncState: (state) =>
         _setArchiveDiscoveryPhase(account.accountJid, state.phase),
   );
@@ -1199,6 +1392,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     required bool clearSessionPasswords,
     required bool clearCredentialPolicy,
   }) async {
+    historyImports.clear();
     _lifecycle = _LinkedXmppAccountLifecycle.inactive;
     final iterator = _accountIterator;
     _accountIterator = null;

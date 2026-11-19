@@ -2077,6 +2077,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _invoke<List<int>>('getFreshMessageIds', {'accountId': accountId});
 
   @override
+  Future<String> fetchInboxHistoryPage({
+    required int accountId,
+    required int limit,
+  }) => _invoke<String>('fetchInboxHistoryPage', {
+    'accountId': accountId,
+    'limit': limit,
+  });
+
+  @override
   Future<int> maxMessageId({int? accountId}) =>
       _invoke<int>('maxMessageId', {'accountId': accountId});
 
@@ -2958,6 +2967,11 @@ final class _EmailDeltaWorkerServer {
       case 'getFreshMessageIds':
         return _transport.getFreshMessageIds(
           accountId: payload['accountId'] as int?,
+        );
+      case 'fetchInboxHistoryPage':
+        return _transport.fetchInboxHistoryPage(
+          accountId: payload['accountId'] as int,
+          limit: payload['limit'] as int,
         );
       case 'maxMessageId':
         return _transport.maxMessageId(accountId: payload['accountId'] as int?);

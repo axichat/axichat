@@ -42,6 +42,7 @@ enum LinkedXmppMessageDelivery {
 }
 
 enum LinkedXmppIngestionOutcome {
+  insertedMessage,
   durableMessage,
   durableMutation,
   protocolOnly,
@@ -935,12 +936,16 @@ class MamPageResult {
     this.firstId,
     this.lastId,
     this.count,
+    this.checked = 0,
+    this.added = 0,
   });
 
   final bool complete;
   final String? firstId;
   final String? lastId;
   final int? count;
+  final int checked;
+  final int added;
 }
 
 final class _ChatMamSession {
@@ -6149,6 +6154,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
 
+    var inserted = false;
     if (!message.noStore) {
       final correctionTargetId = event.extensions
           .get<mox.LastMessageCorrectionData>()
@@ -6157,6 +6163,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         message,
         inboundMetadata: persistedMetadata,
         correctionTargetId: correctionTargetId,
+        onInserted: () => inserted = true,
       );
       final storedMessage = await loadMessageByStanzaId(
         message.stanzaID,
@@ -6211,6 +6218,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return message.noStore
         ? LinkedXmppIngestionOutcome.protocolOnly
+        : inserted
+        ? LinkedXmppIngestionOutcome.insertedMessage
         : LinkedXmppIngestionOutcome.durableMessage;
   }
 
@@ -6261,6 +6270,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? uploadedMetadata,
     String? correctionTargetId,
     String? retryOfStanzaId,
+    void Function()? onInserted,
   }) async {
     final chat = await loadChat(message.chatId);
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
@@ -6362,6 +6372,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
           if (stored == null) return;
           messageSaved = true;
+          if (result.change == MessageSaveChange.inserted) onInserted?.call();
           await _applyPendingRetractions(db, stored, resolvedChatType);
           if (!isPrincipalAccount) {
             await _applyPendingXmppMutations(
@@ -9971,51 +9982,79 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _hydrateInboundGroupchatMucStanzaId(event);
       })
       ..registerHandler<mox.MessageEvent>((event) async {
-        event = legacyOmemoFailureEvent(event);
-        final archiveEpoch = event.isFromMAM ? _bootstrapOperationEpoch : null;
-        final accountJid = normalizedBareAddressValue(myJid);
-        if (accountJid == null) return;
-        if (await _handleError(event, accountJid: accountJid)) {
-          _failCalendarSyncMamEvent(event, XmppMessageException());
-          return;
-        }
-        if (_hasOversizedMessageHtml(event, _log)) {
-          _failCalendarSyncMamEvent(event, XmppMessageException());
-          return;
-        }
-        if (_hasInvalidArchiveOrigin(event, myJid)) {
-          if (event.isCarbon) {
-            _log.warning(_carbonOriginRejectedLog);
+        final mam = event.extensions.get<mox.MAMContextData>();
+        final history = _manualHistoryQueries[mam?.queryId];
+        final mamId = mam?.mamId;
+        Future<LinkedXmppIngestionOutcome?> process() async {
+          event = legacyOmemoFailureEvent(event);
+          final archiveEpoch = event.isFromMAM
+              ? _bootstrapOperationEpoch
+              : null;
+          final accountJid = normalizedBareAddressValue(myJid);
+          if (accountJid == null) {
+            return LinkedXmppIngestionOutcome.protocolOnly;
           }
-          if (event.isFromMAM) {
-            _log.warning(_mamOriginRejectedLog);
+          if (await _handleError(event, accountJid: accountJid)) {
             _failCalendarSyncMamEvent(event, XmppMessageException());
+            return null;
           }
-          return;
-        }
-        if (_hasInvalidAxiImServerAnnouncementOrigin(event, myJid)) {
-          _log.warning(_serverAnnouncementOriginRejectedLog);
-          _failCalendarSyncMamEvent(event, XmppMessageException());
-          return;
-        }
-        if (_handleMailPushHint(event)) {
-          await _acknowledgeMessage(event);
-          return;
-        }
-        final metadata = _extractFileMetadata(event);
-        if (await _handleCalendarSync(event, metadata: metadata)) return;
-        if (_hasOversizedMessageBody(event, _log)) {
-          _failCalendarSyncMamEvent(event, XmppMessageException());
-          return;
+          if (_hasOversizedMessageHtml(event, _log)) {
+            _failCalendarSyncMamEvent(event, XmppMessageException());
+            return null;
+          }
+          if (_hasInvalidArchiveOrigin(event, myJid)) {
+            if (event.isCarbon) {
+              _log.warning(_carbonOriginRejectedLog);
+            }
+            if (event.isFromMAM) {
+              _log.warning(_mamOriginRejectedLog);
+              _failCalendarSyncMamEvent(event, XmppMessageException());
+            }
+            return LinkedXmppIngestionOutcome.protocolOnly;
+          }
+          if (_hasInvalidAxiImServerAnnouncementOrigin(event, myJid)) {
+            _log.warning(_serverAnnouncementOriginRejectedLog);
+            _failCalendarSyncMamEvent(event, XmppMessageException());
+            return null;
+          }
+          if (_handleMailPushHint(event)) {
+            await _acknowledgeMessage(event);
+            return LinkedXmppIngestionOutcome.protocolOnly;
+          }
+          final metadata = _extractFileMetadata(event);
+          if (await _handleCalendarSync(event, metadata: metadata)) {
+            return LinkedXmppIngestionOutcome.protocolOnly;
+          }
+          if (_hasOversizedMessageBody(event, _log)) {
+            _failCalendarSyncMamEvent(event, XmppMessageException());
+            return null;
+          }
+
+          return _ingestInboundConversationMessage(
+            event,
+            accountJid: accountJid,
+            delivery: history == null
+                ? null
+                : LinkedXmppMessageDelivery.historical,
+            metadata: metadata,
+            archiveEpoch: archiveEpoch,
+          );
         }
 
-        await _ingestInboundConversationMessage(
-          event,
-          accountJid: accountJid,
-          delivery: null,
-          metadata: metadata,
-          archiveEpoch: archiveEpoch,
-        );
+        if (history == null || mamId == null || mamId.isEmpty) {
+          await process();
+        } else {
+          final completion = history.putIfAbsent(
+            mamId,
+            Completer<LinkedXmppIngestionOutcome?>.new,
+          );
+          LinkedXmppIngestionOutcome? outcome;
+          try {
+            outcome = await process();
+          } finally {
+            if (!completion.isCompleted) completion.complete(outcome);
+          }
+        }
       })
       ..registerHandler<MucArchiveSyncRequestedEvent>((event) async {
         final roomJid = event.roomJid.trim();
@@ -10198,6 +10237,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       DateTime? latestMessageTime;
       while (true) {
         final result = await _fetchGlobalMamPage(
+          queryId: 'axi-mam-${uuid.v4()}',
           after: after,
           before: before,
           start: start,
@@ -10376,21 +10416,116 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !_mamGlobalArchiveReplayInterrupted;
   }
 
+  final _manualHistoryQueries =
+      <String, Map<String, Completer<LinkedXmppIngestionOutcome?>>>{};
+
+  Future<MamPageResult> importPrincipalHistoryPage(
+    String accountJid,
+    int limit,
+  ) async {
+    if (accountJid != myJid || limit < 1 || limit > 200) {
+      throw XmppMessageException();
+    }
+    final epoch = lifecycleEpoch;
+    void check() {
+      if (accountJid != myJid || epoch != lifecycleEpoch) {
+        throw XmppAbortedException();
+      }
+    }
+
+    final key = _mamScopedKey('mam_manual_before_${_hashMamScope(accountJid)}');
+    final stored = await _dbOpReturning<XmppStateStore, Object?>(
+      (store) => store.read(key: key),
+    );
+    check();
+    if (stored == true) return const MamPageResult(complete: true);
+    if (stored != null && (stored is! String || stored.isEmpty)) {
+      throw XmppMessageException();
+    }
+    final before = stored == null ? '' : stored as String;
+    final queryId = 'axi-history-${uuid.v4()}';
+    final outcomes = <String, Completer<LinkedXmppIngestionOutcome?>>{};
+    _manualHistoryQueries[queryId] = outcomes;
+    try {
+      final result = await _fetchGlobalMamPage(
+        before: before,
+        pageSize: limit,
+        queryId: queryId,
+        showProgress: false,
+      );
+      check();
+      if (result.messages.length > limit ||
+          !result.complete &&
+              (result.rsm?.first == null ||
+                  result.rsm!.first!.isEmpty ||
+                  result.rsm!.first == before ||
+                  result.messages.isEmpty)) {
+        throw XmppMessageException();
+      }
+      final waits = <Future<LinkedXmppIngestionOutcome?>>[];
+      final isMucJid = _connection.getManager<LegacyOmemoManager>()?.isMucJid;
+      final seen = <String>{};
+      for (final entry in result.messages) {
+        if (entry.id.trim().isEmpty || !seen.add(entry.id)) {
+          throw XmppMessageException();
+        }
+        if (outcomes.containsKey(entry.id) ||
+            !const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
+              entry.message,
+              isMucJid: isMucJid,
+            )) {
+          waits.add(
+            outcomes
+                .putIfAbsent(
+                  entry.id,
+                  Completer<LinkedXmppIngestionOutcome?>.new,
+                )
+                .future,
+          );
+        }
+      }
+      final saved = await _untilMamDisconnect(
+        () => Future.wait(waits).timeout(_mamQueryTimeout),
+      );
+      check();
+      if (saved.contains(null)) throw XmppMessageException();
+      await _dbOp<XmppStateStore>((store) async {
+        check();
+        if (!await store.write(
+          key: key,
+          value: result.complete ? true : result.rsm!.first!,
+        )) {
+          throw XmppMessageException();
+        }
+      });
+      return MamPageResult(
+        complete: result.complete,
+        checked: result.messages.length,
+        added: saved
+            .where((e) => e == LinkedXmppIngestionOutcome.insertedMessage)
+            .length,
+      );
+    } finally {
+      _manualHistoryQueries.remove(queryId);
+    }
+  }
+
   Future<mox.MAMQueryResult> _fetchGlobalMamPage({
+    required String queryId,
+    bool showProgress = true,
     String? before,
     String? after,
     DateTime? start,
     int pageSize = mamLoginBackfillMessageLimit,
   }) async {
     var success = false;
-    emitXmppOperation(_mamFetchStartEvent);
+    if (showProgress) emitXmppOperation(_mamFetchStartEvent);
     try {
       final mamManager = _connection.getManager<mox.MAMManager>();
       if (mamManager == null) {
         _log.warning('MAM manager unavailable; ensure it is registered.');
         throw XmppMessageException();
       }
-      final queryId = 'axi-mam-${uuid.v4()}';
       final options = mox.MAMQueryOptions(
         withJid: null,
         start: start,
@@ -10416,9 +10551,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       success = true;
       return result;
     } finally {
-      emitXmppOperation(
-        success ? _mamFetchSuccessEvent : _mamFetchFailureEvent,
-      );
+      if (showProgress) {
+        emitXmppOperation(
+          success ? _mamFetchSuccessEvent : _mamFetchFailureEvent,
+        );
+      }
     }
   }
 

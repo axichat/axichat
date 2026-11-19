@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'dart:async';
 import 'dart:io';
@@ -15,7 +16,6 @@ import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
@@ -48,7 +48,6 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/link.dart';
-import 'package:delta_ffi/delta_safe.dart';
 
 class SettingsSectionAnchors {
   final FocusNode important = FocusNode(debugLabel: 'Settings: important');
@@ -380,41 +379,10 @@ class _SettingsControlsState extends State<SettingsControls> {
                   widget.onArchives ??
                   () => const ArchivesRoute().push(context),
             ),
-            BlocBuilder<ConnectivityCubit, ConnectivityState>(
-              builder: (context, connectivityState) {
-                final email = connectivityState.emailState;
-                final importing =
-                    email.historyImportPromptStatus.isImporting ||
-                    email.historyImportAccountAddresses.isNotEmpty;
-                return Semantics(
-                  liveRegion: importing,
-                  child: AxiListButton(
-                    leading: Icon(
-                      LucideIcons.inbox,
-                      size: context.sizing.iconButtonIconSize,
-                    ),
-                    loading: importing,
-                    onPressed: emailEnabled && !importing
-                        ? () async => await _handleEmailHistoryImport(context)
-                        : null,
-                    child: importing
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(context.l10n.emailSyncMessageHistorySyncing),
-                              for (final address
-                                  in email.historyImportAccountAddresses)
-                                Text(
-                                  address,
-                                  style: context.textTheme.supporting,
-                                ),
-                            ],
-                          )
-                        : Text(context.l10n.emailHistoryImportTitle),
-                  ),
-                );
-              },
+            _SettingsActionButton(
+              iconData: LucideIcons.history,
+              label: context.l10n.historyImportTitle,
+              onPressed: () => showHistoryImport(context),
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userRoundPlus,
@@ -1219,43 +1187,6 @@ class _SettingsControlsState extends State<SettingsControls> {
     } finally {
       if (mounted) setState(() => _exportOperation = null);
     }
-  }
-
-  Future<void> _handleEmailHistoryImport(BuildContext context) async {
-    try {
-      await context.read<ConnectivityCubit>().importExistingEmailHistory(
-        force: true,
-      );
-    } on EmailProvisioningException {
-      if (!context.mounted) {
-        return;
-      }
-      _showEmailHistoryImportFailed(context);
-      return;
-    } on EmailServiceException {
-      if (!context.mounted) {
-        return;
-      }
-      _showEmailHistoryImportFailed(context);
-      return;
-    } on DeltaSafeException {
-      if (!context.mounted) {
-        return;
-      }
-      _showEmailHistoryImportFailed(context);
-      return;
-    }
-  }
-
-  void _showEmailHistoryImportFailed(BuildContext context) {
-    if (!context.mounted) {
-      return;
-    }
-    ShadToaster.of(context).show(
-      FeedbackToast.error(
-        message: context.l10n.emailHistoryImportFailedMessage,
-      ),
-    );
   }
 
   Future<void> _handleXmppContactsExport(

@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/search/search_models.dart';
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_account.dart';
@@ -223,6 +224,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                     widget.locate<ChatsCubit>().selectAccount(accountJid);
                     _controller.hide();
                   },
+                  onHistory: () {
+                    _controller.hide();
+                    showHistoryImport(context);
+                  },
                   onManage: (location) {
                     _controller.hide();
                     context.go(location);
@@ -240,6 +245,15 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                       onPressed: () {
                         widget.locate<ChatsCubit>().selectAccount(null);
                         _controller.hide();
+                      },
+                    ),
+                    AxiMenuAction(
+                      key: "import-history",
+                      label: l10n.historyImportTitle,
+                      icon: LucideIcons.history,
+                      onPressed: () {
+                        _controller.hide();
+                        showHistoryImport(context);
                       },
                     ),
                     for (final accountJid in state.accountJids)
@@ -289,12 +303,14 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
     required this.state,
     required this.onSelected,
     required this.onManage,
+    required this.onHistory,
   });
 
   final T Function<T>() locate;
   final ChatsState state;
   final ValueChanged<String?> onSelected;
   final ValueChanged<String> onManage;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ProfileCubit, ProfileState>(
@@ -305,6 +321,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
           state: state,
           onSelected: onSelected,
           onManage: onManage,
+          onHistory: onHistory,
         );
       }
       return BlocProvider(
@@ -319,6 +336,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
             linkedAccounts: linkedAccounts,
             onSelected: onSelected,
             onManage: onManage,
+            onHistory: onHistory,
           ),
         ),
       );
@@ -331,12 +349,14 @@ class _ChatsAccountFilterActions extends StatelessWidget {
     required this.state,
     required this.onSelected,
     required this.onManage,
+    required this.onHistory,
     this.linkedAccounts,
   });
 
   final ChatsState state;
   final ValueChanged<String?> onSelected;
   final ValueChanged<String> onManage;
+  final VoidCallback onHistory;
   final LinkedXmppAccountsState? linkedAccounts;
 
   @override
@@ -401,6 +421,12 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                             : null,
                         onPressed: () => onSelected(accountJid),
                       ),
+                    AxiMenuAction(
+                      key: "import-history",
+                      label: l10n.historyImportTitle,
+                      icon: LucideIcons.history,
+                      onPressed: onHistory,
+                    ),
                     if (linkedAccounts != null)
                       AxiMenuAction(
                         key: 'manage-xmpp-accounts',

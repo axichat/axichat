@@ -5928,6 +5928,50 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailContactsImportTitle => 'Importer des contacts';
 
   @override
+  String get historyCorrectAccountAddress =>
+      'Modifier l’adresse associe un compte distinct et conserve l’historique d’origine.';
+
+  @override
+  String get historyImportTitle => 'Importer l’historique des messages';
+
+  @override
+  String get historyImportDescription =>
+      'Choisissez un compte et le nombre d’entrées à vérifier, en commençant par les plus récentes disponibles.';
+
+  @override
+  String get historyImportLimit => 'Vérifier au maximum';
+
+  @override
+  String get historyImportUnavailable => 'Compte indisponible';
+
+  @override
+  String get historyImportQueued => 'En attente';
+
+  @override
+  String get historyImportChecking => 'Vérification du serveur';
+
+  @override
+  String get historyImportSaving => 'Enregistrement sur cet appareil';
+
+  @override
+  String get historyImportMore => 'Un historique plus ancien est disponible';
+
+  @override
+  String get historyImportEmpty => 'Aucune entrée plus ancienne';
+
+  @override
+  String get historyImportExhausted => 'Début de l’archive atteint';
+
+  @override
+  String get historyImportFailed =>
+      'Importation interrompue. Vous pouvez reprendre depuis la dernière page enregistrée.';
+
+  @override
+  String historyImportCounts(int checked, int limit, int added) {
+    return '$checked entrées vérifiées sur $limit maximum · $added ajoutées';
+  }
+
+  @override
   String get emailHistoryImportTitle => 'Importer l’historique e-mail';
 
   @override
@@ -10162,6 +10206,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailProviderOther => 'Autre / domaine personnalisé';
+
+  @override
+  String get linkedXmppCredentialsRejected =>
+      'Connexion refusée. Vérifiez l’adresse du compte et le mot de passe.';
+
+  @override
+  String get emailPresetMismatch =>
+      'Choisissez le fournisseur de ce domaine ou un domaine personnalisé.';
+
+  @override
+  String emailPresetDomainError(String domain, String provider) {
+    return '$domain ne correspond pas au fournisseur $provider. Modifiez l’adresse ou le fournisseur.';
+  }
 
   @override
   String get emailChooseProvider =>

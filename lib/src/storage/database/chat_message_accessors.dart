@@ -219,6 +219,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               const Constant(false),
             ]) |
             (placement.isNull() &
+                table.providerInboxHistory.not() &
                 _knownSender.not() &
                 Constant(unknownSenderPolicy == UnknownSenderPolicy.requests)));
   }

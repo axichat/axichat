@@ -105,6 +105,7 @@ final class ExternalEmailAccountsSnapshot extends Equatable {
 
 enum ExternalEmailAccountFailure implements Exception {
   invalidAddress,
+  providerDomainMismatch,
   missingPassword,
   missingOutgoingPassword,
   duplicate,
@@ -136,6 +137,8 @@ enum ExternalEmailAccountFailure implements Exception {
     ExternalEmailAccountFailure.recoveryRequired =>
       l10n.emailSetupRecoveryRequired,
 
+    ExternalEmailAccountFailure.providerDomainMismatch =>
+      l10n.emailPresetMismatch,
     ExternalEmailAccountFailure.invalidAddress =>
       l10n.externalEmailAccountInvalidAddress,
     ExternalEmailAccountFailure.missingPassword =>

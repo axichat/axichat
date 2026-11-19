@@ -968,7 +968,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>
-      'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import email history in Settings → Data.';
+      'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import message history in Settings → Data.';
 
   @override
   String get chatComposerEmailHint => 'Send email message';
@@ -5798,6 +5798,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailContactsImportTitle => 'Import contacts';
 
   @override
+  String get historyCorrectAccountAddress =>
+      'Changing the address links a separate account and keeps the original history.';
+
+  @override
+  String get historyImportTitle => 'Import message history';
+
+  @override
+  String get historyImportDescription =>
+      'Choose an account and how many older entries to check, starting with the most recent available.';
+
+  @override
+  String get historyImportLimit => 'Check up to';
+
+  @override
+  String get historyImportUnavailable => 'Account unavailable';
+
+  @override
+  String get historyImportQueued => 'Waiting to start';
+
+  @override
+  String get historyImportChecking => 'Checking the server';
+
+  @override
+  String get historyImportSaving => 'Saving messages on this device';
+
+  @override
+  String get historyImportMore => 'More history is available';
+
+  @override
+  String get historyImportEmpty => 'No older entries found';
+
+  @override
+  String get historyImportExhausted => 'Reached the beginning of the archive';
+
+  @override
+  String get historyImportFailed =>
+      'Import interrupted. You can retry from the last saved page.';
+
+  @override
+  String historyImportCounts(int checked, int limit, int added) {
+    return 'Checked $checked of up to $limit · Added $added';
+  }
+
+  @override
   String get emailHistoryImportTitle => 'Import email history';
 
   @override
@@ -9948,6 +9992,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailProviderOther => 'Other / custom domain';
+
+  @override
+  String get linkedXmppCredentialsRejected =>
+      'The server rejected sign-in. Check the account address and password.';
+
+  @override
+  String get emailPresetMismatch =>
+      'Choose the provider for this email domain or select Other / custom domain.';
+
+  @override
+  String emailPresetDomainError(String domain, String provider) {
+    return '$domain doesn’t match the $provider preset. Change the address or choose another provider.';
+  }
 
   @override
   String get emailChooseProvider => 'Choose your email provider';

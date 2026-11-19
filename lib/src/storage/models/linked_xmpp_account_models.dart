@@ -39,6 +39,8 @@ class LinkedXmppAccounts extends Table {
   TextColumn get endpointSecurity =>
       textEnum<LinkedXmppEndpointSecurity>().nullable()();
 
+  DateTimeColumn get authenticatedAt => dateTime().nullable()();
+
   DateTimeColumn get linkedAt =>
       dateTime().clientDefault(() => DateTime.timestamp())();
 
