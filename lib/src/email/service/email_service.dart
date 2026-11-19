@@ -14576,11 +14576,11 @@ class EmailService {
       deltaAccountId: deltaAccountId,
     );
     if (trustedKey != null) {
-      if (!await _isEncryptedSendableDeltaChat(
-        peerAddress: peerJid,
+      final remote = await _encryptedSendableDeltaChat(
         chatId: trustedKey.deltaChatId,
         deltaAccountId: deltaAccountId,
-      )) {
+      );
+      if (!_deltaDirectChatMatches(remote, trustedKey.deltaChatId, peerJid)) {
         throw const EmailServiceTrustedContactKeyUnavailableException();
       }
       await _trackAppDatabaseOperation(() async {
@@ -14593,6 +14593,7 @@ class EmailService {
       });
       return trustedKey.deltaChatId;
     }
+    int? excludedGroup;
     if (activeDeltaChatId != null &&
         existingDeltaChatIds.contains(activeDeltaChatId) &&
         _outgoingEncryptionModeForAccount(
@@ -14601,13 +14602,20 @@ class EmailService {
                 deltaAccountId: deltaAccountId,
               ),
             ) ==
-            EmailOutgoingEncryptionMode.autocryptBeta &&
-        await _isEncryptedSendableDeltaChat(
-          peerAddress: peerJid,
-          chatId: activeDeltaChatId,
-          deltaAccountId: deltaAccountId,
-        )) {
-      return activeDeltaChatId;
+            EmailOutgoingEncryptionMode.autocryptBeta) {
+      final remote = await _encryptedSendableDeltaChat(
+        chatId: activeDeltaChatId,
+        deltaAccountId: deltaAccountId,
+      );
+      if (remote != null) {
+        if (_deltaDirectChatMatches(remote, activeDeltaChatId, peerJid)) {
+          return activeDeltaChatId;
+        }
+        if (remote.type != DeltaChatType.group) {
+          throw const EmailServiceMissingRecipientMetadataException();
+        }
+        excludedGroup = remote.id;
+      }
     }
     final ensuredDeltaChatId = await _guardDeltaOperation(
       operation: 'ensure email chat',
@@ -14617,6 +14625,9 @@ class EmailService {
         accountId: deltaAccountId,
       ),
     );
+    if (ensuredDeltaChatId == excludedGroup) {
+      throw const EmailServiceMissingRecipientMetadataException();
+    }
     if (_blocksRuntimeReentry) {
       throw const EmailServiceStoppingException();
     }
@@ -14683,8 +14694,7 @@ class EmailService {
       peerAddress != null &&
       sameNormalizedAddressValue(remote.contactAddress, peerAddress);
 
-  Future<bool> _isEncryptedSendableDeltaChat({
-    required String peerAddress,
+  Future<DeltaChat?> _encryptedSendableDeltaChat({
     required int chatId,
     required int deltaAccountId,
   }) async {
@@ -14692,12 +14702,12 @@ class EmailService {
       chatId: chatId,
       accountId: deltaAccountId,
     );
-    if (!capabilities.isEncryptedAndSendable) return false;
+    if (!capabilities.isEncryptedAndSendable) return null;
     final remote = await _transport.getChat(chatId, accountId: deltaAccountId);
-    if (!_deltaDirectChatMatches(remote, chatId, peerAddress)) {
+    if (remote == null || remote.id != chatId) {
       throw const EmailServiceMissingRecipientMetadataException();
     }
-    return true;
+    return remote;
   }
 
   Future<EmailTrustedContactKey?> _trustedContactKeyForNewSend({
