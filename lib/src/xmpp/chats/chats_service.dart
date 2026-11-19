@@ -1187,6 +1187,25 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
   }
 
+  @override
+  Future<bool> _archiveMediaSettingsReady(int epoch) async {
+    if (_bootstrapRunAborted(epoch)) return false;
+    if (_chatSettingsSnapshotEpoch == epoch) return true;
+    final snapshot = _chatSettingsLoginSync;
+    if (snapshot == null || _chatSettingsLoginSyncEpoch != epoch) return false;
+    try {
+      return await _untilMamDisconnect(() async {
+        await snapshot.timeout(const Duration(seconds: 20));
+        return !_bootstrapRunAborted(epoch) &&
+            _chatSettingsSnapshotEpoch == epoch;
+      });
+    } on XmppDisconnectedException {
+      return false;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
   Future<List<ChatSettingsSyncPayload>> syncChatSettingsSnapshot() async {
     final operationEpoch = lifecycleEpoch;
     final pendingSync = _chatSettingsLoginSync;
@@ -1461,9 +1480,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
     _requireChatSettingsSession(operationEpoch);
     if (_bootstrapRunAborted(syncEpoch)) throw XmppAbortedException();
-    if (isComplete) _chatSettingsSnapshotEpoch = syncEpoch;
     await _applyStoredConversationSettings(operationEpoch: operationEpoch);
     _requireChatSettingsSession(operationEpoch);
+    if (_bootstrapRunAborted(syncEpoch)) throw XmppAbortedException();
+    if (isComplete) _chatSettingsSnapshotEpoch = syncEpoch;
     scheduleForegroundNotificationSnapshotPublish();
     await _publishChatSettingsStates(
       pendingStates,

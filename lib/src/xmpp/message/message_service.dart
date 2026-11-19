@@ -1109,6 +1109,7 @@ final _capabilityCacheKey = XmppStateStore.registerKey(
   'message_peer_capabilities',
 );
 const String _mamGlobalLastIdKeyName = 'mam_global_last_id';
+const String _mamEmptyArchiveKeyName = 'mam_global_confirmed_empty';
 const String _mamGlobalLastSyncKeyName = 'mam_global_last_sync';
 const String _mamGlobalDeniedUntilKeyName = 'mam_global_denied_until';
 final _mamGlobalLastIdKey = XmppStateStore.registerKey(_mamGlobalLastIdKeyName);
@@ -1189,6 +1190,7 @@ const WindowRateLimit _linkMediaProbeGlobalRateLimit = WindowRateLimit(
   window: _inboundAttachmentAutoDownloadRateLimitWindow,
 );
 const int mamLoginBackfillMessageLimit = 50;
+const Duration _mamHandoffTimeout = Duration(seconds: 20);
 const int _sharedPinBootstrapPageSize = mamLoginBackfillMessageLimit;
 const Duration _mamGlobalDeniedBackoff = Duration(minutes: 5);
 const int _calendarMamPageSize = mamLoginBackfillMessageLimit;
@@ -5380,6 +5382,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String accountJid,
     required LinkedXmppMessageDelivery? delivery,
     required FileMetadataData? metadata,
+    int? archiveEpoch,
   }) async {
     event = legacyOmemoFailureEvent(event);
     if (event.encryptionError != null) metadata = null;
@@ -5440,6 +5443,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         event,
         accountJid: accountJid,
         chatId: chat.chatId,
+        archiveEpoch: archiveEpoch,
       );
       if (outcome != null) return outcome;
       if (event.displayable ||
@@ -5556,6 +5560,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           !message.noStore &&
           message.pseudoMessageType == null) {
         _scheduleStoredLinkMediaResolution(
+          archiveEpoch: archiveEpoch,
           messageId: duplicateStanzaId,
           chatId: message.chatId,
           body: message.body,
@@ -5580,6 +5585,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       event,
       accountJid: accountJid,
       chatId: chat.chatId,
+      archiveEpoch: archiveEpoch,
     );
     if (controlOutcome != null) return controlOutcome;
 
@@ -5668,6 +5674,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !message.retracted &&
         message.pseudoMessageType == null) {
       _scheduleStoredLinkMediaResolution(
+        archiveEpoch: archiveEpoch,
         messageId: message.stanzaID,
         chatId: message.chatId,
         body: message.body,
@@ -5680,6 +5687,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _allowInboundAttachmentAutoDownload(message.chatId)) {
       fireAndForget(
         () => _autoDownloadTrustedInboundAttachment(
+          archiveEpoch: archiveEpoch,
           message: message,
           metadataId: persistedMetadata.id,
         ),
@@ -5707,12 +5715,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String accountJid,
     required String chatId,
+    required int? archiveEpoch,
   }) async {
     await _handleChatState(event, chatId: chatId, accountJid: accountJid);
     final correctionDisposition = await _handleCorrection(
       event,
       accountJid: accountJid,
       chatId: chatId,
+      archiveEpoch: archiveEpoch,
     );
     if (correctionDisposition.consumesEvent) {
       return switch (correctionDisposition) {
@@ -7221,7 +7231,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
-      await ss.write(key: scopedKey, value: trimmed);
+      if (!await ss.write(key: scopedKey, value: trimmed)) {
+        throw XmppMessageException();
+      }
       await ss.delete(key: _mamGlobalLastIdKey);
     }, awaitDatabase: true);
     _log.info('Stored global MAM last id: lastId=$trimmed.');
@@ -7245,10 +7257,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
-      await ss.write(
+      if (!await ss.write(
         key: scopedKey,
         value: timestamp.toUtc().toIso8601String(),
-      );
+      )) {
+        throw XmppMessageException();
+      }
       await ss.delete(key: _mamGlobalLastSyncKey);
     }, awaitDatabase: true);
     _log.info('Stored global MAM last sync: timestamp=${timestamp.toUtc()}.');
@@ -8495,7 +8509,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
   Object? _mamGlobalSyncOwner;
-  ({String? after, DateTime? start})? _mamCheckpointBeforeCarbons;
+  bool _mamCatchUpPendingCarbons = false;
   final Set<Completer<Never>> _mamStreamAbortWaiters = <Completer<Never>>{};
   bool _hasMamNegotiatedStream = false;
   bool _mamNegotiationResumed = false;
@@ -8530,7 +8544,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   DateTime? _mamGlobalDeniedUntil;
   String? _mamGlobalDeniedUntilScope;
   bool _mamGlobalDeniedUntilLoaded = false;
-  DateTime? _mamGlobalMaxTimestamp;
 
   final Map<String, Set<String>> _seenStableKeys = {};
   final Map<String, Queue<String>> _stableKeyOrder = {};
@@ -9320,9 +9333,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationName: _mamGlobalBootstrapOperationName,
         run: () async {
           final runEpoch = _bootstrapOperationEpoch;
-          final outcome = await _syncMamForNegotiatedStream(
+          final previous = _mamGlobalSyncOwner == null
+              ? _mamGlobalSyncFuture
+              : null;
+          final sync = _syncMamForNegotiatedStream(
             pageSize: mamLoginBackfillMessageLimit,
           );
+          if (previous != null) {
+            await Future.any<MamGlobalSyncOutcome>([
+              previous.onError<XmppException>(
+                (_, _) => MamGlobalSyncOutcome.failed,
+              ),
+              sync,
+            ]).timeout(_mamHandoffTimeout);
+          }
+          final outcome = await sync;
           if (_bootstrapRunAborted(runEpoch) ||
               outcome == MamGlobalSyncOutcome.skippedInFlight) {
             throw XmppAbortedException();
@@ -9420,6 +9445,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       })
       ..registerHandler<mox.MessageEvent>((event) async {
         event = legacyOmemoFailureEvent(event);
+        final archiveEpoch = event.isFromMAM ? _bootstrapOperationEpoch : null;
         final accountJid = normalizedBareAddressValue(myJid);
         if (accountJid == null) return;
         if (await _handleError(event, accountJid: accountJid)) {
@@ -9445,7 +9471,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           _failCalendarSyncMamEvent(event, XmppMessageException());
           return;
         }
-        _trackMamGlobalAnchor(event);
         if (_handleMailPushHint(event)) {
           await _acknowledgeMessage(event);
           return;
@@ -9462,6 +9487,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           accountJid: accountJid,
           delivery: null,
           metadata: metadata,
+          archiveEpoch: archiveEpoch,
         );
       })
       ..registerHandler<MucArchiveSyncRequestedEvent>((event) async {
@@ -9563,34 +9589,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  void _trackMamGlobalAnchor(mox.MessageEvent event) {
-    if (!_mamGlobalSyncInFlight) return;
-    if (!event.isFromMAM) return;
-    final stamp = event.extensions.get<mox.DelayedDeliveryData>()?.timestamp;
-    if (stamp == null) return;
-    final normalized = stamp.toUtc();
-    final current = _mamGlobalMaxTimestamp;
-    if (current == null || normalized.isAfter(current)) {
-      _mamGlobalMaxTimestamp = normalized;
-    }
-  }
-
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUp({
     int pageSize = mamLoginBackfillMessageLimit,
-  }) => _startGlobalMamCatchUp(pageSize: pageSize);
-
-  Future<MamGlobalSyncOutcome> _startGlobalMamCatchUp({
-    required int pageSize,
-    ({String? after, DateTime? start})? beforeCarbons,
   }) async {
     if (_mamGlobalSyncInFlight) {
       _log.info('Global MAM sync skipped: already in flight.');
       return MamGlobalSyncOutcome.skippedInFlight;
     }
-    final operation = _performGlobalMamCatchUp(
-      pageSize: pageSize,
-      beforeCarbons: beforeCarbons,
-    );
+    final operation = _performGlobalMamCatchUp(pageSize: pageSize);
     _mamGlobalSyncFuture = operation;
     try {
       return await operation;
@@ -9603,7 +9609,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MamGlobalSyncOutcome> _performGlobalMamCatchUp({
     required int pageSize,
-    required ({String? after, DateTime? start})? beforeCarbons,
   }) async {
     final operationEpoch = lifecycleEpoch;
     final syncOwner = Object();
@@ -9616,7 +9621,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
-      _mamGlobalMaxTimestamp = null;
       _mamGlobalCalendarProcessingFailed = false;
       _mamGlobalArchiveReplayInterrupted = false;
       await _resolveMamSupportForAccount();
@@ -9639,20 +9643,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final privateCalendarHadCompleteCoverage =
           _readPersonalCalendarSyncState().hasCompleteCoverage;
       emitXmppOperation(_mamGlobalStartEvent);
-      String? after = beforeCarbons == null
-          ? await _loadMamGlobalLastId()
-          : beforeCarbons.after;
-      final anchor = beforeCarbons == null
-          ? await _loadMamGlobalLastSync()
-          : beforeCarbons.start;
+      String? after = await _loadMamGlobalLastId();
+      final anchor = after == null ? await _loadMamGlobalLastSync() : null;
+      final emptyKey = _mamScopedKey(_mamEmptyArchiveKeyName);
+      final queryLatest =
+          after == null &&
+          anchor == null &&
+          !await _dbOpReturning<XmppStateStore, bool>(
+            (store) => store.read(key: emptyKey) == true,
+          );
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
       DateTime? start = after == null ? anchor : null;
-      String? before = after == null && start == null && beforeCarbons == null
-          ? ''
-          : null;
+      String? before = queryLatest ? '' : null;
       _log.info(
         'Global MAM sync started: '
         'pageSize=$pageSize '
@@ -9661,12 +9666,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'before=$before.',
       );
 
-      final tracksCarbonsCheckpoint =
-          _mamCheckpointBeforeCarbons == null &&
-          _connection.carbonsEnabled != true;
-      if (tracksCarbonsCheckpoint) {
-        _mamCheckpointBeforeCarbons = (after: after, start: start);
-      }
+      final startedWithCarbons = _connection.carbonsEnabled == true;
+      if (!startedWithCarbons) _mamCatchUpPendingCarbons = true;
+      DateTime? latestMessageTime;
       while (true) {
         final result = await _fetchGlobalMamPage(
           after: after,
@@ -9678,7 +9680,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           operationEpoch: operationEpoch,
           syncOwner: syncOwner,
         );
-        final lastId = result.lastId;
+        for (final message in result.messages) {
+          final stamp = message.delay?.timestamp.toUtc();
+          if (stamp != null &&
+              (latestMessageTime == null || stamp.isAfter(latestMessageTime))) {
+            latestMessageTime = stamp;
+          }
+        }
+        final lastId = result.rsm?.last;
         final hasProgress = lastId != null && lastId != after;
         _log.fine(
           'Global MAM page fetched: '
@@ -9701,9 +9710,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             operationEpoch: operationEpoch,
             syncOwner: syncOwner,
           );
-          if (tracksCarbonsCheckpoint) {
-            _mamCheckpointBeforeCarbons = (after: lastId, start: null);
-          }
+        } else if (before == '' &&
+            result.complete &&
+            result.messages.isEmpty &&
+            result.rsm?.first == null &&
+            lastId == null &&
+            (result.rsm?.count == null || result.rsm?.count == 0)) {
+          await _dbOp<XmppStateStore>((store) async {
+            _throwIfMamGlobalSyncOwnerChanged(
+              operationEpoch: operationEpoch,
+              syncOwner: syncOwner,
+            );
+            if (!await store.write(key: emptyKey, value: true)) {
+              throw XmppMessageException();
+            }
+          }, awaitDatabase: true);
         }
         if (result.complete || lastId == null) {
           break;
@@ -9716,17 +9737,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         start = null;
       }
 
-      final anchorTimestamp =
-          _mamGlobalMaxTimestamp?.toUtc() ?? DateTime.timestamp().toUtc();
+      final anchorTimestamp = latestMessageTime ?? DateTime.timestamp().toUtc();
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
-      await _storeMamGlobalLastSync(
-        anchorTimestamp,
-        syncOwner: syncOwner,
-        operationEpoch: operationEpoch,
-      );
+      if (after != null || latestMessageTime != null) {
+        await _storeMamGlobalLastSync(
+          anchorTimestamp,
+          syncOwner: syncOwner,
+          operationEpoch: operationEpoch,
+        );
+      }
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
@@ -9760,6 +9782,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _mamGlobalSyncCompletedSinceConnect =
             !_mamGlobalCalendarProcessingFailed;
       }
+      if (startedWithCarbons) _mamCatchUpPendingCarbons = false;
       success = true;
       _log.info(
         'Global MAM sync completed: '
@@ -9826,7 +9849,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !_mamGlobalArchiveReplayInterrupted;
   }
 
-  Future<MamPageResult> _fetchGlobalMamPage({
+  Future<mox.MAMQueryResult> _fetchGlobalMamPage({
     String? before,
     String? after,
     DateTime? start,
@@ -9863,14 +9886,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppMessageException();
       }
       await _waitForCalendarSyncMamResults(queryId: queryId, result: result);
-      final rsm = result.rsm;
       success = true;
-      return MamPageResult(
-        complete: result.complete,
-        firstId: rsm?.first,
-        lastId: rsm?.last,
-        count: rsm?.count,
-      );
+      return result;
     } finally {
       emitXmppOperation(
         success ? _mamFetchSuccessEvent : _mamFetchFailureEvent,
@@ -13221,15 +13238,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _catchUpAfterCarbons(int epoch) async {
     while (!_bootstrapRunAborted(epoch)) {
-      final checkpoint = _mamCheckpointBeforeCarbons;
-      if (checkpoint == null) return;
+      if (!_mamCatchUpPendingCarbons) return;
       final active = _mamGlobalSyncFuture;
       if (active == null) {
-        _mamCheckpointBeforeCarbons = null;
-        await _startGlobalMamCatchUp(
-          pageSize: mamLoginBackfillMessageLimit,
-          beforeCarbons: checkpoint,
-        );
+        await syncGlobalMamCatchUp();
         return;
       }
       try {
@@ -13242,14 +13254,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUpForRefresh({
     int pageSize = 50,
-    Duration handoffTimeout = const Duration(seconds: 20),
+    Duration handoffTimeout = _mamHandoffTimeout,
   }) async {
     try {
       return await _untilMamDisconnect(
         () => _syncMamForNegotiatedStream(
           pageSize: pageSize,
           manualHandoffTimeout: handoffTimeout,
-        ),
+        ).timeout(handoffTimeout, onTimeout: () => MamGlobalSyncOutcome.failed),
       );
     } on XmppDisconnectedException {
       return MamGlobalSyncOutcome.failed;
@@ -13266,15 +13278,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (manualHandoffTimeout != null &&
         _mamNegotiationResumed &&
+        _mamGlobalSyncCompletedSinceConnect &&
+        !_mamCatchUpPendingCarbons &&
         !_mamGlobalSyncInFlight) {
       return MamGlobalSyncOutcome.skippedResumed;
     }
     while (_mamGlobalSyncOwner == null && _mamGlobalSyncFuture != null) {
       try {
         final previous = _mamGlobalSyncFuture!;
-        await (manualHandoffTimeout == null
-            ? previous
-            : previous.timeout(manualHandoffTimeout));
+        await _untilMamDisconnect(
+          () => manualHandoffTimeout == null
+              ? previous
+              : previous.timeout(manualHandoffTimeout),
+        );
       } on TimeoutException {
         return MamGlobalSyncOutcome.failed;
       } on XmppException catch (error, stackTrace) {
@@ -15347,7 +15363,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _mamGlobalDeniedUntil = null;
     _mamGlobalDeniedUntilScope = null;
     _mamGlobalDeniedUntilLoaded = false;
-    _mamGlobalMaxTimestamp = null;
     _calendarMamSessions.clear();
     _resetStableKeyCache();
     _archiveCursorKeys.clear();
@@ -15663,6 +15678,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String accountJid,
     required String chatId,
+    required int? archiveEpoch,
   }) async {
     final correction = event.extensions.get<mox.LastMessageCorrectionData>();
     if (correction == null) return _InboundMutationDisposition.notMutation;
@@ -15760,6 +15776,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               chatId: message.chatId,
             );
             await _resyncLinkMediaAfterCorrection(
+              archiveEpoch: archiveEpoch,
               db: db,
               message: message,
               body: correctedBody,
@@ -15829,6 +15846,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _resyncLinkMediaAfterCorrection({
+    int? archiveEpoch,
     required XmppDatabase db,
     required Message message,
     required String? body,
@@ -15841,6 +15859,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final metadata = _linkMediaFileMetadata(body);
     if (metadata == null) {
       _scheduleStoredLinkMediaResolution(
+        archiveEpoch: archiveEpoch,
         messageId: message.stanzaID,
         chatId: message.chatId,
         body: body,
@@ -18934,6 +18953,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   );
 
   bool _scheduleStoredLinkMediaResolution({
+    int? archiveEpoch,
     required String messageId,
     required String chatId,
     required String? body,
@@ -18949,6 +18969,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     fireAndForget(() async {
       try {
         await _resolveAndAttachStoredLinkMedia(
+          archiveEpoch: archiveEpoch,
           messageId: normalizedMessageId,
           chatId: chatId,
           body: body,
@@ -18962,6 +18983,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _resolveAndAttachStoredLinkMedia({
+    int? archiveEpoch,
     required String messageId,
     required String chatId,
     required String? body,
@@ -18983,7 +19005,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return current;
     });
     if (storedMessage == null) return;
+    if (archiveEpoch != null &&
+        !await _archiveMediaSettingsReady(archiveEpoch)) {
+      return;
+    }
     if (!await _allowRemoteLinkMediaResolution(storedMessage)) return;
+    if (archiveEpoch != null && _bootstrapRunAborted(archiveEpoch)) return;
     if (rateLimit && !_allowLinkMediaProbeResolution(chatId)) return;
     final metadata = await _resolveLinkMediaFileMetadata(body);
     if (metadata == null) return;
@@ -19010,6 +19037,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (_allowInboundAttachmentAutoDownload(chatId)) {
       fireAndForget(
         () => _autoDownloadTrustedInboundAttachment(
+          archiveEpoch: archiveEpoch,
           message: storedMessage.copyWith(fileMetadataID: metadata.id),
           metadataId: metadata.id,
         ),
@@ -21154,6 +21182,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _allowLinkMediaProbeResolution(chatId);
 
   Future<void> _autoDownloadTrustedInboundAttachment({
+    int? archiveEpoch,
     required Message message,
     required String metadataId,
   }) async {
@@ -21166,6 +21195,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         (db) => db.getFileMetadata(trimmedMetadataId),
       );
       if (metadata == null) return;
+      if (archiveEpoch != null &&
+          !await _archiveMediaSettingsReady(archiveEpoch)) {
+        return;
+      }
       final chat = await loadChat(message.chatId);
       if (chat == null || chat.archived || chat.isDetachedArchive) return;
       final accountJid = chat.accountJid;
@@ -21188,7 +21221,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         requireKnownSize: false,
         maxBytes: maxAttachmentAutoDownloadBytes,
       );
-      if (!allowed) return;
+      if (!allowed ||
+          (archiveEpoch != null && _bootstrapRunAborted(archiveEpoch))) {
+        return;
+      }
       await downloadInboundAttachment(
         metadataId: trimmedMetadataId,
         messageKey: (chatId: message.chatId, stanzaId: messageId),

@@ -14942,6 +14942,43 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     });
   }
 
+  Future<Set<String>> _canonicalizeBlocklistKeys() async {
+    final entries = await blocklistAccessor.selectAll();
+    final earliest = <String, DateTime>{};
+    final replacements = <String>{};
+    final obsoleteKeys = <String>[];
+    for (final entry in entries) {
+      final key = _normalizeBlocklistJid(entry.jid);
+      if (key == null) continue;
+      final previous = earliest[key];
+      if (previous == null || entry.blockedAt.isBefore(previous)) {
+        earliest[key] = entry.blockedAt;
+      }
+      if (entry.jid != key) {
+        replacements.add(key);
+        obsoleteKeys.add(entry.jid);
+      }
+    }
+    if (obsoleteKeys.isNotEmpty) {
+      await batch((batch) {
+        for (final key in replacements) {
+          batch.insert(
+            blocklist,
+            BlocklistCompanion.insert(
+              jid: key,
+              blockedAt: Value(earliest[key]!),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
+        for (final keys in _chunked(obsoleteKeys, batchSize: 900)) {
+          batch.deleteWhere(blocklist, (row) => row.jid.isIn(keys));
+        }
+      });
+    }
+    return earliest.keys.toSet();
+  }
+
   @override
   Future<void> replaceBlocklist(List<String> blocks) async {
     _log.info('Replacing blocklist...');
@@ -14953,10 +14990,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       }
     }
     await transaction(() async {
-      final existing = await blocklistAccessor.selectAll();
-      final existingKeys = <String>{
-        for (final entry in existing) ?_normalizeBlocklistJid(entry.jid),
-      };
+      final existingKeys = await _canonicalizeBlocklistKeys();
       final toDelete = existingKeys.difference(normalizedBlocks).toList();
       if (toDelete.isNotEmpty) {
         for (final batch in _chunked(toDelete, batchSize: 900)) {

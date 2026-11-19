@@ -594,6 +594,8 @@ abstract interface class XmppBase {
     }
   }
 
+  Future<bool> _archiveMediaSettingsReady(int epoch);
+
   Future<Chat?> applyStoredChatSettings(Chat? chat);
 
   Future<void> acceptMessageRequest(
@@ -1986,7 +1988,7 @@ class XmppService extends XmppBase
     int epoch,
   ) async {
     _ensureNetworkAvailabilityListener();
-    _mamCheckpointBeforeCarbons = null;
+    _mamCatchUpPendingCarbons = false;
     _hasMamNegotiatedStream = true;
     _mamNegotiationResumed = event.resumed;
     _mamGlobalSyncCompletedSinceConnect = false;

@@ -1419,6 +1419,7 @@ LIMIT 1
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON');
+        if (!details.wasCreated) await transaction(_canonicalizeBlocklistKeys);
       },
     );
   }
