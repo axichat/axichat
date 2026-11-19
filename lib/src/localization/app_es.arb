@@ -323,6 +323,7 @@
   "chatSettings": "Ajustes del chat",
   "chatEmptySearch": "Sin coincidencias",
   "chatEmptyMessages": "Sin mensajes",
+  "chatNoMessagePreview": "Sin vista previa del mensaje",
   "chatEmailLoadTimedOutEmptyMessages": "El correo tarda más de lo habitual en cargar. Comprueba tu conexión. Si faltan correos antiguos, usa Importar historial de correo en Ajustes → Datos.",
   "chatComposerEmailHint": "Enviar mensaje de correo",
   "chatComposerEmailWatermark": "Enviado desde Axichat",

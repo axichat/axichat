@@ -964,6 +964,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEmptyMessages => 'No messages';
 
   @override
+  String get chatNoMessagePreview => 'No message preview';
+
+  @override
   String get chatEmailLoadTimedOutEmptyMessages =>
       'Email is taking longer than usual to load. Check your connection. If older mail is missing, use Import email history in Settings → Data.';
 

@@ -989,6 +989,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatEmptyMessages => 'Keine Nachrichten';
 
   @override
+  String get chatNoMessagePreview => 'Keine Nachrichtenvorschau';
+
+  @override
   String get chatEmailLoadTimedOutEmptyMessages =>
       'Das Laden der E-Mails dauert länger als üblich. Prüfe deine Verbindung. Falls ältere E-Mails fehlen, wähle E-Mail-Verlauf importieren unter Einstellungen → Daten.';
 

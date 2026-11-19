@@ -319,6 +319,7 @@
   "chatSettings": "聊天設定",
   "chatEmptySearch": "沒有配對",
   "chatEmptyMessages": "沒有訊息",
+  "chatNoMessagePreview": "沒有訊息預覽",
   "chatEmailLoadTimedOutEmptyMessages": "郵件載入時間比平時更長。請檢查網絡連線。如果缺少舊郵件，請前往「設定 → 資料」使用「匯入郵件歷史」。",
   "chatComposerEmailHint": "傳送電郵訊息",
   "chatComposerDropFiles": "拖放檔案",

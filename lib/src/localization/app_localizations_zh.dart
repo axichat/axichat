@@ -901,6 +901,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEmptyMessages => '没有消息';
 
   @override
+  String get chatNoMessagePreview => '暂无消息预览';
+
+  @override
   String get chatEmailLoadTimedOutEmptyMessages =>
       '邮件加载时间比平时更长。请检查网络连接。如果缺少旧邮件，请前往「设置 → 数据」使用「导入邮件历史」。';
 
@@ -10821,6 +10824,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmptyMessages => '沒有訊息';
+
+  @override
+  String get chatNoMessagePreview => '沒有訊息預覽';
 
   @override
   String get chatEmailLoadTimedOutEmptyMessages =>

@@ -1741,6 +1741,12 @@ abstract class AppLocalizations {
   /// **'No messages'**
   String get chatEmptyMessages;
 
+  /// No description provided for @chatNoMessagePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'No message preview'**
+  String get chatNoMessagePreview;
+
   /// No description provided for @chatEmailLoadTimedOutEmptyMessages.
   ///
   /// In en, this message translates to:

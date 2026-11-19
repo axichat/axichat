@@ -1359,7 +1359,7 @@ class _ChatListTileState extends State<ChatListTile> {
       subtitleWidget: subtitlePreview == null
           ? null
           : _ChatSubtitlePreview(preview: subtitlePreview),
-      subtitlePlaceholder: l10n.chatEmptyMessages,
+      subtitlePlaceholder: l10n.chatNoMessagePreview,
       actions: tileActions.isEmpty ? null : tileActions,
     );
 
