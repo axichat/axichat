@@ -10651,12 +10651,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required _OutboundMessageKind kind,
     Message? quotedMessage,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
+    int? sessionEpoch,
   }) async {
     final db = await database;
     final chat = await db.getChat(context.chatId);
     if (chat == null || await db.isMessageDeleted(message, chat: chat)) {
       throw XmppMessageException();
     }
+    if (sessionEpoch != null) _requireAttachmentSession(sessionEpoch);
     final stanza = _buildOutgoingMessageEvent(
       message: message,
       peerJid: context.peerJid,
@@ -11516,10 +11518,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (shouldStore) {
       await _storeMessage(message, retryOfStanzaId: retryOfStanzaId);
       onLocalMessageStored?.call(message.stanzaID);
-      await acceptMessageRequest(
-        message.chatId,
-        operationEpoch: operationEpoch,
-      );
+      try {
+        await acceptMessageRequest(
+          message.chatId,
+          operationEpoch: operationEpoch,
+        );
+      } on XmppException {
+        if (retryOfStanzaId != null && operationEpoch == lifecycleEpoch) {
+          await _handleMessageSendFailure(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
+        }
+        rethrow;
+      }
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
           messageId: message.stanzaID,
@@ -11683,6 +11695,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    final operationEpoch = lifecycleEpoch;
     String? storedMessageId;
     try {
       return await _sendAttachmentInternal(
@@ -11706,6 +11719,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         localOnly: false,
       );
     } on XmppException {
+      _requireAttachmentSession(operationEpoch);
       if (!await _hasStoredSendFailure(chatId, storedMessageId)) rethrow;
       return null;
     }
@@ -11728,10 +11742,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
+    final operationEpoch = lifecycleEpoch;
     final context = await _resolveXmppChatSendContext(chatId);
+    _requireAttachmentSession(operationEpoch);
     return _sendAttachmentWithContext(
       context: context,
       attachment: attachment,
+      operationEpoch: operationEpoch,
       subject: subject,
       localOnly: localOnly,
       htmlCaption: htmlCaption,
@@ -11751,6 +11768,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<XmppAttachmentUpload> _sendAttachmentWithContext({
     required _XmppChatSendContext context,
     required Attachment attachment,
+    required int operationEpoch,
     String? subject,
     required bool localOnly,
     String? htmlCaption,
@@ -11765,7 +11783,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
-    final operationEpoch = lifecycleEpoch;
     final normalizedHtmlCaption = HtmlContentCodec.normalizeHtml(htmlCaption);
     final captionText = attachment.caption?.trim() ?? '';
     final caption = localOnly
@@ -11902,6 +11919,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : null,
     );
     const shouldStore = true;
+    _requireAttachmentSession(operationEpoch);
     final metadata = (await _storeMessage(
       message,
       attachment: attachmentWithMetadataId,
@@ -11929,6 +11947,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         peerJid: context.peerJid,
         manager: connection.getManager<LegacyOmemoManager>(),
       );
+      _requireAttachmentSession(operationEpoch);
       if (!decision.isAllowed) {
         final messageError = _messageErrorForOmemoDecision(decision);
         await _handleMessageSendFailure(
@@ -12011,6 +12030,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: chatId,
         chatType: resolvedChatType,
       );
+      _requireAttachmentSession(operationEpoch);
       message = await _refreshPendingOutboundMessageIdentityForChat(
         message: message,
         accountJid: accountJid,
@@ -12018,6 +12038,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         updateStoredMessage: shouldStore,
       );
     } catch (error, stackTrace) {
+      _requireAttachmentSession(operationEpoch);
       _log.warning(
         'Failed to prepare outbound attachment send ${message.stanzaID}',
         error,
@@ -12031,53 +12052,43 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       throw XmppMessageException();
     }
+    Future<void> storeUploadFailure([
+      MessageError reason = MessageError.fileUploadFailure,
+    ]) {
+      _requireAttachmentSession(operationEpoch);
+      return _handleMessageSendFailure(
+        message.stanzaID,
+        chatId: message.chatId,
+        error: reason,
+      );
+    }
+
     late final XmppAttachmentUpload resolvedUpload;
     try {
+      _requireAttachmentSession(operationEpoch);
       resolvedUpload =
           compatibleUpload ??
           await _uploadAttachment(
             attachmentForSend,
             connection: connection,
             accountJid: accountJid,
+            operationEpoch: operationEpoch,
             encryptForLegacyOmemo: encryptUploadForLegacyOmemo,
             encryptionProtocol: resolvedEncryptionProtocol,
           );
     } on XmppFileTooBigException {
-      if (shouldStore) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: message.stanzaID,
-            error: MessageError.fileTooLarge,
-            chatId: message.chatId,
-          ),
-        );
-      }
+      if (shouldStore) await storeUploadFailure(MessageError.fileTooLarge);
       rethrow;
     } on XmppException {
-      if (shouldStore) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: message.stanzaID,
-            error: MessageError.fileUploadFailure,
-            chatId: message.chatId,
-          ),
-        );
-      }
+      if (shouldStore) await storeUploadFailure();
       rethrow;
     } on Exception {
-      if (shouldStore) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: message.stanzaID,
-            error: MessageError.fileUploadFailure,
-            chatId: message.chatId,
-          ),
-        );
-      }
+      if (shouldStore) await storeUploadFailure();
       throw XmppMessageException();
     }
     late final FileMetadataData updatedMetadata;
     try {
+      _requireAttachmentSession(operationEpoch);
       updatedMetadata = _mergeUploadMetadataIntoCommitted(
         committed: metadata,
         upload: resolvedUpload.metadata,
@@ -12088,8 +12099,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           metadata: updatedMetadata,
           message: message,
           shouldStore: shouldStore,
+          operationEpoch: operationEpoch,
         );
       }
+      _requireAttachmentSession(operationEpoch);
       await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(updatedMetadata));
     } finally {
       if (compatibleUpload == null) {
@@ -12097,6 +12110,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
 
+    _requireAttachmentSession(operationEpoch);
     try {
       final getUrl = resolvedUpload.getUrl;
       final extraExtensions = <mox.StanzaHandlerExtension>[
@@ -12119,20 +12133,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         quotedMessage: encryptUploadForLegacyOmemo ? null : quotedMessage,
         extraExtensions: extraExtensions,
         kind: _OutboundMessageKind.attachment,
+        sessionEpoch: operationEpoch,
       );
+      _requireAttachmentSession(operationEpoch);
       if (!sent) {
-        if (shouldStore) {
-          await _dbOp<XmppDatabase>(
-            (db) => db.saveMessageError(
-              messageId: message.stanzaID,
-              error: MessageError.fileUploadFailure,
-              chatId: message.chatId,
-            ),
-          );
-        }
         throw XmppMessageException();
       }
     } catch (error, stackTrace) {
+      _requireAttachmentSession(operationEpoch);
       if (resolvedChatType == ChatType.groupChat) {
         await _eventManager.executeHandlers(
           OutboundGroupchatStanzaRejectedEvent(stanzaId: message.stanzaID),
@@ -12143,18 +12151,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         error,
         stackTrace,
       );
-      if (shouldStore) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: message.stanzaID,
-            error: MessageError.fileUploadFailure,
-            chatId: message.chatId,
-          ),
-        );
-      }
+      if (shouldStore) await storeUploadFailure();
       throw XmppMessageException();
     }
     return resolvedUpload;
+  }
+
+  void _requireAttachmentSession(int operationEpoch) {
+    if (operationEpoch != lifecycleEpoch) throw XmppAbortedException();
   }
 
   Future<XmppAttachmentUpload> _uploadDraftAttachment(
@@ -12168,6 +12172,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachment,
       connection: _connection,
       accountJid: accountJid,
+      operationEpoch: lifecycleEpoch,
       encryptForLegacyOmemo: true,
       encryptionProtocol: EncryptionProtocol.omemo,
     );
@@ -12183,12 +12188,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     metadata: metadata,
     message: message,
     shouldStore: shouldStore,
+    operationEpoch: lifecycleEpoch,
   );
 
   Future<XmppAttachmentUpload> _uploadAttachment(
     Attachment attachment, {
     required XmppConnection connection,
     required String accountJid,
+    required int operationEpoch,
     bool encryptForLegacyOmemo = false,
     EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
   }) async {
@@ -12290,12 +12297,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         encryptionIV = base64Encode(iv);
         conversationsAesGcmAnchor = _hexEncodeAttachmentKeyMaterial(keyAndIv);
       }
+      _requireAttachmentSession(operationEpoch);
       final slot = await _requestHttpUploadSlot(
         uploadManager: uploadManager,
         filename: filename,
         sizeBytes: uploadSize,
         contentType: contentType,
       );
+      _requireAttachmentSession(operationEpoch);
       final getUrl = slot.getUrl;
       String? conversationsAesGcmUrl;
       if (conversationsAesGcmAnchor != null) {
@@ -12383,12 +12392,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required FileMetadataData metadata,
     required Message? message,
     required bool shouldStore,
+    required int operationEpoch,
   }) async {
+    _requireAttachmentSession(operationEpoch);
     _log.fine(_attachmentUploadStartLog);
     try {
-      await _uploadFileToSlot(upload);
+      await _uploadFileToSlot(upload, operationEpoch: operationEpoch);
       _log.fine(_attachmentUploadCompleteLog);
     } catch (error, stackTrace) {
+      _requireAttachmentSession(operationEpoch);
       _log.warning(_attachmentUploadFailedLog, error, stackTrace);
       if (shouldStore) {
         if (message == null) {
@@ -12510,7 +12522,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> _uploadFileToSlot(XmppAttachmentUpload upload) async {
+  Future<void> _uploadFileToSlot(
+    XmppAttachmentUpload upload, {
+    required int operationEpoch,
+  }) async {
     final client = HttpClient()..connectionTimeout = _httpUploadPutTimeout;
     final uploadLength = upload._sizeBytes;
     final stopwatch = Stopwatch()..start();
@@ -12519,6 +12534,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final request = await client.openUrl('PUT', uri)
         ..followRedirects = false
         ..maxRedirects = 0;
+      _requireAttachmentSession(operationEpoch);
       final expiresValues = <String>[];
       try {
         for (final header in upload._headers) {
@@ -12569,6 +12585,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'HTTP upload PUT stream sent in ${stopwatch.elapsedMilliseconds}ms '
         'len=$uploadLength',
       );
+      _requireAttachmentSession(operationEpoch);
       final response = await request.close().timeout(_httpUploadPutTimeout);
       final statusCode = response.statusCode;
       _log.finer(

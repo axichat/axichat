@@ -791,12 +791,25 @@ class MeetingDetails {
       ReminderPreferences.defaults();
 
   DateTime? get historyBoundary {
-    final DateTime? boundary;
-    final CalendarTask? task = _presentedTask;
+    final CalendarModel? model = scheduling?.model;
+    final CalendarTask? task = model?.tasks.values.firstOrNull;
+    if (task != null && task.hasRecurrenceData) {
+      final CalendarCollection? collection = model?.collection;
+      final CalendarTask wallTask = _recurrenceTaskOnUtcWallClock(
+        task,
+        collection,
+      );
+      return wallTask.finiteRecurrenceEndIn(
+        collection,
+        projectEnd: (occurrence) => _projectTimedOccurrence(
+          task: wallTask,
+          occurrence: occurrence,
+          collection: collection,
+        )?.end,
+      );
+    }
     final DayEvent? event = _presentedDayEvent;
-    boundary = task?.hasRecurrenceData == true
-        ? task!.finiteRecurrenceEnd
-        : event?.recurrence != null
+    final DateTime? boundary = event?.recurrence != null
         ? event!.finiteRecurrenceEnd
         : end ?? start;
     if (boundary == null || !isAllDay) {
@@ -985,10 +998,14 @@ class MeetingDetails {
         canonicalModel?.collection,
       );
       if (wallRangeStart == null || wallRangeEnd == null) return;
+      final Duration rollback =
+          rangeEnd.difference(rangeStart) -
+          wallRangeEnd.difference(wallRangeStart);
+      final Duration expansion = rollback.isNegative ? Duration.zero : rollback;
       final Iterable<CalendarTask> occurrences = canonicalTask.hasRecurrenceData
           ? canonicalTask.occurrencesIntersecting(
-              wallRangeStart,
-              wallRangeEnd,
+              wallRangeStart.subtract(expansion),
+              wallRangeEnd.add(expansion),
               collection: canonicalModel?.collection,
             )
           : <CalendarTask>[canonicalTask];

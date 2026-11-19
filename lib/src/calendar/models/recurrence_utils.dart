@@ -479,24 +479,8 @@ extension CalendarTaskInstanceX on CalendarTask {
     )) {
       addIfVisible(occurrence);
     }
-    for (final entry in projection.overrides.entries) {
-      if (entry.value.isCancelled == true) {
-        continue;
-      }
-      final DateTime? originalStart = _originalStartForKey(
-        entry.key,
-        projectedOriginalStarts: projection.originalStartsByOverrideKey,
-      );
-      if (originalStart == null) {
-        continue;
-      }
-      addIfVisible(
-        createOccurrenceInstance(
-          originalStart: originalStart,
-          occurrenceKey: entry.key,
-          override: entry.value,
-        ),
-      );
+    for (final occurrence in _explicitOverrideOccurrences(projection)) {
+      addIfVisible(occurrence);
     }
 
     final result = instances.values.toList(growable: false);
@@ -512,6 +496,24 @@ extension CalendarTaskInstanceX on CalendarTask {
       return firstStart.compareTo(secondStart);
     });
     return result;
+  }
+
+  Iterable<CalendarTask> _explicitOverrideOccurrences(
+    _OccurrenceOverrideProjection projection,
+  ) sync* {
+    for (final entry in projection.overrides.entries) {
+      if (entry.value.isCancelled == true) continue;
+      final DateTime? originalStart = _originalStartForKey(
+        entry.key,
+        projectedOriginalStarts: projection.originalStartsByOverrideKey,
+      );
+      if (originalStart == null) continue;
+      yield createOccurrenceInstance(
+        originalStart: originalStart,
+        occurrenceKey: entry.key,
+        override: entry.value,
+      );
+    }
   }
 
   CalendarTask? nextOccurrenceAtOrAfter(
@@ -626,24 +628,8 @@ extension CalendarTaskInstanceX on CalendarTask {
         );
       }
     }
-    for (final MapEntry<String, TaskOccurrenceOverride> entry
-        in overrides.entries) {
-      if (entry.value.isCancelled == true) {
-        continue;
-      }
-      final DateTime? originalStart = _originalStartForKey(
-        entry.key,
-        projectedOriginalStarts: projection.originalStartsByOverrideKey,
-      );
-      if (originalStart != null) {
-        consider(
-          createOccurrenceInstance(
-            originalStart: originalStart,
-            occurrenceKey: entry.key,
-            override: entry.value,
-          ),
-        );
-      }
+    for (final occurrence in _explicitOverrideOccurrences(projection)) {
+      consider(occurrence);
     }
 
     if (recurrence.isNone) {
@@ -748,7 +734,10 @@ extension CalendarTaskInstanceX on CalendarTask {
 
   DateTime? get finiteRecurrenceEnd => finiteRecurrenceEndIn(null);
 
-  DateTime? finiteRecurrenceEndIn(CalendarCollection? collection) {
+  DateTime? finiteRecurrenceEndIn(
+    CalendarCollection? collection, {
+    DateTime? Function(CalendarTask occurrence)? projectEnd,
+  }) {
     final DateTime? start = scheduledTime;
     if (start == null) {
       return null;
@@ -779,20 +768,30 @@ extension CalendarTaskInstanceX on CalendarTask {
       rangeEnd = cancellationStart;
     }
 
-    final baseOccurrence = baseOccurrenceInstance();
-    final occurrences = <CalendarTask>[
-      ?baseOccurrence,
-      ..._additionalOccurrencesThrough(rangeEnd, collection: collection),
-    ];
+    final projection = _occurrenceOverrideProjection;
+    final base = _baseOccurrenceInstance(projection);
+    final occurrences = <String, CalendarTask>{
+      if (base case final CalendarTask occurrence) occurrence.id: occurrence,
+      for (final occurrence in _additionalOccurrencesThrough(
+        rangeEnd,
+        collection: collection,
+        overrideProjection: projection,
+      ))
+        occurrence.id: occurrence,
+      for (final occurrence in _explicitOverrideOccurrences(projection))
+        occurrence.id: occurrence,
+    };
     DateTime? terminalEnd;
-    for (final occurrence in occurrences) {
-      final candidate = occurrence.effectiveEndDate ?? occurrence.scheduledTime;
+    for (final occurrence in occurrences.values) {
+      final candidate = projectEnd == null
+          ? occurrence.effectiveEndDate ?? occurrence.scheduledTime
+          : projectEnd(occurrence);
       if (candidate != null &&
           (terminalEnd == null || candidate.isAfter(terminalEnd))) {
         terminalEnd = candidate;
       }
     }
-    return terminalEnd ?? start;
+    return terminalEnd ?? (projectEnd == null ? start : projectEnd(this));
   }
 
   bool get _hasLegacyElapsedOccurrenceKeys {

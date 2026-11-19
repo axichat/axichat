@@ -9400,7 +9400,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             if (upload == null) allAccepted = false;
           }
         }
-        if (sendAttachmentContextSeparately) {
+        if (allAccepted && sendAttachmentContextSeparately) {
           final accepted = await _messageService.resendMessage(
             message.stanzaID,
             chatId: chat.chatId,
@@ -9472,6 +9472,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } on FileSystemException catch (error, stackTrace) {
       _log.safeWarning(_messageResendFailedLogMessage, error, stackTrace);
       failureMessage = ChatMessageKey.chatAttachmentSendFailed;
+    } on EmailServiceStoppingException catch (error, stackTrace) {
+      _log.safeWarning(_emailResendFailedLogMessage, error, stackTrace);
+      failureMessage = ChatMessageKey.chatEmailResendFailedDetails;
     } finally {
       if (shouldMarkManualSendAgain && resendCompleted) {
         final sendAgainMessageId = manualSendAgainStanzaID;

@@ -1875,6 +1875,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           attachmentOrder: index,
           upload: targetChat.isAxichatWelcomeThread ? null : uploads[index],
         );
+        if (resolvedUpload == null) {
+          throw XmppMessageException();
+        }
         if (updateUploads && !targetChat.isAxichatWelcomeThread) {
           uploads[index] = resolvedUpload;
         }
@@ -1900,6 +1903,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         await sendToTarget(target, updateUploads: updateUploads);
         completedRecipientKeys.add(target.recipientKey);
         return true;
+      } on XmppAbortedException {
+        rethrow;
       } on XmppException {
         hasFailures = true;
         return false;

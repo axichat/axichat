@@ -164,7 +164,12 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     DateTime? nextBoundary;
     for (final meeting in meetingPage) {
       if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
-      final bool isHistory = _isMeetingHistory(meeting, now);
+      final DateTime? boundary = meeting.historyBoundary;
+      final bool isHistory = _isMeetingHistory(
+        meeting.lifecycle,
+        now,
+        boundary,
+      );
       if (isHistory) {
         history.add(meeting);
       } else if (meeting.role.canRespond &&
@@ -177,12 +182,11 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           ? null
           : meeting.nextOccurrenceAtOrAfter(now);
       final DateTime? presentationStart = isHistory
-          ? meeting.historyBoundary ?? meeting.start
+          ? boundary ?? meeting.start
           : occurrence?.start ?? meeting.start;
       if (presentationStart != null) {
         presentationStarts[meeting.key.value] = presentationStart;
       }
-      final boundary = _historyBoundary(meeting);
       if (boundary != null && boundary.isAfter(now)) {
         if (nextBoundary == null || boundary.isBefore(nextBoundary)) {
           nextBoundary = boundary;
@@ -230,19 +234,17 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     );
   }
 
-  bool _isMeetingHistory(MeetingDetails details, DateTime now) {
-    final lifecycle = details.lifecycle;
+  bool _isMeetingHistory(
+    MeetingLifecycle lifecycle,
+    DateTime now,
+    DateTime? boundary,
+  ) {
     if (lifecycle == MeetingLifecycle.cancelled ||
         lifecycle == MeetingLifecycle.declined ||
         lifecycle == MeetingLifecycle.invalid) {
       return true;
     }
-    final boundary = _historyBoundary(details);
     return boundary != null && !boundary.isAfter(now);
-  }
-
-  DateTime? _historyBoundary(MeetingDetails details) {
-    return details.historyBoundary;
   }
 
   int _compareMeetingStartAscending(
