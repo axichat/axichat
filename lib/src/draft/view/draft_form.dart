@@ -2396,7 +2396,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     if (_pendingAttachments.any((pending) => pending.isPreparing) ||
-        !_hasDraftableContent()) {
+        (id == null && !_hasDraftableContent())) {
       return;
     }
     final signature = _currentDraftSignature();
@@ -3022,11 +3022,17 @@ class DraftFormState extends State<DraftForm> {
     if (!_requireResolvedRecipientInput()) {
       return;
     }
+    final hadPendingAutosave = _autosaveTimer?.isActive == true;
     setState(() => _preparingSend = true);
     try {
       await _performSendDraft();
     } finally {
-      if (mounted) setState(() => _preparingSend = false);
+      if (mounted) {
+        setState(() => _preparingSend = false);
+        if (hadPendingAutosave && !_sendCompletionHandled) {
+          _scheduleAutosave();
+        }
+      }
     }
   }
 
@@ -3170,6 +3176,7 @@ class DraftFormState extends State<DraftForm> {
       );
       acceptedDraft = await accepted.future;
       if (acceptedDraft != null) {
+        _sendCompletionHandled = true;
         _persistedAttachmentMetadataIds = _normalizedMetadataIds([
           ..._persistedAttachmentMetadataIds,
           ...acceptedDraft.attachmentMetadata.values,
