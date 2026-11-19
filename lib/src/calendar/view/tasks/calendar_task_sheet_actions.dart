@@ -175,7 +175,7 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
     if (context.mounted) {
       FeedbackSystem.showError(
         context,
-        context.l10n.calendarExportFailed('$error'),
+        calendarExportFailureMessage(error, context.l10n),
       );
     }
   }

@@ -1246,7 +1246,10 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       if (!mounted) {
         return;
       }
-      FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+      FeedbackSystem.showError(
+        context,
+        calendarExportFailureMessage(error, l10n),
+      );
     } finally {
       if (mounted) {
         _taskExports.value = {..._taskExports.value}..remove(task.id);

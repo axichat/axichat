@@ -334,13 +334,13 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       if (!mounted) return;
       FeedbackSystem.showError(
         context,
-        l10n.calendarTransferExportFailed(error.toString()),
+        calendarExportFailureMessage(error, l10n),
       );
     } on PlatformException catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(
         context,
-        l10n.calendarTransferExportFailed(error.toString()),
+        calendarExportFailureMessage(error, l10n),
       );
     } finally {
       if (mounted) {
@@ -369,7 +369,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       if (!mounted) return;
       FeedbackSystem.showError(
         context,
-        l10n.calendarTransferExportFailed(error.toString()),
+        calendarExportFailureMessage(error, l10n),
       );
     } finally {
       if (mounted) {

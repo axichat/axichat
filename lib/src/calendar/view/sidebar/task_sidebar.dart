@@ -1298,7 +1298,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       );
     } catch (error) {
       if (!mounted) return;
-      FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+      FeedbackSystem.showError(
+        context,
+        calendarExportFailureMessage(error, l10n),
+      );
     } finally {
       if (mounted) setState(() => _selectionExport = null);
     }

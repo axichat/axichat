@@ -72,12 +72,15 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
                 when (call.method) {
                     "open" -> {
                         if (outputs.containsKey(handle)) throw IOException("Destination already open")
-                        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-                            if (it.moveToFirst() && !it.isNull(0) && it.getLong(0) > 0) {
-                                throw IOException("Destination already contains data")
-                            }
+                        val resolver = context.contentResolver
+                        val reportedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                            val index = it.getColumnIndex(OpenableColumns.SIZE)
+                            if (index >= 0 && it.moveToFirst() && !it.isNull(index)) it.getLong(index) else null
                         }
-                        outputs[handle] = context.contentResolver.openOutputStream(uri, "wt")
+                        val size = reportedSize?.takeIf { it >= 0 }
+                            ?: resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                        if (size != 0L) throw IOException("Cannot confirm the destination is empty")
+                        outputs[handle] = resolver.openOutputStream(uri, "wt")
                             ?: throw IOException("Destination cannot be opened")
                     }
                     "write" -> {

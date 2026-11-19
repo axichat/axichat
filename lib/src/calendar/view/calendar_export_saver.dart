@@ -3,8 +3,12 @@
 
 import 'dart:io';
 
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 Future<ExportSaveResult> saveCalendarExport({
@@ -28,3 +32,14 @@ Future<ExportSaveResult> saveCalendarExport({
     },
   );
 }
+
+String calendarExportFailureMessage(Object error, AppLocalizations l10n) =>
+    switch (error) {
+      CalendarIcsExportFailure failure => failure.message(l10n),
+      CalendarException() => CalendarFailure.from(error).resolve(l10n),
+      PlatformException(
+        code: 'permission_denied' || 'destination_unavailable',
+      ) =>
+        l10n.calendarTransferFileAccessFailed,
+      _ => l10n.transferFailed,
+    };
