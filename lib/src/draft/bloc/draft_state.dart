@@ -9,6 +9,7 @@ sealed class DraftState extends Equatable {
     required this.visibleItems,
     required this.syncIssues,
     this.sendingOwnerIds = const <String>{},
+    this.sendingDraftIds = const <int>{},
     this.retryingSyncItems = const <(String, int)>{},
   });
 
@@ -16,6 +17,7 @@ sealed class DraftState extends Equatable {
   final List<Draft>? visibleItems;
   final List<DraftReplicaValue> syncIssues;
   final Set<String> sendingOwnerIds;
+  final Set<int> sendingDraftIds;
   final Set<(String, int)> retryingSyncItems;
 
   bool isSendingOwner(String ownerId) => sendingOwnerIds.contains(ownerId);
@@ -26,6 +28,7 @@ sealed class DraftState extends Equatable {
     visibleItems,
     syncIssues,
     sendingOwnerIds,
+    sendingDraftIds,
     retryingSyncItems,
   ];
 }
@@ -36,6 +39,7 @@ final class DraftsAvailable extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.sendingDraftIds,
     super.retryingSyncItems,
   });
 }
@@ -46,6 +50,7 @@ final class DraftSaveComplete extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.sendingDraftIds,
     super.retryingSyncItems,
     this.autoSaved = false,
   });
@@ -53,14 +58,7 @@ final class DraftSaveComplete extends DraftState {
   final bool autoSaved;
 
   @override
-  List<Object?> get props => [
-    items,
-    visibleItems,
-    syncIssues,
-    sendingOwnerIds,
-    retryingSyncItems,
-    autoSaved,
-  ];
+  List<Object?> get props => [...super.props, autoSaved];
 }
 
 final class DraftSending extends DraftState {
@@ -69,6 +67,7 @@ final class DraftSending extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.sendingDraftIds,
     super.retryingSyncItems,
     this.ownerId,
     this.preparing = false,
@@ -78,15 +77,7 @@ final class DraftSending extends DraftState {
   final bool preparing;
 
   @override
-  List<Object?> get props => [
-    items,
-    visibleItems,
-    syncIssues,
-    sendingOwnerIds,
-    retryingSyncItems,
-    ownerId,
-    preparing,
-  ];
+  List<Object?> get props => [...super.props, ownerId, preparing];
 }
 
 final class DraftSendComplete extends DraftState {
@@ -95,6 +86,7 @@ final class DraftSendComplete extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.sendingDraftIds,
     super.retryingSyncItems,
     this.ownerId,
     this.remainingDraft,
@@ -107,11 +99,7 @@ final class DraftSendComplete extends DraftState {
 
   @override
   List<Object?> get props => [
-    items,
-    visibleItems,
-    syncIssues,
-    sendingOwnerIds,
-    retryingSyncItems,
+    ...super.props,
     ownerId,
     remainingDraft,
     localPersistenceFailed,
@@ -125,6 +113,7 @@ final class DraftFailure extends DraftState {
     required super.visibleItems,
     required super.syncIssues,
     super.sendingOwnerIds,
+    super.sendingDraftIds,
     super.retryingSyncItems,
     this.ownerId,
     this.remainingDraft,
@@ -139,11 +128,7 @@ final class DraftFailure extends DraftState {
   @override
   List<Object?> get props => [
     type,
-    items,
-    visibleItems,
-    syncIssues,
-    sendingOwnerIds,
-    retryingSyncItems,
+    ...super.props,
     ownerId,
     remainingDraft,
     partialSend,

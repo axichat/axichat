@@ -4914,6 +4914,7 @@ class XmppService extends XmppBase
     final loginConnection = _loginConnection;
     _loginConnection = null;
     _lifecycleEpoch += 1;
+    _publishSendingDraftIds();
     _myJid = null;
     _synchronousConnection = Completer<void>();
     _setConnectionState(ConnectionState.notConnected);
@@ -5178,6 +5179,7 @@ class XmppService extends XmppBase
       await _reset();
     }
     await _closeStreamControllers();
+    await _sendingDraftIdsController.close();
     if (!_mamSupportController.isClosed) {
       await _mamSupportController.close();
     }

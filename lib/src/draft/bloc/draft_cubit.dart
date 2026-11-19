@@ -245,10 +245,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }) : _messageService = messageService,
        _emailService = emailService,
        super(
-         const DraftsAvailable(
+         DraftsAvailable(
            items: null,
            visibleItems: null,
-           syncIssues: <DraftReplicaValue>[],
+           syncIssues: const <DraftReplicaValue>[],
+           sendingDraftIds: messageService.sendingDraftIds,
          ),
        ) {
     _draftsSubscription = _messageService.draftsStream().listen((items) {
@@ -259,6 +260,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         .listen((issues) {
           _syncIssues = issues;
           emit(_currentLifecycleState());
+        });
+    _sendingDraftIdsSubscription = _messageService
+        .sendingDraftIdsStream()
+        .listen((_) {
+          if (state.sendingDraftIds != _messageService.sendingDraftIds) {
+            emit(_currentLifecycleState());
+          }
         });
   }
 
@@ -299,11 +307,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   late final StreamSubscription<List<Draft>> _draftsSubscription;
   late final StreamSubscription<List<DraftReplicaValue>>
   _draftSyncIssuesSubscription;
+  late final StreamSubscription<Set<int>> _sendingDraftIdsSubscription;
 
   Set<String> get _sendingOwnerSnapshot =>
       Set<String>.unmodifiable(_sendingOwnerIds);
 
   bool isSendOwnerActive(String ownerId) => _sendingOwnerIds.contains(ownerId);
+
+  bool isDraftSending(int draftId) =>
+      _messageService.sendingDraftIds.contains(draftId);
 
   ({String principalJid, int generation})? get sessionIdentity {
     final principalJid = validatedBareAddress(_messageService.myJid);
@@ -342,6 +354,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     await _messageService.settleDraftMutations(owner: _draftOperationOwner);
     await _draftsSubscription.cancel();
     await _draftSyncIssuesSubscription.cancel();
+    await _sendingDraftIdsSubscription.cancel();
     return super.close();
   }
 
@@ -822,6 +835,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               syncIssues: _visibleSyncIssues,
               retryingSyncItems: _retryingSyncItems,
               sendingOwnerIds: _sendingOwnerSnapshot,
+              sendingDraftIds: _messageService.sendingDraftIds,
               ownerId: ownerId,
               preparing: true,
             ),
@@ -838,6 +852,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                       syncIssues: _visibleSyncIssues,
                       retryingSyncItems: _retryingSyncItems,
                       sendingOwnerIds: _sendingOwnerSnapshot,
+                      sendingDraftIds: _messageService.sendingDraftIds,
                       ownerId: ownerId,
                       remainingDraft: accepted?.isCompleted == true
                           ? outcome.remainingDraft
@@ -850,6 +865,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                       syncIssues: _visibleSyncIssues,
                       retryingSyncItems: _retryingSyncItems,
                       sendingOwnerIds: _sendingOwnerSnapshot,
+                      sendingDraftIds: _messageService.sendingDraftIds,
                       ownerId: ownerId,
                       remainingDraft: accepted?.isCompleted == true
                           ? outcome.remainingDraft
@@ -1047,6 +1063,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             syncIssues: _visibleSyncIssues,
             retryingSyncItems: _retryingSyncItems,
             sendingOwnerIds: _sendingOwnerSnapshot,
+            sendingDraftIds: _messageService.sendingDraftIds,
             ownerId: ownerId,
           ),
         );
@@ -1077,6 +1094,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         syncIssues: _visibleSyncIssues,
         retryingSyncItems: _retryingSyncItems,
         sendingOwnerIds: _sendingOwnerSnapshot,
+        sendingDraftIds: _messageService.sendingDraftIds,
         ownerId: ownerId,
       ),
     );
@@ -1186,6 +1204,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           syncIssues: _visibleSyncIssues,
           retryingSyncItems: _retryingSyncItems,
           sendingOwnerIds: _sendingOwnerSnapshot,
+          sendingDraftIds: _messageService.sendingDraftIds,
           ownerId: ownerId,
           localPersistenceFailed: localPersistenceFailed,
         ),
@@ -1238,6 +1257,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           syncIssues: _visibleSyncIssues,
           retryingSyncItems: _retryingSyncItems,
           sendingOwnerIds: _sendingOwnerSnapshot,
+          sendingDraftIds: _messageService.sendingDraftIds,
           autoSaved: autoSave,
         ),
       );
@@ -1937,6 +1957,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       syncIssues: _visibleSyncIssues,
       retryingSyncItems: _retryingSyncItems,
       sendingOwnerIds: _sendingOwnerSnapshot,
+      sendingDraftIds: _messageService.sendingDraftIds,
     );
   }
 
@@ -1950,6 +1971,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       syncIssues: _visibleSyncIssues,
       retryingSyncItems: _retryingSyncItems,
       sendingOwnerIds: _sendingOwnerSnapshot,
+      sendingDraftIds: _messageService.sendingDraftIds,
       ownerId: null,
       preparing: true,
     );

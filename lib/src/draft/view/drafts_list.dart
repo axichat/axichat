@@ -57,7 +57,8 @@ class _DraftsListState extends State<DraftsList> {
   }
 
   Future<void> _openDraft(int draftId) async {
-    if (_openingDraftIds.contains(draftId)) {
+    if (_openingDraftIds.contains(draftId) ||
+        context.read<DraftCubit>().isDraftSending(draftId)) {
       return;
     }
     if (context.read<ComposeWindowCubit>().showOpenDraft(draftId) != null) {
@@ -100,7 +101,8 @@ class _DraftsListState extends State<DraftsList> {
 
   Future<void> _deleteDraft(int draftId) async {
     if (_openingDraftIds.contains(draftId) ||
-        _deletingDraftIds.contains(draftId)) {
+        _deletingDraftIds.contains(draftId) ||
+        context.read<DraftCubit>().isDraftSending(draftId)) {
       return;
     }
     if (await confirm(
@@ -109,12 +111,15 @@ class _DraftsListState extends State<DraftsList> {
               confirmLabel: context.l10n.commonDelete,
             ) !=
             true ||
-        !mounted) {
+        !mounted ||
+        context.read<DraftCubit>().isDraftSending(draftId)) {
       return;
     }
     setState(() => _deletingDraftIds.add(draftId));
     try {
       await context.read<DraftCubit>().deleteDraft(id: draftId);
+    } on DraftMutationException {
+      return;
     } on XmppException {
       if (mounted) {
         ShadToaster.maybeOf(
@@ -132,7 +137,8 @@ class _DraftsListState extends State<DraftsList> {
     final draftId = draft.id;
     if (_openingDraftIds.contains(draftId) ||
         _deletingDraftIds.contains(draftId) ||
-        _duplicatingDraftIds.contains(draftId)) {
+        _duplicatingDraftIds.contains(draftId) ||
+        context.read<DraftCubit>().isDraftSending(draftId)) {
       return;
     }
     final causalToken = draft.causalToken;
@@ -153,6 +159,8 @@ class _DraftsListState extends State<DraftsList> {
             ? FeedbackToast.error(message: context.l10n.draftDuplicateFailed)
             : FeedbackToast.success(title: context.l10n.draftDuplicated),
       );
+    } on DraftMutationException {
+      return;
     } on XmppException {
       if (mounted) {
         ShadToaster.maybeOf(context)?.show(
@@ -198,6 +206,7 @@ class _DraftsListState extends State<DraftsList> {
             previous.items != current.items ||
             previous.visibleItems != current.visibleItems ||
             previous.syncIssues != current.syncIssues ||
+            previous.sendingDraftIds != current.sendingDraftIds ||
             previous.retryingSyncItems != current.retryingSyncItems,
         builder: (context, state) {
           final l10n = context.l10n;
@@ -224,6 +233,7 @@ class _DraftsListState extends State<DraftsList> {
             openingDraftIds: _openingDraftIds,
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
+            sendingDraftIds: state.sendingDraftIds,
             syncIssues: state.syncIssues,
             retryingSyncItems: state.retryingSyncItems,
             onOpenDraft: _openDraft,
@@ -244,6 +254,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.openingDraftIds,
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
+    required this.sendingDraftIds,
     required this.syncIssues,
     required this.retryingSyncItems,
     required this.onOpenDraft,
@@ -257,6 +268,7 @@ class _DraftsListBody extends StatelessWidget {
   final Set<int> openingDraftIds;
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
+  final Set<int> sendingDraftIds;
   final List<DraftReplicaValue> syncIssues;
   final Set<(String, int)> retryingSyncItems;
   final ValueChanged<int> onOpenDraft;
@@ -297,7 +309,8 @@ class _DraftsListBody extends StatelessWidget {
           final busy =
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||
-              duplicatingDraftIds.contains(item.id);
+              duplicatingDraftIds.contains(item.id) ||
+              sendingDraftIds.contains(item.id);
           return ListItemPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,

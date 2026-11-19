@@ -1516,6 +1516,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   String? _draftSourceId;
   AsyncQueue _draftSyncOperations = AsyncQueue();
   final Map<Object, DraftMutationOperation> _draftMutationTails = {};
+  final _sendingDraftIdsController = StreamController<Set<int>>.broadcast();
+  Set<int> _sendingDraftIds = const <int>{};
+
+  Set<int> get sendingDraftIds => _sendingDraftIds;
+
+  Stream<Set<int>> sendingDraftIdsStream() => _sendingDraftIdsController.stream;
+
+  void _publishSendingDraftIds() {
+    final ids = <int>{
+      for (final entry in _draftMutationTails.entries)
+        if (entry.key case (
+          epoch: final int epoch,
+          draftId: final int id,
+        ) when epoch == lifecycleEpoch && entry.value._sending)
+          id,
+    };
+    if (setEquals(ids, _sendingDraftIds)) return;
+    _sendingDraftIds = Set<int>.unmodifiable(ids);
+    if (!_sendingDraftIdsController.isClosed) {
+      _sendingDraftIdsController.add(_sendingDraftIds);
+    }
+  }
 
   Future<void> settleDraftMutations({required Object owner}) => Future.wait(
     _draftMutationTails.values
@@ -1560,6 +1582,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final tail = DraftMutationOperation._(epoch, sending, draftId, owner);
     _draftMutationTails[tail] = tail;
     if (key != null) _draftMutationTails[key] = tail;
+    if (sending && key != null) _publishSendingDraftIds();
     try {
       if (previous != null) await previous._completion.future;
       _requireDraftSession(epoch);
@@ -1571,6 +1594,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _draftMutationTails.removeWhere(
         (_, operation) => identical(operation, tail),
       );
+      if (sending) _publishSendingDraftIds();
     }
   }
 
@@ -1625,6 +1649,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     operation._draftId = id;
     _draftMutationTails[key] = operation;
+    _publishSendingDraftIds();
   }
 
   StreamSubscription<Map<String, String>>? _draftWithdrawalSubscription;
