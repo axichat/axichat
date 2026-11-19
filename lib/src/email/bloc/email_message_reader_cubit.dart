@@ -136,9 +136,16 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
       );
       return (block: source, attachments: const <String>[]);
     }
-    return view.prepareForward(
+    final stored = view.storedContent;
+    if (view.message.emailPartRoot != null && stored == null) {
+      throw const FormatException('Forwarded email content is incomplete.');
+    }
+    return (stored ?? view).prepareForward(
       blockId: uuid.v4(),
-      loadAttachments: _xmppService.loadForwardAttachmentIds,
+      requireAllParts: stored != null,
+      loadAttachments: stored == null
+          ? _xmppService.loadForwardAttachmentIds
+          : null,
       loadQuote: (id) => _xmppService.loadMessageByProtocolReferenceId(
         id,
         chatId: view.chat.chatId,

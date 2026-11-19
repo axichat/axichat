@@ -1224,6 +1224,43 @@ extension MessageContent on Message {
   bool get hasGeneratedEmailAttachmentCaption =>
       pseudoMessageData?['emailAttachmentCaption'] == true;
 
+  String? get emailPartRoot {
+    final value = pseudoMessageData?['emailPartRoot'];
+    return value is String ? value : null;
+  }
+
+  bool hasSameStoredEmailParts(Message other) =>
+      emailPartRoot != null &&
+      other.emailPartRoot == emailPartRoot &&
+      other.chatId == chatId &&
+      other.deltaAccountId == deltaAccountId &&
+      other.deltaChatId == deltaChatId &&
+      other.senderJid == senderJid;
+
+  String _emailPartRoot(String mailbox, int root) =>
+      jsonEncode([mailbox, deltaAccountId, deltaChatId, root]);
+
+  Message withEmailParts({
+    required String mailbox,
+    required List<int> ids,
+    required bool hasFile,
+  }) {
+    final data = {...?pseudoMessageData}
+      ..remove('emailPartRoot')
+      ..remove('emailPartIds')
+      ..remove('emailPartHasFile');
+    if (ids.isNotEmpty &&
+        ids.contains(deltaMsgId) &&
+        ids.every((id) => id > 0) &&
+        ids.toSet().length == ids.length) {
+      final root = ids.reduce((a, b) => a < b ? a : b);
+      data['emailPartRoot'] = _emailPartRoot(mailbox, root);
+      data['emailPartHasFile'] = hasFile;
+      if (root == deltaMsgId) data['emailPartIds'] = ids;
+    }
+    return copyWith(pseudoMessageData: data.isEmpty ? null : data);
+  }
+
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
   bool get hasCurrentEmailBodyProjection =>
@@ -2516,6 +2553,22 @@ bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
   return true;
 }
 
+List<Message> emailPartsForSubject(
+  List<Message> rows,
+  String? selectedSubject,
+) {
+  if (haveCompatibleRfcEmailSubjects(rows)) return rows;
+  final subject = selectedSubject?.trim().toLowerCase();
+  if (subject == null ||
+      subject.isEmpty ||
+      rows.any((row) => row.subject?.trim().isNotEmpty != true)) {
+    return const [];
+  }
+  return rows
+      .where((row) => row.subject!.trim().toLowerCase() == subject)
+      .toList();
+}
+
 final class EmailMessageView {
   EmailMessageView({
     required this.chat,
@@ -2534,6 +2587,71 @@ final class EmailMessageView {
   final List<Message> parts;
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
+
+  EmailMessageView? get storedContent {
+    final root = message.emailPartRoot;
+    final mailbox = normalizedAddressValue(chat.accountJid);
+    final accountId = message.deltaAccountId;
+    if (root == null ||
+        mailbox == null ||
+        accountId == null ||
+        accountId <= 0 ||
+        message.chatId != chat.chatId ||
+        message.retracted) {
+      return null;
+    }
+    final members = parts.where(message.hasSameStoredEmailParts).toList();
+    final roots = members.where(
+      (row) =>
+          row.deltaMsgId != null &&
+          row._emailPartRoot(mailbox, row.deltaMsgId!) == root,
+    );
+    if (roots.length != 1) return null;
+    final ids = roots.single.pseudoMessageData?['emailPartIds'];
+    if (ids is! List || ids.any((id) => id is! int || id <= 0)) return null;
+    final expected = ids.toSet();
+    final current = members
+        .where((row) => expected.contains(row.deltaMsgId))
+        .toList();
+    if (expected.length != ids.length ||
+        current.length != expected.length ||
+        current.map((row) => row.deltaMsgId).toSet().length !=
+            expected.length) {
+      return null;
+    }
+
+    final selected = emailPartsForSubject(current, message.subject);
+    if (!selected.any((row) => row.stanzaID == message.stanzaID)) return null;
+    final files = <String, FileMetadataData>{};
+    final fileParts = <String, Message>{};
+    for (final row in selected) {
+      final hasFile = row.pseudoMessageData?['emailPartHasFile'];
+      if (hasFile is! bool ||
+          row.retracted ||
+          !row.hasCurrentRfc822BodyContent) {
+        return null;
+      }
+      if (!hasFile) continue;
+      final id = deviceLocalDeltaFileMetadataId(
+        accountId: accountId,
+        messageId: row.deltaMsgId!,
+      );
+      final metadata = attachments[id];
+      if (metadata == null ||
+          attachmentMessages[id]?.stanzaID != row.stanzaID) {
+        return null;
+      }
+      files[id] = metadata;
+      fileParts[id] = row;
+    }
+    return EmailMessageView(
+      chat: chat,
+      message: message,
+      parts: selected,
+      attachments: files,
+      attachmentMessages: fileParts,
+    );
+  }
 
   Iterable<Message> get _readableParts => parts.where(
     (part) =>

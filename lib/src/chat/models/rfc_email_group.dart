@@ -99,10 +99,11 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
   required String Function(Message message) bodyTextForMessage,
   bool Function(Message message)? isAuthoritativeBody,
   bool requireMeaningfulBody = true,
+  String? Function(Message) groupKeyForMessage = rfcEmailGroupKey,
 }) {
   final grouped = <String, List<Message>>{};
   for (final message in messages) {
-    final groupKey = rfcEmailGroupKey(message);
+    final groupKey = groupKeyForMessage(message);
     if (groupKey == null) {
       continue;
     }
@@ -424,29 +425,41 @@ final class _RfcEmailBodyCandidate {
 }
 
 extension EmailForwardContent on EmailMessageView {
-  RfcEmailGroup? get actionGroup => buildRfcEmailGroupsByMessageId(
-    messages: parts,
-    attachmentsForMessage: (part) => [
-      for (final entry in attachmentMessages.entries)
-        if (entry.value.stanzaID == part.stanzaID) entry.key,
-    ],
-    bodyTextForMessage: (part) =>
-        rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
-    isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
-    requireMeaningfulBody: false,
-  )[message.stanzaID];
+  RfcEmailGroup? get actionGroup {
+    final stored = storedContent;
+    if (stored != null) return stored._actionGroup(useStoredParts: true);
+    return _actionGroup(useStoredParts: false);
+  }
+
+  List<String> _attachmentIds(Message part) => [
+    for (final entry in attachmentMessages.entries)
+      if (entry.value.stanzaID == part.stanzaID) entry.key,
+  ];
+
+  RfcEmailGroup? _actionGroup({required bool useStoredParts}) =>
+      buildRfcEmailGroupsByMessageId(
+        messages: parts,
+        groupKeyForMessage: useStoredParts
+            ? (part) => part.emailPartRoot
+            : rfcEmailGroupKey,
+        attachmentsForMessage: _attachmentIds,
+        bodyTextForMessage: (part) =>
+            rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
+        isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
+        requireMeaningfulBody: false,
+      )[message.stanzaID];
 
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward({
     required String blockId,
-    required Future<List<String>> Function(Message) loadAttachments,
+    Future<List<String>> Function(Message)? loadAttachments,
     required Future<Message?> Function(String) loadQuote,
     bool requireAllParts = false,
   }) async {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
       throw const FormatException('Forwarded email content is unavailable.');
     }
-    final group = actionGroup;
+    final group = _actionGroup(useStoredParts: requireAllParts);
     if (requireAllParts &&
         parts.length > 1 &&
         group?.messages.length != parts.length) {
@@ -459,7 +472,11 @@ extension EmailForwardContent on EmailMessageView {
     );
     final ids = <String>{};
     for (final part in group?.messages ?? [message]) {
-      ids.addAll(await loadAttachments(part));
+      ids.addAll(
+        loadAttachments == null
+            ? _attachmentIds(part)
+            : await loadAttachments(part),
+      );
     }
     final reference = message.storedReplyId;
     final quoted = reference == null ? null : await loadQuote(reference);

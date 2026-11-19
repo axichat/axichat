@@ -20106,6 +20106,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ) async {
     if (!message.isEmailBacked ||
         message.retracted ||
+        chat.isDetachedArchive ||
         message.chatId != chat.chatId) {
       throw const FormatException('Forwarded email source is unavailable.');
     }
@@ -20165,18 +20166,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       genuineEmailMessageId(row.originID) == wireId,
                 )
                 .toList();
-        if (candidates.isEmpty ||
-            !haveCompatibleRfcEmailSubjects(candidates) ||
-            candidates.any(
+        final matching = emailPartsForSubject(
+          candidates,
+          block.originalSubject,
+        );
+        if (matching.isEmpty ||
+            matching.any(
               (row) =>
                   row.retracted ||
-                  row.deltaAccountId != candidates.first.deltaAccountId ||
-                  row.deltaChatId != candidates.first.deltaChatId,
+                  row.deltaAccountId != matching.first.deltaAccountId ||
+                  row.deltaChatId != matching.first.deltaChatId,
             )) {
           return null;
         }
-        message = candidates
-            .where((row) => row.displaySubject == block.originalSubject)
+        final subject = block.originalSubject?.trim().toLowerCase();
+        message = matching
+            .where((row) => row.displaySubject?.trim().toLowerCase() == subject)
             .firstOrNull;
       }
       if (message == null ||

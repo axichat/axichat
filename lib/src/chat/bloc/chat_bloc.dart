@@ -9021,7 +9021,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final chat = state.chat;
       if (chat == null || chat.chatId != message.chatId) return;
       final prepareInDraft = message.needsNativeForwardPreparation(chat);
-      final group = prepareInDraft
+      final group = prepareInDraft || message.emailPartRoot != null
           ? null
           : await _loadRfcEmailActionGroupFor(message);
       if (prepareInDraft ||
@@ -9033,6 +9033,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           forwardedBlocks: [
             await _messageService.pendingEmailForward(message, chat),
           ],
+        );
+      } else if (message.emailPartRoot != null) {
+        final view = await _chatsService
+            .emailMessageStream(chatId: chat.chatId, stanzaId: message.stanzaID)
+            .first;
+        final stored = view?.storedContent;
+        if (stored == null) {
+          throw const FormatException('Forwarded email content is incomplete.');
+        }
+        final forward = await stored.prepareForward(
+          blockId: uuid.v4(),
+          requireAllParts: true,
+          loadQuote: (id) => _messageService.loadMessageByProtocolReferenceId(
+            id,
+            chatId: chat.chatId,
+          ),
+        );
+        draft = ChatForwardDraft(
+          forwardedBlocks: [forward.block],
+          attachmentMetadataIds: forward.attachments,
         );
       } else {
         final sourceMessage = group?.leader ?? message;
