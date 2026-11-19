@@ -118,20 +118,23 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     scheduleForegroundNotificationSnapshotPublish();
   }
 
-  Future<void> initializeMessageRequests() => _chatSettingsLocalOperations.run(
-    () async {
-      final operationEpoch = lifecycleEpoch;
-      _requireChatSettingsSession(operationEpoch);
-      final initialized = await _dbOpReturning<XmppStateStore, bool>(
-        (store) => store.read(key: _messageRequestsInitializedKey) == true,
-      );
-      if (initialized) return;
-      final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-        (db) => db.getAllChats(),
-      );
+  Future<void> initializeMessageRequests() async {
+    final operationEpoch = lifecycleEpoch;
+    _requireChatSettingsSession(operationEpoch);
+    final initialized = await _dbOpReturning<XmppStateStore, bool>(
+      (store) => store.read(key: _messageRequestsInitializedKey) == true,
+    );
+    if (initialized) return;
+    _requireChatSettingsSession(operationEpoch);
+    final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+      (db) => db.getAllChats(),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    await _chatSettingsLocalOperations.run(() async {
       _requireChatSettingsSession(operationEpoch);
       await _dbOpReturning<XmppStateStore, void>((store) async {
         _requireChatSettingsSession(operationEpoch);
+        if (store.read(key: _messageRequestsInitializedKey) == true) return;
         final states = _chatSettingsStatesFromStored(
           store.read(key: _chatSettingsSyncStatesKey),
         );
@@ -139,7 +142,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           if (chat.type != ChatType.chat) continue;
           final identity = chat.chatSettingsSyncIdentity;
           if (identity == null || identity.accountJid == null) continue;
-          final previous = states[identity.itemId];
+          final previous = _storedChatSettingsResolution(
+            identity,
+            states,
+          )?.state;
           if (previous?.settings.current[ChatSettingId
                   .requestPlacement
                   .syncKey] !=
@@ -175,8 +181,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           throw XmppAbortedException();
         }
       });
-    },
-  );
+    });
+  }
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
     if (chat.type != ChatType.chat ||
