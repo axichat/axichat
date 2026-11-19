@@ -10,7 +10,6 @@ artifact="${AXICHAT_ANDROID_ARTIFACT:-apk}"
 default_flutter_version="$(tr -d '\r\n' < "${flutter_version_file}")"
 flutter_version="${AXICHAT_FLUTTER_VERSION:-${default_flutter_version}}"
 output_dir="${AXICHAT_RELEASE_OUTPUT_DIR:-${repo_root}/dist}"
-declare -a flutter_args=()
 
 usage() {
   cat <<'EOF'
@@ -65,7 +64,6 @@ while [[ $# -gt 0 ]]; do
       ;;
     --)
       shift
-      flutter_args=("$@")
       break
       ;;
     *)
@@ -88,13 +86,13 @@ case "${builder}" in
       --artifact="${artifact}" \
       --flutter-version="${flutter_version}" \
       -- \
-      "${flutter_args[@]}"
+      "$@"
     ;;
   flutter)
     flutter build "${artifact}" \
       --release \
       --flavor "${flavor}" \
-      "${flutter_args[@]}"
+      "$@"
     ;;
   *)
     echo "Unsupported builder: ${builder}" >&2
@@ -103,18 +101,43 @@ case "${builder}" in
 esac
 
 artifact_root="${repo_root}/build/app/outputs"
-artifact_pattern='*.apk'
-artifact_dir="${artifact_root}/flutter-apk"
-if [[ "${artifact}" == "appbundle" ]]; then
-  artifact_pattern='*.aab'
-  artifact_dir="${artifact_root}/bundle"
-fi
+case "${artifact}" in
+  apk)
+    artifact_dir="${artifact_root}/flutter-apk"
+    metadata="${artifact_root}/apk/${flavor}/release/output-metadata.json"
+    artifact_names="$(python3 - "${metadata}" "${flavor}" <<'PY'
+import json
+import sys
 
-mapfile -t built_artifacts < <(find "${artifact_dir}" -type f -name "${artifact_pattern}" | sort)
-if [[ "${#built_artifacts[@]}" -eq 0 ]]; then
-  echo "Unable to locate built Android artifacts under ${artifact_dir}" >&2
-  exit 1
-fi
+path, flavor = sys.argv[1:]
+with open(path, encoding="utf-8") as source:
+    metadata = json.load(source)
+if metadata["variantName"] != flavor + "Release" or not metadata["elements"]:
+    sys.exit("Missing release variant in " + path)
+for element in metadata["elements"]:
+    abis = [f["value"] for f in element["filters"] if f["filterType"] == "ABI"]
+    print("-".join(["app", *abis, flavor, "release.apk"]))
+PY
+)"
+    ;;
+  appbundle)
+    artifact_dir="${artifact_root}/bundle/${flavor}Release"
+    artifact_names="app-${flavor}-release.aab"
+    ;;
+  *)
+    echo "Unsupported artifact: ${artifact}" >&2
+    exit 1
+    ;;
+esac
+
+built_artifacts=()
+while IFS= read -r name; do
+  if [[ ! -f "${artifact_dir}/${name}" ]]; then
+    echo "Missing release artifact: ${artifact_dir}/${name}" >&2
+    exit 1
+  fi
+  built_artifacts+=("${artifact_dir}/${name}")
+done <<< "${artifact_names}"
 
 mkdir -p "${output_dir}"
 copied_artifacts=()
