@@ -8531,6 +8531,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
   Future<MamGlobalSyncOutcome>? _mamGlobalSyncFuture;
   Completer<MamGlobalSyncOutcome>? _scheduledMamCatchUp;
+  Future<MamGlobalSyncOutcome>? _activeMamBootstrapResult;
   Future<MamGlobalSyncOutcome>? get _activeGlobalMamSync =>
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
@@ -9365,10 +9366,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           final sync = _syncMamForNegotiatedStream(
             pageSize: mamLoginBackfillMessageLimit,
           );
-          _scheduledMamCatchUp?.complete(
-            sync.onError<Exception>((_, _) => MamGlobalSyncOutcome.failed),
-          );
-          _scheduledMamCatchUp = null;
+          _activeMamBootstrapResult = sync;
+          _joinScheduledMamCatchUp();
           if (previous != null) {
             await Future.any<MamGlobalSyncOutcome>([
               previous.onError<XmppException>(
@@ -13281,6 +13280,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return;
       }
     }
+  }
+
+  void _joinScheduledMamCatchUp() {
+    final result = _activeMamBootstrapResult;
+    if (result == null) return;
+    _scheduledMamCatchUp?.complete(
+      result.onError<Exception>((_, _) => MamGlobalSyncOutcome.failed),
+    );
+    _scheduledMamCatchUp = null;
   }
 
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUpForRefresh({

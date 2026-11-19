@@ -1988,7 +1988,6 @@ class XmppService extends XmppBase
     int epoch,
   ) async {
     _ensureNetworkAvailabilityListener();
-    _mamCatchUpPendingCarbons = false;
     if (_bootstrapOperations.containsKey(_mamGlobalBootstrapOperationName)) {
       _scheduledMamCatchUp ??= Completer<MamGlobalSyncOutcome>();
     }
@@ -2322,8 +2321,10 @@ class XmppService extends XmppBase
       'activeOperations=${_describeActiveBootstrapOperations()}.',
     );
     _bootstrapOperationEpoch++;
+    _mamCatchUpPendingCarbons = false;
     _scheduledMamCatchUp?.complete(MamGlobalSyncOutcome.failed);
     _scheduledMamCatchUp = null;
+    _activeMamBootstrapResult = null;
     _activeBootstrapOperationFutures.clear();
     _activeBootstrapOperationNames.clear();
   }
@@ -2351,6 +2352,9 @@ class XmppService extends XmppBase
   }) {
     final existing = _activeBootstrapOperationFutures[operation.key];
     if (existing != null) {
+      if (operation.key == _mamGlobalBootstrapOperationName) {
+        _joinScheduledMamCatchUp();
+      }
       return existing;
     }
     final operationDiagnosticName = _bootstrapOperationDiagnosticName(
@@ -2378,6 +2382,9 @@ class XmppService extends XmppBase
       } finally {
         final current = _activeBootstrapOperationFutures[operation.key];
         if (identical(current, future)) {
+          if (operation.key == _mamGlobalBootstrapOperationName) {
+            _activeMamBootstrapResult = null;
+          }
           _activeBootstrapOperationFutures.remove(operation.key);
           _activeBootstrapOperationNames.remove(operation.key);
         }
