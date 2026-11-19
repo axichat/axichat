@@ -437,3 +437,71 @@ final class _RfcEmailBodyCandidate {
     htmlBody: shouldForwardHtml ? htmlBody : null,
   );
 }
+
+extension EmailForwardContent on EmailMessageView {
+  RfcEmailGroup? get actionGroup => buildRfcEmailGroupsByMessageId(
+    messages: parts,
+    attachmentsForMessage: (part) => [
+      for (final entry in attachmentMessages.entries)
+        if (entry.value.stanzaID == part.stanzaID) entry.key,
+    ],
+    bodyTextForMessage: (part) =>
+        rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
+    isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
+    requireMeaningfulBody: false,
+  )[message.stanzaID];
+
+  Future<({DraftForwardedBlock block, List<String> attachments})>
+  prepareForward({
+    required String blockId,
+    required Future<List<String>> Function(Message) loadAttachments,
+    required Future<Message?> Function(String) loadQuote,
+  }) async {
+    if (!canForwardContent || parts.any((part) => part.retracted)) {
+      throw const FormatException('Forwarded email content is unavailable.');
+    }
+    final group = actionGroup;
+    final message = group == null ? this.message : group.leader;
+    final content = forwardedMessageContent(
+      message,
+      resolvedHtmlBody: message.htmlBody,
+    );
+    final ids = <String>{};
+    for (final part in group?.messages ?? [message]) {
+      ids.addAll(await loadAttachments(part));
+    }
+    final reference = message.storedReplyId;
+    final quoted = reference == null ? null : await loadQuote(reference);
+    final quoteText = quoted == null || quoted.retracted
+        ? null
+        : ChatSubjectCodec.previewEmailText(
+            body: quoted.body,
+            subject: quoted.subject,
+          );
+    return (
+      block: DraftForwardedBlock(
+        blockId: blockId,
+        sourceMessageId: message.stanzaID,
+        senderJid: message.senderJid,
+        senderLabel:
+            message.resolveForwardedOriginalSenderLabel() ?? message.senderJid,
+        timestamp: message.timestamp,
+        originalSubject: content.subject,
+        originalPlainText: group == null
+            ? content.body
+            : group.plainBody((part) => part.htmlBody),
+        originalHtml: group == null
+            ? content.htmlBody
+            : group.singleHtmlBody((part) => part.htmlBody),
+        quotedContext:
+            quoted != null && quoteText != null && quoteText.trim().isNotEmpty
+            ? DraftForwardedQuoteContext(
+                senderLabel: quoted.senderJid,
+                plainText: quoteText.trim(),
+              )
+            : null,
+      ),
+      attachments: ids.toList(growable: false),
+    );
+  }
+}

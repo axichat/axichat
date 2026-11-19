@@ -12204,15 +12204,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       reference = resolved.xmppReferenceId;
     }
     if (reference == null) return;
-    await for (final rows in messagesByProtocolReferenceIdsStream([
-      reference,
-    ], chatId: sourceChat.chatId)) {
-      final source = rows.where(resolved.matchesSource).singleOrNull;
-      if (source?.retracted == true) {
-        yield resolved.withdrawn;
-        return;
-      }
-    }
+    yield* messagesByProtocolReferenceIdsStream([
+          reference,
+        ], chatId: sourceChat.chatId)
+        .where(
+          (rows) =>
+              rows.where(resolved.matchesSource).singleOrNull?.retracted ==
+              true,
+        )
+        .take(1)
+        .map((_) => resolved.withdrawn);
   }
 
   Future<Message?> loadMessageByDeltaId(
@@ -19592,6 +19593,92 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _dbOpReturning<XmppDatabase, List<FileMetadataData>>(
       (db) => db.getFileMetadataForIds(ids),
     );
+  }
+
+  Future<DraftForwardedBlock> pendingEmailForward(
+    Message message,
+    Chat chat,
+  ) async {
+    if (!message.isEmailBacked ||
+        message.retracted ||
+        message.chatId != chat.chatId) {
+      throw const FormatException('Forwarded email source is unavailable.');
+    }
+    final wireId = genuineEmailMessageId(message.originID);
+    final source = DraftForwardSource.parse({
+      'account': chat.accountJid,
+      'peer': chat.peerJid,
+      if (wireId != null)
+        'wireId': wireId
+      else
+        'device': await _ensureDraftSourceId(),
+    });
+    if (source == null) {
+      throw const FormatException('Invalid forwarded email identity.');
+    }
+    return DraftForwardedBlock(
+      blockId: uuid.v4(),
+      sourceMessageId: message.stanzaID,
+      senderJid: message.senderJid,
+      senderLabel:
+          message.resolveForwardedOriginalSenderLabel() ?? message.senderJid,
+      timestamp: message.timestamp,
+      originalSubject: message.displaySubject,
+      originalPlainText: '',
+      pendingSource: source,
+    );
+  }
+
+  Future<EmailMessageView?> loadPendingForward(
+    DraftForwardedBlock block,
+  ) async {
+    final source = block.pendingSource!;
+    if (source.device != null &&
+        source.device != await _ensureDraftSourceId()) {
+      return null;
+    }
+    return _dbOpReturning<XmppDatabase, EmailMessageView?>((db) async {
+      final chat = await db.getDirectChat(
+        accountJid: source.account,
+        peerJid: source.peer,
+      );
+      if (chat == null) return null;
+      final wireId = source.wireId;
+      final message = wireId == null
+          ? await db.getMessageByStanzaID(
+              block.sourceMessageId,
+              chatId: chat.chatId,
+            )
+          : (await db.getEmailMessagesByRfcGroup(
+                  chatId: chat.chatId,
+                  originID: wireId,
+                ))
+                .where(
+                  (row) =>
+                      row.isEmailBacked &&
+                      row.senderJid == block.senderJid &&
+                      genuineEmailMessageId(row.originID) == wireId,
+                )
+                .firstOrNull;
+      if (message == null ||
+          !message.isEmailBacked ||
+          message.retracted ||
+          message.chatId != chat.chatId ||
+          message.senderJid != block.senderJid) {
+        return null;
+      }
+      final view = await db
+          .watchEmailMessage(chatId: chat.chatId, stanzaId: message.stanzaID)
+          .first;
+      if (view == null ||
+          view.message.senderJid != block.senderJid ||
+          view.parts.any((part) => part.retracted) ||
+          (wireId != null &&
+              genuineEmailMessageId(view.message.originID) != wireId)) {
+        return null;
+      }
+      return view;
+    });
   }
 
   Future<List<String>> loadForwardAttachmentIds(Message message) async {

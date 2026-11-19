@@ -3976,21 +3976,21 @@ class DeltaEventConsumer {
       inlineContent: inlineContent,
     );
     if (existing.rfc822BodyStatus.isPendingDownload) {
-      if (msg.needsDownload &&
+      if (msg.downloadIncomplete &&
           (hasStoredContent || hasStoredAttachment) &&
           (!_deltaInlineContentHasStoredFields(inlineContent) ||
               contentMatches)) {
         return (missReason: null, reuse: true);
       }
-      if (msg.needsDownload && (hasStoredContent || hasStoredAttachment)) {
+      if (msg.downloadIncomplete && (hasStoredContent || hasStoredAttachment)) {
         return (missReason: 'pendingDeltaInlineContentDiff', reuse: false);
       }
       return (missReason: 'pendingRfc822BodyDownload', reuse: false);
     }
-    if (existing.rfc822BodyContentUnavailable && msg.needsDownload) {
+    if (existing.rfc822BodyContentUnavailable && msg.downloadIncomplete) {
       return (missReason: 'unavailableRfc822BodyDownload', reuse: false);
     }
-    if (contentMatches && !msg.needsDownload) {
+    if (contentMatches && !msg.downloadIncomplete) {
       return (missReason: null, reuse: true);
     }
     if (existing.hasRfc822BodyContent &&
@@ -4002,7 +4002,7 @@ class DeltaEventConsumer {
         hasStoredContent) {
       return (missReason: null, reuse: true);
     }
-    if (msg.needsDownload) {
+    if (msg.downloadIncomplete) {
       return (
         missReason: 'deltaNeedsDownloadWithoutReusableStoredContent',
         reuse: false,
@@ -4634,7 +4634,11 @@ class DeltaEventConsumer {
       subject: inlineContent.subject,
     );
     next = deferRfc822BodyContent
-        ? _markRfc822BodyContentPending(previous: message, message: next)
+        ? _markRfc822BodyContentPending(
+            previous: message,
+            message: next,
+            downloadIncomplete: msg.downloadIncomplete,
+          )
         : await _applyRfc822BodyContentForSplitMessage(
             previous: message,
             message: next,
@@ -4720,6 +4724,7 @@ class DeltaEventConsumer {
   Message _markRfc822BodyContentPending({
     required Message previous,
     required Message message,
+    required bool downloadIncomplete,
   }) {
     if (previous.hasRfc822BodyContent) {
       return _preserveExistingRfc822BodyContent(
@@ -4727,7 +4732,7 @@ class DeltaEventConsumer {
         message: message,
       );
     }
-    if (previous.rfc822BodyContentUnavailable) {
+    if (previous.rfc822BodyContentUnavailable && !downloadIncomplete) {
       return message.copyWith(
         body: previous.body,
         htmlBody: previous.htmlBody,
@@ -4795,7 +4800,7 @@ class DeltaEventConsumer {
       return _preserveOrMarkUnavailableRfc822BodyContent(
         previous: previous,
         message: message,
-        pendingDownload: msg.needsDownload,
+        pendingDownload: msg.downloadIncomplete,
       );
     }
     if (rfc822Body.plainText?.trim().isNotEmpty != true &&
@@ -4826,7 +4831,7 @@ class DeltaEventConsumer {
       return _preserveOrMarkUnavailableRfc822BodyContent(
         previous: previous,
         message: message,
-        pendingDownload: msg.needsDownload,
+        pendingDownload: msg.downloadIncomplete,
       );
     }
     final hasRenderableHtml =

@@ -100,6 +100,7 @@ import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
@@ -4693,6 +4694,20 @@ class _ChatState extends State<Chat> {
     }
   }
 
+  bool Function() _draftLaunchSurface() {
+    final route = ModalRoute.of(context);
+    final windows = context.read<ComposeWindowCubit?>();
+    int? activeSession() => windows?.state.windows
+        .where((entry) => !entry.isMinimized)
+        .lastOrNull
+        ?.session;
+    final session = activeSession();
+    return () =>
+        widget.active &&
+        route?.isCurrent != false &&
+        activeSession() == session;
+  }
+
   Future<void> _openReplyDraft(
     Message message, {
     required chat_models.Chat chat,
@@ -4700,6 +4715,7 @@ class _ChatState extends State<Chat> {
   }) async {
     final locate = context.read;
     final sourceItemKey = _timelineItemForMessage(message)?.id;
+    final surface = _draftLaunchSurface();
     bool isCurrent() =>
         widget.active &&
         locate<ChatBloc>().state.chat?.chatId == chat.chatId &&
@@ -4708,14 +4724,14 @@ class _ChatState extends State<Chat> {
       final quoted = await locate<ChatBloc>()
           .resolveReplyTargetForMessageAsync(message)
           .timeout(const Duration(seconds: 15));
-      if (!mounted || !isCurrent()) return;
+      if (!mounted || !surface() || !isCurrent()) return;
       final seed = await prepareMessageReplyDraft(
         context,
         message: quoted,
         chat: chat,
         replyAll: replyAll,
       );
-      if (!mounted || !isCurrent()) return;
+      if (!mounted || !surface() || !isCurrent()) return;
       openComposeDraft(
         context,
         seed: seed,
@@ -4733,7 +4749,7 @@ class _ChatState extends State<Chat> {
           error is! XmppException) {
         rethrow;
       }
-      if (mounted && isCurrent()) {
+      if (mounted && surface() && isCurrent()) {
         FeedbackSystem.showError(
           context,
           message.isEmailBacked
@@ -9859,6 +9875,7 @@ class _ChatState extends State<Chat> {
     final chatId = context.read<ChatBloc>().state.chat?.chatId;
     if (chatId == null || message.chatId != chatId) return;
     final sourceItemKey = _timelineItemForMessage(message)?.id;
+    final surface = _draftLaunchSurface();
     final completer = Completer<ChatForwardDraft?>();
     context.read<ChatBloc>().add(
       ChatMessageForwardRequested(message: message, completer: completer),
@@ -9868,7 +9885,7 @@ class _ChatState extends State<Chat> {
       draft = await completer.future.timeout(const Duration(seconds: 15));
     } on TimeoutException {
       if (mounted &&
-          widget.active &&
+          surface() &&
           context.read<ChatBloc>().state.chat?.chatId == chatId) {
         FeedbackSystem.showError(
           context,
@@ -9878,7 +9895,7 @@ class _ChatState extends State<Chat> {
       return;
     }
     if (!mounted ||
-        !widget.active ||
+        !surface() ||
         draft == null ||
         context.read<ChatBloc>().state.chat?.chatId != chatId) {
       return;
@@ -10175,10 +10192,8 @@ class _ChatState extends State<Chat> {
 
   String _forwardDraftSubject(AppLocalizations l10n, ChatForwardDraft draft) {
     final prefix = l10n.chatForwardPrefix.trim();
-    if (draft.sources.length != 1) {
-      return prefix;
-    }
-    final originalSubject = draft.sources.single.originalSubject?.trim();
+    final originalSubject = draft.forwardedBlocks.singleOrNull?.originalSubject
+        ?.trim();
     if (originalSubject == null || originalSubject.isEmpty) {
       return prefix;
     }

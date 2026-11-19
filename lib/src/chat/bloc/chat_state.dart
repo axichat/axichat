@@ -84,79 +84,16 @@ final class ChatPinnedMessageNotice extends Equatable
 }
 
 final class ChatForwardDraft extends Equatable {
-  const ChatForwardDraft({required this.sources});
-
-  final List<ChatForwardDraftSource> sources;
-
-  List<DraftForwardedBlock> get forwardedBlocks => sources
-      .map(
-        (source) => DraftForwardedBlock(
-          blockId: uuid.v4(),
-          sourceMessageId: source.sourceMessageId,
-          senderJid: source.senderJid,
-          senderLabel: source.resolvedSenderLabel,
-          timestamp: source.timestamp,
-          originalSubject: source.originalSubject,
-          originalPlainText: source.originalPlainTextBody,
-          originalHtml: source.originalHtmlBody,
-          quotedContext: source.quotedContext,
-        ),
-      )
-      .toList(growable: false);
-
-  List<String> get attachmentMetadataIds {
-    final ids = <String>{};
-    for (final source in sources) {
-      for (final id in source.attachmentMetadataIds) {
-        final trimmed = id.trim();
-        if (trimmed.isEmpty) {
-          continue;
-        }
-        ids.add(trimmed);
-      }
-    }
-    return ids.toList(growable: false);
-  }
-
-  @override
-  List<Object?> get props => [sources];
-}
-
-final class ChatForwardDraftSource extends Equatable {
-  const ChatForwardDraftSource({
-    required this.sourceMessageId,
-    required this.senderJid,
-    required this.resolvedSenderLabel,
-    required this.timestamp,
-    required this.originalSubject,
-    required this.originalPlainTextBody,
-    required this.originalHtmlBody,
-    required this.attachmentMetadataIds,
-    this.quotedContext,
+  const ChatForwardDraft({
+    required this.forwardedBlocks,
+    this.attachmentMetadataIds = const [],
   });
 
-  final String sourceMessageId;
-  final String senderJid;
-  final String resolvedSenderLabel;
-  final DateTime? timestamp;
-  final String? originalSubject;
-  final String originalPlainTextBody;
-  final String? originalHtmlBody;
+  final List<DraftForwardedBlock> forwardedBlocks;
   final List<String> attachmentMetadataIds;
-  final DraftForwardedQuoteContext? quotedContext;
 
   @override
-  List<Object?> get props => [
-    sourceMessageId,
-    senderJid,
-    resolvedSenderLabel,
-    timestamp,
-    originalSubject,
-    originalPlainTextBody,
-    originalHtmlBody,
-    attachmentMetadataIds,
-    quotedContext,
-  ];
+  List<Object?> get props => [forwardedBlocks, attachmentMetadataIds];
 }
 
 sealed class ChatCollectionActionState extends Equatable {

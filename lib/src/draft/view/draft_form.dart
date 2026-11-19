@@ -170,6 +170,7 @@ class DraftFormState extends State<DraftForm> {
   late List<ComposerRecipient> _recipients;
   late Map<ComposerRecipientKey, DraftRecipientData> _draftRecipientsByKey;
   late List<PendingAttachment> _pendingAttachments;
+  final _loadingForwardIds = <String>{};
   late List<DraftForwardedBlock> _forwardedBlocks;
   late List<String> _seedAttachmentMetadataIds;
   late List<String> _persistedAttachmentMetadataIds;
@@ -322,6 +323,11 @@ class DraftFormState extends State<DraftForm> {
         );
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
+    for (final block in _forwardedBlocks.where(
+      (block) => block.pendingSource != null,
+    )) {
+      unawaited(_loadForward(block));
+    }
   }
 
   @override
@@ -412,7 +418,7 @@ class DraftFormState extends State<DraftForm> {
     final retainedBlocks = <DraftForwardedBlock>[];
     var bodyText = introText;
     for (final block in _forwardedBlocks) {
-      if (_shouldPreviewForwardedBlock(block)) {
+      if (block.pendingSource != null || _shouldPreviewForwardedBlock(block)) {
         retainedBlocks.add(block);
         continue;
       }
@@ -684,6 +690,86 @@ class DraftFormState extends State<DraftForm> {
     _lastBodyText = nextText;
   }
 
+  Future<void> _loadForward(DraftForwardedBlock block) async {
+    if (_loadingForwardIds.contains(block.blockId)) return;
+    setState(() => _loadingForwardIds.add(block.blockId));
+    final locate = context.read;
+    final deleteMetadata = locate<DraftCubit>().deleteDraftAttachmentMetadata;
+    var clones = <String>[];
+    var snapshots = <PendingAttachment>[];
+    bool stillWanted() =>
+        mounted &&
+        !_attachmentReleaseClaimed &&
+        _forwardedBlocks.contains(block);
+    try {
+      final result = await locate<DraftCubit>().completeEmailForward(block);
+      if (result == null || !stillWanted()) return;
+      if (result.attachments.isNotEmpty) {
+        clones = await locate<DraftCubit>().cloneDraftAttachmentMetadata(
+          result.attachments,
+        );
+        if (!stillWanted() || clones.length != result.attachments.length) {
+          return;
+        }
+        snapshots = await locate<DraftCubit>().loadDraftAttachmentSnapshots(
+          clones,
+          sessionId: _draftComposerStagingSessionId,
+        );
+        if (!stillWanted() || snapshots.length != clones.length) return;
+      }
+      while (stillWanted()) {
+        final previous =
+            _draftPersistenceOperation?.completion ??
+            _attachmentHydrationOperation;
+        if (previous == null) break;
+        await previous;
+      }
+      if (!stillWanted()) return;
+      final failed = snapshots
+          .where((item) => item.status == PendingAttachmentStatus.failed)
+          .toList();
+      setState(() {
+        _forwardedBlocks = [
+          for (final existing in _forwardedBlocks)
+            existing == block ? result.block : existing,
+        ];
+        _pendingAttachments = [..._pendingAttachments, ...snapshots];
+        _seedAttachmentMetadataIds = [..._seedAttachmentMetadataIds, ...clones];
+        _unhydratedAttachmentMetadataIds.addAll(failed.map((item) => item.id));
+        if (failed.isNotEmpty) _attachmentHydrationComplete = false;
+      });
+      snapshots = [];
+      clones = [];
+      _scheduleAutosave();
+      for (final item in failed) {
+        _handlePendingAttachmentRetry(item);
+      }
+    } on Exception catch (error) {
+      if (error is! XmppException &&
+          error is! EmailServiceException &&
+          error is! EmailProvisioningException &&
+          error is! FileSystemException &&
+          error is! FormatException &&
+          error is! TimeoutException &&
+          error is! ComposerAttachmentStagingException) {
+        rethrow;
+      }
+    } finally {
+      if (mounted) setState(() => _loadingForwardIds.remove(block.blockId));
+      await _deleteDraftStagedAttachments(snapshots);
+      await _deleteAttachmentMetadataIds(deleteMetadata, clones);
+    }
+  }
+
+  void _removePendingForward(DraftForwardedBlock block) {
+    setState(
+      () => _forwardedBlocks = _forwardedBlocks
+          .where((existing) => existing != block)
+          .toList(),
+    );
+    _scheduleAutosave();
+  }
+
   void _replaceForwardedBlock(DraftForwardedBlock replacement) {
     setState(() {
       _forwardedBlocks = _forwardedBlocks
@@ -911,6 +997,10 @@ class DraftFormState extends State<DraftForm> {
                             ? null
                             : _DraftForwardedPreview(
                                 blocks: _forwardedBlocks,
+                                loadingIds: _loadingForwardIds,
+                                onRetry: (block) =>
+                                    unawaited(_loadForward(block)),
+                                onRemove: _removePendingForward,
                                 enabled: editable,
                                 baseFontSize:
                                     settingsState.messageTextSize.fontSize,
@@ -2461,6 +2551,7 @@ class DraftFormState extends State<DraftForm> {
       first != null && listEquals(first, second);
 
   Object _forwardedBlockSignature(DraftForwardedBlock block) => (
+    pendingSource: block.pendingSource,
     blockId: block.blockId,
     sourceMessageId: block.sourceMessageId,
     senderJid: block.senderJid,
@@ -3382,6 +3473,12 @@ class DraftFormState extends State<DraftForm> {
     Iterable<ComposerRecipient>? recipients,
     int? emailRecipientCount,
   }) {
+    if (_forwardedBlocks.any((block) => block.pendingSource != null)) {
+      return context.l10n.emailReaderDownloadRequired;
+    }
+    if (!_attachmentHydrationComplete && !_loadingAttachments) {
+      return context.l10n.draftAttachmentFailed;
+    }
     final resolvedEmailRecipientCount =
         emailRecipientCount ??
         (recipients ?? _recipients).emailComposeHintCount;
@@ -3406,6 +3503,8 @@ class DraftFormState extends State<DraftForm> {
   ) {
     return switch (type) {
       DraftSendFailureType.noRecipients => l10n.draftNoRecipients,
+      DraftSendFailureType.forwardDownloadRequired =>
+        l10n.emailReaderDownloadRequired,
       DraftSendFailureType.noContent => l10n.draftValidationNoContent,
       DraftSendFailureType.xmppContentTooLong => l10n.messageXmppContentTooLong,
       DraftSendFailureType.emailSubjectTooLong =>
@@ -3516,6 +3615,9 @@ class DraftFormState extends State<DraftForm> {
 class _DraftForwardedPreview extends StatelessWidget {
   const _DraftForwardedPreview({
     required this.blocks,
+    required this.loadingIds,
+    required this.onRetry,
+    required this.onRemove,
     required this.enabled,
     required this.baseFontSize,
     required this.showImages,
@@ -3528,6 +3630,9 @@ class _DraftForwardedPreview extends StatelessWidget {
   });
 
   final List<DraftForwardedBlock> blocks;
+  final Set<String> loadingIds;
+  final ValueChanged<DraftForwardedBlock> onRetry;
+  final ValueChanged<DraftForwardedBlock> onRemove;
   final bool enabled;
   final double baseFontSize;
   final Map<String, bool> showImages;
@@ -3545,19 +3650,50 @@ class _DraftForwardedPreview extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final block in blocks)
-          _DraftForwardedBlockPreview(
-            enabled: enabled,
-            block: block,
-            showImages: showImages[block.blockId] == true,
-            originalContentUnblocked:
-                originalContentUnblocked[block.blockId] == true,
-            baseFontSize: baseFontSize,
-            onShowImages: () => onShowImages(block.blockId),
-            onUnblockOriginal: () => onUnblockOriginal(block.blockId),
-            onConvert: () => onConvert(block),
-            onRestore: () => onRestore(block),
-            onLinkTap: onLinkTap,
-          ),
+          if (block.pendingSource != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  block.originalSubject ?? block.senderLabel,
+                  style: context.textTheme.small,
+                ),
+                Text(
+                  loadingIds.contains(block.blockId)
+                      ? context.l10n.emailReaderDownloadRequired
+                      : context.l10n.chatMessageForwardFailed,
+                ),
+                Wrap(
+                  children: [
+                    AxiButton.outline(
+                      loading: loadingIds.contains(block.blockId),
+                      onPressed: enabled && !loadingIds.contains(block.blockId)
+                          ? () => onRetry(block)
+                          : null,
+                      child: Text(context.l10n.commonRetry),
+                    ),
+                    AxiButton.outline(
+                      onPressed: enabled ? () => onRemove(block) : null,
+                      child: Text(context.l10n.commonRemove),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          else
+            _DraftForwardedBlockPreview(
+              enabled: enabled,
+              block: block,
+              showImages: showImages[block.blockId] == true,
+              originalContentUnblocked:
+                  originalContentUnblocked[block.blockId] == true,
+              baseFontSize: baseFontSize,
+              onShowImages: () => onShowImages(block.blockId),
+              onUnblockOriginal: () => onUnblockOriginal(block.blockId),
+              onConvert: () => onConvert(block),
+              onRestore: () => onRestore(block),
+              onLinkTap: onLinkTap,
+            ),
       ],
     );
   }
@@ -3632,7 +3768,9 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
               onRemoteImagesApproved: onShowImages,
               onOriginalContentUnblocked: onUnblockOriginal,
               onLinkTap: onLinkTap,
-            ),
+            )
+          else
+            Text(block.originalPlainText),
         ],
       ],
     );

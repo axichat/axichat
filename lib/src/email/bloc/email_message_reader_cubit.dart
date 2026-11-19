@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -120,21 +119,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         EmailReaderOperation.attachment => EmailReaderFailure.attachment,
       };
 
-  RfcEmailGroup? _actionGroup(EmailMessageView view) =>
-      buildRfcEmailGroupsByMessageId(
-        messages: view.parts,
-        attachmentsForMessage: (part) => [
-          for (final entry in view.attachmentMessages.entries)
-            if (entry.value.stanzaID == part.stanzaID) entry.key,
-        ],
-        bodyTextForMessage: (part) =>
-            rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
-        isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
-        requireMeaningfulBody: false,
-      )[view.message.stanzaID];
-
   Message replyMessage(EmailMessageView view) {
-    final group = _actionGroup(view);
+    final group = view.actionGroup;
     return group == null
         ? view.message
         : group.replyMessage((part) => part.htmlBody);
@@ -143,57 +129,19 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward(EmailMessageView view) async {
     if (!view.canForwardContent) {
-      throw const FormatException(
-        'The email must finish downloading before forwarding.',
+      final source = await _xmppService.pendingEmailForward(
+        view.message,
+        view.chat,
       );
+      return (block: source, attachments: const <String>[]);
     }
-    final group = _actionGroup(view);
-    final message = group == null ? view.message : group.leader;
-    final content = forwardedMessageContent(
-      message,
-      resolvedHtmlBody: message.htmlBody,
-    );
-    final ids = <String>{};
-    for (final part in group?.messages ?? [message]) {
-      ids.addAll(await _xmppService.loadForwardAttachmentIds(part));
-    }
-    final reference = message.storedReplyId;
-    final quoted = reference == null
-        ? null
-        : await _xmppService.loadMessageByProtocolReferenceId(
-            reference,
-            chatId: view.chat.chatId,
-          );
-    final quoteText = quoted == null || quoted.retracted
-        ? null
-        : ChatSubjectCodec.previewEmailText(
-            body: quoted.body,
-            subject: quoted.subject,
-          );
-    return (
-      block: DraftForwardedBlock(
-        blockId: uuid.v4(),
-        sourceMessageId: message.stanzaID,
-        senderJid: message.senderJid,
-        senderLabel:
-            message.resolveForwardedOriginalSenderLabel() ?? message.senderJid,
-        timestamp: message.timestamp,
-        originalSubject: content.subject,
-        originalPlainText: group == null
-            ? content.body
-            : group.plainBody((part) => part.htmlBody),
-        originalHtml: group == null
-            ? content.htmlBody
-            : group.singleHtmlBody((part) => part.htmlBody),
-        quotedContext:
-            quoted != null && quoteText != null && quoteText.trim().isNotEmpty
-            ? DraftForwardedQuoteContext(
-                senderLabel: quoted.senderJid,
-                plainText: quoteText.trim(),
-              )
-            : null,
+    return view.prepareForward(
+      blockId: uuid.v4(),
+      loadAttachments: _xmppService.loadForwardAttachmentIds,
+      loadQuote: (id) => _xmppService.loadMessageByProtocolReferenceId(
+        id,
+        chatId: view.chat.chatId,
       ),
-      attachments: ids.toList(growable: false),
     );
   }
 

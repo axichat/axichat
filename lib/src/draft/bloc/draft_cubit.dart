@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/chat/models/chat_message.dart';
+import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
@@ -69,6 +70,7 @@ class DraftSearchSnapshot extends Equatable {
 enum DraftSendFailureType {
   noRecipients,
   noContent,
+  forwardDownloadRequired,
   xmppContentTooLong,
   emailSubjectTooLong,
   draftConflict,
@@ -366,6 +368,28 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final items = _items;
     if (items == null) return;
     emit(_stateForItems(items));
+  }
+
+  Future<({DraftForwardedBlock block, List<String> attachments})?>
+  completeEmailForward(DraftForwardedBlock block) async {
+    var view = await _messageService.loadPendingForward(block);
+    if (view == null) return null;
+    if (!view.canForwardContent) {
+      final service = _emailService;
+      if (service == null) return null;
+      for (final part in view.partsNeedingContentDownload) {
+        await service.requestEmailContentPreparation(part);
+      }
+      view = await _messageService.loadPendingForward(block);
+      if (view == null || !view.canForwardContent) return null;
+    }
+    final chatId = view.chat.chatId;
+    return view.prepareForward(
+      blockId: block.blockId,
+      loadAttachments: _messageService.loadForwardAttachmentIds,
+      loadQuote: (id) =>
+          _messageService.loadMessageByProtocolReferenceId(id, chatId: chatId),
+    );
   }
 
   Future<List<Attachment>> loadDraftAttachments(
@@ -807,6 +831,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               'Visible send recipients do not match draft recipients.',
             );
           }
+          if (forwardedBlocks.any((block) => block.pendingSource != null)) {
+            return DraftSendOutcome.blocked(
+              failureType: DraftSendFailureType.forwardDownloadRequired,
+            );
+          }
           final assembled = DraftForwardedContent.compose(
             introText: body,
             forwardedBlocks: forwardedBlocks,
@@ -1071,6 +1100,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       return blockedOrIncomplete(failureType);
     }
 
+    if (forwardedBlocks.any((block) => block.pendingSource != null)) {
+      return finishWithFailure(DraftSendFailureType.forwardDownloadRequired);
+    }
     if (submittedRecipientKeys.isEmpty) {
       return finishWithFailure(DraftSendFailureType.noRecipients);
     }

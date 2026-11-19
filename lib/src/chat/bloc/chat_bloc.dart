@@ -9024,49 +9024,61 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 (part) => part.rfc822BodyStatus.isPendingDownload,
               ) ==
               true) {
+        final chat = state.chat;
+        if (chat == null || chat.chatId != message.chatId) return;
+        draft = ChatForwardDraft(
+          forwardedBlocks: [
+            await _messageService.pendingEmailForward(message, chat),
+          ],
+        );
+      } else {
+        final sourceMessage = rfcEmailGroup?.leader ?? message;
+        final content = forwardedMessageContent(
+          sourceMessage,
+          resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(sourceMessage),
+        );
+        final attachmentMetadataIds = rfcEmailGroup == null
+            ? await _attachmentMetadataIdsForForwardDraft(message)
+            : await _attachmentMetadataIdsForRfcEmailForwardDraft(
+                rfcEmailGroup,
+              );
+        draft = ChatForwardDraft(
+          attachmentMetadataIds: attachmentMetadataIds,
+          forwardedBlocks: [
+            DraftForwardedBlock(
+              blockId: uuid.v4(),
+              sourceMessageId: sourceMessage.stanzaID,
+              senderJid: sourceMessage.senderJid,
+              senderLabel:
+                  sourceMessage.resolveForwardedOriginalSenderLabel() ??
+                  sourceMessage.senderJid,
+              timestamp: sourceMessage.timestamp,
+              originalSubject: content.subject,
+              originalPlainText: rfcEmailGroup == null
+                  ? content.body
+                  : rfcEmailGroup.plainBody(_resolvedEmailHtmlBodyForMessage),
+              originalHtml: rfcEmailGroup == null
+                  ? content.htmlBody
+                  : rfcEmailGroup.singleHtmlBody(
+                      _resolvedEmailHtmlBodyForMessage,
+                    ),
+              quotedContext: _forwardedQuoteContext(sourceMessage),
+            ),
+          ],
+        );
+      }
+      if (event.completer == null) {
+        emit(state.copyWith(pendingForwardDraft: draft));
+      }
+    } on Exception catch (error) {
+      if (error is! FormatException && error is! XmppException) rethrow;
+      if (state.chat?.chatId == event.message.chatId) {
         emit(
           _attachToast(
             state,
-            const ChatToast(
-              message: ChatMessageKey.emailReaderDownloadRequired,
-            ),
+            const ChatToast(message: ChatMessageKey.chatMessageForwardFailed),
           ),
         );
-        return;
-      }
-      final sourceMessage = rfcEmailGroup?.leader ?? message;
-      final content = forwardedMessageContent(
-        sourceMessage,
-        resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(sourceMessage),
-      );
-      final attachmentMetadataIds = rfcEmailGroup == null
-          ? await _attachmentMetadataIdsForForwardDraft(message)
-          : await _attachmentMetadataIdsForRfcEmailForwardDraft(rfcEmailGroup);
-      draft = ChatForwardDraft(
-        sources: [
-          ChatForwardDraftSource(
-            sourceMessageId: sourceMessage.stanzaID,
-            senderJid: sourceMessage.senderJid,
-            resolvedSenderLabel:
-                sourceMessage.resolveForwardedOriginalSenderLabel() ??
-                sourceMessage.senderJid,
-            timestamp: sourceMessage.timestamp,
-            originalSubject: content.subject,
-            originalPlainTextBody: rfcEmailGroup == null
-                ? content.body
-                : rfcEmailGroup.plainBody(_resolvedEmailHtmlBodyForMessage),
-            originalHtmlBody: rfcEmailGroup == null
-                ? content.htmlBody
-                : rfcEmailGroup.singleHtmlBody(
-                    _resolvedEmailHtmlBodyForMessage,
-                  ),
-            attachmentMetadataIds: attachmentMetadataIds,
-            quotedContext: _forwardedQuoteContext(sourceMessage),
-          ),
-        ],
-      );
-      if (event.completer == null) {
-        emit(state.copyWith(pendingForwardDraft: draft));
       }
     } finally {
       event.completer?.complete(draft);

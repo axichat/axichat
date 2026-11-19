@@ -1339,6 +1339,56 @@ enum DraftForwardedBlockConversionState {
   }
 }
 
+final class DraftForwardSource {
+  const DraftForwardSource._(this.account, this.peer, this.wireId, this.device);
+  final String account;
+  final String peer;
+  final String? wireId;
+  final String? device;
+
+  static DraftForwardSource? parse(Object? value) {
+    if (value is! Map) return null;
+    final account = value['account'];
+    final peer = value['peer'];
+    final wire = value['wireId'];
+    final device = value['device'];
+    if (account is! String ||
+        validatedEmailAddress(account) != account ||
+        peer is! String ||
+        validatedEmailAddress(peer) != peer ||
+        (wire == null) == (device == null) ||
+        (wire != null &&
+            (wire is! String || genuineEmailMessageId(wire) != wire)) ||
+        (device != null &&
+            (device is! String || device.isEmpty || device.length > 128))) {
+      return null;
+    }
+    return DraftForwardSource._(
+      account,
+      peer,
+      wire as String?,
+      device as String?,
+    );
+  }
+
+  Map<String, String> toJson() => {
+    'account': account,
+    'peer': peer,
+    'wireId': ?wireId,
+    'device': ?device,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is DraftForwardSource &&
+      account == other.account &&
+      peer == other.peer &&
+      wireId == other.wireId &&
+      device == other.device;
+  @override
+  int get hashCode => Object.hash(account, peer, wireId, device);
+}
+
 final class DraftForwardedBlock {
   const DraftForwardedBlock({
     required this.blockId,
@@ -1346,6 +1396,7 @@ final class DraftForwardedBlock {
     required this.senderJid,
     required this.senderLabel,
     required this.originalPlainText,
+    this.pendingSource,
     this.timestamp,
     this.originalSubject,
     this.originalHtml,
@@ -1366,6 +1417,7 @@ final class DraftForwardedBlock {
   static const String _conversionStateKey = 'conversionState';
   static const String _convertedTextKey = 'convertedText';
 
+  final DraftForwardSource? pendingSource;
   final String blockId;
   final String sourceMessageId;
   final String senderJid;
@@ -1401,6 +1453,7 @@ final class DraftForwardedBlock {
     String? convertedText,
   }) {
     return DraftForwardedBlock(
+      pendingSource: pendingSource,
       blockId: blockId ?? this.blockId,
       sourceMessageId: sourceMessageId ?? this.sourceMessageId,
       senderJid: senderJid ?? this.senderJid,
@@ -1424,6 +1477,7 @@ final class DraftForwardedBlock {
 
   DraftForwardedBlock restoredOriginal() {
     return DraftForwardedBlock(
+      pendingSource: pendingSource,
       blockId: blockId,
       sourceMessageId: sourceMessageId,
       senderJid: senderJid,
@@ -1437,6 +1491,7 @@ final class DraftForwardedBlock {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    if (pendingSource != null) 'pendingSource': pendingSource!.toJson(),
     _blockIdKey: blockId,
     _sourceMessageIdKey: sourceMessageId,
     _senderJidKey: senderJid,
@@ -1444,7 +1499,7 @@ final class DraftForwardedBlock {
     if (timestamp != null) _timestampKey: timestamp!.toUtc().toIso8601String(),
     if (originalSubject?.trim().isNotEmpty == true)
       _originalSubjectKey: originalSubject,
-    _originalPlainTextKey: originalPlainText,
+    if (pendingSource == null) _originalPlainTextKey: originalPlainText,
     if (originalHtml?.trim().isNotEmpty == true) _originalHtmlKey: originalHtml,
     if (quotedContext != null) _quotedContextKey: quotedContext!.toJson(),
     _conversionStateKey: conversionState.name,
@@ -1454,11 +1509,23 @@ final class DraftForwardedBlock {
 
   static DraftForwardedBlock? fromJson(Map<String, dynamic>? json) {
     if (json == null) return null;
+    final pendingSource = DraftForwardSource.parse(json['pendingSource']);
+    if (json.containsKey('pendingSource') && pendingSource == null) return null;
     final rawBlockId = json[_blockIdKey];
     final rawSourceMessageId = json[_sourceMessageIdKey];
     final rawSenderJid = json[_senderJidKey];
     final rawSenderLabel = json[_senderLabelKey];
-    final rawPlainText = json[_originalPlainTextKey];
+    if (pendingSource != null &&
+        (json.containsKey(_originalPlainTextKey) ||
+            json.containsKey(_originalHtmlKey) ||
+            json.containsKey(_convertedTextKey) ||
+            json[_conversionStateKey] ==
+                DraftForwardedBlockConversionState.convertedText.name)) {
+      return null;
+    }
+    final rawPlainText = pendingSource == null
+        ? json[_originalPlainTextKey]
+        : '';
     if (rawBlockId is! String ||
         rawSourceMessageId is! String ||
         rawSenderJid is! String ||
@@ -1481,6 +1548,7 @@ final class DraftForwardedBlock {
     final rawConvertedText = json[_convertedTextKey];
     final rawConversionState = json[_conversionStateKey];
     return DraftForwardedBlock(
+      pendingSource: pendingSource,
       blockId: blockId,
       sourceMessageId: sourceMessageId,
       senderJid: rawSenderJid.trim(),
@@ -1512,6 +1580,7 @@ final class DraftForwardedBlock {
   bool operator ==(Object other) {
     return identical(this, other) ||
         other is DraftForwardedBlock &&
+            other.pendingSource == pendingSource &&
             other.blockId == blockId &&
             other.sourceMessageId == sourceMessageId &&
             other.senderJid == senderJid &&
@@ -1527,6 +1596,7 @@ final class DraftForwardedBlock {
 
   @override
   int get hashCode => Object.hash(
+    pendingSource,
     blockId,
     sourceMessageId,
     senderJid,

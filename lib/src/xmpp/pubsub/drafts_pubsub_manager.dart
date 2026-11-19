@@ -41,6 +41,7 @@ const String _htmlTag = 'html';
 const String _calendarTaskIcsTag = 'calendar_task_ics';
 const String _forwardedBlocksTag = 'forwarded_blocks';
 const String _forwardedBlockTag = 'forwarded_block';
+const String _forwardPendingSourceTag = 'pending_email';
 const String _forwardedBlockIdAttr = 'id';
 const String _forwardedSourceMessageIdAttr = 'source_message_id';
 const String _forwardedSenderJidAttr = 'sender_jid';
@@ -698,7 +699,9 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
         block.senderJid,
         maxBytes: draftSyncMaxRecipientBytes,
       ) &&
-      _validRecipientJid(block.senderJid) &&
+      (block.pendingSource == null
+          ? _validRecipientJid(block.senderJid)
+          : validatedEmailAddress(block.senderJid) == block.senderJid) &&
       isWithinUtf8ByteLimit(
         block.senderLabel,
         maxBytes: draftSyncMaxSubjectBytes,
@@ -1261,9 +1264,13 @@ final class DraftSyncPayload extends DraftSyncItem {
       node.attributes[_forwardedSourceMessageIdAttr]?.toString(),
       maxBytes: draftSyncMaxIdBytes,
     );
-    final senderJid = node.attributes[_forwardedSenderJidAttr]
-        ?.toString()
-        .validatedBareJid(maxBytes: draftSyncMaxRecipientBytes);
+    final sourceNode = node.firstTag(_forwardPendingSourceTag);
+    final pendingSource = DraftForwardSource.parse(sourceNode?.attributes);
+    if (sourceNode != null && pendingSource == null) return null;
+    final rawSender = node.attributes[_forwardedSenderJidAttr]?.toString();
+    final senderJid = pendingSource == null
+        ? rawSender?.validatedBareJid(maxBytes: draftSyncMaxRecipientBytes)
+        : validatedEmailAddress(rawSender);
     final senderLabel = _normalizeText(
       node.attributes[_forwardedSenderLabelAttr]?.toString(),
       maxBytes: draftSyncMaxSubjectBytes,
@@ -1276,7 +1283,9 @@ final class DraftSyncPayload extends DraftSyncItem {
         sourceMessageId == null ||
         senderJid == null ||
         senderLabel == null ||
-        originalPlainText == null) {
+        originalPlainText == null &&
+            pendingSource == null &&
+            node.firstTag(_forwardedPlainTextTag)?.innerText() != '') {
       return null;
     }
     final rawTimestamp = node.attributes[_forwardedTimestampAttr]
@@ -1307,7 +1316,8 @@ final class DraftSyncPayload extends DraftSyncItem {
       senderLabel: senderLabel,
       timestamp: timestamp,
       originalSubject: originalSubject,
-      originalPlainText: originalPlainText,
+      pendingSource: pendingSource,
+      originalPlainText: originalPlainText ?? '',
       originalHtml: originalHtml,
       quotedContext: quotedContext,
       conversionState: DraftForwardedBlockConversionState.fromName(
@@ -1326,9 +1336,11 @@ final class DraftSyncPayload extends DraftSyncItem {
       block.sourceMessageId,
       maxBytes: draftSyncMaxIdBytes,
     );
-    final senderJid = block.senderJid.validatedBareJid(
-      maxBytes: draftSyncMaxRecipientBytes,
-    );
+    final senderJid = block.pendingSource != null
+        ? validatedEmailAddress(block.senderJid)
+        : block.senderJid.validatedBareJid(
+            maxBytes: draftSyncMaxRecipientBytes,
+          );
     final senderLabel = _normalizeText(
       block.senderLabel,
       maxBytes: draftSyncMaxSubjectBytes,
@@ -1341,7 +1353,7 @@ final class DraftSyncPayload extends DraftSyncItem {
         sourceMessageId == null ||
         senderJid == null ||
         senderLabel == null ||
-        originalPlainText == null) {
+        originalPlainText == null && block.originalPlainText.isNotEmpty) {
       return null;
     }
     final originalSubject = _normalizeText(
@@ -1369,9 +1381,18 @@ final class DraftSyncPayload extends DraftSyncItem {
         _forwardedConversionStateAttr: block.conversionState.name,
       },
       children: [
+        if (block.pendingSource case final source?)
+          mox.XMLNode(
+            tag: _forwardPendingSourceTag,
+            attributes: source.toJson(),
+          ),
         if (originalSubject case final value?)
           mox.XMLNode(tag: _forwardedSubjectTag, text: value),
-        mox.XMLNode(tag: _forwardedPlainTextTag, text: originalPlainText),
+        if (block.pendingSource == null)
+          mox.XMLNode(
+            tag: _forwardedPlainTextTag,
+            text: originalPlainText ?? '',
+          ),
         if (originalHtml case final value?)
           mox.XMLNode(tag: _forwardedHtmlTag, text: value),
         ?quotedContext,

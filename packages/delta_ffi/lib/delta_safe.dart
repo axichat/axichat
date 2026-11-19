@@ -951,6 +951,9 @@ class DeltaDownloadState {
   static const int failure = DC_DOWNLOAD_FAILURE;
   static const int undecipherable = DC_DOWNLOAD_UNDECIPHERABLE;
   static const int inProgress = DC_DOWNLOAD_IN_PROGRESS;
+
+  static bool isIncomplete(int? state) =>
+      state == available || state == failure || state == inProgress;
 }
 
 class DeltaChatType {
@@ -1956,6 +1959,16 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
+  int? _storedDownloadState(int id) {
+    final message = _bindings.dc_get_msg(_context, id);
+    if (message == ffi.nullptr) return null;
+    try {
+      return _getDownloadState(message);
+    } finally {
+      _bindings.dc_msg_unref(message);
+    }
+  }
+
   bool _getShowPadlock(ffi.Pointer<dc_msg_t> msgPtr) {
     if (_supportsMessageShowPadlock == false) {
       throw const DeltaOperationException(
@@ -2222,7 +2235,10 @@ class DeltaContextHandle implements ffi.Finalizable {
 
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) async {
     _ensureState(_opened, 'get message RFC822 body');
-    if (messageId <= _zeroValue) return null;
+    if (messageId <= _zeroValue ||
+        DeltaDownloadState.isIncomplete(_storedDownloadState(messageId))) {
+      return null;
+    }
     return _deltaOptionalMsgRfc822Body.read(_context, messageId, _bindings);
   }
 
@@ -2624,6 +2640,14 @@ class DeltaContextHandle implements ffi.Finalizable {
   Future<bool> downloadFullMessage(int messageId) async {
     if (_supportsDownload == false) return false;
     try {
+      final state = _storedDownloadState(messageId);
+      if (state == null || state == DeltaDownloadState.undecipherable) {
+        return false;
+      }
+      if (state == DeltaDownloadState.done ||
+          state == DeltaDownloadState.inProgress) {
+        return true;
+      }
       _bindings.dc_download_full_msg(_context, messageId);
       _supportsDownload = true;
       return true;
@@ -3472,6 +3496,8 @@ class DeltaMessage {
   bool get isEncryptionStatusSystemMessage =>
       infoType == DeltaMessageInfo.chatE2ee ||
       infoType == DeltaMessageInfo.protectionEnabled;
+
+  bool get downloadIncomplete => DeltaDownloadState.isIncomplete(downloadState);
 
   bool get needsDownload =>
       downloadState == DeltaDownloadState.available ||
