@@ -1266,7 +1266,15 @@ final class DraftSyncPayload extends DraftSyncItem {
     );
     final sourceNode = node.firstTag(_forwardPendingSourceTag);
     final pendingSource = DraftForwardSource.parse(sourceNode?.attributes);
-    if (sourceNode != null && pendingSource == null) return null;
+    if (sourceNode != null &&
+        (pendingSource == null ||
+            node.firstTag(_forwardedPlainTextTag) != null ||
+            node.firstTag(_forwardedHtmlTag) != null ||
+            node.firstTag(_forwardedConvertedTextTag) != null ||
+            node.attributes[_forwardedConversionStateAttr] ==
+                DraftForwardedBlockConversionState.convertedText.name)) {
+      return null;
+    }
     final rawSender = node.attributes[_forwardedSenderJidAttr]?.toString();
     final senderJid = pendingSource == null
         ? rawSender?.validatedBareJid(maxBytes: draftSyncMaxRecipientBytes)

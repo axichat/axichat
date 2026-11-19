@@ -58,6 +58,7 @@ import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/util/email_link_media_metadata.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
@@ -15561,6 +15562,260 @@ class EmailService {
     _visibleEmailContentMessagesByChatJid.remove(storedChatId);
     _cancelUnwantedVisibleEmailContentTasks();
     _emitEmailContentPreparationSnapshot();
+  }
+
+  Future<EmailMessageView?> prepareForwardContent(
+    EmailMessageView initial,
+  ) async {
+    final selected = initial.message;
+    try {
+      final native = await _validatedActiveDeltaMessage(
+        selected,
+        activeAccountIds: _usableDeltaAccountIds(await _transport.accountIds()),
+      );
+      if (native == null) return null;
+      if (selected.rfc822BodyStatus.isPendingDownload ||
+          native.message.downloadIncomplete ||
+          !initial.canForwardContent &&
+              !selected.rfc822BodyContentUnavailable) {
+        if (!await requestEmailContentPreparation(selected)) return null;
+      } else if (!initial.canForwardContent &&
+          selected.rfc822BodyContentUnavailable) {
+        final original = await _transport.getMessageRfc822Body(
+          native.message.id,
+          accountId: native.accountId,
+        );
+        if (original?.isAvailable == true) {
+          await hydrateStoredRfc822BodyContent(selected, rfc822Body: original);
+        }
+      }
+      var byId = await _nativeForwardParts(
+        native.message,
+        native.accountId,
+        selected.subject,
+      );
+      if (byId == null) return null;
+      final pending = byId.values
+          .where((part) => part.downloadIncomplete)
+          .toList();
+      if (pending.isNotEmpty) {
+        for (final part in pending) {
+          final result = await _deltaConsumerForAccount(
+            native.accountId,
+          ).hydrateMessage(part.id);
+          if (result?.chatId != selected.chatId) return null;
+          final stored = await _trackAppDatabaseOperation(
+            () async => (await _databaseBuilder()).getMessageByDeltaId(
+              part.id,
+              deltaAccountId: native.accountId,
+              chatId: selected.chatId,
+            ),
+          );
+          if (stored == null ||
+              stored.retracted ||
+              stored.senderJid != selected.senderJid) {
+            return null;
+          }
+          if (stored.rfc822BodyStatus.isPendingDownload) {
+            if (!await requestEmailContentPreparation(stored)) return null;
+          } else {
+            final download = await downloadAndHydrateFullMessage(
+              stored,
+              deadline: DateTime.timestamp().add(
+                _pendingEmailBodyDownloadTimeout,
+              ),
+            );
+            if (!download.accepted || !download.settled || download.timedOut) {
+              return null;
+            }
+          }
+        }
+        byId = await _nativeForwardParts(
+          native.message,
+          native.accountId,
+          selected.subject,
+        );
+      }
+      if (byId == null ||
+          byId.values.any(
+            (part) =>
+                part.downloadIncomplete ||
+                part.downloadState == DeltaDownloadState.undecipherable,
+          )) {
+        return null;
+      }
+      final confirmed = byId;
+      final storedById = {
+        for (final part in initial.parts)
+          if (part.deltaAccountId == native.accountId &&
+              part.deltaChatId == native.message.chatId)
+            part.deltaMsgId: part,
+      };
+      for (final part in confirmed.values) {
+        final stored = storedById[part.id];
+        final metadataId = deviceLocalDeltaFileMetadataId(
+          accountId: native.accountId,
+          messageId: part.id,
+        );
+        final path = initial.attachments[metadataId]?.path;
+        if (stored == null ||
+            stored.rfc822BodyStatus.isPendingDownload ||
+            part.hasAttachmentMetadata &&
+                (initial.attachmentMessages[metadataId]?.stanzaID !=
+                        stored.stanzaID ||
+                    path == null ||
+                    !await File(path).exists())) {
+          await _deltaConsumerForAccount(
+            native.accountId,
+          ).hydrateMessage(part.id);
+        }
+      }
+      return await _trackAppDatabaseOperation(() async {
+        final db = await _databaseBuilder();
+        final view = await db
+            .watchEmailMessage(
+              chatId: selected.chatId,
+              stanzaId: selected.stanzaID,
+            )
+            .first;
+        return _verifiedForwardView(
+          view,
+          selected,
+          native.accountId,
+          confirmed,
+        );
+      });
+    } on Exception catch (error) {
+      if (error is! EmailDeltaWorkerRuntimeException &&
+          error is! DeltaSafeException &&
+          error is! DeltaChatException &&
+          error is! TimeoutException &&
+          error is! IOException &&
+          error is! EmailProvisioningException &&
+          error is! EmailServiceException) {
+        rethrow;
+      }
+      _log.fine('Could not prepare the original email for forwarding.', error);
+      return null;
+    }
+  }
+
+  Future<Map<int, DeltaMessage>?> _nativeForwardParts(
+    DeltaMessage selected,
+    int accountId,
+    String? subject,
+  ) async {
+    final ids = await _transport.getMessageIdsByRfc724Mid(
+      selected.id,
+      accountId: accountId,
+    );
+    if (!ids.contains(selected.id)) return null;
+    final fetched = await _transport.getMessages(ids, accountId: accountId);
+    final fetchedIds = fetched.map((part) => part.id).toSet();
+    if (fetchedIds.length != ids.length ||
+        !fetchedIds.containsAll(ids) ||
+        fetched.any((part) => part.chatId != selected.chatId)) {
+      return null;
+    }
+    final subjects = {
+      for (final part in fetched) part.subject?.trim().toLowerCase(),
+    }..removeWhere((subject) => subject == null || subject.isEmpty);
+    final List<DeltaMessage> parts;
+    if (subjects.length > 1) {
+      final selectedSubject = subject?.trim().toLowerCase();
+      if (selectedSubject == null ||
+          selectedSubject.isEmpty ||
+          fetched.any((part) => part.subject?.trim().isNotEmpty != true)) {
+        return null;
+      }
+      parts = fetched
+          .where(
+            (part) => part.subject!.trim().toLowerCase() == selectedSubject,
+          )
+          .toList();
+      if (!parts.any((part) => part.id == selected.id)) return null;
+    } else {
+      parts = fetched;
+    }
+    return {for (final part in parts) part.id: part};
+  }
+
+  EmailMessageView? _verifiedForwardView(
+    EmailMessageView? view,
+    Message selected,
+    int accountId,
+    Map<int, DeltaMessage> byId,
+  ) {
+    if (view == null ||
+        view.message.retracted ||
+        view.message.senderJid != selected.senderJid ||
+        view.message.originID != selected.originID ||
+        view.message.deltaAccountId != accountId ||
+        view.message.deltaChatId != selected.deltaChatId ||
+        view.message.deltaMsgId != selected.deltaMsgId) {
+      return null;
+    }
+    final rows = view.parts
+        .where(
+          (row) =>
+              row.deltaAccountId == accountId &&
+              row.deltaChatId == selected.deltaChatId &&
+              byId.containsKey(row.deltaMsgId),
+        )
+        .toList();
+    if (rows.length != byId.length ||
+        rows.map((row) => row.deltaMsgId).toSet().length != byId.length ||
+        rows.any(
+          (row) => row.retracted || row.rfc822BodyStatus.isPendingDownload,
+        ) ||
+        !haveCompatibleRfcEmailSubjects(rows)) {
+      return null;
+    }
+    final rowIds = rows.map((row) => row.stanzaID).toSet();
+    if (view.parts.any(
+      (row) =>
+          row.deltaAccountId == accountId &&
+          row.deltaChatId == selected.deltaChatId &&
+          !rowIds.contains(row.stanzaID) &&
+          haveCompatibleRfcEmailSubjects([view.message, row]),
+    )) {
+      return null;
+    }
+    final attachmentMessages = {
+      for (final entry in view.attachmentMessages.entries)
+        if (rowIds.contains(entry.value.stanzaID)) entry.key: entry.value,
+    };
+    for (final row in rows) {
+      final part = byId[row.deltaMsgId]!;
+      if (part.hasAttachmentMetadata &&
+          attachmentMessages[deviceLocalDeltaFileMetadataId(
+                    accountId: accountId,
+                    messageId: part.id,
+                  )]
+                  ?.stanzaID !=
+              row.stanzaID) {
+        return null;
+      }
+      if (!row.hasRfc822BodyContent &&
+          !part.hasAttachmentMetadata &&
+          (row.body?.trim().isNotEmpty != true &&
+                  row.htmlBody?.trim().isNotEmpty != true ||
+              row.rfc822BodyContentUnavailable &&
+                  part.text?.trim().isNotEmpty != true &&
+                  part.html?.trim().isNotEmpty != true)) {
+        return null;
+      }
+    }
+    final result = EmailMessageView(
+      chat: view.chat,
+      message: view.message,
+      parts: rows,
+      attachments: {
+        for (final id in attachmentMessages.keys) id: view.attachments[id]!,
+      },
+      attachmentMessages: attachmentMessages,
+    );
+    return result.canForwardContent ? result : null;
   }
 
   Future<bool> requestEmailContentPreparation(

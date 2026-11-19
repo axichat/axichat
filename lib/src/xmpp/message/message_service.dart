@@ -19660,10 +19660,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final source = DraftForwardSource.parse({
       'account': chat.accountJid,
       'peer': chat.peerJid,
-      if (wireId != null)
-        'wireId': wireId
-      else
-        'device': await _ensureDraftSourceId(),
+      'wireId': ?wireId,
+      'device': await _ensureDraftSourceId(),
     });
     if (source == null) {
       throw const FormatException('Invalid forwarded email identity.');
@@ -19685,10 +19683,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DraftForwardedBlock block,
   ) async {
     final source = block.pendingSource!;
-    if (source.device != null &&
-        source.device != await _ensureDraftSourceId()) {
-      return null;
-    }
+    final localSource =
+        source.device != null && source.device == await _ensureDraftSourceId();
+    if (!localSource && source.wireId == null) return null;
     return _dbOpReturning<XmppDatabase, EmailMessageView?>((db) async {
       final chat = await db.getDirectChat(
         accountJid: source.account,
@@ -19696,14 +19693,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       if (chat == null) return null;
       final wireId = source.wireId;
-      final message = wireId == null
-          ? await db.getMessageByStanzaID(
-              block.sourceMessageId,
-              chatId: chat.chatId,
-            )
-          : (await db.getEmailMessagesByRfcGroup(
+      final Message? message;
+      if (localSource) {
+        message = await db.getMessageByStanzaID(
+          block.sourceMessageId,
+          chatId: chat.chatId,
+        );
+      } else {
+        final candidates =
+            (await db.getEmailMessagesByRfcGroup(
                   chatId: chat.chatId,
-                  originID: wireId,
+                  originID: wireId!,
                 ))
                 .where(
                   (row) =>
@@ -19711,7 +19711,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       row.senderJid == block.senderJid &&
                       genuineEmailMessageId(row.originID) == wireId,
                 )
-                .firstOrNull;
+                .toList();
+        if (candidates.isEmpty ||
+            !haveCompatibleRfcEmailSubjects(candidates) ||
+            candidates.any(
+              (row) =>
+                  row.retracted ||
+                  row.deltaAccountId != candidates.first.deltaAccountId ||
+                  row.deltaChatId != candidates.first.deltaChatId,
+            )) {
+          return null;
+        }
+        message = candidates
+            .where((row) => row.displaySubject == block.originalSubject)
+            .firstOrNull;
+      }
       if (message == null ||
           !message.isEmailBacked ||
           message.retracted ||
@@ -19724,7 +19738,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           .first;
       if (view == null ||
           view.message.senderJid != block.senderJid ||
-          view.parts.any((part) => part.retracted) ||
+          view.message.retracted ||
           (wireId != null &&
               genuineEmailMessageId(view.message.originID) != wireId)) {
         return null;

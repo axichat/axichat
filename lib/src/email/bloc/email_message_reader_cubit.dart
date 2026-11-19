@@ -128,7 +128,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
 
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward(EmailMessageView view) async {
-    if (!view.canForwardContent) {
+    if (view.message.needsNativeForwardPreparation(view.chat) ||
+        !view.canForwardContent) {
       final source = await _xmppService.pendingEmailForward(
         view.message,
         view.chat,

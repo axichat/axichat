@@ -9018,30 +9018,31 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
 
-      final rfcEmailGroup = await _loadRfcEmailActionGroupFor(message);
-      if (message.rfc822BodyStatus.isPendingDownload ||
-          rfcEmailGroup?.messages.any(
-                (part) => part.rfc822BodyStatus.isPendingDownload,
+      final chat = state.chat;
+      if (chat == null || chat.chatId != message.chatId) return;
+      final prepareInDraft = message.needsNativeForwardPreparation(chat);
+      final group = prepareInDraft
+          ? null
+          : await _loadRfcEmailActionGroupFor(message);
+      if (prepareInDraft ||
+          group?.messages.any(
+                (part) => part.needsNativeForwardPreparation(chat),
               ) ==
               true) {
-        final chat = state.chat;
-        if (chat == null || chat.chatId != message.chatId) return;
         draft = ChatForwardDraft(
           forwardedBlocks: [
             await _messageService.pendingEmailForward(message, chat),
           ],
         );
       } else {
-        final sourceMessage = rfcEmailGroup?.leader ?? message;
+        final sourceMessage = group?.leader ?? message;
         final content = forwardedMessageContent(
           sourceMessage,
           resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(sourceMessage),
         );
-        final attachmentMetadataIds = rfcEmailGroup == null
+        final attachmentMetadataIds = group == null
             ? await _attachmentMetadataIdsForForwardDraft(message)
-            : await _attachmentMetadataIdsForRfcEmailForwardDraft(
-                rfcEmailGroup,
-              );
+            : await _attachmentMetadataIdsForRfcEmailForwardDraft(group);
         draft = ChatForwardDraft(
           attachmentMetadataIds: attachmentMetadataIds,
           forwardedBlocks: [
@@ -9054,14 +9055,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   sourceMessage.senderJid,
               timestamp: sourceMessage.timestamp,
               originalSubject: content.subject,
-              originalPlainText: rfcEmailGroup == null
+              originalPlainText: group == null
                   ? content.body
-                  : rfcEmailGroup.plainBody(_resolvedEmailHtmlBodyForMessage),
-              originalHtml: rfcEmailGroup == null
+                  : group.plainBody(_resolvedEmailHtmlBodyForMessage),
+              originalHtml: group == null
                   ? content.htmlBody
-                  : rfcEmailGroup.singleHtmlBody(
-                      _resolvedEmailHtmlBodyForMessage,
-                    ),
+                  : group.singleHtmlBody(_resolvedEmailHtmlBodyForMessage),
               quotedContext: _forwardedQuoteContext(sourceMessage),
             ),
           ],

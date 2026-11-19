@@ -1168,6 +1168,15 @@ extension MessageContent on Message {
 
   bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
 
+  bool needsNativeForwardPreparation(Chat chat) =>
+      rfc822BodyStatus.isPendingDownload ||
+      (!chat.isDetachedArchive &&
+          deltaAccountId != null &&
+          deltaMsgId != null &&
+          deltaChatId != null &&
+          (chat.deltaChatId != null ||
+              pseudoMessageData?['emailNativeGroupId'] == deltaChatId));
+
   bool isLocalPendingEmailFailureForChat(Chat chat) {
     final accountId = deltaAccountId;
     final nativeChatId = deltaChatId;
@@ -2490,6 +2499,21 @@ final class SpamListEntry {
       .join('\n\n');
 }
 
+bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
+  final subjects = <String>{};
+  for (final message in messages) {
+    final subject = message.subject?.trim().toLowerCase();
+    if (subject == null || subject.isEmpty) {
+      continue;
+    }
+    subjects.add(subject);
+    if (subjects.length > 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 final class EmailMessageView {
   EmailMessageView({
     required this.chat,
@@ -2551,7 +2575,7 @@ final class EmailMessageView {
 
   bool get canForwardContent =>
       !parts.any((part) => part.rfc822BodyStatus.isPendingDownload) &&
-      (hasReadableContent || attachments.isNotEmpty || !needsContentDownload);
+      (hasReadableContent || attachments.isNotEmpty);
 }
 
 @DataClassName('PendingMessageRetraction')

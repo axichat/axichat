@@ -1356,7 +1356,7 @@ final class DraftForwardSource {
         validatedEmailAddress(account) != account ||
         peer is! String ||
         validatedEmailAddress(peer) != peer ||
-        (wire == null) == (device == null) ||
+        (wire == null && device == null) ||
         (wire != null &&
             (wire is! String || genuineEmailMessageId(wire) != wire)) ||
         (device != null &&

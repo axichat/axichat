@@ -114,7 +114,7 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
       continue;
     }
     final orderedMessages = _messagesInRfcEmailOrder(messagesInGroup);
-    if (!_hasCompatibleRfcEmailSubjects(orderedMessages)) {
+    if (!haveCompatibleRfcEmailSubjects(orderedMessages)) {
       continue;
     }
     final attachmentIdsByMessageId = <String, List<String>>{};
@@ -217,21 +217,6 @@ List<Message> _messagesInRfcEmailOrder(List<Message> messages) {
     return a.index.compareTo(b.index);
   });
   return [for (final indexedMessage in indexedMessages) indexedMessage.message];
-}
-
-bool _hasCompatibleRfcEmailSubjects(List<Message> messages) {
-  final subjects = <String>{};
-  for (final message in messages) {
-    final subject = message.subject?.trim().toLowerCase();
-    if (subject == null || subject.isEmpty) {
-      continue;
-    }
-    subjects.add(subject);
-    if (subjects.length > 1) {
-      return false;
-    }
-  }
-  return true;
 }
 
 String? rfcEmailGroupKey(Message message) {
@@ -456,11 +441,17 @@ extension EmailForwardContent on EmailMessageView {
     required String blockId,
     required Future<List<String>> Function(Message) loadAttachments,
     required Future<Message?> Function(String) loadQuote,
+    bool requireAllParts = false,
   }) async {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
       throw const FormatException('Forwarded email content is unavailable.');
     }
     final group = actionGroup;
+    if (requireAllParts &&
+        parts.length > 1 &&
+        group?.messages.length != parts.length) {
+      throw const FormatException('Cannot identify all forwarded email parts.');
+    }
     final message = group == null ? this.message : group.leader;
     final content = forwardedMessageContent(
       message,

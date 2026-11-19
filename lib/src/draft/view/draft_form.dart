@@ -715,7 +715,16 @@ class DraftFormState extends State<DraftForm> {
           clones,
           sessionId: _draftComposerStagingSessionId,
         );
-        if (!stillWanted() || snapshots.length != clones.length) return;
+        if (!stillWanted() ||
+            snapshots.length != clones.length ||
+            snapshots.any(
+              (item) =>
+                  item.status == PendingAttachmentStatus.failed &&
+                  item.attachment.sourceMetadata?.sourceUrls?.isNotEmpty !=
+                      true,
+            )) {
+          return;
+        }
       }
       while (stillWanted()) {
         final previous =

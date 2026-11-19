@@ -17,6 +17,7 @@ import 'package:axichat/src/common/composer_attachment_staging.dart'
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -372,21 +373,20 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<({DraftForwardedBlock block, List<String> attachments})?>
   completeEmailForward(DraftForwardedBlock block) async {
-    var view = await _messageService.loadPendingForward(block);
+    final source = await _messageService.loadPendingForward(block);
+    if (source == null) return null;
+    final view = await _emailService?.prepareForwardContent(source);
     if (view == null) return null;
-    if (!view.canForwardContent) {
-      final service = _emailService;
-      if (service == null) return null;
-      for (final part in view.partsNeedingContentDownload) {
-        await service.requestEmailContentPreparation(part);
-      }
-      view = await _messageService.loadPendingForward(block);
-      if (view == null || !view.canForwardContent) return null;
-    }
     final chatId = view.chat.chatId;
     return view.prepareForward(
       blockId: block.blockId,
-      loadAttachments: _messageService.loadForwardAttachmentIds,
+      requireAllParts: true,
+      loadAttachments: (part) async => [
+        for (final entry in view.attachmentMessages.entries)
+          if (entry.value.stanzaID == part.stanzaID &&
+              !isLinkMediaFileMetadata(entry.key))
+            entry.key,
+      ],
       loadQuote: (id) =>
           _messageService.loadMessageByProtocolReferenceId(id, chatId: chatId),
     );
