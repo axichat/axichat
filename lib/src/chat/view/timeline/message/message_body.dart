@@ -141,13 +141,11 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   static int _documentCacheBytes = 0;
 
   html_dom.Document? _document;
-  String? _documentHtml;
   GlobalKey _htmlAnchorKey = GlobalKey();
   List<html_widget.HtmlExtension>? _extensions;
   Map<String, html_widget.Style>? _styles;
   bool? _extensionsShouldLoadImages;
   bool? _extensionsCollapseQuotes;
-  bool? _extensionsQuoteControlsOnly;
   double? _styleFallbackFontSize;
   Color? _styleTextColor;
   Color? _styleLinkColor;
@@ -161,15 +159,127 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   @override
   void didUpdateWidget(covariant _MessageHtmlBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_documentHtml != widget.html) {
+    if (oldWidget.html != widget.html ||
+        oldWidget.collapseQuotes != widget.collapseQuotes ||
+        oldWidget.showQuoteControlsOnly != widget.showQuoteControlsOnly) {
       _refreshDocument();
     }
   }
 
   void _refreshDocument() {
-    _documentHtml = widget.html;
-    _document = _documentForHtml(widget.html);
+    final document = _documentForHtml(widget.html);
+    final body = document.body;
+    if (widget.collapseQuotes && body != null) {
+      _groupVisibleQuotes(body, hideUnquotedText: widget.showQuoteControlsOnly);
+    }
+    _document = document;
     _htmlAnchorKey = GlobalKey();
+  }
+
+  static void _groupVisibleQuotes(
+    html_dom.Element root, {
+    required bool hideUnquotedText,
+  }) {
+    final runs = <List<html_dom.Element>>[];
+    var run = <html_dom.Element>[];
+
+    void visit(html_dom.Node node) {
+      if (node is html_dom.Text) {
+        if (node.text.trim().isNotEmpty) run = [];
+        return;
+      }
+      if (node is! html_dom.Element || node.localName == 'br') return;
+      if (hideUnquotedText && node.localName == 'axi-email-text') {
+        node.remove();
+      } else if (node.localName == 'blockquote') {
+        if (run.isEmpty) runs.add(run);
+        run.add(node);
+      } else if (const {
+        'div',
+        'p',
+        'span',
+        'axi-email-text',
+      }.contains(node.localName)) {
+        for (final child in node.nodes.toList()) {
+          visit(child);
+        }
+      } else {
+        run = [];
+        _groupVisibleQuotes(node, hideUnquotedText: hideUnquotedText);
+      }
+    }
+
+    for (final child in root.nodes.toList()) {
+      visit(child);
+    }
+    for (final quotes in runs) {
+      final group = quotes.length == 1 ? quotes.single : _mergeQuoteRun(quotes);
+      final parent = group.parent!;
+      final previous = parent.nodes
+          .takeWhile((child) => child != group)
+          .where(
+            (child) =>
+                child is! html_dom.Comment &&
+                (child is! html_dom.Text || child.text.trim().isNotEmpty),
+          )
+          .lastOrNull;
+      if (previous != null &&
+          (previous is! html_dom.Element ||
+              (previous.localName != 'br' &&
+                  previous.localName != 'axi-email-text' &&
+                  !HtmlContentCodec.isBlockTagForText(previous.localName)))) {
+        parent.insertBefore(html_dom.Element.tag('br'), group);
+      }
+      _groupVisibleQuotes(group, hideUnquotedText: false);
+    }
+  }
+
+  static html_dom.Element _mergeQuoteRun(List<html_dom.Element> quotes) {
+    final ancestors = <html_dom.Element>{};
+    for (var node = quotes.first.parent; node != null; node = node.parent) {
+      ancestors.add(node);
+    }
+    var parent = quotes.last.parent!;
+    while (!ancestors.contains(parent)) {
+      parent = parent.parent!;
+    }
+
+    html_dom.Element boundary(html_dom.Element node, {required bool start}) {
+      while (node.parent != parent) {
+        final wrapper = node.parent!;
+        final index = wrapper.nodes.indexOf(node);
+        final outside = start
+            ? wrapper.nodes.sublist(0, index)
+            : wrapper.nodes.sublist(index + 1);
+        if (outside.isNotEmpty) {
+          final container = wrapper.parent!;
+          final sibling = wrapper.clone(false)..nodes.addAll(outside);
+          final position = container.nodes.indexOf(wrapper);
+          container.nodes.insert(start ? position : position + 1, sibling);
+          (start ? wrapper : sibling).attributes.remove('id');
+        }
+        node = wrapper;
+      }
+      return node;
+    }
+
+    final first = boundary(quotes.first, start: true);
+    final last = boundary(quotes.last, start: false);
+    final nodes = parent.nodes.sublist(
+      parent.nodes.indexOf(first),
+      parent.nodes.indexOf(last) + 1,
+    );
+    final group = html_dom.Element.tag('blockquote');
+    parent.insertBefore(group, first);
+    group.nodes.addAll(nodes);
+    for (final quote in quotes) {
+      quote.replaceWith(
+        html_dom.Element.tag('div')
+          ..attributes.addAll(quote.attributes)
+          ..nodes.addAll(quote.nodes.toList()),
+      );
+    }
+    return group;
   }
 
   static html_dom.Document _documentForHtml(String html) {
@@ -267,7 +377,6 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     void refreshExtensions() {
       _extensionsShouldLoadImages = widget.shouldLoadImages;
       _extensionsCollapseQuotes = widget.collapseQuotes;
-      _extensionsQuoteControlsOnly = widget.showQuoteControlsOnly;
       _extensions = createEmailHtmlExtensions(
         shouldLoadImages: widget.shouldLoadImages,
         collapseQuotes: widget.collapseQuotes,
@@ -280,7 +389,6 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
             baseStyle: widget.textStyle,
             linkStyle: widget.textStyle.copyWith(color: widget.linkColor),
             onLinkTap: widget.onLinkTap,
-            hideUnquotedText: widget.showQuoteControlsOnly,
           ),
         );
       }
@@ -288,8 +396,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     }
 
     if (_extensionsShouldLoadImages != widget.shouldLoadImages ||
-        _extensionsCollapseQuotes != widget.collapseQuotes ||
-        _extensionsQuoteControlsOnly != widget.showQuoteControlsOnly) {
+        _extensionsCollapseQuotes != widget.collapseQuotes) {
       refreshExtensions();
       parserInputsChanged = true;
     }
@@ -348,27 +455,17 @@ class _EmailQuoteTextExtension extends html_widget.HtmlExtension {
     required this.baseStyle,
     required this.linkStyle,
     required this.onLinkTap,
-    required this.hideUnquotedText,
   });
 
   final TextStyle baseStyle;
   final TextStyle linkStyle;
   final ValueChanged<String> onLinkTap;
-  final bool hideUnquotedText;
 
   @override
   Set<String> get supportedTags => {'axi-email-text'};
 
   @override
   InlineSpan build(html_widget.ExtensionContext context) {
-    var parent = context.element!.parentNode;
-    while (parent != null &&
-        !(parent is html_dom.Element && parent.localName == 'blockquote')) {
-      parent = parent.parentNode;
-    }
-    if (hideUnquotedText && parent == null) {
-      return const WidgetSpan(child: SizedBox.shrink());
-    }
     return WidgetSpan(
       child: _ParsedMessageBody(
         text: context.element!.text,

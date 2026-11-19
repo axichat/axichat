@@ -2862,6 +2862,9 @@ class _ChatState extends State<Chat> {
         chainedPrevious: hasAttachmentAbove,
         chainedNext: hasAttachmentBelow,
       );
+      final attachmentDetails = index == visibleAttachmentIds.length - 1
+          ? surfaceDetails
+          : const <InlineSpan>[];
       final attachmentPreview = ChatAttachmentPreview(
         key: ValueKey<String>(
           '$bubbleContentKey-attachment-preview-$attachmentId',
@@ -2887,7 +2890,7 @@ class _ChatState extends State<Chat> {
                 senderEmail: state.chat?.emailAddress,
               ),
         surfaceShape: attachmentShape,
-        messageDetails: surfaceDetails,
+        messageDetails: attachmentDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
       );
       final String meetingSourceMessageId = messageModel.stanzaID;
@@ -2903,6 +2906,12 @@ class _ChatState extends State<Chat> {
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: attachmentPreview,
+                messageFooter: attachmentDetails.isEmpty
+                    ? null
+                    : ChatInlineDetails(
+                        details: attachmentDetails,
+                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      ),
               )
             : attachmentPreview,
         shape: attachmentShape,
@@ -3429,14 +3438,6 @@ class _ChatState extends State<Chat> {
           onLinkTap: _handleLinkTap,
         ),
       );
-      if (messageDetails.isNotEmpty) {
-        bubbleTextChildren.add(
-          ChatInlineDetails(
-            details: messageDetails,
-            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          ),
-        );
-      }
     } else if (trimmedDisplayMessageText.isNotEmpty) {
       bubbleTextChildren.add(
         _ParsedMessageBody(
@@ -3452,6 +3453,7 @@ class _ChatState extends State<Chat> {
       );
       return;
     }
+    if (messageDetails.isEmpty) return;
     bubbleTextChildren.add(
       Padding(
         padding: EdgeInsets.only(top: context.spacing.xs),
@@ -3599,6 +3601,9 @@ class _ChatState extends State<Chat> {
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: taskCard,
+                messageFooter: taskFooterDetails.isEmpty
+                    ? null
+                    : ChatInlineDetails(details: taskFooterDetails),
               ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
@@ -3632,6 +3637,9 @@ class _ChatState extends State<Chat> {
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: fragmentCard,
+                messageFooter: fragmentFooterDetails.isEmpty
+                    ? null
+                    : ChatInlineDetails(details: fragmentFooterDetails),
               ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
@@ -3644,7 +3652,7 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  void _appendRegularTimelineMessageBubbleContent({
+  bool _appendRegularTimelineMessageBubbleContent({
     required BuildContext context,
     required ChatState state,
     required ChatTimelineMessageItem timelineMessageItem,
@@ -3984,6 +3992,7 @@ class _ChatState extends State<Chat> {
         Text(context.l10n.chatMessageEdited, style: extraStyle),
       );
     }
+    return showsAttachmentOnlySurface && groupedEmailBodyBlocks.isEmpty;
   }
 
   ({
@@ -4436,6 +4445,7 @@ class _ChatState extends State<Chat> {
       bubbleExtraChildren.add(extraChild);
     }
 
+    var attachmentOwnsDetails = false;
     if (isError || messageModel.isUnavailableEncryptedHistory) {
       _appendErrorBubbleContent(
         context: context,
@@ -4486,7 +4496,7 @@ class _ChatState extends State<Chat> {
         addExtra: addExtra,
       );
     } else {
-      _appendRegularTimelineMessageBubbleContent(
+      attachmentOwnsDetails = _appendRegularTimelineMessageBubbleContent(
         context: context,
         state: state,
         timelineMessageItem: timelineMessageItem,
@@ -4548,7 +4558,7 @@ class _ChatState extends State<Chat> {
         messageModel: messageModel,
         state: state,
         bubbleContentKey: bubbleContentKey,
-        surfaceDetails: surfaceDetails,
+        surfaceDetails: attachmentOwnsDetails ? surfaceDetails : const [],
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         addExtra: addExtra,
       );

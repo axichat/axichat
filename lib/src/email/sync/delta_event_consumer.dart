@@ -16,7 +16,10 @@ import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart'
+    show EmailDeltaWorkerRuntimeException;
 import 'package:axichat/src/email/util/delta_message_ids.dart';
+import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart'
@@ -347,6 +350,32 @@ abstract interface class DeltaEventCore {
   Future<DeltaChat?> getChat(int chatId);
 }
 
+extension DeltaEmailBody on DeltaContextHandle {
+  Future<DeltaMessageRfc822Body?> readEmailBody(int id) async {
+    final body = await getMessageRfc822Body(id);
+    if (body == null || !body.isMixedBody) return body;
+    return DeltaMessageRfc822Body(
+      plainText: body.plainSections
+          .map(
+            (part) => part.html
+                ? HtmlContentCodec.toEmailDisplayText(part.text)
+                : part.text,
+          )
+          .join('\n\n'),
+      htmlBody: body.htmlSections.any((part) => part.html)
+          ? body.htmlSections
+                .map(
+                  (part) => part.html
+                      ? HtmlContentCodec.toHtmlFragment(part.text)
+                      : HtmlContentCodec.fromPlainText(part.text),
+                )
+                .join('<br /><br />')
+          : null,
+      isMixedBody: true,
+    );
+  }
+}
+
 final class DeltaContextEventCore implements DeltaEventCore {
   const DeltaContextEventCore(this._context, {required int accountId})
     : _accountId = accountId;
@@ -475,7 +504,7 @@ final class DeltaContextEventCore implements DeltaEventCore {
 
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
-      _context.getMessageRfc822Body(messageId);
+      _context.readEmailBody(messageId);
 
   @override
   Future<int?> getMessageParentId(int messageId) =>
@@ -2174,6 +2203,7 @@ class DeltaEventConsumer {
   Future<DeltaHydrationResult?> hydrateMessage(
     int msgId, {
     bool deferRfc822BodyContent = false,
+    Message? contentSource,
   }) async {
     final msg = await _core.getMessage(msgId);
     if (msg == null) return null;
@@ -2182,6 +2212,7 @@ class DeltaEventConsumer {
       msg: msg,
       source: 'manualHydrate',
       deferRfc822BodyContent: deferRfc822BodyContent,
+      contentSource: contentSource,
     );
     return DeltaHydrationResult(
       message: msg,
@@ -2552,6 +2583,7 @@ class DeltaEventConsumer {
     bool skipSystemChatCheck = false,
     bool statusOnly = false,
     bool deferRfc822BodyContent = false,
+    Message? contentSource,
   }) async {
     final stopwatch = Stopwatch()..start();
     final timing = _DeltaIngestTiming();
@@ -2631,6 +2663,17 @@ class DeltaEventConsumer {
         );
         resolvedChat = ensureResult.chat;
         changedChatMapping = ensureResult.changedMapping;
+      }
+      if (contentSource != null &&
+          (resolvedChat.chatId != contentSource.chatId ||
+              !sameNormalizedAddressValue(resolvedChat.accountJid, _selfJid) ||
+              contentSource.deltaAccountId != deltaAccountId ||
+              contentSource.deltaChatId != msg.chatId ||
+              (msg.isOutgoing
+                      ? _resolveOutgoingSenderJid(resolvedChat)
+                      : _resolveIncomingSenderJid(msg, resolvedChat)) !=
+                  contentSource.senderJid)) {
+        return outcome();
       }
       resolvedChatHash = SafeLogging.profileFingerprint(
         resolvedChat.chatId.trim(),
@@ -2741,6 +2784,7 @@ class DeltaEventConsumer {
             msg: msg,
             statusOnly: statusOnly,
             deferRfc822BodyContent: deferRfc822BodyContent,
+            refreshContent: contentSource != null,
           ),
           (elapsedMs) => timing.existingUpdateMs += elapsedMs,
         );
@@ -3667,6 +3711,7 @@ class DeltaEventConsumer {
     required DeltaMessage msg,
     bool statusOnly = false,
     bool deferRfc822BodyContent = false,
+    bool refreshContent = false,
   }) async {
     final stopwatch = Stopwatch()..start();
     final db = await _db();
@@ -3697,11 +3742,17 @@ class DeltaEventConsumer {
         changedLocalProjection: statusUpdate.updatedFields.isNotEmpty,
       );
     }
-    final reuseDecision = await _storedContentReuseDecision(
-      db: db,
-      existing: existing,
-      msg: msg,
-    );
+    final reuseDecision =
+        refreshContent ||
+            (existing.emailPartRoot != null &&
+                (msg.downloadIncomplete ||
+                    msg.downloadState == DeltaDownloadState.undecipherable))
+        ? (reuse: false, missReason: 'refresh parts')
+        : await _storedContentReuseDecision(
+            db: db,
+            existing: existing,
+            msg: msg,
+          );
     if (reuseDecision.reuse) {
       next = await _withReplyParent(db: db, message: next, msg: msg);
       final statusUpdate = await _persistStatusOnlyUpdate(
@@ -3755,10 +3806,11 @@ class DeltaEventConsumer {
       msg: msg,
     );
     final updatedFields = existing.diffFields(next);
-    if (_shouldSkipHtmlOnlyUpdate(
-      existing: existing,
-      updatedFields: updatedFields,
-    )) {
+    if (!refreshContent &&
+        _shouldSkipHtmlOnlyUpdate(
+          existing: existing,
+          updatedFields: updatedFields,
+        )) {
       await _ensureEmailEncryptionStatusMarkerForMessage(db: db, message: next);
       _traceDeltaUpdateMessage(
         msgId: msg.id,
@@ -4224,14 +4276,17 @@ class DeltaEventConsumer {
     final existingBody = existing.body;
     final rawText = clampMessageText(msg.text);
     final rawHtml = HtmlContentCodec.normalizeHtml(clampMessageHtml(msg.html));
-    if (rawText?.trim().isNotEmpty != true &&
+    if (!next.hasCurrentRfc822BodyContent &&
+        rawText?.trim().isNotEmpty != true &&
         rawHtml == null &&
         preserved.body?.trim().isNotEmpty != true &&
         existingBody?.trim().isNotEmpty == true) {
       preserved = preserved.copyWith(body: existingBody);
     }
     final existingHtml = HtmlContentCodec.normalizeHtml(existing.htmlBody);
-    if (rawHtml == null &&
+    if ((!next.hasCurrentRfc822BodyContent ||
+            preserved.body?.trim().isNotEmpty == true) &&
+        rawHtml == null &&
         HtmlContentCodec.normalizeHtml(preserved.htmlBody) == null &&
         existingHtml != null &&
         (preserved.body?.trim() ?? '') == (existing.body?.trim() ?? '')) {
@@ -4633,17 +4688,27 @@ class DeltaEventConsumer {
       htmlBody: inlineContent.htmlBody,
       subject: inlineContent.subject,
     );
+    final rfc822Body = deferRfc822BodyContent || msg.id <= _deltaMessageIdUnset
+        ? null
+        : await _timedDeltaTraceStep(() => _core.getMessageRfc822Body(msg.id), (
+            elapsedMs,
+          ) {
+            if (timing != null) {
+              timing.rfc822FetchMs += elapsedMs;
+            }
+          });
     next = deferRfc822BodyContent
         ? _markRfc822BodyContentPending(
             previous: message,
             message: next,
             downloadIncomplete: msg.downloadIncomplete,
           )
-        : await _applyRfc822BodyContentForSplitMessage(
+        : _applyRfc822BodyContentForSplitMessage(
             previous: message,
             message: next,
             msg: msg,
             timing: timing,
+            rfc822Body: rfc822Body,
           );
     final metadataRawBody = next.hasRfc822BodyContent
         ? next.body
@@ -4718,7 +4783,29 @@ class DeltaEventConsumer {
         }
       },
     );
-    return next;
+    var ids = const <int>[];
+    if (!msg.downloadIncomplete &&
+        msg.downloadState != DeltaDownloadState.undecipherable &&
+        (rfc822Body?.isAvailable == true ||
+            message.emailPartRoot != null ||
+            (deferRfc822BodyContent && !message.hasCurrentRfc822BodyContent))) {
+      try {
+        ids = await _core.getMessageIdsByRfc724Mid(msg.id);
+      } on Exception catch (error, stackTrace) {
+        if (error is! DeltaSafeException &&
+            error is! TimeoutException &&
+            error is! EmailDeltaWorkerRuntimeException &&
+            error is! DeltaChatException) {
+          rethrow;
+        }
+        _log.fine('Email part list unavailable.', error, stackTrace);
+      }
+    }
+    return next.withEmailParts(
+      mailbox: _selfJid,
+      ids: ids,
+      hasFile: msg.hasAttachmentMetadata,
+    );
   }
 
   Message _markRfc822BodyContentPending({
@@ -4776,26 +4863,19 @@ class DeltaEventConsumer {
     );
   }
 
-  Future<Message> _applyRfc822BodyContentForSplitMessage({
+  Message _applyRfc822BodyContentForSplitMessage({
     required Message previous,
     required Message message,
     required DeltaMessage msg,
     _DeltaContentTiming? timing,
-  }) async {
+    required DeltaMessageRfc822Body? rfc822Body,
+  }) {
     if (msg.id <= _deltaMessageIdUnset) {
       return _preserveExistingRfc822BodyContent(
         previous: previous,
         message: message,
       );
     }
-    final rfc822Body = await _timedDeltaTraceStep(
-      () => _core.getMessageRfc822Body(msg.id),
-      (elapsedMs) {
-        if (timing != null) {
-          timing.rfc822FetchMs += elapsedMs;
-        }
-      },
-    );
     if (rfc822Body == null || !rfc822Body.isAvailable) {
       return _preserveOrMarkUnavailableRfc822BodyContent(
         previous: previous,
@@ -4809,8 +4889,9 @@ class DeltaEventConsumer {
         body: null,
         htmlBody: null,
         rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-        pseudoMessageData:
-            message.pseudoMessageDataWithCurrentEmailBodyProjection,
+        pseudoMessageData: message.emailBodyProjectionData(
+          mixedBody: rfc822Body.isMixedBody,
+        ),
       );
     }
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
@@ -4842,8 +4923,9 @@ class DeltaEventConsumer {
       body: resolvedBody.isEmpty ? null : resolvedBody,
       htmlBody: hasRenderableHtml ? normalizedHtml : null,
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-      pseudoMessageData:
-          message.pseudoMessageDataWithCurrentEmailBodyProjection,
+      pseudoMessageData: message.emailBodyProjectionData(
+        mixedBody: rfc822Body.isMixedBody,
+      ),
     );
   }
 

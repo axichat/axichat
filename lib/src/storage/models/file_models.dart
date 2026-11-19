@@ -1355,7 +1355,13 @@ final class DraftForwardSource {
     final account = value['account'];
     final peer = value['peer'];
     final wire = value['wireId'];
-    final device = value['device'];
+    if (value['sourceDevice'] != null &&
+        (wire == null || value['device'] != null)) {
+      return null;
+    }
+    final device = value.containsKey('sourceDevice')
+        ? value['sourceDevice']
+        : value['device'];
     if (account is! String ||
         validatedEmailAddress(account) != account ||
         peer is! String ||
@@ -1379,7 +1385,7 @@ final class DraftForwardSource {
     'account': account,
     'peer': peer,
     'wireId': ?wireId,
-    'device': ?device,
+    if (wireId == null) 'device': ?device else 'sourceDevice': ?device,
   };
 
   @override

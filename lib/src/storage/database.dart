@@ -6002,6 +6002,14 @@ ORDER BY timestamp ASC, rowid ASC
       messages.originID,
       const Constant<String>(' <>'),
     ]);
+    final selectedRoot = FunctionCallExpression<String>('json_extract', [
+      selected.pseudoMessageData,
+      const Constant(r'$.emailPartRoot'),
+    ]);
+    final partRoot = FunctionCallExpression<String>('json_extract', [
+      messages.pseudoMessageData,
+      const Constant(r'$.emailPartRoot'),
+    ]);
     final knownSender = chatsAccessor._knownSender;
     final savedContact = chatsAccessor._savedContact;
     final query =
@@ -6011,6 +6019,13 @@ ORDER BY timestamp ASC, rowid ASC
               messages,
               messages.chatId.equalsExp(selected.chatId) &
                   (messages.stanzaID.equalsExp(selected.stanzaID) |
+                      (selectedRoot.isNotNull() &
+                          messages.deltaAccountId.equalsExp(
+                            selected.deltaAccountId,
+                          ) &
+                          messages.deltaChatId.equalsExp(selected.deltaChatId) &
+                          messages.senderJid.equalsExp(selected.senderJid) &
+                          selectedRoot.equalsExp(partRoot)) |
                       (selected.originID.isNotNull() &
                           origin.equalsExp(partOrigin))),
             ),
@@ -6051,7 +6066,8 @@ ORDER BY timestamp ASC, rowid ASC
       for (final row in rows) {
         final part = row.readTable(messages);
         if (part.stanzaID != message.stanzaID &&
-            !message.hasSameEmailRfcGroup(part)) {
+            !message.hasSameEmailRfcGroup(part) &&
+            !message.hasSameStoredEmailParts(part)) {
           continue;
         }
         parts[part.stanzaID] = part;

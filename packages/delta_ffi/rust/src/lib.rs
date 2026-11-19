@@ -800,32 +800,6 @@ fn _read_msg_debug_info(context: &Context, msg_id: MsgId) -> String {
     })
 }
 
-#[derive(Default)]
-struct _Rfc822BodyParts {
-    plain_text: Option<String>,
-    html_body: Option<String>,
-}
-
-impl _Rfc822BodyParts {
-    fn is_empty(&self) -> bool {
-        self.plain_text.is_none() && self.html_body.is_none()
-    }
-
-    fn has_content(&self) -> bool {
-        self.plain_text
-            .as_ref()
-            .is_some_and(|text| !text.is_empty())
-            || self.html_body.as_ref().is_some_and(|text| !text.is_empty())
-    }
-
-    fn is_complete(&self) -> bool {
-        self.plain_text
-            .as_ref()
-            .is_some_and(|text| !text.is_empty())
-            && self.html_body.as_ref().is_some_and(|text| !text.is_empty())
-    }
-}
-
 fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
     let clean_message = if _block_on(msg_id.get_subject_body_version(context)).ok() == Some(2) {
         _block_on(deltachat_core::message::Message::load_from_db(
@@ -859,7 +833,10 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
                                 .iter()
                                 .any(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
                         });
-                if !is_original_envelope && value["plainText"].is_null() {
+                if !is_original_envelope
+                    && value["plainText"].is_null()
+                    && value["plainSections"].is_null()
+                {
                     if let Some(message) = &clean_message {
                         value["plainText"] = json!(message.get_text());
                     }
@@ -870,7 +847,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
     }
     if let Some(message) = clean_message {
         return json!({"ok": true, "plainText": message.get_text(),
-            "htmlBody": null, "bodySeparationVersion": 2})
+            "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
         .to_string();
     }
     json!({"ok": false, "reason": "missing_mime"}).to_string()
@@ -878,7 +855,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
-    2
+    4
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
@@ -893,19 +870,144 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
             .to_string();
         }
     };
-    let mut parts = _Rfc822BodyParts::default();
-    _collect_rfc822_body_parts_without_attachment_fallback(&mail, &mut parts);
-    if !parts.has_content() {
-        _collect_attached_rfc822_body_fallback(&mail, &mut parts);
+    let mut body = _inline_body(&mail);
+    if body.as_ref().is_none_or(|body| !body.has_content()) {
+        if let Some(attached) = _attached_rfc822_body(&mail) {
+            body = Some(attached);
+        }
     }
-    json!({
-        "ok": !parts.is_empty(),
-        "reason": if parts.is_empty() { Some("missing_body") } else { None },
-        "bodySeparationVersion": 2,
-        "plainText": parts.plain_text,
-        "htmlBody": parts.html_body,
+    let Some(body) = body else {
+        return json!({"ok": false, "reason": "missing_body"}).to_string();
+    };
+    let plain = body.sections("plainText");
+    let html = body.sections("htmlBody");
+    if plain.len() > 1 || html.len() > 1 {
+        let encode = |parts: Vec<&MimeText>| {
+            parts
+                .into_iter()
+                .map(|part| json!({(part.key): part.text}))
+                .collect::<Vec<_>>()
+        };
+        return json!({"ok": true, "bodySeparationVersion": axichat_dc_subject_body_version(),
+            "plainSections": encode(plain), "htmlSections": encode(html)})
+        .to_string();
+    }
+    json!({"ok": true, "bodySeparationVersion": axichat_dc_subject_body_version(),
+        "plainText": plain.first().filter(|leaf| leaf.key == "plainText").map(|leaf| &leaf.text),
+        "htmlBody": html.first().filter(|leaf| leaf.key == "htmlBody").map(|leaf| &leaf.text)
     })
     .to_string()
+}
+
+struct MimeText {
+    key: &'static str,
+    text: String,
+}
+
+enum InlineBody {
+    Text(MimeText),
+    Mixed(Vec<Self>),
+    Alternative(Vec<Self>),
+}
+
+impl InlineBody {
+    fn has_content(&self) -> bool {
+        match self {
+            Self::Text(value) => !value.text.is_empty(),
+            Self::Mixed(parts) | Self::Alternative(parts) => parts.iter().any(Self::has_content),
+        }
+    }
+
+    fn sections(&self, preferred: &str) -> Vec<&MimeText> {
+        match self {
+            Self::Text(value) => vec![value],
+            Self::Mixed(parts) => parts
+                .iter()
+                .flat_map(|part| part.sections(preferred))
+                .collect(),
+            Self::Alternative(parts) => {
+                let mut fallback = Vec::new();
+                for part in parts.iter().rev() {
+                    let selected = part.sections(preferred);
+                    if selected
+                        .iter()
+                        .any(|leaf| leaf.key == preferred && !leaf.text.is_empty())
+                    {
+                        return selected;
+                    }
+                    if fallback.is_empty() {
+                        fallback = selected;
+                    }
+                }
+                fallback
+            }
+        }
+    }
+}
+
+fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
+    let headers = mail.get_headers();
+    let header_bytes = headers.get_raw_bytes();
+    if !header_bytes.ends_with(b"\n\n")
+        && !header_bytes.ends_with(b"\r\n\r\n")
+        && header_bytes != b"\n"
+        && header_bytes != b"\r\n"
+    {
+        return None;
+    }
+    let disposition = mail.get_content_disposition();
+    if disposition.disposition == DispositionType::Attachment {
+        return None;
+    }
+    let mime = mail.ctype.mimetype.to_ascii_lowercase();
+    match mime.as_str() {
+        "text/plain" | "text/html" => {
+            if mail.ctype.params.contains_key("name")
+                || ["filename", "filename*", "name"]
+                    .iter()
+                    .any(|key| disposition.params.contains_key(*key))
+            {
+                return None;
+            }
+            let key = if mime == "text/html" {
+                "htmlBody"
+            } else {
+                "plainText"
+            };
+            Some(InlineBody::Text(MimeText {
+                key,
+                text: _clean_rfc822_body_part(mail.get_body().ok()?),
+            }))
+        }
+
+        "multipart/related" => {
+            use mailparse::MailHeaderMap;
+            let root = match mail.ctype.params.get("start") {
+                Some(start) => mail.subparts.iter().find(|part| {
+                    part.headers.get_first_value("Content-ID").as_deref() == Some(start.as_str())
+                }),
+                None => mail.subparts.first(),
+            };
+            root.and_then(_inline_body)
+        }
+        "multipart/signed" | "multipart/report" => mail.subparts.first().and_then(_inline_body),
+        "message/rfc822" => {
+            let raw = _nested_rfc822_body(mail).ok()?;
+            _inline_body(&parse_mail(&raw).ok()?)
+        }
+        _ if mime.starts_with("multipart/") => {
+            let children: Vec<_> = mail.subparts.iter().filter_map(_inline_body).collect();
+            if children.is_empty() {
+                return None;
+            }
+            Some(if mime == "multipart/alternative" {
+                InlineBody::Alternative(children)
+            } else {
+                InlineBody::Mixed(children)
+            })
+        }
+        _ => None,
+    }
 }
 
 fn _nested_rfc822_body<'a>(
@@ -919,86 +1021,21 @@ fn _nested_rfc822_body<'a>(
     }
 }
 
-fn _collect_attached_rfc822_body_fallback(
-    mail: &ParsedMail<'_>,
-    parts: &mut _Rfc822BodyParts,
-) -> bool {
-    let mimetype = mail.ctype.mimetype.to_ascii_lowercase();
-    let is_attachment = mail.get_content_disposition().disposition == DispositionType::Attachment;
-    if mimetype == "message/rfc822" {
-        if let Ok(raw_body) = _nested_rfc822_body(mail) {
-            if let Ok(nested) = parse_mail(&raw_body) {
-                if is_attachment {
-                    let mut candidate = _Rfc822BodyParts::default();
-                    _collect_rfc822_body_parts_without_attachment_fallback(&nested, &mut candidate);
-                    if candidate.has_content() {
-                        *parts = candidate;
-                        return true;
-                    }
-                } else if _collect_attached_rfc822_body_fallback(&nested, parts) {
-                    return true;
-                }
-            }
-        }
-        return false;
+fn _attached_rfc822_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
+    let attached = mail.get_content_disposition().disposition == DispositionType::Attachment;
+    if mail.ctype.mimetype.eq_ignore_ascii_case("message/rfc822") {
+        let raw = _nested_rfc822_body(mail).ok()?;
+        let nested = parse_mail(&raw).ok()?;
+        return if attached {
+            _inline_body(&nested).filter(InlineBody::has_content)
+        } else {
+            _attached_rfc822_body(&nested)
+        };
     }
-    if is_attachment {
-        return false;
+    if attached {
+        return None;
     }
-    if !mail.subparts.is_empty() {
-        for subpart in &mail.subparts {
-            if _collect_attached_rfc822_body_fallback(subpart, parts) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn _collect_rfc822_body_parts_without_attachment_fallback(
-    mail: &ParsedMail<'_>,
-    parts: &mut _Rfc822BodyParts,
-) {
-    if parts.is_complete() {
-        return;
-    }
-    let headers = mail.get_headers();
-    let header_bytes = headers.get_raw_bytes();
-    if !header_bytes.ends_with(b"\n\n")
-        && !header_bytes.ends_with(b"\r\n\r\n")
-        && header_bytes != b"\n"
-        && header_bytes != b"\r\n"
-    {
-        return;
-    }
-    if mail.get_content_disposition().disposition == DispositionType::Attachment {
-        return;
-    }
-    let mimetype = mail.ctype.mimetype.to_ascii_lowercase();
-    if mimetype == "message/rfc822" {
-        if let Ok(raw_body) = _nested_rfc822_body(mail) {
-            if let Ok(nested) = parse_mail(&raw_body) {
-                _collect_rfc822_body_parts_without_attachment_fallback(&nested, parts);
-            }
-        }
-        return;
-    }
-    if !mail.subparts.is_empty() {
-        for subpart in &mail.subparts {
-            _collect_rfc822_body_parts_without_attachment_fallback(subpart, parts);
-            if parts.is_complete() {
-                return;
-            }
-        }
-        return;
-    }
-    if mimetype == "text/plain" && parts.plain_text.as_ref().is_none_or(String::is_empty) {
-        parts.plain_text = mail.get_body().ok().map(_clean_rfc822_body_part);
-        return;
-    }
-    if mimetype == "text/html" && parts.html_body.as_ref().is_none_or(String::is_empty) {
-        parts.html_body = mail.get_body().ok().map(_clean_rfc822_body_part);
-    }
+    mail.subparts.iter().find_map(_attached_rfc822_body)
 }
 
 fn _clean_rfc822_body_part(value: String) -> String {

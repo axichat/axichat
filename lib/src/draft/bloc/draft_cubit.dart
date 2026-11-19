@@ -17,7 +17,6 @@ import 'package:axichat/src/common/composer_attachment_staging.dart'
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
-import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -375,21 +374,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   completeEmailForward(DraftForwardedBlock block) async {
     final source = await _messageService.loadPendingForward(block);
     if (source == null) return null;
-    final view = await _emailService?.prepareForwardContent(source);
+    final emailService = _emailService;
+    final view = emailService == null
+        ? source.storedContent
+        : await emailService.loadEmailContent(source);
     if (view == null) return null;
-    final chatId = view.chat.chatId;
-    return view.prepareForward(
-      blockId: block.blockId,
-      requireAllParts: true,
-      loadAttachments: (part) async => [
-        for (final entry in view.attachmentMessages.entries)
-          if (entry.value.stanzaID == part.stanzaID &&
-              !isLinkMediaFileMetadata(entry.key))
-            entry.key,
-      ],
-      loadQuote: (id) =>
-          _messageService.loadMessageByProtocolReferenceId(id, chatId: chatId),
-    );
+    return view.prepareForward(blockId: block.blockId, requireAllParts: true);
   }
 
   Future<List<Attachment>> loadDraftAttachments(
@@ -1527,6 +1517,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final assembled = DraftForwardedContent.compose(
       introText: body,
       forwardedBlocks: forwardedBlocks,
+      quoteEmailOriginals: true,
     );
     final String? effectiveSubject;
     final String trimmedBody;
@@ -1569,7 +1560,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       body: trimmedBody,
       htmlBody: htmlBody,
       quotedMessage: quotedMessage,
-      hasQuotedHistory: quoteTarget != null,
+      hasQuotedHistory:
+          quoteTarget != null ||
+          forwardedBlocks.lastOrNull?.isConverted == false,
     );
   }
 

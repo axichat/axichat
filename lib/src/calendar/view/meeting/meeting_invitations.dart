@@ -1633,6 +1633,7 @@ class MeetingSourceMessageCard extends StatelessWidget {
     required this.actionsEnabled,
     required this.sourceText,
     this.onOpen,
+    this.messageFooter,
   });
 
   final int deltaAccountId;
@@ -1642,6 +1643,7 @@ class MeetingSourceMessageCard extends StatelessWidget {
   final bool actionsEnabled;
   final String sourceText;
   final ValueChanged<MeetingDetails>? onOpen;
+  final Widget? messageFooter;
 
   @override
   Widget build(BuildContext context) {
@@ -1679,6 +1681,7 @@ class MeetingSourceMessageCard extends StatelessWidget {
                     : () => onOpen!(sources[index].meeting),
               ),
             ],
+            ?messageFooter,
           ],
         );
       },

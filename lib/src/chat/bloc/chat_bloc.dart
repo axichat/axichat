@@ -9021,9 +9021,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final chat = state.chat;
       if (chat == null || chat.chatId != message.chatId) return;
       final prepareInDraft = message.needsNativeForwardPreparation(chat);
-      final group = prepareInDraft
+      final group = prepareInDraft || message.emailPartRoot != null
           ? null
-          : await _loadRfcEmailActionGroupFor(message);
+          : await _loadRfcEmailActionGroupFor(message, forwarding: true);
       if (prepareInDraft ||
           group?.messages.any(
                 (part) => part.needsNativeForwardPreparation(chat),
@@ -9033,6 +9033,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           forwardedBlocks: [
             await _messageService.pendingEmailForward(message, chat),
           ],
+        );
+      } else if (message.emailPartRoot != null) {
+        final view = await _chatsService
+            .emailMessageStream(chatId: chat.chatId, stanzaId: message.stanzaID)
+            .first;
+        final stored = view?.storedContent;
+        if (stored == null) {
+          throw const FormatException('Forwarded email content is incomplete.');
+        }
+        final forward = await stored.prepareForward(
+          blockId: uuid.v4(),
+          requireAllParts: true,
+        );
+        draft = ChatForwardDraft(
+          forwardedBlocks: [forward.block],
+          attachmentMetadataIds: forward.attachments,
         );
       } else {
         final sourceMessage = group?.leader ?? message;
@@ -9057,11 +9073,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               originalSubject: content.subject,
               originalPlainText: group == null
                   ? content.body
-                  : group.plainBody(_resolvedEmailHtmlBodyForMessage),
+                  : group.forwardedPlainBody(_resolvedEmailHtmlBodyForMessage),
               originalHtml: group == null
                   ? content.htmlBody
-                  : group.singleHtmlBody(_resolvedEmailHtmlBodyForMessage),
-              quotedContext: _forwardedQuoteContext(sourceMessage),
+                  : group.forwardedHtmlBody(_resolvedEmailHtmlBodyForMessage),
+              quotedContext:
+                  chat.defaultTransport.isEmail || sourceMessage.isEmailBacked
+                  ? null
+                  : _forwardedQuoteContext(sourceMessage),
             ),
           ],
         );
@@ -9091,7 +9110,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<RfcEmailGroup?> _loadRfcEmailActionGroupFor(Message message) async {
+  Future<RfcEmailGroup?> _loadRfcEmailActionGroupFor(
+    Message message, {
+    bool forwarding = false,
+  }) async {
     if (message.emailRfcGroupKey == null) {
       return null;
     }
@@ -9112,17 +9134,24 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return _rfcEmailActionGroupForMessages(
       message: message,
       messages: messagesByMessageId.values,
+      forwarding: forwarding,
     );
   }
 
   RfcEmailGroup? _rfcEmailActionGroupForMessages({
     required Message message,
     required Iterable<Message> messages,
+    bool forwarding = false,
   }) {
     final groupsByMessageId = buildRfcEmailGroupsByMessageId(
       messages: messages.toList(growable: false),
       attachmentsForMessage: _stateAttachmentMetadataIdsForMessage,
-      bodyTextForMessage: _rfcEmailMessagePlainBody,
+      bodyTextForMessage: forwarding
+          ? (part) => forwardedEmailBodyText(
+              part,
+              _resolvedEmailHtmlBodyForMessage(part),
+            )
+          : _rfcEmailMessagePlainBody,
       isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
       requireMeaningfulBody: false,
     );
@@ -9170,7 +9199,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return null;
     }
     final quotedMessage = state.quotedMessagesById[quotedReference];
-    if (quotedMessage == null) {
+    if (quotedMessage == null || quotedMessage.retracted) {
       return null;
     }
     final plainText = quotedMessage.isEmailBacked

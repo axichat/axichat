@@ -10,6 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_ics_codec.dart';
+import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -1224,21 +1225,81 @@ extension MessageContent on Message {
   bool get hasGeneratedEmailAttachmentCaption =>
       pseudoMessageData?['emailAttachmentCaption'] == true;
 
+  String? get emailPartRoot {
+    final value = pseudoMessageData?['emailPartRoot'];
+    return value is String ? value : null;
+  }
+
+  bool hasSameStoredEmailParts(Message other) =>
+      emailPartRoot != null &&
+      other.emailPartRoot == emailPartRoot &&
+      other.chatId == chatId &&
+      other.deltaAccountId == deltaAccountId &&
+      other.deltaChatId == deltaChatId &&
+      other.senderJid == senderJid;
+
+  List<Message> selectedEmailParts(List<Message> candidates) {
+    final root = emailPartRoot;
+    final scoped = root == null
+        ? candidates
+        : candidates
+              .where(
+                (part) =>
+                    part.emailPartRoot == null || hasSameStoredEmailParts(part),
+              )
+              .toList();
+    final selected = emailPartsForSubject(scoped, subject);
+    return selected.any((part) => part.stanzaID == stanzaID)
+        ? selected
+        : [this];
+  }
+
+  String _emailPartRoot(String mailbox, int root) =>
+      jsonEncode([mailbox, deltaAccountId, deltaChatId, root]);
+
+  Message withEmailParts({
+    required String mailbox,
+    required List<int> ids,
+    required bool hasFile,
+  }) {
+    final data = {...?pseudoMessageData}
+      ..remove('emailPartRoot')
+      ..remove('emailPartIds')
+      ..remove('emailPartHasFile');
+    if (ids.isNotEmpty &&
+        ids.contains(deltaMsgId) &&
+        ids.every((id) => id > 0) &&
+        ids.toSet().length == ids.length) {
+      final root = ids.reduce((a, b) => a < b ? a : b);
+      data['emailPartRoot'] = _emailPartRoot(mailbox, root);
+      data['emailPartHasFile'] = hasFile;
+      if (root == deltaMsgId) data['emailPartIds'] = ids;
+    }
+    return copyWith(pseudoMessageData: data.isEmpty ? null : data);
+  }
+
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
   bool get hasCurrentEmailBodyProjection =>
-      pseudoMessageData?['emailBodyProjectionVersion'] == 2;
+      pseudoMessageData?['emailBodyProjectionVersion'] == 2 ||
+      hasMimeSectionProjection;
+
+  bool get hasMimeSectionProjection =>
+      pseudoMessageData?['emailBodyProjectionVersion'] == 3 ||
+      pseudoMessageData?['emailBodyProjectionVersion'] == 4;
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
-        ..remove('emailBodyProjectionVersion');
+        ..remove('emailBodyProjectionVersion')
+        ..remove('emailMixedBody');
 
   bool get hasCurrentRfc822BodyContent =>
       hasRfc822BodyContent && hasCurrentEmailBodyProjection;
 
-  Map<String, dynamic> get pseudoMessageDataWithCurrentEmailBodyProjection => {
-    ...?pseudoMessageDataWithoutRfc822BodyStatus,
-    'emailBodyProjectionVersion': 2,
+  Map<String, dynamic> emailBodyProjectionData({required bool mixedBody}) => {
+    ...pseudoMessageDataWithoutEmailBodyProjection,
+    'emailBodyProjectionVersion': 4,
+    if (mixedBody) 'emailMixedBody': true,
   };
 
   bool get rfc822BodyContentUnavailable => rfc822BodyStatus.isUnavailable;
@@ -1730,6 +1791,7 @@ extension MessageForwardingX on Message {
   }
 
   String? resolveForwardedOriginalSenderLabel() {
+    if (isEmailBacked) return senderJid;
     final storedOriginalSender = forwardedOriginalSenderLabel;
     if (storedOriginalSender != null) {
       return storedOriginalSender;
@@ -1749,7 +1811,6 @@ extension MessageForwardingX on Message {
     if (bodySender != null && bodySender.isNotEmpty) {
       return bodySender;
     }
-    if (isEmailBacked) return normalizeAddress(senderJid);
     final resource = parseJid(senderJid)?.resource.trim();
     if (resource != null && resource.isNotEmpty) {
       return resource;
@@ -2501,6 +2562,23 @@ final class SpamListEntry {
       .join('\n\n');
 }
 
+Message? mixedEmailBodySource(List<Message> parts) {
+  final source = parts
+      .where(
+        (part) =>
+            part.pseudoMessageData?['emailMixedBody'] == true &&
+            part.hasCurrentRfc822BodyContent &&
+            !part.retracted,
+      )
+      .singleOrNull;
+  if (source == null ||
+      !parts.every(source.hasSameStoredEmailParts) ||
+      !haveCompatibleRfcEmailSubjects(parts)) {
+    return null;
+  }
+  return source;
+}
+
 bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
   final subjects = <String>{};
   for (final message in messages) {
@@ -2516,30 +2594,186 @@ bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
   return true;
 }
 
+List<Message> emailPartsForSubject(
+  List<Message> rows,
+  String? selectedSubject,
+) {
+  if (haveCompatibleRfcEmailSubjects(rows)) return rows;
+  final subject = selectedSubject?.trim().toLowerCase();
+  if (subject == null ||
+      subject.isEmpty ||
+      rows.any((row) => row.subject?.trim().isNotEmpty != true)) {
+    return const [];
+  }
+  return rows
+      .where((row) => row.subject!.trim().toLowerCase() == subject)
+      .toList();
+}
+
 final class EmailMessageView {
-  EmailMessageView({
-    required this.chat,
-    required this.message,
+  factory EmailMessageView({
+    required Chat chat,
+    required Message message,
     required Iterable<Message> parts,
     required Map<String, FileMetadataData> attachments,
     Map<String, Message> attachmentMessages = const {},
-  }) : parts = List<Message>.unmodifiable(parts),
-       attachments = Map<String, FileMetadataData>.unmodifiable(attachments),
-       attachmentMessages = Map<String, Message>.unmodifiable(
-         attachmentMessages,
-       );
+  }) {
+    final candidates = List<Message>.unmodifiable(parts);
+    final selected = message.selectedEmailParts(candidates);
+    final selectedIds = selected.map((part) => part.stanzaID).toSet();
+    final excluded = candidates.any(
+      (part) => !selectedIds.contains(part.stanzaID),
+    );
+    final fileParts = {
+      for (final entry in attachmentMessages.entries)
+        if (selectedIds.contains(entry.value.stanzaID)) entry.key: entry.value,
+    };
+    return EmailMessageView._(
+      chat: chat,
+      message: message,
+      partCandidates: candidates,
+      parts: List.unmodifiable(selected),
+      attachments: Map.unmodifiable({
+        for (final entry in attachments.entries)
+          if (!excluded || fileParts.containsKey(entry.key))
+            entry.key: entry.value,
+      }),
+      attachmentMessages: Map.unmodifiable(fileParts),
+    );
+  }
+
+  const EmailMessageView._({
+    required this.chat,
+    required this.message,
+    required List<Message> partCandidates,
+    required this.parts,
+    required this.attachments,
+    required this.attachmentMessages,
+  }) : _partCandidates = partCandidates;
 
   final Chat chat;
   final Message message;
+  final List<Message> _partCandidates;
   final List<Message> parts;
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
 
-  Iterable<Message> get _readableParts => parts.where(
-    (part) =>
-        !part.rfc822BodyStatus.isPendingDownload &&
-        !part.hasGeneratedEmailAttachmentCaption,
+  EmailMessageView withChatSettings(Chat updatedChat) => EmailMessageView._(
+    chat: updatedChat,
+    message: message,
+    partCandidates: _partCandidates,
+    parts: parts,
+    attachments: attachments,
+    attachmentMessages: attachmentMessages,
   );
+
+  EmailMessageView? get storedContent {
+    final root = message.emailPartRoot;
+    final mailbox = normalizedAddressValue(chat.accountJid);
+    final accountId = message.deltaAccountId;
+    if (root == null ||
+        mailbox == null ||
+        accountId == null ||
+        accountId <= 0 ||
+        message.chatId != chat.chatId ||
+        message.retracted) {
+      return null;
+    }
+    final members = _partCandidates
+        .where(message.hasSameStoredEmailParts)
+        .toList();
+    final roots = members.where(
+      (row) =>
+          row.deltaMsgId != null &&
+          row._emailPartRoot(mailbox, row.deltaMsgId!) == root,
+    );
+    if (roots.length != 1) return null;
+    final ids = roots.single.pseudoMessageData?['emailPartIds'];
+    if (ids is! List || ids.any((id) => id is! int || id <= 0)) return null;
+    final expected = ids.toSet();
+    final current = members
+        .where((row) => expected.contains(row.deltaMsgId))
+        .toList();
+    if (expected.length != ids.length ||
+        current.length != expected.length ||
+        current.map((row) => row.deltaMsgId).toSet().length !=
+            expected.length) {
+      return null;
+    }
+
+    final selected = emailPartsForSubject(current, message.subject);
+    if (!selected.any((row) => row.stanzaID == message.stanzaID)) return null;
+    final files = <String, FileMetadataData>{};
+    final fileParts = <String, Message>{};
+    for (final row in selected) {
+      final hasFile = row.pseudoMessageData?['emailPartHasFile'];
+      if (hasFile is! bool ||
+          row.retracted ||
+          !row.hasCurrentRfc822BodyContent) {
+        return null;
+      }
+      if (!hasFile) continue;
+      final id = deviceLocalDeltaFileMetadataId(
+        accountId: accountId,
+        messageId: row.deltaMsgId!,
+      );
+      final metadata = attachments[id];
+      if (metadata == null ||
+          attachmentMessages[id]?.stanzaID != row.stanzaID) {
+        return null;
+      }
+      files[id] = metadata;
+      fileParts[id] = row;
+    }
+    final view = EmailMessageView._(
+      chat: chat,
+      message: message,
+      partCandidates: _partCandidates,
+      parts: List.unmodifiable(selected),
+      attachments: Map.unmodifiable(files),
+      attachmentMessages: Map.unmodifiable(fileParts),
+    );
+    return view._needsNamedAttachmentRefresh ? null : view;
+  }
+
+  bool get _needsNamedAttachmentRefresh {
+    if (attachments.isEmpty) return false;
+    if (!parts.any(
+      (part) =>
+          part.pseudoMessageData?['emailBodyProjectionVersion'] == 3 &&
+          (part.body?.isNotEmpty == true || part.htmlBody?.isNotEmpty == true),
+    )) {
+      return false;
+    }
+    return attachments.values.any((file) {
+      final type = buildDeclaredFileTypeReport(
+        declaredMimeType: file.mimeType?.split(';').first,
+        fileName: file.filename,
+      ).declaredLabel;
+      return type == null || type == 'text/plain' || type == 'text/html';
+    });
+  }
+
+  bool get needsMimeSectionRefresh =>
+      parts.any((part) => !part.hasMimeSectionProjection) &&
+      _readableParts
+          .where(
+            (part) =>
+                part.body?.isNotEmpty == true ||
+                part.htmlBody?.isNotEmpty == true,
+          )
+          .skip(1)
+          .isNotEmpty;
+
+  Iterable<Message> get _readableParts {
+    final envelope = mixedEmailBodySource(parts);
+    if (envelope != null) return [envelope];
+    return parts.where(
+      (part) =>
+          !part.rfc822BodyStatus.isPendingDownload &&
+          !part.hasGeneratedEmailAttachmentCaption,
+    );
+  }
 
   String get plainText => _readableParts
       .map((part) => part.plainText.trim())
@@ -2576,6 +2810,7 @@ final class EmailMessageView {
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 
   bool get canForwardContent =>
+      !_needsNamedAttachmentRefresh &&
       !parts.any((part) => part.rfc822BodyStatus.isPendingDownload) &&
       (hasReadableContent || attachments.isNotEmpty);
 }

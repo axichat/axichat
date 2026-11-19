@@ -143,17 +143,25 @@ List<HtmlExtension> createEmailHtmlExtensions({
   Color? quoteForegroundColor,
 }) {
   return <HtmlExtension>[
-    if (collapseQuotes)
-      TagWrapExtension(
-        tagsToWrap: {'blockquote'},
-        builder: (child) => _EmailQuotedBlock(
-          foregroundColor: quoteForegroundColor,
-          child: child,
-        ),
-      ),
+    if (collapseQuotes) _EmailQuoteExtension(quoteForegroundColor),
     const EmailHtmlStructureExtension(),
     createEmailImageExtension(shouldLoad: shouldLoadImages),
   ];
+}
+
+class _EmailQuoteExtension extends TagWrapExtension {
+  _EmailQuoteExtension(Color? foregroundColor)
+    : super(
+        tagsToWrap: {'blockquote'},
+        builder: (child) =>
+            _EmailQuotedBlock(foregroundColor: foregroundColor, child: child),
+      );
+
+  @override
+  StyledElement prepare(
+    ExtensionContext context,
+    List<StyledElement> children,
+  ) => super.prepare(context, children)..style = Style(display: Display.block);
 }
 
 class _EmailQuotedBlock extends StatefulWidget {
@@ -176,6 +184,11 @@ class _EmailQuotedBlockState extends State<_EmailQuotedBlock> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.xs,
       children: [
+        EmailQuotedHistoryToggle(
+          expanded: _expanded,
+          foregroundColor: widget.foregroundColor,
+          onPressed: () => setState(() => _expanded = !_expanded),
+        ),
         if (_expanded)
           LayoutBuilder(
             builder: (context, constraints) =>
@@ -193,11 +206,6 @@ class _EmailQuotedBlockState extends State<_EmailQuotedBlock> {
                     ),
                   ),
           ),
-        EmailQuotedHistoryToggle(
-          expanded: _expanded,
-          foregroundColor: widget.foregroundColor,
-          onPressed: () => setState(() => _expanded = !_expanded),
-        ),
       ],
     );
   }
@@ -243,6 +251,7 @@ Map<String, Style> createEmailHtmlStyles({
     'body': rootStyle(),
     'span': inlineStyle(color: textColor, fontSize: baseFontSize),
     'blockquote': quoteStyle,
+    'axi-email-text': Style(display: Display.block),
     'hr': Style(
       display: Display.none,
       margin: Margins.zero,

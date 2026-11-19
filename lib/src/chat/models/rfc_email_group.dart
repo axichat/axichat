@@ -60,6 +60,30 @@ final class RfcEmailGroup {
     return bodies.length == 1 ? bodies.single : null;
   }
 
+  String forwardedPlainBody(String? Function(Message) htmlFor) => bodySources
+      .map((part) => forwardedEmailBodyText(part, htmlFor(part)))
+      .where((body) => body.isNotEmpty)
+      .join('\n\n');
+
+  String? forwardedHtmlBody(String? Function(Message) htmlFor) {
+    if (bodySources.length <= 1) return singleHtmlBody(htmlFor);
+    final sections = [
+      for (final part in bodySources)
+        (part: part, html: HtmlContentCodec.normalizeHtml(htmlFor(part))),
+    ];
+    if (sections.every((section) => section.html == null)) return null;
+    return sections
+        .map((section) {
+          final html = section.html;
+          return html == null
+              ? HtmlContentCodec.fromPlainText(
+                  forwardedEmailBodyText(section.part, null),
+                )
+              : HtmlContentCodec.toHtmlFragment(html);
+        })
+        .join('<br /><br />');
+  }
+
   Message replyMessage(String? Function(Message) htmlFor) {
     final body = plainBody(htmlFor);
     return quoteTarget.copyWith(
@@ -99,10 +123,11 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
   required String Function(Message message) bodyTextForMessage,
   bool Function(Message message)? isAuthoritativeBody,
   bool requireMeaningfulBody = true,
+  String? Function(Message) groupKeyForMessage = rfcEmailGroupKey,
 }) {
   final grouped = <String, List<Message>>{};
   for (final message in messages) {
-    final groupKey = rfcEmailGroupKey(message);
+    final groupKey = groupKeyForMessage(message);
     if (groupKey == null) {
       continue;
     }
@@ -127,17 +152,26 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
     }
     final candidates = <_RfcEmailBodyCandidate>[];
     final duplicateBodyMessageIds = <String>{};
+    final envelope = mixedEmailBodySource(orderedMessages);
     for (final message in orderedMessages) {
-      final bodyText = bodyTextForMessage(message);
-      final canonicalText = _canonicalRfcEmailBodyText(bodyText);
-      if (canonicalText.isEmpty) {
+      if (envelope != null && envelope.stanzaID != message.stanzaID) {
+        duplicateBodyMessageIds.add(message.stanzaID);
+        continue;
+      }
+      final text = _canonicalRfcEmailBodyText(bodyTextForMessage(message));
+      final html = text.isEmpty
+          ? HtmlContentCodec.normalizeHtml(message.htmlBody)
+          : null;
+      if (text.isEmpty &&
+          (html == null ||
+              (envelope == null &&
+                  !HtmlContentCodec.containsRenderableRemoteImages(html)))) {
         continue;
       }
       candidates.add(
         _RfcEmailBodyCandidate(
           message: message,
-          bodyText: bodyText,
-          canonicalText: canonicalText,
+          bodyKey: (text, html),
           authoritative: isAuthoritativeBody?.call(message) ?? false,
         ),
       );
@@ -146,13 +180,13 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
       (candidate) => candidate.authoritative,
     );
     final bodySources = <Message>[];
-    final bodyCanonicalTexts = <String>{};
+    final bodyKeys = <(String, String?)>{};
     for (final candidate in candidates) {
       if (hasAuthoritativeCandidate && !candidate.authoritative) {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
         continue;
       }
-      if (bodyCanonicalTexts.add(candidate.canonicalText)) {
+      if (bodyKeys.add(candidate.bodyKey)) {
         bodySources.add(candidate.message);
       } else {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
@@ -358,15 +392,24 @@ String? _displayTextForGeneratedHtmlBody({
 final class _RfcEmailBodyCandidate {
   const _RfcEmailBodyCandidate({
     required this.message,
-    required this.bodyText,
-    required this.canonicalText,
+    required this.bodyKey,
     required this.authoritative,
   });
 
   final Message message;
-  final String bodyText;
-  final String canonicalText;
+  final (String, String?) bodyKey;
   final bool authoritative;
+}
+
+String forwardedEmailBodyText(Message message, String? html) {
+  if (message.hasGeneratedEmailAttachmentCaption) return '';
+  final text = message.body?.trim() ?? '';
+  if (text.isNotEmpty &&
+      !(message.hasRfc822BodyContent &&
+          HtmlContentCodec.looksLikeCssBodyText(text))) {
+    return text;
+  }
+  return emailHtmlVisibleBodyText(html);
 }
 
 ({String? subject, String body, String? htmlBody}) forwardedMessageContent(
@@ -386,21 +429,11 @@ final class _RfcEmailBodyCandidate {
         );
   final renderedText = display.body.trim();
   final originalSubject = display.subject?.trim();
-  var originalBody = renderedText;
-  if (isEmailMessage &&
-      message.hasRfc822BodyContent &&
-      HtmlContentCodec.looksLikeCssBodyText(originalBody)) {
-    originalBody = rfcEmailBodyText(
-      message: message,
-      resolvedHtmlBody: resolvedHtmlBody,
-    );
-  }
-  if (originalBody.isEmpty) {
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
-    if (normalizedHtml != null) {
-      originalBody = emailHtmlVisibleBodyText(normalizedHtml);
-    }
-  }
+  final originalBody = isEmailMessage
+      ? forwardedEmailBodyText(message, resolvedHtmlBody)
+      : renderedText.isEmpty
+      ? emailHtmlVisibleBodyText(resolvedHtmlBody)
+      : renderedText;
   final htmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
   final htmlDerivation = htmlBody == null
       ? null
@@ -424,14 +457,29 @@ final class _RfcEmailBodyCandidate {
 }
 
 extension EmailForwardContent on EmailMessageView {
-  RfcEmailGroup? get actionGroup => buildRfcEmailGroupsByMessageId(
+  RfcEmailGroup? get actionGroup {
+    final stored = storedContent;
+    if (stored != null) return stored._actionGroup(useStoredParts: true);
+    return _actionGroup(useStoredParts: false);
+  }
+
+  List<String> _attachmentIds(Message part) => [
+    for (final entry in attachmentMessages.entries)
+      if (entry.value.stanzaID == part.stanzaID) entry.key,
+  ];
+
+  RfcEmailGroup? _actionGroup({
+    required bool useStoredParts,
+    bool forwarding = false,
+  }) => buildRfcEmailGroupsByMessageId(
     messages: parts,
-    attachmentsForMessage: (part) => [
-      for (final entry in attachmentMessages.entries)
-        if (entry.value.stanzaID == part.stanzaID) entry.key,
-    ],
-    bodyTextForMessage: (part) =>
-        rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
+    groupKeyForMessage: useStoredParts
+        ? (part) => part.emailPartRoot
+        : rfcEmailGroupKey,
+    attachmentsForMessage: _attachmentIds,
+    bodyTextForMessage: (part) => forwarding
+        ? forwardedEmailBodyText(part, part.htmlBody)
+        : rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
     isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
     requireMeaningfulBody: false,
   )[message.stanzaID];
@@ -439,14 +487,16 @@ extension EmailForwardContent on EmailMessageView {
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward({
     required String blockId,
-    required Future<List<String>> Function(Message) loadAttachments,
-    required Future<Message?> Function(String) loadQuote,
+    Future<List<String>> Function(Message)? loadAttachments,
     bool requireAllParts = false,
   }) async {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
       throw const FormatException('Forwarded email content is unavailable.');
     }
-    final group = actionGroup;
+    final group = _actionGroup(
+      useStoredParts: requireAllParts,
+      forwarding: true,
+    );
     if (requireAllParts &&
         parts.length > 1 &&
         group?.messages.length != parts.length) {
@@ -459,16 +509,12 @@ extension EmailForwardContent on EmailMessageView {
     );
     final ids = <String>{};
     for (final part in group?.messages ?? [message]) {
-      ids.addAll(await loadAttachments(part));
+      ids.addAll(
+        loadAttachments == null
+            ? _attachmentIds(part)
+            : await loadAttachments(part),
+      );
     }
-    final reference = message.storedReplyId;
-    final quoted = reference == null ? null : await loadQuote(reference);
-    final quoteText = quoted == null || quoted.retracted
-        ? null
-        : ChatSubjectCodec.previewEmailText(
-            body: quoted.body,
-            subject: quoted.subject,
-          );
     return (
       block: DraftForwardedBlock(
         blockId: blockId,
@@ -480,17 +526,10 @@ extension EmailForwardContent on EmailMessageView {
         originalSubject: content.subject,
         originalPlainText: group == null
             ? content.body
-            : group.plainBody((part) => part.htmlBody),
+            : group.forwardedPlainBody((part) => part.htmlBody),
         originalHtml: group == null
             ? content.htmlBody
-            : group.singleHtmlBody((part) => part.htmlBody),
-        quotedContext:
-            quoted != null && quoteText != null && quoteText.trim().isNotEmpty
-            ? DraftForwardedQuoteContext(
-                senderLabel: quoted.senderJid,
-                plainText: quoteText.trim(),
-              )
-            : null,
+            : group.forwardedHtmlBody((part) => part.htmlBody),
       ),
       attachments: ids.toList(growable: false),
     );

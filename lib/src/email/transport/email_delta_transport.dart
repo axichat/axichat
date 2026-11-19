@@ -3557,7 +3557,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final session = await _ensureSession(accountId: accountId);
     final context = session?.context;
     if (context == null) return null;
-    return context.getMessageRfc822Body(messageId);
+    return context.readEmailBody(messageId);
   }
 
   @override
