@@ -223,6 +223,12 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
 
   Future<void> setItemsBlocked(Set<String> jids, {required bool blocked}) {
     if (jids.isEmpty) throw ArgumentError.value(jids, 'jids');
+    final targets = <String>{};
+    for (final raw in jids) {
+      final target = normalizedBlockJid(raw);
+      if (target == null) throw XmppBlockUnsupportedException();
+      targets.add(target.toString());
+    }
     final epoch = streamEpoch();
     return _operations.run(() async {
       if (epoch != null &&
@@ -235,19 +241,19 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
       }
       final before = _jids;
       try {
-        await _request(_blockCommand(jids, blocked: blocked));
+        await _request(_blockCommand(targets, blocked: blocked));
       } on TimeoutException {
-        return _confirmItems(epoch, jids, blocked: blocked);
+        return _confirmItems(epoch, targets, blocked: blocked);
       } on SocketException {
         throw XmppBlockUnconfirmedException();
       }
       if (epoch != streamEpoch()) throw XmppBlockUnconfirmedException();
       if (!identical(before, _jids) &&
-          !jids.every((jid) => _jids.contains(jid) == blocked)) {
-        return _confirmItems(epoch, jids, blocked: blocked);
+          !targets.every((jid) => _jids.contains(jid) == blocked)) {
+        return _confirmItems(epoch, targets, blocked: blocked);
       }
       try {
-        _jids = blocked ? _jids.union(jids) : _jids.difference(jids);
+        _jids = blocked ? _jids.union(targets) : _jids.difference(targets);
         await _saveSnapshot(epoch);
       } on XmppBlockSaveException {
         _repairAfterSaveFailure(epoch);
@@ -398,6 +404,18 @@ mixin BlockingService on XmppBase, BaseStreamService {
       _addressBlockSyncUpdateController.stream;
 
   var _linkedBlockingChanges = StreamController<void>.broadcast();
+
+  Stream<void> get blockAccountChanges =>
+      createSingleItemStream<void, XmppDatabase>(
+        watchFunction: (db) async {
+          final principal = myJid;
+          if (principal == null) return const Stream<void>.empty();
+          return db
+              .watchLinkedXmppAccounts(principalJid: principal)
+              .map<void>((_) {})
+              .merge(_linkedBlockingChanges.stream);
+        },
+      );
 
   void notifyLinkedBlockingAvailability() {
     if (!_linkedBlockingChanges.isClosed) _linkedBlockingChanges.add(null);
@@ -1432,10 +1450,12 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<void> block({required String jid}) async {
-    _blockingLogger.info('Requesting to block $jid...');
+    final target = normalizedBlockJid(jid)?.toString();
+    if (target == null) throw XmppBlockUnsupportedException();
+    _blockingLogger.info('Requesting to block $target...');
     await _changePrincipalBlock(
-      change: () => _connection.block(jid),
-      confirmed: (rules) => rules.contains(jid),
+      change: () => _connection.block(target),
+      confirmed: (rules) => rules.contains(target),
     );
   }
 
@@ -1500,10 +1520,12 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<void> unblock({required String jid}) async {
-    _blockingLogger.info('Requesting to unblock $jid...');
+    final target = normalizedBlockJid(jid)?.toString();
+    if (target == null) throw XmppBlockUnsupportedException();
+    _blockingLogger.info('Requesting to unblock $target...');
     await _changePrincipalBlock(
-      change: () => _connection.unblock(jid),
-      confirmed: (rules) => !rules.contains(jid),
+      change: () => _connection.unblock(target),
+      confirmed: (rules) => !rules.contains(target),
     );
   }
 

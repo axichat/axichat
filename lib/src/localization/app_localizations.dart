@@ -129,6 +129,12 @@ abstract class AppLocalizations {
   /// **'Block on'**
   String get blocklistBlockOn;
 
+  /// No description provided for @blocklistOwnXmppAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t block your own XMPP address on this account.'**
+  String get blocklistOwnXmppAddress;
+
   /// No description provided for @blocklistAllMyAccounts.
   ///
   /// In en, this message translates to:

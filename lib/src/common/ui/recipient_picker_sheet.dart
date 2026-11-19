@@ -46,6 +46,7 @@ class RecipientPickerSheet extends StatefulWidget {
     this.maxRecipients,
     this.loading = false,
     this.editingEnabled = true,
+    this.allowOwnAddress = false,
     this.errorText,
     this.chatCandidates,
     this.scopeSelector,
@@ -72,6 +73,7 @@ class RecipientPickerSheet extends StatefulWidget {
   final int? maxRecipients;
   final bool loading;
   final bool editingEnabled;
+  final bool allowOwnAddress;
   final String? errorText;
   final List<Chat>? chatCandidates;
   final Widget? scopeSelector;
@@ -235,7 +237,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   availableChats: availableChats,
                   rosterItems: rosterItems,
                   databaseSuggestionAddresses: suggestions,
-                  selfJid: selfJid,
+                  selfJid: widget.allowOwnAddress ? null : selfJid,
                   selfIdentity: selfIdentity,
                   latestStatuses: const {},
                   onRecipientAdded: _handleRecipientAdded,

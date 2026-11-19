@@ -4,6 +4,7 @@
   "blocklistAddressUnsupported": "{address} can’t be blocked using {protocol}.",
   "@blocklistAddressUnsupported": {"placeholders":{"address":{"type":"String"},"protocol":{"type":"String"}}},
   "blocklistBlockOn": "Block on",
+  "blocklistOwnXmppAddress": "You can’t block your own XMPP address on this account.",
   "blocklistAllMyAccounts": "All my accounts",
   "blocklistAddresses": "Addresses",
   "xmppDomainBlockManagement": "The domain {domain} is blocked. Manage this rule in Settings → Blocklist.",

@@ -3,6 +3,7 @@
   "recipientProtocolFixed": "Diese Unterhaltung verwendet bereits eine andere Versandart.",
   "blocklistAddressUnsupported": "{address} kann über {protocol} nicht blockiert werden.",
   "blocklistBlockOn": "Blockieren für",
+  "blocklistOwnXmppAddress": "Du kannst deine eigene XMPP-Adresse in diesem Konto nicht blockieren.",
   "blocklistAllMyAccounts": "Alle meine Konten",
   "blocklistAddresses": "Adressen",
   "xmppDomainBlockManagement": "Die Domain {domain} ist blockiert. Du kannst diese Regel unter Einstellungen → Blockliste verwalten.",

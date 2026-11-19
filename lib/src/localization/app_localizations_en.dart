@@ -25,6 +25,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blocklistBlockOn => 'Block on';
 
   @override
+  String get blocklistOwnXmppAddress =>
+      'You can’t block your own XMPP address on this account.';
+
+  @override
   String get blocklistAllMyAccounts => 'All my accounts';
 
   @override

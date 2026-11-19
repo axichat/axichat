@@ -3,6 +3,8 @@
 
 import 'dart:async';
 
+import 'package:async/async.dart';
+
 import 'package:axichat/src/common/anti_abuse_sync.dart' as anti_abuse;
 import 'package:axichat/src/common/bloc_cache.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -95,6 +97,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
 
   final XmppService _xmppService;
   EmailService? _emailService;
+  Stream<void> get blockAccountChanges => StreamGroup.merge<void>([
+    _xmppService.blockAccountChanges,
+    _xmppService.connectivityStream.map<void>((_) {}),
+    if (_emailService case final service?)
+      service.externalAccountsStream.map<void>((_) {}),
+  ]);
+
   String? get principalJid => _xmppService.myJid;
 
   List<({XmppPeerBlock entry, bool canUnblock})>? _xmppBlocklist;

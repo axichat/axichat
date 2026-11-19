@@ -3,6 +3,7 @@
   "recipientProtocolFixed": "此对话已使用其他发送方式。",
   "blocklistAddressUnsupported": "无法通过 {protocol} 屏蔽 {address}。",
   "blocklistBlockOn": "在哪个账号屏蔽",
+  "blocklistOwnXmppAddress": "无法在此账户中屏蔽自己的 XMPP 地址。",
   "blocklistAllMyAccounts": "我的所有账号",
   "blocklistAddresses": "地址",
   "xmppDomainBlockManagement": "域名 {domain} 已被屏蔽。请在“设置 → 屏蔽列表”中管理此规则。",

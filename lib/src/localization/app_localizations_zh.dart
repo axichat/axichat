@@ -23,6 +23,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistBlockOn => '在哪个账号屏蔽';
 
   @override
+  String get blocklistOwnXmppAddress => '无法在此账户中屏蔽自己的 XMPP 地址。';
+
+  @override
   String get blocklistAllMyAccounts => '我的所有账号';
 
   @override
@@ -10037,6 +10040,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get blocklistBlockOn => '封鎖帳戶';
+
+  @override
+  String get blocklistOwnXmppAddress => '無法在此帳戶中封鎖自己的 XMPP 地址。';
 
   @override
   String get blocklistAllMyAccounts => '我的所有帳戶';

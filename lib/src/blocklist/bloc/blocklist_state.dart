@@ -79,11 +79,16 @@ final class BlocklistTarget extends Equatable {
   final String? mailbox;
   final String? xmppAccountJid;
 
-  bool get acceptsAddress => switch (transport) {
-    MessageTransport.xmpp => transport.acceptsRecipientAddress(address),
-    MessageTransport.email =>
-      anti_abuse.EmailBlockRule.forMailbox(mailbox, address) != null,
-  };
+  bool get isOwnXmppAddress =>
+      transport.isXmpp && sameBareAddress(xmppAccountJid, address);
+
+  bool get acceptsAddress =>
+      !isOwnXmppAddress &&
+      switch (transport) {
+        MessageTransport.xmpp => transport.acceptsRecipientAddress(address),
+        MessageTransport.email =>
+          anti_abuse.EmailBlockRule.forMailbox(mailbox, address) != null,
+      };
 
   BlocklistEntry? coveringEntry(Iterable<BlocklistEntry> entries) {
     for (final entry in entries) {

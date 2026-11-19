@@ -3,6 +3,7 @@
   "recipientProtocolFixed": "此對話已使用其他傳送方式。",
   "blocklistAddressUnsupported": "無法透過 {protocol} 封鎖 {address}。",
   "blocklistBlockOn": "封鎖帳戶",
+  "blocklistOwnXmppAddress": "無法在此帳戶中封鎖自己的 XMPP 地址。",
   "blocklistAllMyAccounts": "我的所有帳戶",
   "blocklistAddresses": "地址",
   "emailBlockMailboxDescription": "適用於 {mailbox}。",
