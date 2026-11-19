@@ -114,10 +114,10 @@ class _RosterListBody extends StatelessWidget {
                         key: (item.jid, 'compose'),
                         label: l10n.rosterCompose,
                         leading: const Icon(LucideIcons.pencilLine),
-                        onPressed: () => openComposeDraft(
+                        onPressed: () => openComposeDraftForAddress(
                           context,
-                          jids: [item.jid],
-                          attachmentMetadataIds: const <String>[],
+                          address: item.jid,
+                          transport: MessageTransport.xmpp,
                         ),
                       ),
                     ),

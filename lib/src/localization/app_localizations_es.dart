@@ -1022,7 +1022,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String chatTransportChoiceMessage(Object address) {
-    return 'Esta dirección puede ser chat o correo electrónico. ¿Cómo debería Axichat enviar a $address?';
+    return '¿Cómo quieres enviar el mensaje a $address?';
   }
 
   @override

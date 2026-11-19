@@ -941,7 +941,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String chatTransportChoiceMessage(Object address) {
-    return '这个地址既可能是聊天地址也可能是邮箱地址。Axichat 应该如何发送到 $address？';
+    return '你想通过哪种方式给 $address 发消息？';
   }
 
   @override
@@ -10952,7 +10952,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String chatTransportChoiceMessage(Object address) {
-    return '這個地址可能是聊天地址或電郵地址。Axichat 應該如何傳送到 $address？';
+    return '你想用哪種方式傳送訊息給 $address？';
   }
 
   @override

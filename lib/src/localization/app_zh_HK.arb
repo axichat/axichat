@@ -334,7 +334,7 @@
   "chatComposerEmailHint": "傳送電郵訊息",
   "chatComposerDropFiles": "拖放檔案",
   "chatTransportChoiceTitle": "選擇傳送方式",
-  "chatTransportChoiceMessage": "這個地址可能是聊天地址或電郵地址。Axichat 應該如何傳送到 {address}？",
+  "chatTransportChoiceMessage": "你想用哪種方式傳送訊息給 {address}？",
   "@chatTransportChoiceMessage": {
     "placeholders": {
       "address": {}

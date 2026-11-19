@@ -334,7 +334,7 @@
   "chatComposerEmailHint": "E-Mail-Nachricht senden",
   "chatComposerDropFiles": "Dateien ablegen",
   "chatTransportChoiceTitle": "Sendeart wählen",
-  "chatTransportChoiceMessage": "Diese Adresse kann Chat oder E-Mail sein. Wie soll Axichat an {address} senden?",
+  "chatTransportChoiceMessage": "Wie möchtest du an {address} senden?",
   "@chatTransportChoiceMessage": {
     "placeholders": {
       "address": {}

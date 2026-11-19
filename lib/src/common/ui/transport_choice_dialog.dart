@@ -4,7 +4,6 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -66,7 +65,6 @@ prepareMessageSend(
     final transport = await resolveAddressTransportChoice(
       context,
       address: address,
-      endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
     );
     if (!context.mounted || transport == null) return null;
     prepared[index] = recipient.withTarget(
@@ -161,7 +159,6 @@ Future<Contact?> selectRecipientAddress(
   final transport = await resolveAddressTransportChoice(
     context,
     address: address,
-    endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
   );
   if (!context.mounted || transport == null) return null;
   return candidate.withTransport(transport);
@@ -183,7 +180,6 @@ Future<Contact?> selectConversationRecipient(
       final transport = await resolveAddressTransportChoice(
         context,
         address: address,
-        endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
         hintBehavior: AddressTransportHintBehavior.promptWithHint,
       );
       if (!context.mounted || transport == null) return null;
@@ -275,24 +271,20 @@ Future<void> openContactConversation(
   );
 }
 
-Future<RecipientTransportOptions?> loadRecipientTransportOptions(
-  BuildContext context,
-  String address,
-  EndpointConfig endpoint, {
-  Iterable<String> domainHints = const [],
+Future<MessageTransport?> resolveAddressTransportChoice(
+  BuildContext context, {
+  required String address,
+  String? title,
+  String? message,
+  AddressTransportHintBehavior hintBehavior =
+      AddressTransportHintBehavior.autoAcceptHint,
+  bool Function()? isCurrent,
 }) async {
+  final Set<MessageTransport> known;
   try {
-    final known = await context.read<ChatsCubit>().knownRecipientTransports(
-      address,
-    );
-    return RecipientTransportOptions(
-      address,
-      endpoint,
-      known,
-      domainHints: domainHints,
-    );
+    known = await context.read<ChatsCubit>().knownRecipientTransports(address);
   } on XmppException {
-    if (context.mounted) {
+    if (context.mounted && (isCurrent?.call() ?? true)) {
       ShadToaster.maybeOf(context)?.show(
         FeedbackToast.error(
           message: context.l10n.conversationAccountUnavailable,
@@ -301,103 +293,134 @@ Future<RecipientTransportOptions?> loadRecipientTransportOptions(
     }
     return null;
   }
-}
-
-Future<MessageTransport?> resolveAddressTransportChoice(
-  BuildContext context, {
-  required String address,
-  required EndpointConfig endpointConfig,
-  Iterable<String> xmppDomainHints = const <String>[],
-  String? choiceTitle,
-  String? choiceMessage,
-  AddressTransportHintBehavior hintBehavior =
-      AddressTransportHintBehavior.autoAcceptHint,
-}) async {
-  final options = await loadRecipientTransportOptions(
-    context,
+  if (!context.mounted || isCurrent?.call() == false) return null;
+  final options = RecipientTransportOptions(
     address,
-    endpointConfig,
-    domainHints: xmppDomainHints,
+    context.read<SettingsCubit>().state.endpointConfig,
+    known,
   );
-  if (!context.mounted || options == null) return null;
-  if (options.available.isEmpty ||
-      options.available.length == 1 && options.automatic == null) {
+  if (options.available.isEmpty) {
     ShadToaster.maybeOf(
       context,
     )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
     return null;
   }
-  if (options.automatic != null &&
-      (options.available.length == 1 ||
-          hintBehavior == AddressTransportHintBehavior.autoAcceptHint)) {
-    return options.automatic;
+  if (options.automatic case final method?
+      when options.available.length == 1 ||
+          hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
+    return method;
   }
-  return showTransportChoiceDialog(
+  final domain = addressDomainPart(address);
+  final method = await showTransportChoiceDialog(
     context,
     address: address,
+    available: options.available,
+    title: title,
+    message: message,
     defaultTransport: options.suggested,
-    title: choiceTitle,
-    message: choiceMessage,
+    domainHint: options.known.isEmpty && domain != null
+        ? context.read<ChatsCubit>().recipientDomainHint(domain)
+        : null,
   );
+  if (!context.mounted || isCurrent?.call() == false || method == null) {
+    return null;
+  }
+  final endpoint = context.read<SettingsCubit>().state.endpointConfig;
+  if (method.isEmail ? endpoint.smtpEnabled : endpoint.xmppEnabled) {
+    return method;
+  }
+  ShadToaster.maybeOf(context)?.show(
+    FeedbackToast.error(message: context.l10n.conversationAccountUnavailable),
+  );
+  return null;
 }
 
 Future<MessageTransport?> showTransportChoiceDialog(
   BuildContext context, {
   required String address,
+  Set<MessageTransport> available = const {
+    MessageTransport.email,
+    MessageTransport.xmpp,
+  },
   MessageTransport? defaultTransport,
+  Future<MessageTransport?>? domainHint,
   String? title,
   String? message,
-}) {
-  final l10n = context.l10n;
-  final dialogTitle = title ?? l10n.chatTransportChoiceTitle;
-  final dialogMessage = message ?? l10n.chatTransportChoiceMessage(address);
-  final cancelLabel = l10n.chatAttachmentExportCancel;
-  final emailLabel = MessageTransport.email.label;
-  return showFadeScaleDialog<MessageTransport>(
-    context: context,
-    builder: (dialogContext) {
-      final chatLabel = MessageTransport.xmpp.label;
-      final pop = Navigator.of(dialogContext).pop;
-      final emailPrimary = defaultTransport == MessageTransport.email;
-      final chatPrimary = defaultTransport == MessageTransport.xmpp;
-      final emailButton = emailPrimary
-          ? AxiButton.primary(
-              onPressed: () => pop(MessageTransport.email),
-              child: Text(emailLabel),
-            )
-          : AxiButton.secondary(
-              onPressed: () => pop(MessageTransport.email),
-              child: Text(emailLabel),
-            );
-      final chatButton = chatPrimary
-          ? AxiButton.primary(
-              onPressed: () => pop(MessageTransport.xmpp),
-              child: Text(chatLabel),
-            )
-          : AxiButton.secondary(
-              onPressed: () => pop(MessageTransport.xmpp),
-              child: Text(chatLabel),
-            );
-      return AxiDialog(
-        constraints: BoxConstraints(
-          maxWidth: dialogContext.sizing.dialogMaxWidth,
+}) => showFadeScaleDialog<MessageTransport>(
+  context: context,
+  builder: (context) {
+    final l10n = context.l10n;
+    return FutureBuilder<MessageTransport?>(
+      future: domainHint,
+      initialData: defaultTransport,
+      builder: (context, snapshot) => AxiDialog(
+        title: Text(
+          title ?? l10n.chatTransportChoiceTitle,
+          style: context.modalHeaderTextStyle,
         ),
-        title: Text(dialogTitle, style: dialogContext.modalHeaderTextStyle),
         actions: [
           AxiButton.outline(
-            onPressed: () => pop(null),
-            child: Text(cancelLabel),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.commonCancel),
           ),
-          chatButton,
-          emailButton,
+          for (final method in MessageTransport.values)
+            if (available.contains(method))
+              AxiButton(
+                variant: snapshot.data == method
+                    ? AxiButtonVariant.primary
+                    : AxiButtonVariant.secondary,
+                onPressed: () {
+                  if (ModalRoute.isCurrentOf(context) == true) {
+                    Navigator.of(context).pop(method);
+                  }
+                },
+                child: Text(method.protocolLabel(l10n)),
+              ),
         ],
-        child: Text(
-          dialogMessage,
-          style: dialogContext.textTheme.small,
-          textAlign: TextAlign.start,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message ?? l10n.chatTransportChoiceMessage(address),
+              style: context.textTheme.small,
+            ),
+            if (domainHint != null || defaultTransport != null)
+              Semantics(
+                liveRegion: true,
+                child: IndexedStack(
+                  index: available.contains(snapshot.data)
+                      ? snapshot.data?.index
+                      : null,
+                  children: [
+                    for (final method in MessageTransport.values)
+                      Text(
+                        '${method.protocolLabel(l10n)} · ${l10n.calendarLocationSuggestedSuggestion}',
+                        style: context.textTheme.metadata,
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ),
-      );
-    },
+      ),
+    );
+  },
+);
+
+class RecipientTransportChoiceButton extends StatelessWidget {
+  const RecipientTransportChoiceButton({super.key, required this.onPressed});
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => AxiIconButton.ghost(
+    iconData: LucideIcons.chevronDown,
+    semanticLabel: context.l10n.chatTransportChoiceTitle,
+    tooltip: context.l10n.chatTransportChoiceTitle,
+    buttonSize: context.sizing.inputSuffixButtonSize,
+    tapTargetSize: context.sizing.iconButtonSize,
+    iconSize: context.sizing.inputSuffixIconSize,
+    onPressed: onPressed,
   );
 }
 

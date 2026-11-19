@@ -335,7 +335,7 @@
   "chatComposerEmailWatermark": "Enviado desde Axichat",
   "chatComposerDropFiles": "Suelta archivos",
   "chatTransportChoiceTitle": "Elegir cómo enviar",
-  "chatTransportChoiceMessage": "Esta dirección puede ser chat o correo electrónico. ¿Cómo debería Axichat enviar a {address}?",
+  "chatTransportChoiceMessage": "¿Cómo quieres enviar el mensaje a {address}?",
   "@chatTransportChoiceMessage": {
     "placeholders": {
       "address": {}

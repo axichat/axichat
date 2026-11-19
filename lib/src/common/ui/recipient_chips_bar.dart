@@ -7,7 +7,6 @@ import 'dart:math' as math;
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -102,8 +101,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   late Object _tapRegionGroup;
   final Object _fallbackTapRegionGroup = Object();
-  String? _reviewAddress;
-  MessageTransport? _domainHint;
   String _lastInput = '';
   late TextEditingController _controller;
   late FocusNode _focusNode;
@@ -206,8 +203,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     }
     if (oldWidget.inputController != widget.inputController) {
       _inputRevision += 1;
-      _reviewAddress = null;
-      _domainHint = null;
       _controller.removeListener(_handleTextChanged);
       final value = _controller.value;
       if (oldWidget.inputController == null) {
@@ -292,9 +287,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final endpoint = context.select(
       (SettingsCubit cubit) => cubit.state.endpointConfig,
     );
-    final inlineOptions =
+    final transportOptions =
         widget.onAddressWithTransportAdded != null &&
-            (input.isValidEmailAddress || _reviewAddress == input) &&
+            input.isValidEmailAddress &&
             !_isRoomNick(input) &&
             !_isOwnAddress(input) &&
             !_isWelcomeThreadAddress(input)
@@ -581,10 +576,27 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   selfIdentity: widget.selfIdentity,
                                   showSuggestionsWhenEmpty:
                                       widget.showSuggestionsWhenEmpty,
+                                  transportChoice:
+                                      transportOptions != null &&
+                                          transportOptions.available.length > 1
+                                      ? RecipientTransportChoiceButton(
+                                          onPressed:
+                                              widget.editingEnabled &&
+                                                  _pendingRecipientSubmission ==
+                                                      null
+                                              ? () => _submitRecipientInput(
+                                                  () => _handleRecipientAdded(
+                                                    Contact.address(
+                                                      address: input,
+                                                    ),
+                                                    review: true,
+                                                  ),
+                                                )
+                                              : null,
+                                        )
+                                      : null,
                                   optionsBuilder: (raw) =>
-                                      _reviewAddress != null ||
-                                          (inlineOptions != null &&
-                                              inlineOptions.known.isNotEmpty)
+                                      transportOptions?.known.isNotEmpty == true
                                       ? []
                                       : _autocompleteOptions(
                                           raw,
@@ -604,35 +616,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   onRecipientAdded: _submitSuggestion,
                                 ),
                               ),
-                            if (!widget.readOnly &&
-                                inlineOptions != null &&
-                                (inlineOptions.available.length > 1 ||
-                                    _reviewAddress == input &&
-                                        inlineOptions.available.isNotEmpty))
-                              TapRegion(
-                                groupId: _tapRegionGroup,
-                                child: RecipientTransportButtons(
-                                  available: inlineOptions.available,
-                                  suggested: _domainHint,
-                                  onExpand: _reviewAddress == input
-                                      ? null
-                                      : () => _handleRecipientAdded(
-                                          Contact.address(address: input),
-                                          review: true,
-                                        ),
-                                  onSelected:
-                                      !widget.editingEnabled ||
-                                          _pendingRecipientSubmission != null
-                                      ? null
-                                      : (method) => _submitRecipientInput(
-                                          () => _handleRecipientAdded(
-                                            Contact.address(address: input),
-                                            method: method,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            if (_pendingRecipientSubmission != null)
+                            if (_pendingRecipientSubmission != null &&
+                                widget.onAddressWithTransportAdded == null)
                               const AxiProgressIndicator(),
                             if (widget.inputError case final String error)
                               Semantics(
@@ -928,10 +913,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     if (_lastInput == _controller.text) return;
     _lastInput = _controller.text;
     if (widget.onAddressWithTransportAdded != null) {
-      setState(() {
-        _reviewAddress = null;
-        _domainHint = null;
-      });
+      setState(() {});
     }
     _inputRevision += 1;
     if (_pendingRemovalKey != null && _controller.text.isNotEmpty) {
@@ -1077,7 +1059,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleRecipientAdded(
     Contact target, {
-    MessageTransport? method,
     bool review = false,
   }) async {
     if (!widget.editingEnabled || widget.readOnly) return false;
@@ -1106,56 +1087,21 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           _isWelcomeThreadAddress(address)) {
         return false;
       }
-      final endpoint = context.read<SettingsCubit>().state.endpointConfig;
-      if (method != null) {
-        return RecipientTransportOptions(
-              address,
-              endpoint,
-              {},
-            ).available.contains(method) &&
-            await add(address, method);
-      }
-      if (_reviewAddress == address) return false;
       final revision = _inputRevision;
-      final options = await loadRecipientTransportOptions(
+      bool isCurrent() =>
+          mounted &&
+          revision == _inputRevision &&
+          !widget.readOnly &&
+          widget.editingEnabled;
+      final method = await resolveAddressTransportChoice(
         context,
-        address,
-        endpoint,
+        address: address,
+        hintBehavior: review
+            ? AddressTransportHintBehavior.promptWithHint
+            : AddressTransportHintBehavior.autoAcceptHint,
+        isCurrent: isCurrent,
       );
-      if (!mounted ||
-          options == null ||
-          revision != _inputRevision ||
-          widget.readOnly ||
-          !widget.editingEnabled) {
-        return false;
-      }
-      if (options.automatic case final selected?
-          when !review || options.available.length == 1) {
-        return await add(address, selected);
-      }
-      if (options.available.isEmpty) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(
-            message: context.l10n.conversationAccountUnavailable,
-          ),
-        );
-        return false;
-      }
-      if (_controller.text != address) {
-        _controller.value = TextEditingValue(
-          text: address,
-          selection: TextSelection.collapsed(offset: address.length),
-        );
-      }
-      setState(() {
-        _reviewAddress = address;
-        _domainHint = options.suggested;
-      });
-      final domain = addressDomainPart(address);
-      if (domain != null && options.known.isEmpty) {
-        unawaited(_suggestDomain(address, domain, _inputRevision));
-      }
-      return false;
+      return isCurrent() && method != null && await add(address, method);
     });
     setState(() {
       _pendingRecipientSubmission = submission;
@@ -1168,17 +1114,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       } else {
         _pendingRecipientSubmission = null;
       }
-    }
-  }
-
-  Future<void> _suggestDomain(
-    String address,
-    String domain,
-    int revision,
-  ) async {
-    final hint = await context.read<ChatsCubit>().recipientDomainHint(domain);
-    if (mounted && _inputRevision == revision && _reviewAddress == address) {
-      setState(() => _domainHint = hint);
     }
   }
 
@@ -1426,54 +1361,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         remote.startsWith(query) ||
         (display.isNotEmpty && display.startsWith(query));
   }
-}
-
-class RecipientTransportButtons extends StatelessWidget {
-  const RecipientTransportButtons({
-    super.key,
-    required this.available,
-    required this.suggested,
-    required this.onSelected,
-    this.onExpand,
-  });
-  final Set<MessageTransport> available;
-  final MessageTransport? suggested;
-  final ValueChanged<MessageTransport>? onSelected;
-  final VoidCallback? onExpand;
-
-  @override
-  Widget build(BuildContext context) => onExpand != null
-      ? AxiButton.ghost(
-          size: AxiButtonSize.sm,
-          onPressed: onSelected == null ? null : onExpand,
-          trailing: const Icon(LucideIcons.chevronDown),
-          child: Text(context.l10n.chatTransportChoiceTitle),
-        )
-      : Wrap(
-          spacing: context.spacing.xs,
-          runSpacing: context.spacing.xs,
-          children: [
-            for (final method in MessageTransport.values)
-              if (available.contains(method))
-                AxiButton.outline(
-                  size: AxiButtonSize.sm,
-                  selected: method == suggested,
-                  leading: Icon(
-                    method.isEmail
-                        ? LucideIcons.mail
-                        : LucideIcons.messageCircle,
-                  ),
-                  onPressed: onSelected == null
-                      ? null
-                      : () => onSelected!(method),
-                  child: Text(
-                    method == suggested
-                        ? '${method.protocolLabel(context.l10n)} · ${context.l10n.calendarLocationSuggestedSuggestion}'
-                        : method.protocolLabel(context.l10n),
-                  ),
-                ),
-          ],
-        );
 }
 
 class _RecipientChip extends StatelessWidget {
@@ -2073,6 +1960,7 @@ class _AnimatedChipWrapper extends StatelessWidget {
 class _RecipientAutocompleteField extends StatelessWidget {
   const _RecipientAutocompleteField({
     this.inputHint,
+    this.transportChoice,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2092,6 +1980,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
   });
 
   final String? inputHint;
+  final Widget? transportChoice;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -2114,6 +2003,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
     return AutofillGroup(
       child: _RecipientAutocompleteOverlay(
         inputHint: inputHint,
+        transportChoice: transportChoice,
         autofocus: autofocus,
         editingEnabled: editingEnabled,
         controller: controller,
@@ -2138,6 +2028,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
 class _RecipientAutocompleteOverlay extends StatefulWidget {
   const _RecipientAutocompleteOverlay({
     this.inputHint,
+    this.transportChoice,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2157,6 +2048,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   });
 
   final String? inputHint;
+  final Widget? transportChoice;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -2348,7 +2240,8 @@ final class _RecipientAutocompleteOverlayState
         : 0.0;
     final horizontalPadding =
         (widget.fieldOuterPadding + widget.fieldInnerPadding) * 2 +
-        clearButtonWidth;
+        clearButtonWidth +
+        (widget.transportChoice != null ? context.sizing.iconButtonSize : 0);
     final minWidth =
         context.sizing.iconButtonTapTarget + horizontalPadding + spacing.xs;
     final maxWidth = math.max(
@@ -2539,22 +2432,34 @@ final class _RecipientAutocompleteOverlayState
                         autofillHints: const [AutofillHints.email],
                         decoration: InputDecoration(
                           suffixIcon:
-                              context.designMode.isRefined &&
-                                  value.text.isNotEmpty
-                              ? AxiIconButton.ghost(
-                                  iconData: LucideIcons.x,
-                                  semanticLabel: context.l10n.commonClear,
-                                  tooltip: context.l10n.commonClear,
-                                  buttonSize:
-                                      context.sizing.inputSuffixButtonSize,
-                                  tapTargetSize: context.sizing.iconButtonSize,
-                                  iconSize: context.sizing.inputSuffixIconSize,
-                                  onPressed: widget.editingEnabled
-                                      ? () {
-                                          widget.controller.clear();
-                                          widget.focusNode.requestFocus();
-                                        }
-                                      : null,
+                              widget.transportChoice != null ||
+                                  context.designMode.isRefined &&
+                                      value.text.isNotEmpty
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ?widget.transportChoice,
+                                    if (context.designMode.isRefined &&
+                                        value.text.isNotEmpty)
+                                      AxiIconButton.ghost(
+                                        iconData: LucideIcons.x,
+                                        semanticLabel: context.l10n.commonClear,
+                                        tooltip: context.l10n.commonClear,
+                                        buttonSize: context
+                                            .sizing
+                                            .inputSuffixButtonSize,
+                                        tapTargetSize:
+                                            context.sizing.iconButtonSize,
+                                        iconSize:
+                                            context.sizing.inputSuffixIconSize,
+                                        onPressed: widget.editingEnabled
+                                            ? () {
+                                                widget.controller.clear();
+                                                widget.focusNode.requestFocus();
+                                              }
+                                            : null,
+                                      ),
+                                  ],
                                 )
                               : null,
                           suffixIconConstraints: BoxConstraints(

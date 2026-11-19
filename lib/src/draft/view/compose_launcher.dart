@@ -10,7 +10,9 @@ import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_sou
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -345,6 +347,38 @@ class _MobileComposeDraftActions extends StatelessWidget {
       child: child,
     );
   }
+}
+
+Future<void> openComposeDraftForAddress(
+  BuildContext context, {
+  required String address,
+  MessageTransport? transport,
+}) async {
+  final target = await selectRecipientAddress(
+    context,
+    Contact.address(address: address, transport: transport),
+  );
+  if (!context.mounted || target == null) return;
+  final peer = target.composeAddress;
+  final method = target.configuredTransport;
+  if (peer == null || method == null) return;
+  openComposeDraft(
+    context,
+    seed: ComposeDraftSeed(
+      jids: [peer],
+      resolvedRecipients: [
+        ResolvedDraftRecipient(
+          recipient: DraftRecipientData.address(
+            address: peer,
+            role: 'to',
+            transport: method,
+          ),
+          chat: null,
+          availability: DraftRecipientAvailability.available,
+        ),
+      ],
+    ),
+  );
 }
 
 void openComposeDraft(

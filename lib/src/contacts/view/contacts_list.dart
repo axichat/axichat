@@ -100,13 +100,11 @@ enum _ContactDetailsSheetAction { openChat, compose }
 Future<void> _composeForContact(
   BuildContext context,
   ContactDirectoryEntry contact,
-) async {
-  openComposeDraft(
-    context,
-    jids: [contact.address],
-    attachmentMetadataIds: const <String>[],
-  );
-}
+) => openComposeDraftForAddress(
+  context,
+  address: contact.address,
+  transport: contact.conversationTarget.configuredTransport,
+);
 
 EmailService? _maybeLocateEmailService(T Function<T>() locate) {
   try {
@@ -446,6 +444,7 @@ class ContactsAddButton extends StatelessWidget {
         return MultiBlocProvider(
           providers: [
             BlocProvider.value(value: locate<ContactsCubit>()),
+            BlocProvider.value(value: locate<ChatsCubit>()),
             BlocProvider.value(value: locate<SettingsCubit>()),
             BlocProvider.value(value: locate<ProfileCubit>()),
           ],
@@ -729,6 +728,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   late final FocusNode _displayNameFocusNode = FocusNode();
   String _displayName = '';
   String _submittedAddress = '';
+  Future<void>? _submission;
   bool _showAddressValidationError = false;
 
   @override
@@ -739,12 +739,24 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     super.dispose();
   }
 
-  Future<void> _submit({
-    required bool supportsEmail,
-    required bool supportsXmpp,
-  }) async {
-    if (normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) ==
-        null) {
+  Future<void> _submit() async {
+    if (_submission != null) return;
+    final operation = _addContact();
+    setState(() {
+      _submission = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _submission = null);
+    }
+  }
+
+  Future<void> _addContact() async {
+    final principal = normalizedBareAddressValue(
+      context.read<ProfileCubit>().state.jid,
+    );
+    if (principal == null) {
       ShadToaster.maybeOf(context)?.show(
         FeedbackToast.error(
           message: context.l10n.conversationAccountUnavailable,
@@ -758,49 +770,26 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       _addressFocusNode.requestFocus();
       return;
     }
-    final resolvedTransport = await _resolveTransport(
+    bool isCurrent() =>
+        mounted &&
+        _normalizedContactAddress() == normalizedAddress &&
+        normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) ==
+            principal;
+    final resolvedTransport = await resolveAddressTransportChoice(
+      context,
       address: normalizedAddress,
-      supportsEmail: supportsEmail,
-      supportsXmpp: supportsXmpp,
+      hintBehavior: AddressTransportHintBehavior.promptWithHint,
+      title: context.l10n.rosterAddTitle,
+      message: normalizedAddress,
+      isCurrent: isCurrent,
     );
-    if (resolvedTransport == null || !mounted) {
-      return;
-    }
+    if (!mounted || resolvedTransport == null || !isCurrent()) return;
     final title = _displayName.trim().isEmpty ? null : _displayName.trim();
     setState(() => _submittedAddress = normalizedAddress);
     await context.read<ContactsCubit>().addContact(
       address: normalizedAddress,
       displayName: title,
       transport: resolvedTransport,
-    );
-  }
-
-  Future<MessageTransport?> _resolveTransport({
-    required String address,
-    required bool supportsEmail,
-    required bool supportsXmpp,
-  }) async {
-    if (supportsEmail && !supportsXmpp) {
-      return MessageTransport.email;
-    }
-    if (supportsXmpp && !supportsEmail) {
-      return MessageTransport.xmpp;
-    }
-    if (!supportsEmail && !supportsXmpp) {
-      return null;
-    }
-    final endpointConfig = context.read<SettingsCubit>().state.endpointConfig;
-    final hinted = hintTransportForAddress(
-      address,
-      xmppDomainHints: {endpointConfig.domain},
-    );
-    if (hinted != null) {
-      return hinted;
-    }
-    return showTransportChoiceDialog(
-      context,
-      address: address,
-      defaultTransport: hinted,
     );
   }
 
@@ -892,12 +881,10 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             callback:
                 normalizedAddress == null ||
                     loading ||
+                    _submission != null ||
                     (!supportsEmail && !supportsXmpp)
                 ? null
-                : () => _submit(
-                    supportsEmail: supportsEmail,
-                    supportsXmpp: supportsXmpp,
-                  ),
+                : _submit,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: context.designMode.isRefined
@@ -957,10 +944,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                       : Text(l10n.contactsDisplayNameLabel),
                   textInputAction: TextInputAction.done,
                   onChanged: (value) => setState(() => _displayName = value),
-                  onSubmitted: (_) => _submit(
-                    supportsEmail: supportsEmail,
-                    supportsXmpp: supportsXmpp,
-                  ),
+                  onSubmitted: (_) => _submit(),
                 ),
                 SizedBox(height: spacing.s),
                 PrincipalAccountActionNotice(

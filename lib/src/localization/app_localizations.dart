@@ -1816,7 +1816,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatTransportChoiceMessage.
   ///
   /// In en, this message translates to:
-  /// **'This address could be chat or email. How should Axichat send to {address}?'**
+  /// **'How do you want to send to {address}?'**
   String chatTransportChoiceMessage(Object address);
 
   /// No description provided for @chatTransportChoiceAxichatLabel.
