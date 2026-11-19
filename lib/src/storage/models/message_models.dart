@@ -10,6 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_ics_codec.dart';
+import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -1284,7 +1285,8 @@ extension MessageContent on Message {
       hasMimeSectionProjection;
 
   bool get hasMimeSectionProjection =>
-      pseudoMessageData?['emailBodyProjectionVersion'] == 3;
+      pseudoMessageData?['emailBodyProjectionVersion'] == 3 ||
+      pseudoMessageData?['emailBodyProjectionVersion'] == 4;
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
@@ -1296,7 +1298,7 @@ extension MessageContent on Message {
 
   Map<String, dynamic> emailBodyProjectionData({required bool mixedBody}) => {
     ...pseudoMessageDataWithoutEmailBodyProjection,
-    'emailBodyProjectionVersion': 3,
+    'emailBodyProjectionVersion': 4,
     if (mixedBody) 'emailMixedBody': true,
   };
 
@@ -2723,7 +2725,7 @@ final class EmailMessageView {
       files[id] = metadata;
       fileParts[id] = row;
     }
-    return EmailMessageView._(
+    final view = EmailMessageView._(
       chat: chat,
       message: message,
       partCandidates: _partCandidates,
@@ -2731,6 +2733,25 @@ final class EmailMessageView {
       attachments: Map.unmodifiable(files),
       attachmentMessages: Map.unmodifiable(fileParts),
     );
+    return view._needsNamedAttachmentRefresh ? null : view;
+  }
+
+  bool get _needsNamedAttachmentRefresh {
+    if (attachments.isEmpty) return false;
+    if (!parts.any(
+      (part) =>
+          part.pseudoMessageData?['emailBodyProjectionVersion'] == 3 &&
+          (part.body?.isNotEmpty == true || part.htmlBody?.isNotEmpty == true),
+    )) {
+      return false;
+    }
+    return attachments.values.any((file) {
+      final type = buildDeclaredFileTypeReport(
+        declaredMimeType: file.mimeType?.split(';').first,
+        fileName: file.filename,
+      ).declaredLabel;
+      return type == null || type == 'text/plain' || type == 'text/html';
+    });
   }
 
   bool get needsMimeSectionRefresh =>
@@ -2789,6 +2810,7 @@ final class EmailMessageView {
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 
   bool get canForwardContent =>
+      !_needsNamedAttachmentRefresh &&
       !parts.any((part) => part.rfc822BodyStatus.isPendingDownload) &&
       (hasReadableContent || attachments.isNotEmpty);
 }

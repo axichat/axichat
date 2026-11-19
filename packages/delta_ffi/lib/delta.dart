@@ -88,7 +88,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       final subjectBodyVersion =
           library.lookupFunction<ffi.Uint32 Function(), int Function()>(
               'axichat_dc_subject_body_version');
-      if (subjectBodyVersion() != 3) {
+      if (subjectBodyVersion() != 4) {
         throw UnsupportedError('Unsupported email subject/body contract');
       }
       recordTrace('loaded: $label');

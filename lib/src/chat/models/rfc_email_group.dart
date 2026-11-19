@@ -158,17 +158,20 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
         duplicateBodyMessageIds.add(message.stanzaID);
         continue;
       }
-      final bodyText = bodyTextForMessage(message);
-      final canonicalText = _canonicalRfcEmailBodyText(bodyText);
-      if (canonicalText.isEmpty &&
-          (envelope == null || message.htmlBody?.trim().isNotEmpty != true)) {
+      final text = _canonicalRfcEmailBodyText(bodyTextForMessage(message));
+      final html = text.isEmpty
+          ? HtmlContentCodec.normalizeHtml(message.htmlBody)
+          : null;
+      if (text.isEmpty &&
+          (html == null ||
+              (envelope == null &&
+                  !HtmlContentCodec.containsRenderableRemoteImages(html)))) {
         continue;
       }
       candidates.add(
         _RfcEmailBodyCandidate(
           message: message,
-          bodyText: bodyText,
-          canonicalText: canonicalText,
+          bodyKey: (text, html),
           authoritative: isAuthoritativeBody?.call(message) ?? false,
         ),
       );
@@ -177,13 +180,13 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
       (candidate) => candidate.authoritative,
     );
     final bodySources = <Message>[];
-    final bodyCanonicalTexts = <String>{};
+    final bodyKeys = <(String, String?)>{};
     for (final candidate in candidates) {
       if (hasAuthoritativeCandidate && !candidate.authoritative) {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
         continue;
       }
-      if (bodyCanonicalTexts.add(candidate.canonicalText)) {
+      if (bodyKeys.add(candidate.bodyKey)) {
         bodySources.add(candidate.message);
       } else {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
@@ -389,14 +392,12 @@ String? _displayTextForGeneratedHtmlBody({
 final class _RfcEmailBodyCandidate {
   const _RfcEmailBodyCandidate({
     required this.message,
-    required this.bodyText,
-    required this.canonicalText,
+    required this.bodyKey,
     required this.authoritative,
   });
 
   final Message message;
-  final String bodyText;
-  final String canonicalText;
+  final (String, String?) bodyKey;
   final bool authoritative;
 }
 

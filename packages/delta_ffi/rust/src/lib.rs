@@ -475,24 +475,6 @@ pub unsafe extern "C" fn axichat_dc_delete_msgs_checked(
     if ids.iter().any(|id| *id <= 9) {
         return 0;
     }
-    let can_delete = _block_on(context.sql().query_row(
-        "WITH requested(id) AS (SELECT value FROM json_each(?1))
-         SELECT NOT EXISTS (
-             SELECT 1 FROM requested
-             LEFT JOIN msgs ON msgs.id = requested.id
-             WHERE msgs.id IS NULL
-         ) AND NOT EXISTS (
-             SELECT 1 FROM msgs AS other
-             WHERE other.rfc724_mid IN (
-                 SELECT rfc724_mid FROM msgs WHERE id IN requested AND rfc724_mid != ''
-             ) AND other.id NOT IN requested AND other.chat_id > ?2 AND other.hidden = 0
-         )",
-        (json!(ids).to_string(), DC_CHAT_ID_LAST_SPECIAL.to_u32()),
-        |row| row.get::<_, bool>(0),
-    ));
-    if !matches!(can_delete, Ok(true)) {
-        return 0;
-    }
     let ids: Vec<MsgId> = ids.iter().copied().map(MsgId::new).collect();
     i32::from(_block_on(deltachat_core::message::delete_msgs(context, &ids)).is_ok())
 }
@@ -861,7 +843,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
-    3
+    4
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
@@ -961,12 +943,20 @@ fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
     {
         return None;
     }
-    if mail.get_content_disposition().disposition == DispositionType::Attachment {
+    let disposition = mail.get_content_disposition();
+    if disposition.disposition == DispositionType::Attachment {
         return None;
     }
     let mime = mail.ctype.mimetype.to_ascii_lowercase();
     match mime.as_str() {
         "text/plain" | "text/html" => {
+            if mail.ctype.params.contains_key("name")
+                || ["filename", "filename*", "name"]
+                    .iter()
+                    .any(|key| disposition.params.contains_key(*key))
+            {
+                return None;
+            }
             let key = if mime == "text/html" {
                 "htmlBody"
             } else {
