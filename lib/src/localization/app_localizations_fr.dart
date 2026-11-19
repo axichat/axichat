@@ -2089,17 +2089,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftRestoreAction => 'Restaurer depuis le brouillon';
 
   @override
-  String get draftForwardConvertAction => 'Convertir en texte modifiable';
+  String get draftForwardConvertAction => 'Modifier en texte brut';
 
   @override
-  String get draftForwardRestoreTitle => 'Restaurer le HTML d’origine ?';
-
-  @override
-  String get draftForwardRestoreMessage =>
-      'La restauration du HTML d’origine supprimera les modifications apportées au texte transféré converti.';
-
-  @override
-  String get draftForwardRestoreAction => 'Restaurer le HTML d’origine';
+  String get draftForwardRemoveText => 'Retirer le texte transféré';
 
   @override
   String get draftMinimize => 'Réduire';

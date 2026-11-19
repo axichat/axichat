@@ -1562,7 +1562,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       quotedMessage: quotedMessage,
       hasQuotedHistory:
           quoteTarget != null ||
-          forwardedBlocks.lastOrNull?.isConverted == false,
+          forwardedBlocks.any(
+            (block) => block.hasContent && !block.isConverted,
+          ),
     );
   }
 

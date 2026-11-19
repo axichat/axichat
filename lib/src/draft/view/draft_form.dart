@@ -138,21 +138,6 @@ final class _DraftAttachmentRelease {
   }
 }
 
-final class _ConvertedForwardRange {
-  const _ConvertedForwardRange({required this.start, required this.end});
-
-  final int start;
-  final int end;
-
-  _ConvertedForwardRange shift(int delta) {
-    return _ConvertedForwardRange(start: start + delta, end: end + delta);
-  }
-
-  _ConvertedForwardRange replace({required int start, required int end}) {
-    return _ConvertedForwardRange(start: start, end: end);
-  }
-}
-
 class DraftFormState extends State<DraftForm> {
   final _formKey = GlobalKey<FormState>();
   bool _showValidationMessages = false;
@@ -180,8 +165,6 @@ class DraftFormState extends State<DraftForm> {
   Map<ComposerRecipientKey, FanOutRecipientState>
   _latestEmailRecipientStatuses = const {};
   late bool _partialSendNoticeVisible = widget.mayHaveBeenSent;
-  final Map<String, _ConvertedForwardRange> _convertedForwardRanges =
-      <String, _ConvertedForwardRange>{};
   final Map<String, bool> _forwardPreviewShowImages = <String, bool>{};
   final Map<String, bool> _forwardPreviewUnblockedOriginal = <String, bool>{};
   bool _hydrationScheduled = false;
@@ -271,10 +254,6 @@ class DraftFormState extends State<DraftForm> {
   void initState() {
     super.initState();
     _recipientInputController.addListener(_handleRecipientInputChanged);
-    _forwardedBlocks = List<DraftForwardedBlock>.from(
-      widget.forwardedBlocks,
-      growable: false,
-    );
     _seedAttachmentMetadataIds = List<String>.from(
       widget.attachmentMetadataIds,
       growable: false,
@@ -292,7 +271,22 @@ class DraftFormState extends State<DraftForm> {
         ).isEmpty;
     _forwardAttachmentCloneComplete =
         widget.forwardedSourceAttachmentMetadataIds.isEmpty;
-    final initialBodyText = _initialBodyTextWithConvertedForwards(widget.body);
+    var initialBodyText = widget.body;
+    _forwardedBlocks = [];
+    for (final block in widget.forwardedBlocks) {
+      if (block.pendingSource != null ||
+          !block.isConverted && block.originalHtml?.trim().isNotEmpty == true) {
+        _forwardedBlocks.add(block);
+        continue;
+      }
+      final text = block.isConverted
+          ? block.activePlainText
+          : DraftForwardedContent.plainForwardedBlock(block);
+      if (text.isNotEmpty) {
+        initialBodyText = _appendForwardText(initialBodyText, text);
+      }
+      _forwardedBlocks.add(block.asConverted(''));
+    }
     _lastBodyText = initialBodyText;
     _bodyTextController = TextEditingController(text: initialBodyText)
       ..addListener(_bodyListener);
@@ -300,7 +294,8 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController = TextEditingController(text: widget.subject)
       ..addListener(_subjectListener);
     _bodyFocusNode = FocusNode();
-    if (widget.id == null && widget.quoteTarget != null) {
+    if (widget.id == null &&
+        (widget.quoteTarget != null || _forwardedBlocks.isNotEmpty)) {
       _bodyTextController.selection = const TextSelection.collapsed(offset: 0);
       _bodyFocusNode.requestFocus();
     }
@@ -387,27 +382,8 @@ class DraftFormState extends State<DraftForm> {
     super.dispose();
   }
 
-  String _initialBodyTextWithConvertedForwards(String introText) {
-    var bodyText = introText;
-    _convertedForwardRanges.clear();
-    for (final block in _forwardedBlocks) {
-      if (!block.isConverted) {
-        continue;
-      }
-      final convertedText = block.convertedText ?? '';
-      if (convertedText.trim().isEmpty) {
-        continue;
-      }
-      final separator = bodyText.trim().isEmpty ? '' : '\n\n';
-      final start = bodyText.length + separator.length;
-      bodyText = '$bodyText$separator$convertedText';
-      _convertedForwardRanges[block.blockId] = _ConvertedForwardRange(
-        start: start,
-        end: bodyText.length,
-      );
-    }
-    return bodyText;
-  }
+  String _appendForwardText(String body, String forwarded) =>
+      '$body\n\n$forwarded';
 
   void _bodyListener() {
     if (!mounted) {
@@ -417,86 +393,12 @@ class DraftFormState extends State<DraftForm> {
     if (nextText == _lastBodyText) {
       return;
     }
-    _updateConvertedForwardRanges(
-      previousText: _lastBodyText,
-      nextText: nextText,
-    );
     _lastBodyText = nextText;
-    _syncConvertedForwardBlocksFromBody();
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
     });
     _scheduleAutosave();
-  }
-
-  void _updateConvertedForwardRanges({
-    required String previousText,
-    required String nextText,
-  }) {
-    if (_convertedForwardRanges.isEmpty || previousText == nextText) {
-      return;
-    }
-    var prefixLength = 0;
-    final shortestLength = previousText.length < nextText.length
-        ? previousText.length
-        : nextText.length;
-    while (prefixLength < shortestLength &&
-        previousText.codeUnitAt(prefixLength) ==
-            nextText.codeUnitAt(prefixLength)) {
-      prefixLength += 1;
-    }
-    var previousSuffix = previousText.length;
-    var nextSuffix = nextText.length;
-    while (previousSuffix > prefixLength &&
-        nextSuffix > prefixLength &&
-        previousText.codeUnitAt(previousSuffix - 1) ==
-            nextText.codeUnitAt(nextSuffix - 1)) {
-      previousSuffix -= 1;
-      nextSuffix -= 1;
-    }
-    final delta = nextText.length - previousText.length;
-    final updated = <String, _ConvertedForwardRange>{};
-    for (final entry in _convertedForwardRanges.entries) {
-      final range = entry.value;
-      if (previousSuffix <= range.start) {
-        updated[entry.key] = range.shift(delta);
-        continue;
-      }
-      if (prefixLength >= range.end) {
-        updated[entry.key] = range;
-        continue;
-      }
-      final nextStart = range.start < prefixLength ? range.start : prefixLength;
-      final nextEnd = (range.end + delta)
-          .clamp(nextStart, nextText.length)
-          .toInt();
-      updated[entry.key] = range.replace(start: nextStart, end: nextEnd);
-    }
-    _convertedForwardRanges
-      ..clear()
-      ..addAll(updated);
-  }
-
-  void _syncConvertedForwardBlocksFromBody() {
-    if (_convertedForwardRanges.isEmpty) {
-      return;
-    }
-    final bodyText = _bodyTextController.text;
-    _forwardedBlocks = _forwardedBlocks
-        .map((block) {
-          if (!block.isConverted) {
-            return block;
-          }
-          final range = _convertedForwardRanges[block.blockId];
-          if (range == null) {
-            return block;
-          }
-          final start = range.start.clamp(0, bodyText.length).toInt();
-          final end = range.end.clamp(start, bodyText.length).toInt();
-          return block.copyWith(convertedText: bodyText.substring(start, end));
-        })
-        .toList(growable: false);
   }
 
   void _subjectListener() {
@@ -566,88 +468,19 @@ class DraftFormState extends State<DraftForm> {
         block.isConverted) {
       return;
     }
-    final text = DraftForwardedContent.plainForwardedBlock(block);
-    final separator = _bodyTextController.text.trim().isEmpty ? '' : '\n\n';
-    final start = _bodyTextController.text.length + separator.length;
-    final nextText = '${_bodyTextController.text}$separator$text';
-    _convertedForwardRanges[block.blockId] = _ConvertedForwardRange(
-      start: start,
-      end: nextText.length,
-    );
-    _replaceForwardedBlock(block.asConverted(text));
-    _lastBodyText = nextText;
-    _bodyTextController.value = _bodyTextController.value.copyWith(
+    final text = DraftForwardedContent.editableForwardedText(block);
+    if (text == null) {
+      _showToast(context.l10n.chatMessageForwardFailed);
+      return;
+    }
+    _replaceForwardedBlock(block.asConverted(''));
+    final nextText = _appendForwardText(_bodyTextController.text, text);
+    _bodyTextController.value = TextEditingValue(
       text: nextText,
-      selection: TextSelection.collapsed(offset: nextText.length),
-      composing: TextRange.empty,
+      selection: TextSelection.collapsed(offset: nextText.length - text.length),
     );
     _bodyFocusNode.requestFocus();
     _scheduleAutosave();
-  }
-
-  Future<void> _handleForwardRestore(DraftForwardedBlock block) async {
-    if (_preparingSend ||
-        _savingDraft ||
-        _discardingDraft ||
-        !block.isConverted) {
-      return;
-    }
-    final restore = await showFadeScaleDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        final pop = Navigator.of(dialogContext).pop;
-        return AxiDialog(
-          constraints: BoxConstraints(
-            maxWidth: dialogContext.sizing.dialogMaxWidth,
-          ),
-          title: Text(
-            dialogContext.l10n.draftForwardRestoreTitle,
-            style: dialogContext.modalHeaderTextStyle,
-          ),
-          description: Text(dialogContext.l10n.draftForwardRestoreMessage),
-          actions: [
-            AxiButton.outline(
-              onPressed: () => pop(false),
-              child: Text(dialogContext.l10n.commonCancel),
-            ),
-            AxiButton.primary(
-              onPressed: () => pop(true),
-              child: Text(dialogContext.l10n.draftForwardRestoreAction),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted ||
-        restore != true ||
-        _preparingSend ||
-        _savingDraft ||
-        _discardingDraft) {
-      return;
-    }
-    _removeConvertedForwardText(block.blockId);
-    _replaceForwardedBlock(block.restoredOriginal());
-    _scheduleAutosave();
-  }
-
-  void _removeConvertedForwardText(String blockId) {
-    final range = _convertedForwardRanges.remove(blockId);
-    if (range == null) {
-      return;
-    }
-    final bodyText = _bodyTextController.text;
-    final removal = _convertedForwardRemovalRange(range, bodyText);
-    var nextText = bodyText.replaceRange(removal.start, removal.end, '');
-    nextText = _collapseTrailingForwardSeparators(nextText);
-    _bodyTextController.value = _bodyTextController.value.copyWith(
-      text: nextText,
-      selection: TextSelection.collapsed(
-        offset: removal.start.clamp(0, nextText.length).toInt(),
-      ),
-      composing: TextRange.empty,
-    );
-    _lastBodyText = nextText;
   }
 
   Future<void> _loadForward(DraftForwardedBlock block) async {
@@ -700,13 +533,26 @@ class DraftFormState extends State<DraftForm> {
       setState(() {
         _forwardedBlocks = [
           for (final existing in _forwardedBlocks)
-            existing == block ? result.block : existing,
+            existing == block
+                ? (result.block.originalHtml?.trim().isNotEmpty == true
+                      ? result.block
+                      : result.block.asConverted(''))
+                : existing,
         ];
         _pendingAttachments = [..._pendingAttachments, ...snapshots];
         _seedAttachmentMetadataIds = [..._seedAttachmentMetadataIds, ...clones];
         _unhydratedAttachmentMetadataIds.addAll(failed.map((item) => item.id));
         if (failed.isNotEmpty) _attachmentHydrationComplete = false;
       });
+      if (result.block.originalHtml?.trim().isNotEmpty != true) {
+        final current = _bodyTextController.value;
+        _bodyTextController.value = current.copyWith(
+          text: _appendForwardText(
+            current.text,
+            DraftForwardedContent.plainForwardedBlock(result.block),
+          ),
+        );
+      }
       snapshots = [];
       clones = [];
       _scheduleAutosave();
@@ -730,12 +576,16 @@ class DraftFormState extends State<DraftForm> {
     }
   }
 
-  void _removePendingForward(DraftForwardedBlock block) {
-    setState(
-      () => _forwardedBlocks = _forwardedBlocks
-          .where((existing) => existing != block)
-          .toList(),
-    );
+  void _removeForwardedText(DraftForwardedBlock block) {
+    if (block.pendingSource == null) {
+      _replaceForwardedBlock(block.asConverted(''));
+    } else {
+      setState(() {
+        _forwardedBlocks = _forwardedBlocks
+            .where((existing) => existing != block)
+            .toList();
+      });
+    }
     _scheduleAutosave();
   }
 
@@ -862,11 +712,7 @@ class DraftFormState extends State<DraftForm> {
                       final pendingAttachments = _pendingAttachments;
                       final hasAttachments = pendingAttachments.isNotEmpty;
                       final previewBlocks = _forwardedBlocks
-                          .where(
-                            (block) =>
-                                block.hasContent ||
-                                block.originalHtml?.isNotEmpty == true,
-                          )
+                          .where((block) => !block.isConverted)
                           .toList(growable: false);
                       final hasForwardedBlocks = previewBlocks.isNotEmpty;
                       final hasQuoteTarget = widget.quoteTarget != null;
@@ -979,7 +825,7 @@ class DraftFormState extends State<DraftForm> {
                                 loadingIds: _loadingForwardIds,
                                 onRetry: (block) =>
                                     unawaited(_loadForward(block)),
-                                onRemove: _removePendingForward,
+                                onRemove: _removeForwardedText,
                                 enabled: editable,
                                 baseFontSize:
                                     settingsState.messageTextSize.fontSize,
@@ -990,7 +836,6 @@ class DraftFormState extends State<DraftForm> {
                                 onUnblockOriginal:
                                     _handleForwardUnblockOriginal,
                                 onConvert: _handleForwardConvert,
-                                onRestore: _handleForwardRestore,
                                 onLinkTap: (url) => unawaited(
                                   _handleForwardPreviewLinkTap(url),
                                 ),
@@ -2017,8 +1862,7 @@ class DraftFormState extends State<DraftForm> {
       ...includedRecipients.recipientTransportSignatures,
     ];
     final recipients = _savedRecipientSelections();
-    _syncConvertedForwardBlocksFromBody();
-    final String body = _draftIntroText();
+    final String body = _bodyTextController.text;
     final String subject = _subjectTextController.text;
     final DraftQuoteTarget? quoteTarget = widget.quoteTarget;
     final forwardedBlocks = List<DraftForwardedBlock>.of(_forwardedBlocks);
@@ -2228,7 +2072,7 @@ class DraftFormState extends State<DraftForm> {
         .toList(growable: false);
     return _draftSignature(
       recipientSignatures: recipientSignatures,
-      body: widget.body,
+      body: _bodyTextController.text,
       subject: widget.subject,
       quoteTarget: widget.quoteTarget,
       attachmentSignatures: attachmentIds,
@@ -2496,10 +2340,9 @@ class DraftFormState extends State<DraftForm> {
       ...recipients.map((recipient) => recipient.key),
       ...recipients.recipientTransportSignatures,
     ];
-    _syncConvertedForwardBlocksFromBody();
     return _draftSignature(
       recipientSignatures: recipientSignatures,
-      body: _draftIntroText(),
+      body: _bodyTextController.text,
       subject: _subjectTextController.text,
       quoteTarget: widget.quoteTarget,
       attachmentSignatures: _currentAttachmentSignatures(),
@@ -2507,23 +2350,8 @@ class DraftFormState extends State<DraftForm> {
     );
   }
 
-  String _draftIntroText() {
-    if (_convertedForwardRanges.isEmpty) {
-      return _bodyTextController.text;
-    }
-    final bodyText = _bodyTextController.text;
-    final ranges = _convertedForwardRanges.values.toList()
-      ..sort((a, b) => b.start.compareTo(a.start));
-    var introText = bodyText;
-    for (final range in ranges) {
-      final removal = _convertedForwardRemovalRange(range, introText);
-      introText = introText.replaceRange(removal.start, removal.end, '');
-    }
-    return _collapseTrailingForwardSeparators(introText);
-  }
-
   String _outgoingIntroText() {
-    final text = _draftIntroText();
+    final text = _bodyTextController.text;
     if (widget.quoteTarget?.emailMessageId != null &&
         text == '\n${context.l10n.chatComposerEmailWatermark}') {
       return '';
@@ -2536,25 +2364,6 @@ class DraftFormState extends State<DraftForm> {
       introText: _outgoingIntroText(),
       forwardedBlocks: _forwardedBlocks,
     ).plainText;
-  }
-
-  String _collapseTrailingForwardSeparators(String value) {
-    return value.replaceFirst(RegExp(r'\n{3,}$'), '\n\n');
-  }
-
-  ({int start, int end}) _convertedForwardRemovalRange(
-    _ConvertedForwardRange range,
-    String bodyText,
-  ) {
-    var start = range.start.clamp(0, bodyText.length).toInt();
-    final end = range.end.clamp(start, bodyText.length).toInt();
-    if (start >= 2 && bodyText.substring(start - 2, start) == '\n\n') {
-      final before = bodyText.substring(0, start - 2);
-      if (before.trim().isNotEmpty) {
-        start -= 2;
-      }
-    }
-    return (start: start, end: end);
   }
 
   List<Object?> _draftSignature({
@@ -2731,12 +2540,11 @@ class DraftFormState extends State<DraftForm> {
         _showToast(context.l10n.draftConflictChanged);
         return;
       }
-      _syncConvertedForwardBlocksFromBody();
       await context.read<DraftCubit>().duplicateDraftSnapshot(
         sourceDraftId: draftId,
         sourceCausalToken: causalToken,
         recipients: _savedRecipientSelections(),
-        body: _draftIntroText(),
+        body: _bodyTextController.text,
         subject: _subjectTextController.text,
         quoteTarget: widget.quoteTarget,
         attachments: <Attachment>[
@@ -3114,7 +2922,6 @@ class DraftFormState extends State<DraftForm> {
       });
       return;
     }
-    _syncConvertedForwardBlocksFromBody();
     final includedRecipients = _recipients.includedRecipients;
     final partition = includedRecipients.sendPartition;
     if (!includedRecipients.canSend) {
@@ -3162,7 +2969,6 @@ class DraftFormState extends State<DraftForm> {
       setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
       return;
     }
-    _syncConvertedForwardBlocksFromBody();
     final submittedAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
@@ -3661,7 +3467,6 @@ class _DraftForwardedPreview extends StatelessWidget {
     required this.onShowImages,
     required this.onUnblockOriginal,
     required this.onConvert,
-    required this.onRestore,
     required this.onLinkTap,
   });
 
@@ -3676,7 +3481,6 @@ class _DraftForwardedPreview extends StatelessWidget {
   final ValueChanged<String> onShowImages;
   final Future<void> Function(String) onUnblockOriginal;
   final ValueChanged<DraftForwardedBlock> onConvert;
-  final Future<void> Function(DraftForwardedBlock) onRestore;
   final ValueChanged<String> onLinkTap;
 
   @override
@@ -3727,7 +3531,7 @@ class _DraftForwardedPreview extends StatelessWidget {
               onShowImages: () => onShowImages(block.blockId),
               onUnblockOriginal: () => onUnblockOriginal(block.blockId),
               onConvert: () => onConvert(block),
-              onRestore: () => onRestore(block),
+              onRemove: () => onRemove(block),
               onLinkTap: onLinkTap,
             ),
       ],
@@ -3737,6 +3541,7 @@ class _DraftForwardedPreview extends StatelessWidget {
 
 class _DraftForwardedBlockPreview extends StatelessWidget {
   const _DraftForwardedBlockPreview({
+    required this.onRemove,
     required this.enabled,
     required this.block,
     required this.showImages,
@@ -3745,7 +3550,6 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
     required this.onShowImages,
     required this.onUnblockOriginal,
     required this.onConvert,
-    required this.onRestore,
     required this.onLinkTap,
   });
 
@@ -3757,7 +3561,7 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
   final VoidCallback onShowImages;
   final Future<void> Function() onUnblockOriginal;
   final VoidCallback onConvert;
-  final Future<void> Function() onRestore;
+  final VoidCallback onRemove;
   final ValueChanged<String> onLinkTap;
 
   @override
@@ -3779,40 +3583,36 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
         Wrap(
           alignment: WrapAlignment.end,
           children: [
-            if (block.isConverted)
-              AxiButton.outline(
-                size: AxiButtonSize.sm,
-                onPressed: enabled ? () => unawaited(onRestore()) : null,
-                child: Text(context.l10n.draftForwardRestoreAction),
-              )
-            else
-              AxiButton.outline(
-                size: AxiButtonSize.sm,
-                onPressed: enabled ? onConvert : null,
-                child: Text(context.l10n.draftForwardConvertAction),
-              ),
+            AxiButton.outline(
+              size: AxiButtonSize.sm,
+              onPressed: enabled ? onConvert : null,
+              child: Text(context.l10n.draftForwardConvertAction),
+            ),
+            AxiButton.ghost(
+              size: AxiButtonSize.sm,
+              onPressed: enabled ? onRemove : null,
+              child: Text(context.l10n.draftForwardRemoveText),
+            ),
           ],
         ),
-        if (!block.isConverted) ...[
+        SizedBox(height: spacing.s),
+        if (block.quotedContext case final quote?) ...[
+          Text(quote.senderLabel, style: context.textTheme.small),
+          Text(quote.plainText),
           SizedBox(height: spacing.s),
-          if (block.quotedContext case final quote?) ...[
-            Text(quote.senderLabel, style: context.textTheme.small),
-            Text(quote.plainText),
-            SizedBox(height: spacing.s),
-          ],
-          if (originalHtml != null && originalHtml.isNotEmpty)
-            AxiEmailHtmlPreview(
-              html: originalHtml,
-              shouldLoadSafeRemoteImages: showImages,
-              originalContentUnblocked: originalContentUnblocked,
-              baseFontSize: baseFontSize,
-              onRemoteImagesApproved: onShowImages,
-              onOriginalContentUnblocked: onUnblockOriginal,
-              onLinkTap: onLinkTap,
-            )
-          else
-            Text(block.originalPlainText),
         ],
+        if (originalHtml != null && originalHtml.isNotEmpty)
+          AxiEmailHtmlPreview(
+            html: originalHtml,
+            shouldLoadSafeRemoteImages: showImages,
+            originalContentUnblocked: originalContentUnblocked,
+            baseFontSize: baseFontSize,
+            onRemoteImagesApproved: onShowImages,
+            onOriginalContentUnblocked: onUnblockOriginal,
+            onLinkTap: onLinkTap,
+          )
+        else
+          Text(block.originalPlainText),
       ],
     );
   }

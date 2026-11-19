@@ -3614,26 +3614,14 @@ abstract class AppLocalizations {
   /// No description provided for @draftForwardConvertAction.
   ///
   /// In en, this message translates to:
-  /// **'Convert to editable text'**
+  /// **'Edit as plain text'**
   String get draftForwardConvertAction;
 
-  /// No description provided for @draftForwardRestoreTitle.
+  /// No description provided for @draftForwardRemoveText.
   ///
   /// In en, this message translates to:
-  /// **'Restore original HTML?'**
-  String get draftForwardRestoreTitle;
-
-  /// No description provided for @draftForwardRestoreMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Restoring the original HTML will discard edits made to the converted forwarded text.'**
-  String get draftForwardRestoreMessage;
-
-  /// No description provided for @draftForwardRestoreAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Restore original HTML'**
-  String get draftForwardRestoreAction;
+  /// **'Remove forwarded text'**
+  String get draftForwardRemoveText;
 
   /// No description provided for @draftMinimize.
   ///

@@ -2038,17 +2038,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftRestoreAction => 'Restore from draft';
 
   @override
-  String get draftForwardConvertAction => 'Convert to editable text';
+  String get draftForwardConvertAction => 'Edit as plain text';
 
   @override
-  String get draftForwardRestoreTitle => 'Restore original HTML?';
-
-  @override
-  String get draftForwardRestoreMessage =>
-      'Restoring the original HTML will discard edits made to the converted forwarded text.';
-
-  @override
-  String get draftForwardRestoreAction => 'Restore original HTML';
+  String get draftForwardRemoveText => 'Remove forwarded text';
 
   @override
   String get draftMinimize => 'Minimize';

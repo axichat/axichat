@@ -1484,13 +1484,6 @@ final class DraftForwardedBlock {
   bool get hasContent => !isConverted || activePlainText.trim().isNotEmpty;
 
   DraftForwardedBlock asConverted(String text) {
-    return copyWith(
-      conversionState: DraftForwardedBlockConversionState.convertedText,
-      convertedText: text,
-    );
-  }
-
-  DraftForwardedBlock restoredOriginal() {
     return DraftForwardedBlock(
       sourceAccount: sourceAccount,
       pendingSource: pendingSource,
@@ -1500,9 +1493,9 @@ final class DraftForwardedBlock {
       senderLabel: senderLabel,
       timestamp: timestamp,
       originalSubject: originalSubject,
-      originalPlainText: originalPlainText,
-      originalHtml: originalHtml,
-      quotedContext: quotedContext,
+      originalPlainText: '',
+      conversionState: DraftForwardedBlockConversionState.convertedText,
+      convertedText: text,
     );
   }
 

@@ -1916,16 +1916,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftRestoreAction => '从草稿还原';
 
   @override
-  String get draftForwardConvertAction => '转换为可编辑文本';
+  String get draftForwardConvertAction => '以纯文本编辑';
 
   @override
-  String get draftForwardRestoreTitle => '还原原始 HTML？';
-
-  @override
-  String get draftForwardRestoreMessage => '还原原始 HTML 将丢弃对已转换转发文本所做的编辑。';
-
-  @override
-  String get draftForwardRestoreAction => '还原原始 HTML';
+  String get draftForwardRemoveText => '移除转发的文本';
 
   @override
   String get draftMinimize => '最小化';
@@ -11939,16 +11933,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftRestoreAction => '從草稿還原';
 
   @override
-  String get draftForwardConvertAction => '轉換為可編輯文字';
+  String get draftForwardConvertAction => '以純文字編輯';
 
   @override
-  String get draftForwardRestoreTitle => '還原原始 HTML？';
-
-  @override
-  String get draftForwardRestoreMessage => '還原原始 HTML 會捨棄對已轉換轉寄文字所做的編輯。';
-
-  @override
-  String get draftForwardRestoreAction => '還原原始 HTML';
+  String get draftForwardRemoveText => '移除轉寄的文字';
 
   @override
   String get draftMinimize => '最小化';

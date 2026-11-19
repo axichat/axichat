@@ -2084,17 +2084,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftRestoreAction => 'Aus Entwurf wiederherstellen';
 
   @override
-  String get draftForwardConvertAction => 'In bearbeitbaren Text umwandeln';
+  String get draftForwardConvertAction => 'Als Klartext bearbeiten';
 
   @override
-  String get draftForwardRestoreTitle => 'Original-HTML wiederherstellen?';
-
-  @override
-  String get draftForwardRestoreMessage =>
-      'Beim Wiederherstellen des Original-HTML werden Änderungen am umgewandelten weitergeleiteten Text verworfen.';
-
-  @override
-  String get draftForwardRestoreAction => 'Original-HTML wiederherstellen';
+  String get draftForwardRemoveText => 'Weitergeleiteten Text entfernen';
 
   @override
   String get draftMinimize => 'Minimieren';

@@ -2079,17 +2079,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftRestoreAction => 'Restaurar desde borrador';
 
   @override
-  String get draftForwardConvertAction => 'Convertir en texto editable';
+  String get draftForwardConvertAction => 'Editar como texto sin formato';
 
   @override
-  String get draftForwardRestoreTitle => '¿Restaurar HTML original?';
-
-  @override
-  String get draftForwardRestoreMessage =>
-      'Restaurar el HTML original descartará los cambios hechos al texto reenviado convertido.';
-
-  @override
-  String get draftForwardRestoreAction => 'Restaurar HTML original';
+  String get draftForwardRemoveText => 'Quitar el texto reenviado';
 
   @override
   String get draftMinimize => 'Minimizar';

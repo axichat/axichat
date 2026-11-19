@@ -77,6 +77,14 @@ final class DraftForwardedContent {
     );
   }
 
+  static String? editableForwardedText(DraftForwardedBlock block) {
+    final html = block.originalHtml;
+    if (html == null) return plainForwardedBlock(block);
+    final text = HtmlContentCodec.toCompletePlainText(html);
+    if (text == null) return null;
+    return plainForwardedBlock(block.copyWith(originalPlainText: text));
+  }
+
   static String plainForwardedBlock(DraftForwardedBlock block) {
     return [
       ..._plainForwardedHeaderLines(block),
