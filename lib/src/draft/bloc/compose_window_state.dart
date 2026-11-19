@@ -63,6 +63,43 @@ class ComposeDraftSeed extends Equatable {
   final bool autosaveEnabled;
   final bool mayHaveBeenSent;
 
+  bool matchesReplyRecipients(Chat chat, List<ComposerRecipient> visible) {
+    final source = quoteTarget?.snapshot;
+    if (source == null ||
+        !source.isFromChat(chat) ||
+        visible.isEmpty ||
+        visible.length != resolvedRecipients.length) {
+      return false;
+    }
+    final destinations = {
+      for (final item in resolvedRecipients)
+        if (item.isAvailable)
+          (
+            item.recipient.transport,
+            normalizedAddressValue(item.recipient.address),
+          ),
+    };
+    if (destinations.length != visible.length) return false;
+    for (final chip in visible) {
+      final address = chip.target.composeAddress;
+      if ((chip.target.chat != null &&
+              !sameNormalizedAddressValue(
+                chip.target.chat!.accountJid,
+                chat.accountJid,
+              )) ||
+          !chip.included ||
+          !chip.available ||
+          address == null ||
+          !destinations.remove((
+            chip.target.configuredTransport,
+            normalizedAddressValue(address),
+          ))) {
+        return false;
+      }
+    }
+    return destinations.isEmpty;
+  }
+
   @override
   List<Object?> get props => [
     id,

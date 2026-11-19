@@ -97,6 +97,11 @@ prepareMessageSend(
   }
   if (requiredAccounts.length > 1) throw XmppMessageException();
   final accounts = await context.read<ChatsCubit>().conversationAccountChoices(
+    xmppRecipientAddresses: [
+      for (final recipient in included)
+        if (recipient.target.configuredTransport?.isXmpp == true)
+          recipient.target.composeAddress!,
+    ],
     transports: included
         .map((recipient) => recipient.target.configuredTransport)
         .nonNulls

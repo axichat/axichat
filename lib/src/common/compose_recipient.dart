@@ -342,47 +342,21 @@ extension ComposeContactAddress on Contact {
   }
 }
 
-extension RecipientSuggestionIdentity on Chat {
-  bool usesChatRecipient({
-    required bool allowAddressTargets,
-    required bool useAccountChatTargets,
-  }) => !allowAddressTargets || type != ChatType.chat || useAccountChatTargets;
-}
-
 extension ChatRecipientSuggestions on Iterable<Chat> {
   List<Contact> recipientSuggestionContacts({
-    required bool allowAddressTargets,
-    bool useAccountChatTargets = false,
     required bool shareSignatureEnabled,
   }) {
     final targets = <String, Contact>{};
     for (final chat in this) {
-      if (chat.usesChatRecipient(
-        allowAddressTargets: allowAddressTargets,
-        useAccountChatTargets: useAccountChatTargets,
-      )) {
-        targets['chat:${chat.chatId}'] = Contact.chat(
-          chat: chat,
-          shareSignatureEnabled:
-              chat.shareSignatureEnabled ?? shareSignatureEnabled,
-        );
-        continue;
-      }
-      final peer = chat.defaultTransport.validatedAddress(chat.peerJid);
-      final key = normalizedAddressValue(peer);
-      if (peer == null || key == null) continue;
-      final existing = targets[key];
-      if (existing != null) {
-        if (chat.defaultTransport.isXmpp) {
-          targets[key] = existing.withTransport(MessageTransport.xmpp);
-        }
-        continue;
-      }
-      targets[key] = Contact.address(
-        address: peer,
-        displayName: chat.displayName,
-        shareSignatureEnabled: shareSignatureEnabled,
-        transport: chat.defaultTransport,
+      final address = chat.defaultTransport.validatedAddress(chat.peerJid);
+      if (address == null) continue;
+      targets.putIfAbsent(
+        address,
+        () => Contact.address(
+          address: address,
+          displayName: chat.displayName,
+          shareSignatureEnabled: shareSignatureEnabled,
+        ),
       );
     }
     return targets.values.toList(growable: false);

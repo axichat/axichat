@@ -1,4 +1,7 @@
 {
+  "blocklistBlockOn": "Bloquer sur",
+  "blocklistAllMyAccounts": "Tous mes comptes",
+  "blocklistAddresses": "Adresses",
   "xmppDomainBlockManagement": "Le domaine {domain} est bloqué. Gérez cette règle dans Paramètres → Liste de blocage.",
   "blocklistManage": "Gérer les blocages",
   "emailBlockRuleRemoved": "Le blocage de {address} ({scope}) a été levé.",

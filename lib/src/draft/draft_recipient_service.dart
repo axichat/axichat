@@ -73,6 +73,11 @@ extension DraftRecipientResolution on MessageService {
         }
         conversation = bound;
       } else {
+        if (transport.isXmpp &&
+            !sameBareAddress(account, myJid) &&
+            await principalRoomForPeer(peer) != null) {
+          throw XmppMessageException();
+        }
         conversation = switch (transport) {
           MessageTransport.xmpp => await ensureXmppChatForPeer(
             accountJid: account,

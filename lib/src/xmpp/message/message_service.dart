@@ -2671,6 +2671,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
+  Future<Chat?> principalRoomForPeer(String address) async {
+    final principal = normalizedBareAddressValue(myJid);
+    final peer = validatedBareAddress(address);
+    if (principal == null || peer == null) return null;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getDirectChat(accountJid: principal, peerJid: peer),
+    );
+    return chat?.type == ChatType.groupChat && chat!.defaultTransport.isXmpp
+        ? chat
+        : null;
+  }
+
   Future<Chat> ensureXmppChatForPeer({
     required String accountJid,
     required String peerJid,

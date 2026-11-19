@@ -9,6 +9,15 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get blocklistBlockOn => 'Block on';
+
+  @override
+  String get blocklistAllMyAccounts => 'All my accounts';
+
+  @override
+  String get blocklistAddresses => 'Addresses';
+
+  @override
   String xmppDomainBlockManagement(String domain) {
     return 'The domain $domain is blocked. Manage this rule in Settings → Blocklist.';
   }

@@ -726,7 +726,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (_blocklistCacheReady) {
       return matchingXmppBlockRules(jid).any(_blockedJids.contains);
     }
-    return (await database).isJidBlocked(jid);
+    return _dbOpReturning<XmppDatabase, bool>((db) => db.isJidBlocked(jid));
   }
 
   Future<bool> isXmppChatPeerBlocked({required String chatId}) async {
@@ -1348,7 +1348,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (manager != null && manager.ready) {
       return manager.blocksIncomingPeer(peerJid);
     }
-    return (await database).isLinkedXmppPeerBlocked(accountJid, peerJid);
+    return _dbOpReturning<XmppDatabase, bool>(
+      (db) => db.isLinkedXmppPeerBlocked(accountJid, peerJid),
+    );
   }
 
   @override
@@ -1366,6 +1368,53 @@ mixin BlockingService on XmppBase, BaseStreamService {
     final manager = linkedBlockingManager(accountJid);
     if (manager == null) throw XmppBlockUnavailableException();
     await manager.setItemsBlocked(jids, blocked: false);
+  }
+
+  Future<void> blockAccountPeer({
+    required String accountJid,
+    required String jid,
+    bool refreshFirst = false,
+  }) async {
+    final epoch = lifecycleEpoch;
+    final principal = _principalXmppAccountJidForAction();
+    if (normalizedBlockJid(jid) == null || sameBareAddress(accountJid, jid)) {
+      throw XmppBlockUnsupportedException();
+    }
+    if (refreshFirst) {
+      try {
+        if (accountJid == principal) {
+          bool covers(List<String> rules) =>
+              matchingXmppBlockRules(jid).any(rules.contains);
+          final snapshot = await _refreshPrincipalBlocklist(
+            epoch,
+            _bootstrapOperationEpoch,
+            confirmsChange: covers,
+          );
+          if (snapshot == null) throw XmppBlockUnconfirmedException();
+          if (covers(snapshot)) return;
+        } else {
+          final manager = linkedBlockingManager(accountJid);
+          if (manager == null) throw XmppBlockUnavailableException();
+          await manager.refresh();
+          if (!manager.ready) throw XmppBlockUnavailableException();
+          if (manager.blocksIncomingPeer(jid)) return;
+        }
+      } on TimeoutException {
+        throw XmppBlockUnconfirmedException();
+      } on SocketException {
+        throw XmppBlockUnconfirmedException();
+      }
+    } else if (await isXmppPeerBlocked(accountJid, jid)) {
+      return;
+    }
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (accountJid == principal) {
+      await block(jid: jid);
+      return;
+    }
+    final manager = linkedBlockingManager(accountJid);
+    if (manager == null) throw XmppBlockUnavailableException();
+    await manager.setBlocked(jid, blocked: true);
   }
 
   Future<void> unblockAccountPeer({

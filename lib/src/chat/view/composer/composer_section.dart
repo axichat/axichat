@@ -143,7 +143,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final ValueChanged<String> onTextChanged;
   final ValueChanged<String> onSubjectChanged;
   final VoidCallback onMinimize;
-  final FutureOr<bool> Function(Contact target) onRecipientAdded;
+  final FutureOr<bool> Function(String address) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final Future<void> Function()? onAddAttachment;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
@@ -641,7 +641,7 @@ class _ChatComposerSection extends StatefulWidget {
   final bool showExpandDraftAction;
   final bool expandDraftEnabled;
   final VoidCallback onExpandDraftPressed;
-  final FutureOr<bool> Function(Contact target) onRecipientAdded;
+  final FutureOr<bool> Function(String address) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
   final ValueChanged<PendingAttachment> onAttachmentRetry;

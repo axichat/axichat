@@ -987,6 +987,7 @@ class _ChatState extends State<Chat> {
   Future<void>? _copyOperation;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
+  MessageTransport? _handoffReplyTransport;
   Future<void>? _openingMessageDraft;
   List<PendingAttachment> _pendingAttachments = const [];
   Future<void>? _principalContinuation;
@@ -1187,8 +1188,7 @@ class _ChatState extends State<Chat> {
         : Contact.chat(
             chat: chat,
             transport: _quotedDraft?.chatId == chat.chatId
-                ? _quotedDraft?.replyTransportOverride ??
-                      widget.composerTransport
+                ? _handoffReplyTransport ?? widget.composerTransport
                 : widget.composerTransport,
             shareSignatureEnabled:
                 chat.shareSignatureEnabled ??
@@ -1220,7 +1220,14 @@ class _ChatState extends State<Chat> {
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
 
-  Future<bool> _handleRecipientAdded(Contact target) async {
+  Future<bool> _handleRecipientAdded(String address) async {
+    final target = Contact.address(
+      address: address,
+      shareSignatureEnabled: context
+          .read<SettingsCubit>()
+          .state
+          .shareTokenSignatureEnabled,
+    );
     if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
@@ -1308,15 +1315,9 @@ class _ChatState extends State<Chat> {
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
 
-  Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) {
-    return _handleRecipientAdded(
-      Contact.chat(
-        chat: chat,
-        shareSignatureEnabled:
-            chat.shareSignatureEnabled ??
-            context.read<SettingsCubit>().state.shareTokenSignatureEnabled,
-      ),
-    );
+  Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) async {
+    final address = chat.defaultTransport.validatedAddress(chat.peerJid);
+    return address != null && await _handleRecipientAdded(address);
   }
 
   void _updateBottomSectionHeight(Size size) {
@@ -1630,6 +1631,7 @@ class _ChatState extends State<Chat> {
     }
     setState(() {
       _quotedDraft = quotedMessage;
+      _handoffReplyTransport = quotedMessage.replyTransportOverride;
       _syncReplyRecipientTransport();
       _clearInlineRetryTransportOverride();
     });
@@ -4742,6 +4744,23 @@ class _ChatState extends State<Chat> {
         replyAll: replyAll,
       );
       if (!mounted || !surface() || !isCurrent()) return;
+      if (!replyAll &&
+          !_inlineComposerEditingLocked &&
+          !_inlineSendDispatching &&
+          !widget.readOnly &&
+          _recipientInputController.text.trim().isEmpty &&
+          _composerEditRequest == null &&
+          seed.matchesReplyRecipients(chat, _recipients)) {
+        setState(() {
+          _quotedDraft = quoted;
+          _composerSource = sourceItemKey == null
+              ? null
+              : (chatId: chat.chatId, itemKey: sourceItemKey);
+          _clearInlineRetryTransportOverride();
+        });
+        _inlineComposerController.requestTextFocus();
+        return;
+      }
       openComposeDraft(
         context,
         seed: seed,
@@ -4774,7 +4793,7 @@ class _ChatState extends State<Chat> {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null) return;
     final transport =
-        _quotedDraft?.replyTransportOverride ??
+        _handoffReplyTransport ??
         widget.composerTransport ??
         chat.defaultTransport;
     _recipients = [
@@ -4795,7 +4814,10 @@ class _ChatState extends State<Chat> {
 
   void _clearQuotedDraft() {
     _quotedDraft = null;
-    _syncReplyRecipientTransport();
+    if (_handoffReplyTransport != null) {
+      _handoffReplyTransport = null;
+      _syncReplyRecipientTransport();
+    }
     _composerSource = null;
     _composerEditRequest = null;
     _clearInlineRetryTransportOverride();

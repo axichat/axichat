@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
@@ -9,7 +10,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -22,7 +22,7 @@ class BlocklistAddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final locate = context.read;
     return AxiFab(
-      tooltip: context.l10n.blocklistAddTooltip,
+      tooltip: context.l10n.blocklistBlock,
       iconData: LucideIcons.userX,
       text: context.l10n.blocklistBlock,
       onPressed: () {
@@ -42,7 +42,11 @@ class BlocklistAddButton extends StatelessWidget {
                 BlocProvider.value(value: locate<SettingsCubit>()),
               ],
               child: _BlocklistAddSheet(
-                onClose: () => Navigator.of(sheetContext).maybePop(),
+                onClose: () {
+                  if (ModalRoute.of(sheetContext)?.isCurrent == true) {
+                    Navigator.of(sheetContext).pop();
+                  }
+                },
               ),
             );
           },
@@ -52,175 +56,224 @@ class BlocklistAddButton extends StatelessWidget {
   }
 }
 
-final class _MailboxBlockRecipient extends Contact {
-  _MailboxBlockRecipient(String sender, this.mailbox)
-    : super.address(
-        address: sender,
-        transport: MessageTransport.email,
-        displayName: '$sender · $mailbox',
-      );
-  final String mailbox;
+class _BlockAccount {
+  const _BlockAccount(this.transport, this.choice);
+
+  final MessageTransport transport;
+  final ConversationAccountChoice choice;
+
+  String label(BuildContext context) =>
+      [choice.address, transport.menuLabel(context.l10n)].join(' · ');
+
+  BlocklistTarget target(String address) => BlocklistTarget(
+    address: address,
+    transport: transport,
+    xmppAccountJid: transport.isXmpp ? choice.address : null,
+    mailbox: transport.isEmail ? choice.address : null,
+  );
 }
 
-class _BlocklistAddSheet extends StatelessWidget {
+class _BlocklistAddSheet extends StatefulWidget {
   const _BlocklistAddSheet({required this.onClose});
-
   final VoidCallback onClose;
+
+  @override
+  State<_BlocklistAddSheet> createState() => _BlocklistAddSheetState();
+}
+
+class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
+  late final int _epoch;
+  late Future<List<List<_BlockAccount>>> _choices;
+
+  @override
+  void initState() {
+    super.initState();
+    _epoch = context.read<BlocklistCubit>().sessionEpoch;
+    _choices = _loadChoices();
+  }
+
+  List<_BlockAccount>? _selected;
+  List<ComposerRecipient> _recipients = const [];
+  Map<BlocklistTarget, BlocklistNotice> _remaining = const {};
+
+  Future<List<List<_BlockAccount>>> _loadChoices() async {
+    final locate = context.read;
+    final endpoint = locate<SettingsCubit>().state.endpointConfig;
+    final all = <_BlockAccount>[];
+    for (final transport in MessageTransport.values) {
+      if (transport.isEmail ? !endpoint.smtpEnabled : !endpoint.xmppEnabled) {
+        continue;
+      }
+      final accounts = await locate<ChatsCubit>().conversationAccountChoices(
+        transports: {transport},
+        forSending: false,
+      );
+      if (!mounted || locate<BlocklistCubit>().sessionEpoch != _epoch) {
+        return [];
+      }
+      all.addAll(accounts.map((account) => _BlockAccount(transport, account)));
+    }
+    return [
+      for (final account in all) [account],
+      if (all.length > 1) all,
+    ];
+  }
+
+  Future<void> _submit(List<BlocklistTarget> targets) async {
+    final locate = context.read;
+    final remaining = await locate<BlocklistCubit>().blockTargets(
+      targets: _remaining.isEmpty ? targets : _remaining.keys,
+      expectedSessionEpoch: _epoch,
+      previousResults: _remaining,
+    );
+    if (!mounted ||
+        remaining == null ||
+        locate<BlocklistCubit>().sessionEpoch != _epoch) {
+      return;
+    }
+    if (remaining.isEmpty) {
+      widget.onClose();
+    } else {
+      setState(() => _remaining = remaining);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocConsumer<BlocklistCubit, BlocklistState>(
-      listener: (context, state) {
-        if (state is BlocklistSuccess && state.operation?.isBlock == true) {
-          onClose();
-        }
-      },
-      builder: (context, state) {
-        return RecipientPickerSheet(
-          title: Text(l10n.blocklistBlockUser),
-          headerLabel: l10n.homeTabContacts,
-          primaryLabel: l10n.blocklistBlock,
-          primaryIconData: LucideIcons.userX,
-          loading: state is BlocklistLoading && state.operation.isBlock,
-          errorText:
-              state is BlocklistFailure && state.operation?.isBlock == true
-              ? state.notice.resolve(l10n)
-              : null,
-          onClose: onClose,
-          chatCandidates: state.candidateChats,
-          useAccountChatTargets: true,
-          databaseSuggestionAddresses: const <String>[],
-          resolveRecipient: _resolveBlocklistTargetTransport,
-          recipientKeyBuilder: _blocklistRecipientKey,
-          canSubmit: (recipients) {
-            final selection = _selectedBlocklistTargets(recipients);
-            final selectedCount =
-                selection.xmppChatIds.length + selection.targets.length;
-            return state is! BlocklistLoading &&
-                selectedCount > 0 &&
-                selectedCount == recipients.length;
-          },
-          onSubmit: (context, recipients) {
-            final selection = _selectedBlocklistTargets(recipients);
-            if (selection.xmppChatIds.length + selection.targets.length !=
-                recipients.length) {
-              return;
-            }
-            context.read<BlocklistCubit>().blockSelections(
-              xmppChatIds: selection.xmppChatIds,
-              targets: selection.targets,
-            );
-          },
-        );
-      },
+    return FutureBuilder<List<List<_BlockAccount>>>(
+      future: _choices,
+      builder: (context, snapshot) =>
+          BlocBuilder<BlocklistCubit, BlocklistState>(
+            builder: (context, state) {
+              final choices = snapshot.data ?? const <List<_BlockAccount>>[];
+              final selected = choices.length == 1 ? choices.single : _selected;
+              final covered = <String>{};
+              final targets = <BlocklistTarget>[];
+              for (final scope in selected ?? const <_BlockAccount>[]) {
+                for (final recipient in _recipients) {
+                  final address = recipient.target.address!;
+                  final target = scope.target(address);
+                  final rule = target.coveringEntry(state.items ?? const []);
+                  if (rule == null) {
+                    targets.add(target);
+                  } else {
+                    covered.add(
+                      [
+                        address,
+                        scope.label(context),
+                        rule.chatManagementReason(l10n) ??
+                            l10n.blocklistBlockedStatus,
+                      ].join(' · '),
+                    );
+                  }
+                }
+              }
+              final busy = state is BlocklistLoading;
+              final selector = Padding(
+                padding: EdgeInsets.all(context.spacing.m),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l10n.blocklistBlockOn, style: context.textTheme.small),
+                    SizedBox(height: context.spacing.xs),
+                    if (snapshot.connectionState == ConnectionState.waiting)
+                      const AxiProgressIndicator()
+                    else if (choices.isEmpty) ...[
+                      AxiErrorText(l10n.conversationAccountUnavailable),
+                      AxiButton.ghost(
+                        onPressed: () => setState(() {
+                          _selected = null;
+                          _choices = _loadChoices();
+                        }),
+                        child: Text(l10n.commonRetry),
+                      ),
+                    ] else if (choices.length == 1)
+                      Text(choices.single.single.label(context))
+                    else
+                      AxiDropdown<List<_BlockAccount>?>(
+                        value: selected,
+                        enabled: !busy && _remaining.isEmpty,
+                        semanticLabel: l10n.blocklistBlockOn,
+                        options: [
+                          for (final choice in choices)
+                            AxiDropdownOption(
+                              value: choice,
+                              label: choice.length == 1
+                                  ? choice.single.label(context)
+                                  : l10n.blocklistAllMyAccounts,
+                            ),
+                        ],
+                        selectedBuilder: (context, value) => Text(
+                          value == null
+                              ? l10n.blocklistChooseTarget
+                              : value.length == 1
+                              ? value.single.label(context)
+                              : l10n.blocklistAllMyAccounts,
+                        ),
+                        onChanged: (choice) =>
+                            setState(() => _selected = choice),
+                      ),
+                    if (_remaining.isEmpty)
+                      for (final scope in selected ?? const <_BlockAccount>[])
+                        if (scope.choice.unavailableReason case final reason?)
+                          Text(
+                            [
+                              scope.label(context),
+                              reason.resolve(l10n),
+                            ].join(' · '),
+                            style: context.textTheme.muted,
+                          ),
+                    if (_remaining.isEmpty)
+                      for (final reason in covered)
+                        Text(reason, style: context.textTheme.muted),
+                  ],
+                ),
+              );
+              return PopScope(
+                canPop: !busy,
+                child: RecipientPickerSheet(
+                  dismissLabel: _remaining.isEmpty
+                      ? l10n.commonCancel
+                      : l10n.commonClose,
+                  title: Text(l10n.blocklistBlock),
+                  headerLabel: l10n.blocklistAddresses,
+                  primaryLabel: _remaining.isEmpty
+                      ? l10n.blocklistBlock
+                      : l10n.commonRetry,
+                  primaryIconData: LucideIcons.userX,
+                  loading: busy,
+                  recipients: _recipients,
+                  onRecipientsChanged: (recipients) =>
+                      setState(() => _recipients = recipients),
+                  editingEnabled: _remaining.isEmpty,
+                  onClose: widget.onClose,
+                  scopeSelector: selector,
+                  chatCandidates: state.candidateChats,
+                  databaseSuggestionAddresses: const [],
+                  errorText: _remaining.isEmpty
+                      ? null
+                      : [
+                          for (final entry in _remaining.entries)
+                            [
+                              entry.key.address,
+                              entry.key.transport.isEmail
+                                  ? entry.key.mailbox!
+                                  : entry.key.xmppAccountJid!,
+                              entry.key.transport.menuLabel(l10n),
+                              entry.value.emailProjectionPending
+                                  ? l10n.emailBlockProjectionPending
+                                  : entry.value.resolve(l10n),
+                            ].join(' · '),
+                        ].join('\n'),
+                  canSubmit: (_) => targets.isNotEmpty || _remaining.isNotEmpty,
+                  onSubmit: (_, _) => _submit(targets),
+                ),
+              );
+            },
+          ),
     );
   }
-}
-
-({List<String> xmppChatIds, List<BlocklistTarget> targets})
-_selectedBlocklistTargets(List<ComposerRecipient> recipients) {
-  final xmppChatIds = <String>[];
-  final targets = <BlocklistTarget>[];
-  for (final recipient in recipients) {
-    final target = recipient.target;
-    switch (target.configuredTransport) {
-      case MessageTransport.email:
-        final address = target.preferredEmailAddress;
-        if (address == null || target is! _MailboxBlockRecipient) break;
-        targets.add(
-          BlocklistTarget(
-            address: address,
-            transport: MessageTransport.email,
-            mailbox: target.mailbox,
-          ),
-        );
-      case MessageTransport.xmpp:
-        final chatId = target.chatId;
-        if (target.hasBackingChat) {
-          if (chatId != null) xmppChatIds.add(chatId);
-          break;
-        }
-        final address = target.normalizedOrResolvedAddress;
-        if (address == null) break;
-        targets.add(
-          BlocklistTarget(address: address, transport: MessageTransport.xmpp),
-        );
-      case null:
-        break;
-    }
-  }
-  return (xmppChatIds: xmppChatIds, targets: targets);
-}
-
-ComposerRecipientKey _blocklistRecipientKey(Contact target) {
-  final transport = target.configuredTransport;
-  if (target is _MailboxBlockRecipient) {
-    return ComposerRecipientKey('email:${target.mailbox}:${target.address}');
-  }
-  final chatId = target.chatId;
-  if (transport == MessageTransport.xmpp && chatId != null) {
-    return ComposerRecipientKey('xmpp-chat:$chatId');
-  }
-  final address = switch (transport) {
-    MessageTransport.email => normalizedAddressValue(target.resolvedAddress),
-    MessageTransport.xmpp => normalizedAddressKey(target.resolvedAddress),
-    null =>
-      normalizedAddressKey(target.resolvedAddress) ??
-          normalizedAddressValue(target.resolvedAddress),
-  };
-  return ComposerRecipientKey(
-    '${transport?.wireValue ?? 'pending'}:${address ?? target.key}',
-  );
-}
-
-Future<Contact?> _resolveBlocklistTargetTransport(
-  BuildContext context,
-  Contact target,
-  String? selfJid,
-) async {
-  if (target.hasBackingChat) {
-    if (target.chatId == null) return null;
-    if (target.configuredTransport != MessageTransport.email) return target;
-    final mailbox = target.chat!.accountJid;
-    final sender = target.preferredEmailAddress;
-    if (mailbox == null || sender == null) return null;
-    return _MailboxBlockRecipient(sender, mailbox);
-  }
-  final address = target.resolvedAddress;
-  if (address == null || address.isEmpty) return null;
-  final transport =
-      target.configuredTransport ??
-      await _resolveBlocklistAddressTransport(context, address);
-  if (!context.mounted ||
-      transport == null ||
-      (transport.isXmpp && validatedAccountAddress(selfJid) == null)) {
-    return null;
-  }
-  if (transport.isEmail) {
-    final mailbox = await chooseBlockMailbox(context);
-    return mailbox == null ? null : _MailboxBlockRecipient(address, mailbox);
-  }
-  return Contact.address(
-    address: address,
-    transport: transport,
-    shareSignatureEnabled: target.shareSignatureEnabled,
-  );
-}
-
-Future<MessageTransport?> _resolveBlocklistAddressTransport(
-  BuildContext context,
-  String address,
-) async {
-  final endpointConfig = context.read<SettingsCubit>().state.endpointConfig;
-  return resolveAddressTransportChoice(
-    context,
-    address: address,
-    endpointConfig: endpointConfig,
-    hintBehavior: AddressTransportHintBehavior.promptWithHint,
-    choiceTitle: context.l10n.blocklistChooseTarget,
-    choiceMessage: address,
-  );
 }
 
 class BlocklistUnblockAllFab extends StatelessWidget {

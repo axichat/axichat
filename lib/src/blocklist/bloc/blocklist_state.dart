@@ -73,9 +73,30 @@ final class BlocklistTarget extends Equatable {
     required this.address,
     required this.transport,
     this.mailbox,
+    this.xmppAccountJid,
   });
 
   final String? mailbox;
+  final String? xmppAccountJid;
+  BlocklistEntry? coveringEntry(Iterable<BlocklistEntry> entries) {
+    for (final entry in entries) {
+      if (transport != entry.transport) continue;
+      if (transport.isEmail) {
+        if ((entry.isGlobalEmailBlock ||
+                sameNormalizedAddressValue(mailbox, entry.accountJid)) &&
+            sameNormalizedAddressValue(address, entry.address)) {
+          return entry;
+        }
+      } else if (sameBareAddress(xmppAccountJid, entry.accountJid) &&
+          matchingXmppBlockRules(
+            address,
+          ).contains(normalizedBlockJid(entry.address)?.toString())) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
   String get emailRuleId {
     if (mailbox == null) return address;
     final rule = anti_abuse.EmailBlockRule.forMailbox(mailbox, address);
@@ -95,7 +116,7 @@ final class BlocklistTarget extends Equatable {
   }
 
   @override
-  List<Object?> get props => [address, transport, mailbox];
+  List<Object?> get props => [address, transport, mailbox, xmppAccountJid];
 }
 
 enum BlocklistOperationType {
@@ -257,6 +278,19 @@ sealed class BlocklistState extends Equatable {
   );
 
   bool isUpdatingConversation(Chat chat) => switch (this) {
+    BlocklistLoading(:final operation)
+        when operation.type == BlocklistOperationType.blockMany =>
+      operation.targets.any(
+        (target) =>
+            target.matches(
+              address: chat.peerJid,
+              transport: chat.defaultTransport,
+            ) &&
+            (target.transport.isEmail
+                    ? target.mailbox
+                    : target.xmppAccountJid) ==
+                chat.accountJid,
+      ),
     BlocklistLoading(:final operation) when operation.chatIds.isNotEmpty =>
       operation.chatIds.contains(chat.chatId),
     BlocklistLoading(:final operation) when operation.xmppAccountJid != null =>
@@ -272,6 +306,21 @@ sealed class BlocklistState extends Equatable {
 
   bool isUpdatingEntry(BlocklistAddressEntry entry) => switch (this) {
     BlocklistLoading(:final operation) when operation.isUnblockAll => true,
+    BlocklistLoading(:final operation)
+        when operation.type == BlocklistOperationType.blockMany =>
+      entry.entries.any(
+        (item) => operation.targets.any(
+          (target) =>
+              target.matches(
+                address: item.address,
+                transport: item.transport,
+              ) &&
+              (target.transport.isEmail
+                      ? target.mailbox
+                      : target.xmppAccountJid) ==
+                  item.accountJid,
+        ),
+      ),
     BlocklistLoading(:final operation) when entry.hasEmail =>
       operation.targets.any(
         (target) =>
@@ -383,7 +432,11 @@ BlocklistEntry? blocklistEntryForChat({
     return scoped;
   }
   final peer = validatedBareAddress(chat.peerJid);
-  if (peer == null || chat.accountJid == null) return null;
+  if (peer == null ||
+      chat.accountJid == null ||
+      sameBareAddress(peer, chat.accountJid)) {
+    return null;
+  }
   final rules = matchingXmppBlockRules(peer);
   BlocklistEntry? direct;
   for (final entry in entries) {

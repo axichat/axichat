@@ -120,7 +120,7 @@ class DraftComposerView extends StatelessWidget {
   final Set<String> suggestionAddresses;
   final Set<String> suggestionDomains;
   final String? Function(Contact target) recipientAddError;
-  final FutureOr<bool> Function(Contact target) onRecipientAdded;
+  final FutureOr<bool> Function(String address) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;

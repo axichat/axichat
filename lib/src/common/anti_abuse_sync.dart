@@ -12,17 +12,25 @@ final class EmailBlockRule {
   final String? mailbox;
 
   static EmailBlockRule? forMailbox(String? mailbox, String? sender) {
-    final owner = normalizedAddressValue(validatedEmailAddress(mailbox));
+    final owner = validatedMailbox(mailbox);
     final peer = normalizedAddressValue(validatedEmailAddress(sender));
     if (owner == null ||
-        !owner.isValidEmailAddress ||
         peer == null ||
         !peer.isValidEmailAddress ||
-        !isWithinUtf8ByteLimit(owner, maxBytes: syncAddressMaxBytes) ||
         !isWithinUtf8ByteLimit(peer, maxBytes: syncAddressMaxBytes)) {
       return null;
     }
     return EmailBlockRule._(peer, owner);
+  }
+
+  static String? validatedMailbox(String? value) {
+    final address = normalizedAddressValue(validatedEmailAddress(value));
+    if (address == null ||
+        !address.isValidEmailAddress ||
+        !isWithinUtf8ByteLimit(address, maxBytes: syncAddressMaxBytes)) {
+      return null;
+    }
+    return address;
   }
 
   static const mailboxPrefix = 'mailbox ';

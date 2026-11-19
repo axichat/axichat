@@ -1385,7 +1385,8 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
             guests: _guests,
             enabled: widget.enabled,
             tapRegionGroup: widget.tapRegionGroup,
-            onRecipientAdded: (target) => _addGuest(target, field),
+            onRecipientAdded: (target) =>
+                _addGuest(Contact.address(address: target), field),
             onRecipientRemoved: (key) => _removeGuest(key, field),
           ),
           if (field.errorText != null)
@@ -1609,7 +1610,7 @@ class _MeetingRecipientSources extends StatelessWidget {
   final List<ComposerRecipient> guests;
   final bool enabled;
   final Object tapRegionGroup;
-  final bool Function(Contact target) onRecipientAdded;
+  final bool Function(String address) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
 
   @override

@@ -105,6 +105,24 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @blocklistBlockOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Block on'**
+  String get blocklistBlockOn;
+
+  /// No description provided for @blocklistAllMyAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'All my accounts'**
+  String get blocklistAllMyAccounts;
+
+  /// No description provided for @blocklistAddresses.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses'**
+  String get blocklistAddresses;
+
   /// No description provided for @xmppDomainBlockManagement.
   ///
   /// In en, this message translates to:

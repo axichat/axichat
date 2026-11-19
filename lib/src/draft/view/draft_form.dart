@@ -1241,7 +1241,14 @@ class DraftFormState extends State<DraftForm> {
         ).length;
   }
 
-  Future<bool> _handleRecipientAdded(Contact target) async {
+  Future<bool> _handleRecipientAdded(String address) async {
+    final target = Contact.address(
+      address: address,
+      shareSignatureEnabled: context
+          .read<SettingsCubit>()
+          .state
+          .shareTokenSignatureEnabled,
+    );
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||

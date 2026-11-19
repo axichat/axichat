@@ -1165,155 +1165,149 @@ class _ChatSenderActions extends StatelessWidget {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<ChatsCubit, ChatsState>(
-        builder: (context, chats) =>
-            BlocBuilder<BlocklistCubit, BlocklistState>(
-              builder: (context, blocking) {
-                final blockEntry = blocking.entryForConversation(chat);
-                final managementReason = blockEntry?.chatManagementReason(
-                  context.l10n,
-                );
-                final actions = <AxiMenuAction>[
-                  AxiMenuAction(
-                    key: (chat.chatId, 'placement'),
-                    label: chat.isMessageRequest
-                        ? context.l10n.messageRequestMoveToChats
-                        : context.l10n.messageRequestMoveToRequests,
-                    icon: LucideIcons.inbox,
-                    loading: state.requestAcceptanceStatus.isLoading,
-                    enabled:
-                        state.sessionMode.allowsRemoteActivity &&
-                        !state.senderActionPending &&
-                        (chat.isMessageRequest || !chat.savedContact),
-                    disabledReason: chat.savedContact
-                        ? context.l10n.senderContactRequired
-                        : !state.sessionMode.allowsRemoteActivity
-                        ? context.l10n.senderActionUnavailable
-                        : null,
-                    description: chat.savedContact
-                        ? context.l10n.senderContactRequired
-                        : !state.sessionMode.allowsRemoteActivity
-                        ? context.l10n.senderActionUnavailable
-                        : null,
-                    onPressed: () {
-                      onSelected?.call();
-                      context.read<ChatBloc>().add(
-                        ChatRequestAccepted(
-                          chatId: chat.chatId,
-                          placement: chat.isMessageRequest
-                              ? ChatRequestPlacement.chats
-                              : ChatRequestPlacement.requests,
-                        ),
-                      );
-                    },
-                  ),
-                  AxiMenuAction(
-                    key: (chat.chatId, 'contact'),
-                    label: chat.savedContact
-                        ? context.l10n.contactsRemoveContactLabel
-                        : context.l10n.rosterAddTitle,
-                    icon: chat.savedContact
-                        ? LucideIcons.userMinus
-                        : LucideIcons.userPlus,
-                    loading: state.contactAddStatus.isLoading,
-                    enabled:
-                        !state.senderActionPending &&
-                        (chat.savedContact
-                            ? state.canRemoveContact
-                            : state.canAddContact),
-                    disabledReason:
-                        (chat.savedContact
-                            ? state.canRemoveContact
-                            : state.canAddContact)
-                        ? null
-                        : context.l10n.senderActionUnavailable,
-                    description:
-                        (chat.savedContact
-                            ? state.canRemoveContact
-                            : state.canAddContact)
-                        ? null
-                        : context.l10n.senderActionUnavailable,
-                    onPressed: () {
-                      onSelected?.call();
-                      context.read<ChatBloc>().add(
-                        ChatContactChanged(
-                          chatId: chat.chatId,
-                          contact: !chat.savedContact,
-                          failureMessage:
-                              context.l10n.senderContactUpdateFailed,
-                        ),
-                      );
-                    },
-                  ),
-                  if (!inSettings)
-                    AxiMenuAction(
-                      key: (chat.chatId, 'block'),
-                      label: blockEntry != null
-                          ? context.l10n.blocklistUnblock
-                          : context.l10n.blocklistBlock,
-                      icon: LucideIcons.ban,
-                      destructive: blockEntry == null,
-                      loading: blocking.isUpdatingConversation(chat),
-                      enabled:
-                          state.canManageBlock &&
-                          managementReason == null &&
-                          !state.senderActionPending &&
-                          blocking is! BlocklistLoading,
-                      disabledReason:
-                          managementReason ??
-                          (state.canManageBlock
-                              ? null
-                              : context.l10n.senderActionUnavailable),
-                      description:
-                          managementReason ??
-                          (!state.canManageBlock
-                              ? context.l10n.senderActionUnavailable
-                              : chat.defaultTransport.isEmail
-                              ? context.l10n.emailBlockMailboxDescription(
-                                  chat.accountJid!,
-                                )
-                              : null),
-                      onPressed: () async {
-                        onSelected?.call();
-                        await context
-                            .read<BlocklistCubit>()
-                            .setConversationBlocked(
-                              chatId: chat.chatId,
-                              blocked: blockEntry == null,
-                            );
-                      },
+        builder: (context, chats) => BlocBuilder<BlocklistCubit, BlocklistState>(
+          builder: (context, blocking) {
+            final blockEntry = blocking.entryForConversation(chat);
+            final managementReason = blockEntry?.chatManagementReason(
+              context.l10n,
+            );
+            final actions = <AxiMenuAction>[
+              AxiMenuAction(
+                key: (chat.chatId, 'placement'),
+                label: chat.isMessageRequest
+                    ? context.l10n.messageRequestMoveToChats
+                    : context.l10n.messageRequestMoveToRequests,
+                icon: LucideIcons.inbox,
+                loading: state.requestAcceptanceStatus.isLoading,
+                enabled:
+                    state.sessionMode.allowsRemoteActivity &&
+                    !state.senderActionPending &&
+                    (chat.isMessageRequest || !chat.savedContact),
+                disabledReason: chat.savedContact
+                    ? context.l10n.senderContactRequired
+                    : !state.sessionMode.allowsRemoteActivity
+                    ? context.l10n.senderActionUnavailable
+                    : null,
+                description: chat.savedContact
+                    ? context.l10n.senderContactRequired
+                    : !state.sessionMode.allowsRemoteActivity
+                    ? context.l10n.senderActionUnavailable
+                    : null,
+                onPressed: () {
+                  onSelected?.call();
+                  context.read<ChatBloc>().add(
+                    ChatRequestAccepted(
+                      chatId: chat.chatId,
+                      placement: chat.isMessageRequest
+                          ? ChatRequestPlacement.chats
+                          : ChatRequestPlacement.requests,
                     ),
-                ];
-                if (!inSettings) return AxiMenu(actions: actions);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final action in actions)
-                      AxiListButton(
-                        key: ValueKey(action.key),
-                        leading: Icon(
-                          action.icon,
-                          size: context.sizing.iconButtonIconSize,
-                        ),
-                        loading: action.loading,
-                        disabledReason: action.disabledReason,
-                        onPressed: action.enabled && !action.loading
-                            ? action.onPressed
-                            : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(action.label),
-                            if (action.description case final description?)
-                              Text(description, style: context.textTheme.muted),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+                  );
+                },
+              ),
+              AxiMenuAction(
+                key: (chat.chatId, 'contact'),
+                label: chat.savedContact
+                    ? context.l10n.contactsRemoveContactLabel
+                    : context.l10n.rosterAddTitle,
+                icon: chat.savedContact
+                    ? LucideIcons.userMinus
+                    : LucideIcons.userPlus,
+                loading: state.contactAddStatus.isLoading,
+                enabled:
+                    !state.senderActionPending &&
+                    (chat.savedContact
+                        ? state.canRemoveContact
+                        : state.canAddContact),
+                disabledReason:
+                    (chat.savedContact
+                        ? state.canRemoveContact
+                        : state.canAddContact)
+                    ? null
+                    : context.l10n.senderActionUnavailable,
+                description:
+                    (chat.savedContact
+                        ? state.canRemoveContact
+                        : state.canAddContact)
+                    ? null
+                    : context.l10n.senderActionUnavailable,
+                onPressed: () {
+                  onSelected?.call();
+                  context.read<ChatBloc>().add(
+                    ChatContactChanged(
+                      chatId: chat.chatId,
+                      contact: !chat.savedContact,
+                      failureMessage: context.l10n.senderContactUpdateFailed,
+                    ),
+                  );
+                },
+              ),
+              if (!inSettings)
+                AxiMenuAction(
+                  key: (chat.chatId, 'block'),
+                  label: blockEntry != null
+                      ? context.l10n.blocklistUnblock
+                      : context.l10n.blocklistBlock,
+                  icon: LucideIcons.ban,
+                  destructive: blockEntry == null,
+                  loading: blocking.isUpdatingConversation(chat),
+                  enabled:
+                      state.canManageBlock &&
+                      managementReason == null &&
+                      !state.senderActionPending &&
+                      blocking is! BlocklistLoading,
+                  disabledReason:
+                      managementReason ??
+                      (state.canManageBlock
+                          ? null
+                          : context.l10n.senderActionUnavailable),
+                  description:
+                      managementReason ??
+                      (!state.canManageBlock
+                          ? context.l10n.senderActionUnavailable
+                          : chat.accountJid == null
+                          ? null
+                          : '${chat.defaultTransport.menuLabel(context.l10n)} · ${chat.accountJid}'),
+                  onPressed: () async {
+                    onSelected?.call();
+                    await context.read<BlocklistCubit>().setConversationBlocked(
+                      chatId: chat.chatId,
+                      blocked: blockEntry == null,
+                    );
+                  },
+                ),
+            ];
+            if (!inSettings) return AxiMenu(actions: actions);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in actions)
+                  AxiListButton(
+                    key: ValueKey(action.key),
+                    leading: Icon(
+                      action.icon,
+                      size: context.sizing.iconButtonIconSize,
+                    ),
+                    loading: action.loading,
+                    disabledReason: action.disabledReason,
+                    onPressed: action.enabled && !action.loading
+                        ? action.onPressed
+                        : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(action.label),
+                        if (action.description case final description?)
+                          Text(description, style: context.textTheme.muted),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       );
     },
   );
@@ -1359,10 +1353,9 @@ class _ChatBlockControl extends StatelessWidget {
                 ),
                 if (reason != null)
                   Text(reason, style: context.textTheme.muted)
-                else if (chat.defaultTransport.isEmail &&
-                    chat.accountJid != null)
+                else if (chat.accountJid case final account?)
                   Text(
-                    context.l10n.emailBlockMailboxDescription(chat.accountJid!),
+                    '${chat.defaultTransport.menuLabel(context.l10n)} · $account',
                     style: context.textTheme.muted,
                   ),
               ],

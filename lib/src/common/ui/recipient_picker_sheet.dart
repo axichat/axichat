@@ -39,14 +39,16 @@ class RecipientPickerSheet extends StatefulWidget {
     required this.onSubmit,
     this.primaryIconData,
     this.headerLabel,
+    this.dismissLabel,
     this.initialRecipients = const <ComposerRecipient>[],
     this.recipients,
     this.onRecipientsChanged,
     this.maxRecipients,
     this.loading = false,
+    this.editingEnabled = true,
     this.errorText,
     this.chatCandidates,
-    this.useAccountChatTargets = false,
+    this.scopeSelector,
     this.databaseSuggestionAddresses,
     this.chatFilter,
     this.databaseSuggestionFilter,
@@ -59,6 +61,7 @@ class RecipientPickerSheet extends StatefulWidget {
   final Widget title;
   final String primaryLabel;
   final String? headerLabel;
+  final String? dismissLabel;
   final IconData? primaryIconData;
   final VoidCallback onClose;
   final RecipientPickerSubmit onSubmit;
@@ -68,9 +71,10 @@ class RecipientPickerSheet extends StatefulWidget {
   final ValueChanged<List<ComposerRecipient>>? onRecipientsChanged;
   final int? maxRecipients;
   final bool loading;
+  final bool editingEnabled;
   final String? errorText;
   final List<Chat>? chatCandidates;
-  final bool useAccountChatTargets;
+  final Widget? scopeSelector;
   final List<String>? databaseSuggestionAddresses;
   final RecipientPickerChatFilter? chatFilter;
   final RecipientPickerAddressFilter? databaseSuggestionFilter;
@@ -192,7 +196,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
             onPressed: widget.loading
                 ? null
                 : () => closeSheetWithKeyboardDismiss(context, widget.onClose),
-            child: Text(l10n.commonCancel),
+            child: Text(widget.dismissLabel ?? l10n.commonCancel),
           ),
           SizedBox(width: spacing.s),
           AxiButton.primary(
@@ -225,10 +229,9 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   inputError: _showPendingInputError
                       ? l10n.composerPendingRecipientRequired
                       : null,
-                  editingEnabled: !widget.loading,
+                  editingEnabled: !widget.loading && widget.editingEnabled,
                   recipients: _recipients,
                   availableChats: availableChats,
-                  useAccountChatTargets: widget.useAccountChatTargets,
                   rosterItems: rosterItems,
                   databaseSuggestionAddresses: suggestions,
                   selfJid: selfJid,
@@ -243,6 +246,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   tapRegionGroup: _recipientTextInputTapRegionGroup,
                   recipientAddError: widget.recipientAddError,
                 ),
+                ?widget.scopeSelector,
                 if (widget.errorText != null) ...[
                   SizedBox(height: spacing.s),
                   Padding(
@@ -261,8 +265,9 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
     );
   }
 
-  Future<bool> _handleRecipientAdded(Contact target) async {
-    if (widget.loading) return false;
+  Future<bool> _handleRecipientAdded(String address) async {
+    final target = Contact.address(address: address);
+    if (widget.loading || !widget.editingEnabled) return false;
     Contact? resolved = target;
     final resolveRecipient = widget.resolveRecipient;
     if (resolveRecipient != null) {
@@ -272,7 +277,10 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
         context.read<ChatsCubit>().selfJid,
       );
     }
-    if (!mounted || widget.loading || resolved == null) {
+    if (!mounted ||
+        widget.loading ||
+        !widget.editingEnabled ||
+        resolved == null) {
       return false;
     }
     final recipientTarget = resolved;

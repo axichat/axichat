@@ -235,7 +235,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     );
   }
 
-  bool _handleRecipientAdded(Contact target) {
+  bool _handleRecipientAdded(String address) {
+    final target = Contact.address(address: address);
     if (_sendRequest != null) return false;
     if (_recipients.any((recipient) => recipient.key == target.key)) {
       return true;

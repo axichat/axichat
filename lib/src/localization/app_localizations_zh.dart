@@ -9,6 +9,15 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get blocklistBlockOn => '在哪个账号屏蔽';
+
+  @override
+  String get blocklistAllMyAccounts => '我的所有账号';
+
+  @override
+  String get blocklistAddresses => '地址';
+
+  @override
   String xmppDomainBlockManagement(String domain) {
     return '域名 $domain 已被屏蔽。请在“设置 → 屏蔽列表”中管理此规则。';
   }
@@ -10000,6 +10009,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
 
   @override
+  String get blocklistBlockOn => '封鎖帳戶';
+
+  @override
+  String get blocklistAllMyAccounts => '我的所有帳戶';
+
+  @override
+  String get blocklistAddresses => '地址';
+
+  @override
   String xmppDomainBlockManagement(String domain) {
     return '網域 $domain 已被封鎖。請在「設定 → 封鎖清單」中管理此規則。';
   }
@@ -10026,6 +10044,20 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get homeTabNew => '新訊息';
+
+  @override
+  String emailBlockMailboxDescription(String mailbox) {
+    return '適用於 $mailbox。';
+  }
+
+  @override
+  String get emailGlobalBlockManagement => '所有郵箱都已封鎖此寄件者。請在「設定 → 封鎖清單」中管理此規則。';
+
+  @override
+  String get blocklistChooseTarget => '選擇要在哪個帳戶封鎖';
+
+  @override
+  String get blocklistSaveFailed => '伺服器已套用更改，但無法在此裝置上儲存封鎖清單。';
 
   @override
   String get emailBlockAllAccountsDescription => '適用於 Axichat 中所有電郵帳戶的此寄件者。';

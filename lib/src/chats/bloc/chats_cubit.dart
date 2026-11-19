@@ -941,7 +941,16 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<List<ConversationAccountChoice>> conversationAccountChoices({
     required Set<MessageTransport> transports,
     bool forSending = true,
+    Iterable<String> xmppRecipientAddresses = const [],
   }) async {
+    String? roomOwner;
+    for (final peer in xmppRecipientAddresses) {
+      final room = await _xmppService.principalRoomForPeer(peer);
+      if (room != null) {
+        roomOwner = room.accountJid;
+        break;
+      }
+    }
     final xmppAccounts = {
       if (transports.contains(MessageTransport.xmpp))
         for (final account
@@ -957,6 +966,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     };
     final choices = <ConversationAccountChoice>[];
     for (final address in {...xmppAccounts.keys, ...emailAccounts.keys}) {
+      if (roomOwner != null && address != roomOwner) continue;
       final xmpp = xmppAccounts[address];
       final email = emailAccounts[address];
       final ConversationAccountUnavailableReason? reason;
@@ -985,6 +995,9 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<MessageTransport?> knownRecipientTransport(String address) async {
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) return null;
+    if (await _xmppService.principalRoomForPeer(address) != null) {
+      return MessageTransport.xmpp;
+    }
     final contacts = await _xmppService.loadContactDirectorySnapshot();
     for (final contact in contacts) {
       if (contactDirectoryAddressKey(contact.address) != key) continue;

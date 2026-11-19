@@ -482,12 +482,9 @@ class _CalendarAvailabilityShareScreenState
     }
   }
 
-  bool _handleRecipientAdded(Contact target) {
-    if (_sendRequest != null) return false;
-    final Chat? chat = target.chat;
-    if (_lockedChat != null && chat?.chatId != _lockedChat!.chatId) {
-      return false;
-    }
+  bool _handleRecipientAdded(String address) {
+    if (_sendRequest != null || _lockedChat != null) return false;
+    final target = Contact.address(address: address);
     setState(() {
       final existingIndex = _recipients.indexWhere(
         (recipient) => recipient.key == target.key,
@@ -1121,7 +1118,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final bool allowAddressTargets;
   final bool isBusy;
   final T Function<T>() locate;
-  final bool Function(Contact target) onRecipientAdded;
+  final bool Function(String address) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final VoidCallback onBack;
   final VoidCallback onSend;
@@ -1193,7 +1190,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
                   selfIdentity: selfIdentity,
                   latestStatuses: const {},
                   collapsedByDefault: false,
-                  allowAddressTargets: allowAddressTargets,
+                  readOnly: !allowAddressTargets,
                   showSuggestionsWhenEmpty: true,
                   horizontalPadding: 0,
                   tapRegionGroup: tapRegionGroup,

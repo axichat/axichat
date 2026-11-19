@@ -8012,14 +8012,14 @@ class EmailService {
         );
         if (!isCurrent()) return (accounts: accounts, complete: false);
         if (pendingLink == '1') continue;
-        final address = normalizedAddressValue(
+        final address = EmailBlockRule.validatedMailbox(
           await transport.getCoreConfig(
             _deltaAccountAddressConfigKey,
             accountId: accountId,
           ),
         );
         if (!isCurrent()) return (accounts: accounts, complete: false);
-        if (address == null || !address.isValidEmailAddress) {
+        if (address == null) {
           complete = false;
           continue;
         }

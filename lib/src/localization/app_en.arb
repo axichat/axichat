@@ -1,4 +1,7 @@
 {
+  "blocklistBlockOn": "Block on",
+  "blocklistAllMyAccounts": "All my accounts",
+  "blocklistAddresses": "Addresses",
   "xmppDomainBlockManagement": "The domain {domain} is blocked. Manage this rule in Settings → Blocklist.",
   "@xmppDomainBlockManagement": {"placeholders":{"domain":{"type":"String"}}},
   "blocklistManage": "Manage blocking",
