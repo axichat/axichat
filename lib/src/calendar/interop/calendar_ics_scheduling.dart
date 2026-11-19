@@ -13,6 +13,55 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     collection?.timeZone,
   );
 
+  bool Function(DateTime)? recurrenceWallTimeValidator(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) {
+    final source = schedulingTaskStart(task, collection);
+    final zone = source?.tzid?.trim();
+    if (source == null ||
+        source.isAllDay ||
+        source.isFloating ||
+        zone == null ||
+        zone.isEmpty) {
+      return null;
+    }
+    final definition = collection?.timeZones
+        .where((entry) => entry.tzid == zone)
+        .firstOrNull;
+    if (definition != null) {
+      int? year;
+      List<_TimeZoneTransition>? transitions;
+      return (wallTime) {
+        if (year != wallTime.year) {
+          year = wallTime.year;
+          transitions = _timeZoneTransitionsThrough(definition, wallTime);
+        }
+        return transitions?.any((transition) => transition.skips(wallTime)) !=
+            true;
+      };
+    }
+    _initializeTimeZonesIfNeeded();
+    final location = tz.timeZoneDatabase.locations[zone];
+    if (location == null) return null;
+    return (wallTime) {
+      final zoned = tz.TZDateTime(
+        location,
+        wallTime.year,
+        wallTime.month,
+        wallTime.day,
+        wallTime.hour,
+        wallTime.minute,
+        wallTime.second,
+        wallTime.millisecond,
+        wallTime.microsecond,
+      );
+      return zoned.microsecondsSinceEpoch +
+              zoned.timeZoneOffset.inMicroseconds ==
+          wallTime.microsecondsSinceEpoch;
+    };
+  }
+
   CalendarDateTime? schedulingTaskEnd(
     CalendarTask task,
     CalendarCollection? collection,
@@ -1073,10 +1122,7 @@ Duration? _timeZoneOffsetForWallTime(
     }
   }
   if (latest == null) return null;
-  final gap = latest.offset - latest.offsetFrom;
-  return gap > Duration.zero && resolvedWallTime.isBefore(latest.start.add(gap))
-      ? latest.offsetFrom
-      : latest.offset;
+  return latest.skips(resolvedWallTime) ? latest.offsetFrom : latest.offset;
 }
 
 Duration? _timeZoneOffsetForInstant(
@@ -1227,7 +1273,9 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   final task = model.tasks.values.firstOrNull;
   final event = model.dayEvents.values.firstOrNull;
   final start = task?.scheduledTime ?? event?.normalizedStart ?? DateTime.now();
-  final finiteEnd = task?.finiteRecurrenceEnd ?? event?.finiteRecurrenceEnd;
+  final finiteEnd =
+      task?.finiteRecurrenceEndIn(model.collection) ??
+      event?.finiteRecurrenceEnd;
   final windowStart = DateTime.utc(start.year - 1);
   final windowEnd = DateTime.utc(
     finiteEnd?.year ?? (start.year + 100),
@@ -1325,6 +1373,11 @@ final class _TimeZoneTransition {
   final Duration offsetFrom;
 
   DateTime get instant => start.subtract(offsetFrom);
+
+  bool skips(DateTime wallTime) =>
+      offset > offsetFrom &&
+      !wallTime.isBefore(start) &&
+      wallTime.isBefore(start.add(offset - offsetFrom));
 }
 
 void _writeSchedulingEvent(

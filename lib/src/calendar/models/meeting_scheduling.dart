@@ -893,8 +893,14 @@ class MeetingDetails {
       );
       if (wallInstant == null) return null;
       CalendarTask? occurrence = includeOngoing
-          ? task.nextOccurrenceAtOrAfter(wallInstant)
-          : task.nextOccurrenceStartingAtOrAfter(wallInstant);
+          ? task.nextOccurrenceAtOrAfter(
+              wallInstant,
+              collection: canonicalModel?.collection,
+            )
+          : task.nextOccurrenceStartingAtOrAfter(
+              wallInstant,
+              collection: canonicalModel?.collection,
+            );
       while (occurrence != null) {
         final projected = _projectTimedOccurrence(
           task: task,
@@ -913,6 +919,7 @@ class MeetingDetails {
         if (wallStart == null) return null;
         occurrence = task.nextOccurrenceStartingAtOrAfter(
           wallStart.add(const Duration(microseconds: 1)),
+          collection: canonicalModel?.collection,
         );
       }
       return null;
@@ -979,7 +986,11 @@ class MeetingDetails {
       );
       if (wallRangeStart == null || wallRangeEnd == null) return;
       final Iterable<CalendarTask> occurrences = canonicalTask.hasRecurrenceData
-          ? canonicalTask.occurrencesIntersecting(wallRangeStart, wallRangeEnd)
+          ? canonicalTask.occurrencesIntersecting(
+              wallRangeStart,
+              wallRangeEnd,
+              collection: canonicalModel?.collection,
+            )
           : <CalendarTask>[canonicalTask];
       for (final CalendarTask occurrence in occurrences) {
         final projected = _projectTimedOccurrence(

@@ -490,7 +490,7 @@ abstract class CalendarModel with _$CalendarModel {
 
   Iterable<Reminder> remindersAfter(DateTime now) sync* {
     for (final CalendarTask task in tasks.values) {
-      yield* task.reminderInstancesAfter(now);
+      yield* task.reminderInstancesAfter(now, collection: collection);
     }
     for (final DayEvent event in dayEvents.values) {
       yield* event.reminderInstancesAfter(now);
@@ -1769,6 +1769,7 @@ extension CalendarModelX on CalendarModel {
     for (final current in baseTask.occurrencesIntersecting(
       start,
       start.add(const Duration(microseconds: 1)),
+      collection: collection,
     )) {
       if (current.id == taskId) return current;
     }

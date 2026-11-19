@@ -485,8 +485,11 @@ extension CalendarStateExtensions on CalendarState {
     final results = model.tasks.values
         .map(taskWithReminders)
         .expand(
-          (task) =>
-              task.occurrencesIntersecting(normalizedStart, normalizedEnd),
+          (task) => task.occurrencesIntersecting(
+            normalizedStart,
+            normalizedEnd,
+            collection: model.collection,
+          ),
         )
         .toList(growable: false);
 
@@ -820,6 +823,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     for (final CalendarTask candidate in task.occurrencesIntersecting(
       rangeStart,
       rangeEnd,
+      collection: collection,
     )) {
       yield* _dueAlertsForSingleTask(candidate, now);
     }

@@ -3,6 +3,8 @@
 
 import 'package:rrule/rrule.dart' as rrule;
 
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -302,6 +304,7 @@ extension CalendarTaskInstanceX on CalendarTask {
   List<CalendarTask> _additionalOccurrencesThrough(
     DateTime rangeEnd, {
     DateTime? rangeStart,
+    CalendarCollection? collection,
     _OccurrenceOverrideProjection? overrideProjection,
   }) {
     final recurrence = effectiveRecurrence;
@@ -338,6 +341,10 @@ extension CalendarTaskInstanceX on CalendarTask {
         rangeStart: rangeStart,
         rangeEnd: rangeLimit,
         preserveCivilDate: _recurrenceEndUsesCalendarDays,
+        wallTimeExists: const CalendarIcsCodec().recurrenceWallTimeValidator(
+          this,
+          collection,
+        ),
       );
 
       var generatedCount = _baseOccurrenceCount;
@@ -444,8 +451,9 @@ extension CalendarTaskInstanceX on CalendarTask {
 
   List<CalendarTask> occurrencesIntersecting(
     DateTime rangeStart,
-    DateTime rangeEnd,
-  ) {
+    DateTime rangeEnd, {
+    CalendarCollection? collection,
+  }) {
     final instances = <String, CalendarTask>{};
     final _OccurrenceOverrideProjection projection =
         _occurrenceOverrideProjection;
@@ -467,6 +475,7 @@ extension CalendarTaskInstanceX on CalendarTask {
         includeOngoing: true,
       ),
       overrideProjection: projection,
+      collection: collection,
     )) {
       addIfVisible(occurrence);
     }
@@ -505,11 +514,23 @@ extension CalendarTaskInstanceX on CalendarTask {
     return result;
   }
 
-  CalendarTask? nextOccurrenceAtOrAfter(DateTime instant) =>
-      _nextConcreteOccurrence(instant, includeOngoing: true);
+  CalendarTask? nextOccurrenceAtOrAfter(
+    DateTime instant, {
+    CalendarCollection? collection,
+  }) => _nextConcreteOccurrence(
+    instant,
+    includeOngoing: true,
+    collection: collection,
+  );
 
-  CalendarTask? nextOccurrenceStartingAtOrAfter(DateTime instant) =>
-      _nextConcreteOccurrence(instant, includeOngoing: false);
+  CalendarTask? nextOccurrenceStartingAtOrAfter(
+    DateTime instant, {
+    CalendarCollection? collection,
+  }) => _nextConcreteOccurrence(
+    instant,
+    includeOngoing: false,
+    collection: collection,
+  );
 
   DateTime? get _terminalFutureCancellationStart {
     final _OccurrenceOverrideProjection projection =
@@ -537,6 +558,7 @@ extension CalendarTaskInstanceX on CalendarTask {
   CalendarTask? _nextConcreteOccurrence(
     DateTime instant, {
     required bool includeOngoing,
+    CalendarCollection? collection,
   }) {
     if (scheduledTime == null) {
       return null;
@@ -646,6 +668,10 @@ extension CalendarTaskInstanceX on CalendarTask {
       ),
       rangeEnd: rangeEnd,
       preserveCivilDate: _recurrenceEndUsesCalendarDays,
+      wallTimeExists: const CalendarIcsCodec().recurrenceWallTimeValidator(
+        this,
+        collection,
+      ),
     )) {
       generatedCount += 1;
       if (recurrence.count case final int count when generatedCount > count) {
@@ -679,7 +705,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     return result;
   }
 
-  Iterable<CalendarTask> reminderInstancesAfter(DateTime now) sync* {
+  Iterable<CalendarTask> reminderInstancesAfter(
+    DateTime now, {
+    CalendarCollection? collection,
+  }) sync* {
     if (!hasRecurrenceData || scheduledTime == null) {
       if (hasScheduledReminderAfter(now)) {
         yield this;
@@ -695,7 +724,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
     var emitted = 0;
     while (emitted < preferences.maxRecurringInstances) {
-      final CalendarTask? occurrence = nextOccurrenceStartingAtOrAfter(cursor);
+      final CalendarTask? occurrence = nextOccurrenceStartingAtOrAfter(
+        cursor,
+        collection: collection,
+      );
       final DateTime? occurrenceStart = occurrence?.scheduledTime;
       if (occurrence == null || occurrenceStart == null) {
         return;
@@ -714,7 +746,9 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
   }
 
-  DateTime? get finiteRecurrenceEnd {
+  DateTime? get finiteRecurrenceEnd => finiteRecurrenceEndIn(null);
+
+  DateTime? finiteRecurrenceEndIn(CalendarCollection? collection) {
     final DateTime? start = scheduledTime;
     if (start == null) {
       return null;
@@ -748,7 +782,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     final baseOccurrence = baseOccurrenceInstance();
     final occurrences = <CalendarTask>[
       ?baseOccurrence,
-      ..._additionalOccurrencesThrough(rangeEnd),
+      ..._additionalOccurrencesThrough(rangeEnd, collection: collection),
     ];
     DateTime? terminalEnd;
     for (final occurrence in occurrences) {
@@ -913,6 +947,10 @@ extension CalendarTaskInstanceX on CalendarTask {
           : null,
       rangeEnd: lastCandidate,
       preserveCivilDate: _recurrenceEndUsesCalendarDays,
+      wallTimeExists: const CalendarIcsCodec().recurrenceWallTimeValidator(
+        this,
+        null,
+      ),
     )) {
       generatedCount += 1;
       if (recurrence.count case final int count when generatedCount > count) {
@@ -1227,6 +1265,7 @@ Iterable<DateTime> _recurrenceCandidates({
   DateTime? rangeStart,
   required DateTime rangeEnd,
   required bool preserveCivilDate,
+  bool Function(DateTime)? wallTimeExists,
 }) sync* {
   if (rule.frequency == RecurrenceFrequency.none) {
     return;
@@ -1303,6 +1342,9 @@ Iterable<DateTime> _recurrenceCandidates({
         if (validWeekdayIndex % weekdayInterval != 0) {
           continue;
         }
+      }
+      if (wallTimeExists != null && !wallTimeExists(civilCandidate)) {
+        continue;
       }
       final DateTime? candidate = _civilDateTimeInBasis(
         civilCandidate,
