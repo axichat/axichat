@@ -2624,6 +2624,20 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "withdrawn_quote_ids",
+            "getter_name": "withdrawnQuoteIds",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('\\'[]\\'')",
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "ListConverter<String>()",
+              "dart_type_name": "List<String>"
+            }
           }
         ],
         "is_virtual": false,
@@ -4935,7 +4949,7 @@
         "columns": [
           {
             "name": "address",
-            "getter_name": "address",
+            "getter_name": "ruleId",
             "moor_type": "string",
             "nullable": false,
             "customConstraints": null,
@@ -6662,7 +6676,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"draft_replica_values\" (\"item_id\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL, \"actor_id\" TEXT NOT NULL, \"counter\" INTEGER NOT NULL, \"causal_context\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"created_at\" TEXT NOT NULL, \"document\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"publication_state\" TEXT NOT NULL DEFAULT 'pending', \"sync_issue\" TEXT NULL, PRIMARY KEY (\"item_id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"draft_replica_values\" (\"item_id\" TEXT NOT NULL, \"draft_sync_id\" TEXT NOT NULL, \"actor_id\" TEXT NOT NULL, \"counter\" INTEGER NOT NULL, \"causal_context\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"created_at\" TEXT NOT NULL, \"document\" TEXT NULL, \"attachment_metadata_ids\" TEXT NOT NULL DEFAULT '[]', \"publication_state\" TEXT NOT NULL DEFAULT 'pending', \"sync_issue\" TEXT NULL, \"withdrawn_quote_ids\" TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (\"item_id\"));"
         }
       ]
     },
