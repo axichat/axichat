@@ -130,7 +130,8 @@ enum MessageError {
   omemoCompromisedDevice,
   omemoSessionRepairRequired,
   omemoTooManyDevices,
-  omemoPreparationTimedOut;
+  omemoPreparationTimedOut,
+  fileTooLarge;
 
   bool get isNone => this == none;
 
@@ -260,6 +261,7 @@ extension MessageErrorLocalization on MessageError {
     MessageError.invalidEnvelope => l10n.messageErrorInvalidEnvelope,
     MessageError.fileDownloadFailure => l10n.messageErrorFileDownloadFailure,
     MessageError.fileUploadFailure => l10n.messageErrorFileUploadFailure,
+    MessageError.fileTooLarge => l10n.chatAttachmentTooLargeMessageDefault,
     MessageError.fileDecryptionFailure =>
       l10n.messageErrorFileDecryptionFailure,
     MessageError.fileEncryptionFailure =>

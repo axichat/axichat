@@ -10628,7 +10628,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               },
             );
           } else {
-            networkUpload = await _messageService.sendAttachment(
+            String? targetMessageId;
+            final uploaded = await _messageService.sendAttachment(
               chatId: chatId,
               subject: !separateText && index == 0 ? subject : null,
               attachment: separateText
@@ -10641,10 +10642,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               attachmentOrder: index,
               upload: networkUpload,
               onLocalMessageStored: (messageId) {
+                targetMessageId = messageId;
                 storedMessageId = messageId;
                 onLocalMessageStored?.call(messageId);
               },
             );
+            if (uploaded == null) {
+              final id = targetMessageId;
+              final stored = id == null
+                  ? null
+                  : await _messageService.loadMessageByStanzaId(
+                      id,
+                      chatId: chatId,
+                    );
+              throw XmppMessageException(stored?.error);
+            }
+            networkUpload = uploaded;
           }
           successfulAttachmentCounts[chatId] =
               (successfulAttachmentCounts[chatId] ?? 0) + 1;
@@ -10751,8 +10764,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         error is XmppUploadNotSupportedException) {
       return ChatMessageKey.chatComposerFileUploadUnavailable;
     }
-    if (error is XmppFileTooBigException ||
-        error is XmppUploadMisconfiguredException) {
+    if (error is XmppFileTooBigException) {
+      return ChatMessageKey.chatAttachmentTooLargeMessageDefault;
+    }
+    if (error is XmppUploadMisconfiguredException) {
       return ChatMessageKey.messageErrorFileUploadFailure;
     }
     return ChatMessageKey.chatAttachmentSendFailed;
@@ -11427,6 +11442,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ChatMessageKey.messageErrorFileDownloadFailure,
     MessageError.fileUploadFailure =>
       ChatMessageKey.messageErrorFileUploadFailure,
+    MessageError.fileTooLarge =>
+      ChatMessageKey.chatAttachmentTooLargeMessageDefault,
     MessageError.fileDecryptionFailure =>
       ChatMessageKey.messageErrorFileDecryptionFailure,
     MessageError.fileEncryptionFailure =>

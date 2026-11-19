@@ -46,6 +46,7 @@ enum ChatMessageKey {
   chatComposerEmptyMessage,
   chatComposerEmailUnavailable,
   chatComposerFileUploadUnavailable,
+  chatAttachmentTooLargeMessageDefault,
   chatComposerSelectRecipient,
   chatComposerEmailRecipientUnavailable,
   chatComposerAttachmentBundleFailed,
@@ -190,6 +191,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
       l10n.chatComposerEmailUnavailable,
     ChatMessageKey.chatComposerFileUploadUnavailable =>
       l10n.chatComposerFileUploadUnavailable,
+    ChatMessageKey.chatAttachmentTooLargeMessageDefault =>
+      l10n.chatAttachmentTooLargeMessageDefault,
     ChatMessageKey.chatComposerSelectRecipient =>
       l10n.chatComposerSelectRecipient,
     ChatMessageKey.chatComposerEmailRecipientUnavailable =>

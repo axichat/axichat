@@ -1365,6 +1365,18 @@ class XmppUploadHeader {
   final String value;
 }
 
+final class XmppUploadSlot {
+  const XmppUploadSlot({
+    required this.putUrl,
+    required this.getUrl,
+    this.headers = const [],
+  });
+
+  final String putUrl;
+  final String getUrl;
+  final List<XmppUploadHeader> headers;
+}
+
 enum _MessageCollectionSyncDecision { applyRemote, publishLocal, skip }
 
 enum _LinkMediaProbeMethod { head, get }
@@ -1420,11 +1432,465 @@ List<mox.XmppManagerBase> buildDirectMessageManagers() => <mox.XmppManagerBase>[
   mox.MessageProcessingHintManager(),
   mox.EmeManager(),
   mox.OOBManager(),
-  mox.HttpFileUploadManager(),
+  XmppHttpFileUploadManager(),
   mox.FileUploadNotificationManager(),
   mox.SFSManager(),
   OutboundXmlSanitizerManager(),
 ];
+
+final class _PendingUploadIq implements mox.StanzaHandlerExtension {
+  _PendingUploadIq(this.destination, this.elapsed, this.limit);
+
+  final mox.JID destination;
+  final Stopwatch elapsed;
+  final Duration limit;
+  final response = Completer<mox.Stanza?>();
+
+  bool get isActive => !response.isCompleted && elapsed.elapsed < limit;
+}
+
+class XmppHttpFileUploadManager extends mox.XmppManagerBase {
+  XmppHttpFileUploadManager() : super(mox.httpFileUploadManager);
+
+  Completer<void> _streamReady = Completer<void>();
+  mox.StreamNegotiationsDoneEvent? _streamNegotiation;
+  Future<({mox.JID jid, int? maxBytes})?>? _serviceDiscovery;
+  final _pendingIqs = <String, _PendingUploadIq>{};
+  static const _serviceDiscoveryTimeout = Duration(minutes: 1);
+  static const _maxSlotHeaders = 64;
+  static final _headerNewlines = RegExp(r'[\r\n]');
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.StreamNegotiationsDoneEvent) {
+      _streamNegotiation = event;
+      if (!event.resumed) {
+        _serviceDiscovery = null;
+        _cancelPendingIqs();
+      }
+    } else if (event is mox.ConnectionStateChangedEvent) {
+      if (event.state == mox.XmppConnectionState.connected) {
+        if (_streamNegotiation != null && !_streamReady.isCompleted) {
+          _streamReady.complete();
+        }
+      } else {
+        _streamNegotiation = null;
+        if (_streamReady.isCompleted) _streamReady = Completer<void>();
+        _cancelPendingIqs();
+      }
+    } else if (event is mox.StanzaSendingCancelledEvent) {
+      _pendingIqs.remove(event.data.stanza.id)?.response.complete(null);
+    }
+  }
+
+  @override
+  List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
+    mox.StanzaHandler(stanzaTag: 'iq', callback: _handleIqResponse),
+  ];
+
+  @override
+  List<mox.StanzaHandler> getOutgoingPreStanzaHandlers() => [
+    mox.StanzaHandler(
+      stanzaTag: 'iq',
+      priority: -0x80000000,
+      callback: (_, state) async {
+        if (state.extensions.get<_PendingUploadIq>()?.isActive == false) {
+          state.cancel = true;
+        }
+        return state;
+      },
+    ),
+  ];
+
+  Future<mox.StanzaHandlerData> _handleIqResponse(
+    mox.Stanza iq,
+    mox.StanzaHandlerData state,
+  ) async {
+    if (iq.type != 'result' && iq.type != 'error') return state;
+    final pending = _pendingIqs[iq.id];
+    if (pending == null ||
+        !pending.isActive ||
+        parseJid(iq.from) != pending.destination) {
+      return state;
+    }
+    final account = getAttributes().getConnectionSettings().jid.toBare();
+    if (iq.to != null && parseJid(iq.to)?.toBare() != account) return state;
+    _pendingIqs.remove(iq.id);
+    pending.response.complete(iq);
+    return state..done = true;
+  }
+
+  void _cancelPendingIqs() {
+    for (final pending in _pendingIqs.values) {
+      pending.response.complete(null);
+    }
+    _pendingIqs.clear();
+  }
+
+  Future<mox.Stanza> _requestIq({
+    required mox.JID destination,
+    required mox.XMLNode query,
+    required Completer<void> stream,
+    required Stopwatch elapsed,
+    Duration limit = _httpUploadSlotTimeout,
+  }) async {
+    if (!stream.isCompleted || !identical(_streamReady, stream)) {
+      throw XmppUploadUnavailableException();
+    }
+    final id = uuid.v4();
+    final timeout = _remainingUploadTime(elapsed, limit);
+    final pending = _PendingUploadIq(destination, elapsed, limit);
+    _pendingIqs[id] = pending;
+    try {
+      final send = getAttributes().sendStanza(
+        mox.StanzaDetails(
+          mox.Stanza.iq(
+            id: id,
+            to: destination.toString(),
+            type: 'get',
+            children: [query],
+          ),
+          awaitable: false,
+          extensions: mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+            pending,
+          ]),
+          shouldEncrypt: false,
+        ),
+      );
+      final results = await Future.wait<mox.XMLNode?>([
+        send,
+        pending.response.future,
+      ], eagerError: true).timeout(timeout);
+      final iq = results.last;
+      if (iq is! mox.Stanza || !identical(_streamReady, stream)) {
+        throw XmppUploadUnavailableException();
+      }
+      return iq;
+    } finally {
+      _pendingIqs.remove(id)?.response.complete(null);
+    }
+  }
+
+  @override
+  Future<bool> isSupported() async {
+    final elapsed = Stopwatch()..start();
+    try {
+      await _waitForReadyStream(elapsed);
+      final remaining = _remainingUploadTime(elapsed);
+      final discovery = _discoverForStream();
+      final service = await discovery.timeout(remaining);
+      return service != null &&
+          _streamReady.isCompleted &&
+          identical(_serviceDiscovery, discovery);
+    } on XmppUploadUnavailableException {
+      return false;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  Future<XmppUploadSlot> requestUploadSlot(
+    String filename,
+    int sizeBytes, {
+    String? contentType,
+  }) async {
+    final elapsed = Stopwatch()..start();
+    await _waitForReadyStream(elapsed);
+    final discoveryDeadline = _remainingUploadTime(elapsed);
+    final discovery = _discoverForStream();
+    final service = await discovery.timeout(discoveryDeadline);
+    await _waitForReadyStream(elapsed);
+    if (!identical(_serviceDiscovery, discovery)) {
+      throw XmppUploadUnavailableException();
+    }
+    if (service == null) throw XmppUploadNotSupportedException();
+    final maxBytes = service.maxBytes;
+    if (maxBytes != null && sizeBytes > maxBytes) {
+      throw XmppFileTooBigException(maxBytes);
+    }
+    final response = await _requestIq(
+      destination: service.jid,
+      query: mox.XMLNode.xmlns(
+        tag: 'request',
+        xmlns: mox.httpFileUploadXmlns,
+        attributes: {
+          'filename': filename,
+          'size': sizeBytes.toString(),
+          'content-type': ?contentType,
+        },
+      ),
+      stream: _streamReady,
+      elapsed: elapsed,
+    );
+    if (!identical(_serviceDiscovery, discovery)) {
+      throw XmppUploadUnavailableException();
+    }
+    if (response.type == 'error') throw _slotError(response);
+
+    return _parseUploadSlot(response);
+  }
+
+  XmppMessageException _slotError(mox.Stanza response) {
+    final error = _childrenInNamespace(
+      response,
+      'error',
+      mox.stanzaXmlns,
+    ).singleOrNull;
+    if (error == null ||
+        _childrenInNamespace(error, 'not-acceptable', mox.fullStanzaXmlns, [
+          response,
+        ]).isEmpty) {
+      return XmppUploadUnavailableException();
+    }
+    const namespace = mox.httpFileUploadXmlns;
+    final tooLarge = _childrenInNamespace(error, 'file-too-large', namespace, [
+      response,
+    ]).singleOrNull;
+    if (tooLarge == null) return XmppUploadUnavailableException();
+    final limit = _childrenInNamespace(tooLarge, 'max-file-size', namespace, [
+      error,
+      response,
+    ]).singleOrNull;
+    final maxBytes = int.tryParse(limit?.innerText().trim() ?? '', radix: 10);
+    return XmppFileTooBigException(
+      maxBytes != null && maxBytes >= 0 ? maxBytes : null,
+    );
+  }
+
+  Duration _remainingUploadTime(
+    Stopwatch elapsed, [
+    Duration limit = _httpUploadSlotTimeout,
+  ]) {
+    final remaining = limit - elapsed.elapsed;
+    if (remaining <= Duration.zero) {
+      throw TimeoutException('HTTP upload slot deadline elapsed.');
+    }
+    return remaining;
+  }
+
+  Future<void> _waitForReadyStream(Stopwatch elapsed) async {
+    final ready = _streamReady;
+    await ready.future.timeout(_remainingUploadTime(elapsed));
+    if (!identical(_streamReady, ready)) throw XmppUploadUnavailableException();
+  }
+
+  Future<({mox.JID jid, int? maxBytes})?> _discoverForStream() {
+    final active = _serviceDiscovery;
+    if (active != null) return active;
+    late final Future<({mox.JID jid, int? maxBytes})?> discovery;
+    discovery = _discoverService(_streamReady).onError<Exception>((
+      error,
+      stackTrace,
+    ) {
+      if (identical(_serviceDiscovery, discovery)) _serviceDiscovery = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+    return _serviceDiscovery = discovery;
+  }
+
+  Future<({mox.JID jid, int? maxBytes})?> _discoverService(
+    Completer<void> stream,
+  ) async {
+    final elapsed = Stopwatch()..start();
+    final domain = getAttributes().getConnectionSettings().jid.toDomain();
+    final server = await _queryUploadSupport(domain, stream, elapsed);
+    if (server != null && server.supported) {
+      return (jid: domain, maxBytes: server.maxBytes);
+    }
+
+    final response = await _requestIq(
+      destination: domain,
+      query: mox.XMLNode.xmlns(tag: 'query', xmlns: mox.discoItemsXmlns),
+      stream: stream,
+      elapsed: elapsed,
+      limit: _serviceDiscoveryTimeout,
+    );
+    final items = _childrenInNamespace(
+      response,
+      'query',
+      mox.discoItemsXmlns,
+    ).singleOrNull;
+    if (response.type != 'result' || items == null) {
+      throw XmppUploadUnavailableException();
+    }
+    final queried = <mox.JID>{domain};
+    final entries = _childrenInNamespace(items, 'item', mox.discoItemsXmlns, [
+      response,
+    ]);
+    var complete = server != null;
+    for (final item in entries) {
+      final rawJid = item.attributes['jid'];
+      final jid = rawJid is String ? parseJid(rawJid) : null;
+      if (jid == null || jid.domain.isEmpty) {
+        complete = false;
+        continue;
+      }
+      if (!queried.add(jid)) continue;
+      final info = await _queryUploadSupport(jid, stream, elapsed);
+      if (info == null) {
+        complete = false;
+      } else if (info.supported) {
+        return (jid: jid, maxBytes: info.maxBytes);
+      }
+    }
+    if (!complete) throw XmppUploadUnavailableException();
+    final pages = _childrenInNamespace(items, 'set', mox.rsmXmlns, [response]);
+    if (pages.isNotEmpty) {
+      final page = pages.singleOrNull;
+      if (page == null) throw XmppUploadUnavailableException();
+      final count = _childrenInNamespace(page, 'count', mox.rsmXmlns, [
+        items,
+        response,
+      ]).singleOrNull;
+      final first = _childrenInNamespace(page, 'first', mox.rsmXmlns, [
+        items,
+        response,
+      ]).firstOrNull;
+      final index = first?.attributes['index'];
+      if (int.tryParse(count?.innerText().trim() ?? '', radix: 10) !=
+              entries.length ||
+          (index != null && int.tryParse(index.toString(), radix: 10) != 0)) {
+        throw XmppUploadUnavailableException();
+      }
+    }
+    return null;
+  }
+
+  Future<({bool supported, int? maxBytes})?> _queryUploadSupport(
+    mox.JID jid,
+    Completer<void> stream,
+    Stopwatch elapsed,
+  ) async {
+    const namespace = mox.discoInfoXmlns;
+    final response = await _requestIq(
+      destination: jid,
+      query: mox.XMLNode.xmlns(tag: 'query', xmlns: namespace),
+      stream: stream,
+      elapsed: elapsed,
+      limit: _serviceDiscoveryTimeout,
+    );
+    if (response.type != 'result') return null;
+    final query = _childrenInNamespace(
+      response,
+      'query',
+      namespace,
+    ).singleOrNull;
+    if (query == null) return null;
+    final identities = _childrenInNamespace(query, 'identity', namespace, [
+      response,
+    ]);
+    final features = _childrenInNamespace(query, 'feature', namespace, [
+      response,
+    ]);
+    if (!identities.any(
+          (identity) =>
+              identity.attributes['category'] == 'store' &&
+              identity.attributes['type'] == 'file',
+        ) ||
+        !features.any(
+          (feature) => feature.attributes['var'] == mox.httpFileUploadXmlns,
+        )) {
+      bool missingAttribute(mox.XMLNode node, String name) {
+        final value = node.attributes[name];
+        return value is! String || value.trim().isEmpty;
+      }
+
+      if (identities.isEmpty ||
+          features.isEmpty ||
+          identities.any(
+            (identity) =>
+                missingAttribute(identity, 'category') ||
+                missingAttribute(identity, 'type'),
+          ) ||
+          features.any((feature) => missingAttribute(feature, 'var'))) {
+        return null;
+      }
+      return (supported: false, maxBytes: null);
+    }
+    final maxSize = query
+        .findTags('x', xmlns: mox.dataFormsXmlns)
+        .expand((form) => form.findTags('field'))
+        .where((field) => field.attributes['var'] == 'max-file-size')
+        .expand((field) => field.findTags('value'))
+        .firstOrNull;
+    return (
+      supported: true,
+      maxBytes: maxSize == null ? null : int.tryParse(maxSize.innerText()),
+    );
+  }
+
+  XmppUploadSlot _parseUploadSlot(mox.XMLNode response) {
+    const namespace = mox.httpFileUploadXmlns;
+    final slot = _childrenInNamespace(response, 'slot', namespace).singleOrNull;
+    if (slot == null) throw XmppUploadMisconfiguredException();
+    final put = _childrenInNamespace(slot, 'put', namespace, [
+      response,
+    ]).singleOrNull;
+    final get = _childrenInNamespace(slot, 'get', namespace, [
+      response,
+    ]).singleOrNull;
+    final putUrl = put?.attributes['url'];
+    final getUrl = get?.attributes['url'];
+    if (put == null || putUrl is! String || getUrl is! String) {
+      throw XmppUploadMisconfiguredException();
+    }
+    if (put.children.length > _maxSlotHeaders) {
+      throw XmppUploadMisconfiguredException(
+        'Upload slot has too many headers.',
+      );
+    }
+
+    final headers = <XmppUploadHeader>[];
+    for (final header in _childrenInNamespace(put, 'header', namespace, [
+      slot,
+      response,
+    ])) {
+      final rawName = header.attributes['name'];
+      if (rawName is! String) continue;
+      final name = rawName.replaceAll(_headerNewlines, '');
+      if (!_allowedHttpUploadPutHeaders.contains(name.toLowerCase())) continue;
+      headers.add(
+        XmppUploadHeader(
+          name: name,
+          value: header.innerText().replaceAll(_headerNewlines, ''),
+        ),
+      );
+    }
+    return XmppUploadSlot(
+      putUrl: putUrl,
+      getUrl: getUrl,
+      headers: List.unmodifiable(headers),
+    );
+  }
+
+  Iterable<mox.XMLNode> _childrenInNamespace(
+    mox.XMLNode parent,
+    String localName,
+    String namespace, [
+    List<mox.XMLNode> ancestors = const [],
+  ]) sync* {
+    for (final child in parent.children) {
+      final separator = child.tag.indexOf(':');
+      if (separator == 0 || child.tag.substring(separator + 1) != localName) {
+        continue;
+      }
+      final declaration = separator < 0
+          ? 'xmlns'
+          : 'xmlns:${child.tag.substring(0, separator)}';
+      final scope = [
+        child,
+        parent,
+        ...ancestors,
+      ].where((scope) => scope.attributes.containsKey(declaration)).firstOrNull;
+      final xmlns = scope == null && separator < 0
+          ? mox.stanzaXmlns
+          : scope?.attributes[declaration];
+      if (xmlns == namespace) {
+        yield child;
+      }
+    }
+  }
+}
 
 final class _XmppChatSendContext {
   const _XmppChatSendContext({required this.chat, required this.connection});
@@ -11428,6 +11894,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             encryptForLegacyOmemo: encryptUploadForLegacyOmemo,
             encryptionProtocol: resolvedEncryptionProtocol,
           );
+    } on XmppFileTooBigException {
+      if (shouldStore) {
+        await _dbOp<XmppDatabase>(
+          (db) => db.saveMessageError(
+            messageId: message.stanzaID,
+            error: MessageError.fileTooLarge,
+            chatId: message.chatId,
+          ),
+        );
+      }
+      rethrow;
     } on XmppException {
       if (shouldStore) {
         await _dbOp<XmppDatabase>(
@@ -11567,7 +12044,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool encryptForLegacyOmemo = false,
     EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
   }) async {
-    final uploadManager = connection.getManager<mox.HttpFileUploadManager>();
+    final uploadManager = connection.getManager<XmppHttpFileUploadManager>();
     if (uploadManager == null) {
       _log.warning('HTTP upload manager unavailable; ensure it is registered.');
       throw XmppMessageException();
@@ -11699,18 +12176,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             ? mox.sfsEncryptionAes256GcmNoPaddingXmlns
             : null,
       );
-      final headers = slot.headers
-          .map(
-            (header) =>
-                XmppUploadHeader(name: header.name, value: header.value),
-          )
-          .toList(growable: false);
       retainTemporaryFile = temporaryFile;
       return XmppAttachmentUpload._(
         metadata: metadata,
         getUrl: getUrl,
         putUrl: slot.putUrl,
-        headers: headers,
+        headers: slot.headers,
         contentType: contentType,
         sizeBytes: uploadSize,
         file: uploadFile,
@@ -11767,22 +12238,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     _log.fine(_attachmentUploadStartLog);
     try {
-      await _uploadFileToSlot(
-        _UploadSlot(
-          getUrl: upload.getUrl,
-          putUrl: upload._putUrl,
-          headers: upload._headers
-              .map(
-                (header) =>
-                    _UploadSlotHeader(name: header.name, value: header.value),
-              )
-              .toList(growable: false),
-        ),
-        upload._file,
-        sizeBytes: upload._sizeBytes,
-        putUrl: upload._putUrl,
-        contentType: upload._contentType,
-      );
+      await _uploadFileToSlot(upload);
       _log.fine(_attachmentUploadCompleteLog);
     } catch (error, stackTrace) {
       _log.warning(_attachmentUploadFailedLog, error, stackTrace);
@@ -11820,37 +12276,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     ]);
   }
 
-  Future<_UploadSlot> _requestHttpUploadSlot({
-    required mox.HttpFileUploadManager uploadManager,
+  Future<XmppUploadSlot> _requestHttpUploadSlot({
+    required XmppHttpFileUploadManager uploadManager,
     required String filename,
     required int sizeBytes,
     required String contentType,
   }) async {
     try {
       _log.fine(_uploadSlotRequestLog);
-      final result = await uploadManager
-          .requestUploadSlot(filename, sizeBytes, contentType: contentType)
-          .timeout(_httpUploadSlotTimeout);
-      if (result.isType<mox.FileTooBigError>()) {
-        throw XmppFileTooBigException(null);
-      }
-      if (!result.isType<mox.HttpFileUploadSlot>()) {
-        throw XmppUploadUnavailableException();
-      }
-      final slot = result.get<mox.HttpFileUploadSlot>();
+      final slot = await uploadManager.requestUploadSlot(
+        filename,
+        sizeBytes,
+        contentType: contentType,
+      );
       await _validateHttpUploadSlotUrls(
         putUrl: slot.putUrl,
         getUrl: slot.getUrl,
       );
-      return _UploadSlot(
-        getUrl: slot.getUrl,
-        putUrl: slot.putUrl,
-        headers: slot.headers.entries
-            .map(
-              (entry) => _UploadSlotHeader(name: entry.key, value: entry.value),
-            )
-            .toList(growable: false),
-      );
+      return slot;
     } on TimeoutException {
       _log.warning(
         'HTTP upload slot request timed out after '
@@ -11919,38 +12362,45 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> _uploadFileToSlot(
-    _UploadSlot slot,
-    File file, {
-    int? sizeBytes,
-    required String putUrl,
-    required String contentType,
-  }) async {
+  Future<void> _uploadFileToSlot(XmppAttachmentUpload upload) async {
     final client = HttpClient()..connectionTimeout = _httpUploadPutTimeout;
-    final uploadLength = sizeBytes ?? await file.length();
+    final uploadLength = upload._sizeBytes;
     final stopwatch = Stopwatch()..start();
-    final uri = Uri.parse(putUrl);
+    final uri = Uri.parse(upload._putUrl);
     try {
       final request = await client.openUrl('PUT', uri)
         ..followRedirects = false
         ..maxRedirects = 0;
-      for (final header in slot.headers) {
-        request.headers.add(header.name, header.value);
+      final expiresValues = <String>[];
+      try {
+        for (final header in upload._headers) {
+          request.headers
+            ..add(header.name, header.value)
+            ..noFolding(header.name);
+          if (header.name.toLowerCase() == HttpHeaders.expiresHeader) {
+            expiresValues.add(header.value);
+          }
+        }
+      } on FormatException {
+        request.abort();
+        throw XmppUploadMisconfiguredException('Invalid HTTP upload header.');
       }
-      final hasContentTypeHeader = slot.headers.any(
-        (header) => header.name.toLowerCase() == HttpHeaders.contentTypeHeader,
-      );
-      if (!hasContentTypeHeader) {
-        request.headers.contentType = ContentType.parse(contentType);
+      if (expiresValues.length > 1) {
+        request.headers.forEach((name, values) {
+          if (name == HttpHeaders.expiresHeader) {
+            values.replaceRange(0, values.length, expiresValues);
+          }
+        });
       }
+      request.headers.contentType = ContentType.parse(upload._contentType);
       request.headers.contentLength = uploadLength;
       final safeHeaders = <String>{
-        ...slot.headers
+        ...upload._headers
             .map((header) => header.name.toLowerCase())
             .where(_safeHttpUploadLogHeaders.contains),
         ..._safeHttpUploadLogHeaders,
       }.toList()..sort();
-      final redactedHeaders = slot.headers
+      final redactedHeaders = upload._headers
           .where(
             (header) =>
                 !_safeHttpUploadLogHeaders.contains(header.name.toLowerCase()),
@@ -11963,7 +12413,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'HTTP upload PUT started len=$uploadLength '
         'headers=${safeHeaders.join(',')}$headerSuffix',
       );
-      await file.openRead().timeout(_httpUploadPutTimeout).forEach(request.add);
+      await upload._file
+          .openRead()
+          .timeout(_httpUploadPutTimeout)
+          .forEach(request.add);
       _log.finer(
         'HTTP upload PUT stream sent in ${stopwatch.elapsedMilliseconds}ms '
         'len=$uploadLength',
@@ -21444,43 +21897,6 @@ final class _AttachmentCacheEntry {
   final File file;
   final int sizeBytes;
   final DateTime lastModified;
-}
-
-class _UploadSlot {
-  _UploadSlot({
-    required this.getUrl,
-    required this.putUrl,
-    List<_UploadSlotHeader>? headers,
-  }) : headers = headers ?? const [];
-
-  // ignore: unused_element
-  factory _UploadSlot.fromMox(mox.HttpFileUploadSlot slot) {
-    return _UploadSlot(
-      getUrl: slot.getUrl.toString(),
-      putUrl: slot.putUrl.toString(),
-      headers: slot.headers.entries
-          .map(
-            (entry) => _UploadSlotHeader(name: entry.key, value: entry.value),
-          )
-          .where(
-            (header) => _allowedHttpUploadPutHeaders.contains(
-              header.name.toLowerCase(),
-            ),
-          )
-          .toList(growable: false),
-    );
-  }
-
-  final String getUrl;
-  final String putUrl;
-  final List<_UploadSlotHeader> headers;
-}
-
-class _UploadSlotHeader {
-  const _UploadSlotHeader({required this.name, required this.value});
-
-  final String name;
-  final String value;
 }
 
 class _PendingInboundReaction {
