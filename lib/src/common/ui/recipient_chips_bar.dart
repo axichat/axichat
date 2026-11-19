@@ -830,7 +830,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             (target) =>
                 sameNormalizedAddressValue(target.composeAddress, trimmed),
           );
-      if (widget.useAccountChatTargets && matches.length > 1) return false;
+      if (widget.useAccountChatTargets && matches.isNotEmpty) {
+        if (matches.length > 1) return false;
+        return _handleRecipientAdded(matches.single);
+      }
       for (final target in matches) {
         if (target.chat == null) return _handleRecipientAdded(target);
       }

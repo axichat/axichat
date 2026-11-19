@@ -225,13 +225,14 @@ class XmppPresenceManager extends mox.PresenceManager {
           return state;
         }
 
-        final from = mox.JID.fromString(stanza.from!).toBare();
+        final sender = mox.JID.fromString(stanza.from!);
+        final from = sender.toBare();
         final stanzaType = stanza.type;
         _log.info(
           'Incoming presence from: ${from.toString()} '
           'type: ${stanzaType ?? 'available'}',
         );
-        if (await owner._isBlockedPresenceSender(from)) {
+        if (await owner._isBlockedPresenceSender(sender)) {
           state.done = true;
           return state;
         }

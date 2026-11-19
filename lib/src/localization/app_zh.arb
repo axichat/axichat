@@ -1,4 +1,6 @@
 {
+  "xmppDomainBlockManagement": "域名 {domain} 已被屏蔽。请在“设置 → 屏蔽列表”中管理此规则。",
+  "blocklistManage": "管理屏蔽",
   "emailBlockRuleRemoved": "已移除对 {address} 的屏蔽（{scope}）。",
   "emailBlockRuleRemovedStillBlocked": "已移除对 {address} 的屏蔽（{scope}）。仍在以下账户中屏蔽此发件人：{remaining}。",
   "emailInternetMessageIdLabel": "Message-ID",

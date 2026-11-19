@@ -692,9 +692,6 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (actionEpoch != _xmppService.lifecycleEpoch) {
       return EmailCoreBlockStateResult.superseded;
     }
-    if (!rule.sender.isValidEmailAddress) {
-      return EmailCoreBlockStateResult.applied;
-    }
     return _applyEmailBlocklistCoreState(address: rule.id, blocked: false);
   }
 
@@ -809,6 +806,11 @@ class BlocklistCubit extends Cubit<BlocklistState>
     required String address,
     required bool blocked,
   }) async {
+    final rule = anti_abuse.EmailBlockRule.fromId(address);
+    if (rule == null) throw const EmailServiceMissingAddressException();
+    if (!blocked && !rule.sender.isValidEmailAddress) {
+      return EmailCoreBlockStateResult.applied;
+    }
     final emailService = _emailService;
     if (emailService == null) {
       return EmailCoreBlockStateResult.deferred;

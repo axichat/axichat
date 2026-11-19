@@ -20,6 +20,18 @@ class BlocklistEntry {
 
   bool get isGlobalEmailBlock => isEmail && accountJid == null;
 
+  bool get isXmppDomainBlock {
+    if (!isXmpp) return false;
+    final jid = normalizedBlockJid(address);
+    return jid != null && jid.local.isEmpty && jid.resource.isEmpty;
+  }
+
+  String? chatManagementReason(AppLocalizations l10n) {
+    if (isGlobalEmailBlock) return l10n.emailGlobalBlockManagement;
+    if (isXmppDomainBlock) return l10n.xmppDomainBlockManagement(address);
+    return null;
+  }
+
   bool get isEmail => transport.isEmail;
 
   bool get isXmpp => transport.isXmpp;
@@ -325,13 +337,19 @@ List<BlocklistEntry> blocklistEntriesForAddress({
   required String address,
   required Iterable<BlocklistEntry> entries,
   required String? principalJid,
+  bool includeXmppDomain = false,
 }) {
+  final rules = includeXmppDomain
+      ? matchingXmppBlockRules(address)
+      : const <String>{};
   return entries
       .where(
         (entry) =>
             (entry.isEmail ||
                 sameBareAddress(entry.accountJid, principalJid)) &&
-            entry.matchesAddress(address),
+            (entry.matchesAddress(address) ||
+                (entry.isXmppDomainBlock &&
+                    rules.contains(normalizedBlockJid(entry.address)?.domain))),
       )
       .toList(growable: false);
 }
@@ -364,19 +382,19 @@ BlocklistEntry? blocklistEntryForChat({
     }
     return scoped;
   }
-  final chatBareJid = normalizedAddressKey(chat.peerJid);
-  if (chatBareJid == null || chatBareJid.isEmpty) {
-    return null;
-  }
+  final peer = validatedBareAddress(chat.peerJid);
+  if (peer == null || chat.accountJid == null) return null;
+  final rules = matchingXmppBlockRules(peer);
+  BlocklistEntry? direct;
   for (final entry in entries) {
-    if (entry.transport.isXmpp &&
-        entry.accountJid != null &&
+    if (entry.isXmpp &&
         entry.accountJid == chat.accountJid &&
-        entry.address.toLowerCase() == chatBareJid) {
-      return entry;
+        rules.contains(normalizedBlockJid(entry.address)?.toString())) {
+      if (entry.isXmppDomainBlock) return entry;
+      direct = entry;
     }
   }
-  return null;
+  return direct;
 }
 
 enum BlocklistNoticeType {

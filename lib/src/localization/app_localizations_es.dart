@@ -9,6 +9,14 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String xmppDomainBlockManagement(String domain) {
+    return 'El dominio $domain está bloqueado. Gestiona esta regla en Ajustes → Lista de bloqueados.';
+  }
+
+  @override
+  String get blocklistManage => 'Gestionar bloqueos';
+
+  @override
   String emailBlockRuleRemoved(String address, String scope) {
     return 'Se quitó el bloqueo de $address ($scope).';
   }

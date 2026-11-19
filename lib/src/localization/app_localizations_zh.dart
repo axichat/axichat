@@ -9,6 +9,14 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String xmppDomainBlockManagement(String domain) {
+    return '域名 $domain 已被屏蔽。请在“设置 → 屏蔽列表”中管理此规则。';
+  }
+
+  @override
+  String get blocklistManage => '管理屏蔽';
+
+  @override
   String emailBlockRuleRemoved(String address, String scope) {
     return '已移除对 $address 的屏蔽（$scope）。';
   }
@@ -9935,6 +9943,14 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String xmppDomainBlockManagement(String domain) {
+    return '網域 $domain 已被封鎖。請在「設定 → 封鎖清單」中管理此規則。';
+  }
+
+  @override
+  String get blocklistManage => '管理封鎖';
 
   @override
   String emailBlockRuleRemoved(String address, String scope) {

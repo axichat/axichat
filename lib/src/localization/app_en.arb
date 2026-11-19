@@ -1,4 +1,7 @@
 {
+  "xmppDomainBlockManagement": "The domain {domain} is blocked. Manage this rule in Settings → Blocklist.",
+  "@xmppDomainBlockManagement": {"placeholders":{"domain":{"type":"String"}}},
+  "blocklistManage": "Manage blocking",
   "emailBlockRuleRemoved": "Removed the block for {address} ({scope}).",
   "@emailBlockRuleRemoved": {"placeholders":{"address":{"type":"String"},"scope":{"type":"String"}}},
   "emailBlockRuleRemovedStillBlocked": "Removed the block for {address} ({scope}). Still blocked on {remaining}.",

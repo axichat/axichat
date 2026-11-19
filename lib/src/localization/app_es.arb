@@ -1,4 +1,6 @@
 {
+  "xmppDomainBlockManagement": "El dominio {domain} está bloqueado. Gestiona esta regla en Ajustes → Lista de bloqueados.",
+  "blocklistManage": "Gestionar bloqueos",
   "emailBlockRuleRemoved": "Se quitó el bloqueo de {address} ({scope}).",
   "emailBlockRuleRemovedStillBlocked": "Se quitó el bloqueo de {address} ({scope}). Sigue bloqueado en {remaining}.",
   "emailInternetMessageIdLabel": "Message-ID",

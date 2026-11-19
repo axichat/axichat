@@ -105,6 +105,18 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @xmppDomainBlockManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'The domain {domain} is blocked. Manage this rule in Settings → Blocklist.'**
+  String xmppDomainBlockManagement(String domain);
+
+  /// No description provided for @blocklistManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage blocking'**
+  String get blocklistManage;
+
   /// No description provided for @emailBlockRuleRemoved.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,6 @@
 {
+  "xmppDomainBlockManagement": "網域 {domain} 已被封鎖。請在「設定 → 封鎖清單」中管理此規則。",
+  "blocklistManage": "管理封鎖",
   "emailBlockRuleRemoved": "已移除對 {address} 的封鎖（{scope}）。",
   "emailBlockRuleRemovedStillBlocked": "已移除對 {address} 的封鎖（{scope}）。以下帳戶仍封鎖此寄件者：{remaining}。",
   "emailInternetMessageIdLabel": "Message-ID",

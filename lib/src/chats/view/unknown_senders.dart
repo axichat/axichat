@@ -170,10 +170,16 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocBuilder<BlocklistCubit, BlocklistState>(
-    builder: (context, blocking) => BlocBuilder<ChatsCubit, ChatsState>(
+  Widget build(BuildContext context) {
+    final blocking = context.watch<BlocklistCubit>().state;
+    final entry = blocking.entryForConversation(widget.chat);
+    final restriction = entry != null
+        ? entry.chatManagementReason(context.l10n) ??
+              context.l10n.blocklistBlockedStatus
+        : blocking.canManageBlockForChat(widget.chat.chatId)
+        ? null
+        : context.l10n.senderActionUnavailable;
+    return BlocBuilder<ChatsCubit, ChatsState>(
       builder: (context, state) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -321,32 +327,24 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                           ),
                           AxiMenuAction(
                             key: (widget.chat.chatId, 'block'),
-                            label: context.l10n.blocklistBlock,
+                            label: entry == null
+                                ? context.l10n.blocklistBlock
+                                : context.l10n.blocklistBlockedStatus,
                             icon: LucideIcons.ban,
                             destructive: true,
                             enabled:
                                 _pending == null &&
                                 blocking is! BlocklistLoading &&
-                                blocking.canManageBlockForChat(
-                                  widget.chat.chatId,
-                                ),
-                            disabledReason:
-                                blocking.canManageBlockForChat(
-                                  widget.chat.chatId,
-                                )
-                                ? null
-                                : context.l10n.senderActionUnavailable,
+                                restriction == null,
+                            disabledReason: restriction,
                             description:
-                                blocking.canManageBlockForChat(
-                                  widget.chat.chatId,
-                                )
-                                ? widget.chat.defaultTransport.isEmail &&
-                                          widget.chat.accountJid != null
-                                      ? context.l10n.emailBlockMailboxDescription(
-                                          widget.chat.accountJid!,
-                                        )
-                                      : null
-                                : context.l10n.senderActionUnavailable,
+                                restriction ??
+                                (widget.chat.defaultTransport.isEmail &&
+                                        widget.chat.accountJid != null
+                                    ? context.l10n.emailBlockMailboxDescription(
+                                        widget.chat.accountJid!,
+                                      )
+                                    : null),
                             onPressed: () => _act(_RequestRowAction.block),
                           ),
                         ],
@@ -369,6 +367,6 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
           const AxiModalEdgeDivider(),
         ],
       ),
-    ),
-  );
+    );
+  }
 }

@@ -8133,11 +8133,10 @@ class EmailService {
         return EmailCoreBlockStateResult.superseded;
       }
       final scoped = EmailBlockRule.forMailbox(account.address, rule.sender);
-      if (scoped == null) throw StateError('Invalid configured mailbox.');
       final effectiveBlock =
           blocked ||
           (rule.mailbox == null
-              ? await db.isEmailAddressBlocked(scoped.id)
+              ? scoped != null && await db.isEmailAddressBlocked(scoped.id)
               : await db.isEmailAddressBlocked(rule.sender));
       if (!isCurrent()) return EmailCoreBlockStateResult.deferred;
       try {

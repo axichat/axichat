@@ -250,13 +250,7 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
         _jids = blocked ? _jids.union(jids) : _jids.difference(jids);
         await _saveSnapshot(epoch);
       } on XmppBlockSaveException {
-        if (epoch == streamEpoch()) {
-          fireAndForget(
-            refresh,
-            operationName:
-                'LinkedXmppBlockingManager.reconcileAfterSaveFailure',
-          );
-        }
+        _repairAfterSaveFailure(epoch);
         rethrow;
       }
     });
@@ -268,19 +262,31 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     required bool blocked,
   }) async {
     if (epoch != streamEpoch()) throw XmppBlockUnconfirmedException();
+    bool confirmed() =>
+        epoch == streamEpoch() &&
+        jids.every((jid) => _jids.contains(jid) == blocked);
     try {
       await _refreshSnapshot(epoch);
     } on TimeoutException {
       throw XmppBlockUnconfirmedException();
     } on SocketException {
       throw XmppBlockUnconfirmedException();
+    } on XmppBlockSaveException {
+      _repairAfterSaveFailure(epoch);
+      if (confirmed()) rethrow;
+      throw XmppBlockUnconfirmedException();
     } on XmppBlocklistException {
       throw XmppBlockUnconfirmedException();
     }
-    if (epoch != streamEpoch() ||
-        !jids.every((jid) => _jids.contains(jid) == blocked)) {
-      throw XmppBlockUnconfirmedException();
-    }
+    if (!confirmed()) throw XmppBlockUnconfirmedException();
+  }
+
+  void _repairAfterSaveFailure(int epoch) {
+    if (epoch != streamEpoch()) return;
+    fireAndForget(
+      refresh,
+      operationName: 'LinkedXmppBlockingManager.reconcileAfterSaveFailure',
+    );
   }
 
   Future<void> _refreshAfterPush() =>
@@ -1246,8 +1252,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
 
   Future<List<String>?> _refreshPrincipalBlocklist(
     int session,
-    int stream,
-  ) async {
+    int stream, {
+    bool Function(List<String>)? confirmsChange,
+  }) async {
     bool current() =>
         session == lifecycleEpoch && stream == _bootstrapOperationEpoch;
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -1256,6 +1263,10 @@ mixin BlockingService on XmppBase, BaseStreamService {
       final snapshot = await _connection.requestBlocklist();
       if (!current()) throw XmppAbortedException();
       if (snapshot == null) return null;
+      XmppException saveFailure() =>
+          current() && (confirmsChange == null || confirmsChange(snapshot))
+          ? XmppBlockSaveException()
+          : XmppBlockUnconfirmedException();
       final saved = await _dbOpReturning<XmppDatabase, bool>((db) async {
         if (!current()) throw XmppAbortedException();
         if (revision != _principalBlocklistRevision) return false;
@@ -1263,9 +1274,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
         try {
           await db.replaceBlocklist(snapshot);
         } on SqliteException {
-          throw XmppBlockSaveException();
+          throw saveFailure();
         } on DriftRemoteException {
-          throw XmppBlockSaveException();
+          throw saveFailure();
         }
         return true;
       });
@@ -1288,7 +1299,11 @@ mixin BlockingService on XmppBase, BaseStreamService {
         rethrow;
       }
       try {
-        final snapshot = await _refreshPrincipalBlocklist(session, stream);
+        final snapshot = await _refreshPrincipalBlocklist(
+          session,
+          stream,
+          confirmsChange: confirmed,
+        );
         if (snapshot != null && confirmed(snapshot)) return;
       } on TimeoutException {
         throw XmppBlockUnconfirmedException();
@@ -1459,6 +1474,13 @@ mixin BlockingService on XmppBase, BaseStreamService {
         !_isBlocklistCandidate(chat)) {
       return false;
     }
+    final peer = normalizedBlockJid(chat.peerJid!);
+    if (peer == null) return false;
+    if (peer.local.isNotEmpty &&
+        await isXmppPeerBlocked(chat.accountJid!, peer.domain)) {
+      return false;
+    }
+    if (epoch != lifecycleEpoch) return false;
     if (chat.accountJid == myJid) {
       if (blocked) {
         await block(jid: chat.peerJid!);

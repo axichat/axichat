@@ -1186,9 +1186,10 @@ class _ChatSenderActions extends StatelessWidget {
         builder: (context, chats) =>
             BlocBuilder<BlocklistCubit, BlocklistState>(
               builder: (context, blocking) {
-                final legacyBlock =
-                    blocking.entryForConversation(chat)?.isGlobalEmailBlock ==
-                    true;
+                final blockEntry = blocking.entryForConversation(chat);
+                final managementReason = blockEntry?.chatManagementReason(
+                  context.l10n,
+                );
                 final actions = <AxiMenuAction>[
                   AxiMenuAction(
                     key: (chat.chatId, 'placement'),
@@ -1264,39 +1265,38 @@ class _ChatSenderActions extends StatelessWidget {
                   if (!inSettings)
                     AxiMenuAction(
                       key: (chat.chatId, 'block'),
-                      label: blocking.entryForConversation(chat) != null
+                      label: blockEntry != null
                           ? context.l10n.blocklistUnblock
                           : context.l10n.blocklistBlock,
                       icon: LucideIcons.ban,
-                      destructive: blocking.entryForConversation(chat) == null,
+                      destructive: blockEntry == null,
                       loading: blocking.isUpdatingConversation(chat),
                       enabled:
                           state.canManageBlock &&
-                          !legacyBlock &&
+                          managementReason == null &&
                           !state.senderActionPending &&
                           blocking is! BlocklistLoading,
-                      disabledReason: legacyBlock
-                          ? context.l10n.emailGlobalBlockManagement
-                          : state.canManageBlock
-                          ? null
-                          : context.l10n.senderActionUnavailable,
-                      description: legacyBlock
-                          ? context.l10n.emailGlobalBlockManagement
-                          : !state.canManageBlock
-                          ? context.l10n.senderActionUnavailable
-                          : chat.defaultTransport.isEmail
-                          ? context.l10n.emailBlockMailboxDescription(
-                              chat.accountJid!,
-                            )
-                          : null,
+                      disabledReason:
+                          managementReason ??
+                          (state.canManageBlock
+                              ? null
+                              : context.l10n.senderActionUnavailable),
+                      description:
+                          managementReason ??
+                          (!state.canManageBlock
+                              ? context.l10n.senderActionUnavailable
+                              : chat.defaultTransport.isEmail
+                              ? context.l10n.emailBlockMailboxDescription(
+                                  chat.accountJid!,
+                                )
+                              : null),
                       onPressed: () async {
                         onSelected?.call();
                         await context
                             .read<BlocklistCubit>()
                             .setConversationBlocked(
                               chatId: chat.chatId,
-                              blocked:
-                                  blocking.entryForConversation(chat) == null,
+                              blocked: blockEntry == null,
                             );
                       },
                     ),
@@ -1346,47 +1346,47 @@ class _ChatBlockControl extends StatelessWidget {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<BlocklistCubit, BlocklistState>(
-        builder: (context, blocking) => AxiListButton.destructiveGhost(
-          loading: blocking.isUpdatingConversation(chat),
-          disabledReason:
-              blocking.entryForConversation(chat)?.isGlobalEmailBlock == true
-              ? context.l10n.emailGlobalBlockManagement
-              : state.canManageBlock
-              ? null
-              : context.l10n.senderActionUnavailable,
-          onPressed:
-              state.canManageBlock &&
-                  blocking.entryForConversation(chat)?.isGlobalEmailBlock !=
-                      true &&
-                  !state.senderActionPending &&
-                  blocking is! BlocklistLoading
-              ? () => context.read<BlocklistCubit>().setConversationBlocked(
-                  chatId: chat.chatId,
-                  blocked: blocking.entryForConversation(chat) == null,
-                )
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                blocking.entryForConversation(chat) == null
-                    ? context.l10n.blocklistBlock
-                    : context.l10n.blocklistUnblock,
-              ),
-              if (chat.defaultTransport.isEmail && chat.accountJid != null)
+        builder: (context, blocking) {
+          final entry = blocking.entryForConversation(chat);
+          final reason = entry?.chatManagementReason(context.l10n);
+          return AxiListButton.destructiveGhost(
+            loading: blocking.isUpdatingConversation(chat),
+            disabledReason:
+                reason ??
+                (state.canManageBlock
+                    ? null
+                    : context.l10n.senderActionUnavailable),
+            onPressed:
+                state.canManageBlock &&
+                    reason == null &&
+                    !state.senderActionPending &&
+                    blocking is! BlocklistLoading
+                ? () => context.read<BlocklistCubit>().setConversationBlocked(
+                    chatId: chat.chatId,
+                    blocked: entry == null,
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  blocking.entryForConversation(chat)?.isGlobalEmailBlock ==
-                          true
-                      ? context.l10n.emailGlobalBlockManagement
-                      : context.l10n.emailBlockMailboxDescription(
-                          chat.accountJid!,
-                        ),
-                  style: context.textTheme.muted,
+                  entry == null
+                      ? context.l10n.blocklistBlock
+                      : context.l10n.blocklistUnblock,
                 ),
-            ],
-          ),
-        ),
+                if (reason != null)
+                  Text(reason, style: context.textTheme.muted)
+                else if (chat.defaultTransport.isEmail &&
+                    chat.accountJid != null)
+                  Text(
+                    context.l10n.emailBlockMailboxDescription(chat.accountJid!),
+                    style: context.textTheme.muted,
+                  ),
+              ],
+            ),
+          );
+        },
       );
     },
   );
