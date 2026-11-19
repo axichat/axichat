@@ -359,7 +359,7 @@ void openComposeDraft(
   List<String> attachmentMetadataIds = const <String>[],
   List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
   List<String> forwardedSourceAttachmentMetadataIds = const <String>[],
-  bool autosaveEnabled = false,
+  bool? autosaveEnabled,
   Future<bool> Function()? onReturnToSource,
 }) {
   final env = EnvScope.maybeOf(context);

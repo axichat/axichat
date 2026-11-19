@@ -463,31 +463,6 @@ class DraftComposerView extends StatelessWidget {
                       offset: Offset(0, -spacing.xs),
                     ),
                     actions: [
-                      if (onAutosaveChanged != null)
-                        AxiMenuAction(
-                          key: 'draft-autosave',
-                          label: l10n.draftAutosave,
-                          toggled: autosaveEnabled,
-                          loading: autosaveSaving || autosaveUpdating,
-                          enabled:
-                              enabled && !autosaveSaving && !autosaveUpdating,
-                          dismissOnPressed: false,
-                          trailing: ExcludeFocus(
-                            child: ExcludeSemantics(
-                              child: IgnorePointer(
-                                child: AxiSwitch(
-                                  value: autosaveEnabled,
-                                  enabled:
-                                      enabled &&
-                                      !autosaveSaving &&
-                                      !autosaveUpdating,
-                                  onChanged: onAutosaveChanged,
-                                ),
-                              ),
-                            ),
-                          ),
-                          onPressed: () => onAutosaveChanged(!autosaveEnabled),
-                        ),
                       if (recipients.canSaveDraft)
                         AxiMenuAction(
                           key: 'duplicate-draft',
@@ -506,6 +481,16 @@ class DraftComposerView extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (onAutosaveChanged != null)
+                    AxiSwitch(
+                      value: autosaveEnabled,
+                      enabled: enabled && !autosaveSaving && !autosaveUpdating,
+                      label: Text(
+                        l10n.draftAutosave,
+                        style: textTheme.metadata,
+                      ),
+                      onChanged: onAutosaveChanged,
+                    ),
                 ],
                 trailing: [
                   if (autosaveSaving || showAutosaveHint)

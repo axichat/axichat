@@ -18,9 +18,9 @@ class ComposeDraftSeed extends Equatable {
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
     this.resolvedRecipients = const <ResolvedDraftRecipient>[],
-    this.autosaveEnabled = false,
+    bool? autosaveEnabled,
     this.mayHaveBeenSent = false,
-  });
+  }) : autosaveEnabled = autosaveEnabled ?? (id == null);
 
   factory ComposeDraftSeed.fromResolvedDraft(
     ResolvedDraft resolved, {

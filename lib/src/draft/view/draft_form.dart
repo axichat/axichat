@@ -65,7 +65,7 @@ class DraftForm extends StatefulWidget {
     this.attachmentMetadataIds = const [],
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
-    this.autosaveEnabled = false,
+    bool? autosaveEnabled,
     this.mayHaveBeenSent = false,
     required this.initialRecipients,
     this.initialDraftRecipients =
@@ -80,7 +80,7 @@ class DraftForm extends StatefulWidget {
     this.onDraftSaved,
     this.onWindowTitleChanged,
     this.minimumContentHeight,
-  });
+  }) : autosaveEnabled = autosaveEnabled ?? (id == null);
 
   final int? id;
   final DraftCausalToken? causalToken;
@@ -201,7 +201,7 @@ class DraftFormState extends State<DraftForm> {
   bool _preparingSend = false;
   bool _sendCompletionHandled = false;
   bool _seedAttachmentCleanupHandled = false;
-  bool _autosaveEnabled = false;
+  late bool _autosaveEnabled;
   bool _updatingAutosavePreference = false;
   Timer? _autosaveTimer;
   Timer? _autosaveSavedIndicatorTimer;
