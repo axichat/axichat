@@ -2001,7 +2001,9 @@ _resolveTimelineMessageActionCallbacks({
   }
 
   VoidCallback? onForward;
-  if (messageModel.pseudoMessageType == null && !inviteRevoked) {
+  if (!replyResolving &&
+      messageModel.pseudoMessageType == null &&
+      !inviteRevoked) {
     onForward = () => unawaited(onForwardRequested(messageModel));
   }
 

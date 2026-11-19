@@ -160,14 +160,17 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       ),
                       SizedBox(width: context.spacing.s),
                       Expanded(
-                        child: Semantics(liveRegion: true, child: Text(
-                          chat.savedContact
-                              ? context.l10n.senderSaved
-                              : chat.isMessageRequest
-                              ? context.l10n.unknownSenderTitle
-                              : context.l10n.senderNotSaved,
-                          style: context.textTheme.sectionTitle,
-                        )),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            chat.savedContact
+                                ? context.l10n.senderSaved
+                                : chat.isMessageRequest
+                                ? context.l10n.unknownSenderTitle
+                                : context.l10n.senderNotSaved,
+                            style: context.textTheme.sectionTitle,
+                          ),
+                        ),
                       ),
                       AxiIconButton.ghost(
                         iconData: LucideIcons.x,
@@ -1441,7 +1444,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       owner._resolveTimelineMessageInteractionData,
                   composeBubbleContent:
                       owner._composeTimelineMessageBubbleContent,
-                  replyResolving: owner._replyResolution != null,
+                  replyResolving: owner._openingMessageDraft != null,
                   onReplyRequested: owner._handleReplyRequested,
                   onForwardRequested: owner._handleForward,
                   onCopyRequested: owner._copyMessage,

@@ -52,6 +52,10 @@ extension DraftRecipientResolution on MessageService {
       final transport = recipient.target.configuredTransport;
       if (peer == null || transport == null) throw XmppMessageException();
       final bound = boundChats[recipient.recipientKey];
+      if (isAxichatWelcomeThreadJid(peer) &&
+          (!transport.isXmpp || !sameBareAddress(account, myJid))) {
+        throw XmppMessageException();
+      }
       final Chat conversation;
       if (bound != null) {
         if (transport.isEmail) {

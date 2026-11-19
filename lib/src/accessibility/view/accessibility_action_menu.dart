@@ -3336,6 +3336,7 @@ class _AccessibilityComposerSurfaceState
       final prepared = await prepareMessageSend(
         context,
         recipients: recipients,
+        requireAccountSelection: true,
       );
       if (!mounted || prepared == null) return;
       recipients = List<ComposerRecipient>.unmodifiable(prepared.recipients);

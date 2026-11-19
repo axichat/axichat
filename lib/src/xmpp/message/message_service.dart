@@ -12031,6 +12031,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<Chat?> loadDraftQuoteSourceChat(
+    DraftQuoteSnapshot snapshot, {
+    String? chatId,
+  }) async {
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => chatId == null
+          ? db.getDirectChat(
+              accountJid: snapshot.sourceAccountJid,
+              peerJid: snapshot.sourcePeerJid,
+            )
+          : db.getChat(chatId),
+    );
+    if (chat == null || !snapshot.isFromChat(chat)) return null;
+    return chat;
+  }
+
   Future<Message?> loadMessageByDraftQuoteTarget(
     DraftQuoteTarget target, {
     String? chatId,
@@ -12040,15 +12056,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (snapshot == null) {
       sourceChatId = chatId;
     } else {
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => chatId == null
-            ? db.getDirectChat(
-                accountJid: snapshot.sourceAccountJid,
-                peerJid: snapshot.sourcePeerJid,
-              )
-            : db.getChat(chatId),
-      );
-      if (chat == null || !snapshot.isFromChat(chat)) return null;
+      final chat = await loadDraftQuoteSourceChat(snapshot, chatId: chatId);
+      if (chat == null) return null;
       sourceChatId = chat.chatId;
     }
     final emailMessageId = target.emailMessageId;
@@ -12097,6 +12106,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chat = await loadChat(message.chatId);
     if (chat == null) return null;
     return DraftQuoteTarget.fromMessage(message: message, owningChat: chat);
+  }
+
+  Stream<DraftQuoteTarget> watchDraftQuoteTarget(
+    DraftQuoteTarget target, {
+    String? chatId,
+  }) async* {
+    final resolved = await loadDraftQuoteTarget(target, chatId: chatId);
+    if (resolved == null) return;
+    yield resolved;
+    final snapshot = resolved.snapshot;
+    if (snapshot == null || snapshot.retracted) return;
+    final sourceChat = await loadDraftQuoteSourceChat(snapshot, chatId: chatId);
+    if (sourceChat == null) return;
+    final String? reference;
+    if (resolved.emailMessageId != null) {
+      final stored = await loadMessageByDraftQuoteTarget(
+        resolved,
+        chatId: sourceChat.chatId,
+      );
+      reference = stored?.stanzaID;
+    } else {
+      reference = resolved.xmppReferenceId;
+    }
+    if (reference == null) return;
+    await for (final rows in messagesByProtocolReferenceIdsStream([
+      reference,
+    ], chatId: sourceChat.chatId)) {
+      final source = rows.where(resolved.matchesSource).singleOrNull;
+      if (source?.retracted == true) {
+        yield resolved.withdrawn;
+        return;
+      }
+    }
   }
 
   Future<Message?> loadMessageByDeltaId(
@@ -19459,6 +19501,42 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _dbOpReturning<XmppDatabase, List<FileMetadataData>>(
       (db) => db.getFileMetadataForIds(ids),
     );
+  }
+
+  Future<List<String>> loadForwardAttachmentIds(Message message) async {
+    final metadataIds = <String>[];
+    final messageId = message.stanzaID;
+    if (messageId.isNotEmpty) {
+      var attachments = await loadMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
+      if (attachments.isNotEmpty) {
+        final transportGroupId = attachments.first.transportGroupId?.trim();
+        if (transportGroupId != null && transportGroupId.isNotEmpty) {
+          attachments = await loadMessageAttachmentsForGroup(
+            transportGroupId,
+            chatId: message.chatId,
+          );
+        }
+        final ordered = List<MessageAttachmentData>.from(attachments)
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        for (final attachment in ordered) {
+          metadataIds.add(attachment.fileMetadataId);
+        }
+      }
+    }
+    if (metadataIds.isEmpty) {
+      final fallbackId = message.fileMetadataID;
+      if (fallbackId != null && fallbackId.isNotEmpty) {
+        metadataIds.add(fallbackId);
+      }
+    }
+    return metadataIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty && !isLinkMediaFileMetadata(id))
+        .toSet()
+        .toList(growable: false);
   }
 
   Future<List<MessageAttachmentData>> loadMessageAttachments(

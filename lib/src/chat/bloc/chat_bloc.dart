@@ -1375,22 +1375,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return _replyTargetForRfcEmailGroup(message: message, group: group);
   }
 
-  Future<List<Contact>> resolveEmailReplyAllRecipients(Message message) async {
-    final service = _emailService;
-    if (service == null || state.chat?.chatId != message.chatId) {
-      throw const FormatException('Reply account is unavailable.');
-    }
-    final addresses = await service.replyAllAddressesForMessage(message);
-    return [
-      for (final address in addresses)
-        Contact.address(
-          address: address,
-          transport: MessageTransport.email,
-          shareSignatureEnabled: _settingsSnapshot.shareTokenSignatureEnabled,
-        ),
-    ];
-  }
-
   Future<DraftQuoteTarget?> draftQuoteTargetForMessage(Message message) async {
     final owningChat = await _messageService.loadChat(message.chatId);
     if (owningChat == null) {
@@ -1414,13 +1398,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ? message
           : message.copyWith(htmlBody: html);
     }
-    final body = _rfcEmailGroupPlainBody(group);
-    final htmlBody = _singleRfcEmailGroupHtmlBody(group);
-    return group.quoteTarget.copyWith(
-      body: body.isEmpty ? group.quoteTarget.body : body,
-      htmlBody: htmlBody ?? group.quoteTarget.htmlBody,
-      fileMetadataID: null,
-    );
+    return group.replyMessage(_resolvedEmailHtmlBodyForMessage);
   }
 
   Future<void> _prefetchPeerAvatar(Chat chat) async {
@@ -9059,9 +9037,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
       final rfcEmailGroup = await _loadRfcEmailActionGroupFor(message);
       final sourceMessage = rfcEmailGroup?.leader ?? message;
-      final content = rfcEmailGroup == null
-          ? _forwardDraftContent(message)
-          : _forwardDraftContentForRfcEmailGroup(rfcEmailGroup);
+      final content = forwardedMessageContent(
+        sourceMessage,
+        resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(sourceMessage),
+      );
       final attachmentMetadataIds = rfcEmailGroup == null
           ? await _attachmentMetadataIdsForForwardDraft(message)
           : await _attachmentMetadataIdsForRfcEmailForwardDraft(rfcEmailGroup);
@@ -9075,8 +9054,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 sourceMessage.senderJid,
             timestamp: sourceMessage.timestamp,
             originalSubject: content.subject,
-            originalPlainTextBody: content.body,
-            originalHtmlBody: content.htmlBody,
+            originalPlainTextBody: rfcEmailGroup == null
+                ? content.body
+                : rfcEmailGroup.plainBody(_resolvedEmailHtmlBodyForMessage),
+            originalHtmlBody: rfcEmailGroup == null
+                ? content.htmlBody
+                : rfcEmailGroup.singleHtmlBody(
+                    _resolvedEmailHtmlBodyForMessage,
+                  ),
             attachmentMetadataIds: attachmentMetadataIds,
             quotedContext: _forwardedQuoteContext(sourceMessage),
           ),
@@ -9162,36 +9147,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     deriveHtmlIfMissing: false,
   );
 
-  String _rfcEmailGroupPlainBody(RfcEmailGroup group) {
-    return group.bodySources
-        .map(_rfcEmailMessagePlainBody)
-        .map((body) => body.trim())
-        .where((body) => body.isNotEmpty)
-        .join('\n\n');
-  }
-
-  String? _singleRfcEmailGroupHtmlBody(RfcEmailGroup group) {
-    final htmlBodies = group.bodySources
-        .map(_resolvedEmailHtmlBodyForMessage)
-        .map(HtmlContentCodec.normalizeHtml)
-        .whereType<String>()
-        .toList(growable: false);
-    if (htmlBodies.length != 1) {
-      return null;
-    }
-    return htmlBodies.single;
-  }
-
-  ({String? subject, String body, String? htmlBody})
-  _forwardDraftContentForRfcEmailGroup(RfcEmailGroup group) {
-    final leaderContent = _forwardDraftContent(group.leader);
-    return (
-      subject: leaderContent.subject,
-      body: _rfcEmailGroupPlainBody(group),
-      htmlBody: _singleRfcEmailGroupHtmlBody(group),
-    );
-  }
-
   Future<List<String>> _attachmentMetadataIdsForRfcEmailForwardDraft(
     RfcEmailGroup group,
   ) async {
@@ -9252,63 +9207,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(state.copyWith(pendingForwardDraft: null));
   }
 
-  ({String? subject, String body, String? htmlBody}) _forwardDraftContent(
-    Message message,
-  ) {
-    final isEmailMessage =
-        message.deltaChatId != null || message.deltaMsgId != null;
-    final display = isEmailMessage
-        ? ChatSubjectCodec.splitEmailBody(
-            body: message.body,
-            subject: message.subject,
-          )
-        : ChatSubjectCodec.splitDisplayBody(
-            body: message.body,
-            subject: message.subject,
-          );
-    final renderedText = display.body.trim();
-    final originalSubject = display.subject?.trim();
-    var originalBody = renderedText;
-    if (isEmailMessage &&
-        message.hasRfc822BodyContent &&
-        HtmlContentCodec.looksLikeCssBodyText(originalBody)) {
-      originalBody = rfcEmailBodyText(
-        message: message,
-        resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(message),
-      );
-    }
-    if (originalBody.isEmpty) {
-      final normalizedHtml = HtmlContentCodec.normalizeHtml(
-        _resolvedEmailHtmlBodyForMessage(message),
-      );
-      if (normalizedHtml != null) {
-        originalBody = emailHtmlVisibleBodyText(normalizedHtml);
-      }
-    }
-    final htmlBody = HtmlContentCodec.normalizeHtml(
-      _resolvedEmailHtmlBodyForMessage(message),
-    );
-    final htmlDerivation = htmlBody == null
-        ? null
-        : HtmlContentCodec.emailDerivations(htmlBody);
-    final shouldForwardHtml =
-        isEmailMessage &&
-        htmlDerivation != null &&
-        HtmlContentCodec.shouldRenderRichEmailHtml(
-          normalizedHtmlBody: htmlBody,
-          normalizedHtmlText: htmlDerivation.visibleBodyText,
-          renderedText: renderedText,
-          derivation: htmlDerivation,
-        );
-    return (
-      subject: originalSubject == null || originalSubject.isEmpty
-          ? null
-          : originalSubject,
-      body: originalBody,
-      htmlBody: shouldForwardHtml ? htmlBody : null,
-    );
-  }
-
   Future<List<String>> _attachmentMetadataIdsForForwardDraft(
     Message message,
   ) async {
@@ -9317,35 +9215,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (stateIds != null && stateIds.isNotEmpty) {
       return _transferableAttachmentMetadataIds(stateIds);
     }
-    final metadataIds = <String>[];
-    final messageId = message.stanzaID;
-    if (messageId.isNotEmpty) {
-      var attachments = await _messageService.loadMessageAttachments(
-        messageId,
-        chatId: message.chatId,
-      );
-      if (attachments.isNotEmpty) {
-        final transportGroupId = attachments.first.transportGroupId?.trim();
-        if (transportGroupId != null && transportGroupId.isNotEmpty) {
-          attachments = await _messageService.loadMessageAttachmentsForGroup(
-            transportGroupId,
-            chatId: message.chatId,
-          );
-        }
-        final ordered = List<MessageAttachmentData>.from(attachments)
-          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-        for (final attachment in ordered) {
-          metadataIds.add(attachment.fileMetadataId);
-        }
-      }
-    }
-    if (metadataIds.isEmpty) {
-      final fallbackId = message.fileMetadataID;
-      if (fallbackId != null && fallbackId.isNotEmpty) {
-        metadataIds.add(fallbackId);
-      }
-    }
-    return _transferableAttachmentMetadataIds(metadataIds);
+    return _messageService.loadForwardAttachmentIds(message);
   }
 
   List<String> _transferableAttachmentMetadataIds(Iterable<String> ids) {

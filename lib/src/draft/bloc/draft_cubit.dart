@@ -18,7 +18,11 @@ import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
+import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart'
+    show ComposeDraftSeed;
 import 'package:axichat/src/draft/draft_recipient_service.dart';
+import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -655,10 +659,83 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
   }
 
-  Future<DraftQuoteTarget?> loadDraftQuoteTarget(
+  Stream<DraftQuoteTarget> watchDraftQuoteTarget(
     DraftQuoteTarget target, {
     String? chatId,
-  }) => _messageService.loadDraftQuoteTarget(target, chatId: chatId);
+  }) => _messageService.watchDraftQuoteTarget(target, chatId: chatId);
+
+  Future<ComposeDraftSeed> prepareReplyDraft({
+    required Message message,
+    required Chat chat,
+    required bool replyAll,
+    String? emailWatermark,
+  }) async {
+    final quote = DraftQuoteTarget.fromMessage(
+      message: message,
+      owningChat: chat,
+    );
+    final snapshot = quote?.snapshot;
+    if (quote == null ||
+        snapshot == null ||
+        message.retracted ||
+        chat.isDetachedArchive) {
+      throw const FormatException('Reply source is unavailable.');
+    }
+    final recipients = <ResolvedDraftRecipient>[];
+    if (message.isEmailBacked) {
+      final service = _emailService;
+      if (service == null) throw const FormatException('Email is unavailable.');
+      final addresses = await service.replyAddressesForMessage(
+        message,
+        replyAll: replyAll,
+      );
+      for (final address in addresses) {
+        if (address.isDeltaPlaceholderJid ||
+            isAxiImServerAnnouncementJid(address)) {
+          throw const FormatException(
+            'Reply contains an unavailable recipient.',
+          );
+        }
+        recipients.add(
+          ResolvedDraftRecipient(
+            recipient: DraftRecipientData.address(
+              address: address,
+              role: 'to',
+              transport: MessageTransport.email,
+            ),
+            chat: null,
+            availability: DraftRecipientAvailability.available,
+          ),
+        );
+      }
+    } else {
+      if (replyAll ||
+          !chat.defaultTransport.isXmpp ||
+          isAxiImServerAnnouncementJid(snapshot.sourcePeerJid)) {
+        throw const FormatException('Reply conversation is unavailable.');
+      }
+      recipients.add(
+        ResolvedDraftRecipient(
+          recipient: DraftRecipientData.address(
+            address: snapshot.sourcePeerJid,
+            role: 'to',
+            transport: MessageTransport.xmpp,
+          ),
+          chat: chat,
+          availability: DraftRecipientAvailability.available,
+        ),
+      );
+    }
+    if (recipients.isEmpty) throw const FormatException('No reply recipients.');
+    return ComposeDraftSeed(
+      body: message.isEmailBacked && emailWatermark != null
+          ? '\n$emailWatermark'
+          : '',
+      resolvedRecipients: List.unmodifiable(recipients),
+      jids: [for (final entry in recipients) entry.recipient.displayAddress],
+      quoteTarget: quote,
+    );
+  }
 
   Future<DraftSendOutcome> sendDraft({
     required List<ComposerRecipient> recipients,
@@ -1432,6 +1509,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (!hasSubject && trimmedBody.isEmpty && attachments.isEmpty) {
       throw const DraftSendNoContentException();
     }
+    if (quotedMessage != null && !quotedMessage.isEmailBacked) {
+      final sourceChatId = quotedMessage.chatId;
+      if (quoteTarget?.mucStanzaId != null ||
+          targets.every((target) => target.sourceChatId != sourceChatId)) {
+        quotedMessage = null;
+      }
+    }
     return (
       subject: effectiveSubject,
       body: trimmedBody,
@@ -1698,8 +1782,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final targetQuotedReferenceId = quotedMessage?.replyId(
         isGroupChat: targetChat.type == ChatType.groupChat,
       );
+      final sendText = targetChat.isAxichatWelcomeThread
+          ? _messageService.storeLocalMessage
+          : _messageService.sendMessage;
       if (!hasAttachments) {
-        await _messageService.sendMessage(
+        await sendText(
           chatId: chatId,
           text: targetBody,
           htmlBody: targetHtml,
@@ -1725,8 +1812,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         final resolvedAttachment = shouldApplyCaption
             ? attachment.copyWith(caption: targetBody)
             : attachment;
-        final upload = uploads[index];
-        final resolvedUpload = await _messageService.sendAttachment(
+        final sendAttachment = targetChat.isAxichatWelcomeThread
+            ? _messageService.sendLocalOnlyAttachment
+            : _messageService.sendAttachment;
+        final resolvedUpload = await sendAttachment(
           chatId: chatId,
           attachment: resolvedAttachment,
           quotedMessage: index == 0 && !sendsAttachmentContextSeparately
@@ -1736,14 +1825,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           htmlCaption: shouldApplyCaption ? targetHtml : null,
           transportGroupId: attachmentGroupId,
           attachmentOrder: index,
-          upload: upload,
+          upload: targetChat.isAxichatWelcomeThread ? null : uploads[index],
         );
-        if (updateUploads) {
+        if (updateUploads && !targetChat.isAxichatWelcomeThread) {
           uploads[index] = resolvedUpload;
         }
       }
       if (sendsAttachmentContextSeparately) {
-        await _messageService.sendMessage(
+        await sendText(
           chatId: chatId,
           text: targetBody,
           htmlBody: targetHtml,
@@ -1783,7 +1872,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     var uploadsReady = false;
     while (pendingTargets.isNotEmpty && !uploadsReady) {
       final target = pendingTargets.removeAt(0);
-      uploadsReady = await trySendToTarget(target, updateUploads: true);
+      final sent = await trySendToTarget(target, updateUploads: true);
+      uploadsReady =
+          sent && !preparedTargets[target.chatId]!.chat.isAxichatWelcomeThread;
     }
     if (pendingTargets.isNotEmpty) {
       await Future.wait(

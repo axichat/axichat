@@ -9,13 +9,13 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/chat/models/chat_message.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
 import 'package:axichat/src/common/attachment_drop.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -44,6 +44,16 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+String draftWindowTitle(String subject, Iterable<String> recipients) {
+  final title = subject.trim();
+  return title.isEmpty
+      ? recipients
+            .where((address) => address.trim().isNotEmpty)
+            .take(3)
+            .join(', ')
+      : title;
+}
+
 class DraftForm extends StatefulWidget {
   const DraftForm({
     super.key,
@@ -68,6 +78,7 @@ class DraftForm extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.onWindowTitleChanged,
     this.minimumContentHeight,
   });
 
@@ -92,6 +103,7 @@ class DraftForm extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final FutureOr<void> Function(Draft)? onDraftSaved;
+  final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 
   @override
@@ -289,6 +301,10 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController = TextEditingController(text: widget.subject)
       ..addListener(_subjectListener);
     _bodyFocusNode = FocusNode();
+    if (widget.id == null && widget.quoteTarget != null) {
+      _bodyTextController.selection = const TextSelection.collapsed(offset: 0);
+      _bodyFocusNode.requestFocus();
+    }
     _subjectFocusNode = FocusNode();
     _pendingAttachments = const [];
     _recipients = widget.initialRecipients
@@ -526,6 +542,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     _lastSubjectText = nextText;
+    _notifyWindowTitleChanged();
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
@@ -1186,6 +1203,8 @@ class DraftFormState extends State<DraftForm> {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
+        requireAccountSelection: true,
+        suggestedAccount: widget.quoteTarget?.snapshot?.sourceAccountJid,
       );
       if (!mounted || prepared == null) return null;
       setState(() => _recipients = List.of(prepared.recipients));
@@ -1240,9 +1259,21 @@ class DraftFormState extends State<DraftForm> {
       }
       _recipients.add(ComposerRecipient(target: target));
     });
+    _notifyWindowTitleChanged();
     _revalidateFormIfNeeded();
     _scheduleAutosave();
     return true;
+  }
+
+  void _notifyWindowTitleChanged() {
+    widget.onWindowTitleChanged?.call(
+      draftWindowTitle(
+        _subjectTextController.text,
+        _recipients.includedRecipients
+            .map((recipient) => recipient.target.remoteAddress)
+            .nonNulls,
+      ),
+    );
   }
 
   void _handleRecipientRemoved(String key) {
@@ -1255,6 +1286,7 @@ class DraftFormState extends State<DraftForm> {
       _recipients.removeWhere((recipient) => recipient.key == key);
       _draftRecipientsByKey.remove(ComposerRecipientKey(key));
     });
+    _notifyWindowTitleChanged();
     _revalidateFormIfNeeded();
     _scheduleAutosave();
   }
@@ -2368,9 +2400,18 @@ class DraftFormState extends State<DraftForm> {
     return _collapseTrailingForwardSeparators(introText);
   }
 
+  String _outgoingIntroText() {
+    final text = _draftIntroText();
+    if (widget.quoteTarget?.emailMessageId != null &&
+        text == '\n${context.l10n.chatComposerEmailWatermark}') {
+      return '';
+    }
+    return text;
+  }
+
   String _outgoingPreviewText() {
     return DraftForwardedContent.compose(
-      introText: _draftIntroText(),
+      introText: _outgoingIntroText(),
       forwardedBlocks: _forwardedBlocks,
     ).plainText;
   }
@@ -2841,7 +2882,7 @@ class DraftFormState extends State<DraftForm> {
 
   Future<bool> _confirmEmailSendIfNeeded({
     required bool emailSendConfirmationEnabled,
-    required Future<void> Function(bool) updateEmailSendConfirmation,
+    required Future<void> Function() disableEmailSendConfirmation,
     required List<String> recipients,
     required String body,
     required List<String> attachmentNames,
@@ -2861,7 +2902,7 @@ class DraftFormState extends State<DraftForm> {
     if (decision.dontShowAgain) {
       unawaited(
         fireAndForget(
-          () => updateEmailSendConfirmation(false),
+          disableEmailSendConfirmation,
           operationName: 'DraftForm.disableEmailSendConfirmation',
         ),
       );
@@ -2933,9 +2974,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     final settingsState = context.read<SettingsCubit>().state;
-    final updateEmailSendConfirmation = context
-        .read<SettingsCubit>()
-        .setEmailSendConfirmation;
+    final locate = context.read;
     final endpointConfig = settingsState.endpointConfig;
     final source = await _selectSendingAccount();
     if (!mounted) return;
@@ -2972,10 +3011,31 @@ class DraftFormState extends State<DraftForm> {
     }
     final submittedSignature = _currentDraftSignature();
     if (partition.email.isNotEmpty) {
+      final snapshot = widget.quoteTarget?.snapshot;
+      final replyChat =
+          widget.quoteTarget?.emailMessageId != null &&
+              snapshot != null &&
+              source is ChosenSendAccount &&
+              sameNormalizedAddressValue(
+                source.accountJid,
+                snapshot.sourceAccountJid,
+              )
+          ? await locate<ChatsCubit>().emailReplySettings(snapshot)
+          : null;
+      if (!mounted) return;
+      final disableForChat =
+          locate<ChatsCubit>().disableChatEmailSendConfirmation;
+      final setGlobalConfirmation =
+          locate<SettingsCubit>().setEmailSendConfirmation;
       final shouldSend = await _confirmEmailSendIfNeeded(
         emailSendConfirmationEnabled:
+            replyChat?.emailSendConfirmationEnabled ??
             settingsState.emailSendConfirmationEnabled,
-        updateEmailSendConfirmation: updateEmailSendConfirmation,
+        disableEmailSendConfirmation: replyChat == null
+            ? () => setGlobalConfirmation(false)
+            : () async {
+                await disableForChat(replyChat.chatId);
+              },
         recipients: _visibleRecipientAddresses(),
         body: _outgoingPreviewText(),
         attachmentNames: _currentAttachments()
@@ -3017,7 +3077,7 @@ class DraftFormState extends State<DraftForm> {
         recipientSelections: recipientSelections,
         recipients: includedRecipients,
         source: source,
-        body: _draftIntroText(),
+        body: _outgoingIntroText(),
         shareTokenSignatureEnabled: settingsState.shareTokenSignatureEnabled,
         ownerId: _sendOwnerId,
         subject: _subjectTextController.text,

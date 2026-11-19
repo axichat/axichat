@@ -326,7 +326,9 @@ extension ComposeContactAddress on Contact {
   }
 
   Contact get asComposeAddress {
-    if (chatType != ChatType.chat) return this;
+    if (chatType != ChatType.chat || chat?.isAxichatWelcomeThread == true) {
+      return this;
+    }
     final peer = composeAddress;
     if (peer == null) {
       throw const FormatException('The recipient has no address.');
@@ -545,12 +547,21 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
       null => normalizeAddress(address),
     };
     return ComposerRecipient(
-      target: Contact.address(
-        address: address,
-        displayName: chat?.displayName,
-        shareSignatureEnabled: shareSignatureEnabled,
-        transport: recipient.transport,
-      ),
+      target:
+          recipient.transport == MessageTransport.xmpp &&
+              (chat?.type == ChatType.groupChat ||
+                  chat?.isAxichatWelcomeThread == true)
+          ? Contact.chat(
+              chat: chat!,
+              transport: recipient.transport,
+              shareSignatureEnabled: shareSignatureEnabled,
+            )
+          : Contact.address(
+              address: address,
+              displayName: chat?.displayName,
+              shareSignatureEnabled: shareSignatureEnabled,
+              transport: recipient.transport,
+            ),
       recipientKey: composerRecipientKey,
       available: destination != null && !destination.isDeltaPlaceholderJid,
     );

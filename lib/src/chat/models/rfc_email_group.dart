@@ -41,6 +41,35 @@ final class RfcEmailGroup {
   bool isDuplicateBodyMessage(Message message) =>
       duplicateBodyMessageIds.contains(message.stanzaID);
 
+  String plainBody(String? Function(Message) htmlFor) => bodySources
+      .map(
+        (message) => rfcEmailBodyText(
+          message: message,
+          resolvedHtmlBody: htmlFor(message),
+          deriveHtmlIfMissing: false,
+        ).trim(),
+      )
+      .where((body) => body.isNotEmpty)
+      .join('\n\n');
+
+  String? singleHtmlBody(String? Function(Message) htmlFor) {
+    final bodies = bodySources
+        .map(htmlFor)
+        .map(HtmlContentCodec.normalizeHtml)
+        .nonNulls
+        .toList();
+    return bodies.length == 1 ? bodies.single : null;
+  }
+
+  Message replyMessage(String? Function(Message) htmlFor) {
+    final body = plainBody(htmlFor);
+    return quoteTarget.copyWith(
+      body: body.isEmpty ? quoteTarget.body : body,
+      htmlBody: singleHtmlBody(htmlFor) ?? quoteTarget.htmlBody,
+      fileMetadataID: null,
+    );
+  }
+
   bool hasAttachments(Message message) =>
       attachmentIdsByMessageId[message.stanzaID]?.isNotEmpty == true;
 
@@ -354,4 +383,58 @@ final class _RfcEmailBodyCandidate {
   final String bodyText;
   final String canonicalText;
   final bool authoritative;
+}
+
+({String? subject, String body, String? htmlBody}) forwardedMessageContent(
+  Message message, {
+  required String? resolvedHtmlBody,
+}) {
+  final isEmailMessage =
+      message.deltaChatId != null || message.deltaMsgId != null;
+  final display = isEmailMessage
+      ? ChatSubjectCodec.splitEmailBody(
+          body: message.body,
+          subject: message.subject,
+        )
+      : ChatSubjectCodec.splitDisplayBody(
+          body: message.body,
+          subject: message.subject,
+        );
+  final renderedText = display.body.trim();
+  final originalSubject = display.subject?.trim();
+  var originalBody = renderedText;
+  if (isEmailMessage &&
+      message.hasRfc822BodyContent &&
+      HtmlContentCodec.looksLikeCssBodyText(originalBody)) {
+    originalBody = rfcEmailBodyText(
+      message: message,
+      resolvedHtmlBody: resolvedHtmlBody,
+    );
+  }
+  if (originalBody.isEmpty) {
+    final normalizedHtml = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
+    if (normalizedHtml != null) {
+      originalBody = emailHtmlVisibleBodyText(normalizedHtml);
+    }
+  }
+  final htmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
+  final htmlDerivation = htmlBody == null
+      ? null
+      : HtmlContentCodec.emailDerivations(htmlBody);
+  final shouldForwardHtml =
+      isEmailMessage &&
+      htmlDerivation != null &&
+      HtmlContentCodec.shouldRenderRichEmailHtml(
+        normalizedHtmlBody: htmlBody,
+        normalizedHtmlText: htmlDerivation.visibleBodyText,
+        renderedText: renderedText,
+        derivation: htmlDerivation,
+      );
+  return (
+    subject: originalSubject == null || originalSubject.isEmpty
+        ? null
+        : originalSubject,
+    body: originalBody,
+    htmlBody: shouldForwardHtml ? htmlBody : null,
+  );
 }

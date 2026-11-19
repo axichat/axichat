@@ -67,6 +67,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
+import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/spam/view/spam_list.dart';
 import 'package:axichat/src/storage/database.dart' as db;
 import 'package:axichat/src/storage/models.dart' as m;
@@ -1557,7 +1558,9 @@ class _HomeShellState extends State<HomeShell> {
                   setFoldersSection: _setFoldersSectionValue,
                   setHomeTabIndex: _setHomeTabIndexValue,
                   tabs: tabs,
-                  child: builder(context, badgeCounts),
+                  child: ProviderSpamMoveFeedback(
+                    child: builder(context, badgeCounts),
+                  ),
                 ),
               ),
             );

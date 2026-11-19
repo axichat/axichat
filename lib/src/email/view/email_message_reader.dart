@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -10,7 +12,8 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
-import 'package:axichat/src/chat/view/composer_handoff.dart';
+import 'package:axichat/src/draft/view/compose_launcher.dart';
+import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/chat/view/message_actions.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/share_position.dart';
@@ -83,10 +86,12 @@ class ProviderSpamMoveFeedback extends StatelessWidget {
   );
 }
 
+enum _ReaderDraftAction { reply, replyAll, forward }
+
 final class _ReaderDestination {
-  const _ReaderDestination(this.message, this.action);
+  const _ReaderDestination(this.message, {this.draft});
   final Message message;
-  final ComposerHandoffAction action;
+  final ComposeDraftSeed? draft;
 }
 
 Future<void> showEmailMessageReader(
@@ -105,7 +110,6 @@ Future<void> showEmailMessageReader(
         BlocProvider.value(value: locate<SettingsCubit>()),
         BlocProvider.value(value: locate<ProfileCubit>()),
         BlocProvider.value(value: locate<DraftCubit>()),
-        BlocProvider.value(value: locate<ComposeWindowCubit>()),
         BlocProvider.value(value: locate<ChatsCubit>()),
         BlocProvider<EmailMessageRecipientsCubit>(
           create: (_) => EmailMessageRecipientsCubit(
@@ -130,16 +134,11 @@ Future<void> showEmailMessageReader(
   if (result.message.chatId != chatId || result.message.stanzaID != stanzaId) {
     throw StateError('Email reader returned another message.');
   }
-  if (result.action != ComposerHandoffAction.compose) {
-    locate<ComposerHandoffQueue>().enqueue(
-      chatId: chatId,
-      body: '',
-      attachments: const [],
-      quotedMessage: result.message,
-      action: result.action,
-    );
+  if (result.draft case final draft?) {
+    openComposeDraft(context, seed: draft);
+  } else {
+    await locate<ChatsCubit>().openChat(jid: chatId);
   }
-  await locate<ChatsCubit>().openChat(jid: chatId);
 }
 
 class EmailMessageReader extends StatefulWidget {
@@ -237,8 +236,68 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
     }
   }
 
-  void _navigate(Message message, ComposerHandoffAction action) =>
-      Navigator.of(context).pop(_ReaderDestination(message, action));
+  _ReaderDraftAction? _pendingDraftAction;
+
+  Future<void> _compose(
+    EmailMessageView view,
+    _ReaderDraftAction action,
+  ) async {
+    if (_pendingDraftAction != null) return;
+    setState(() => _pendingDraftAction = action);
+    try {
+      final ComposeDraftSeed seed;
+      if (action == _ReaderDraftAction.forward) {
+        final prefix = context.l10n.chatForwardPrefix.trim();
+        final forward = await context
+            .read<EmailMessageReaderCubit>()
+            .prepareForward(view)
+            .timeout(const Duration(seconds: 15));
+        final subject = forward.block.originalSubject;
+        seed = ComposeDraftSeed(
+          subject: subject == null ? prefix : '$prefix $subject',
+          forwardedBlocks: [forward.block],
+          forwardedSourceAttachmentMetadataIds: forward.attachments,
+        );
+      } else {
+        seed = await prepareMessageReplyDraft(
+          context,
+          message: context.read<EmailMessageReaderCubit>().replyMessage(view),
+          chat: view.chat,
+          replyAll: action == _ReaderDraftAction.replyAll,
+        );
+      }
+      if (mounted &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          context
+                  .read<EmailMessageReaderCubit>()
+                  .state
+                  .view
+                  ?.message
+                  .stanzaID ==
+              view.message.stanzaID) {
+        Navigator.of(
+          context,
+        ).pop(_ReaderDestination(view.message, draft: seed));
+      }
+    } on Exception catch (error) {
+      if (error is! FormatException &&
+          error is! TimeoutException &&
+          error is! EmailServiceException &&
+          error is! XmppException) {
+        rethrow;
+      }
+      if (mounted) {
+        FeedbackSystem.showError(
+          context,
+          action == _ReaderDraftAction.forward
+              ? context.l10n.chatMessageForwardFailed
+              : context.l10n.chatReplyAllUnavailable,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pendingDraftAction = null);
+    }
+  }
 
   Future<void> _delete() async {
     final accepted = await showFadeScaleDialog<bool>(
@@ -567,20 +626,29 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                           .read<EmailMessageReaderCubit>()
                                           .move(spam: spam),
                                   onDelete: _delete,
-                                  onReply: () => _navigate(
-                                    view.message,
-                                    ComposerHandoffAction.reply,
-                                  ),
-                                  onReplyAll: state.canReplyAll != false
-                                      ? () => _navigate(
-                                          view.message,
-                                          ComposerHandoffAction.replyAll,
+                                  replyLoading:
+                                      _pendingDraftAction ==
+                                          _ReaderDraftAction.reply ||
+                                      _pendingDraftAction ==
+                                          _ReaderDraftAction.replyAll,
+                                  onReply: _pendingDraftAction == null
+                                      ? () => _compose(
+                                          view,
+                                          _ReaderDraftAction.reply,
                                         )
                                       : null,
-                                  onForward: () => _navigate(
-                                    view.message,
-                                    ComposerHandoffAction.forward,
-                                  ),
+                                  onReplyAll: _pendingDraftAction == null
+                                      ? () => _compose(
+                                          view,
+                                          _ReaderDraftAction.replyAll,
+                                        )
+                                      : null,
+                                  onForward: _pendingDraftAction == null
+                                      ? () => _compose(
+                                          view,
+                                          _ReaderDraftAction.forward,
+                                        )
+                                      : null,
                                   copyEnabled: _copyOperation == null,
                                   onCopySubject: () => _copyText(
                                     view.message.displaySubject ?? '',
@@ -604,10 +672,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                     top: context.spacing.s,
                                   ),
                                   child: AxiButton.secondary(
-                                    onPressed: () => _navigate(
-                                      view.message,
-                                      ComposerHandoffAction.compose,
-                                    ),
+                                    onPressed: () => Navigator.of(
+                                      context,
+                                    ).pop(_ReaderDestination(view.message)),
                                     child: Text(
                                       context.l10n.chatMessageOpenChat,
                                     ),

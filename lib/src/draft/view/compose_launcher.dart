@@ -17,6 +17,7 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_screen.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
@@ -25,6 +26,23 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 part 'mobile_minimized_compose.dart';
+
+Future<ComposeDraftSeed> prepareMessageReplyDraft(
+  BuildContext context, {
+  required Chat chat,
+  required Message message,
+  required bool replyAll,
+}) => context.read<DraftCubit>().prepareReplyDraft(
+  chat: chat,
+  message: message,
+  replyAll: replyAll,
+  emailWatermark:
+      message.isEmailBacked &&
+          (chat.emailComposerWatermarkEnabled ??
+              context.read<SettingsCubit>().state.emailComposerWatermarkEnabled)
+      ? context.l10n.chatComposerEmailWatermark
+      : null,
+);
 
 class ComposeIntent extends Intent {
   const ComposeIntent();

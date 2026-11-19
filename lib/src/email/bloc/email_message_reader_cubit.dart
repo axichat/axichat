@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/chat/models/rfc_email_group.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -40,44 +42,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   late final StreamSubscription<EmailMessageView?> _subscription;
   final List<EmailReaderOperation> _pending = [];
 
-  Object? _replyLookup;
-
-  Future<void> _checkReplyAll(Message message, Object lookup) async {
-    try {
-      final addresses = await _emailService.replyAllAddressesForMessage(
-        message,
-      );
-      if (!identical(_replyLookup, lookup) ||
-          state.phase != EmailReaderPhase.ready) {
-        return;
-      }
-      emit(
-        EmailMessageReaderState(
-          view: state.view,
-          canReplyAll: addresses.length > 1,
-          phase: state.phase,
-          pending: state.pending,
-          failure: state.failure,
-        ),
-      );
-    } on FormatException {
-      return;
-    } on TimeoutException {
-      return;
-    } on EmailServiceException {
-      return;
-    } on XmppException {
-      return;
-    } on IOException {
-      return;
-    } finally {
-      if (identical(_replyLookup, lookup)) _replyLookup = null;
-    }
-  }
-
   void _received(EmailMessageView? view) {
     if (state.phase == EmailReaderPhase.deleted) return;
-    if (view == null) _replyLookup = null;
     if (view != null &&
         (view.message.chatId != chatId ||
             view.message.stanzaID != stanzaId ||
@@ -87,17 +53,11 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     emit(
       EmailMessageReaderState(
         view: view,
-        canReplyAll: view == null ? null : state.canReplyAll,
         phase: view == null ? EmailReaderPhase.missing : EmailReaderPhase.ready,
         pending: List.unmodifiable(_pending),
         failure: state.failure,
       ),
     );
-    if (view != null && state.canReplyAll == null && _replyLookup == null) {
-      final lookup = Object();
-      _replyLookup = lookup;
-      unawaited(_checkReplyAll(view.message, lookup));
-    }
   }
 
   void _loadFailed(Object error, StackTrace stack) {
@@ -159,6 +119,81 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         EmailReaderOperation.delete => EmailReaderFailure.delete,
         EmailReaderOperation.attachment => EmailReaderFailure.attachment,
       };
+
+  RfcEmailGroup? _actionGroup(EmailMessageView view) =>
+      buildRfcEmailGroupsByMessageId(
+        messages: view.parts,
+        attachmentsForMessage: (part) => [
+          for (final entry in view.attachmentMessages.entries)
+            if (entry.value.stanzaID == part.stanzaID) entry.key,
+        ],
+        bodyTextForMessage: (part) => rfcEmailBodyText(
+          message: part,
+          resolvedHtmlBody: part.htmlBody,
+          deriveHtmlIfMissing: false,
+        ),
+        isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
+        requireMeaningfulBody: false,
+      )[view.message.stanzaID];
+
+  Message replyMessage(EmailMessageView view) {
+    final group = _actionGroup(view);
+    return group == null
+        ? view.message
+        : group.replyMessage((part) => part.htmlBody);
+  }
+
+  Future<({DraftForwardedBlock block, List<String> attachments})>
+  prepareForward(EmailMessageView view) async {
+    final group = _actionGroup(view);
+    final message = group == null ? view.message : group.leader;
+    final content = forwardedMessageContent(
+      message,
+      resolvedHtmlBody: message.htmlBody,
+    );
+    final ids = <String>{};
+    for (final part in group?.messages ?? [message]) {
+      ids.addAll(await _xmppService.loadForwardAttachmentIds(part));
+    }
+    final reference = message.storedReplyId;
+    final quoted = reference == null
+        ? null
+        : await _xmppService.loadMessageByProtocolReferenceId(
+            reference,
+            chatId: view.chat.chatId,
+          );
+    final quoteText = quoted == null || quoted.retracted
+        ? null
+        : ChatSubjectCodec.previewEmailText(
+            body: quoted.body,
+            subject: quoted.subject,
+          );
+    return (
+      block: DraftForwardedBlock(
+        blockId: uuid.v4(),
+        sourceMessageId: message.stanzaID,
+        senderJid: message.senderJid,
+        senderLabel:
+            message.resolveForwardedOriginalSenderLabel() ?? message.senderJid,
+        timestamp: message.timestamp,
+        originalSubject: content.subject,
+        originalPlainText: group == null
+            ? content.body
+            : group.plainBody((part) => part.htmlBody),
+        originalHtml: group == null
+            ? content.htmlBody
+            : group.singleHtmlBody((part) => part.htmlBody),
+        quotedContext:
+            quoted != null && quoteText != null && quoteText.trim().isNotEmpty
+            ? DraftForwardedQuoteContext(
+                senderLabel: quoted.senderJid,
+                plainText: quoteText.trim(),
+              )
+            : null,
+      ),
+      attachments: ids.toList(growable: false),
+    );
+  }
 
   Future<void> markRead() => _run(EmailReaderOperation.read, (view) async {
     if (!view.hasReadableContent ||
@@ -245,7 +280,6 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
 
   @override
   Future<void> close() async {
-    _replyLookup = null;
     await _subscription.cancel();
     await _queue.pending;
     await super.close();

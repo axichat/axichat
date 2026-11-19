@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
@@ -26,6 +27,7 @@ class ComposeDraftContent extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.onWindowTitleChanged,
     this.minimumContentHeight,
   });
 
@@ -36,6 +38,7 @@ class ComposeDraftContent extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final FutureOr<void> Function(Draft)? onDraftSaved;
+  final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 
   @override
@@ -44,15 +47,16 @@ class ComposeDraftContent extends StatefulWidget {
 
 class _ComposeDraftContentState extends State<ComposeDraftContent> {
   DraftQuoteTarget? _quoteTarget;
+  StreamSubscription<DraftQuoteTarget>? _quoteSubscription;
 
   @override
   void initState() {
     super.initState();
     _quoteTarget = widget.seed.quoteTarget;
-    unawaited(_loadQuote());
+    _watchQuote();
   }
 
-  Future<void> _loadQuote() async {
+  void _watchQuote() {
     final target = _quoteTarget;
     if (target == null || target.snapshot?.retracted == true) return;
     final sourceChatId = widget.seed.resolvedRecipients.length == 1
@@ -63,18 +67,25 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
         sourceChatId == null) {
       return;
     }
-    final loaded = await context.read<DraftCubit>().loadDraftQuoteTarget(
-      target,
-      chatId: target.snapshot == null && target.emailMessageId == null
-          ? sourceChatId
-          : null,
-    );
-    if (!mounted || _quoteTarget != target || loaded == null) {
-      return;
-    }
-    setState(() {
-      _quoteTarget = loaded;
-    });
+    _quoteSubscription = context
+        .read<DraftCubit>()
+        .watchDraftQuoteTarget(
+          target,
+          chatId: target.snapshot == null && target.emailMessageId == null
+              ? sourceChatId
+              : null,
+        )
+        .listen((loaded) {
+          if (_quoteTarget != null && loaded != _quoteTarget) {
+            setState(() => _quoteTarget = loaded);
+          }
+        });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_quoteSubscription?.cancel());
+    super.dispose();
   }
 
   @override
@@ -123,17 +134,19 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
       banner: quoteTarget == null
           ? null
           : _DraftQuoteBanner(
-              snapshot: quoteTarget.snapshot,
+              target: quoteTarget,
               onClear: _handleQuoteCleared,
             ),
       onClosed: widget.onClosed,
       onDiscarded: widget.onDiscarded,
       onDraftSaved: widget.onDraftSaved,
+      onWindowTitleChanged: widget.onWindowTitleChanged,
       minimumContentHeight: widget.minimumContentHeight,
     );
   }
 
   void _handleQuoteCleared() {
+    unawaited(_quoteSubscription?.cancel());
     setState(() {
       _quoteTarget = null;
     });
@@ -174,22 +187,30 @@ String? _domainFromAddress(String? value) {
 }
 
 class _DraftQuoteBanner extends StatelessWidget {
-  const _DraftQuoteBanner({required this.snapshot, required this.onClear});
+  const _DraftQuoteBanner({required this.target, required this.onClear});
 
-  final DraftQuoteSnapshot? snapshot;
+  final DraftQuoteTarget target;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
+    final snapshot = target.snapshot;
     final senderJid = snapshot?.senderJid.trim();
     final isSelf =
         snapshot != null &&
-        sameBareAddress(senderJid, snapshot!.sourceAccountJid);
+        (target.emailMessageId != null
+            ? sameNormalizedAddressValue(senderJid, snapshot.sourceAccountJid)
+            : sameBareAddress(senderJid, snapshot.sourceAccountJid));
     final senderLabel = senderJid == null || senderJid.isEmpty
         ? null
         : isSelf
         ? context.l10n.chatSenderYou
-        : displaySafeAddress(senderJid);
+        : target.emailMessageId != null
+        ? sanitizeUnicodeControls(senderJid).value
+        : displaySafeAddress(
+            senderJid,
+            includeResource: target.mucStanzaId != null,
+          );
     return ComposerQuoteBanner(
       senderLabel: senderLabel,
       previewText: _previewText(context),
@@ -199,7 +220,7 @@ class _DraftQuoteBanner extends StatelessWidget {
   }
 
   String _previewText(BuildContext context) {
-    final message = snapshot;
+    final message = target.snapshot;
     if (message == null) {
       return context.l10n.chatQuotedNoContent;
     }

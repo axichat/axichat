@@ -29,6 +29,18 @@ final RegExp _emailRawHeaderLineBreakPattern = RegExp(r'\r\n?');
 List<String> resolveEmailReplyAllRecipients({
   required String headers,
   required String accountJid,
+}) => resolveEmailReplyRecipients(
+  headers: headers,
+  accountJid: accountJid,
+  replyAll: true,
+  sentByAccount: false,
+);
+
+List<String> resolveEmailReplyRecipients({
+  required String headers,
+  required String accountJid,
+  required bool replyAll,
+  required bool sentByAccount,
 }) {
   if (validatedEmailAddress(accountJid) == null ||
       utf8.encode(headers).length >= _emailRawHeadersMaxBytes) {
@@ -53,24 +65,32 @@ List<String> resolveEmailReplyAllRecipients({
         .putIfAbsent(name, () => [])
         .add(line.substring(separator + 1).trim());
   }
-  final List<String> replyFields;
-  if (fields.containsKey('reply-to')) {
-    replyFields = fields['reply-to']!;
-  } else if (fields.containsKey('from')) {
-    replyFields = fields['from']!;
+  final selected = <String>[];
+  if (sentByAccount) {
+    selected.addAll(fields['to'] ?? const []);
   } else {
-    throw const FormatException('No reply address in mail headers.');
+    final replyFields = fields.containsKey('reply-to')
+        ? fields['reply-to']!
+        : fields['from'];
+    if (replyFields == null ||
+        replyFields.length != 1 ||
+        replyFields.single.isEmpty) {
+      throw const FormatException('Missing or ambiguous reply address.');
+    }
+    selected.add(replyFields.single);
   }
-  if (replyFields.length != 1 || replyFields.single.isEmpty) {
-    throw const FormatException('Ambiguous mail reply address.');
+  if (replyAll) {
+    if (!sentByAccount) selected.addAll(fields['to'] ?? const []);
+    selected.addAll(fields['cc'] ?? const []);
   }
   final result = <String>{};
-  for (final field in [...replyFields, ...?fields['to'], ...?fields['cc']]) {
+  for (final field in selected) {
     for (final address in _mailboxAddresses(field)) {
-      if (!isOwnEmailDeliveryAddress(
-        accountJid: accountJid,
-        address: address,
-      )) {
+      if (!replyAll ||
+          !isOwnEmailDeliveryAddress(
+            accountJid: accountJid,
+            address: address,
+          )) {
         result.add(address);
       }
     }

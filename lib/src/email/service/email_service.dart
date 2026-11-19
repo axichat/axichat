@@ -14578,6 +14578,7 @@ class EmailService {
     );
     if (trustedKey != null) {
       if (!await _isEncryptedSendableDeltaChat(
+        peerAddress: peerJid,
         chatId: trustedKey.deltaChatId,
         deltaAccountId: deltaAccountId,
       )) {
@@ -14603,6 +14604,7 @@ class EmailService {
             ) ==
             EmailOutgoingEncryptionMode.autocryptBeta &&
         await _isEncryptedSendableDeltaChat(
+          peerAddress: peerJid,
           chatId: activeDeltaChatId,
           deltaAccountId: deltaAccountId,
         )) {
@@ -14664,20 +14666,26 @@ class EmailService {
         chatId,
         accountId: deltaAccountId,
       );
-      if (remote != null &&
-          remote.id == chatId &&
-          remote.type == DeltaChatType.single &&
-          sameNormalizedAddressValue(
-            remote.contactAddress,
-            resolvedChat.peerJid,
-          )) {
+      if (_deltaDirectChatMatches(remote, chatId, resolvedChat.peerJid)) {
         directChatIds.add(chatId);
       }
     }
     return directChatIds;
   }
 
+  bool _deltaDirectChatMatches(
+    DeltaChat? remote,
+    int chatId,
+    String? peerAddress,
+  ) =>
+      remote != null &&
+      remote.id == chatId &&
+      remote.type == DeltaChatType.single &&
+      peerAddress != null &&
+      sameNormalizedAddressValue(remote.contactAddress, peerAddress);
+
   Future<bool> _isEncryptedSendableDeltaChat({
+    required String peerAddress,
     required int chatId,
     required int deltaAccountId,
   }) async {
@@ -14685,7 +14693,12 @@ class EmailService {
       chatId: chatId,
       accountId: deltaAccountId,
     );
-    return capabilities.isEncryptedAndSendable;
+    if (!capabilities.isEncryptedAndSendable) return false;
+    final remote = await _transport.getChat(chatId, accountId: deltaAccountId);
+    if (!_deltaDirectChatMatches(remote, chatId, peerAddress)) {
+      throw const EmailServiceMissingRecipientMetadataException();
+    }
+    return true;
   }
 
   Future<EmailTrustedContactKey?> _trustedContactKeyForNewSend({
@@ -17512,35 +17525,46 @@ class EmailService {
   }
 
   Future<List<String>> replyAllAddressesForMessage(Message message) =>
-      _replyAllAddressesForMessage(
-        message,
-      ).timeout(const Duration(seconds: 15));
+      replyAddressesForMessage(message, replyAll: true);
 
-  Future<List<String>> _replyAllAddressesForMessage(Message message) async {
+  Future<List<String>> replyAddressesForMessage(
+    Message message, {
+    required bool replyAll,
+  }) => _replyAddressesForMessage(
+    message,
+    replyAll: replyAll,
+  ).timeout(const Duration(seconds: 15));
+
+  Future<List<String>> _replyAddressesForMessage(
+    Message message, {
+    required bool replyAll,
+  }) async {
     final source = await _storedReplySource(message);
     final accountJid = validatedEmailAddress(source.chat.accountJid);
     if (accountJid == null) {
       throw const FormatException('Reply account is unavailable.');
     }
     final String? headers;
+    final bool sentByAccount;
     try {
       await _ensureReady();
-      final accountId = await _storedDeltaAccountIdForBodyHydration(
+      final native = await _validatedActiveDeltaMessage(
         source.message,
+        activeAccountIds: _usableDeltaAccountIds(await _transport.accountIds()),
       );
-      final messageId = source.message.deltaMsgId;
-      if (accountId == null ||
-          messageId == null ||
-          messageId <= _deltaMessageIdUnset) {
-        throw const FormatException('Reply account is unavailable.');
+      if (native == null) {
+        throw const FormatException('Reply source is unavailable.');
       }
-      final nativeAccountJid = await _validatedDeltaAccountAddress(accountId);
+      final nativeAccountJid = await _validatedDeltaAccountAddress(
+        native.accountId,
+      );
       if (!sameNormalizedAddressValue(accountJid, nativeAccountJid)) {
         throw const FormatException('Reply account does not own the message.');
       }
+      sentByAccount = native.message.isOutgoing;
       headers = await _transport.getMessageReplyHeaders(
-        messageId,
-        accountId: accountId,
+        native.message.id,
+        accountId: native.accountId,
       );
     } on DeltaSafeException {
       throw const FormatException('Reply headers are unavailable.');
@@ -17554,8 +17578,10 @@ class EmailService {
     if (headers == null) {
       throw const FormatException('Reply headers are unavailable.');
     }
-    return resolveEmailReplyAllRecipients(
+    return resolveEmailReplyRecipients(
       headers: headers,
+      replyAll: replyAll,
+      sentByAccount: sentByAccount,
       accountJid: accountJid,
     );
   }
@@ -17616,6 +17642,14 @@ class EmailService {
   Future<int?> _validatedActiveDeltaAccountIdForStoredMessage(
     Message message, {
     required List<int> activeAccountIds,
+  }) async => (await _validatedActiveDeltaMessage(
+    message,
+    activeAccountIds: activeAccountIds,
+  ))?.accountId;
+
+  Future<({int accountId, DeltaMessage message})?> _validatedActiveDeltaMessage(
+    Message message, {
+    required List<int> activeAccountIds,
   }) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
@@ -17633,7 +17667,7 @@ class EmailService {
       message: message,
       deltaAccountId: storedAccountId,
     );
-    if (candidate == null) {
+    if (candidate == null || candidate.id != deltaId) {
       return null;
     }
     if (!_deltaMessageMatchesStoredChat(
@@ -17653,7 +17687,7 @@ class EmailService {
       );
       return null;
     }
-    return storedAccountId;
+    return (accountId: storedAccountId, message: candidate);
   }
 
   Future<int?> _storedDeltaAccountIdForBodyHydration(

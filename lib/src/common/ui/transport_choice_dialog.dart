@@ -49,6 +49,8 @@ prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
   ExistingSendConversation? conversation,
+  String? suggestedAccount,
+  bool requireAccountSelection = false,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
@@ -82,15 +84,18 @@ prepareMessageSend(
   if (conversation != null) {
     return (recipients: snapshot, source: conversation);
   }
-  final roomOwners = <String>{};
+  final requiredAccounts = <String>{};
   for (final recipient in included) {
-    final room = recipient.target.chat;
-    if (room == null || room.type != ChatType.groupChat) continue;
-    final owner = normalizedBareAddressValue(room.accountJid);
+    final chat = recipient.target.chat;
+    if (chat == null ||
+        (chat.type != ChatType.groupChat && !chat.isAxichatWelcomeThread)) {
+      continue;
+    }
+    final owner = normalizedBareAddressValue(chat.accountJid);
     if (owner == null) throw XmppMessageException();
-    roomOwners.add(owner);
+    requiredAccounts.add(owner);
   }
-  if (roomOwners.length > 1) throw XmppMessageException();
+  if (requiredAccounts.length > 1) throw XmppMessageException();
   final accounts = await context.read<ChatsCubit>().conversationAccountChoices(
     transports: included
         .map((recipient) => recipient.target.configuredTransport)
@@ -100,11 +105,14 @@ prepareMessageSend(
   if (!context.mounted) return null;
   final account = await showConversationAccountDialog(
     context,
-    accounts: roomOwners.isEmpty
+    requireSelection: requireAccountSelection,
+    selectedAccount: suggestedAccount,
+    accounts: requiredAccounts.isEmpty
         ? accounts
         : accounts
               .where(
-                (choice) => sameBareAddress(choice.address, roomOwners.single),
+                (choice) =>
+                    sameBareAddress(choice.address, requiredAccounts.single),
               )
               .toList(growable: false),
   );
@@ -387,11 +395,12 @@ Future<String?> showConversationAccountDialog(
   String? selectedAccount,
   MessageTransport? transport,
   String? title,
+  bool requireSelection = false,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
       .toList(growable: false);
-  if (available.length == 1) {
+  if (!requireSelection && available.length == 1) {
     return Future.value(available.single.address);
   }
   final locate = context.read;

@@ -78,7 +78,7 @@ class _ComposeWindowHeader extends StatelessWidget {
   const _ComposeWindowHeader({
     required this.height,
     required this.id,
-    required this.seed,
+    required this.title,
     required this.minimized,
     required this.expanded,
     required this.onMinimize,
@@ -93,7 +93,7 @@ class _ComposeWindowHeader extends StatelessWidget {
 
   final int id;
   final double height;
-  final ComposeDraftSeed seed;
+  final String title;
   final bool minimized;
   final bool expanded;
   final VoidCallback? onMinimize;
@@ -114,14 +114,7 @@ class _ComposeWindowHeader extends StatelessWidget {
     final horizontalPadding = spacing.m;
     final gapSm = spacing.s;
     final gapMd = spacing.s;
-    final subject = seed.subject.trim();
-    final recipients = seed.jids
-        .where((jid) => jid.trim().isNotEmpty)
-        .take(3)
-        .join(', ');
-    final detailLabel = subject.isNotEmpty
-        ? subject
-        : (recipients.isNotEmpty ? recipients : l10n.draftNewMessage);
+    final detailLabel = title.isEmpty ? l10n.draftNewMessage : title;
     final minimizeIcon = minimized ? LucideIcons.chevronUp : Icons.minimize;
     final expandIcon = expanded ? LucideIcons.minimize2 : LucideIcons.maximize2;
 
@@ -245,12 +238,14 @@ class _ComposeWindowBody extends StatelessWidget {
     required this.seed,
     required this.availableHeight,
     required this.draftFormKey,
+    required this.onTitleChanged,
   });
 
   final int id;
   final ComposeDraftSeed seed;
   final double availableHeight;
   final GlobalKey<DraftFormState> draftFormKey;
+  final ValueChanged<String> onTitleChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +258,7 @@ class _ComposeWindowBody extends StatelessWidget {
             child: ComposeDraftContent(
               seed: seed,
               draftFormKey: draftFormKey,
+              onWindowTitleChanged: onTitleChanged,
               onClosed: () =>
                   context.read<ComposeWindowCubit>().closeWindow(id),
               onDiscarded: () =>
@@ -328,6 +324,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   late GlobalKey<DraftFormState> _draftFormKey;
   Offset? _dragStartPosition;
   Offset? _pointerStart;
+  String? _editedTitle;
   bool _isDragging = false;
   bool _minimizing = false;
 
@@ -348,6 +345,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   void didUpdateWidget(covariant _ComposeWindowShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.session != widget.entry.session) {
+      _editedTitle = null;
       _draftFormKey = GlobalKey<DraftFormState>();
     }
   }
@@ -547,7 +545,9 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
               _ComposeWindowHeader(
                 height: headerHeight,
                 id: entry.id,
-                seed: entry.seed,
+                title:
+                    _editedTitle ??
+                    draftWindowTitle(entry.seed.subject, entry.seed.jids),
                 minimized: isMinimized,
                 expanded: isExpanded,
                 minimizeFocusNode: _minimizeFocusNode,
@@ -590,6 +590,8 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                           seed: entry.seed,
                           availableHeight: bodyHeight,
                           draftFormKey: _draftFormKey,
+                          onTitleChanged: (title) =>
+                              setState(() => _editedTitle = title),
                         ),
                       ),
                     ),

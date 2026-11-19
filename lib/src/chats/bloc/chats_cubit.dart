@@ -919,6 +919,14 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.openChat(jid);
   }
 
+  Future<Chat?> emailReplySettings(DraftQuoteSnapshot source) async {
+    final chat = await _chatsService.loadDraftQuoteSourceChat(source);
+    return _chatsService.applyStoredChatSettings(chat);
+  }
+
+  Future<bool> disableChatEmailSendConfirmation(String chatId) =>
+      _chatsService.setChatEmailSendConfirmation(jid: chatId, enabled: false);
+
   Future<String> ensurePrincipalChatFor(String chatId) async {
     final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
     return principalChat.chatId;

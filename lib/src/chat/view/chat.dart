@@ -865,7 +865,6 @@ class _ChatState extends State<Chat> {
   Object? _historyScrollTargetRequest;
   ({String chatId, String itemKey})? _composerSource;
   Object? _composerEditRequest;
-  Object? _forwardResolveRequest;
   bool _composerHasText = false;
 
   bool get _composerHasContent => _composerHasText || _quotedDraft != null;
@@ -986,10 +985,7 @@ class _ChatState extends State<Chat> {
   Future<void>? _copyOperation;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
-  ({chat_models.Chat chat, List<ComposerRecipient> recipients})?
-  _recipientsBeforeReplyAll;
-  var _replyResolveRequestId = 0;
-  Future<void>? _replyResolution;
+  Future<void>? _openingMessageDraft;
   List<PendingAttachment> _pendingAttachments = const [];
   Future<void>? _principalContinuation;
   var _handledPendingOpenMessageRequestId = 0;
@@ -1560,15 +1556,7 @@ class _ChatState extends State<Chat> {
       if (!locate<ComposerHandoffQueue>().take(handoff)) {
         return true;
       }
-      if (handoff.action == ComposerHandoffAction.forward) {
-        final message = handoff.quotedMessage;
-        if (message == null || message.chatId != handoff.chatId) {
-          throw StateError('Forward handoff has no exact source message.');
-        }
-        await _handleForward(message);
-      } else {
-        _applyComposerHandoff(handoff);
-      }
+      _applyComposerHandoff(handoff);
       return true;
     }
     final cancellation = CancelableCompleter<void>();
@@ -1638,19 +1626,7 @@ class _ChatState extends State<Chat> {
     if (quotedMessage == null || !mounted) {
       return;
     }
-    if (handoff.action == ComposerHandoffAction.reply ||
-        handoff.action == ComposerHandoffAction.replyAll) {
-      if (quotedMessage.chatId != handoff.chatId) {
-        throw StateError('Reply handoff changed conversation identity.');
-      }
-      _handleReplyRequested(
-        quotedMessage,
-        replyAll: handoff.action == ComposerHandoffAction.replyAll,
-      );
-      return;
-    }
     setState(() {
-      _restoreRecipientsBeforeReplyAll();
       _quotedDraft = quotedMessage;
       _syncReplyRecipientTransport();
       _clearInlineRetryTransportOverride();
@@ -4617,36 +4593,26 @@ class _ChatState extends State<Chat> {
   }
 
   void _handleReplyRequested(Message message, {bool replyAll = false}) {
-    if (_inlineComposerEditingLocked || _replyResolution != null) return;
-    final locate = context.read;
-    final requestId = ++_replyResolveRequestId;
-    _composerEditRequest = null;
-    final sourceItemKey = _timelineItemForMessage(message)?.id;
-    final chatId = locate<ChatBloc>().state.chat?.chatId;
-    if (chatId == null) return;
-    if (sourceItemKey != null) {
-      _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
-    }
-    final origin = FocusScope.of(context).focusedControlInTree;
-    final operation = _resolveReplyRequested(
-      bloc: locate<ChatBloc>(),
-      message: message,
-      replyAll: replyAll,
-      requestId: requestId,
-      sourceItemKey: sourceItemKey,
-      chatId: chatId,
-      origin: origin,
-    );
-    setState(() {
-      _replyResolution = operation;
-    });
+    final chat = context.read<ChatBloc>().state.chat;
+    if (chat == null || chat.chatId != message.chatId) return;
     unawaited(
-      operation.whenComplete(() {
-        if (mounted && identical(_replyResolution, operation)) {
-          setState(() => _replyResolution = null);
-        }
-      }),
+      _openIndependentDraft(
+        () => _openReplyDraft(message, chat: chat, replyAll: replyAll),
+      ),
     );
+  }
+
+  Future<void> _openIndependentDraft(Future<void> Function() open) async {
+    if (_openingMessageDraft != null) return;
+    final operation = open();
+    setState(() {
+      _openingMessageDraft = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _openingMessageDraft = null);
+    }
   }
 
   Future<void> _continueFromLinkedChat(String chatId) {
@@ -4726,92 +4692,55 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  Future<void> _resolveReplyRequested({
-    required ChatBloc bloc,
-    required Message message,
+  Future<void> _openReplyDraft(
+    Message message, {
+    required chat_models.Chat chat,
     required bool replyAll,
-    required int requestId,
-    required String? sourceItemKey,
-    required String chatId,
-    required FocusNode? origin,
   }) async {
-    final replyChat = bloc.state.chat;
-    void failed() {
-      if (mounted &&
-          requestId == _replyResolveRequestId &&
-          context.read<ChatBloc>().state.chat?.accountJid ==
-              replyChat?.accountJid) {
-        FeedbackSystem.showError(context, context.l10n.chatReplyAllUnavailable);
-      }
-    }
-
+    final locate = context.read;
+    final sourceItemKey = _timelineItemForMessage(message)?.id;
+    bool isCurrent() =>
+        widget.active &&
+        locate<ChatBloc>().state.chat?.chatId == chat.chatId &&
+        locate<ChatBloc>().state.chat?.accountJid == chat.accountJid;
     try {
-      if (replyChat == null ||
-          replyChat.chatId != chatId ||
-          replyChat.accountJid == null) {
-        throw const FormatException('Reply account is unavailable.');
-      }
-      final quotedMessage = await bloc
+      final quoted = await locate<ChatBloc>()
           .resolveReplyTargetForMessageAsync(message)
           .timeout(const Duration(seconds: 15));
-      final List<Contact>? replyRecipients = replyAll
-          ? await bloc
-                .resolveEmailReplyAllRecipients(quotedMessage)
-                .timeout(const Duration(seconds: 15))
-          : null;
-      if (!mounted ||
-          requestId != _replyResolveRequestId ||
-          _inlineComposerEditingLocked ||
-          context.read<ChatBloc>().state.chat?.chatId != chatId ||
-          context.read<ChatBloc>().state.chat?.accountJid !=
-              replyChat.accountJid) {
-        return;
-      }
-      setState(() {
-        if (replyRecipients != null) {
-          if (_recipientsBeforeReplyAll case null) {
-            _recipientsBeforeReplyAll = (
-              chat: replyChat,
-              recipients: List<ComposerRecipient>.unmodifiable(_recipients),
-            );
-          }
-          _recipients = [
-            for (final target in replyRecipients)
-              ComposerRecipient(target: target),
-          ];
-        } else {
-          _restoreRecipientsBeforeReplyAll();
-        }
-        _quotedDraft = quotedMessage;
-        _syncReplyRecipientTransport();
-        _composerSource = sourceItemKey == null
+      if (!mounted || !isCurrent()) return;
+      final seed = await prepareMessageReplyDraft(
+        context,
+        message: quoted,
+        chat: chat,
+        replyAll: replyAll,
+      );
+      if (!mounted || !isCurrent()) return;
+      openComposeDraft(
+        context,
+        seed: seed,
+        onReturnToSource: sourceItemKey == null
             ? null
-            : (chatId: chatId, itemKey: sourceItemKey);
-        _clearInlineRetryTransportOverride();
-      });
-      if (origin != null && origin.focusedControlInTree == origin) {
-        _inlineComposerController.requestTextFocus();
+            : () async =>
+                  mounted &&
+                  isCurrent() &&
+                  await _returnToHistoryItem(sourceItemKey),
+      );
+    } on Exception catch (error) {
+      if (error is! FormatException &&
+          error is! TimeoutException &&
+          error is! EmailServiceException &&
+          error is! XmppException) {
+        rethrow;
       }
-    } on FormatException {
-      failed();
-    } on TimeoutException {
-      failed();
-    } on EmailServiceException {
-      failed();
+      if (mounted && isCurrent()) {
+        FeedbackSystem.showError(
+          context,
+          message.isEmailBacked
+              ? context.l10n.chatReplyAllUnavailable
+              : context.l10n.chatComposerDraftRecipientsUnavailable,
+        );
+      }
     }
-  }
-
-  void _restoreRecipientsBeforeReplyAll() {
-    final previous = _recipientsBeforeReplyAll;
-    _recipientsBeforeReplyAll = null;
-    final chat = context.read<ChatBloc>().state.chat;
-    if (previous == null ||
-        chat == null ||
-        previous.chat.chatId != chat.chatId ||
-        previous.chat.accountJid != chat.accountJid) {
-      return;
-    }
-    _recipients = previous.recipients;
   }
 
   void _syncReplyRecipientTransport() {
@@ -4837,10 +4766,7 @@ class _ChatState extends State<Chat> {
     ];
   }
 
-  void _clearQuotedDraftAndInvalidateReplyResolution() {
-    _replyResolveRequestId += 1;
-    _replyResolution = null;
-    _recipientsBeforeReplyAll = null;
+  void _clearQuotedDraft() {
     _quotedDraft = null;
     _syncReplyRecipientTransport();
     _composerSource = null;
@@ -5935,7 +5861,6 @@ class _ChatState extends State<Chat> {
     }
     final composerWasExpanded = _composerExpanded;
     _composerEditRequest = null;
-    _replyResolveRequestId += 1;
     _emojiPopoverController.hide(restoreFocus: false);
     final operation = _handleSendMessageUnlocked(
       chatState: chatState,
@@ -6500,7 +6425,7 @@ class _ChatState extends State<Chat> {
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
     );
     _composerHasText = false;
-    _clearQuotedDraftAndInvalidateReplyResolution();
+    _clearQuotedDraft();
     _pendingAttachments = const [];
     _composerExpanded = composerExpandedAfterClear;
     _savingInlineDraft = false;
@@ -6887,7 +6812,6 @@ class _ChatState extends State<Chat> {
     if (!mounted) return;
     final request = Object();
     _composerEditRequest = request;
-    _replyResolveRequestId += 1;
     final sourceItemKey = _timelineItemForMessage(message)?.id;
     if (sourceItemKey != null) {
       _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
@@ -7268,7 +7192,7 @@ class _ChatState extends State<Chat> {
     }
     if (_quotedDraft != null) {
       setState(() {
-        _clearQuotedDraftAndInvalidateReplyResolution();
+        _clearQuotedDraft();
       });
     }
     _inlineComposerController.requestTextFocus();
@@ -9804,8 +9728,7 @@ class _ChatState extends State<Chat> {
                       _quotedDraft == null || _inlineComposerEditingLocked
                       ? () {}
                       : () => setState(() {
-                          _restoreRecipientsBeforeReplyAll();
-                          _clearQuotedDraftAndInvalidateReplyResolution();
+                          _clearQuotedDraft();
                         }),
                   storageManager: storageManager,
                 );
@@ -9941,26 +9864,33 @@ class _ChatState extends State<Chat> {
     _toggleQuickReactionForMessages(messages, selected);
   }
 
-  Future<void> _handleForward(Message message) async {
+  Future<void> _handleForward(Message message) =>
+      _openIndependentDraft(() => _openForwardDraft(message));
+
+  Future<void> _openForwardDraft(Message message) async {
     final chatId = context.read<ChatBloc>().state.chat?.chatId;
-    if (chatId == null) return;
-    final request = Object();
-    _forwardResolveRequest = request;
+    if (chatId == null || message.chatId != chatId) return;
     final sourceItemKey = _timelineItemForMessage(message)?.id;
-    if (sourceItemKey != null) {
-      _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
-    }
-    final origin = FocusScope.of(context).focusedControlInTree;
     final completer = Completer<ChatForwardDraft?>();
     context.read<ChatBloc>().add(
       ChatMessageForwardRequested(message: message, completer: completer),
     );
-    final draft = await completer.future;
+    final ChatForwardDraft? draft;
+    try {
+      draft = await completer.future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      if (mounted &&
+          widget.active &&
+          context.read<ChatBloc>().state.chat?.chatId == chatId) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.chatMessageForwardFailed,
+        );
+      }
+      return;
+    }
     if (!mounted ||
         !widget.active ||
-        _forwardResolveRequest != request ||
-        origin == null ||
-        origin.focusedControlInTree != origin ||
         draft == null ||
         context.read<ChatBloc>().state.chat?.chatId != chatId) {
       return;
