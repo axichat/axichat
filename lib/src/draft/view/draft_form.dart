@@ -15,6 +15,7 @@ import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
 import 'package:axichat/src/common/attachment_drop.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
@@ -860,7 +861,14 @@ class DraftFormState extends State<DraftForm> {
                       final subjectText = _subjectTextController.text.trim();
                       final pendingAttachments = _pendingAttachments;
                       final hasAttachments = pendingAttachments.isNotEmpty;
-                      final hasForwardedBlocks = _forwardedBlocks.isNotEmpty;
+                      final previewBlocks = _forwardedBlocks
+                          .where(
+                            (block) =>
+                                block.hasContent ||
+                                block.originalHtml?.isNotEmpty == true,
+                          )
+                          .toList(growable: false);
+                      final hasForwardedBlocks = previewBlocks.isNotEmpty;
                       final hasQuoteTarget = widget.quoteTarget != null;
                       final hasPreparingAttachments = pendingAttachments.any(
                         (pending) => pending.isPreparing,
@@ -961,10 +969,10 @@ class DraftFormState extends State<DraftForm> {
                         bodyFocusNode: _bodyFocusNode,
                         bodyUndoController: _bodyUndoController,
                         onSubjectSubmitted: _bodyFocusNode.requestFocus,
-                        forwardedPreview: _forwardedBlocks.isEmpty
+                        forwardedPreview: previewBlocks.isEmpty
                             ? null
                             : _DraftForwardedPreview(
-                                blocks: _forwardedBlocks,
+                                blocks: previewBlocks,
                                 loadingIds: _loadingForwardIds,
                                 onRetry: (block) =>
                                     unawaited(_loadForward(block)),
@@ -1241,9 +1249,10 @@ class DraftFormState extends State<DraftForm> {
         ).length;
   }
 
-  Future<bool> _handleRecipientAdded(String address) async {
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     final target = Contact.address(
       address: address,
+      transport: transport,
       shareSignatureEnabled: context
           .read<SettingsCubit>()
           .state
@@ -1255,9 +1264,7 @@ class DraftFormState extends State<DraftForm> {
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
-    final recipient = await selectRecipientAddress(context, target);
-    if (!mounted || recipient == null) return false;
-    return _applyRecipient(recipient);
+    return _applyRecipient(target);
   }
 
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
@@ -1268,8 +1275,16 @@ class DraftFormState extends State<DraftForm> {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
-        requireAccountSelection: true,
-        suggestedAccount: widget.quoteTarget?.snapshot?.sourceAccountJid,
+        confirmSourceAccount:
+            widget.quoteTarget != null || _forwardedBlocks.isNotEmpty,
+        suggestedAccount: widget.quoteTarget != null
+            ? (widget.quoteTarget!.emailMessageId != null
+                  ? widget.quoteTarget!.emailAccountJid
+                  : widget.quoteTarget!.snapshot?.sourceAccountJid)
+            : _forwardedBlocks
+                  .map((block) => block.sourceAccount)
+                  .toSet()
+                  .singleOrNull,
       );
       if (!mounted || prepared == null) return null;
       setState(() => _recipients = List.of(prepared.recipients));
@@ -2463,7 +2478,7 @@ class DraftFormState extends State<DraftForm> {
         subject.isNotEmpty ||
         widget.quoteTarget != null ||
         hasAttachments ||
-        _forwardedBlocks.isNotEmpty;
+        _forwardedBlocks.any((block) => block.hasContent);
   }
 
   List<Object?> _currentDraftSignature() {
@@ -2559,6 +2574,7 @@ class DraftFormState extends State<DraftForm> {
       first != null && listEquals(first, second);
 
   Object _forwardedBlockSignature(DraftForwardedBlock block) => (
+    sourceAccount: block.sourceAccount,
     pendingSource: block.pendingSource,
     blockId: block.blockId,
     sourceMessageId: block.sourceMessageId,
@@ -3464,7 +3480,7 @@ class DraftFormState extends State<DraftForm> {
     return _hasMeaningfulBodyText(_outgoingPreviewText().trim()) ||
         _subjectTextController.text.trim().isNotEmpty ||
         widget.quoteTarget != null ||
-        _forwardedBlocks.isNotEmpty ||
+        _forwardedBlocks.any((block) => block.hasContent) ||
         _pendingAttachments.isNotEmpty ||
         _pendingAttachments.any(
           (attachment) => attachment.status == PendingAttachmentStatus.queued,

@@ -139,8 +139,8 @@ Future<List<XmppEndpoint>> resolveXmppEndpoints(
   late final List<List<Map<String, Object>>> answers;
   try {
     answers = await Future.wait(<Future<List<Map<String, Object>>>>[
-      _lookupNativeSrv('_xmpps-client._tcp.$normalizedDomain'),
-      _lookupNativeSrv('_xmpp-client._tcp.$normalizedDomain'),
+      _lookupDnsRecords('_xmpps-client._tcp.$normalizedDomain'),
+      _lookupDnsRecords('_xmpp-client._tcp.$normalizedDomain'),
     ]);
   } on FormatException catch (error) {
     throw XmppEndpointResolutionException(error.message);
@@ -304,9 +304,41 @@ List<_XmppSrvRecord> _weightedSrvOrder(
   return ordered;
 }
 
-Future<List<Map<String, Object>>> _lookupNativeSrv(String name) async {
+Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async {
   try {
-    return await Isolate.run(() => _lookupNativeSrvSynchronously(name));
+    final name = xmppDomainToAscii(domain);
+    if (!name.contains('.') || InternetAddress.tryParse(name) != null) {
+      return null;
+    }
+    final records = await Future.wait([
+      _lookupDnsRecords(name, type: 15),
+      _lookupDnsRecords('_xmpp-server._tcp.$name'),
+      _lookupDnsRecords('_xmpps-server._tcp.$name'),
+    ]).timeout(const Duration(seconds: 5));
+    bool advertised(List<Map<String, Object>> answers) => answers.any((answer) {
+      final target = answer['target'];
+      return target is String && target.isNotEmpty && target != '.';
+    });
+    final mail = advertised(records.first);
+    final xmpp = records.skip(1).any(advertised);
+    return mail == xmpp
+        ? null
+        : mail
+        ? MessageTransport.email
+        : MessageTransport.xmpp;
+  } on FormatException {
+    return null;
+  } on TimeoutException {
+    return null;
+  }
+}
+
+Future<List<Map<String, Object>>> _lookupDnsRecords(
+  String name, {
+  int type = 33,
+}) async {
+  try {
+    return await Isolate.run(() => _lookupDnsRecordsSynchronously(name, type));
   } on XmppEndpointResolutionException {
     return const <Map<String, Object>>[];
   } on ArgumentError {
@@ -316,22 +348,25 @@ Future<List<Map<String, Object>>> _lookupNativeSrv(String name) async {
   }
 }
 
-List<Map<String, Object>> _lookupNativeSrvSynchronously(String name) {
+List<Map<String, Object>> _lookupDnsRecordsSynchronously(
+  String name,
+  int type,
+) {
   if (Platform.isWindows) {
-    return _lookupWindowsSrv(name);
+    return _lookupWindowsDnsRecords(name, type);
   }
   if (Platform.isAndroid ||
       Platform.isIOS ||
       Platform.isLinux ||
       Platform.isMacOS) {
-    return _lookupUnixSrv(name);
+    return _lookupUnixDnsRecords(name, type);
   }
   throw XmppEndpointResolutionException(
     'Native SRV lookup is unavailable on ${Platform.operatingSystem}.',
   );
 }
 
-List<Map<String, Object>> _lookupUnixSrv(String name) {
+List<Map<String, Object>> _lookupUnixDnsRecords(String name, int type) {
   final libraries = _unixResolverLibraries();
   final resolver = libraries.resolver;
   final memory = libraries.memory;
@@ -357,7 +392,10 @@ List<Map<String, Object>> _lookupUnixSrv(String name) {
     nativeName.asTypedList(nameBytes.length + 1)
       ..setRange(0, nameBytes.length, nameBytes)
       ..[nameBytes.length] = 0;
-    final answerLength = resQuery(nativeName, 1, 33, answer, 65535);
+    final answerLength = resQuery(nativeName, 1, type, answer, 65535);
+    if (answerLength > 65535) {
+      throw const FormatException('Truncated DNS response.');
+    }
     if (answerLength < 0) {
       final resolverError = _unixResolverError(libraries);
       if (resolverError == 1 || resolverError == 4) {
@@ -367,8 +405,9 @@ List<Map<String, Object>> _lookupUnixSrv(String name) {
         'The OS resolver failed SRV lookup with h_errno=$resolverError.',
       );
     }
-    return _parseSrvResponse(
+    return _parseDnsResponse(
       Uint8List.fromList(answer.asTypedList(answerLength)),
+      type,
     );
   } finally {
     free(nativeName.cast<Void>());
@@ -455,7 +494,7 @@ final class _WindowsDnsRecord extends Struct {
   external _WindowsDnsSrvData srv;
 }
 
-List<Map<String, Object>> _lookupWindowsSrv(String name) {
+List<Map<String, Object>> _lookupWindowsDnsRecords(String name, int type) {
   final dnsApi = DynamicLibrary.open('dnsapi.dll');
   final runtime = DynamicLibrary.open('msvcrt.dll');
   final malloc = runtime
@@ -504,7 +543,14 @@ List<Map<String, Object>> _lookupWindowsSrv(String name) {
     nativeName.asTypedList(nameUnits.length + 1)
       ..setRange(0, nameUnits.length, nameUnits)
       ..[nameUnits.length] = 0;
-    final status = dnsQuery(nativeName, 33, 0, nullptr, resultHolder, nullptr);
+    final status = dnsQuery(
+      nativeName,
+      type,
+      0,
+      nullptr,
+      resultHolder,
+      nullptr,
+    );
     if (status == 9003 || status == 9501) {
       return const <Map<String, Object>>[];
     }
@@ -516,16 +562,18 @@ List<Map<String, Object>> _lookupWindowsSrv(String name) {
     final records = <Map<String, Object>>[];
     var record = resultHolder.value;
     while (record.address != 0) {
-      if (record.ref.type == 33) {
+      if (record.ref.type == type) {
         final target = record.ref.srv.target;
         if (target.address == 0) {
           throw const FormatException('DNS SRV target is null.');
         }
         records.add(<String, Object>{
           'target': _stringFromNativeUtf16(target),
-          'port': record.ref.srv.port,
-          'priority': record.ref.srv.priority,
-          'weight': record.ref.srv.weight,
+          if (type == 33) ...{
+            'port': record.ref.srv.port,
+            'priority': record.ref.srv.priority,
+            'weight': record.ref.srv.weight,
+          },
         });
       }
       record = record.ref.next;
@@ -548,7 +596,10 @@ String _stringFromNativeUtf16(Pointer<Uint16> value) {
   return String.fromCharCodes(value.asTypedList(length));
 }
 
-List<Map<String, Object>> _parseSrvResponse(Uint8List packet) {
+List<Map<String, Object>> _parseDnsResponse(
+  Uint8List packet,
+  int requestedType,
+) {
   if (packet.length < 12) {
     throw const FormatException('Truncated DNS response.');
   }
@@ -577,7 +628,16 @@ List<Map<String, Object>> _parseSrvResponse(Uint8List packet) {
     offset += 10;
     final dataEnd = offset + dataLength;
     _requireDnsBytes(packet, offset, dataLength);
-    if (type == 33 && dnsClass == 1) {
+    if (type == requestedType && dnsClass == 1 && type == 15) {
+      if (dataLength < 3) {
+        throw const FormatException('Truncated DNS MX record.');
+      }
+      final target = _readDnsName(packet, offset + 2);
+      if (target.nextOffset != dataEnd) {
+        throw const FormatException('Invalid DNS MX target length.');
+      }
+      records.add({'target': target.name});
+    } else if (type == requestedType && dnsClass == 1 && type == 33) {
       if (dataLength < 7) {
         throw const FormatException('Truncated DNS SRV record.');
       }

@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -35,7 +36,8 @@ class RecipientChipsBar extends StatefulWidget {
     this.rosterItems = const <RosterItem>[],
     this.databaseSuggestionAddresses = const <String>[],
     this.selfJid,
-    required this.onRecipientAdded,
+    this.onRecipientAdded,
+    this.onAddressWithTransportAdded,
     required this.onRecipientRemoved,
     required this.latestStatuses,
     required this.selfIdentity,
@@ -56,7 +58,9 @@ class RecipientChipsBar extends StatefulWidget {
     this.inputFocusNode,
     this.inputError,
     this.inputHint,
-  });
+  }) : assert(
+         (onRecipientAdded == null) != (onAddressWithTransportAdded == null),
+       );
 
   final RecipientChipsBarPresentation presentation;
   final List<ComposerRecipient> recipients;
@@ -64,7 +68,9 @@ class RecipientChipsBar extends StatefulWidget {
   final List<RosterItem> rosterItems;
   final List<String> databaseSuggestionAddresses;
   final String? selfJid;
-  final FutureOr<bool> Function(String address) onRecipientAdded;
+  final FutureOr<bool> Function(String address)? onRecipientAdded;
+  final FutureOr<bool> Function(String address, MessageTransport transport)?
+  onAddressWithTransportAdded;
   final ValueChanged<String> onRecipientRemoved;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
   final SelfAvatar selfIdentity;
@@ -96,6 +102,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   late Object _tapRegionGroup;
   final Object _fallbackTapRegionGroup = Object();
+  String? _reviewAddress;
+  MessageTransport? _domainHint;
+  String _lastInput = '';
   late TextEditingController _controller;
   late FocusNode _focusNode;
   final FocusNode _headerFocusNode = FocusNode();
@@ -197,6 +206,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     }
     if (oldWidget.inputController != widget.inputController) {
       _inputRevision += 1;
+      _reviewAddress = null;
+      _domainHint = null;
       _controller.removeListener(_handleTextChanged);
       final value = _controller.value;
       if (oldWidget.inputController == null) {
@@ -204,6 +215,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       }
       _controller =
           widget.inputController ?? TextEditingController.fromValue(value);
+      _lastInput = _controller.text;
       _controller.addListener(_handleTextChanged);
     }
     if (oldWidget.inputFocusNode != widget.inputFocusNode) {
@@ -270,6 +282,24 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final colors = context.colorScheme;
     final l10n = context.l10n;
     final recipients = widget.recipients;
+    final methods = recipients.includedTransports;
+    final header =
+        widget.headerLabel ??
+        (widget.onAddressWithTransportAdded == null
+            ? l10n.recipientsHeaderTitle
+            : methods.recipientsHeading(l10n));
+    final input = _controller.text.trim();
+    final endpoint = context.select(
+      (SettingsCubit cubit) => cubit.state.endpointConfig,
+    );
+    final inlineOptions =
+        widget.onAddressWithTransportAdded != null &&
+            (input.isValidEmailAddress || _reviewAddress == input) &&
+            !_isRoomNick(input) &&
+            !_isOwnAddress(input) &&
+            !_isWelcomeThreadAddress(input)
+        ? RecipientTransportOptions(input, endpoint, {})
+        : null;
     final avatarPathsByJid = _avatarPathsByJid;
     final Widget? disclosure = recipients.length > _collapsedVisibleCount
         ? _ActionChip(
@@ -293,6 +323,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           isEntering: _enteringChips.containsKey(recipient.key),
           isRemoving: _removingChips.containsKey(recipient.key),
           child: _RecipientChip(
+            showTransport:
+                widget.onAddressWithTransportAdded != null &&
+                methods.length > 1,
             recipient: recipient,
             avatarPathsByJid: avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
@@ -437,11 +470,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                 fit: FlexFit.loose,
                                 child: Text(
                                   context.designMode.isRefined
-                                      ? widget.headerLabel ??
-                                            l10n.recipientsHeaderTitle
-                                      : (widget.headerLabel ??
-                                                l10n.recipientsHeaderTitle)
-                                            .toUpperCase(),
+                                      ? header
+                                      : header.toUpperCase(),
                                   style: context.designMode.isRefined
                                       ? context.textTheme.secondaryControl
                                       : headerStyle,
@@ -551,24 +581,55 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                   selfIdentity: widget.selfIdentity,
                                   showSuggestionsWhenEmpty:
                                       widget.showSuggestionsWhenEmpty,
-                                  optionsBuilder: (raw) => _autocompleteOptions(
-                                    raw,
-                                    availableAutocompleteChats,
-                                    knownDomains,
-                                    knownAddresses,
-                                    primaryDomain: primaryDomain,
-                                    shareTokenSignatureEnabled:
-                                        shareTokenSignatureEnabled,
-                                    excludedKeys: _recipientNormalizedKeys(),
-                                  ),
+                                  optionsBuilder: (raw) =>
+                                      _reviewAddress != null ||
+                                          (inlineOptions != null &&
+                                              inlineOptions.known.isNotEmpty)
+                                      ? []
+                                      : _autocompleteOptions(
+                                          raw,
+                                          availableAutocompleteChats,
+                                          knownDomains,
+                                          knownAddresses,
+                                          primaryDomain: primaryDomain,
+                                          shareTokenSignatureEnabled:
+                                              shareTokenSignatureEnabled,
+                                          excludedKeys:
+                                              _recipientNormalizedKeys(),
+                                        ),
                                   highlightedIndexListenable:
                                       _highlightedSuggestionIndex,
                                   onOptionsChanged: _updateSuggestions,
                                   onSubmitted: _handleAutocompleteSubmit,
-                                  onRecipientAdded: (target) =>
-                                      _submitRecipientInput(
-                                        () => _handleRecipientAdded(target),
-                                      ),
+                                  onRecipientAdded: _submitSuggestion,
+                                ),
+                              ),
+                            if (!widget.readOnly &&
+                                inlineOptions != null &&
+                                (inlineOptions.available.length > 1 ||
+                                    _reviewAddress == input &&
+                                        inlineOptions.available.isNotEmpty))
+                              TapRegion(
+                                groupId: _tapRegionGroup,
+                                child: RecipientTransportButtons(
+                                  available: inlineOptions.available,
+                                  suggested: _domainHint,
+                                  onExpand: _reviewAddress == input
+                                      ? null
+                                      : () => _handleRecipientAdded(
+                                          Contact.address(address: input),
+                                          review: true,
+                                        ),
+                                  onSelected:
+                                      !widget.editingEnabled ||
+                                          _pendingRecipientSubmission != null
+                                      ? null
+                                      : (method) => _submitRecipientInput(
+                                          () => _handleRecipientAdded(
+                                            Contact.address(address: input),
+                                            method: method,
+                                          ),
+                                        ),
                                 ),
                               ),
                             if (_pendingRecipientSubmission != null)
@@ -864,6 +925,14 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   void _handleTextChanged() {
+    if (_lastInput == _controller.text) return;
+    _lastInput = _controller.text;
+    if (widget.onAddressWithTransportAdded != null) {
+      setState(() {
+        _reviewAddress = null;
+        _domainHint = null;
+      });
+    }
     _inputRevision += 1;
     if (_pendingRemovalKey != null && _controller.text.isNotEmpty) {
       _clearPendingRemoval();
@@ -910,12 +979,30 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         highlighted >= 0 &&
         highlighted < _suggestions.length) {
       final target = _suggestions[highlighted];
-      return await _submitRecipientInput(() => _handleRecipientAdded(target));
+      return await _submitSuggestion(target);
     }
     if (text.isEmpty) {
       return false;
     }
     return await _submitRecipientInput(() => _handleManualEntry(text));
+  }
+
+  Future<bool> _submitSuggestion(Contact target) async {
+    if (_pendingRecipientSubmission != null ||
+        widget.readOnly ||
+        !widget.editingEnabled) {
+      return false;
+    }
+    final address = target.composeAddress;
+    if (widget.onAddressWithTransportAdded != null &&
+        address != null &&
+        _controller.text != address) {
+      _controller.value = TextEditingValue(
+        text: address,
+        selection: TextSelection.collapsed(offset: address.length),
+      );
+    }
+    return _submitRecipientInput(() => _handleRecipientAdded(target));
   }
 
   Future<bool> _submitRecipientInput(Future<bool> Function() submit) async {
@@ -988,7 +1075,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   List<ComposerRecipient> _removableRecipients() =>
       widget.recipients.where((recipient) => !recipient.pinned).toList();
 
-  Future<bool> _handleRecipientAdded(Contact target) async {
+  Future<bool> _handleRecipientAdded(
+    Contact target, {
+    MessageTransport? method,
+    bool review = false,
+  }) async {
     if (!widget.editingEnabled || widget.readOnly) return false;
     final pendingSubmission = _pendingRecipientSubmission;
     if (pendingSubmission != null) {
@@ -1008,7 +1099,63 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       _clearPendingRemoval();
       final address = target.composeAddress;
       if (address == null) return false;
-      return await widget.onRecipientAdded(address);
+      final add = widget.onAddressWithTransportAdded;
+      if (add == null) return await widget.onRecipientAdded!(address);
+      if (_isRoomNick(address) ||
+          _isOwnAddress(address) ||
+          _isWelcomeThreadAddress(address)) {
+        return false;
+      }
+      final endpoint = context.read<SettingsCubit>().state.endpointConfig;
+      if (method != null) {
+        return RecipientTransportOptions(
+              address,
+              endpoint,
+              {},
+            ).available.contains(method) &&
+            await add(address, method);
+      }
+      if (_reviewAddress == address) return false;
+      final revision = _inputRevision;
+      final options = await loadRecipientTransportOptions(
+        context,
+        address,
+        endpoint,
+      );
+      if (!mounted ||
+          options == null ||
+          revision != _inputRevision ||
+          widget.readOnly ||
+          !widget.editingEnabled) {
+        return false;
+      }
+      if (options.automatic case final selected?
+          when !review || options.available.length == 1) {
+        return await add(address, selected);
+      }
+      if (options.available.isEmpty) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(
+            message: context.l10n.conversationAccountUnavailable,
+          ),
+        );
+        return false;
+      }
+      if (_controller.text != address) {
+        _controller.value = TextEditingValue(
+          text: address,
+          selection: TextSelection.collapsed(offset: address.length),
+        );
+      }
+      setState(() {
+        _reviewAddress = address;
+        _domainHint = options.suggested;
+      });
+      final domain = addressDomainPart(address);
+      if (domain != null && options.known.isEmpty) {
+        unawaited(_suggestDomain(address, domain, _inputRevision));
+      }
+      return false;
     });
     setState(() {
       _pendingRecipientSubmission = submission;
@@ -1021,6 +1168,17 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       } else {
         _pendingRecipientSubmission = null;
       }
+    }
+  }
+
+  Future<void> _suggestDomain(
+    String address,
+    String domain,
+    int revision,
+  ) async {
+    final hint = await context.read<ChatsCubit>().recipientDomainHint(domain);
+    if (mounted && _inputRevision == revision && _reviewAddress == address) {
+      setState(() => _domainHint = hint);
     }
   }
 
@@ -1270,12 +1428,61 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 }
 
+class RecipientTransportButtons extends StatelessWidget {
+  const RecipientTransportButtons({
+    super.key,
+    required this.available,
+    required this.suggested,
+    required this.onSelected,
+    this.onExpand,
+  });
+  final Set<MessageTransport> available;
+  final MessageTransport? suggested;
+  final ValueChanged<MessageTransport>? onSelected;
+  final VoidCallback? onExpand;
+
+  @override
+  Widget build(BuildContext context) => onExpand != null
+      ? AxiButton.ghost(
+          size: AxiButtonSize.sm,
+          onPressed: onSelected == null ? null : onExpand,
+          trailing: const Icon(LucideIcons.chevronDown),
+          child: Text(context.l10n.chatTransportChoiceTitle),
+        )
+      : Wrap(
+          spacing: context.spacing.xs,
+          runSpacing: context.spacing.xs,
+          children: [
+            for (final method in MessageTransport.values)
+              if (available.contains(method))
+                AxiButton.outline(
+                  size: AxiButtonSize.sm,
+                  selected: method == suggested,
+                  leading: Icon(
+                    method.isEmail
+                        ? LucideIcons.mail
+                        : LucideIcons.messageCircle,
+                  ),
+                  onPressed: onSelected == null
+                      ? null
+                      : () => onSelected!(method),
+                  child: Text(
+                    method == suggested
+                        ? '${method.protocolLabel(context.l10n)} · ${context.l10n.calendarLocationSuggestedSuggestion}'
+                        : method.protocolLabel(context.l10n),
+                  ),
+                ),
+          ],
+        );
+}
+
 class _RecipientChip extends StatelessWidget {
   const _RecipientChip({
     required this.recipient,
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showAddress,
+    required this.showTransport,
     required this.onToggle,
     required this.onRemove,
     this.pendingRemoval = false,
@@ -1286,6 +1493,7 @@ class _RecipientChip extends StatelessWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
+  final bool showTransport;
   final VoidCallback? onToggle;
   final VoidCallback? onRemove;
   final bool pendingRemoval;
@@ -1330,7 +1538,12 @@ class _RecipientChip extends StatelessWidget {
           ? context.l10n.chatComposerDraftRecipientsUnavailable
           : null,
       selected: false,
-      semanticLabel: _label(context),
+      semanticLabel: {
+        _label(context),
+        ?recipient.target.composeAddress,
+        if (recipient.target.configuredTransport case final method?)
+          method.protocolLabel(context.l10n),
+      }.join(', '),
       padding: EdgeInsets.symmetric(horizontal: spacing.s),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1343,6 +1556,15 @@ class _RecipientChip extends StatelessWidget {
             ),
           ),
           SizedBox(width: spacing.xxs),
+          if (recipient.target.configuredTransport case final method?
+              when showTransport) ...[
+            Icon(
+              method.isEmail ? LucideIcons.mail : LucideIcons.messageCircle,
+              size: context.sizing.menuItemIconSize,
+              color: effectiveForeground,
+            ),
+            SizedBox(width: spacing.xxs),
+          ],
           Flexible(
             child: ExcludeSemantics(
               child: Text(

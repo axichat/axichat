@@ -967,44 +967,36 @@ class ChatsCubit extends Cubit<ChatsState> {
     final choices = <ConversationAccountChoice>[];
     for (final address in {...xmppAccounts.keys, ...emailAccounts.keys}) {
       if (roomOwner != null && address != roomOwner) continue;
-      final xmpp = xmppAccounts[address];
-      final email = emailAccounts[address];
-      final ConversationAccountUnavailableReason? reason;
-      if (transports.length > 1 && (xmpp == null || email == null)) continue;
-      if (transports.contains(MessageTransport.xmpp) &&
-          xmpp!.unavailableReason != null) {
-        reason = xmpp.unavailableReason;
-      } else if (transports.contains(MessageTransport.email)) {
-        reason = switch (email!.unavailableReason) {
-          ConversationAccountUnavailableReason.subscriptionRequired ||
-          ConversationAccountUnavailableReason.sendingAccessUnknown
-              when !forSending =>
-            null,
-          final reason => reason,
-        };
-      } else {
-        reason = null;
-      }
       choices.add(
-        ConversationAccountChoice(address: address, unavailableReason: reason),
+        ConversationAccountChoice.forRecipients(
+          address: address,
+          requiredTransports: transports,
+          forSending: forSending,
+          xmpp: xmppAccounts[address],
+          email: emailAccounts[address],
+        ),
       );
     }
     return List<ConversationAccountChoice>.unmodifiable(choices);
   }
 
-  Future<MessageTransport?> knownRecipientTransport(String address) async {
+  Future<MessageTransport?> recipientDomainHint(String domain) =>
+      lookupRecipientDomainTransport(domain);
+
+  Future<Set<MessageTransport>> knownRecipientTransports(String address) async {
     final key = contactDirectoryAddressKey(address);
-    if (key.isEmpty) return null;
+    if (key.isEmpty) return {};
     if (await _xmppService.principalRoomForPeer(address) != null) {
-      return MessageTransport.xmpp;
+      return {MessageTransport.xmpp};
     }
     final contacts = await _xmppService.loadContactDirectorySnapshot();
-    for (final contact in contacts) {
-      if (contactDirectoryAddressKey(contact.address) != key) continue;
-      if (contact.hasXmppRoster) return MessageTransport.xmpp;
-      if (contact.hasEmailContact) return MessageTransport.email;
-    }
-    return null;
+    return {
+      for (final contact in contacts)
+        if (contactDirectoryAddressKey(contact.address) == key) ...{
+          if (contact.hasXmppRoster) MessageTransport.xmpp,
+          if (contact.hasEmailContact) MessageTransport.email,
+        },
+    };
   }
 
   Future<Contact> resolveConversationRecipient({

@@ -19,7 +19,7 @@ final class DraftForwardedContent {
     bool quoteEmailOriginals = false,
   }) {
     final trimmedIntro = introText.trim();
-    if (forwardedBlocks.isEmpty) {
+    if (!forwardedBlocks.any((block) => block.hasContent)) {
       return DraftForwardedContent(plainText: trimmedIntro);
     }
     final plainParts = <String>[];

@@ -50,7 +50,7 @@ prepareMessageSend(
   required List<ComposerRecipient> recipients,
   ExistingSendConversation? conversation,
   String? suggestedAccount,
-  bool requireAccountSelection = false,
+  bool confirmSourceAccount = false,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
@@ -95,31 +95,50 @@ prepareMessageSend(
     if (owner == null) throw XmppMessageException();
     requiredAccounts.add(owner);
   }
-  if (requiredAccounts.length > 1) throw XmppMessageException();
   final accounts = await context.read<ChatsCubit>().conversationAccountChoices(
     xmppRecipientAddresses: [
       for (final recipient in included)
         if (recipient.target.configuredTransport?.isXmpp == true)
           recipient.target.composeAddress!,
     ],
-    transports: included
-        .map((recipient) => recipient.target.configuredTransport)
-        .nonNulls
-        .toSet(),
+    transports: included.includedTransports,
   );
   if (!context.mounted) return null;
+  final scoped = switch (requiredAccounts.length) {
+    0 => accounts,
+    1 =>
+      accounts
+          .where(
+            (choice) => sameNormalizedAddressValue(
+              choice.address,
+              requiredAccounts.single,
+            ),
+          )
+          .toList(growable: false),
+    _ => const <ConversationAccountChoice>[],
+  };
+  final available = scoped
+      .where((choice) => choice.isAvailable)
+      .toList(growable: false);
+  final principal = context.read<ChatsCubit>().selfJid;
+  if (available.length == 1 &&
+      sameNormalizedAddressValue(available.single.address, principal) &&
+      (!confirmSourceAccount ||
+          sameNormalizedAddressValue(
+            available.single.address,
+            suggestedAccount,
+          ))) {
+    return (
+      recipients: snapshot,
+      source: ChosenSendAccount(available.single.address),
+    );
+  }
   final account = await showConversationAccountDialog(
     context,
-    requireSelection: requireAccountSelection,
+    confirmSend: true,
+    sourceAccount: confirmSourceAccount ? suggestedAccount : null,
     selectedAccount: suggestedAccount,
-    accounts: requiredAccounts.isEmpty
-        ? accounts
-        : accounts
-              .where(
-                (choice) =>
-                    sameBareAddress(choice.address, requiredAccounts.single),
-              )
-              .toList(growable: false),
+    accounts: scoped,
   );
   if (!context.mounted || account == null) return null;
   return (recipients: snapshot, source: ChosenSendAccount(account));
@@ -256,6 +275,34 @@ Future<void> openContactConversation(
   );
 }
 
+Future<RecipientTransportOptions?> loadRecipientTransportOptions(
+  BuildContext context,
+  String address,
+  EndpointConfig endpoint, {
+  Iterable<String> domainHints = const [],
+}) async {
+  try {
+    final known = await context.read<ChatsCubit>().knownRecipientTransports(
+      address,
+    );
+    return RecipientTransportOptions(
+      address,
+      endpoint,
+      known,
+      domainHints: domainHints,
+    );
+  } on XmppException {
+    if (context.mounted) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+    }
+    return null;
+  }
+}
+
 Future<MessageTransport?> resolveAddressTransportChoice(
   BuildContext context, {
   required String address,
@@ -266,55 +313,29 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
 }) async {
-  final emailAvailable =
-      endpointConfig.smtpEnabled &&
-      MessageTransport.email.validatedAddress(address) != null;
-  final xmppAvailable =
-      endpointConfig.xmppEnabled &&
-      MessageTransport.xmpp.validatedAddress(address) != null;
-  if (!emailAvailable && !xmppAvailable) {
+  final options = await loadRecipientTransportOptions(
+    context,
+    address,
+    endpointConfig,
+    domainHints: xmppDomainHints,
+  );
+  if (!context.mounted || options == null) return null;
+  if (options.available.isEmpty ||
+      options.available.length == 1 && options.automatic == null) {
     ShadToaster.maybeOf(
       context,
     )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
     return null;
   }
-  if (!xmppAvailable) return MessageTransport.email;
-  if (!emailAvailable) {
-    if (endpointConfig.smtpEnabled &&
-        hintTransportForAddress(
-              address,
-              xmppDomainHints: {endpointConfig.domain, ...xmppDomainHints},
-            ) ==
-            MessageTransport.email) {
-      ShadToaster.maybeOf(
-        context,
-      )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
-      return null;
-    }
-    return MessageTransport.xmpp;
-  }
-  final known = await context.read<ChatsCubit>().knownRecipientTransport(
-    address,
-  );
-  if (!context.mounted) return null;
-  if (known != null &&
-      hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
-    return known;
-  }
-  final hinted =
-      known ??
-      hintTransportForAddress(
-        address,
-        xmppDomainHints: {endpointConfig.domain, ...xmppDomainHints},
-      );
-  if (hinted != null &&
-      hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
-    return Future.value(hinted);
+  if (options.automatic != null &&
+      (options.available.length == 1 ||
+          hintBehavior == AddressTransportHintBehavior.autoAcceptHint)) {
+    return options.automatic;
   }
   return showTransportChoiceDialog(
     context,
     address: address,
-    defaultTransport: hinted,
+    defaultTransport: options.suggested,
     title: choiceTitle,
     message: choiceMessage,
   );
@@ -400,80 +421,132 @@ Future<String?> showConversationAccountDialog(
   String? selectedAccount,
   MessageTransport? transport,
   String? title,
-  bool requireSelection = false,
+  bool confirmSend = false,
+  String? sourceAccount,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
       .toList(growable: false);
-  if (!requireSelection && available.length == 1) {
+  if (!confirmSend && available.length == 1) {
     return Future.value(available.single.address);
+  }
+  String? selected = available
+      .where(
+        (account) =>
+            sameNormalizedAddressValue(account.address, selectedAccount),
+      )
+      .firstOrNull
+      ?.address;
+  if (selected == null && available.length == 1) {
+    selected = available.single.address;
   }
   final locate = context.read;
   return showFadeScaleDialog<String>(
     context: context,
     builder: (context) => BlocProvider.value(
       value: locate<ProfileCubit>(),
-      child: AxiDialog(
-        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-        title: Text(
-          available.isEmpty
-              ? context.l10n.conversationAccountUnavailable
-              : title ?? context.l10n.chatForwardedFromLabel,
-          style: context.modalHeaderTextStyle,
-        ),
-        actions: [
-          AxiButton.outline(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.commonCancel),
+      child: StatefulBuilder(
+        builder: (context, setSelection) => AxiDialog(
+          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+          title: Text(
+            available.isEmpty
+                ? (confirmSend
+                      ? context.l10n.noSendingAccountForRecipients
+                      : context.l10n.conversationAccountUnavailable)
+                : title ?? context.l10n.chatForwardedFromLabel,
+            style: context.modalHeaderTextStyle,
           ),
-        ],
-        child: accounts.isEmpty
-            ? AxiErrorText(context.l10n.conversationAccountUnavailable)
-            : SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final account in accounts)
-                      AxiListButton(
-                        onPressed: account.isAvailable
-                            ? () => Navigator.of(context).pop(account.address)
-                            : null,
-                        dimWhenDisabled: false,
-                        leading: AccountAxiAvatar(
-                          accountJid: account.address,
-                          size: context.sizing.iconButtonSize,
-                        ),
-                        trailing: !account.isAvailable
-                            ? const Icon(LucideIcons.lock)
-                            : selectedAccount == account.address
-                            ? const Icon(LucideIcons.check)
-                            : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: context.spacing.xs,
-                          children: [
-                            Text(
-                              account.address,
-                              style: context.textTheme.menuLabel,
-                            ),
-                            if (account.unavailableReason case final reason?)
-                              Text(
-                                reason.resolve(context.l10n),
-                                style: context.textTheme.metadata,
-                              )
-                            else if (transport != null)
-                              Text(
-                                transport.menuLabel(context.l10n),
-                                style: context.textTheme.metadata,
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+          description:
+              confirmSend &&
+                  sourceAccount != null &&
+                  selected != null &&
+                  !sameNormalizedAddressValue(sourceAccount, selected)
+              ? Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    context.l10n.confirmChangedSendingAccount(
+                      sourceAccount,
+                      selected!,
+                    ),
+                    style: context.textTheme.small,
+                  ),
+                )
+              : null,
+          actions: [
+            AxiButton.outline(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.commonCancel),
+            ),
+            if (confirmSend && available.isNotEmpty)
+              AxiButton.primary(
+                onPressed: selected == null
+                    ? null
+                    : () => Navigator.of(context).pop(selected),
+                child: Text(context.l10n.commonSend),
               ),
+          ],
+          child: accounts.isEmpty
+              ? (confirmSend
+                    ? const SizedBox.shrink()
+                    : AxiErrorText(context.l10n.conversationAccountUnavailable))
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final account in accounts)
+                        AxiListButton(
+                          onPressed: account.isAvailable
+                              ? () {
+                                  if (confirmSend) {
+                                    setSelection(
+                                      () => selected = account.address,
+                                    );
+                                  } else {
+                                    Navigator.of(context).pop(account.address);
+                                  }
+                                }
+                              : null,
+                          selected: confirmSend
+                              ? selected == account.address
+                              : null,
+                          dimWhenDisabled: false,
+                          leading: AccountAxiAvatar(
+                            accountJid: account.address,
+                            size: context.sizing.iconButtonSize,
+                          ),
+                          trailing: !account.isAvailable
+                              ? const Icon(LucideIcons.lock)
+                              : (confirmSend ? selected : selectedAccount) ==
+                                    account.address
+                              ? const Icon(LucideIcons.check)
+                              : null,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: context.spacing.xs,
+                            children: [
+                              Text(
+                                account.address,
+                                style: context.textTheme.menuLabel,
+                              ),
+                              if (account.unavailableReason case final reason?)
+                                Text(
+                                  reason.resolve(context.l10n),
+                                  style: context.textTheme.metadata,
+                                )
+                              else if (transport != null)
+                                Text(
+                                  transport.menuLabel(context.l10n),
+                                  style: context.textTheme.metadata,
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
       ),
     ),
   );

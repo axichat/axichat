@@ -7,10 +7,56 @@ import 'package:axichat/src/localization/app_localizations.dart';
 
 enum MessageTransport { xmpp, email }
 
+extension RecipientTransportHeading on Set<MessageTransport> {
+  String recipientsHeading(AppLocalizations l10n) => switch (length) {
+    0 => l10n.emailRecipientTo,
+    1 => '${l10n.emailRecipientTo} · ${single.protocolLabel(l10n)}',
+    _ => '${l10n.emailRecipientTo} · ${l10n.recipientTransportsMixed}',
+  };
+}
+
 const String _messageTransportXmppWireValue = 'xmpp';
 const String _messageTransportEmailWireValue = 'email';
 
+final class RecipientTransportOptions {
+  RecipientTransportOptions(
+    String address,
+    EndpointConfig endpoint,
+    Set<MessageTransport> known, {
+    Iterable<String> domainHints = const [],
+  }) : available = {
+         if (endpoint.smtpEnabled &&
+             MessageTransport.email.validatedAddress(address) != null)
+           MessageTransport.email,
+         if (endpoint.xmppEnabled &&
+             MessageTransport.xmpp.validatedAddress(address) != null)
+           MessageTransport.xmpp,
+       },
+       known = known.isNotEmpty
+           ? known
+           : {
+               ?hintTransportForAddress(
+                 address,
+                 xmppDomainHints: {endpoint.domain, ...domainHints},
+               ),
+             };
+
+  final Set<MessageTransport> available;
+  final Set<MessageTransport> known;
+
+  MessageTransport? get suggested => known.length == 1 ? known.single : null;
+  MessageTransport? get automatic {
+    if (suggested case final hint?) {
+      return available.contains(hint) ? hint : null;
+    }
+    return available.length == 1 ? available.single : null;
+  }
+}
+
 extension MessageTransportDisplay on MessageTransport {
+  String protocolLabel(AppLocalizations l10n) =>
+      isEmail ? l10n.sessionCapabilityEmail : label;
+
   String menuLabel(AppLocalizations l10n) => switch (this) {
     MessageTransport.xmpp => l10n.sessionCapabilityChat,
     MessageTransport.email => l10n.sessionCapabilityEmail,

@@ -692,6 +692,12 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
 
   static bool _validForwardedBlock(DraftForwardedBlock block) =>
       _validId(block.blockId) &&
+      (block.sourceAccount == null ||
+          validatedAccountAddress(block.sourceAccount) == block.sourceAccount ||
+          validatedEmailAddress(block.sourceAccount) == block.sourceAccount) &&
+      (block.pendingSource == null ||
+          block.sourceAccount == null ||
+          block.sourceAccount == block.pendingSource!.account) &&
       normalizeWireMessageReferenceValue(block.sourceMessageId) ==
           block.sourceMessageId &&
       block.senderJid.trim() == block.senderJid &&
@@ -1325,6 +1331,7 @@ final class DraftSyncPayload extends DraftSyncItem {
       timestamp: timestamp,
       originalSubject: originalSubject,
       pendingSource: pendingSource,
+      sourceAccount: node.attributes['source_account']?.toString(),
       originalPlainText: originalPlainText ?? '',
       originalHtml: originalHtml,
       quotedContext: quotedContext,
@@ -1382,6 +1389,7 @@ final class DraftSyncPayload extends DraftSyncItem {
       attributes: {
         _forwardedBlockIdAttr: blockId,
         _forwardedSourceMessageIdAttr: sourceMessageId,
+        if (block.sourceAccount != null) 'source_account': block.sourceAccount!,
         _forwardedSenderJidAttr: senderJid,
         _forwardedSenderLabelAttr: senderLabel,
         if (block.timestamp != null)

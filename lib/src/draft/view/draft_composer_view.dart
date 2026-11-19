@@ -14,6 +14,7 @@ import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -120,7 +121,8 @@ class DraftComposerView extends StatelessWidget {
   final Set<String> suggestionAddresses;
   final Set<String> suggestionDomains;
   final String? Function(Contact target) recipientAddError;
-  final FutureOr<bool> Function(String address) onRecipientAdded;
+  final FutureOr<bool> Function(String address, MessageTransport transport)
+  onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
@@ -217,8 +219,8 @@ class DraftComposerView extends StatelessWidget {
                   selfJid: selfJid,
                   selfIdentity: selfIdentity,
                   recipientAddError: recipientAddError,
-                  onRecipientAdded: (target) async {
-                    final added = await onRecipientAdded(target);
+                  onAddressWithTransportAdded: (target, transport) async {
+                    final added = await onRecipientAdded(target, transport);
                     if (!added) {
                       return false;
                     }

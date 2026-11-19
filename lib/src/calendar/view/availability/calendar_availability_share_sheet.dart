@@ -26,6 +26,7 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -482,17 +483,16 @@ class _CalendarAvailabilityShareScreenState
     }
   }
 
-  bool _handleRecipientAdded(String address) {
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     if (_sendRequest != null || _lockedChat != null) return false;
-    final target = Contact.address(address: address);
+    final target = Contact.address(address: address, transport: transport);
     setState(() {
       final existingIndex = _recipients.indexWhere(
         (recipient) => recipient.key == target.key,
       );
       if (existingIndex >= 0) {
-        _recipients[existingIndex] = _recipients[existingIndex].copyWith(
-          target: target,
-          included: true,
+        _recipients[existingIndex] = _recipients[existingIndex].withIncluded(
+          true,
         );
       } else {
         _recipients = <ComposerRecipient>[
@@ -1118,7 +1118,8 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final bool allowAddressTargets;
   final bool isBusy;
   final T Function<T>() locate;
-  final bool Function(String address) onRecipientAdded;
+  final bool Function(String address, MessageTransport transport)
+  onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final VoidCallback onBack;
   final VoidCallback onSend;
@@ -1194,7 +1195,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
                   showSuggestionsWhenEmpty: true,
                   horizontalPadding: 0,
                   tapRegionGroup: tapRegionGroup,
-                  onRecipientAdded: onRecipientAdded,
+                  onAddressWithTransportAdded: onRecipientAdded,
                   onRecipientRemoved: onRecipientRemoved,
                 ),
           ),

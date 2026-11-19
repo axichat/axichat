@@ -399,7 +399,7 @@ class _DraftListTileState extends State<_DraftListTile> {
     } else if (draft.subject?.trim().isNotEmpty == true ||
         draft.body?.trim().isNotEmpty == true ||
         draft.quoteTarget != null ||
-        draft.forwardedBlocks.isNotEmpty ||
+        draft.forwardedBlocks.any((block) => block.hasContent) ||
         draft.hasAttachments ||
         draft.hasCalendarTaskIcs ||
         draft.hasConflict) {
@@ -604,7 +604,7 @@ class _DraftPreview extends StatelessWidget {
           style: context.textTheme.chatPreviewSubject,
         ),
       if (draft.body?.trim().isNotEmpty == true ||
-          draft.forwardedBlocks.isNotEmpty)
+          draft.forwardedBlocks.any((block) => block.hasContent))
         Text(
           draftListSubtitleLabel(draft),
           maxLines: 1,

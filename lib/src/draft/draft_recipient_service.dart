@@ -28,6 +28,17 @@ extension DraftRecipientResolution on MessageService {
         account = normalizedAddressValue(chat.accountJid);
     }
     if (account == null) throw XmppMessageException();
+    if (included.hasEmailRecipients &&
+        (emailService == null ||
+            !(await emailService.availableEmailConversationAccounts()).contains(
+              account,
+            ))) {
+      throw XmppMessageException();
+    }
+    if (included.hasXmppRecipients &&
+        !(await availableXmppConversationAccounts()).contains(account)) {
+      throw XmppMessageException();
+    }
     final boundChats = <ComposerRecipientKey, Chat>{};
     for (final recipient in included) {
       final selected = recipient.target.chat;
@@ -58,17 +69,9 @@ extension DraftRecipientResolution on MessageService {
       }
       final Chat conversation;
       if (bound != null) {
-        if (transport.isEmail) {
-          if (emailService == null ||
-              !(await emailService.availableEmailConversationAccounts())
-                  .contains(account)) {
-            throw XmppMessageException();
-          }
-        } else if (!(await availableXmppConversationAccounts()).contains(
-              account,
-            ) ||
-            (bound.type == ChatType.groupChat &&
-                account != normalizedBareAddressValue(myJid))) {
+        if (transport.isXmpp &&
+            bound.type == ChatType.groupChat &&
+            account != normalizedBareAddressValue(myJid)) {
           throw XmppMessageException();
         }
         conversation = bound;

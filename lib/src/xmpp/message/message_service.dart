@@ -20307,6 +20307,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       originalSubject: message.displaySubject,
       originalPlainText: '',
       pendingSource: source,
+      sourceAccount: source.account,
     );
   }
 

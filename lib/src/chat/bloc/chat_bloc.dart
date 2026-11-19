@@ -9065,6 +9065,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             DraftForwardedBlock(
               blockId: uuid.v4(),
               sourceMessageId: sourceMessage.stanzaID,
+              sourceAccount: chat.accountJid,
               senderJid: sourceMessage.senderJid,
               senderLabel:
                   sourceMessage.resolveForwardedOriginalSenderLabel() ??

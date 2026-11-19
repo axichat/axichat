@@ -141,12 +141,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatAxichatInviteAddCompact => 'Añadir invitación de Axichat';
 
   @override
-  String get conversationAccountXmppOnly =>
-      'Correo no disponible en este dispositivo.';
+  String get conversationAccountXmppOnly => 'Solo XMPP';
 
   @override
-  String get conversationAccountEmailOnly =>
-      'Esta cuenta solo puede enviar correo. Esta conversación usa XMPP.';
+  String get recipientTransportsMixed => 'Mixto';
+
+  @override
+  String get noSendingAccountForRecipients =>
+      'Ninguna cuenta puede contactar con todos los destinatarios.';
+
+  @override
+  String confirmChangedSendingAccount(String original, String chosen) {
+    return '¿Enviar desde $chosen en lugar de $original?';
+  }
+
+  @override
+  String get conversationAccountEmailOnly => 'Solo correo';
 
   @override
   String get conversationAccountMixedTransports =>
@@ -163,8 +173,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo confirmar el permiso para enviar correo';
 
   @override
-  String get conversationAccountPlanRestricted =>
-      'Envío no incluido en este plan';
+  String get conversationAccountPlanRestricted => 'Se requiere Pro';
 
   @override
   String chatsRemoveConfirmMessage(Object chatTitle) {

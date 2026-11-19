@@ -1407,6 +1407,7 @@ final class DraftForwardedBlock {
     required this.senderLabel,
     required this.originalPlainText,
     this.pendingSource,
+    this.sourceAccount,
     this.timestamp,
     this.originalSubject,
     this.originalHtml,
@@ -1428,6 +1429,7 @@ final class DraftForwardedBlock {
   static const String _convertedTextKey = 'convertedText';
 
   final DraftForwardSource? pendingSource;
+  final String? sourceAccount;
   final String blockId;
   final String sourceMessageId;
   final String senderJid;
@@ -1463,6 +1465,7 @@ final class DraftForwardedBlock {
     String? convertedText,
   }) {
     return DraftForwardedBlock(
+      sourceAccount: sourceAccount,
       pendingSource: pendingSource,
       blockId: blockId ?? this.blockId,
       sourceMessageId: sourceMessageId ?? this.sourceMessageId,
@@ -1478,6 +1481,8 @@ final class DraftForwardedBlock {
     );
   }
 
+  bool get hasContent => !isConverted || activePlainText.trim().isNotEmpty;
+
   DraftForwardedBlock asConverted(String text) {
     return copyWith(
       conversionState: DraftForwardedBlockConversionState.convertedText,
@@ -1487,6 +1492,7 @@ final class DraftForwardedBlock {
 
   DraftForwardedBlock restoredOriginal() {
     return DraftForwardedBlock(
+      sourceAccount: sourceAccount,
       pendingSource: pendingSource,
       blockId: blockId,
       sourceMessageId: sourceMessageId,
@@ -1501,6 +1507,7 @@ final class DraftForwardedBlock {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    if (sourceAccount != null) 'sourceAccount': sourceAccount,
     if (pendingSource != null) 'pendingSource': pendingSource!.toJson(),
     _blockIdKey: blockId,
     _sourceMessageIdKey: sourceMessageId,
@@ -1521,6 +1528,15 @@ final class DraftForwardedBlock {
     if (json == null) return null;
     final pendingSource = DraftForwardSource.parse(json['pendingSource']);
     if (json.containsKey('pendingSource') && pendingSource == null) return null;
+    final sourceAccount = json['sourceAccount'];
+    if (sourceAccount != null &&
+        (sourceAccount is! String ||
+            (validatedAccountAddress(sourceAccount) != sourceAccount &&
+                validatedEmailAddress(sourceAccount) != sourceAccount) ||
+            (pendingSource != null &&
+                pendingSource.account != sourceAccount))) {
+      return null;
+    }
     final rawBlockId = json[_blockIdKey];
     final rawSourceMessageId = json[_sourceMessageIdKey];
     final rawSenderJid = json[_senderJidKey];
@@ -1558,6 +1574,7 @@ final class DraftForwardedBlock {
     final rawConvertedText = json[_convertedTextKey];
     final rawConversionState = json[_conversionStateKey];
     return DraftForwardedBlock(
+      sourceAccount: sourceAccount as String?,
       pendingSource: pendingSource,
       blockId: blockId,
       sourceMessageId: sourceMessageId,
@@ -1590,6 +1607,7 @@ final class DraftForwardedBlock {
   bool operator ==(Object other) {
     return identical(this, other) ||
         other is DraftForwardedBlock &&
+            other.sourceAccount == sourceAccount &&
             other.pendingSource == pendingSource &&
             other.blockId == blockId &&
             other.sourceMessageId == sourceMessageId &&
@@ -1606,6 +1624,7 @@ final class DraftForwardedBlock {
 
   @override
   int get hashCode => Object.hash(
+    sourceAccount,
     pendingSource,
     blockId,
     sourceMessageId,

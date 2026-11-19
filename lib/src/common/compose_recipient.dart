@@ -38,6 +38,44 @@ final class ConversationAccountChoice {
     this.unavailableReason,
   });
 
+  factory ConversationAccountChoice.forRecipients({
+    required String address,
+    required Set<MessageTransport> requiredTransports,
+    required ConversationAccountChoice? email,
+    required ConversationAccountChoice? xmpp,
+    required bool forSending,
+  }) {
+    final needsEmail = requiredTransports.contains(MessageTransport.email);
+    final needsXmpp = requiredTransports.contains(MessageTransport.xmpp);
+    final emailReason = switch (email?.unavailableReason) {
+      ConversationAccountUnavailableReason.subscriptionRequired ||
+      ConversationAccountUnavailableReason.sendingAccessUnknown
+          when !forSending =>
+        null,
+      final reason => reason,
+    };
+    final ConversationAccountUnavailableReason? reason;
+    if (needsEmail &&
+        (emailReason ==
+                ConversationAccountUnavailableReason.subscriptionRequired ||
+            emailReason ==
+                ConversationAccountUnavailableReason.sendingAccessUnknown)) {
+      reason = emailReason;
+    } else if (needsEmail && email == null) {
+      reason = ConversationAccountUnavailableReason.xmppOnly;
+    } else if (needsXmpp && xmpp == null) {
+      reason = ConversationAccountUnavailableReason.emailOnly;
+    } else if (needsXmpp && xmpp?.unavailableReason != null) {
+      reason = xmpp!.unavailableReason;
+    } else {
+      reason = needsEmail ? emailReason : null;
+    }
+    return ConversationAccountChoice(
+      address: address,
+      unavailableReason: reason,
+    );
+  }
+
   final String address;
   final ConversationAccountUnavailableReason? unavailableReason;
 
@@ -590,6 +628,11 @@ final class SendIntentPartition {
 }
 
 extension ComposerRecipients on Iterable<ComposerRecipient> {
+  Set<MessageTransport> get includedTransports => {
+    for (final recipient in this)
+      if (recipient.included) ?recipient.target.configuredTransport,
+  };
+
   bool get canSaveDraft => includedRecipients.every(
     (recipient) => recipient.target.chatType != ChatType.groupChat,
   );

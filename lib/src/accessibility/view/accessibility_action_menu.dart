@@ -10,6 +10,7 @@ import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -652,9 +653,10 @@ List<AccessibilityMenuSection> _newContactSectionsFor(
             command: AccessibilityCommand.confirmNewContact,
           ),
           icon: Icons.check,
-          disabled: !AddressStringExtensions(
-            state.newContactInput.trim(),
-          ).isValidJid,
+          disabled: !MessageTransport.values.any(
+            (method) =>
+                method.validatedAddress(state.newContactInput.trim()) != null,
+          ),
         ),
       ],
     ),
@@ -1082,7 +1084,15 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       return;
     }
     if (action is AccessibilitySelectContactAction) {
-      await _handleContactSelection(action.contact);
+      final address = action.contact.target.composeAddress;
+      if (state.currentEntry.purpose == AccessibilityFlowPurpose.sendMessage &&
+          action.contact.target.chatType == ChatType.chat &&
+          action.contact.target.chat?.isAxichatWelcomeThread != true &&
+          address != null) {
+        await _chooseAddress(address, contact: action.contact);
+      } else {
+        await _handleContactSelection(action.contact);
+      }
       return;
     }
     if (action is AccessibilityInviteDecisionAction) {
@@ -1174,7 +1184,80 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     );
   }
 
+  (String, MessageTransport?)? _reviewedRecipient;
+
+  Future<void> _chooseAddress(
+    String address, {
+    AccessibilityContact? contact,
+    MessageTransport? explicit,
+    bool review = false,
+  }) async {
+    final entry = state.currentEntry;
+    final revision = state.composerRevision;
+    final endpoint = context.read<SettingsCubit>().state.endpointConfig;
+    final options = explicit == null
+        ? await loadRecipientTransportOptions(context, address, endpoint)
+        : RecipientTransportOptions(address, endpoint, {});
+    if (!mounted ||
+        options == null ||
+        entry != state.currentEntry ||
+        revision != state.composerRevision ||
+        (contact == null && state.newContactInput.trim() != address)) {
+      return;
+    }
+    final method = explicit ?? options.automatic;
+    if (method != null &&
+        options.available.contains(method) &&
+        (!review || options.available.length == 1)) {
+      if (contact == null) {
+        await _confirmNewContact(method);
+      } else {
+        await _handleContactSelection(
+          contact.copyWith(
+            recipient: contact.recipient.withTarget(
+              Contact.address(
+                address: address,
+                transport: method,
+                displayName: contact.displayName,
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (options.available.isEmpty) {
+      _emit(
+        state.copyWith(
+          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+      return;
+    }
+    if (contact != null) {
+      _handleNavigateAction(
+        const AccessibilityNavigateAction(
+          step: AccessibilityStepKind.newContact,
+          purpose: AccessibilityFlowPurpose.sendMessage,
+        ),
+      );
+      _changeNewContact(address);
+    }
+    if (_reviewedRecipient?.$1 == address) return;
+    setState(() => _reviewedRecipient = (address, options.suggested));
+    final domain = addressDomainPart(address);
+    final pending = state.currentEntry;
+    if (options.known.isNotEmpty || domain == null) return;
+    final hint = await context.read<ChatsCubit>().recipientDomainHint(domain);
+    if (mounted &&
+        state.currentEntry == pending &&
+        state.newContactInput.trim() == address) {
+      setState(() => _reviewedRecipient = (address, hint));
+    }
+  }
+
   void _changeNewContact(String value) {
+    _reviewedRecipient = null;
     _emit(
       state.copyWith(
         newContactInput: value,
@@ -1186,7 +1269,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   Future<void> _confirmNewContact(MessageTransport transport) async {
     final trimmed = state.newContactInput.trim();
-    if (!trimmed.isValidJid) {
+    if (transport.validatedAddress(trimmed) == null) {
       _emit(
         state.copyWith(errorMessage: AccessibilityActionError.jidInputInvalid),
       );
@@ -3336,7 +3419,6 @@ class _AccessibilityComposerSurfaceState
       final prepared = await prepareMessageSend(
         context,
         recipients: recipients,
-        requireAccountSelection: true,
       );
       if (!mounted || prepared == null) return;
       recipients = List<ComposerRecipient>.unmodifiable(prepared.recipients);
@@ -3486,6 +3568,9 @@ class _ComposerSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final recipients = state.currentEntry.recipients;
+    final methods = recipients
+        .map((entry) => entry.recipient)
+        .includedTransports;
     final spacing = context.spacing;
     return FocusTraversalGroup(
       key: groupKey,
@@ -3516,6 +3601,10 @@ class _ComposerSection extends StatelessWidget {
               ),
             ),
             SizedBox(height: spacing.s),
+            Text(
+              methods.recipientsHeading(context.l10n),
+              style: context.textTheme.secondaryControl,
+            ),
             FocusTraversalOrder(
               order: const NumericFocusOrder(1),
               child: Material(
@@ -3528,8 +3617,22 @@ class _ComposerSection extends StatelessWidget {
                         (recipient) => AxiListButton(
                           semanticLabel: context.l10n
                               .accessibilityRecipientLabel(
-                                recipient.displayName,
+                                {
+                                  recipient.displayName,
+                                  ?recipient.target.composeAddress,
+                                  ?recipient.target.configuredTransport
+                                      ?.protocolLabel(context.l10n),
+                                }.join(', '),
                               ),
+                          leading:
+                              methods.length > 1 &&
+                                  recipient.target.configuredTransport != null
+                              ? Icon(
+                                  recipient.target.configuredTransport!.isEmail
+                                      ? LucideIcons.mail
+                                      : LucideIcons.messageCircle,
+                                )
+                              : null,
                           trailing: const Icon(Icons.close),
                           onPressed: enabled
                               ? () => _AccessibilityMenuScope.of(
@@ -3681,9 +3784,14 @@ class _NewContactSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final canSubmit = AddressStringExtensions(
-      state.newContactInput.trim(),
-    ).isValidJid;
+    final address = state.newContactInput.trim();
+    final options = RecipientTransportOptions(
+      address,
+      context.watch<SettingsCubit>().state.endpointConfig,
+      {},
+    );
+    final owner = _AccessibilityMenuScope.of(context);
+    final canSubmit = options.available.isNotEmpty;
     return FocusTraversalGroup(
       key: groupKey,
       policy: WidgetOrderTraversalPolicy(),
@@ -3705,6 +3813,20 @@ class _NewContactSection extends StatelessWidget {
               previousGroupActivator: previousGroupActivator,
             ),
           ),
+          if (canSubmit &&
+              (options.available.length > 1 ||
+                  owner._reviewedRecipient?.$1 == address &&
+                      options.available.isNotEmpty))
+            RecipientTransportButtons(
+              available: options.available,
+              suggested: owner._reviewedRecipient?.$2,
+              onExpand: owner._reviewedRecipient?.$1 == address
+                  ? null
+                  : () => owner._chooseAddress(address, review: true),
+              onSelected: state.busy
+                  ? null
+                  : (method) => owner._chooseAddress(address, explicit: method),
+            ),
           Focus(
             child: Builder(
               builder: (context) {
@@ -3755,25 +3877,8 @@ class _NewContactSection extends StatelessWidget {
 Future<void> _confirmNewContact(BuildContext context) async {
   final owner = _AccessibilityMenuScope.of(context);
   final address = owner.state.newContactInput.trim();
-  final revision = owner.state.composerRevision;
   if (address.isEmpty || owner.state.busy) return;
-  final resolved = await resolveAddressTransportChoice(
-    context,
-    address: address,
-    endpointConfig: context.read<SettingsCubit>().state.endpointConfig,
-  );
-  if (!context.mounted ||
-      resolved == null ||
-      owner.state.composerRevision != revision ||
-      owner.state.newContactInput.trim() != address) {
-    return;
-  }
-  await owner._handleAction(
-    AccessibilityCommandAction(
-      command: AccessibilityCommand.confirmNewContact,
-      transport: resolved,
-    ),
-  );
+  await owner._chooseAddress(address);
 }
 
 Future<void> _handleMenuAction(

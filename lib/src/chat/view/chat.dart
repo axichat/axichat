@@ -1220,9 +1220,13 @@ class _ChatState extends State<Chat> {
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
 
-  Future<bool> _handleRecipientAdded(String address) async {
+  Future<bool> _handleRecipientAdded(
+    String address, [
+    MessageTransport? transport,
+  ]) async {
     final target = Contact.address(
       address: address,
+      transport: transport,
       shareSignatureEnabled: context
           .read<SettingsCubit>()
           .state

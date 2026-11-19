@@ -519,6 +519,7 @@ extension EmailForwardContent on EmailMessageView {
       block: DraftForwardedBlock(
         blockId: blockId,
         sourceMessageId: message.stanzaID,
+        sourceAccount: chat.accountJid,
         senderJid: message.senderJid,
         senderLabel:
             message.resolveForwardedOriginalSenderLabel() ?? message.senderJid,

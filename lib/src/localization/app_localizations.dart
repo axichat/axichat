@@ -298,13 +298,31 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountXmppOnly.
   ///
   /// In en, this message translates to:
-  /// **'Email unavailable on this device.'**
+  /// **'XMPP only'**
   String get conversationAccountXmppOnly;
+
+  /// No description provided for @recipientTransportsMixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed'**
+  String get recipientTransportsMixed;
+
+  /// No description provided for @noSendingAccountForRecipients.
+  ///
+  /// In en, this message translates to:
+  /// **'No account can reach all recipients.'**
+  String get noSendingAccountForRecipients;
+
+  /// No description provided for @confirmChangedSendingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Send from {chosen} instead of {original}?'**
+  String confirmChangedSendingAccount(String original, String chosen);
 
   /// No description provided for @conversationAccountEmailOnly.
   ///
   /// In en, this message translates to:
-  /// **'This account can send email only. This conversation uses XMPP.'**
+  /// **'Email only'**
   String get conversationAccountEmailOnly;
 
   /// No description provided for @conversationAccountMixedTransports.
@@ -334,7 +352,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountPlanRestricted.
   ///
   /// In en, this message translates to:
-  /// **'Sending unavailable on this plan'**
+  /// **'Pro required'**
   String get conversationAccountPlanRestricted;
 
   /// No description provided for @chatsRemoveConfirmMessage.

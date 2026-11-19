@@ -18,6 +18,7 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -202,7 +203,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
                     showSuggestionsWhenEmpty: true,
                     horizontalPadding: 0,
                     tapRegionGroup: _recipientTextInputTapRegionGroup,
-                    onRecipientAdded: _handleRecipientAdded,
+                    onAddressWithTransportAdded: _handleRecipientAdded,
                     onRecipientRemoved: _handleRecipientRemoved,
                   ),
             ),
@@ -235,8 +236,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     );
   }
 
-  bool _handleRecipientAdded(String address) {
-    final target = Contact.address(address: address);
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
+    final target = Contact.address(address: address, transport: transport);
     if (_sendRequest != null) return false;
     if (_recipients.any((recipient) => recipient.key == target.key)) {
       return true;

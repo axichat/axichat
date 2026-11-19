@@ -118,10 +118,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAxichatInviteAddCompact => '添加 Axichat 邀请';
 
   @override
-  String get conversationAccountXmppOnly => '此设备上无法使用电子邮件。';
+  String get conversationAccountXmppOnly => '仅 XMPP';
 
   @override
-  String get conversationAccountEmailOnly => '此账号只能发送电子邮件。此对话使用 XMPP。';
+  String get recipientTransportsMixed => '混合';
+
+  @override
+  String get noSendingAccountForRecipients => '没有账户可以联系所有收件人。';
+
+  @override
+  String confirmChangedSendingAccount(String original, String chosen) {
+    return '使用 $chosen 而非 $original 发送？';
+  }
+
+  @override
+  String get conversationAccountEmailOnly => '仅电子邮件';
 
   @override
   String get conversationAccountMixedTransports => '不支持混合收件人';
@@ -136,7 +147,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountAccessUnknown => '无法确认邮件发送权限';
 
   @override
-  String get conversationAccountPlanRestricted => '当前方案不支持发送';
+  String get conversationAccountPlanRestricted => '需要 Pro';
 
   @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
@@ -10118,10 +10129,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAxichatInviteAddCompact => '加入 Axichat 邀請';
 
   @override
-  String get conversationAccountXmppOnly => '此裝置上無法使用電郵。';
+  String get conversationAccountXmppOnly => '只限 XMPP';
 
   @override
-  String get conversationAccountEmailOnly => '此帳戶只能傳送電郵。此對話使用 XMPP。';
+  String get recipientTransportsMixed => '混合';
+
+  @override
+  String get noSendingAccountForRecipients => '沒有帳戶可以聯絡所有收件人。';
+
+  @override
+  String confirmChangedSendingAccount(String original, String chosen) {
+    return '使用 $chosen 而非 $original 傳送？';
+  }
+
+  @override
+  String get conversationAccountEmailOnly => '只限電郵';
 
   @override
   String get conversationAccountMixedTransports => '不支援混合收件人';
@@ -10136,7 +10158,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountAccessUnknown => '無法確認郵件傳送權限';
 
   @override
-  String get conversationAccountPlanRestricted => '目前方案不支援傳送';
+  String get conversationAccountPlanRestricted => '需要 Pro';
 
   @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
