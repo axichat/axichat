@@ -594,26 +594,23 @@ class _DraftPreview extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (draft.hasConflict)
-        AxiErrorText(context.l10n.draftConflictTitle)
-      else ...[
-        if (draft.subject?.trim() case final String subject
-            when subject.isNotEmpty)
-          Text(
-            subject,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.chatPreviewSubject,
-          ),
-        if (draft.body?.trim().isNotEmpty == true ||
-            draft.forwardedBlocks.isNotEmpty)
-          Text(
-            draftListSubtitleLabel(draft),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.supporting,
-          ),
-      ],
+      if (draft.hasConflict) AxiErrorText(context.l10n.draftConflictTitle),
+      if (draft.subject?.trim() case final String subject
+          when subject.isNotEmpty)
+        Text(
+          subject,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.chatPreviewSubject,
+        ),
+      if (draft.body?.trim().isNotEmpty == true ||
+          draft.forwardedBlocks.isNotEmpty)
+        Text(
+          draftListSubtitleLabel(draft),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.supporting,
+        ),
       if (draft.attachmentMetadata.isNotEmpty)
         Text(
           context.l10n.draftAttachmentCount(

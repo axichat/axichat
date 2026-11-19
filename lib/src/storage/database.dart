@@ -7560,32 +7560,14 @@ LIMIT 1
         !target!.snapshot!.retracted &&
         target.snapshot!.isFromChat(chat) &&
         target.matchesSource(original);
-    final replacements = <String, Map<String, String>>{};
+    final affectedDraftIds = <String>{};
     for (final value in await getAllDraftReplicaValues()) {
       if (!matches(value.document?.quoteTarget)) continue;
-      final successor = await _withdrawReplicaQuote(value);
-      (replacements[value.draftSyncId] ??= {})[value.actorId] =
-          successor.itemId;
+      await _withdrawReplicaQuote(value);
+      affectedDraftIds.add(value.draftSyncId);
     }
-    for (final entry in replacements.entries) {
-      final draft = await getDraftBySyncId(entry.key);
-      final selectedActor = draft?.draftSourceId;
-      final String? preferredItemId;
-      if (selectedActor == null) {
-        preferredItemId = null;
-      } else if (entry.value.containsKey(selectedActor)) {
-        preferredItemId = entry.value[selectedActor];
-      } else {
-        preferredItemId = DraftReplicaValue.itemIdFor(
-          draftSyncId: entry.key,
-          actorId: selectedActor,
-        );
-      }
-      await _projectDraftReplicaValues(
-        syncId: entry.key,
-        preferredItemId: preferredItemId,
-        existingOverride: draft,
-      );
+    for (final syncId in affectedDraftIds) {
+      await _projectDraftReplicaValues(syncId: syncId);
     }
     final legacy = await (select(
       drafts,
@@ -7599,9 +7581,7 @@ LIMIT 1
     }
   }
 
-  Future<DraftReplicaValue> _withdrawReplicaQuote(
-    DraftReplicaValue head,
-  ) async {
+  Future<void> _withdrawReplicaQuote(DraftReplicaValue head) async {
     final redacted = head.copyWith(
       document: head.document!.withWithdrawnQuote(),
       publicationState: 'pending',
@@ -7609,7 +7589,7 @@ LIMIT 1
     );
     if (head.fullContext.counters.length >= draftSyncMaxCausalActors) {
       await update(draftReplicaValues).replace(redacted);
-      return redacted;
+      return;
     }
     final actor = DraftReplicaValue.quoteWithdrawalActor(
       head.itemId,
@@ -7629,7 +7609,6 @@ LIMIT 1
       attachmentMetadata: const [],
       requireCompleteAttachmentMetadata: false,
     );
-    return successor;
   }
 
   Future<bool> _hasWithdrawnDraftSource(DraftDocument document) async {
@@ -8883,7 +8862,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       );
       final projected = await _projectDraftReplicaValues(
         syncId: syncId,
-        preferredItemId: value.itemId,
         existingOverride: existing,
         requestedDraftId: id,
         autosaveEnabled: autosaveEnabled,
@@ -8974,12 +8952,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         attachmentMetadata: attachmentMetadata,
       );
       final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
-      if (changed || withdrawalsChanged) {
-        await _projectDraftReplicaValues(
-          syncId: value.draftSyncId,
-          preferredItemId: value.itemId,
-        );
-      }
+      await _projectDraftReplicaValues(
+        syncId: value.draftSyncId,
+        replicasChanged: changed || withdrawalsChanged,
+      );
       return changed || withdrawalsChanged;
     });
   }
@@ -8990,21 +8966,20 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     required List<FileMetadataData> attachmentMetadata,
   }) {
     return transaction(() async {
-      final stored = await _storeLegacyDraftReplicaValue(
+      final changed = await _storeLegacyDraftReplicaValue(
         value,
         attachmentMetadata: attachmentMetadata,
       );
       final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
-      if (stored == null && !withdrawalsChanged) return false;
       await _projectDraftReplicaValues(
         syncId: value.draftSyncId,
-        preferredItemId: stored?.itemId,
+        replicasChanged: changed || withdrawalsChanged,
       );
-      return true;
+      return changed || withdrawalsChanged;
     });
   }
 
-  Future<DraftReplicaValue?> _storeLegacyDraftReplicaValue(
+  Future<bool> _storeLegacyDraftReplicaValue(
     DraftReplicaValue imported, {
     required List<FileMetadataData> attachmentMetadata,
   }) async {
@@ -9020,9 +8995,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       imported.draftSyncId,
       imported.actorId,
     );
-    if (current?.counter != imported.counter) return null;
+    if (current?.counter != imported.counter) return false;
     final quote = await _legacyDraftEmailQuote(document);
-    if (quote == null) return changed ? imported : null;
+    if (quote == null) return changed;
     final actorId = const Uuid().v5(
       Uuid.NAMESPACE_URL,
       jsonEncode(<String, String>{
@@ -9055,7 +9030,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       converted,
       attachmentMetadata: attachmentMetadata,
     );
-    return converted;
+    return true;
   }
 
   Future<({String accountJid, String messageId})?> _legacyDraftEmailQuote(
@@ -9164,7 +9139,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       );
       final projected = await _projectDraftReplicaValues(
         syncId: syncId,
-        preferredItemId: value.itemId,
         existingOverride: existing,
       );
       return (draft: projected, value: value);
@@ -9238,7 +9212,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       await _storeDraftReplicaValue(value, attachmentMetadata: metadata);
       final draft = await _projectDraftReplicaValues(
         syncId: syncId,
-        preferredItemId: value.itemId,
         existingOverride: existing,
       );
       return (draft: draft, value: value);
@@ -9560,7 +9533,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   Future<Draft?> _projectDraftReplicaValues({
     required String syncId,
-    String? preferredItemId,
+    bool replicasChanged = true,
     Draft? existingOverride,
     int? requestedDraftId,
     bool? autosaveEnabled,
@@ -9579,23 +9552,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       }
       return null;
     }
-    DraftReplicaValue? selected;
-    final preferred = preferredItemId?.trim();
-    if (preferred != null && preferred.isNotEmpty) {
-      selected = contentValues
-          .where((value) => value.itemId == preferred)
-          .firstOrNull;
+    final selected = contentValues.reduce(
+      (latest, value) =>
+          value.createdAt.isBefore(latest.createdAt) ? latest : value,
+    );
+    final savedAt = selected.createdAt.toUtc();
+    if (!replicasChanged &&
+        existing?.draftSourceId == selected.actorId &&
+        existing?.draftUpdatedAt.isAtSameMomentAs(savedAt) == true) {
+      return existing;
     }
-    final existingHeadIds = existing?.draftHeadItemIds.toSet();
-    selected ??= contentValues
-        .where((value) => existingHeadIds?.contains(value.itemId) ?? false)
-        .firstOrNull;
-    selected ??= contentValues.last;
     final document = selected.document!;
     final documentRecipients = document.authoritativeRecipients;
-    final modifiedAt = values
-        .map((value) => value.createdAt.toUtc())
-        .reduce((first, second) => first.isAfter(second) ? first : second);
     final companion = DraftsCompanion(
       id: Value.absentIfNull(existing?.id ?? requestedDraftId),
       jids: Value(
@@ -9604,7 +9572,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
             .toList(growable: false),
       ),
       draftSyncId: Value(syncId),
-      draftUpdatedAt: Value(modifiedAt),
+      draftUpdatedAt: Value(savedAt),
       draftSourceId: Value(selected.actorId),
       draftCausalContext: Value(_draftReplicaContext(values)),
       draftHeadItemIds: Value(
