@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
@@ -549,7 +551,20 @@ class ComposerRecipient extends Equatable {
 
 extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
   ComposerRecipientKey get composerRecipientKey {
-    return ComposerRecipientKey(recipient.displayAddress);
+    return ComposerRecipientKey(switch (recipient.kind) {
+      DraftRecipientKind.xmpp => jsonEncode([
+        'xmpp',
+        recipient.accountJid,
+        recipient.peerJid,
+      ]),
+      DraftRecipientKind.email => jsonEncode([
+        'email',
+        recipient.accountAddress,
+        recipient.peerAddress,
+      ]),
+      DraftRecipientKind.address ||
+      DraftRecipientKind.legacy => recipient.displayAddress,
+    });
   }
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
@@ -558,13 +573,25 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
       final transport? => transport.validatedAddress(address),
       null => normalizeAddress(address),
     };
+    final storedChat = chat;
+    final account = switch (recipient.kind) {
+      DraftRecipientKind.xmpp => recipient.accountJid,
+      DraftRecipientKind.email => recipient.accountAddress,
+      DraftRecipientKind.address || DraftRecipientKind.legacy => null,
+    };
+    final boundChat = account == null
+        ? (storedChat?.type == ChatType.groupChat ||
+                  storedChat?.isAxichatWelcomeThread == true
+              ? storedChat
+              : null)
+        : sameNormalizedAddressValue(storedChat?.accountJid, account) &&
+              sameNormalizedAddressValue(storedChat?.peerJid, destination)
+        ? storedChat
+        : null;
     return ComposerRecipient(
-      target:
-          recipient.transport == MessageTransport.xmpp &&
-              (chat?.type == ChatType.groupChat ||
-                  chat?.isAxichatWelcomeThread == true)
+      target: boundChat != null
           ? Contact.chat(
-              chat: chat!,
+              chat: boundChat,
               transport: recipient.transport,
               shareSignatureEnabled: shareSignatureEnabled,
             )
@@ -575,7 +602,11 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,
-      available: destination != null && !destination.isDeltaPlaceholderJid,
+      available:
+          isAvailable &&
+          (account == null || boundChat != null) &&
+          destination != null &&
+          !destination.isDeltaPlaceholderJid,
     );
   }
 }

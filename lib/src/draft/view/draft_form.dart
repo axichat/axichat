@@ -917,7 +917,10 @@ class DraftFormState extends State<DraftForm> {
                                   hasEmailRecipients,
                             );
                       final bool showSendBlockerMessage =
-                          _showValidationMessages &&
+                          (_showValidationMessages ||
+                              activeRecipients.any(
+                                (recipient) => !recipient.available,
+                              )) &&
                           sendBlocker != null &&
                           sendBlocker != l10n.draftNoRecipients;
                       final String? sendErrorMessage = _sendErrorMessage;
@@ -1249,7 +1252,10 @@ class DraftFormState extends State<DraftForm> {
         ).length;
   }
 
-  bool _handleRecipientAdded(String address, MessageTransport transport) {
+  Future<bool> _handleRecipientAdded(
+    String address,
+    MessageTransport transport,
+  ) async {
     final target = Contact.address(
       address: address,
       transport: transport,
@@ -1264,7 +1270,9 @@ class DraftFormState extends State<DraftForm> {
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
-    return _applyRecipient(target);
+    final resolved = await composeTargetForProtocol(context, target, transport);
+    if (!mounted || resolved == null) return false;
+    return _applyRecipient(resolved);
   }
 
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
@@ -1275,6 +1283,7 @@ class DraftFormState extends State<DraftForm> {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
+        savedRecipients: _draftRecipientsByKey,
         confirmSourceAccount:
             widget.quoteTarget != null || _forwardedBlocks.isNotEmpty,
         suggestedAccount: widget.quoteTarget != null

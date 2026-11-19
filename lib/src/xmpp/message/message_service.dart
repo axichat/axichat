@@ -2502,6 +2502,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (parsed == null || parsed.kind == DraftRecipientKind.legacy) {
             throw const FormatException('Invalid portable draft recipient.');
           }
+          if (parsed.kind == DraftRecipientKind.address &&
+              parsed.transport == MessageTransport.xmpp &&
+              await _principalRoomInDb(db, parsed.displayAddress) != null) {
+            throw const FormatException('Group chat drafts are unsupported.');
+          }
           recipients.add(parsed);
       }
     }
@@ -2671,13 +2676,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  Future<Chat?> principalRoomForPeer(String address) async {
+  Future<Chat?> principalRoomForPeer(String address) =>
+      _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => _principalRoomInDb(db, address),
+      );
+
+  Future<Chat?> _principalRoomInDb(XmppDatabase db, String address) async {
     final principal = normalizedBareAddressValue(myJid);
     final peer = validatedBareAddress(address);
     if (principal == null || peer == null) return null;
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getDirectChat(accountJid: principal, peerJid: peer),
-    );
+    final chat = await db.getDirectChat(accountJid: principal, peerJid: peer);
     return chat?.type == ChatType.groupChat && chat!.defaultTransport.isXmpp
         ? chat
         : null;

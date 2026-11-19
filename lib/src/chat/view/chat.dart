@@ -1327,7 +1327,8 @@ class _ChatState extends State<Chat> {
 
   Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) async {
     final address = chat.defaultTransport.validatedAddress(chat.peerJid);
-    return address != null && await _handleRecipientAdded(address);
+    return address != null &&
+        await _handleRecipientAdded(address, chat.defaultTransport);
   }
 
   void _updateBottomSectionHeight(Size size) {
@@ -4758,6 +4759,9 @@ class _ChatState extends State<Chat> {
           !_inlineComposerEditingLocked &&
           !_inlineSendDispatching &&
           !widget.readOnly &&
+          _chatRoute.isMain &&
+          _inlineComposerController.hasEditableField &&
+          !_multiSelectActive &&
           _recipientInputController.text.trim().isEmpty &&
           _composerEditRequest == null &&
           seed.matchesReplyRecipients(chat, _recipients)) {

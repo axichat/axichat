@@ -357,6 +357,7 @@ Future<void> openComposeDraftForAddress(
   final target = await selectRecipientAddress(
     context,
     Contact.address(address: address, transport: transport),
+    offerAlternative: true,
   );
   if (!context.mounted || target == null) return;
   final peer = target.composeAddress;
@@ -373,7 +374,7 @@ Future<void> openComposeDraftForAddress(
             role: 'to',
             transport: method,
           ),
-          chat: null,
+          chat: target.chat,
           availability: DraftRecipientAvailability.available,
         ),
       ],

@@ -1129,7 +1129,11 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     final filtered = entry.recipients
         .where((recipient) => recipient.recipientKey != recipientKey)
         .toList();
-    nextStack[index] = entry.copyWith(recipients: filtered);
+    nextStack[index] = entry.copyWith(
+      recipients: filtered,
+      authoritativeDraftRecipients: Map.of(entry.authoritativeDraftRecipients)
+        ..remove(ComposerRecipientKey(recipientKey)),
+    );
     _emit(
       state.copyWith(
         stack: nextStack,
@@ -1472,6 +1476,21 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       return;
     }
     if (current.purpose != AccessibilityFlowPurpose.sendMessage) return;
+    final method = contact.target.configuredTransport;
+    if (method == null) return;
+    final revision = state.composerRevision;
+    final target = await composeTargetForProtocol(
+      context,
+      contact.target.asComposeAddress,
+      method,
+    );
+    if (!mounted ||
+        state.currentEntry != current ||
+        state.composerRevision != revision ||
+        target == null) {
+      return;
+    }
+    contact = contact.copyWith(recipient: contact.recipient.withTarget(target));
     final composerIndex = _composerEntryIndex(state.stack);
     final List<_AccessibilityStepEntry> nextStack;
     if (composerIndex >= 0) {
@@ -3198,6 +3217,8 @@ class _AccessibilityComposerSurfaceState
               ),
               SizedBox(height: spacing.s),
             ],
+            if (recipients.any((recipient) => !recipient.available))
+              AxiErrorText(context.l10n.chatComposerDraftRecipientsUnavailable),
             FocusTraversalOrder(
               order: widget.composerOrder,
               child: _AccessibilityGroupMarker(
@@ -3402,6 +3423,7 @@ class _AccessibilityComposerSurfaceState
       final prepared = await prepareMessageSend(
         context,
         recipients: recipients,
+        savedRecipients: authoritativeRecipients,
       );
       if (!mounted || prepared == null) return;
       recipients = List<ComposerRecipient>.unmodifiable(prepared.recipients);

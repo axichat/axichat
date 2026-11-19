@@ -223,6 +223,9 @@ class _InlineExpandedDraftComposerSectionState
   String get subject => _subjectController.text;
 
   @override
+  bool get enabled => widget.enabled;
+
+  @override
   bool get hasTextFocus => _bodyFocusNode.hasFocus;
 
   @override
@@ -473,6 +476,8 @@ class _InlineComposerController {
 
   String get subject => _binding?.subject ?? _subject;
 
+  bool get hasEditableField => _binding?.enabled == true;
+
   bool get hasTextFocus => _binding?.hasTextFocus ?? false;
 
   bool get hasInputFocus => _binding?.hasInputFocus ?? false;
@@ -564,6 +569,7 @@ abstract class _InlineComposerBinding {
   String get text;
   TextSelection get textSelection;
   String get subject;
+  bool get enabled;
   bool get hasTextFocus;
   bool get hasInputFocus;
   void setTextValue(TextEditingValue value, {bool notify = true});
@@ -739,6 +745,9 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
 
   @override
   String get subject => _subjectController.text;
+
+  @override
+  bool get enabled => widget.enabled;
 
   @override
   bool get hasTextFocus => _textFocusNode.hasFocus;

@@ -48,14 +48,20 @@ prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
   ExistingSendConversation? conversation,
+  Map<ComposerRecipientKey, DraftRecipientData> savedRecipients = const {},
   String? suggestedAccount,
   bool confirmSourceAccount = false,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
-      conversation == null
-          ? recipient.withTarget(recipient.target.asComposeAddress)
-          : recipient,
+      if (conversation != null ||
+          savedRecipients[recipient.recipientKey]?.kind ==
+              DraftRecipientKind.xmpp ||
+          savedRecipients[recipient.recipientKey]?.kind ==
+              DraftRecipientKind.email)
+        recipient
+      else
+        recipient.withTarget(recipient.target.asComposeAddress),
   ];
   for (var index = 0; index < prepared.length; index++) {
     final recipient = prepared[index];
@@ -85,10 +91,7 @@ prepareMessageSend(
   final requiredAccounts = <String>{};
   for (final recipient in included) {
     final chat = recipient.target.chat;
-    if (chat == null ||
-        (chat.type != ChatType.groupChat && !chat.isAxichatWelcomeThread)) {
-      continue;
-    }
+    if (chat == null) continue;
     final owner = normalizedBareAddressValue(chat.accountJid);
     if (owner == null) throw XmppMessageException();
     requiredAccounts.add(owner);
@@ -120,7 +123,8 @@ prepareMessageSend(
       .toList(growable: false);
   final principal = context.read<ChatsCubit>().selfJid;
   if (available.length == 1 &&
-      sameNormalizedAddressValue(available.single.address, principal) &&
+      (requiredAccounts.length == 1 ||
+          sameNormalizedAddressValue(available.single.address, principal)) &&
       (!confirmSourceAccount ||
           sameNormalizedAddressValue(
             available.single.address,
@@ -142,10 +146,44 @@ prepareMessageSend(
   return (recipients: snapshot, source: ChosenSendAccount(account));
 }
 
+Future<Contact?> composeTargetForProtocol(
+  BuildContext context,
+  Contact candidate,
+  MessageTransport method,
+) async {
+  final target = candidate.withTransport(method);
+  if (!method.isXmpp || target.chat != null) return target;
+  final address = target.composeAddress;
+  if (address == null) return null;
+  try {
+    final room = await context.read<ChatsCubit>().composeRoomForAddress(
+      address,
+    );
+    if (!context.mounted) return null;
+    return room == null
+        ? target
+        : Contact.chat(
+            chat: room,
+            transport: method,
+            shareSignatureEnabled: target.shareSignatureEnabled,
+          );
+  } on XmppException {
+    if (context.mounted) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+    }
+    return null;
+  }
+}
+
 Future<Contact?> selectRecipientAddress(
   BuildContext context,
-  Contact target,
-) async {
+  Contact target, {
+  bool offerAlternative = false,
+}) async {
   if (target.chatType == ChatType.chat && target.composeAddress == null) {
     ShadToaster.maybeOf(
       context,
@@ -153,7 +191,37 @@ Future<Contact?> selectRecipientAddress(
     return null;
   }
   final candidate = target.asComposeAddress;
-  if (!candidate.needsTransportSelection) return candidate;
+  if (!candidate.needsTransportSelection) {
+    final endpoint = context.read<SettingsCubit>().state.endpointConfig;
+    final method = candidate.configuredTransport!;
+    if (method.isEmail ? endpoint.smtpEnabled : endpoint.xmppEnabled) {
+      return composeTargetForProtocol(context, candidate, method);
+    }
+    final address = candidate.composeAddress;
+    if (offerAlternative && address != null && candidate.chat == null) {
+      final options = RecipientTransportOptions(address, endpoint, {});
+      if (options.available.isNotEmpty) {
+        final choice = await showTransportChoiceDialog(
+          context,
+          address: address,
+          available: options.available,
+        );
+        if (!context.mounted || choice == null) return null;
+        final current = context.read<SettingsCubit>().state.endpointConfig;
+        if (choice.isEmail ? current.smtpEnabled : current.xmppEnabled) {
+          return composeTargetForProtocol(context, candidate, choice);
+        }
+      }
+    }
+    if (context.mounted) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+    }
+    return null;
+  }
   final address = candidate.composeAddress;
   if (address == null) return null;
   final transport = await resolveAddressTransportChoice(
@@ -161,7 +229,7 @@ Future<Contact?> selectRecipientAddress(
     address: address,
   );
   if (!context.mounted || transport == null) return null;
-  return candidate.withTransport(transport);
+  return composeTargetForProtocol(context, candidate, transport);
 }
 
 Future<Contact?> selectConversationRecipient(
