@@ -9,7 +9,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:intl/intl.dart';
 
 const syntheticReplySubjectPrefix = 'Re:';
-const _syntheticReplyQuoteStyle =
+const emailQuoteStyle =
     'margin:0 0 0 1em;border-left:thin solid currentColor;padding-left:1em';
 
 String xmppReplyFallback(String quotedBody) =>
@@ -87,20 +87,25 @@ String? syntheticReplyHtmlBody({
   if (quotedText.trim().isEmpty) {
     return HtmlContentCodec.normalizeHtml(authoredHtml);
   }
-  final attribution = _trimmedText(quotedAttribution);
-  final attributionHtml = attribution == null
-      ? ''
-      : '<div class="gmail_attr">'
-            '${HtmlContentCodec.fromPlainText(attribution)}<br /></div>';
-  final quote =
-      '<div class="gmail_quote gmail_quote_container">'
-      '$attributionHtml'
-      '<blockquote type="cite" class="gmail_quote" '
-      'style="$_syntheticReplyQuoteStyle">'
-      '${emailQuotedTextHtml(quotedText, quoteStyle: _syntheticReplyQuoteStyle)}</blockquote></div>';
+  final quote = emailQuoteHtml(
+    quotedHtml: emailQuotedTextHtml(quotedText, quoteStyle: emailQuoteStyle),
+    attribution: quotedAttribution,
+  );
   return authoredHtml.isEmpty
       ? quote
       : '<div dir="auto">$authoredHtml</div><br />$quote';
+}
+
+String emailQuoteHtml({required String quotedHtml, String? attribution}) {
+  final label = _trimmedText(attribution);
+  final attributionHtml = label == null
+      ? ''
+      : '<div class="gmail_attr">'
+            '${HtmlContentCodec.fromPlainText(label)}<br /></div>';
+  return '<div class="gmail_quote gmail_quote_container">'
+      '$attributionHtml'
+      '<blockquote type="cite" class="gmail_quote" '
+      'style="$emailQuoteStyle">$quotedHtml</blockquote></div>';
 }
 
 String emailQuotedTextHtml(String quotedText, {String? quoteStyle}) {

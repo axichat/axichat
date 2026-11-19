@@ -31,14 +31,14 @@ class ShareTokenCodec {
   static final RegExp _signatureSeparatorPattern = RegExp(
     r'(?:^|\r?\n)--[ \t]*$',
   );
+  static const _quotedBlocks = r'(>[^\r\n]*(?:(?:\r?\n){1,2}>[^\r\n]*)*)';
   static final RegExp _trailingQuotePattern = RegExp(
-    r'(?:^|(?:\r?\n){2})(>[^\r\n]*(?:\r?\n>[^\r\n]*)*)$',
+    '(?:^|(?:\\r?\\n){2})$_quotedBlocks\$',
   );
   static final RegExp _replyFooterPattern = RegExp(
     '(?:^|\\r?\\n)[ \\t]*(?:$_footerLabel[ \\t]+)?\\[s:'
     '([A-Z0-9]{$_minCapabilityLength,$_maxCapabilityLength})\\]'
-    '[ \\t]*(?:\\r?\\n){2}'
-    '(>[^\\r\\n]*(?:\\r?\\n>[^\\r\\n]*)*)'
+    '[ \\t]*(?:\\r?\\n){2}$_quotedBlocks'
     '(?:\\r?\\n)*\$',
     caseSensitive: false,
   );

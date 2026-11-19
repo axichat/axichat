@@ -7,6 +7,7 @@ import 'dart:typed_data';
 const syntheticForwardSubjectMarker = '\u2060';
 const syntheticForwardSubjectPrefix = 'FWD:';
 const forwardedBodySubjectPrefix = 'Subject:';
+const forwardedMessageDivider = '-------- Forwarded message --------';
 const List<String> _syntheticForwardSubjectPrefixes = <String>['fwd:', 'fw:'];
 
 String syntheticForwardVisibleSubject({required String senderLabel}) {
@@ -146,6 +147,11 @@ String? forwardedBodySenderLabel(String? body) {
       : body.replaceAll('\r\n', '\n');
   if (normalizedBody == null || normalizedBody.trim().isEmpty) {
     return splitSyntheticForwardBody(body);
+  }
+  const quotedHeader = '> $forwardedMessageDivider\n> From: ';
+  if (normalizedBody.startsWith(quotedHeader) ||
+      normalizedBody.contains('\n$quotedHeader')) {
+    return (subject: null, body: normalizedBody);
   }
   final lines = normalizedBody.split('\n');
   final headerIndex = _forwardedBodyHeaderIndex(lines);

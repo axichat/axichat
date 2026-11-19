@@ -1520,6 +1520,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final assembled = DraftForwardedContent.compose(
       introText: body,
       forwardedBlocks: forwardedBlocks,
+      quoteEmailOriginals: true,
     );
     final String? effectiveSubject;
     final String trimmedBody;
@@ -1562,7 +1563,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       body: trimmedBody,
       htmlBody: htmlBody,
       quotedMessage: quotedMessage,
-      hasQuotedHistory: quoteTarget != null,
+      hasQuotedHistory:
+          quoteTarget != null ||
+          forwardedBlocks.lastOrNull?.isConverted == false,
     );
   }
 

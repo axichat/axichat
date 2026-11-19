@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
+import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/storage/models.dart';
 
@@ -14,6 +16,7 @@ final class DraftForwardedContent {
   static DraftForwardedContent compose({
     required String introText,
     required List<DraftForwardedBlock> forwardedBlocks,
+    bool quoteEmailOriginals = false,
   }) {
     final trimmedIntro = introText.trim();
     if (forwardedBlocks.isEmpty) {
@@ -23,7 +26,10 @@ final class DraftForwardedContent {
     final htmlParts = <String>[];
     if (trimmedIntro.isNotEmpty) {
       plainParts.add(trimmedIntro);
-      htmlParts.add(HtmlContentCodec.fromPlainText(trimmedIntro));
+      final introHtml = HtmlContentCodec.fromPlainText(trimmedIntro);
+      htmlParts.add(
+        quoteEmailOriginals ? '<div dir="auto">$introHtml</div>' : introHtml,
+      );
     }
     for (final block in forwardedBlocks) {
       if (block.isConverted) {
@@ -36,6 +42,13 @@ final class DraftForwardedContent {
         continue;
       }
       final plainBlock = plainForwardedBlock(block);
+      if (quoteEmailOriginals) {
+        plainParts.add(
+          composeSyntheticReplyBody(body: '', quotedText: plainBlock),
+        );
+        htmlParts.add(_quotedEmailBlock(block));
+        continue;
+      }
       if (plainBlock.isNotEmpty) {
         plainParts.add(plainBlock);
       }
@@ -54,7 +67,7 @@ final class DraftForwardedContent {
     final html = htmlParts
         .map((part) => part.trim())
         .where((part) => part.isNotEmpty)
-        .join('<br /><br />');
+        .join(quoteEmailOriginals ? '<br />' : '<br /><br />');
     return DraftForwardedContent(
       plainText: plainParts
           .map((part) => part.trim())
@@ -65,25 +78,49 @@ final class DraftForwardedContent {
   }
 
   static String plainForwardedBlock(DraftForwardedBlock block) {
-    final lines = <String>[..._plainForwardedHeaderLines(block), ''];
-    final quotedContext = block.quotedContext;
-    if (quotedContext != null) {
-      lines.add('Quoted reply from ${quotedContext.senderLabel.trim()}:');
-      for (final line in quotedContext.plainText.trim().split('\n')) {
-        lines.add('> ${line.trimRight()}');
-      }
-      lines.add('');
+    return [
+      ..._plainForwardedHeaderLines(block),
+      '',
+      if (block.quotedContext != null) _plainQuotedContext(block),
+      block.originalPlainText.trim(),
+    ].join('\n').trim();
+  }
+
+  static String _plainQuotedContext(DraftForwardedBlock block) {
+    final context = block.quotedContext;
+    if (context == null) return '';
+    return [
+      'Quoted reply from ${context.senderLabel.trim()}:',
+      for (final line in context.plainText.trim().split('\n'))
+        '> ${line.trimRight()}',
+      '',
+    ].join('\n');
+  }
+
+  static String _quotedEmailBlock(DraftForwardedBlock block) {
+    final header = _plainForwardedHeaderLines(block).join('\n');
+    final context = _plainQuotedContext(block);
+    final originalHtml = stripSyntheticForwardHtmlMarker(block.originalHtml);
+    final content = <String>[
+      if (context.isNotEmpty)
+        emailQuotedTextHtml(context, quoteStyle: emailQuoteStyle),
+      if (originalHtml != null)
+        HtmlContentCodec.toHtmlFragment(originalHtml)
+      else if (block.originalPlainText.trim().isNotEmpty)
+        emailQuotedTextHtml(
+          block.originalPlainText,
+          quoteStyle: emailQuoteStyle,
+        ),
+    ].join('<br /><br />');
+    if (content.isEmpty) {
+      return emailQuoteHtml(quotedHtml: HtmlContentCodec.fromPlainText(header));
     }
-    final body = block.originalPlainText.trim();
-    if (body.isNotEmpty) {
-      lines.add(body);
-    }
-    return lines.join('\n').trim();
+    return emailQuoteHtml(attribution: header, quotedHtml: content);
   }
 
   static List<String> _plainForwardedHeaderLines(DraftForwardedBlock block) {
     return <String>[
-      '-------- Forwarded message --------',
+      forwardedMessageDivider,
       'From: ${_senderLine(block)}',
       if (block.timestamp != null)
         'Date: ${block.timestamp!.toUtc().toIso8601String()}',

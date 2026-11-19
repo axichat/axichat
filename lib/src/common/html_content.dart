@@ -4376,6 +4376,9 @@ pre, code {
         tree: _IndexedHtmlTreeBuilder(),
       ).parseFragment();
 
+  static String toHtmlFragment(String html) =>
+      serializeHtml(_parseHtmlFragment(html), childrenOnly: true);
+
   static String serializeHtml(dom.Node node, {bool childrenOnly = false}) {
     final buffer = StringBuffer();
     final parents = <(Iterator<dom.Node>, String)>[];
