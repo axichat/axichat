@@ -1959,7 +1959,10 @@ class DraftFormState extends State<DraftForm> {
     }
   }
 
-  Future<Draft?> _saveDraft({required _DraftSaveReason reason}) async {
+  Future<Draft?> _saveDraft({
+    required _DraftSaveReason reason,
+    void Function(List<Object?>)? onSubmitted,
+  }) async {
     if (!_recipients.canSaveDraft) return null;
     if (reason != _DraftSaveReason.autosave &&
         !_requireResolvedRecipientInput()) {
@@ -1977,6 +1980,7 @@ class DraftFormState extends State<DraftForm> {
       return await _performDraftSave(
         reason: reason,
         onDraftPersisted: persistedDraft.complete,
+        onSubmitted: onSubmitted,
       );
     } on FormatException {
       if (mounted) {
@@ -1997,6 +2001,7 @@ class DraftFormState extends State<DraftForm> {
   Future<Draft?> _performDraftSave({
     required _DraftSaveReason reason,
     required void Function(Draft) onDraftPersisted,
+    required void Function(List<Object?>)? onSubmitted,
   }) async {
     final autosavePreferenceOperation = _autosavePreferenceOperation;
     if (autosavePreferenceOperation != null) {
@@ -2034,6 +2039,18 @@ class DraftFormState extends State<DraftForm> {
     final deleteDraftAttachmentMetadata = context
         .read<DraftCubit>()
         .deleteDraftAttachmentMetadata;
+    List<Object?> signatureWithAttachments(
+      Iterable<Object> attachmentSignatures,
+    ) => _draftSignature(
+      recipientSignatures: recipientSignatures,
+      body: body,
+      subject: subject,
+      quoteTarget: quoteTarget,
+      attachmentSignatures: attachmentSignatures,
+      forwardedBlocks: forwardedBlocks,
+    );
+
+    onSubmitted?.call(signatureWithAttachments(_currentAttachmentSignatures()));
     final draft = await saveDraft(
       id: id,
       baseCausalToken: _baseCausalToken,
@@ -2044,7 +2061,8 @@ class DraftFormState extends State<DraftForm> {
       attachments: attachments,
       preservedAttachmentMetadata: _preservedDraftAttachmentMetadata(),
       forwardedBlocks: forwardedBlocks,
-      autoSave: reason != _DraftSaveReason.manual,
+      autoSave: autoSave,
+      emailWatermark: autoSave ? context.l10n.chatComposerEmailWatermark : null,
       autosaveEnabled: _autosaveEnabled,
     );
     id = draft.id;
@@ -2060,13 +2078,8 @@ class DraftFormState extends State<DraftForm> {
     );
     if (!mounted || saveEpoch != _saveEpoch) return draft;
     setState(() {
-      _lastSavedSignature = _draftSignature(
-        recipientSignatures: recipientSignatures,
-        body: body,
-        subject: subject,
-        quoteTarget: quoteTarget,
-        attachmentSignatures: draft.attachmentMetadata.values,
-        forwardedBlocks: forwardedBlocks,
+      _lastSavedSignature = signatureWithAttachments(
+        draft.attachmentMetadata.values,
       );
       _lastAutosaveAt = autoSave ? DateTime.now() : null;
     });
@@ -2399,16 +2412,21 @@ class DraftFormState extends State<DraftForm> {
         (id == null && !_hasDraftableContent())) {
       return;
     }
-    final signature = _currentDraftSignature();
-    if (_sameDraftSignature(_lastSavedSignature, signature)) {
+    if (_sameDraftSignature(_lastSavedSignature, _currentDraftSignature())) {
       return;
     }
     setState(() => _autosaveInFlight = true);
     final int attemptedSaveEpoch = _saveEpoch;
-    final operation = _saveDraft(reason: _DraftSaveReason.autosave);
-    Draft? savedDraft;
+    List<Object?>? submittedSignature;
+    final operation = _saveDraft(
+      reason: _DraftSaveReason.autosave,
+      onSubmitted: (signature) => submittedSignature = signature,
+    );
+    List<Object?>? processedSignature;
     try {
-      savedDraft = await operation;
+      if (await operation != null) {
+        processedSignature = _lastSavedSignature;
+      }
     } on DraftAttachmentHydrationException {
       if (mounted) {
         _showToast(context.l10n.draftAttachmentFailed);
@@ -2427,11 +2445,25 @@ class DraftFormState extends State<DraftForm> {
       }
     } on DraftMutationException catch (error) {
       if (mounted) {
-        _showToast(
-          error == DraftMutationException.sendInProgress
-              ? context.l10n.draftSendInProgress
-              : context.l10n.draftConflictChanged,
-        );
+        if (error == DraftMutationException.draftUnavailable &&
+            _saveEpoch == attemptedSaveEpoch) {
+          processedSignature = submittedSignature;
+          _lastSavedSignature = null;
+          if (_sameDraftSignature(
+            submittedSignature,
+            _currentDraftSignature(),
+          )) {
+            _autosaveTimer?.cancel();
+          }
+        }
+        _showToast(switch (error) {
+          DraftMutationException.sendInProgress =>
+            context.l10n.draftSendInProgress,
+          DraftMutationException.staleEditor =>
+            context.l10n.draftConflictChanged,
+          DraftMutationException.draftUnavailable =>
+            context.l10n.chatDraftUnavailable,
+        });
       }
     } finally {
       if (mounted) {
@@ -2440,10 +2472,11 @@ class DraftFormState extends State<DraftForm> {
         _autosaveInFlight = false;
       }
     }
-    if (savedDraft != null &&
+    if (processedSignature != null &&
         mounted &&
         _saveEpoch == attemptedSaveEpoch &&
-        !_sameDraftSignature(_lastSavedSignature, _currentDraftSignature())) {
+        _autosaveTimer?.isActive != true &&
+        !_sameDraftSignature(processedSignature, _currentDraftSignature())) {
       _scheduleAutosave();
     }
   }
@@ -3022,7 +3055,8 @@ class DraftFormState extends State<DraftForm> {
     if (!_requireResolvedRecipientInput()) {
       return;
     }
-    final hadPendingAutosave = _autosaveTimer?.isActive == true;
+    final hadPendingAutosave =
+        !_autosaveInFlight && _autosaveTimer?.isActive == true;
     setState(() => _preparingSend = true);
     try {
       await _performSendDraft();
@@ -3072,7 +3106,6 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted) {
       return;
     }
-    _invalidatePendingSaves();
     if (_addingAttachment ||
         _pendingAttachments.any((pending) => pending.isPreparing)) {
       setState(() {
@@ -3146,6 +3179,7 @@ class DraftFormState extends State<DraftForm> {
         .draftRecipientSelectionsByKey(
           authoritativeRecipients: _draftRecipientsByKey,
         );
+    _invalidatePendingSaves();
     final sendEpoch = _saveEpoch;
     _markDraftAttachmentsSubmittedForSend(submittedAttachments);
     final accepted = Completer<Draft?>();
@@ -3471,16 +3505,11 @@ class DraftFormState extends State<DraftForm> {
         );
   }
 
-  bool _hasMeaningfulBodyText(String trimmedBody) {
-    if (trimmedBody.isEmpty) {
-      return false;
-    }
-    final watermark = context.l10n.chatComposerEmailWatermark.trim();
-    if (watermark.isEmpty) {
-      return true;
-    }
-    return trimmedBody != watermark;
-  }
+  bool _hasMeaningfulBodyText(String body) =>
+      DraftDocument.hasMeaningfulBodyText(
+        body,
+        emailWatermark: context.l10n.chatComposerEmailWatermark,
+      );
 
   String? _sendValidationMessage({
     required bool hasActiveRecipients,

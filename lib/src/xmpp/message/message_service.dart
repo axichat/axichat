@@ -3054,6 +3054,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
+    bool autoSave = false,
+    String? emailWatermark,
     bool autosaveEnabled = false,
   }) => _saveDraft(
     kind: _DraftSaveKind.edit,
@@ -3071,6 +3073,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     forwardedBlocks: forwardedBlocks,
+    autoSave: autoSave,
+    emailWatermark: emailWatermark,
     autosaveEnabled: autosaveEnabled,
   );
 
@@ -3156,6 +3160,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required List<Attachment> attachments,
     required List<FileMetadataData> preservedAttachmentMetadata,
     required List<DraftForwardedBlock> forwardedBlocks,
+    bool autoSave = false,
+    String? emailWatermark,
     required bool autosaveEnabled,
     DraftMutationOperation? sendOperation,
   }) async {
@@ -3335,6 +3341,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       kind != _DraftSaveKind.edit ||
                       baseCausalToken?.mayHaveBeenSent == true,
                 );
+                if (autoSave &&
+                    current == null &&
+                    !document.hasContent(emailWatermark: emailWatermark)) {
+                  throw DraftMutationException.draftUnavailable;
+                }
                 Draft? unchanged;
                 if (kind == _DraftSaveKind.edit &&
                     current != null &&

@@ -34,7 +34,11 @@ enum DraftReplicaKind {
   bool get isDeletion => !hasDocument;
 }
 
-enum DraftMutationException implements Exception { staleEditor, sendInProgress }
+enum DraftMutationException implements Exception {
+  staleEditor,
+  sendInProgress,
+  draftUnavailable,
+}
 
 class DraftReplicaKindConverter
     extends TypeConverter<DraftReplicaKind, String> {
@@ -1776,6 +1780,19 @@ final class DraftDocument {
 
   bool get hasAttachments =>
       attachmentMetadataIds.isNotEmpty || calendarTaskIcsMessage != null;
+
+  bool hasContent({String? emailWatermark}) =>
+      authoritativeRecipients.isNotEmpty ||
+      hasMeaningfulBodyText(body, emailWatermark: emailWatermark) ||
+      subject?.trim().isNotEmpty == true ||
+      quoteTarget != null ||
+      hasAttachments ||
+      forwardedBlocks.isNotEmpty;
+
+  static bool hasMeaningfulBodyText(String? body, {String? emailWatermark}) {
+    final text = body?.trim();
+    return text != null && text.isNotEmpty && text != emailWatermark?.trim();
+  }
 
   String get searchableText => <String>[
     for (final recipient in authoritativeRecipients) ...[

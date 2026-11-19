@@ -1261,6 +1261,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autoSave = false,
+    String? emailWatermark,
     bool autosaveEnabled = false,
   }) => _serializeDraftMutation(
     draftId: id,
@@ -1280,6 +1281,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         attachments: attachments,
         preservedAttachmentMetadata: preservedAttachmentMetadata,
         forwardedBlocks: forwardedBlocks,
+        autoSave: autoSave,
+        emailWatermark: emailWatermark,
         autosaveEnabled: autosaveEnabled,
       );
       emit(
