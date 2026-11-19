@@ -1142,6 +1142,7 @@ final _messageCollectionSyncSourceKey = XmppStateStore.registerKey(
 final _messageCollectionSyncPendingPublishesKey = XmppStateStore.registerKey(
   _messageCollectionSyncPendingPublishesKeyName,
 );
+const Duration _httpUploadSlotTimeout = Duration(seconds: 30);
 const Duration _httpUploadPutTimeout = Duration(minutes: 2);
 const Duration _httpAttachmentGetTimeout = Duration(minutes: 2);
 const Duration _linkMediaResolveTimeout = Duration(seconds: 15);
@@ -11806,11 +11807,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     try {
       _log.fine(_uploadSlotRequestLog);
-      final result = await uploadManager.requestUploadSlot(
-        filename,
-        sizeBytes,
-        contentType: contentType,
-      );
+      final result = await uploadManager
+          .requestUploadSlot(filename, sizeBytes, contentType: contentType)
+          .timeout(_httpUploadSlotTimeout);
       if (result.isType<mox.FileTooBigError>()) {
         throw XmppFileTooBigException(null);
       }
@@ -11831,6 +11830,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             )
             .toList(growable: false),
       );
+    } on TimeoutException {
+      _log.warning(
+        'HTTP upload slot request timed out after '
+        '${_httpUploadSlotTimeout.inSeconds}s.',
+      );
+      throw XmppUploadUnavailableException();
     } on XmppUploadUnavailableException {
       _log.severe('HTTP upload service unavailable; request failed.');
       rethrow;
