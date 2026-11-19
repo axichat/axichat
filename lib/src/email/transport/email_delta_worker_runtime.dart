@@ -417,6 +417,7 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       _emailDeltaRpcTypeKey: 'DeltaMessageRfc822Body',
       'plainText': value.plainText,
       'htmlBody': value.htmlBody,
+      'isMixedBody': value.isMixedBody,
     };
   }
   if (value is DeltaQuotedMessage) {
@@ -594,6 +595,7 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
     'DeltaMessageRfc822Body' => DeltaMessageRfc822Body(
       plainText: _nullableStringValue(map['plainText']),
       htmlBody: _nullableStringValue(map['htmlBody']),
+      isMixedBody: map['isMixedBody'] == true,
     ),
     'DeltaQuotedMessage' => DeltaQuotedMessage(
       id: _nullableIntValue(map['id']),

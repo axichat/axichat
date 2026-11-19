@@ -60,6 +60,28 @@ final class RfcEmailGroup {
     return bodies.length == 1 ? bodies.single : null;
   }
 
+  String? forwardedHtmlBody(String? Function(Message) htmlFor) {
+    if (bodySources.length <= 1) return singleHtmlBody(htmlFor);
+    final sections = [
+      for (final part in bodySources)
+        (part: part, html: HtmlContentCodec.normalizeHtml(htmlFor(part))),
+    ];
+    if (sections.every((section) => section.html == null)) return null;
+    return sections
+        .map((section) {
+          final html = section.html;
+          return html == null
+              ? HtmlContentCodec.fromPlainText(
+                  rfcEmailBodyText(
+                    message: section.part,
+                    resolvedHtmlBody: null,
+                  ),
+                )
+              : HtmlContentCodec.toHtmlFragment(html);
+        })
+        .join('<br /><br />');
+  }
+
   Message replyMessage(String? Function(Message) htmlFor) {
     final body = plainBody(htmlFor);
     return quoteTarget.copyWith(
@@ -128,10 +150,16 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
     }
     final candidates = <_RfcEmailBodyCandidate>[];
     final duplicateBodyMessageIds = <String>{};
+    final envelope = mixedEmailBodySource(orderedMessages);
     for (final message in orderedMessages) {
+      if (envelope != null && envelope.stanzaID != message.stanzaID) {
+        duplicateBodyMessageIds.add(message.stanzaID);
+        continue;
+      }
       final bodyText = bodyTextForMessage(message);
       final canonicalText = _canonicalRfcEmailBodyText(bodyText);
-      if (canonicalText.isEmpty) {
+      if (canonicalText.isEmpty &&
+          (envelope == null || message.htmlBody?.trim().isNotEmpty != true)) {
         continue;
       }
       candidates.add(
@@ -453,7 +481,6 @@ extension EmailForwardContent on EmailMessageView {
   prepareForward({
     required String blockId,
     Future<List<String>> Function(Message)? loadAttachments,
-    required Future<Message?> Function(String) loadQuote,
     bool requireAllParts = false,
   }) async {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
@@ -478,14 +505,6 @@ extension EmailForwardContent on EmailMessageView {
             : await loadAttachments(part),
       );
     }
-    final reference = message.storedReplyId;
-    final quoted = reference == null ? null : await loadQuote(reference);
-    final quoteText = quoted == null || quoted.retracted
-        ? null
-        : ChatSubjectCodec.previewEmailText(
-            body: quoted.body,
-            subject: quoted.subject,
-          );
     return (
       block: DraftForwardedBlock(
         blockId: blockId,
@@ -500,14 +519,7 @@ extension EmailForwardContent on EmailMessageView {
             : group.plainBody((part) => part.htmlBody),
         originalHtml: group == null
             ? content.htmlBody
-            : group.singleHtmlBody((part) => part.htmlBody),
-        quotedContext:
-            quoted != null && quoteText != null && quoteText.trim().isNotEmpty
-            ? DraftForwardedQuoteContext(
-                senderLabel: quoted.senderJid,
-                plainText: quoteText.trim(),
-              )
-            : null,
+            : group.forwardedHtmlBody((part) => part.htmlBody),
       ),
       attachments: ids.toList(growable: false),
     );

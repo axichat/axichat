@@ -15583,7 +15583,9 @@ class EmailService {
       return null;
     }
     try {
-      if (complete != null && await _hasStoredEmailFiles(complete)) {
+      if (complete != null &&
+          !complete.needsMimeSectionRefresh &&
+          await _hasStoredEmailFiles(complete)) {
         return complete;
       }
       final accounts = _usableDeltaAccountIds(await _transport.accountIds());
@@ -18697,6 +18699,9 @@ class EmailService {
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
     }
+    final projectionData = message.emailBodyProjectionData(
+      mixedBody: rfc822Body.isMixedBody,
+    );
     if (rfc822Body.plainText?.trim().isNotEmpty != true &&
         rfc822Body.htmlBody?.trim().isNotEmpty != true) {
       return (
@@ -18704,8 +18709,7 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18733,8 +18737,7 @@ class EmailService {
               ? normalizedHtml
               : null,
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18748,8 +18751,7 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18762,8 +18764,7 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18776,8 +18777,7 @@ class EmailService {
           body: null,
           htmlBody: normalizedHtml,
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18795,8 +18795,7 @@ class EmailService {
           body: null,
           htmlBody: null,
           rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData:
-              message.pseudoMessageDataWithCurrentEmailBodyProjection,
+          pseudoMessageData: projectionData,
         ),
         timedOut: false,
         linkMediaAction:
@@ -18808,8 +18807,7 @@ class EmailService {
         body: resolvedBody.isEmpty ? null : resolvedBody,
         htmlBody: hasRenderableHtml ? normalizedHtml : null,
         rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-        pseudoMessageData:
-            message.pseudoMessageDataWithCurrentEmailBodyProjection,
+        pseudoMessageData: projectionData,
       ),
       timedOut: false,
       linkMediaAction:

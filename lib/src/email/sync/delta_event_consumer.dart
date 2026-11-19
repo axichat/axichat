@@ -350,6 +350,32 @@ abstract interface class DeltaEventCore {
   Future<DeltaChat?> getChat(int chatId);
 }
 
+extension DeltaEmailBody on DeltaContextHandle {
+  Future<DeltaMessageRfc822Body?> readEmailBody(int id) async {
+    final body = await getMessageRfc822Body(id);
+    if (body == null || !body.isMixedBody) return body;
+    return DeltaMessageRfc822Body(
+      plainText: body.plainSections
+          .map(
+            (part) => part.html
+                ? HtmlContentCodec.toEmailDisplayText(part.text)
+                : part.text,
+          )
+          .join('\n\n'),
+      htmlBody: body.htmlSections.any((part) => part.html)
+          ? body.htmlSections
+                .map(
+                  (part) => part.html
+                      ? HtmlContentCodec.toHtmlFragment(part.text)
+                      : HtmlContentCodec.fromPlainText(part.text),
+                )
+                .join('<br /><br />')
+          : null,
+      isMixedBody: true,
+    );
+  }
+}
+
 final class DeltaContextEventCore implements DeltaEventCore {
   const DeltaContextEventCore(this._context, {required int accountId})
     : _accountId = accountId;
@@ -478,7 +504,7 @@ final class DeltaContextEventCore implements DeltaEventCore {
 
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
-      _context.getMessageRfc822Body(messageId);
+      _context.readEmailBody(messageId);
 
   @override
   Future<int?> getMessageParentId(int messageId) =>
@@ -4863,8 +4889,9 @@ class DeltaEventConsumer {
         body: null,
         htmlBody: null,
         rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-        pseudoMessageData:
-            message.pseudoMessageDataWithCurrentEmailBodyProjection,
+        pseudoMessageData: message.emailBodyProjectionData(
+          mixedBody: rfc822Body.isMixedBody,
+        ),
       );
     }
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
@@ -4896,8 +4923,9 @@ class DeltaEventConsumer {
       body: resolvedBody.isEmpty ? null : resolvedBody,
       htmlBody: hasRenderableHtml ? normalizedHtml : null,
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-      pseudoMessageData:
-          message.pseudoMessageDataWithCurrentEmailBodyProjection,
+      pseudoMessageData: message.emailBodyProjectionData(
+        mixedBody: rfc822Body.isMixedBody,
+      ),
     );
   }
 

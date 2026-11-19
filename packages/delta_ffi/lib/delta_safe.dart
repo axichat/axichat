@@ -3525,29 +3525,56 @@ class DeltaMessageStatus {
 }
 
 class DeltaMessageRfc822Body {
-  const DeltaMessageRfc822Body({this.plainText, this.htmlBody});
+  const DeltaMessageRfc822Body({
+    this.plainText,
+    this.htmlBody,
+    this.plainSections = const [],
+    this.htmlSections = const [],
+    this.isMixedBody = false,
+  });
 
   factory DeltaMessageRfc822Body.fromJson(Map<String, Object?> json) {
-    final ok = json['ok'];
-    if (ok != true) {
-      return const DeltaMessageRfc822Body();
+    if (json['ok'] != true) return const DeltaMessageRfc822Body();
+    List<({String text, bool html})> sections(Object? value) {
+      if (value is! List) return const [];
+      return [
+        for (final section in value)
+          switch (section) {
+            {'htmlBody': final String html} => (text: html, html: true),
+            {'plainText': final String plain} => (text: plain, html: false),
+            _ => throw const FormatException('Invalid MIME body section.'),
+          },
+      ];
     }
-    final plainText = json['plainText'];
-    final htmlBody = json['htmlBody'];
+
+    final plain = sections(json['plainSections']);
+    final html = sections(json['htmlSections']);
     return DeltaMessageRfc822Body(
-      plainText: plainText is String ? plainText : null,
-      htmlBody: htmlBody is String ? htmlBody : null,
+      plainText: json['plainText'] is String
+          ? json['plainText'] as String
+          : plain.where((part) => !part.html).firstOrNull?.text,
+      htmlBody: json['htmlBody'] is String
+          ? json['htmlBody'] as String
+          : html.where((part) => part.html).firstOrNull?.text,
+      plainSections: plain,
+      htmlSections: html,
+      isMixedBody: plain.isNotEmpty || html.isNotEmpty,
     );
   }
 
   final String? plainText;
   final String? htmlBody;
+  final List<({String text, bool html})> plainSections;
+  final List<({String text, bool html})> htmlSections;
+  final bool isMixedBody;
 
-  bool get isAvailable => plainText != null || htmlBody != null;
+  bool get isAvailable => plainText != null || htmlBody != null || isMixedBody;
 
   bool get hasBody =>
       plainText?.trim().isNotEmpty == true ||
-      htmlBody?.trim().isNotEmpty == true;
+      htmlBody?.trim().isNotEmpty == true ||
+      plainSections.any((part) => part.text.isNotEmpty) ||
+      htmlSections.any((part) => part.text.isNotEmpty);
 }
 
 class DeltaQuotedMessage {

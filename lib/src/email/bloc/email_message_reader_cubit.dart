@@ -146,10 +146,6 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
       loadAttachments: stored == null
           ? _xmppService.loadForwardAttachmentIds
           : null,
-      loadQuote: (id) => _xmppService.loadMessageByProtocolReferenceId(
-        id,
-        chatId: view.chat.chatId,
-      ),
     );
   }
 

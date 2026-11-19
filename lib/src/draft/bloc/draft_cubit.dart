@@ -379,13 +379,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         ? source.storedContent
         : await emailService.loadEmailContent(source);
     if (view == null) return null;
-    final chatId = view.chat.chatId;
-    return view.prepareForward(
-      blockId: block.blockId,
-      requireAllParts: true,
-      loadQuote: (id) =>
-          _messageService.loadMessageByProtocolReferenceId(id, chatId: chatId),
-    );
+    return view.prepareForward(blockId: block.blockId, requireAllParts: true);
   }
 
   Future<List<Attachment>> loadDraftAttachments(

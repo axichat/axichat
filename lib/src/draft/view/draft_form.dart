@@ -19,7 +19,6 @@ import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
-import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
@@ -292,9 +291,7 @@ class DraftFormState extends State<DraftForm> {
         ).isEmpty;
     _forwardAttachmentCloneComplete =
         widget.forwardedSourceAttachmentMetadataIds.isEmpty;
-    final initialBodyText = _initialBodyTextWithConvertedForwards(
-      _initialBodyTextWithPlainForwards(widget.body),
-    );
+    final initialBodyText = _initialBodyTextWithConvertedForwards(widget.body);
     _lastBodyText = initialBodyText;
     _bodyTextController = TextEditingController(text: initialBodyText)
       ..addListener(_bodyListener);
@@ -409,44 +406,6 @@ class DraftFormState extends State<DraftForm> {
       );
     }
     return bodyText;
-  }
-
-  String _initialBodyTextWithPlainForwards(String introText) {
-    if (_forwardedBlocks.isEmpty) {
-      return introText;
-    }
-    final retainedBlocks = <DraftForwardedBlock>[];
-    var bodyText = introText;
-    for (final block in _forwardedBlocks) {
-      if (block.pendingSource != null || _shouldPreviewForwardedBlock(block)) {
-        retainedBlocks.add(block);
-        continue;
-      }
-      final forwardedText = block.isConverted
-          ? block.activePlainText
-          : DraftForwardedContent.plainForwardedBlock(block);
-      if (forwardedText.trim().isEmpty) {
-        continue;
-      }
-      final separator = bodyText.trim().isEmpty ? '' : '\n\n';
-      bodyText = '$bodyText$separator$forwardedText';
-    }
-    _forwardedBlocks = retainedBlocks;
-    return bodyText;
-  }
-
-  bool _shouldPreviewForwardedBlock(DraftForwardedBlock block) {
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(block.originalHtml);
-    if (normalizedHtml == null) {
-      return false;
-    }
-    final derivation = HtmlContentCodec.emailDerivations(normalizedHtml);
-    return HtmlContentCodec.shouldRenderRichEmailHtml(
-      normalizedHtmlBody: normalizedHtml,
-      normalizedHtmlText: derivation.visibleBodyText,
-      renderedText: block.originalPlainText,
-      derivation: derivation,
-    );
   }
 
   void _bodyListener() {
@@ -3775,6 +3734,11 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
         ),
         if (!block.isConverted) ...[
           SizedBox(height: spacing.s),
+          if (block.quotedContext case final quote?) ...[
+            Text(quote.senderLabel, style: context.textTheme.small),
+            Text(quote.plainText),
+            SizedBox(height: spacing.s),
+          ],
           if (originalHtml != null && originalHtml.isNotEmpty)
             AxiEmailHtmlPreview(
               html: originalHtml,

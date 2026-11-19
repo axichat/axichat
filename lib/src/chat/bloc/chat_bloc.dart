@@ -9045,10 +9045,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final forward = await stored.prepareForward(
           blockId: uuid.v4(),
           requireAllParts: true,
-          loadQuote: (id) => _messageService.loadMessageByProtocolReferenceId(
-            id,
-            chatId: chat.chatId,
-          ),
         );
         draft = ChatForwardDraft(
           forwardedBlocks: [forward.block],
@@ -9080,8 +9076,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   : group.plainBody(_resolvedEmailHtmlBodyForMessage),
               originalHtml: group == null
                   ? content.htmlBody
-                  : group.singleHtmlBody(_resolvedEmailHtmlBodyForMessage),
-              quotedContext: _forwardedQuoteContext(sourceMessage),
+                  : group.forwardedHtmlBody(_resolvedEmailHtmlBodyForMessage),
+              quotedContext:
+                  chat.defaultTransport.isEmail || sourceMessage.isEmailBacked
+                  ? null
+                  : _forwardedQuoteContext(sourceMessage),
             ),
           ],
         );
@@ -9190,7 +9189,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return null;
     }
     final quotedMessage = state.quotedMessagesById[quotedReference];
-    if (quotedMessage == null) {
+    if (quotedMessage == null || quotedMessage.retracted) {
       return null;
     }
     final plainText = quotedMessage.isEmailBacked

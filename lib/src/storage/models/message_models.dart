@@ -1264,18 +1264,24 @@ extension MessageContent on Message {
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
   bool get hasCurrentEmailBodyProjection =>
-      pseudoMessageData?['emailBodyProjectionVersion'] == 2;
+      pseudoMessageData?['emailBodyProjectionVersion'] == 2 ||
+      hasMimeSectionProjection;
+
+  bool get hasMimeSectionProjection =>
+      pseudoMessageData?['emailBodyProjectionVersion'] == 3;
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
-        ..remove('emailBodyProjectionVersion');
+        ..remove('emailBodyProjectionVersion')
+        ..remove('emailMixedBody');
 
   bool get hasCurrentRfc822BodyContent =>
       hasRfc822BodyContent && hasCurrentEmailBodyProjection;
 
-  Map<String, dynamic> get pseudoMessageDataWithCurrentEmailBodyProjection => {
-    ...?pseudoMessageDataWithoutRfc822BodyStatus,
-    'emailBodyProjectionVersion': 2,
+  Map<String, dynamic> emailBodyProjectionData({required bool mixedBody}) => {
+    ...pseudoMessageDataWithoutEmailBodyProjection,
+    'emailBodyProjectionVersion': 3,
+    if (mixedBody) 'emailMixedBody': true,
   };
 
   bool get rfc822BodyContentUnavailable => rfc822BodyStatus.isUnavailable;
@@ -2538,6 +2544,23 @@ final class SpamListEntry {
       .join('\n\n');
 }
 
+Message? mixedEmailBodySource(List<Message> parts) {
+  final source = parts
+      .where(
+        (part) =>
+            part.pseudoMessageData?['emailMixedBody'] == true &&
+            part.hasCurrentRfc822BodyContent &&
+            !part.retracted,
+      )
+      .singleOrNull;
+  if (source == null ||
+      !parts.every(source.hasSameStoredEmailParts) ||
+      !haveCompatibleRfcEmailSubjects(parts)) {
+    return null;
+  }
+  return source;
+}
+
 bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
   final subjects = <String>{};
   for (final message in messages) {
@@ -2653,11 +2676,26 @@ final class EmailMessageView {
     );
   }
 
-  Iterable<Message> get _readableParts => parts.where(
-    (part) =>
-        !part.rfc822BodyStatus.isPendingDownload &&
-        !part.hasGeneratedEmailAttachmentCaption,
-  );
+  bool get needsMimeSectionRefresh =>
+      parts.any((part) => !part.hasMimeSectionProjection) &&
+      _readableParts
+          .where(
+            (part) =>
+                part.body?.isNotEmpty == true ||
+                part.htmlBody?.isNotEmpty == true,
+          )
+          .skip(1)
+          .isNotEmpty;
+
+  Iterable<Message> get _readableParts {
+    final envelope = mixedEmailBodySource(parts);
+    if (envelope != null) return [envelope];
+    return parts.where(
+      (part) =>
+          !part.rfc822BodyStatus.isPendingDownload &&
+          !part.hasGeneratedEmailAttachmentCaption,
+    );
+  }
 
   String get plainText => _readableParts
       .map((part) => part.plainText.trim())
