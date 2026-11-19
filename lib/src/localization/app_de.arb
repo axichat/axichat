@@ -1,4 +1,7 @@
 {
+  "recipientProtocolConflict": "Entferne diesen Empfänger, bevor du eine andere Versandart wählst.",
+  "recipientProtocolFixed": "Diese Unterhaltung verwendet bereits eine andere Versandart.",
+  "blocklistAddressUnsupported": "{address} kann über {protocol} nicht blockiert werden.",
   "blocklistBlockOn": "Blockieren für",
   "blocklistAllMyAccounts": "Alle meine Konten",
   "blocklistAddresses": "Adressen",

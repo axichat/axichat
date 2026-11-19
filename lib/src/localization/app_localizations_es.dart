@@ -9,6 +9,19 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get recipientProtocolConflict =>
+      'Elimina este destinatario antes de elegir otro método de envío.';
+
+  @override
+  String get recipientProtocolFixed =>
+      'Esta conversación ya usa otro método de envío.';
+
+  @override
+  String blocklistAddressUnsupported(String address, String protocol) {
+    return 'No se puede bloquear a $address mediante $protocol.';
+  }
+
+  @override
   String get blocklistBlockOn => 'Bloquear en';
 
   @override

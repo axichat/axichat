@@ -651,9 +651,8 @@ List<AccessibilityMenuSection> _newContactSectionsFor(
             command: AccessibilityCommand.confirmNewContact,
           ),
           icon: Icons.check,
-          disabled: !MessageTransport.values.any(
-            (method) =>
-                method.validatedAddress(state.newContactInput.trim()) != null,
+          disabled: !RecipientTransportOptions.isRecipientAddress(
+            state.newContactInput.trim(),
           ),
         ),
       ],
@@ -1242,7 +1241,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   Future<void> _confirmNewContact(MessageTransport transport) async {
     final trimmed = state.newContactInput.trim();
-    if (transport.validatedAddress(trimmed) == null) {
+    if (!transport.acceptsRecipientAddress(trimmed)) {
       _emit(
         state.copyWith(errorMessage: AccessibilityActionError.jidInputInvalid),
       );
@@ -1476,6 +1475,15 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     final composerIndex = _composerEntryIndex(state.stack);
     final List<_AccessibilityStepEntry> nextStack;
     if (composerIndex >= 0) {
+      if (state.stack[composerIndex].recipients
+              .map((item) => item.recipient)
+              .conflictingTransportRecipient(contact.target) !=
+          null) {
+        _setComposerFeedback(
+          error: AccessibilityActionError.recipientProtocolConflict,
+        );
+        return;
+      }
       nextStack = state.stack.take(composerIndex + 1).toList();
       nextStack[composerIndex] = nextStack[composerIndex].copyWith(
         recipients: _mergeRecipients(

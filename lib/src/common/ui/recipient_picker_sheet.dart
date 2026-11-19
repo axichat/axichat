@@ -230,6 +230,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                       ? l10n.composerPendingRecipientRequired
                       : null,
                   editingEnabled: !widget.loading && widget.editingEnabled,
+                  allowNewXmppAddresses: true,
                   recipients: _recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,

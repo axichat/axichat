@@ -148,17 +148,33 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
             builder: (context, state) {
               final choices = snapshot.data ?? const <List<_BlockAccount>>[];
               final selected = choices.length == 1 ? choices.single : _selected;
-              final covered = <String>{};
+              final details = <String>{};
               final targets = <BlocklistTarget>[];
-              for (final scope in selected ?? const <_BlockAccount>[]) {
-                for (final recipient in _recipients) {
-                  final address = recipient.target.address!;
+              var canApply = true;
+              for (final recipient in _recipients) {
+                final address = recipient.target.address!;
+                var applicable = false;
+                for (final scope in selected ?? const <_BlockAccount>[]) {
                   final target = scope.target(address);
+                  if (!target.acceptsAddress) {
+                    details.add(
+                      l10n.blocklistAddressUnsupported(
+                        address,
+                        scope.transport.protocolLabel(l10n),
+                      ),
+                    );
+                    continue;
+                  }
+                  applicable = true;
                   final rule = target.coveringEntry(state.items ?? const []);
                   if (rule == null) {
-                    targets.add(target);
+                    if (scope.choice.isAvailable) {
+                      targets.add(target);
+                    } else {
+                      canApply = false;
+                    }
                   } else {
-                    covered.add(
+                    details.add(
                       [
                         address,
                         scope.label(context),
@@ -168,6 +184,7 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                     );
                   }
                 }
+                if (!applicable) canApply = false;
               }
               final busy = state is BlocklistLoading;
               final selector = Padding(
@@ -199,8 +216,15 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                           for (final choice in choices)
                             AxiDropdownOption(
                               value: choice,
+                              enabled:
+                                  choice.length > 1 ||
+                                  choice.single.choice.isAvailable,
                               label: choice.length == 1
-                                  ? choice.single.label(context)
+                                  ? [
+                                      choice.single.label(context),
+                                      ?choice.single.choice.unavailableReason
+                                          ?.resolve(l10n),
+                                    ].join(' · ')
                                   : l10n.blocklistAllMyAccounts,
                             ),
                         ],
@@ -225,7 +249,7 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                             style: context.textTheme.muted,
                           ),
                     if (_remaining.isEmpty)
-                      for (final reason in covered)
+                      for (final reason in details)
                         Text(reason, style: context.textTheme.muted),
                   ],
                 ),
@@ -266,7 +290,8 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                                   : entry.value.resolve(l10n),
                             ].join(' · '),
                         ].join('\n'),
-                  canSubmit: (_) => targets.isNotEmpty || _remaining.isNotEmpty,
+                  canSubmit: (_) =>
+                      _remaining.isNotEmpty || (canApply && targets.isNotEmpty),
                   onSubmit: (_, _) => _submit(targets),
                 ),
               );

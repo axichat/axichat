@@ -48,6 +48,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
+    this.allowNewXmppAddresses = false,
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
     this.readOnly = false,
@@ -81,6 +82,7 @@ class RecipientChipsBar extends StatefulWidget {
   final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
+  final bool allowNewXmppAddresses;
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
@@ -289,7 +291,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     );
     final transportOptions =
         widget.onAddressWithTransportAdded != null &&
-            input.isValidEmailAddress &&
+            RecipientTransportOptions.isRecipientAddress(input) &&
             !_isRoomNick(input) &&
             !_isOwnAddress(input) &&
             !_isWelcomeThreadAddress(input)
@@ -839,14 +841,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         .read<SettingsCubit>()
         .state
         .shareTokenSignatureEnabled;
-    if (widget.allowAddressTargets &&
-        (trimmed.isValidEmailAddress ||
-            (validatedAccountAddress(trimmed) != null &&
-                _availableAutocompleteChats.any(
-                  (chat) =>
-                      chat.defaultTransport.isXmpp &&
-                      sameNormalizedAddressValue(chat.peerJid, trimmed),
-                )))) {
+    if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
       if (_isRoomNick(trimmed)) {
         return false;
       }
@@ -869,6 +864,20 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     );
     return displayNameTargets.length == 1 &&
         await _handleRecipientAdded(displayNameTargets.single);
+  }
+
+  bool _acceptsTypedAddress(String address) {
+    if (widget.onAddressWithTransportAdded != null ||
+        widget.allowNewXmppAddresses) {
+      return RecipientTransportOptions.isRecipientAddress(address);
+    }
+    return address.isValidEmailAddress ||
+        (validatedAccountAddress(address) != null &&
+            _availableAutocompleteChats.any(
+              (chat) =>
+                  chat.defaultTransport.isXmpp &&
+                  sameNormalizedAddressValue(chat.peerJid, address),
+            ));
   }
 
   List<Contact> _exactDisplayNameTargets(
@@ -1070,18 +1079,14 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       if (isAxiImServerAnnouncementRecipientTarget(target)) {
         return false;
       }
-      final addError = widget.recipientAddError?.call(target);
-      if (addError != null) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.warning(message: addError));
-        return false;
-      }
       _clearPendingRemoval();
       final address = target.composeAddress;
       if (address == null) return false;
       final add = widget.onAddressWithTransportAdded;
-      if (add == null) return await widget.onRecipientAdded!(address);
+      if (add == null) {
+        return _validateRecipient(target) &&
+            await widget.onRecipientAdded!(address);
+      }
       if (_isRoomNick(address) ||
           _isOwnAddress(address) ||
           _isWelcomeThreadAddress(address)) {
@@ -1101,7 +1106,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             : AddressTransportHintBehavior.autoAcceptHint,
         isCurrent: isCurrent,
       );
-      return isCurrent() && method != null && await add(address, method);
+      if (!isCurrent() || method == null) return false;
+      return _validateRecipient(target.withTransport(method)) &&
+          await add(address, method);
     });
     setState(() {
       _pendingRecipientSubmission = submission;
@@ -1115,6 +1122,21 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         _pendingRecipientSubmission = null;
       }
     }
+  }
+
+  bool _validateRecipient(Contact target) {
+    final error = switch (widget.recipients.conflictingTransportRecipient(
+      target,
+    )) {
+      ComposerRecipient(:final pinned) =>
+        pinned
+            ? context.l10n.recipientProtocolFixed
+            : context.l10n.recipientProtocolConflict,
+      null => widget.recipientAddError?.call(target),
+    };
+    if (error == null) return true;
+    ShadToaster.maybeOf(context)?.show(FeedbackToast.warning(message: error));
+    return false;
   }
 
   List<ComposerRecipient> _visibleRecipientsForState() {

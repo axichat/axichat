@@ -9,6 +9,17 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式。';
+
+  @override
+  String get recipientProtocolFixed => '此对话已使用其他发送方式。';
+
+  @override
+  String blocklistAddressUnsupported(String address, String protocol) {
+    return '无法通过 $protocol 屏蔽 $address。';
+  }
+
+  @override
   String get blocklistBlockOn => '在哪个账号屏蔽';
 
   @override
@@ -10018,6 +10029,17 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式。';
+
+  @override
+  String get recipientProtocolFixed => '此對話已使用其他傳送方式。';
+
+  @override
+  String blocklistAddressUnsupported(String address, String protocol) {
+    return '無法透過 $protocol 封鎖 $address。';
+  }
 
   @override
   String get blocklistBlockOn => '封鎖帳戶';

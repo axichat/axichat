@@ -628,6 +628,17 @@ final class SendIntentPartition {
 }
 
 extension ComposerRecipients on Iterable<ComposerRecipient> {
+  ComposerRecipient? conflictingTransportRecipient(Contact target) {
+    final method = target.configuredTransport;
+    if (method == null) return null;
+    return where(
+      (recipient) =>
+          recipient.matchesComposeAddress(target) &&
+          recipient.target.configuredTransport != null &&
+          recipient.target.configuredTransport != method,
+    ).firstOrNull;
+  }
+
   Set<MessageTransport> get includedTransports => {
     for (final recipient in this)
       if (recipient.included) ?recipient.target.configuredTransport,

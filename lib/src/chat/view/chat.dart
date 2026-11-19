@@ -1260,6 +1260,12 @@ class _ChatState extends State<Chat> {
   }
 
   String? _recipientAddError(Contact target) {
+    if (_recipients.conflictingTransportRecipient(target)
+        case final existing?) {
+      return existing.pinned
+          ? context.l10n.recipientProtocolFixed
+          : context.l10n.recipientProtocolConflict;
+    }
     if (!exceedsComposeRecipientLimit(
       recipients: _recipients,
       target: target,

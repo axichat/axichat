@@ -105,6 +105,24 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @recipientProtocolConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this recipient before choosing a different delivery method.'**
+  String get recipientProtocolConflict;
+
+  /// No description provided for @recipientProtocolFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation already uses a different delivery method.'**
+  String get recipientProtocolFixed;
+
+  /// No description provided for @blocklistAddressUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} can’t be blocked using {protocol}.'**
+  String blocklistAddressUnsupported(String address, String protocol);
+
   /// No description provided for @blocklistBlockOn.
   ///
   /// In en, this message translates to:

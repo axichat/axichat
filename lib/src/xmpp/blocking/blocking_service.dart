@@ -1377,7 +1377,8 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }) async {
     final epoch = lifecycleEpoch;
     final principal = _principalXmppAccountJidForAction();
-    if (normalizedBlockJid(jid) == null || sameBareAddress(accountJid, jid)) {
+    if (!MessageTransport.xmpp.acceptsRecipientAddress(jid) ||
+        sameBareAddress(accountJid, jid)) {
       throw XmppBlockUnsupportedException();
     }
     if (refreshFirst) {

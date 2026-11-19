@@ -1,4 +1,7 @@
 {
+  "recipientProtocolConflict": "请先移除此收件人，再选择其他发送方式。",
+  "recipientProtocolFixed": "此对话已使用其他发送方式。",
+  "blocklistAddressUnsupported": "无法通过 {protocol} 屏蔽 {address}。",
   "blocklistBlockOn": "在哪个账号屏蔽",
   "blocklistAllMyAccounts": "我的所有账号",
   "blocklistAddresses": "地址",

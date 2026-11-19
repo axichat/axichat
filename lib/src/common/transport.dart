@@ -26,10 +26,10 @@ final class RecipientTransportOptions {
     Iterable<String> domainHints = const [],
   }) : available = {
          if (endpoint.smtpEnabled &&
-             MessageTransport.email.validatedAddress(address) != null)
+             MessageTransport.email.acceptsRecipientAddress(address))
            MessageTransport.email,
          if (endpoint.xmppEnabled &&
-             MessageTransport.xmpp.validatedAddress(address) != null)
+             MessageTransport.xmpp.acceptsRecipientAddress(address))
            MessageTransport.xmpp,
        },
        known = known.isNotEmpty
@@ -43,6 +43,10 @@ final class RecipientTransportOptions {
 
   final Set<MessageTransport> available;
   final Set<MessageTransport> known;
+
+  static bool isRecipientAddress(String address) => MessageTransport.values.any(
+    (method) => method.acceptsRecipientAddress(address),
+  );
 
   MessageTransport? get suggested => known.length == 1 ? known.single : null;
   MessageTransport? get automatic {
@@ -72,6 +76,11 @@ extension MessageTransportBehavior on MessageTransport {
   bool get isXmpp => this == MessageTransport.xmpp;
 
   bool get isEmail => this == MessageTransport.email;
+
+  bool acceptsRecipientAddress(String address) => switch (this) {
+    MessageTransport.xmpp => validatedAccountAddress(address) != null,
+    MessageTransport.email => validatedEmailAddress(address) != null,
+  };
 
   String? validatedAddress(String? address) => switch (this) {
     MessageTransport.xmpp =>

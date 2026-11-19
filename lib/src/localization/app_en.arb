@@ -1,4 +1,8 @@
 {
+  "recipientProtocolConflict": "Remove this recipient before choosing a different delivery method.",
+  "recipientProtocolFixed": "This conversation already uses a different delivery method.",
+  "blocklistAddressUnsupported": "{address} can’t be blocked using {protocol}.",
+  "@blocklistAddressUnsupported": {"placeholders":{"address":{"type":"String"},"protocol":{"type":"String"}}},
   "blocklistBlockOn": "Block on",
   "blocklistAllMyAccounts": "All my accounts",
   "blocklistAddresses": "Addresses",

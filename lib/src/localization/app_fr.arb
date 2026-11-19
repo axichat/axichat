@@ -1,4 +1,7 @@
 {
+  "recipientProtocolConflict": "Retirez ce destinataire avant de choisir un autre mode d’envoi.",
+  "recipientProtocolFixed": "Cette conversation utilise déjà un autre mode d’envoi.",
+  "blocklistAddressUnsupported": "Impossible de bloquer {address} via {protocol}.",
   "blocklistBlockOn": "Bloquer sur",
   "blocklistAllMyAccounts": "Tous mes comptes",
   "blocklistAddresses": "Adresses",

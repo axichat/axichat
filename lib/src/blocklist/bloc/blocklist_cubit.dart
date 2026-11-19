@@ -366,9 +366,15 @@ class BlocklistCubit extends Cubit<BlocklistState>
     for (final target in batch) {
       if (expectedSessionEpoch != sessionEpoch) return null;
       try {
+        if (!target.acceptsAddress) {
+          remaining[target] = const BlocklistNotice(
+            BlocklistNoticeType.invalidJid,
+          );
+          continue;
+        }
         if (target.transport.isXmpp) {
-          final account = validatedBareAddress(target.xmppAccountJid);
-          if (account == null || !target.address.isValidJid) {
+          final account = validatedAccountAddress(target.xmppAccountJid);
+          if (account == null) {
             remaining[target] = const BlocklistNotice(
               BlocklistNoticeType.invalidJid,
             );
@@ -501,7 +507,10 @@ class BlocklistCubit extends Cubit<BlocklistState>
           ),
       ],
     );
-    if (normalized.isEmpty || (!includeEmail && !includeXmpp)) {
+    if (normalized.isEmpty ||
+        (!includeEmail && !includeXmpp) ||
+        (includeXmpp &&
+            !MessageTransport.xmpp.acceptsRecipientAddress(address))) {
       if (actionEpoch != _xmppService.lifecycleEpoch) return;
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
@@ -1314,7 +1323,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     if (transport.isEmail) {
       return normalizedAddressValue(trimmed) ?? trimmed.toLowerCase();
     }
-    return normalizedAddressKey(trimmed) ?? trimmed;
+    return normalizedAddressValue(validatedAccountAddress(trimmed)) ?? '';
   }
 
   void _emitLoading({required BlocklistOperation operation}) {
