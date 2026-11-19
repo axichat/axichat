@@ -8934,6 +8934,35 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         );
   }
 
+  Future<bool> _rememberDraftQuoteWithdrawals(
+    DraftReplicaValue incoming,
+  ) async {
+    final learned = _draftWithdrawnQuoteIds([incoming]);
+    if (learned.isEmpty) return false;
+
+    final heads = await getDraftReplicaValues(incoming.draftSyncId);
+    var changed = false;
+    for (final head in heads) {
+      final known = <String>{...head.withdrawnQuoteIds, ...learned}.toList()
+        ..sort();
+      final quote = head.document?.quoteTarget;
+      if (quote?.snapshot?.retracted == false &&
+          known.contains(quote?.quoteIdentity)) {
+        await _withdrawReplicaQuote(head.copyWith(withdrawnQuoteIds: known));
+      } else if (!_sameOrderedStrings(head.withdrawnQuoteIds, known)) {
+        await (update(
+          draftReplicaValues,
+        )..where((row) => row.itemId.equals(head.itemId))).write(
+          DraftReplicaValuesCompanion(withdrawnQuoteIds: Value(known)),
+        );
+      } else {
+        continue;
+      }
+      changed = true;
+    }
+    return changed;
+  }
+
   @override
   Future<bool> applyDraftReplicaValue({
     required DraftReplicaValue value,
@@ -8944,13 +8973,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         value,
         attachmentMetadata: attachmentMetadata,
       );
-      if (changed) {
+      final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
+      if (changed || withdrawalsChanged) {
         await _projectDraftReplicaValues(
           syncId: value.draftSyncId,
           preferredItemId: value.itemId,
         );
       }
-      return changed;
+      return changed || withdrawalsChanged;
     });
   }
 
@@ -8964,10 +8994,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         value,
         attachmentMetadata: attachmentMetadata,
       );
-      if (stored == null) return false;
+      final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
+      if (stored == null && !withdrawalsChanged) return false;
       await _projectDraftReplicaValues(
-        syncId: stored.draftSyncId,
-        preferredItemId: stored.itemId,
+        syncId: value.draftSyncId,
+        preferredItemId: stored?.itemId,
       );
       return true;
     });
@@ -9325,7 +9356,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
                   ),
                   value,
                 )) {
-              await update(draftReplicaValues).replace(value);
+              await update(draftReplicaValues).replace(
+                value.copyWith(
+                  withdrawnQuoteIds: _draftWithdrawnQuoteIds([existing, value]),
+                ),
+              );
               return true;
             }
             if (existing.document!.quoteSnapshot!.retracted &&
@@ -9344,16 +9379,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         }
         for (final metadata in attachmentMetadata) {
           await _saveIncomingDraftMetadata(metadata);
-        }
-        final withdrawalIds = _draftWithdrawnQuoteIds([existing, value]);
-        if (!_sameOrderedStrings(existing.withdrawnQuoteIds, withdrawalIds)) {
-          await (update(
-            draftReplicaValues,
-          )..where((row) => row.itemId.equals(existing.itemId))).write(
-            DraftReplicaValuesCompanion(
-              withdrawnQuoteIds: Value(withdrawalIds),
-            ),
-          );
         }
         if (value.publicationState == 'published') {
           await markDraftReplicaValuePublished(value.itemId, value.counter);
@@ -9415,14 +9440,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         (_replicasWithdrewQuote([value, ...otherValues], document) ||
             await _hasWithdrawnDraftSource(document))) {
       await _withdrawReplicaQuote(value);
-    }
-    for (final head in heads) {
-      final concurrentDocument = head.document;
-      if (head.itemId != value.itemId &&
-          concurrentDocument != null &&
-          _replicasWithdrewQuote([value], concurrentDocument)) {
-        await _withdrawReplicaQuote(head);
-      }
     }
     return true;
   }
