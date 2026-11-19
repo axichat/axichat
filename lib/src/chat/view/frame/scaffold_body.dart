@@ -963,7 +963,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                       );
                   final canForward =
                       targets.length == 1 &&
-                      targets.single.pseudoMessageType == null;
+                      targets.single.pseudoMessageType == null &&
+                      !targets.single.rfc822BodyStatus.isPendingDownload;
                   composerOverlayBanner = _MessageSelectionToolbar(
                     count: targets.length,
                     onClear: owner._clearMultiSelection,

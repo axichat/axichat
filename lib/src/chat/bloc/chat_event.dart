@@ -746,19 +746,6 @@ final class ChatEmailReadReceiptsChanged extends ChatEvent {
   List<Object?> get props => [chatId, enabled];
 }
 
-final class ChatEmailSendConfirmationChanged extends ChatEvent {
-  const ChatEmailSendConfirmationChanged({
-    required this.chatId,
-    required this.enabled,
-  });
-
-  final String chatId;
-  final bool? enabled;
-
-  @override
-  List<Object?> get props => [chatId, enabled];
-}
-
 final class ChatEmailComposerWatermarkChanged extends ChatEvent {
   const ChatEmailComposerWatermarkChanged({
     required this.chatId,

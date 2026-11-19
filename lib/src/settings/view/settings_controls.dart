@@ -2344,8 +2344,6 @@ ChatSettingId? _chatOverrideSettingFor(GlobalSettingId settingId) {
     GlobalSettingId.typingIndicators => ChatSettingId.typingIndicators,
     GlobalSettingId.emailImageAutoload => ChatSettingId.emailImageAutoload,
     GlobalSettingId.emailReadReceipts => ChatSettingId.emailReadReceipts,
-    GlobalSettingId.emailSendConfirmation =>
-      ChatSettingId.emailSendConfirmation,
     GlobalSettingId.emailComposerWatermark =>
       ChatSettingId.emailComposerWatermark,
     GlobalSettingId.shareSignature => ChatSettingId.shareSignature,

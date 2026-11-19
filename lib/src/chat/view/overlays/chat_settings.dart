@@ -291,24 +291,6 @@ class _ChatSettingsButtons extends StatelessWidget {
               padding: itemPadding,
               child: _ChatAttachmentTrustToggle(state: state, chat: chat),
             ),
-          if (chat.defaultTransport.isEmail)
-            Padding(
-              padding: itemPadding,
-              child: _ChatInheritedBoolControl(
-                state: state,
-                settingId: ChatSettingId.emailSendConfirmation,
-                title: l10n.settingsEmailSendConfirmation,
-                subtitle: l10n.settingsEmailSendConfirmationDescription,
-                inheritedValue: settingsState.emailSendConfirmationEnabled,
-                value: chat.emailSendConfirmationEnabled,
-                onChanged: (value) => context.read<ChatBloc>().add(
-                  ChatEmailSendConfirmationChanged(
-                    chatId: chat.chatId,
-                    enabled: value,
-                  ),
-                ),
-              ),
-            ),
           if (chat.type == ChatType.chat &&
               !chat.isAxichatWelcomeThread &&
               !chat.isAxiImServerAnnouncementThread &&

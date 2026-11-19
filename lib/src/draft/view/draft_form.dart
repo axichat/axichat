@@ -2881,13 +2881,11 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> _confirmEmailSendIfNeeded({
-    required bool emailSendConfirmationEnabled,
-    required Future<void> Function() disableEmailSendConfirmation,
     required List<String> recipients,
     required String body,
     required List<String> attachmentNames,
   }) async {
-    if (!emailSendConfirmationEnabled) {
+    if (!context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
       return true;
     }
     final decision = await confirmEmailSend(
@@ -2900,9 +2898,12 @@ class DraftFormState extends State<DraftForm> {
       return false;
     }
     if (decision.dontShowAgain) {
+      final setConfirmation = context
+          .read<SettingsCubit>()
+          .setEmailSendConfirmation;
       unawaited(
         fireAndForget(
-          disableEmailSendConfirmation,
+          () => setConfirmation(false),
           operationName: 'DraftForm.disableEmailSendConfirmation',
         ),
       );
@@ -2974,7 +2975,6 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     final settingsState = context.read<SettingsCubit>().state;
-    final locate = context.read;
     final endpointConfig = settingsState.endpointConfig;
     final source = await _selectSendingAccount();
     if (!mounted) return;
@@ -3011,31 +3011,7 @@ class DraftFormState extends State<DraftForm> {
     }
     final submittedSignature = _currentDraftSignature();
     if (partition.email.isNotEmpty) {
-      final snapshot = widget.quoteTarget?.snapshot;
-      final replyChat =
-          widget.quoteTarget?.emailMessageId != null &&
-              snapshot != null &&
-              source is ChosenSendAccount &&
-              sameNormalizedAddressValue(
-                source.accountJid,
-                snapshot.sourceAccountJid,
-              )
-          ? await locate<ChatsCubit>().emailReplySettings(snapshot)
-          : null;
-      if (!mounted) return;
-      final disableForChat =
-          locate<ChatsCubit>().disableChatEmailSendConfirmation;
-      final setGlobalConfirmation =
-          locate<SettingsCubit>().setEmailSendConfirmation;
       final shouldSend = await _confirmEmailSendIfNeeded(
-        emailSendConfirmationEnabled:
-            replyChat?.emailSendConfirmationEnabled ??
-            settingsState.emailSendConfirmationEnabled,
-        disableEmailSendConfirmation: replyChat == null
-            ? () => setGlobalConfirmation(false)
-            : () async {
-                await disableForChat(replyChat.chatId);
-              },
         recipients: _visibleRecipientAddresses(),
         body: _outgoingPreviewText(),
         attachmentNames: _currentAttachments()

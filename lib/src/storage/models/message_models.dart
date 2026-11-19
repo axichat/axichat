@@ -2548,6 +2548,10 @@ final class EmailMessageView {
   );
 
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
+
+  bool get canForwardContent =>
+      !parts.any((part) => part.rfc822BodyStatus.isPendingDownload) &&
+      (hasReadableContent || attachments.isNotEmpty || !needsContentDownload);
 }
 
 @DataClassName('PendingMessageRetraction')

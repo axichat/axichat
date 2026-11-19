@@ -538,7 +538,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatTypingIndicatorsChanged>(_onChatTypingIndicatorsChanged);
     on<ChatEmailRemoteImagesChanged>(_onChatEmailRemoteImagesChanged);
     on<ChatEmailReadReceiptsChanged>(_onChatEmailReadReceiptsChanged);
-    on<ChatEmailSendConfirmationChanged>(_onChatEmailSendConfirmationChanged);
     on<ChatEmailComposerWatermarkChanged>(_onChatEmailComposerWatermarkChanged);
     on<ChatEncryptionChanged>(_onChatEncryptionChanged);
     on<ChatEncryptionRepaired>(
@@ -8389,22 +8388,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<void> _onChatEmailSendConfirmationChanged(
-    ChatEmailSendConfirmationChanged event,
-    Emitter<ChatState> emit,
-  ) async {
-    final chatId = event.chatId.trim();
-    if (chatId.isEmpty) return;
-    await _runChatSettingMutation(
-      emit: emit,
-      settingId: ChatSettingId.emailSendConfirmation,
-      mutation: () => _chatsService.setChatEmailSendConfirmation(
-        jid: chatId,
-        enabled: event.enabled,
-      ),
-    );
-  }
-
   Future<void> _onChatEmailComposerWatermarkChanged(
     ChatEmailComposerWatermarkChanged event,
     Emitter<ChatState> emit,
@@ -9036,6 +9019,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
 
       final rfcEmailGroup = await _loadRfcEmailActionGroupFor(message);
+      if (message.rfc822BodyStatus.isPendingDownload ||
+          rfcEmailGroup?.messages.any(
+                (part) => part.rfc822BodyStatus.isPendingDownload,
+              ) ==
+              true) {
+        emit(
+          _attachToast(
+            state,
+            const ChatToast(
+              message: ChatMessageKey.emailReaderDownloadRequired,
+            ),
+          ),
+        );
+        return;
+      }
       final sourceMessage = rfcEmailGroup?.leader ?? message;
       final content = forwardedMessageContent(
         sourceMessage,
@@ -9137,14 +9135,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return resolvedEmailHtmlBodyForMessage(
       message: message,
       emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-      deriveHtmlIfMissing: false,
     );
   }
 
   String _rfcEmailMessagePlainBody(Message message) => rfcEmailBodyText(
     message: message,
     resolvedHtmlBody: _resolvedEmailHtmlBodyForMessage(message),
-    deriveHtmlIfMissing: false,
   );
 
   Future<List<String>> _attachmentMetadataIdsForRfcEmailForwardDraft(

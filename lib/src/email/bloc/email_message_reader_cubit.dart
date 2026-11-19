@@ -127,11 +127,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
           for (final entry in view.attachmentMessages.entries)
             if (entry.value.stanzaID == part.stanzaID) entry.key,
         ],
-        bodyTextForMessage: (part) => rfcEmailBodyText(
-          message: part,
-          resolvedHtmlBody: part.htmlBody,
-          deriveHtmlIfMissing: false,
-        ),
+        bodyTextForMessage: (part) =>
+            rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
         isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
         requireMeaningfulBody: false,
       )[view.message.stanzaID];
@@ -145,6 +142,11 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
 
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward(EmailMessageView view) async {
+    if (!view.canForwardContent) {
+      throw const FormatException(
+        'The email must finish downloading before forwarding.',
+      );
+    }
     final group = _actionGroup(view);
     final message = group == null ? view.message : group.leader;
     final content = forwardedMessageContent(

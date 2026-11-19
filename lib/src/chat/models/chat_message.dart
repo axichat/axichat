@@ -92,6 +92,7 @@ enum ChatMessageKey {
   chatMessageSentAgain,
   chatMessageForwarded,
   chatMessageForwardFailed,
+  emailReaderDownloadRequired,
   chatMessageAddedToFolder,
   chatMessageAddToFolderFailed,
   chatModerationRequested,
@@ -248,6 +249,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatMessageSentAgain => l10n.chatMessageSentAgain,
     ChatMessageKey.chatMessageForwarded => l10n.chatMessageForwarded,
     ChatMessageKey.chatMessageForwardFailed => l10n.chatMessageForwardFailed,
+    ChatMessageKey.emailReaderDownloadRequired =>
+      l10n.emailReaderDownloadRequired,
     ChatMessageKey.chatMessageAddedToFolder => l10n.chatMessageAddedToFolder,
     ChatMessageKey.chatMessageAddToFolderFailed =>
       l10n.chatMessageAddToFolderFailed,

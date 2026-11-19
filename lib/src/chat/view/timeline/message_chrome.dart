@@ -2003,6 +2003,7 @@ _resolveTimelineMessageActionCallbacks({
   VoidCallback? onForward;
   if (!replyResolving &&
       messageModel.pseudoMessageType == null &&
+      !messageModel.rfc822BodyStatus.isPendingDownload &&
       !inviteRevoked) {
     onForward = () => unawaited(onForwardRequested(messageModel));
   }

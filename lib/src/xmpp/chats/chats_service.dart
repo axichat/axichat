@@ -2114,17 +2114,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
-  Future<bool> setChatEmailSendConfirmation({
-    required String jid,
-    required bool? enabled,
-  }) async {
-    return _updateLocalChatSetting(
-      settingId: ChatSettingId.emailSendConfirmation,
-      jid: jid,
-      value: enabled,
-    );
-  }
-
   Future<bool> setChatEmailComposerWatermark({
     required String jid,
     required bool? enabled,

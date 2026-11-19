@@ -82,6 +82,7 @@ import 'package:axichat/src/common/attachment_drop.dart';
 import 'package:axichat/src/common/bool_tool.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/legal_urls.dart';
@@ -5955,10 +5956,7 @@ class _ChatState extends State<Chat> {
     }
     final submittedSubject = _inlineComposerController.subject;
     final shouldSend = await _confirmEmailSendIfNeeded(
-      chatState: chatState,
-      chat: chat,
       recipients: sendRecipients,
-      quotedMessage: submittedQuote,
       body: resolvedText,
       attachmentNames: queuedAttachments
           .map((pending) => pending.attachment.fileName)
@@ -6096,28 +6094,12 @@ class _ChatState extends State<Chat> {
   }
 
   Future<bool> _confirmEmailSendIfNeeded({
-    required ChatState chatState,
-    required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
-    required Message? quotedMessage,
     required String body,
     required List<String> attachmentNames,
   }) async {
-    if (!_isEmailComposerActive(
-      chatState: chatState,
-      recipients: recipients,
-      quotedMessage: quotedMessage,
-    )) {
-      return true;
-    }
-    if (chat.emailSendConfirmationEnabled case final bool enabled) {
-      if (!enabled) {
-        return true;
-      }
-    } else if (!context
-        .read<SettingsCubit>()
-        .state
-        .emailSendConfirmationEnabled) {
+    if (!_hasEmailRecipient(recipients) ||
+        !context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
       return true;
     }
     final draftRecipients =
@@ -6137,8 +6119,14 @@ class _ChatState extends State<Chat> {
       return false;
     }
     if (decision.dontShowAgain) {
-      context.read<ChatBloc>().add(
-        ChatEmailSendConfirmationChanged(chatId: chat.chatId, enabled: false),
+      final setConfirmation = context
+          .read<SettingsCubit>()
+          .setEmailSendConfirmation;
+      unawaited(
+        fireAndForget(
+          () => setConfirmation(false),
+          operationName: 'Chat.disableEmailSendConfirmation',
+        ),
       );
     }
     return true;

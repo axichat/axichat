@@ -643,7 +643,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                           _ReaderDraftAction.replyAll,
                                         )
                                       : null,
-                                  onForward: _pendingDraftAction == null
+                                  onForward:
+                                      _pendingDraftAction == null &&
+                                          view.canForwardContent
                                       ? () => _compose(
                                           view,
                                           _ReaderDraftAction.forward,

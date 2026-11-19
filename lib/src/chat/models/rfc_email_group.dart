@@ -46,7 +46,6 @@ final class RfcEmailGroup {
         (message) => rfcEmailBodyText(
           message: message,
           resolvedHtmlBody: htmlFor(message),
-          deriveHtmlIfMissing: false,
         ).trim(),
       )
       .where((body) => body.isNotEmpty)
