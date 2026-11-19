@@ -404,6 +404,7 @@ extension ChatStateResendLoading on ChatState {
     final currentChat = chat;
     if (currentChat == null ||
         message.chatId != currentChat.chatId ||
+        message.manualSendAgainStanzaID != null ||
         !sessionMode.allowsRemoteActivity) {
       return false;
     }

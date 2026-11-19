@@ -5783,6 +5783,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? inboundMetadata,
     FileMetadataData? uploadedMetadata,
     String? correctionTargetId,
+    String? retryOfStanzaId,
   }) async {
     final chat = await loadChat(message.chatId);
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
@@ -5858,6 +5859,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 ? EncryptionProtocol.defaultDirectXmpp
                 : null,
           );
+          if (retryOfStanzaId != null) {
+            final original = await db.getMessageByStanzaID(
+              retryOfStanzaId,
+              chatId: message.chatId,
+            );
+            if (result.change != MessageSaveChange.inserted ||
+                original == null ||
+                original.senderJid != accountJid ||
+                original.retracted ||
+                original.error.isNone ||
+                original.manualSendAgainStanzaID != null) {
+              throw XmppMessageException();
+            }
+            await db.markMessageManualSendAgain(
+              chatId: message.chatId,
+              stanzaId: original.stanzaID,
+              sendAgainStanzaId: message.stanzaID,
+            );
+          }
           if (result.change == MessageSaveChange.ignored) return;
           final stored = await db.getMessageByStanzaID(
             message.stanzaID,
@@ -10778,6 +10798,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _sendOutboundMessageWithContext({
     required _XmppChatSendContext context,
     required String text,
+    String? retryOfStanzaId,
     String? subject,
     String? htmlBody,
     bool forwarded = false,
@@ -10879,7 +10900,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (shouldStore) {
-      await _storeMessage(message);
+      await _storeMessage(message, retryOfStanzaId: retryOfStanzaId);
       onLocalMessageStored?.call(message.stanzaID);
       await acceptMessageRequest(
         message.chatId,
@@ -13047,7 +13068,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final normalizedHtml = message?.normalizedHtmlBody;
     final messageBody = message?.plainText ?? '';
-    if (message == null || message.chatId != chat.chatId) {
+    if (message == null ||
+        message.chatId != chat.chatId ||
+        message.manualSendAgainStanzaID != null) {
       return false;
     }
     Message? quoted;
@@ -13064,8 +13087,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         quoted == null) {
       return false;
     }
-    await _sendOutboundMessage(
-      chatId: chat.chatId,
+    String? retryOfStanzaId;
+    if (!message.error.isNone &&
+        chat.type == ChatType.chat &&
+        !message.isEmailBacked &&
+        message.pseudoMessageType == null &&
+        message.fileMetadataID == null &&
+        (await loadMessageAttachments(
+          message.stanzaID,
+          chatId: chat.chatId,
+        )).isEmpty) {
+      if (message.senderJid != chat.accountJid || message.retracted) {
+        return false;
+      }
+      retryOfStanzaId = message.stanzaID;
+    }
+    await _sendOutboundMessageWithContext(
+      context: await _resolveXmppChatSendContext(chat.chatId),
+      retryOfStanzaId: retryOfStanzaId,
       text: messageBody,
       subject: message.subject,
       htmlBody: normalizedHtml,

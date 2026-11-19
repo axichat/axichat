@@ -9277,6 +9277,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
     var resendCompleted = false;
     var manualSendAgainMarked = false;
+    ChatMessageKey? failureMessage;
 
     Future<void> performResend() async {
       if (isEmailMessage) {
@@ -9460,8 +9461,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         emit(state.markMessageResendLoading(resendMessageId));
       }
       await performResend();
-    } on Exception catch (error, stackTrace) {
-      _log.warning(_messageResendFailedLogMessage, error, stackTrace);
+      if (!resendCompleted && !isEmailMessage) {
+        failureMessage = ChatMessageKey.chatComposerSendFailed;
+      }
+    } on XmppException catch (error, stackTrace) {
+      _log.safeWarning(_messageResendFailedLogMessage, error, stackTrace);
+      failureMessage = switch (error.wrapped) {
+        final MessageError reason => _chatMessageKeyForMessageError(reason),
+        _ => ChatMessageKey.chatComposerSendFailed,
+      };
+    } on FileSystemException catch (error, stackTrace) {
+      _log.safeWarning(_messageResendFailedLogMessage, error, stackTrace);
+      failureMessage = ChatMessageKey.chatAttachmentSendFailed;
     } finally {
       if (shouldMarkManualSendAgain && resendCompleted) {
         final sendAgainMessageId = manualSendAgainStanzaID;
@@ -9481,15 +9492,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (resendMessageId.isNotEmpty) {
         emit(state.clearMessageResendLoading(resendMessageId));
       }
-      if (resendCompleted &&
-          (!shouldMarkManualSendAgain || manualSendAgainMarked)) {
-        emit(
-          _attachToast(
-            state,
-            const ChatToast(message: ChatMessageKey.chatMessageSentAgain),
+    }
+    if (state.chat?.chatId != chat.chatId) return;
+    if (failureMessage != null) {
+      emit(
+        _attachToast(
+          state,
+          ChatToast(
+            message: failureMessage,
+            variant: ChatToastVariant.destructive,
           ),
-        );
-      }
+        ),
+      );
+    } else if (resendCompleted &&
+        (!shouldMarkManualSendAgain || manualSendAgainMarked)) {
+      emit(
+        _attachToast(
+          state,
+          const ChatToast(message: ChatMessageKey.chatMessageSentAgain),
+        ),
+      );
     }
   }
 
