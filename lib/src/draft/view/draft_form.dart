@@ -1128,7 +1128,6 @@ class DraftFormState extends State<DraftForm> {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
-        savedRecipients: _draftRecipientsByKey,
         confirmSourceAccount:
             widget.quoteTarget != null || _forwardedBlocks.isNotEmpty,
         suggestedAccount: widget.quoteTarget != null

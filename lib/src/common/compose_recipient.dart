@@ -550,22 +550,12 @@ class ComposerRecipient extends Equatable {
 }
 
 extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
-  ComposerRecipientKey get composerRecipientKey {
-    return ComposerRecipientKey(switch (recipient.kind) {
-      DraftRecipientKind.xmpp => jsonEncode([
-        'xmpp',
-        recipient.accountJid,
-        recipient.peerJid,
-      ]),
-      DraftRecipientKind.email => jsonEncode([
-        'email',
-        recipient.accountAddress,
-        recipient.peerAddress,
-      ]),
-      DraftRecipientKind.address ||
-      DraftRecipientKind.legacy => recipient.displayAddress,
-    });
-  }
+  ComposerRecipientKey get composerRecipientKey => ComposerRecipientKey(
+    jsonEncode([
+      recipient.transport?.wireValue,
+      recipient.displayAddress.trim().toLowerCase(),
+    ]),
+  );
 
   ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
     final address = recipient.displayAddress;
@@ -574,18 +564,10 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
       null => normalizeAddress(address),
     };
     final storedChat = chat;
-    final account = switch (recipient.kind) {
-      DraftRecipientKind.xmpp => recipient.accountJid,
-      DraftRecipientKind.email => recipient.accountAddress,
-      DraftRecipientKind.address || DraftRecipientKind.legacy => null,
-    };
-    final boundChat = account == null
-        ? (storedChat?.type == ChatType.groupChat ||
-                  storedChat?.isAxichatWelcomeThread == true
-              ? storedChat
-              : null)
-        : sameNormalizedAddressValue(storedChat?.accountJid, account) &&
-              sameNormalizedAddressValue(storedChat?.peerJid, destination)
+    final boundChat =
+        recipient.transport == MessageTransport.xmpp &&
+            (storedChat?.type == ChatType.groupChat ||
+                storedChat?.isAxichatWelcomeThread == true)
         ? storedChat
         : null;
     return ComposerRecipient(
@@ -602,11 +584,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,
-      available:
-          isAvailable &&
-          (account == null || boundChat != null) &&
-          destination != null &&
-          !destination.isDeltaPlaceholderJid,
+      available: destination != null && !destination.isDeltaPlaceholderJid,
     );
   }
 }

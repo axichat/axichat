@@ -58,6 +58,7 @@ extension DraftRecipientResolution on MessageService {
       boundChats[recipient.recipientKey] = stored;
     }
     final resolved = <ComposerRecipient>[];
+    final destinations = <(MessageTransport, String)>{};
     for (final recipient in included) {
       final peer = recipient.target.composeAddress?.toLowerCase();
       final transport = recipient.target.configuredTransport;
@@ -112,7 +113,8 @@ extension DraftRecipientResolution on MessageService {
             stored.shareSignatureEnabled ??
             recipient.target.shareSignatureEnabled,
       );
-      if (!sameNormalizedAddressValue(target.composeAddress, peer)) {
+      if (!sameNormalizedAddressValue(target.composeAddress, peer) ||
+          !destinations.add((transport, stored.chatId))) {
         throw XmppMessageException();
       }
       resolved.add(recipient.withTarget(target));

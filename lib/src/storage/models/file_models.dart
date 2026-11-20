@@ -1228,7 +1228,7 @@ final class DraftRecipients {
               .toList(growable: false)
         : _storedRecipients;
     final resolved = <DraftRecipientData>[];
-    final addressKeys = <String>{};
+    final addressKeys = <(MessageTransport?, String)>{};
     final xmppKeys = <(String, String)>{};
     final emailKeys = <(String, String)>{};
     final legacyKeys = <String>{};
@@ -1238,7 +1238,7 @@ final class DraftRecipients {
           final transport? => transport.addressKey(recipient.address),
           null => normalizedAddressValue(recipient.address),
         }) {
-          final key? => addressKeys.add(key),
+          final key? => addressKeys.add((recipient.transport, key)),
           _ => false,
         },
         DraftRecipientKind.xmpp => xmppKeys.add((

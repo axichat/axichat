@@ -2248,10 +2248,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppDatabase db,
     Iterable<DraftRecipientData> recipients,
   ) async {
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) {
-      throw const FormatException('The principal XMPP account is unavailable.');
-    }
     final resolved = <ResolvedDraftRecipient>[];
     for (final recipient in recipients) {
       if (recipient.isUnresolvedAddressForTransport) {
@@ -2291,17 +2287,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               !transport.isXmpp) {
             throw const FormatException('Invalid XMPP draft recipient.');
           }
-          var accountAvailable = accountJid == principalJid;
-          if (!accountAvailable) {
-            final linkedAccount = await db.getLinkedXmppAccount(
-              principalJid: principalJid,
-              accountJid: accountJid,
-            );
-            accountAvailable = linkedAccount?.enabled == true;
-          }
-          final chat = accountAvailable
-              ? await db.getDirectChat(accountJid: accountJid, peerJid: peerJid)
-              : null;
+          final chat = await db.getDirectChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+          );
           final exactChat =
               chat != null &&
                   normalizedBareAddressValue(chat.accountJid) == accountJid &&
@@ -2318,9 +2307,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 transport: transport,
               ),
               chat: exactChat,
-              availability: exactChat == null
-                  ? DraftRecipientAvailability.unavailable
-                  : DraftRecipientAvailability.available,
+              availability: DraftRecipientAvailability.available,
             ),
           );
         case DraftRecipientKind.email:
@@ -2348,19 +2335,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 transport: transport,
               ),
               chat: chat,
-              availability: chat == null
-                  ? DraftRecipientAvailability.unavailable
-                  : DraftRecipientAvailability.available,
+              availability: DraftRecipientAvailability.available,
             ),
           );
         case DraftRecipientKind.legacy:
-          resolved.add(
-            await _resolveLegacyDraftRecipientInDb(
-              db,
-              recipient,
-              principalJid: principalJid,
-            ),
-          );
+          resolved.add(await _resolveLegacyDraftRecipientInDb(db, recipient));
       }
     }
     return List<ResolvedDraftRecipient>.unmodifiable(resolved);
@@ -2368,15 +2347,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<ResolvedDraftRecipient> _resolveLegacyDraftRecipientInDb(
     XmppDatabase db,
-    DraftRecipientData recipient, {
-    required String principalJid,
-  }) async {
+    DraftRecipientData recipient,
+  ) async {
     final legacyJid = recipient.legacyJid;
     if (legacyJid == null || legacyJid.trim().isEmpty) {
       throw const FormatException('Invalid legacy draft recipient.');
     }
     final peerJid = MessageTransport.xmpp.addressKey(legacyJid);
-    if (peerJid != null && recipient.transport?.isEmail != true) {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (peerJid != null &&
+        principalJid != null &&
+        recipient.transport?.isEmail != true) {
       final chat = await db.getDirectChat(
         accountJid: principalJid,
         peerJid: peerJid,

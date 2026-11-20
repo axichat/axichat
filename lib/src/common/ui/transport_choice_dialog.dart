@@ -48,20 +48,14 @@ prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
   ExistingSendConversation? conversation,
-  Map<ComposerRecipientKey, DraftRecipientData> savedRecipients = const {},
   String? suggestedAccount,
   bool confirmSourceAccount = false,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
-      if (conversation != null ||
-          savedRecipients[recipient.recipientKey]?.kind ==
-              DraftRecipientKind.xmpp ||
-          savedRecipients[recipient.recipientKey]?.kind ==
-              DraftRecipientKind.email)
-        recipient
-      else
-        recipient.withTarget(recipient.target.asComposeAddress),
+      conversation == null
+          ? recipient.withTarget(recipient.target.asComposeAddress)
+          : recipient,
   ];
   for (var index = 0; index < prepared.length; index++) {
     final recipient = prepared[index];
@@ -91,7 +85,10 @@ prepareMessageSend(
   final requiredAccounts = <String>{};
   for (final recipient in included) {
     final chat = recipient.target.chat;
-    if (chat == null) continue;
+    if (chat == null ||
+        (chat.type != ChatType.groupChat && !chat.isAxichatWelcomeThread)) {
+      continue;
+    }
     final owner = normalizedBareAddressValue(chat.accountJid);
     if (owner == null) throw XmppMessageException();
     requiredAccounts.add(owner);
@@ -123,8 +120,7 @@ prepareMessageSend(
       .toList(growable: false);
   final principal = context.read<ChatsCubit>().selfJid;
   if (available.length == 1 &&
-      (requiredAccounts.length == 1 ||
-          sameNormalizedAddressValue(available.single.address, principal)) &&
+      sameNormalizedAddressValue(available.single.address, principal) &&
       (!confirmSourceAccount ||
           sameNormalizedAddressValue(
             available.single.address,

@@ -533,45 +533,25 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<ResolvedDraft?> loadResolvedDraft(int id) => _serializeDraftMutation(
     draftId: id,
-    operation: () async {
-      final resolved = await _messageService.loadResolvedDraft(id);
-      return resolved == null
-          ? null
-          : await _withExactEmailAccountAvailability(resolved);
-    },
+    operation: () => _messageService.loadResolvedDraft(id),
   );
 
   Future<ResolvedDraft?> prepareDraftForEditing(int id) =>
       _serializeDraftMutation(
         draftId: id,
-        operation: () async {
-          final resolved = await _messageService.prepareDraftForEditing(id);
-          return resolved == null
-              ? null
-              : await _withExactEmailAccountAvailability(resolved);
-        },
+        operation: () => _messageService.prepareDraftForEditing(id),
       );
 
-  Future<ResolvedDraft> resolveDraft(Draft draft) async {
-    return _withExactEmailAccountAvailability(
-      await _messageService.resolveDraft(draft),
-    );
-  }
+  Future<ResolvedDraft> resolveDraft(Draft draft) =>
+      _messageService.resolveDraft(draft);
 
   Future<ResolvedDraft?> duplicateDraft({
     required int id,
     required DraftCausalToken causalToken,
   }) => _serializeDraftMutation(
     draftId: id,
-    operation: () async {
-      final resolved = await _messageService.duplicateDraft(
-        id: id,
-        causalToken: causalToken,
-      );
-      return resolved == null
-          ? null
-          : await _withExactEmailAccountAvailability(resolved);
-    },
+    operation: () =>
+        _messageService.duplicateDraft(id: id, causalToken: causalToken),
   );
 
   Future<ResolvedDraft> duplicateDraftSnapshot({
@@ -588,24 +568,22 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     bool autosaveEnabled = false,
   }) => _serializeDraftMutation(
     draftId: sourceDraftId,
-    operation: () async => _withExactEmailAccountAvailability(
-      await _messageService.duplicateDraftSnapshot(
-        sourceDraftId: sourceDraftId,
-        sourceCausalToken: sourceCausalToken,
-        recipients: recipients,
-        body: body,
-        subject: subject,
-        quotingStanzaId: quoteTarget?.stanzaId,
-        quotingOriginId: quoteTarget?.originId,
-        quotingMucStanzaId: quoteTarget?.mucStanzaId,
-        quotingEmailMessageId: quoteTarget?.emailMessageId,
-        quotingEmailAccountJid: quoteTarget?.emailAccountJid,
-        quoteSnapshot: quoteTarget?.snapshot,
-        attachments: attachments,
-        preservedAttachmentMetadata: preservedAttachmentMetadata,
-        forwardedBlocks: forwardedBlocks,
-        autosaveEnabled: autosaveEnabled,
-      ),
+    operation: () => _messageService.duplicateDraftSnapshot(
+      sourceDraftId: sourceDraftId,
+      sourceCausalToken: sourceCausalToken,
+      recipients: recipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quoteTarget?.stanzaId,
+      quotingOriginId: quoteTarget?.originId,
+      quotingMucStanzaId: quoteTarget?.mucStanzaId,
+      quotingEmailMessageId: quoteTarget?.emailMessageId,
+      quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+      quoteSnapshot: quoteTarget?.snapshot,
+      attachments: attachments,
+      preservedAttachmentMetadata: preservedAttachmentMetadata,
+      forwardedBlocks: forwardedBlocks,
+      autosaveEnabled: autosaveEnabled,
     ),
   );
 
@@ -1402,59 +1380,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     for (final metadataId in metadataIds) {
       await deleteDraftAttachmentMetadata(metadataId);
     }
-  }
-
-  Future<ResolvedDraft> _withExactEmailAccountAvailability(
-    ResolvedDraft resolved,
-  ) async {
-    final emailService = _emailService;
-    final availabilityByAccount = <String, bool>{};
-    final recipients = <ResolvedDraftRecipient>[];
-    for (final resolvedRecipient in resolved.recipients) {
-      final recipient = resolvedRecipient.recipient;
-      if (recipient.kind != DraftRecipientKind.email ||
-          !resolvedRecipient.isAvailable) {
-        recipients.add(resolvedRecipient);
-        continue;
-      }
-      final accountAddress = recipient.accountAddress;
-      if (accountAddress == null || emailService == null) {
-        recipients.add(
-          ResolvedDraftRecipient(
-            recipient: recipient,
-            chat: null,
-            availability: DraftRecipientAvailability.unavailable,
-          ),
-        );
-        continue;
-      }
-      var available = availabilityByAccount[accountAddress];
-      if (available == null) {
-        try {
-          available = await emailService.isAccountAddressAvailable(
-            accountAddress,
-          );
-        } on EmailServiceException {
-          available = false;
-        } on EmailProvisioningException {
-          available = false;
-        }
-        availabilityByAccount[accountAddress] = available;
-      }
-      recipients.add(
-        available
-            ? resolvedRecipient
-            : ResolvedDraftRecipient(
-                recipient: recipient,
-                chat: null,
-                availability: DraftRecipientAvailability.unavailable,
-              ),
-      );
-    }
-    return ResolvedDraft(
-      draft: resolved.draft,
-      recipients: List<ResolvedDraftRecipient>.unmodifiable(recipients),
-    );
   }
 
   Future<
