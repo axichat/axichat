@@ -11,11 +11,13 @@ structural reconstruction uses the generated frozen v76 schema; the final
 step uses Drift's generated v77 schema. Semantic conversions preserve drafts,
 settings, message references, archives, and email associations. When released
 XMPP chats for the same principal differ only in ASCII domain capitalization,
-the migration combines their histories and moves the references to one
-existing chat. Conflicting conversation identities roll back the transaction.
+the migration combines their histories and points detached archives to the
+surviving chat. It preserves a saved room nickname and honors a mute on either
+spelling. Conflicting mailboxes or invalid domain aliases abort the merge.
 
-Settings are copied into the existing account-scoped Hive store before SQL
-columns are removed. Writes are awaited and failures abort the SQL transaction.
+The migration reads the released settings before removing their SQL columns.
+It resolves the merged notification preference for both the chat row and the
+Hive import, and awaits the account-scoped Hive write before SQL commits.
 Retry is idempotent and does not overwrite newer Hive values. The SQL migration,
 including Drift's schema-version write and final integrity checks, runs in one
 transaction. Ordinary opens do not run migration repair passes.

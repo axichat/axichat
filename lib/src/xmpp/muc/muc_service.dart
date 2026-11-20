@@ -2466,7 +2466,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
     if (isDatabaseReady) {
       final storedNickname = await _dbOpReturning<XmppDatabase, String?>(
-        (db) async => (await db.getChat(roomJid))?.myNickname,
+        (db) async => (await _principalRoomChat(db, roomJid))?.myNickname,
       );
       final trimmedStored = storedNickname?.trim();
       if (trimmedStored?.isNotEmpty == true) {
@@ -5276,12 +5276,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       }
       if (!bookmark.autojoin) continue;
 
-      final nickname = bookmark.nick?.trim();
-      if (nickname?.isNotEmpty == true) {
-        _setRoomNicknameForKey(_roomKey(roomJid), nickname);
-      }
-
       try {
+        final nickname = await _resolveMucPrejoinNickname(bookmark);
+        _setRoomNicknameForKey(_roomKey(roomJid), nickname);
         await ensureJoined(
           roomJid: roomJid,
           nickname: nickname,
@@ -5614,12 +5611,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           ? trimmedTitle!
           : mox.JID.fromString(roomJid).local;
       final trimmedNick = bookmark.nick?.trim();
-      final nickname = trimmedNick?.isNotEmpty == true
-          ? trimmedNick!
-          : _nickForRoom(null);
+
       try {
         await _dbOp<XmppDatabase>((db) async {
-          final existing = await db.getChat(roomJid);
+          final existing = await db.getDirectChat(
+            accountJid: _requiredMucAccountJid(),
+            peerJid: roomJid,
+          );
           if (existing == null) {
             await db.createChat(
               Chat(
@@ -5628,7 +5626,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
                 peerJid: roomJid,
                 title: title.isNotEmpty ? title : roomJid,
                 type: ChatType.groupChat,
-                myNickname: nickname,
+                myNickname: trimmedNick?.isNotEmpty == true
+                    ? trimmedNick
+                    : _nickForRoom(null),
                 lastChangeTimestamp: emptyTimestamp,
                 contactJid: roomJid,
               ),
@@ -5639,8 +5639,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           final shouldUpdateTitle =
               title.isNotEmpty && existing.title.trim() != title;
           final shouldUpdateNickname =
-              nickname.isNotEmpty &&
-              (existing.myNickname ?? '').trim() != nickname;
+              trimmedNick != null &&
+              trimmedNick.isNotEmpty &&
+              existing.myNickname?.trim() != trimmedNick;
           final shouldUpdateType = existing.type != ChatType.groupChat;
           final shouldUpdateContactJid = existing.contactJid != roomJid;
 
@@ -5657,7 +5658,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
               type: const Value(ChatType.groupChat),
               title: shouldUpdateTitle ? Value(title) : const Value.absent(),
               myNickname: shouldUpdateNickname
-                  ? Value(nickname)
+                  ? Value(trimmedNick)
                   : const Value.absent(),
               contactJid: Value(roomJid),
             ),
@@ -5840,7 +5841,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
 
     await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(roomJid);
+      final chat = await _principalRoomChat(db, roomJid);
       if (chat != null && chat.myNickname != nextNick) {
         await db.updateChat(
           chatId: chat.chatId,
@@ -6607,7 +6608,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       isPresent: currentOccupant?.isPresent ?? false,
     );
     await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(roomJid);
+      final chat = await _principalRoomChat(db, roomJid);
       if (chat != null && chat.myNickname != nickname) {
         await db.updateChat(
           chatId: chat.chatId,

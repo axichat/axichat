@@ -7474,6 +7474,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<Chat?> _principalRoomChat(XmppDatabase db, String roomJid) async {
+    final accountJid = myJid;
+    if (accountJid == null) return null;
+    final room = await db.getDirectChat(
+      accountJid: accountJid,
+      peerJid: roomJid,
+    );
+    if (room == null ||
+        !room.transport.isXmpp ||
+        room.type != ChatType.groupChat) {
+      return null;
+    }
+    return room;
+  }
+
   Future<void> _hydrateInboundGroupchatMucStanzaId(
     InboundGroupchatMucStanzaIdEvent event,
   ) async {
@@ -7488,9 +7503,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     final updatedMessage = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.transaction(() async {
+        final room = await _principalRoomChat(db, roomJid);
+        if (room == null) return null;
         final existing = await db.getMessageByStanzaID(
           stanzaId,
-          chatId: roomJid,
+          chatId: room.chatId,
         );
         if (existing == null ||
             existing.senderJid != event.sender.toString() ||
@@ -7514,13 +7531,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
         final stored = await db.getMessageByStanzaID(
           existing.stanzaID,
-          chatId: roomJid,
+          chatId: room.chatId,
         );
         if (stored == null || stored.trimmedMucStanzaId != mucStanzaId) {
           return null;
         }
         await _applyPendingRetractions(db, stored, ChatType.groupChat);
-        return db.getMessageByStanzaID(stored.stanzaID, chatId: roomJid);
+        return db.getMessageByStanzaID(stored.stanzaID, chatId: room.chatId);
       }),
     );
     if (updatedMessage == null) {

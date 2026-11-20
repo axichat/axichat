@@ -473,24 +473,7 @@ LIMIT 1
     return ordered;
   }
 
-  Future<void> _moveChatSettingsToPrivateStorage() async {
-    bool? legacyBool(Object? value) => switch (value) {
-      true || 1 => true,
-      false || 0 => false,
-      _ => null,
-    };
-    int? legacyInt(Object? value) => switch (value) {
-      final int value => value,
-      _ => null,
-    };
-    String? legacyEnumName<T extends Enum>(Object? value, List<T> values) {
-      final index = legacyInt(value);
-      if (index == null || index < 0 || index >= values.length) {
-        return null;
-      }
-      return values[index].name;
-    }
-
+  Future<List<QueryRow>> _takeReleasedChatSettings() async {
     final legacySettingColumns = <String>[
       'notification_preview_setting',
       'notification_behavior',
@@ -512,7 +495,6 @@ LIMIT 1
             : 'NULL AS $columnName',
       );
     }
-    final legacyStatesByItemId = <String, ChatSettingsSyncState>{};
     final legacyChats = await customSelect('''
 SELECT jid,
        contact_jid,
@@ -531,6 +513,75 @@ ORDER BY chat_settings_updated_at DESC,
          (archive_source_jid IS NULL) DESC,
          jid
 ''').get();
+    for (final columnName in const <String>[
+      'notification_preview_setting',
+      'notification_behavior',
+      'marker_responsive',
+      'share_signature_enabled',
+      'attachment_auto_download',
+      'email_remote_images_enabled',
+      'typing_indicators_enabled',
+      'email_read_receipts_enabled',
+      'email_send_confirmation_enabled',
+      'email_composer_watermark_enabled',
+      'chat_settings_updated_at',
+      'chat_settings_source_id',
+      'chat_settings_confirmed_json',
+      'chat_settings_confirmed_updated_at',
+      'chat_settings_confirmed_source_id',
+    ]) {
+      await _dropColumnIfExists(chats.actualTableName, columnName);
+    }
+    return legacyChats;
+  }
+
+  Future<void> _importReleasedChatSettings(
+    List<QueryRow> legacyChats,
+    Map<String, String> mergedChatIds,
+  ) async {
+    bool? legacyBool(Object? value) => switch (value) {
+      true || 1 => true,
+      false || 0 => false,
+      _ => null,
+    };
+    int? legacyInt(Object? value) => switch (value) {
+      final int value => value,
+      _ => null,
+    };
+    String? legacyEnumName<T extends Enum>(Object? value, List<T> values) {
+      final index = legacyInt(value);
+      if (index == null || index < 0 || index >= values.length) {
+        return null;
+      }
+      return values[index].name;
+    }
+
+    String? releasedNotificationBehavior(QueryRow row) =>
+        legacyEnumName(
+          row.data['notification_behavior'],
+          ChatNotificationBehavior.values,
+        ) ??
+        (legacyBool(row.data['muted']) == true
+            ? ChatNotificationBehavior.muted.name
+            : null);
+
+    final aliasBehaviors = <String, String>{};
+    if (mergedChatIds.isNotEmpty) {
+      for (final row in legacyChats) {
+        if (row.read<int>('transport') != MessageTransport.xmpp.index ||
+            row.read<int>('type') == ChatType.note.index) {
+          continue;
+        }
+        final peer = _releasedXmppPeer(row);
+        if (!mergedChatIds.containsKey(peer)) continue;
+        final behavior = releasedNotificationBehavior(row);
+        if (behavior != null &&
+            aliasBehaviors[peer] != ChatNotificationBehavior.muted.name) {
+          aliasBehaviors[peer] = behavior;
+        }
+      }
+    }
+    final legacyStatesByItemId = <String, ChatSettingsSyncState>{};
     for (final row in legacyChats) {
       final chatId = row.data['jid']?.toString();
       if (chatId == null || chatId.trim().isEmpty) {
@@ -587,10 +638,13 @@ ORDER BY chat_settings_updated_at DESC,
         );
       }
 
-      final notificationBehavior = legacyEnumName(
-        row.data['notification_behavior'],
-        ChatNotificationBehavior.values,
-      );
+      if (legacyStatesByItemId.containsKey(identity.itemId)) continue;
+      final mergedChatId = identity.accountJid == null
+          ? mergedChatIds[identity.addressKey]
+          : null;
+      final notificationBehavior = mergedChatId == null
+          ? releasedNotificationBehavior(row)
+          : aliasBehaviors[identity.addressKey];
       final current = <String, dynamic>{
         ChatSettingId.readReceipts.syncKey: legacyBool(
           row.data['marker_responsive'],
@@ -621,11 +675,7 @@ ORDER BY chat_settings_updated_at DESC,
           row.data['notification_preview_setting'],
           NotificationPreviewSetting.values,
         ),
-        ChatSettingId.notificationBehavior.syncKey:
-            notificationBehavior ??
-            (legacyBool(row.data['muted']) == true
-                ? ChatNotificationBehavior.muted.name
-                : null),
+        ChatSettingId.notificationBehavior.syncKey: notificationBehavior,
       };
       Map<String, dynamic>? confirmed;
       final legacyConfirmedJson = row.data['chat_settings_confirmed_json']
@@ -656,9 +706,17 @@ ORDER BY chat_settings_updated_at DESC,
           pendingPatch: Map<String, dynamic>.unmodifiable(pendingPatch),
         ),
       );
-      final existing = legacyStatesByItemId[identity.itemId];
-      if (existing == null) {
-        legacyStatesByItemId[identity.itemId] = imported;
+      legacyStatesByItemId[identity.itemId] = imported;
+      if (mergedChatId != null) {
+        await (update(
+          chats,
+        )..where((row) => row.chatId.equals(mergedChatId))).write(
+          ChatsCompanion(
+            muted: Value(
+              notificationBehavior == ChatNotificationBehavior.muted.name,
+            ),
+          ),
+        );
       }
     }
     if (legacyStatesByItemId.isNotEmpty) {
@@ -667,26 +725,6 @@ ORDER BY chat_settings_updated_at DESC,
         throw StateError('Legacy chat settings importer is unavailable.');
       }
       await importer(legacyStatesByItemId.values.toList(growable: false));
-    }
-
-    for (final columnName in const <String>[
-      'notification_preview_setting',
-      'notification_behavior',
-      'marker_responsive',
-      'share_signature_enabled',
-      'attachment_auto_download',
-      'email_remote_images_enabled',
-      'typing_indicators_enabled',
-      'email_read_receipts_enabled',
-      'email_send_confirmation_enabled',
-      'email_composer_watermark_enabled',
-      'chat_settings_updated_at',
-      'chat_settings_source_id',
-      'chat_settings_confirmed_json',
-      'chat_settings_confirmed_updated_at',
-      'chat_settings_confirmed_source_id',
-    ]) {
-      await _dropColumnIfExists(chats.actualTableName, columnName);
     }
   }
 
@@ -1099,7 +1137,7 @@ WHERE spam = 1 AND spam_updated_at IS NULL
     }
   }
 
-  Future<void> _backfillPrincipalXmppChatIdentities() async {
+  Future<Map<String, String>> _backfillPrincipalXmppChatIdentities() async {
     final rows = await customSelect(
       '''
 SELECT jid, contact_jid, archive_source_jid
@@ -1122,11 +1160,16 @@ ORDER BY jid
           .putIfAbsent(_releasedXmppPeer(row), () => [])
           .add(row.read<String>('jid'));
     }
+    final mergedChatIds = <String, String>{};
     for (final entry in chatsByPeer.entries) {
       final peerJid = entry.key;
-      final chatId = entry.value.length == 1
-          ? entry.value.single
-          : await _mergeReleasedDomainAliases(entry.value);
+      final String chatId;
+      if (entry.value.length == 1) {
+        chatId = entry.value.single;
+      } else {
+        chatId = await _mergeReleasedDomainAliases(entry.value);
+        mergedChatIds[peerJid] = chatId;
+      }
       await customUpdate(
         'UPDATE chats SET account_jid = ?, peer_jid = ? WHERE jid = ?',
         variables: <Variable<Object>>[
@@ -1137,17 +1180,22 @@ ORDER BY jid
         updates: <ResultSetImplementation>{chats},
       );
     }
+    return mergedChatIds;
   }
 
   Future<String> _mergeReleasedDomainAliases(List<String> chatIds) async {
     final addresses = <String, mox.JID>{};
     for (final id in chatIds) {
       final address = parseJid(id);
-      if (address == null ||
-          address.toBare().toString() != id ||
-          address.domain.isEmpty ||
-          address.domain.codeUnits.any((unit) => unit > 0x7f)) {
+      if (address == null || address.toBare().toString() != id) {
         throw StateError('Ambiguous released XMPP conversation identities.');
+      }
+      try {
+        xmppDomainToAscii(address.domain);
+      } on FormatException {
+        throw StateError(
+          'The released XMPP conversation has an invalid domain.',
+        );
       }
       addresses[id] = address;
     }
@@ -1194,7 +1242,12 @@ ORDER BY jid
       await (update(chats)..where((row) => row.chatId.equals(targetId))).write(
         ChatsCompanion(
           favorited: Value(source.favorited || target.favorited),
-          muted: Value(source.muted || target.muted),
+          myNickname:
+              target.type == ChatType.groupChat &&
+                  (target.myNickname?.trim().isEmpty ?? true) &&
+                  source.myNickname?.trim().isNotEmpty == true
+              ? Value(source.myNickname)
+              : const Value.absent(),
           hidden: Value(source.hidden && target.hidden),
           open: Value(
             !(source.archived && target.archived) &&
@@ -1224,6 +1277,8 @@ ORDER BY jid
               : const Value.absent(),
         ),
       );
+      await (update(chats)..where((row) => row.archiveSourceChatId.equals(id)))
+          .write(ChatsCompanion(archiveSourceChatId: Value(targetId)));
       await (delete(chats)..where((row) => row.chatId.equals(id))).go();
     }
     return targetId;
@@ -1321,15 +1376,16 @@ LIMIT 1
       ('email_address', source.emailAddress, target.emailAddress),
       ('email_from_address', source.emailFromAddress, target.emailFromAddress),
     ]) {
-      if (sourceAddress == null) continue;
-      if (targetAddress != null &&
-          normalizedAddressKey(sourceAddress) !=
-              normalizedAddressKey(targetAddress)) {
+      final sourceKey = MessageTransport.email.addressKey(sourceAddress);
+      final targetKey = MessageTransport.email.addressKey(targetAddress);
+      if ((sourceAddress != null && sourceKey == null) ||
+          (targetAddress != null && targetKey == null) ||
+          (sourceKey != null && targetKey != null && sourceKey != targetKey)) {
         throw StateError(
           'The released chats have conflicting email associations.',
         );
       }
-      if (targetAddress == null) {
+      if (sourceAddress != null && targetAddress == null) {
         await customStatement('UPDATE chats SET $column = ? WHERE jid = ?', [
           sourceAddress,
           target.chatId,
@@ -1423,7 +1479,7 @@ LIMIT 1
     }
     await _backfillReleasedShareOriginators();
     await _prepareReleasedArchiveSources();
-    await _moveChatSettingsToPrivateStorage();
+    final releasedSettings = await _takeReleasedChatSettings();
     final remainArchived = await _mergeLegacyDetachedXmppChats();
     for (final chatId in remainArchived) {
       await customStatement(
@@ -1431,7 +1487,7 @@ LIMIT 1
         [chatId],
       );
     }
-    await _backfillPrincipalXmppChatIdentities();
+    final mergedChatIds = await _backfillPrincipalXmppChatIdentities();
     await _backfillReleasedEmailChatIdentities();
     await _requireConsistentXmppChatIdentities();
     // ignore: experimental_member_use
@@ -1454,6 +1510,7 @@ LIMIT 1
     }
     await _createMessageSearchInfrastructure();
     await _createRecipientAddressTriggers();
+    await _importReleasedChatSettings(releasedSettings, mergedChatIds);
   }
 
   Future<void> _canonicalizeReleasedXmppSubjects() async {
