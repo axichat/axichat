@@ -1100,18 +1100,15 @@ WHERE spam = 1 AND spam_updated_at IS NULL
   }
 
   Future<void> _backfillPrincipalXmppChatIdentities() async {
-    final archiveSourceSelection =
-        await _tableHasColumn(chats.actualTableName, 'archive_source_jid')
-        ? 'archive_source_jid'
-        : 'NULL AS archive_source_jid';
     final rows = await customSelect(
       '''
-SELECT jid, contact_jid, $archiveSourceSelection
+SELECT jid, contact_jid, archive_source_jid
 FROM chats
 WHERE transport = ?
   AND type <> ?
   AND account_jid IS NULL
   AND peer_jid IS NULL
+ORDER BY jid
 ''',
       variables: <Variable<Object>>[
         Variable<int>(MessageTransport.xmpp.index),
@@ -1119,9 +1116,17 @@ WHERE transport = ?
       ],
       readsFrom: <ResultSetImplementation>{chats},
     ).get();
+    final chatsByPeer = <String, List<String>>{};
     for (final row in rows) {
-      final chatId = row.read<String>('jid');
-      final peerJid = _releasedXmppPeer(row);
+      chatsByPeer
+          .putIfAbsent(_releasedXmppPeer(row), () => [])
+          .add(row.read<String>('jid'));
+    }
+    for (final entry in chatsByPeer.entries) {
+      final peerJid = entry.key;
+      final chatId = entry.value.length == 1
+          ? entry.value.single
+          : await _mergeReleasedDomainAliases(entry.value);
       await customUpdate(
         'UPDATE chats SET account_jid = ?, peer_jid = ? WHERE jid = ?',
         variables: <Variable<Object>>[
@@ -1132,6 +1137,96 @@ WHERE transport = ?
         updates: <ResultSetImplementation>{chats},
       );
     }
+  }
+
+  Future<String> _mergeReleasedDomainAliases(List<String> chatIds) async {
+    final addresses = <String, mox.JID>{};
+    for (final id in chatIds) {
+      final address = parseJid(id);
+      if (address == null ||
+          address.toBare().toString() != id ||
+          address.domain.isEmpty ||
+          address.domain.codeUnits.any((unit) => unit > 0x7f)) {
+        throw StateError('Ambiguous released XMPP conversation identities.');
+      }
+      addresses[id] = address;
+    }
+    final first = addresses.values.first;
+    for (final address in addresses.values.skip(1)) {
+      if (address.local != first.local ||
+          address.domain.toLowerCase() != first.domain.toLowerCase()) {
+        throw StateError('Ambiguous released XMPP conversation identities.');
+      }
+    }
+    final lowerDomain = mox
+        .JID(first.local, first.domain.toLowerCase(), '')
+        .toString();
+    final targetId = addresses.containsKey(lowerDomain)
+        ? lowerDomain
+        : chatIds.first;
+    for (final id in chatIds.where((id) => id != targetId)) {
+      final source = (await chatsAccessor.selectOne(id))!;
+      final target = (await chatsAccessor.selectOne(targetId))!;
+      if (source.type != target.type ||
+          (source.deltaChatId != null &&
+              target.deltaChatId != null &&
+              source.deltaChatId != target.deltaChatId) ||
+          (source.encryptionProtocol.isNotNone &&
+              target.encryptionProtocol.isNotNone &&
+              source.encryptionProtocol != target.encryptionProtocol)) {
+        throw StateError(
+          'Released chat aliases have conflicting conversation metadata.',
+        );
+      }
+      await _adoptReleasedEmailAssociations(source, target);
+      await _moveChatOwnedRows(
+        fromJid: id,
+        toJid: targetId,
+        moveDraftReferences: true,
+      );
+      await _moveReleasedReactions(id, targetId);
+      await _writeMergedChatDerivedState(
+        source: source,
+        target: target,
+        targetJid: targetId,
+        archived: source.archived && target.archived,
+      );
+      await (update(chats)..where((row) => row.chatId.equals(targetId))).write(
+        ChatsCompanion(
+          favorited: Value(source.favorited || target.favorited),
+          muted: Value(source.muted || target.muted),
+          hidden: Value(source.hidden && target.hidden),
+          open: Value(
+            !(source.archived && target.archived) &&
+                (source.open || target.open),
+          ),
+          encryptionProtocol: target.encryptionProtocol.isNone
+              ? Value(source.encryptionProtocol)
+              : const Value.absent(),
+          avatarPath: target.avatarPath == null && target.avatarHash == null
+              ? Value(source.avatarPath)
+              : const Value.absent(),
+          avatarHash: target.avatarPath == null && target.avatarHash == null
+              ? Value(source.avatarHash)
+              : const Value.absent(),
+          contactAvatarPath:
+              target.contactAvatarPath == null &&
+                  target.contactAvatarHash == null
+              ? Value(source.contactAvatarPath)
+              : const Value.absent(),
+          contactAvatarHash:
+              target.contactAvatarPath == null &&
+                  target.contactAvatarHash == null
+              ? Value(source.contactAvatarHash)
+              : const Value.absent(),
+          contactDisplayName: target.contactDisplayName == null
+              ? Value(source.contactDisplayName)
+              : const Value.absent(),
+        ),
+      );
+      await (delete(chats)..where((row) => row.chatId.equals(id))).go();
+    }
+    return targetId;
   }
 
   Future<void> _requireConsistentXmppChatIdentities() async {
@@ -1210,48 +1305,52 @@ LIMIT 1
             'A released archive conflicts with its canonical chat.',
           );
         }
-        for (final (column, archivedAddress, liveAddress) in [
-          ('email_address', detached.emailAddress, original.emailAddress),
-          (
-            'email_from_address',
-            detached.emailFromAddress,
-            original.emailFromAddress,
-          ),
-        ]) {
-          if (archivedAddress == null) continue;
-          if (liveAddress != null &&
-              normalizedAddressKey(archivedAddress) !=
-                  normalizedAddressKey(liveAddress)) {
-            throw StateError(
-              'A released archive has conflicting email associations.',
-            );
-          }
-          if (liveAddress == null) {
-            await customStatement(
-              'UPDATE chats SET $column = ? WHERE jid = ?',
-              [archivedAddress, sourceChatId],
-            );
-          }
-        }
-        if (original.deltaChatId == null && detached.deltaChatId != null) {
-          await customStatement(
-            'UPDATE chats SET delta_chat_id = ? WHERE jid = ?',
-            [detached.deltaChatId, sourceChatId],
-          );
-        }
+        await _adoptReleasedEmailAssociations(detached, original);
       }
       if (original == null || original.archived) {
         remainArchived.add(sourceChatId);
       }
       await _restoreChatArchive(detached);
-      for (final table in ['reactions', 'reaction_states']) {
-        await customStatement(
-          'UPDATE $table SET chat_jid = ? WHERE chat_jid = ?',
-          [sourceChatId, detached.chatId],
-        );
-      }
+      await _moveReleasedReactions(detached.chatId, sourceChatId);
     }
     return remainArchived;
+  }
+
+  Future<void> _adoptReleasedEmailAssociations(Chat source, Chat target) async {
+    for (final (column, sourceAddress, targetAddress) in [
+      ('email_address', source.emailAddress, target.emailAddress),
+      ('email_from_address', source.emailFromAddress, target.emailFromAddress),
+    ]) {
+      if (sourceAddress == null) continue;
+      if (targetAddress != null &&
+          normalizedAddressKey(sourceAddress) !=
+              normalizedAddressKey(targetAddress)) {
+        throw StateError(
+          'The released chats have conflicting email associations.',
+        );
+      }
+      if (targetAddress == null) {
+        await customStatement('UPDATE chats SET $column = ? WHERE jid = ?', [
+          sourceAddress,
+          target.chatId,
+        ]);
+      }
+    }
+    if (target.deltaChatId == null && source.deltaChatId != null) {
+      await customStatement(
+        'UPDATE chats SET delta_chat_id = ? WHERE jid = ?',
+        [source.deltaChatId, target.chatId],
+      );
+    }
+  }
+
+  Future<void> _moveReleasedReactions(String sourceId, String targetId) async {
+    for (final table in ['reactions', 'reaction_states']) {
+      await customStatement(
+        'UPDATE $table SET chat_jid = ? WHERE chat_jid = ?',
+        [targetId, sourceId],
+      );
+    }
   }
 
   Future<void> _migrateFrom76To77(
@@ -1326,14 +1425,14 @@ LIMIT 1
     await _prepareReleasedArchiveSources();
     await _moveChatSettingsToPrivateStorage();
     final remainArchived = await _mergeLegacyDetachedXmppChats();
-    await _backfillPrincipalXmppChatIdentities();
-    await _backfillReleasedEmailChatIdentities();
     for (final chatId in remainArchived) {
       await customStatement(
         'UPDATE chats SET archived = 1, open = 0 WHERE jid = ?',
         [chatId],
       );
     }
+    await _backfillPrincipalXmppChatIdentities();
+    await _backfillReleasedEmailChatIdentities();
     await _requireConsistentXmppChatIdentities();
     // ignore: experimental_member_use
     await m.alterTable(TableMigration(schema.chats));

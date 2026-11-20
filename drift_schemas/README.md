@@ -9,9 +9,10 @@ versions are not upgrade inputs. Migration ownership is defined in root
 immutable earlier public-release exports and their provenance. Historical
 structural reconstruction uses the generated frozen v76 schema; the final
 step uses Drift's generated v77 schema. Semantic conversions preserve drafts,
-settings, message references, archives, and email associations. Ambiguous
-identity collisions fail and roll back, rather than choosing or deleting a
-conversation.
+settings, message references, archives, and email associations. When released
+XMPP chats for the same principal differ only in ASCII domain capitalization,
+the migration combines their histories and moves the references to one
+existing chat. Conflicting conversation identities roll back the transaction.
 
 Settings are copied into the existing account-scoped Hive store before SQL
 columns are removed. Writes are awaited and failures abort the SQL transaction.
