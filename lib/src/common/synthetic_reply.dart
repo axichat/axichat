@@ -53,6 +53,10 @@ String syntheticReplyQuotedText({
   return normalizedQuotedBody;
 }
 
+String quotedEmailPlainText(String text) => LineSplitter.split(
+  text,
+).map((line) => line.isEmpty ? '>' : '> $line').join('\n');
+
 String composeSyntheticReplyBody({
   required String body,
   required String quotedText,
@@ -64,11 +68,11 @@ String composeSyntheticReplyBody({
     return normalizedBody;
   }
   final attribution = _trimmedText(quotedAttribution);
-  final quotedBlock = LineSplitter.split(
+  final quotedBlock = quotedEmailPlainText(
     attribution == null
         ? normalizedQuotedText
         : '$attribution\n\n$normalizedQuotedText',
-  ).map((line) => line.isEmpty ? '>' : '> $line').join('\n');
+  );
   if (normalizedBody.isEmpty) {
     return quotedBlock;
   }

@@ -1302,15 +1302,23 @@ extension MessageContent on Message {
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
         ..remove('emailBodyProjectionVersion')
-        ..remove('emailMixedBody');
+        ..remove('emailMixedBody')
+        ..remove('emailAttachmentQuote');
 
   bool get hasCurrentRfc822BodyContent =>
       hasRfc822BodyContent && hasCurrentEmailBodyProjection;
 
-  Map<String, dynamic> emailBodyProjectionData({required bool mixedBody}) => {
+  String? get emailAttachmentQuote =>
+      pseudoMessageData?['emailAttachmentQuote'] as String?;
+
+  Map<String, dynamic> emailBodyProjectionData({
+    required bool mixedBody,
+    String? attachmentQuote,
+  }) => {
     ...pseudoMessageDataWithoutEmailBodyProjection,
     'emailBodyProjectionVersion': 5,
     if (mixedBody) 'emailMixedBody': true,
+    'emailAttachmentQuote': ?attachmentQuote,
   };
 
   Message withOversizedEmailBody(String plainText, String? html) => copyWith(
@@ -2766,7 +2774,10 @@ final class EmailMessageView {
           !row.hasCurrentRfc822BodyContent) {
         return null;
       }
-      if (!hasFile) continue;
+      if (!hasFile) {
+        if (row.emailAttachmentQuote != null) return null;
+        continue;
+      }
       final id = deviceLocalDeltaFileMetadataId(
         accountId: accountId,
         messageId: row.deltaMsgId!,

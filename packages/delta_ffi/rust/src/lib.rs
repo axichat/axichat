@@ -894,7 +894,14 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
                 Ok(Some(true))
             )
         {
-            return json!({"ok": true, "plainText": "", "htmlBody": null}).to_string();
+            let mut body = json!({"ok": true, "plainText": "", "htmlBody": null});
+            if let Some(quote) = message.quoted_text().filter(|text| !text.trim().is_empty()) {
+                if message.has_protected_quote() {
+                    return json!({"ok": false, "reason": "missing_mime"}).to_string();
+                }
+                body["attachmentQuote"] = json!(quote);
+            }
+            return body.to_string();
         }
     }
     json!({"ok": false, "reason": "missing_mime"}).to_string()

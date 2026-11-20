@@ -4923,6 +4923,7 @@ class DeltaEventConsumer {
         rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
         pseudoMessageData: message.emailBodyProjectionData(
           mixedBody: rfc822Body.isMixedBody,
+          attachmentQuote: rfc822Body.attachmentQuote,
         ),
       );
     }

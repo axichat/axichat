@@ -17975,6 +17975,7 @@ class EmailService {
     }
     final projectionData = message.emailBodyProjectionData(
       mixedBody: rfc822Body.isMixedBody,
+      attachmentQuote: rfc822Body.attachmentQuote,
     );
     if (rfc822Body.plainText?.trim().isNotEmpty != true &&
         rfc822Body.htmlBody?.trim().isNotEmpty != true) {

@@ -99,6 +99,14 @@ diff --git a/src/message.rs b/src/message.rs
      pub fn set_subject(&mut self, subject: String) {
 +        self.param.set_int(Param::SubjectAuthored, i32::from(!subject.is_empty()));
          self.subject = subject;
+@@ -1232,2 +1281,7 @@
++
++    pub fn has_protected_quote(&self) -> bool {
++        self.param.get_bool(Param::ProtectQuote).unwrap_or_default()
++    }
++
+     /// Returns quoted message text, if any.
+     pub fn quoted_text(&self) -> Option<String> {
 diff --git a/src/receive_imf.rs b/src/receive_imf.rs
 --- a/src/receive_imf.rs
 +++ b/src/receive_imf.rs

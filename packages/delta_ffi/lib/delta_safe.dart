@@ -3547,6 +3547,7 @@ class DeltaMessageRfc822Body {
   const DeltaMessageRfc822Body({
     this.plainText,
     this.htmlBody,
+    this.attachmentQuote,
     this.plainSections = const [],
     this.htmlSections = const [],
     this.isMixedBody = false,
@@ -3575,6 +3576,7 @@ class DeltaMessageRfc822Body {
       htmlBody: json['htmlBody'] is String
           ? json['htmlBody'] as String
           : html.where((part) => part.html).firstOrNull?.text,
+      attachmentQuote: json['attachmentQuote'] as String?,
       plainSections: plain,
       htmlSections: html,
       isMixedBody: plain.isNotEmpty || html.isNotEmpty,
@@ -3583,6 +3585,8 @@ class DeltaMessageRfc822Body {
 
   final String? plainText;
   final String? htmlBody;
+
+  final String? attachmentQuote;
   final List<({String text, bool html})> plainSections;
   final List<({String text, bool html})> htmlSections;
   final bool isMixedBody;
