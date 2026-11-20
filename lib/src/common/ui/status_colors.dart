@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 const axiGreen = Color(0xFF00C853);
 const axiWarning = Color(0xFFFD7E14);
 const axiYellow = Color(0xFFFBBF24);
+const _axiAmberOnLight = Color(0xFFC88200);
 const axiRed = Color(0xFFF43F5E);
 
 extension AxiStatusColors on ShadColorScheme {
@@ -22,9 +23,8 @@ extension AxiStatusColors on ShadColorScheme {
 
   Color get yellow => axiYellow;
 
-  Color get warningIconOnCard => card.computeLuminance() > 0.5
-      ? Color.lerp(axiYellow, foreground, 0.45)!
-      : axiYellow;
+  Color get warningIconOnCard =>
+      card.computeLuminance() > 0.5 ? _axiAmberOnLight : axiYellow;
 
   Color get red => axiRed;
 }

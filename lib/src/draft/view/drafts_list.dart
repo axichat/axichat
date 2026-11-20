@@ -407,6 +407,13 @@ class _DraftListTileState extends State<_DraftListTile> {
     } else {
       title = context.l10n.draftEmptyTitle;
     }
+    final titleText = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.chatTitle,
+    );
+    final accounts = draft.recipients.accountAddresses;
     final timestamp = widget.draft.draftUpdatedAt.toLocal();
     final now = DateTime.now();
     final material = MaterialLocalizations.of(context);
@@ -523,18 +530,13 @@ class _DraftListTileState extends State<_DraftListTile> {
                     top: textScaler.scale(spacing.xs),
                     bottom: textScaler.scale(spacing.xs),
                   ),
-                  titleWidget: AxiAdaptiveRow(
-                    wrapWhenBothLong: true,
-                    leading: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.chatTitle,
-                    ),
-                    trailing: _DraftSendingAccounts(
-                      recipients: widget.draft.recipients,
-                    ),
-                  ),
+                  titleWidget: accounts.isEmpty
+                      ? titleText
+                      : AxiAdaptiveRow(
+                          wrapWhenBothLong: true,
+                          leading: titleText,
+                          trailing: _DraftSendingAccounts(accounts: accounts),
+                        ),
                   minTileHeight: sizing.chatTileMinHeight,
                   minVerticalPadding: spacing.xs,
                   subtitleWidget: _DraftPreview(draft: widget.draft),
@@ -550,36 +552,24 @@ class _DraftListTileState extends State<_DraftListTile> {
 }
 
 class _DraftSendingAccounts extends StatelessWidget {
-  const _DraftSendingAccounts({required this.recipients});
+  const _DraftSendingAccounts({required this.accounts});
 
-  final DraftRecipients recipients;
+  final List<String> accounts;
 
   @override
   Widget build(BuildContext context) {
-    final accounts = recipients.accountAddresses;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (accounts.length == 1)
-          AccountAddressLabel(address: accounts.single)
-        else if (accounts.isNotEmpty)
-          AxiTooltip(
-            builder: (context) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final account in accounts) Text(account)],
-            ),
-            child: Text(
-              context.l10n.draftSendingAccountsCount(accounts.length),
-              style: context.textTheme.metadata,
-            ),
-          ),
-        if (recipients.hasUnresolvedAccounts)
-          Text(
-            context.l10n.draftSendingAccountUnselected,
-            style: context.textTheme.metadata,
-          ),
-      ],
+    if (accounts.length == 1) {
+      return AccountAddressLabel(address: accounts.single);
+    }
+    return AxiTooltip(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [for (final account in accounts) Text(account)],
+      ),
+      child: Text(
+        context.l10n.draftSendingAccountsCount(accounts.length),
+        style: context.textTheme.metadata,
+      ),
     );
   }
 }

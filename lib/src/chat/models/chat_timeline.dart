@@ -9,6 +9,13 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 
+extension ChatTimelineMessageStatus on Message {
+  bool get hasTimelineError =>
+      error.isNotNone &&
+      !isUnavailableEncryptedHistory &&
+      (isEmailBacked || error != MessageError.notEncryptedForDevice);
+}
+
 sealed class ChatTimelineItem {
   const ChatTimelineItem({required this.id, required this.createdAt});
 

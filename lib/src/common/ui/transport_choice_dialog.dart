@@ -238,17 +238,21 @@ Future<Contact?> selectConversationRecipient(
   String? accountAddress,
   bool chooseAccount = false,
   ConversationAccountPicker? accountPicker,
+  AddressTransportHintBehavior hintBehavior =
+      AddressTransportHintBehavior.promptWithHint,
 }) async {
   var candidate = target;
   try {
     if (candidate.needsTransportSelection ||
-        (chooseAccount && candidate.bareRemoteAddress?.isAxiJid == true)) {
+        (chooseAccount &&
+            hintBehavior == AddressTransportHintBehavior.promptWithHint &&
+            candidate.bareRemoteAddress?.isAxiJid == true)) {
       final address = candidate.bareRemoteAddress;
       if (address == null) return null;
       final transport = await resolveAddressTransportChoice(
         context,
         address: address,
-        hintBehavior: AddressTransportHintBehavior.promptWithHint,
+        hintBehavior: hintBehavior,
       );
       if (!context.mounted || transport == null) return null;
       final chat = candidate.chat;
@@ -319,6 +323,8 @@ Future<Contact?> selectConversationRecipient(
 Future<void> openContactConversation(
   BuildContext context, {
   required Contact target,
+  AddressTransportHintBehavior hintBehavior =
+      AddressTransportHintBehavior.autoAcceptHint,
 }) async {
   final existing = target.chat;
   if (existing != null && !existing.canChooseConversationAccount) {
@@ -329,6 +335,7 @@ Future<void> openContactConversation(
     context,
     target: target,
     chooseAccount: true,
+    hintBehavior: hintBehavior,
   );
   if (!context.mounted || recipient == null) return;
   final chat = recipient.chat;

@@ -186,9 +186,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 xmppCapabilities?.supportsMarkers == true;
             final supportsXmppReceipts =
                 xmppCapabilities?.supportsReceipts == true;
-            final hasDeliveryFailure =
-                message.error.isNotNone &&
-                !message.isUnavailableEncryptedHistory;
+            final hasDeliveryFailure = message.hasTimelineError;
             final showsReceivedStatus =
                 isEmailTransport ||
                 message.received ||
@@ -570,7 +568,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!message.isUnavailableEncryptedHistory)
+                          if (hasDeliveryFailure)
                             AxiSelectionArea(
                               child: Text(
                                 l10n.chatMessageInfoError,

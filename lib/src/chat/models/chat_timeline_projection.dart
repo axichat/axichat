@@ -1486,7 +1486,7 @@ ChatTimelineMessageDelivery _messageDelivery(
   required bool supportsMarkers,
   required bool supportsReceipts,
 }) {
-  if (message.error.isNotNone && !message.isUnavailableEncryptedHistory) {
+  if (message.hasTimelineError) {
     return ChatTimelineMessageDelivery.failed;
   }
   if (isEmailChat) {

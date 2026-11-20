@@ -97,9 +97,11 @@ class _UnknownSenderBanner extends StatefulWidget {
   const _UnknownSenderBanner({
     required this.readOnly,
     required this.isSelfChat,
+    required this.availableWidth,
   });
   final bool readOnly;
   final bool isSelfChat;
+  final double availableWidth;
 
   @override
   State<_UnknownSenderBanner> createState() => _UnknownSenderBannerState();
@@ -130,6 +132,54 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
         if (chat == null || state.contactBannerVisible != true) {
           return const SizedBox.shrink();
         }
+        final spacing = context.spacing;
+        final sizing = context.sizing;
+        final l10n = context.l10n;
+        final textScaler = MediaQuery.textScalerOf(context);
+        final textDirection = Directionality.of(context);
+        final buttonLabelStyle = context.designMode.isRefined
+            ? context.textTheme.buttonLabel
+            : context.textTheme.small;
+        const buttonSize = AxiButtonSize.regular;
+        final buttonPadding = buttonSize.padding(spacing).horizontal;
+        double labelWidth(String label, TextStyle style) =>
+            TextPainter.computeWidth(
+              text: TextSpan(text: label, style: style),
+              textDirection: textDirection,
+              textScaler: textScaler,
+            );
+        final primaryActionWidth =
+            !chat.isMessageRequest && state.requestAcceptanceStatus.isSuccess
+            ? labelWidth(l10n.senderInChats, context.textTheme.small)
+            : labelWidth(
+                    chat.isMessageRequest
+                        ? l10n.messageRequestMoveToChats
+                        : l10n.rosterAddTitle,
+                    buttonLabelStyle,
+                  ) +
+                  buttonPadding +
+                  math.max(
+                    sizing.menuItemIconSize,
+                    sizing.progressIndicatorSize,
+                  ) +
+                  buttonSize.gap(spacing);
+        final dismissInHeading =
+            !chat.savedContact &&
+            primaryActionWidth +
+                    labelWidth(l10n.commonDismiss, buttonLabelStyle) +
+                    buttonPadding +
+                    math.max(
+                      sizing.buttonHeightRegular,
+                      sizing.iconButtonTapTarget,
+                    ) +
+                    spacing.s * 2 >
+                widget.availableWidth - spacing.m * 2;
+        final dismiss = AxiButton.outline(
+          onPressed: () => context.read<ChatBloc>().add(
+            ChatContactBannerDismissed(chatId: chat.chatId),
+          ),
+          child: Text(l10n.commonDismiss),
+        );
         return BlocBuilder<BlocklistCubit, BlocklistState>(
           builder: (context, blocking) => DecoratedBox(
             decoration: BoxDecoration(
@@ -137,12 +187,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
               border: Border(bottom: context.borderSide),
             ),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                context.spacing.m,
-                context.spacing.xxs,
-                context.spacing.xs,
-                context.spacing.m,
-              ),
+              padding: EdgeInsets.all(spacing.m),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -183,6 +228,13 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                         ),
                     ],
                   ),
+                  if (dismissInHeading) ...[
+                    SizedBox(height: spacing.s),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: dismiss,
+                    ),
+                  ],
                   if (!chat.savedContact) SizedBox(height: context.spacing.s),
                   if (chat.isMessageRequest && !chat.savedContact) ...[
                     Text(
@@ -256,13 +308,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                                 : null,
                             child: Text(context.l10n.rosterAddTitle),
                           ),
-                      if (!chat.savedContact)
-                        AxiButton.ghost(
-                          onPressed: () => context.read<ChatBloc>().add(
-                            ChatContactBannerDismissed(chatId: chat.chatId),
-                          ),
-                          child: Text(context.l10n.commonDismiss),
-                        ),
+                      if (!chat.savedContact && !dismissInHeading) dismiss,
                       AxiPopover(
                         controller: _actions,
                         padding: EdgeInsets.zero,
@@ -311,7 +357,7 @@ class _ChatBodyLayout extends StatelessWidget {
   });
 
   final double composerHeight;
-  final Widget header;
+  final Widget Function(double availableWidth) header;
   final Widget child;
 
   @override
@@ -327,7 +373,10 @@ class _ChatBodyLayout extends StatelessWidget {
                   context.sizing.listTileTwoLineMinHeight,
             ),
           ),
-          child: SingleChildScrollView(primary: false, child: header),
+          child: SingleChildScrollView(
+            primary: false,
+            child: header(constraints.maxWidth),
+          ),
         ),
         Expanded(child: child),
       ],
@@ -614,11 +663,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                   .firstOrNull;
         final chatMainBody = _ChatBodyLayout(
           composerHeight: owner._bottomSectionHeight,
-          header: Column(
+          header: (availableWidth) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const ChatAlert(),
-              _UnknownSenderBanner(readOnly: readOnly, isSelfChat: isSelfChat),
+              _UnknownSenderBanner(
+                readOnly: readOnly,
+                isSelfChat: isSelfChat,
+                availableWidth: availableWidth,
+              ),
             ],
           ),
           child: IgnorePointer(

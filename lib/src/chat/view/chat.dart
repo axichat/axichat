@@ -4050,9 +4050,7 @@ class _ChatState extends State<Chat> {
     final bubbleMaxWidth = self
         ? outboundMessageRowMaxWidth
         : inboundMessageRowMaxWidth;
-    final isError =
-        timelineMessageItem.error.isNotNone &&
-        !timelineMessageItem.messageModel.isUnavailableEncryptedHistory;
+    final isError = timelineMessageItem.messageModel.hasTimelineError;
     final extraStyle = context.designMode.isRefined
         ? self && !isError
               ? context.textTheme.messageAnnotationOnAccent
@@ -4459,7 +4457,7 @@ class _ChatState extends State<Chat> {
     }
 
     var attachmentOwnsDetails = false;
-    if (isError || messageModel.isUnavailableEncryptedHistory) {
+    if (messageModel.error.isNotNone) {
       _appendErrorBubbleContent(
         context: context,
         showErrorLabel: isError,
