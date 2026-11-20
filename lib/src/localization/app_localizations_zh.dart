@@ -32,6 +32,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistAddresses => '地址';
 
   @override
+  String get historySelectSentFolder => '选择已发送文件夹';
+
+  @override
+  String get historySentUnavailable => '没有可供导入的已发送邮件文件夹。';
+
+  @override
+  String historyConfirmAlias(String address) {
+    return '在此邮箱的历史记录中将 $address 用作别名';
+  }
+
+  @override
   String xmppDomainBlockManagement(String domain) {
     return '域名 $domain 已被屏蔽。请在“设置 → 屏蔽列表”中管理此规则。';
   }
@@ -5560,7 +5571,50 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailContactsImportTitle => '导入联系人';
 
   @override
-  String get historyCorrectAccountAddress => '更改地址将关联另一个账户，并保留原有历史记录。';
+  String get historyCorrectAccountAddress => '更正地址并重新登录。已有会话将保留在原账户中。';
+
+  @override
+  String get historyEmailWindow => '数量限制适用于收件箱。发件记录将导入至本设备上最早邮件的日期。';
+
+  @override
+  String get historyImportPaused => '导入已暂停。';
+
+  @override
+  String get historyChooseSentFolder => '选择存放已发送邮件的文件夹。';
+
+  @override
+  String get historyIndexingSent => '正在检查已发送邮件的日期';
+
+  @override
+  String get historyImportingSent => '正在导入已发送邮件';
+
+  @override
+  String get historyWindowComplete => '此时间段已处理完毕';
+
+  @override
+  String historyInboxCount(int n, int limit) {
+    return '收件箱已检查 $n 封，上限 $limit 封';
+  }
+
+  @override
+  String historySentCount(int n, int total) {
+    return '已发送邮件已检查 $n 封，共 $total 封';
+  }
+
+  @override
+  String historySentSince(String date) {
+    return '从 $date 起的发件记录';
+  }
+
+  @override
+  String historyAddedCount(int n) {
+    return '已导入 $n 条消息';
+  }
+
+  @override
+  String historyUnplacedCount(int n) {
+    return '无法归入会话：$n';
+  }
 
   @override
   String get historyImportTitle => '导入消息历史';
@@ -5569,7 +5623,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyImportDescription => '选择账户和要检查的旧条目数，从最近可用的条目开始。';
 
   @override
-  String get historyImportLimit => '最多检查';
+  String get historyImportLimit => '每次导入的消息数';
 
   @override
   String get historyImportUnavailable => '账户不可用';
@@ -8778,7 +8832,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get linkedXmppLoadOlderConversationsDescription =>
-      '导入接下来的 200 条存档消息以查找更早的聊天。不会下载附件。';
+      '包括你以前发送和接收的私聊消息。不会下载附件。';
 
   @override
   String get linkedXmppOlderConversationsExhausted => '已加载所有可用的关联历史记录。';
@@ -10052,6 +10106,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get blocklistAddresses => '地址';
+
+  @override
+  String get historySelectSentFolder => '選擇寄件備份資料夾';
+
+  @override
+  String get historySentUnavailable => '沒有可供匯入的寄件備份資料夾。';
+
+  @override
+  String historyConfirmAlias(String address) {
+    return '在此郵箱的歷史記錄中使用 $address 作為別名';
+  }
 
   @override
   String xmppDomainBlockManagement(String domain) {
@@ -15584,7 +15649,50 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailContactsImportTitle => '匯入聯絡人';
 
   @override
-  String get historyCorrectAccountAddress => '更改地址會連結另一個帳戶，並保留原有記錄。';
+  String get historyCorrectAccountAddress => '更正地址並重新登入。現有對話會保留在原有帳戶內。';
+
+  @override
+  String get historyEmailWindow => '數量上限適用於收件箱。寄件記錄將匯入至此裝置上最早電郵的日期。';
+
+  @override
+  String get historyImportPaused => '匯入已暫停。';
+
+  @override
+  String get historyChooseSentFolder => '選擇存放已寄出電郵的資料夾。';
+
+  @override
+  String get historyIndexingSent => '正在檢查已寄出電郵的日期';
+
+  @override
+  String get historyImportingSent => '正在匯入已寄出電郵';
+
+  @override
+  String get historyWindowComplete => '此時段已處理完畢';
+
+  @override
+  String historyInboxCount(int n, int limit) {
+    return '收件箱已檢查 $n 封，上限 $limit 封';
+  }
+
+  @override
+  String historySentCount(int n, int total) {
+    return '已寄出電郵已檢查 $n 封，共 $total 封';
+  }
+
+  @override
+  String historySentSince(String date) {
+    return '自 $date 起的寄件記錄';
+  }
+
+  @override
+  String historyAddedCount(int n) {
+    return '已匯入 $n 則訊息';
+  }
+
+  @override
+  String historyUnplacedCount(int n) {
+    return '無法歸入對話：$n';
+  }
 
   @override
   String get historyImportTitle => '匯入訊息記錄';
@@ -15593,7 +15701,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyImportDescription => '選擇帳戶及要檢查的舊項目數量，從最近可用的項目開始。';
 
   @override
-  String get historyImportLimit => '最多檢查';
+  String get historyImportLimit => '每次匯入的訊息數目';
 
   @override
   String get historyImportUnavailable => '帳戶無法使用';
@@ -18802,7 +18910,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get linkedXmppLoadOlderConversationsDescription =>
-      '匯入接下來的 200 則封存訊息，以尋找較早的聊天。系統不會下載附件。';
+      '包括你以前傳送及接收的私人訊息。不會下載附件。';
 
   @override
   String get linkedXmppOlderConversationsExhausted => '已載入所有可用的連結記錄。';

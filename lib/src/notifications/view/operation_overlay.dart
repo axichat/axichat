@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/common/transport.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
@@ -1170,6 +1170,63 @@ String _resolveOperationLabel(
   };
 }
 
+class MessageOperationOverlays extends StatelessWidget {
+  const MessageOperationOverlays({
+    super.key,
+    this.showActivity = true,
+    this.extraBottomInset = 0,
+  });
+  final bool showActivity;
+  final double extraBottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: context.spacing.m + viewPadding.left,
+            right: context.spacing.m + viewPadding.right,
+            bottom:
+                context.spacing.l +
+                extraBottomInset +
+                math.max(
+                  MediaQuery.viewInsetsOf(context).bottom,
+                  viewPadding.bottom,
+                ),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.menuMaxWidth,
+              maxHeight: context.sizing.menuMaxHeight,
+            ),
+            child: SingleChildScrollView(
+              primary: false,
+              reverse: true,
+              hitTestBehavior: HitTestBehavior.translucent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showActivity)
+                    const OperationOverlay(
+                      padding: EdgeInsets.zero,
+                      embeddedInScrollView: true,
+                    ),
+                  const EmailHistoryImportOperationOverlay(inline: true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class EmailHistoryImportOperationOverlay extends StatefulWidget {
   const EmailHistoryImportOperationOverlay({
     super.key,
@@ -1194,53 +1251,65 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
       if (operations.isEmpty) return const SizedBox.shrink();
       final notice = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
-        child: AxiModalSurface(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final progress in operations)
-                  Padding(
-                    padding: EdgeInsets.all(context.spacing.s),
-                    child: Row(
-                      children: [
-                        if (progress.busy) ...[
-                          const AxiProgressIndicator(),
-                          SizedBox(width: context.spacing.s),
-                        ],
-                        Expanded(
-                          child: AxiListButton(
-                            onPressed: () => showHistoryImport(
-                              context,
-                              source: progress.source,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${progress.source.transport.label} · ${progress.source.address}',
-                                  style: context.textTheme.small,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.xs,
+          children: [
+            for (final progress in operations)
+              AxiModalSurface(
+                key: ValueKey(progress.source),
+                cornerRadius: context.radii.containerSm,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AxiListButton(
+                        leading: SizedBox.square(
+                          dimension: context.sizing.menuItemIconSize,
+                          child: progress.busy
+                              ? FittedBox(
+                                  child: AxiProgressIndicator(
+                                    color: context.colorScheme.primary,
+                                  ),
+                                )
+                              : Icon(
+                                  switch (progress.stage) {
+                                    HistoryStage.failed =>
+                                      Icons.error_outline_rounded,
+                                    HistoryStage.paused =>
+                                      Icons.pause_circle_outline_rounded,
+                                    HistoryStage.more ||
+                                    HistoryStage.exhausted =>
+                                      Icons.check_circle_rounded,
+                                    _ => Icons.info_outline_rounded,
+                                  },
+                                  size: context.sizing.menuItemIconSize,
+                                  color: progress.stage == HistoryStage.failed
+                                      ? context.colorScheme.destructive
+                                      : context.colorScheme.primary,
                                 ),
-                                HistoryProgressText(progress: progress),
-                              ],
-                            ),
-                          ),
                         ),
-                        if (!progress.busy)
-                          AxiIconButton(
-                            iconData: Icons.close,
-                            semanticLabel: context.l10n.commonClose,
-                            tooltip: context.l10n.commonClose,
-                            onPressed: () => context
-                                .read<ConnectivityCubit>()
-                                .dismissHistory(progress.source),
-                          ),
-                      ],
+                        onPressed: () =>
+                            showHistoryImport(context, source: progress.source),
+                        child: HistoryProgressText(
+                          progress: progress,
+                          showAccount: true,
+                        ),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                    if (!progress.busy)
+                      AxiIconButton.ghost(
+                        iconData: Icons.close,
+                        semanticLabel: context.l10n.commonDismiss,
+                        tooltip: context.l10n.commonDismiss,
+                        onPressed: () => context
+                            .read<ConnectivityCubit>()
+                            .dismissHistory(progress.source),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ),
       );
       if (widget.inline) {
@@ -1260,7 +1329,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                 MediaQuery.viewInsetsOf(context).bottom +
                 widget.extraBottomInset,
           ),
-          child: notice,
+          child: SingleChildScrollView(primary: false, child: notice),
         ),
       );
     },

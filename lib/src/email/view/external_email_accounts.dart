@@ -141,28 +141,50 @@ class _ExternalEmailAccountList extends StatelessWidget {
             children: [
               for (final account in management.accounts.accounts)
                 AxiListButton(
-                  leading: Icon(
-                    LucideIcons.mail,
-                    size: sizing.menuItemIconSize,
-                  ),
+                  leading: context.designMode.isRefined
+                      ? _EmailProviderIcon(provider: account.settings.provider)
+                      : Icon(LucideIcons.mail, size: sizing.menuItemIconSize),
+                  trailing: context.designMode.isRefined
+                      ? Icon(
+                          LucideIcons.chevronRight,
+                          size: sizing.menuItemIconSize,
+                          color: context.colorScheme.mutedForeground,
+                        )
+                      : null,
                   onPressed:
                       management.action == ExternalEmailAccountAction.idle
                       ? () => onEdit(account)
                       : null,
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: spacing.s,
-                    overflowSpacing: spacing.xs,
-                    overflowAlignment: OverflowBarAlignment.start,
-                    children: [
-                      Text(
-                        account.address,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      _ExternalEmailAccountStatusChip(status: account.status),
-                    ],
-                  ),
+                  child: context.designMode.isRefined
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: spacing.xs,
+                          children: [
+                            Text(
+                              account.address,
+                              style: context.textTheme.accountLabel,
+                            ),
+                            _ExternalEmailAccountStatusChip(
+                              status: account.status,
+                            ),
+                          ],
+                        )
+                      : OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: spacing.s,
+                          overflowSpacing: spacing.xs,
+                          overflowAlignment: OverflowBarAlignment.start,
+                          children: [
+                            Text(
+                              account.address,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            _ExternalEmailAccountStatusChip(
+                              status: account.status,
+                            ),
+                          ],
+                        ),
                 ),
             ],
           ),
@@ -467,6 +489,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     }
     final operation = _creatingAccount
         ? context.read<AuthenticationCubit>().connectExternalEmailAccount(
+            correctingAddress: widget.account?.address,
             address: _addressController.text,
             appPassword: _passwordController.text,
             settings: settings,
@@ -860,11 +883,23 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         ),
         if (widget.account case final account?) ...[
           AxiListButton(
-            leading: const Icon(LucideIcons.history),
-            onPressed: () => showHistoryImport(
-              context,
-              source: HistorySource(MessageTransport.email, account.address),
+            leading: Icon(
+              LucideIcons.history,
+              size: context.sizing.menuItemIconSize,
             ),
+            trailing: Icon(
+              LucideIcons.chevronRight,
+              size: context.sizing.menuItemIconSize,
+            ),
+            onPressed: _busy
+                ? null
+                : () => showHistoryImport(
+                    context,
+                    source: HistorySource(
+                      MessageTransport.email,
+                      account.address,
+                    ),
+                  ),
             child: Text(context.l10n.historyImportTitle),
           ),
           ShadSeparator.horizontal(

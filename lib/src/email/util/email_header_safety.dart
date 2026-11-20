@@ -41,6 +41,7 @@ List<String> resolveEmailReplyRecipients({
   required String accountJid,
   required bool replyAll,
   required bool sentByAccount,
+  Iterable<String> copiedAliases = const [],
 }) {
   if (validatedEmailAddress(accountJid) == null ||
       utf8.encode(headers).length >= _emailRawHeadersMaxBytes) {
@@ -79,21 +80,18 @@ List<String> resolveEmailReplyRecipients({
     }
     selected.add(replyFields.single);
   }
+  final result = selected.expand(_mailboxAddresses).toSet();
   if (replyAll) {
-    if (!sentByAccount) selected.addAll(fields['to'] ?? const []);
-    selected.addAll(fields['cc'] ?? const []);
-  }
-  final result = <String>{};
-  for (final field in selected) {
-    for (final address in _mailboxAddresses(field)) {
-      if (!replyAll ||
-          !isOwnEmailDeliveryAddress(
-            accountJid: accountJid,
-            address: address,
-          )) {
-        result.add(address);
-      }
-    }
+    final copies = [if (!sentByAccount) ...?fields['to'], ...?fields['cc']];
+    result.addAll(
+      copies
+          .expand(_mailboxAddresses)
+          .where((address) => !copiedAliases.contains(address)),
+    );
+    result.removeWhere(
+      (address) =>
+          isOwnEmailDeliveryAddress(accountJid: accountJid, address: address),
+    );
   }
   if (result.isEmpty) throw const FormatException('No other reply recipients.');
   return List<String>.unmodifiable(result);

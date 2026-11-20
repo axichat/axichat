@@ -180,6 +180,10 @@ Future<String> _runNativeOperation(
     operation.nativeValue,
     argument,
   );
+  return _finishNativeOperation(id);
+}
+
+Future<String> _finishNativeOperation(int id) async {
   if (id == 0) {
     throw const DeltaOperationException('Could not prepare native operation');
   }
@@ -1864,6 +1868,20 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
+  Future<String> fetchMailboxHistory(Map<String, Object?> request) async {
+    _ensureState(_opened, 'fetch mailbox history');
+    final prepare = loadDeltaLibrary().lookupFunction<
+        ffi.Uint64 Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>),
+        int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>)>(
+      'axichat_dc_prepare_mailbox_history',
+    );
+    final id =
+        _withCString(jsonEncode(request), (value) => prepare(_context, value));
+    final result = await _finishNativeOperation(id);
+    if (!result.startsWith('{')) throw DeltaOperationException(result);
+    return result;
+  }
+
   Future<String> fetchInboxHistoryPage(int limit) async {
     _ensureState(_opened, 'fetch Inbox history');
     RangeError.checkValueInInterval(limit, 1, 200, 'limit');
@@ -2205,6 +2223,7 @@ class DeltaContextHandle implements ffi.Finalizable {
         throw const FormatException('Invalid original recipients.');
       }
       return DeltaOriginalRecipients(
+        from: json['from'] as String?,
         to: List<String>.unmodifiable(to.cast<String>()),
         cc: List<String>.unmodifiable(cc.cast<String>()),
       );
@@ -3457,10 +3476,12 @@ class DeltaContact {
 
 class DeltaOriginalRecipients {
   const DeltaOriginalRecipients({
+    this.from,
     required this.to,
     required this.cc,
   });
 
+  final String? from;
   final List<String> to;
   final List<String> cc;
 }

@@ -3140,45 +3140,18 @@ class _VisibleHomeOperationOverlays extends StatelessWidget {
         chat: state.openJid != null,
       ),
       builder: (context, route) {
+        final size = MediaQuery.sizeOf(context);
+        final compact =
+            size.shortestSide < compactDeviceBreakpoint ||
+            size.width < smallScreen;
         return Offstage(
           offstage: !visible || route.calendar,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const Material(
-                type: MaterialType.transparency,
-                child: _EmailHistoryImportOperationOverlay(),
-              ),
-              if (!route.chat)
-                const Material(
-                  type: MaterialType.transparency,
-                  child: OperationOverlay(),
-                ),
-            ],
+          child: MessageOperationOverlays(
+            showActivity: !route.chat,
+            extraBottomInset: route.chat && compact ? context.spacing.xl : 0,
           ),
         );
       },
-    );
-  }
-}
-
-class _EmailHistoryImportOperationOverlay extends StatelessWidget {
-  const _EmailHistoryImportOperationOverlay();
-
-  @override
-  Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final openJid = context.select<ChatsCubit, String?>(
-      (cubit) => cubit.state.openJid,
-    );
-    final compactDevice =
-        mediaQuery.size.shortestSide < compactDeviceBreakpoint;
-    final compactLayout = compactDevice || mediaQuery.size.width < smallScreen;
-    final chatOpenOverlayFloorInset = openJid == null || !compactLayout
-        ? 0.0
-        : context.spacing.xl;
-    return EmailHistoryImportOperationOverlay(
-      extraBottomInset: chatOpenOverlayFloorInset,
     );
   }
 }

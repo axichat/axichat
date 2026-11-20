@@ -1273,6 +1273,13 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.chats, schema.chats.provisional);
+    await m.addColumn(schema.chats, schema.chats.providerInboxHistory);
+    await m.addColumn(schema.chats, schema.chats.emailParticipants);
+    await m.addColumn(schema.chats, schema.chats.emailGroupPlacement);
+    await m.addColumn(
+      schema.messageShares,
+      schema.messageShares.sourceGroupChatId,
+    );
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.messages, schema.messages.archiveTimestamp);
@@ -1291,6 +1298,9 @@ LIMIT 1
     for (final table in <TableInfo<Table, Object?>>[
       schema.legacyOmemoStates,
       schema.linkedXmppAccounts,
+      schema.mailboxHistories,
+      schema.mailboxHistoryAliases,
+      schema.sentHistoryEntries,
       schema.linkedXmppBlocks,
       schema.linkedXmppMamSyncStates,
       schema.linkedXmppPendingMutations,

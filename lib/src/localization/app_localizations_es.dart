@@ -35,6 +35,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get blocklistAddresses => 'Direcciones';
 
   @override
+  String get historySelectSentFolder => 'Elegir carpeta de enviados';
+
+  @override
+  String get historySentUnavailable =>
+      'No hay ninguna carpeta de enviados disponible para importar.';
+
+  @override
+  String historyConfirmAlias(String address) {
+    return 'Usar $address como alias en el historial de este buzón';
+  }
+
+  @override
   String xmppDomainBlockManagement(String domain) {
     return 'El dominio $domain está bloqueado. Gestiona esta regla en Ajustes → Lista de bloqueados.';
   }
@@ -5935,7 +5947,58 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get historyCorrectAccountAddress =>
-      'Cambiar la dirección vincula una cuenta distinta y conserva el historial original.';
+      'Corrige la dirección y vuelve a iniciar sesión. Las conversaciones existentes se conservan en su cuenta original.';
+
+  @override
+  String get historyEmailWindow =>
+      'El límite se aplica a la bandeja de entrada. Se incluyen los enviados desde el correo más antiguo de este dispositivo.';
+
+  @override
+  String get historyImportPaused => 'Importación en pausa.';
+
+  @override
+  String get historyChooseSentFolder =>
+      'Elige la carpeta que contiene los correos enviados.';
+
+  @override
+  String get historyIndexingSent => 'Comprobando fechas en Enviados';
+
+  @override
+  String get historyImportingSent => 'Importando correos enviados';
+
+  @override
+  String get historyWindowComplete => 'Período completado';
+
+  @override
+  String historyInboxCount(int n, int limit) {
+    return 'Entrada: $n de hasta $limit revisados';
+  }
+
+  @override
+  String historySentCount(int n, int total) {
+    return 'Enviados: $n de $total revisados';
+  }
+
+  @override
+  String historySentSince(String date) {
+    return 'Enviados desde $date';
+  }
+
+  @override
+  String historyAddedCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mensajes importados',
+      one: '1 mensaje importado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String historyUnplacedCount(int n) {
+    return 'Sin conversación asignada: $n';
+  }
 
   @override
   String get historyImportTitle => 'Importar historial de mensajes';
@@ -5945,7 +6008,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige una cuenta y cuántas entradas anteriores revisar, empezando por las más recientes disponibles.';
 
   @override
-  String get historyImportLimit => 'Revisar hasta';
+  String get historyImportLimit => 'Mensajes por importación';
 
   @override
   String get historyImportUnavailable => 'Cuenta no disponible';
@@ -9422,7 +9485,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedXmppLoadOlderConversationsDescription =>
-      'Importa los siguientes 200 mensajes archivados para encontrar chats anteriores. Los archivos adjuntos no se descargan.';
+      'Incluye los mensajes directos anteriores que enviaste y recibiste. Los archivos adjuntos no se descargan.';
 
   @override
   String get linkedXmppOlderConversationsExhausted =>

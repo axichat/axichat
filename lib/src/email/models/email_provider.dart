@@ -100,6 +100,8 @@ enum ExternalEmailProvider {
   static const modeConfigKey = 'ui.axichat.email_setup_mode';
   static const sharedCredentialsConfigKey =
       'ui.axichat.email_shared_credentials';
+  static const correctionSourceConfigKey = 'ui.axichat.correction_source';
+  static const correctedLinkConfigKey = 'ui.axichat.corrected_setup';
   static const pendingLinkConfigKey = 'ui.axichat.email_link_pending';
 
   String label(AppLocalizations l10n) =>

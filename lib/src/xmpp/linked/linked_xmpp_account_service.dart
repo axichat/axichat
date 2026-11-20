@@ -302,13 +302,27 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
 
   final historyImports = HistoryImports();
 
-  Future<void> importHistory(String accountJid, int limit) {
+  bool canImportHistory(String accountJid) =>
+      _sessions[accountJid]?.canImportHistory == true;
+
+  Future<void> importHistory(String accountJid, int limit) async {
     final principal = _principalJid;
-    if (principal == null ||
-        (accountJid != principal &&
-            (_archiveDiscoveryPhases[accountJid] == null ||
-                _archiveDiscoveryPhases[accountJid]!.needsRecentWindow))) {
-      throw const HistoryImportUnavailable();
+    if (principal == null) throw const HistoryImportUnavailable();
+    if (accountJid != principal) {
+      if (!canImportHistory(accountJid)) throw const HistoryImportUnavailable();
+      if (_archiveDiscoveryPhases[accountJid]?.needsRecentWindow != false) {
+        try {
+          await _archiveSessionFor(accountJid).retryInitialArchive(limit);
+          _ensureActivePrincipal(principal);
+          return;
+        } on XmppException {
+          throw const HistoryImportUnavailable();
+        } on LinkedXmppAccountException {
+          throw const HistoryImportUnavailable();
+        } on TimeoutException {
+          throw const HistoryImportUnavailable();
+        }
+      }
     }
     return historyImports.import(
       source: HistorySource(MessageTransport.xmpp, accountJid),
@@ -682,6 +696,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
   Future<void> addAccount({
     required String principalJid,
     required String accountJid,
+    String? correctingAccountJid,
     required String password,
     required bool rememberPassword,
     String? hostOverride,
@@ -754,6 +769,68 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
           accountJid: normalizedAccountJid,
         );
         rethrow;
+      }
+      if (correctingAccountJid != null) {
+        final previous = _normalizeLinkedAccountJid(correctingAccountJid);
+        if (previous == normalizedAccountJid ||
+            previous == normalizedPrincipalJid) {
+          return;
+        }
+        final old = await database.getLinkedXmppAccount(
+          principalJid: normalizedPrincipalJid,
+          accountJid: previous,
+        );
+        if (_statuses[previous] == LinkedXmppAccountStatus.connected ||
+            old == null ||
+            old.authenticatedAt != null ||
+            await database.hasAccountConversations(
+              previous,
+              MessageTransport.xmpp,
+            ) ||
+            await database.getLinkedXmppMamSyncState(
+                  principalJid: normalizedPrincipalJid,
+                  accountJid: previous,
+                ) !=
+                null) {
+          return;
+        }
+        await _stopSessionLocked(previous);
+        await database.transaction(() async {
+          final row = await database.getLinkedXmppAccount(
+            principalJid: normalizedPrincipalJid,
+            accountJid: previous,
+          );
+          if (row == null ||
+              row.authenticatedAt != null ||
+              await database.hasAccountConversations(
+                previous,
+                MessageTransport.xmpp,
+              ) ||
+              await database.getLinkedXmppMamSyncState(
+                    principalJid: normalizedPrincipalJid,
+                    accountJid: previous,
+                  ) !=
+                  null) {
+            return;
+          }
+          await database.deleteLinkedXmppAccount(
+            principalJid: normalizedPrincipalJid,
+            accountJid: previous,
+          );
+        });
+        if (await database.getLinkedXmppAccount(
+              principalJid: normalizedPrincipalJid,
+              accountJid: previous,
+            ) ==
+            null) {
+          _sessionPasswords.remove(previous);
+          await _credentialStore.delete(
+            key: linkedXmppPasswordCredentialKey(
+              principalJid: normalizedPrincipalJid,
+              accountJid: previous,
+            ),
+          );
+        }
       }
     });
   }

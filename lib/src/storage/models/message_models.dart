@@ -1023,14 +1023,14 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (occupantID != null) {
       map['occupant_i_d'] = Variable<String>(occupantID);
     }
-    if (retracted ||
-        body != null ||
-        (isEmailBacked && hasCurrentRfc822BodyContent)) {
+    final writeProjectedBody =
+        isEmailBacked &&
+        hasCurrentEmailBodyProjection &&
+        (hasRfc822BodyContent || rfc822BodyContentUnavailable);
+    if (retracted || body != null || writeProjectedBody) {
       map['body'] = Variable<String>(retracted ? null : body);
     }
-    if (retracted ||
-        htmlBody != null ||
-        (isEmailBacked && hasCurrentRfc822BodyContent)) {
+    if (retracted || htmlBody != null || writeProjectedBody) {
       map['html_body'] = Variable<String>(retracted ? null : htmlBody);
     }
     if (subject != null || retracted) {
@@ -1655,7 +1655,7 @@ extension MessageReferenceIds on Message {
 
   bool countsTowardUnread({
     required String accountJid,
-    required String peerJid,
+    required String? peerJid,
     required bool isGroupChat,
     required String? myOccupantJid,
   }) {
@@ -1663,10 +1663,11 @@ extension MessageReferenceIds on Message {
       throw StateError('Unread classification requires an account JID.');
     }
     if (!hasUnreadContent ||
-        isHiddenMultiDeviceSyncMessage(
-          peerJid: peerJid,
-          accountJid: accountJid,
-        )) {
+        peerJid != null &&
+            isHiddenMultiDeviceSyncMessage(
+              peerJid: peerJid,
+              accountJid: accountJid,
+            )) {
       return false;
     }
     final conversationAccountJid = accountJid;
@@ -2447,6 +2448,11 @@ class MessageAttachments extends Table {
 
 @DataClassName('MessageShareData')
 class MessageShares extends Table {
+  TextColumn get sourceGroupChatId => text().nullable().references(
+    Chats,
+    #chatId,
+    onDelete: KeyAction.setNull,
+  )();
   TextColumn get shareId => text()();
 
   IntColumn get originatorDcAccountId => integer().nullable()();

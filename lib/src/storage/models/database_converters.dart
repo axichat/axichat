@@ -28,6 +28,7 @@ class HashesConverter
 }
 
 class ListConverter<T> extends TypeConverter<List<T>, String> {
+  const ListConverter();
   @override
   List<T> fromSql(String fromDb) => List<T>.from(jsonDecode(fromDb));
 

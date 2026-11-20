@@ -1183,6 +1183,13 @@ class _ChatState extends State<Chat> {
   void _resetRecipientsForChat(chat_models.Chat? chat) {
     _inlineComposerError = null;
     final jid = chat?.chatId;
+    if (chat != null && chat.type == chat_models.ChatType.emailGroup) {
+      if (jid != _recipientsChatId) {
+        _recipientsChatId = jid;
+        setState(() => _recipients = _emailGroupRecipients(chat));
+      }
+      return;
+    }
     final pinnedTarget = chat == null
         ? null
         : Contact.chat(
@@ -1219,6 +1226,17 @@ class _ChatState extends State<Chat> {
     setState(() {});
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
+
+  List<ComposerRecipient> _emailGroupRecipients(chat_models.Chat chat) => [
+    for (final address in chat.emailParticipants)
+      ComposerRecipient(
+        target: Contact.address(
+          address: address,
+          transport: MessageTransport.email,
+        ),
+        included: true,
+      ),
+  ];
 
   Future<bool> _handleRecipientAdded(
     String address, [
@@ -5633,6 +5651,7 @@ class _ChatState extends State<Chat> {
   );
 
   String? _resolveChatBlockAddress({required chat_models.Chat chat}) {
+    if (chat.type == chat_models.ChatType.emailGroup) return null;
     if (chat.defaultTransport.isEmail) {
       final candidate = chat.antiAbuseTargetAddress.trim();
       if (candidate.isEmpty) {
@@ -8945,7 +8964,9 @@ class _ChatState extends State<Chat> {
     final chat = initialState.chat;
     _recipientsChatId = chat?.chatId;
     final settings = context.read<SettingsCubit>().state;
-    if (chat != null) {
+    if (chat?.type == chat_models.ChatType.emailGroup) {
+      _recipients = _emailGroupRecipients(chat!);
+    } else if (chat != null) {
       _recipients = [
         ComposerRecipient(
           target: Contact.chat(

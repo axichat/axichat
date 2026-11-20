@@ -371,6 +371,7 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
   if (value is DeltaOriginalRecipients) {
     return {
       _emailDeltaRpcTypeKey: 'DeltaOriginalRecipients',
+      'from': value.from,
       'to': value.to,
       'cc': value.cc,
     };
@@ -559,6 +560,7 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       name: _nullableStringValue(map['name']),
     ),
     'DeltaOriginalRecipients' => DeltaOriginalRecipients(
+      from: _nullableStringValue(map['from']),
       to: _stringListValue(map['to']),
       cc: _stringListValue(map['cc']),
     ),
@@ -2081,6 +2083,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _invoke<List<int>>('getFreshMessageIds', {'accountId': accountId});
 
   @override
+  Future<String> fetchMailboxHistory({
+    required int accountId,
+    required Map<String, Object?> request,
+  }) => _invoke<String>('fetchMailboxHistory', {
+    'accountId': accountId,
+    'request': request,
+  });
+
+  @override
   Future<String> fetchInboxHistoryPage({
     required int accountId,
     required int limit,
@@ -2980,6 +2991,11 @@ final class _EmailDeltaWorkerServer {
       case 'getFreshMessageIds':
         return _transport.getFreshMessageIds(
           accountId: payload['accountId'] as int?,
+        );
+      case 'fetchMailboxHistory':
+        return _transport.fetchMailboxHistory(
+          accountId: payload['accountId'] as int,
+          request: (payload['request'] as Map).cast<String, Object?>(),
         );
       case 'fetchInboxHistoryPage':
         return _transport.fetchInboxHistoryPage(

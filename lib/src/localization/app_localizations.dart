@@ -147,6 +147,24 @@ abstract class AppLocalizations {
   /// **'Addresses'**
   String get blocklistAddresses;
 
+  /// No description provided for @historySelectSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Sent folder'**
+  String get historySelectSentFolder;
+
+  /// No description provided for @historySentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No Sent folder is available to import.'**
+  String get historySentUnavailable;
+
+  /// No description provided for @historyConfirmAlias.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {address} as an alias for this mailbox’s history'**
+  String historyConfirmAlias(String address);
+
   /// No description provided for @xmppDomainBlockManagement.
   ///
   /// In en, this message translates to:
@@ -10226,8 +10244,74 @@ abstract class AppLocalizations {
   /// No description provided for @historyCorrectAccountAddress.
   ///
   /// In en, this message translates to:
-  /// **'Changing the address links a separate account and keeps the original history.'**
+  /// **'Correct the address and sign in again. Existing conversations stay with their original account.'**
   String get historyCorrectAccountAddress;
+
+  /// No description provided for @historyEmailWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'The limit applies to Inbox. Sent mail is included back to the oldest email on this device.'**
+  String get historyEmailWindow;
+
+  /// No description provided for @historyImportPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Import paused.'**
+  String get historyImportPaused;
+
+  /// No description provided for @historyChooseSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the folder containing sent mail.'**
+  String get historyChooseSentFolder;
+
+  /// No description provided for @historyIndexingSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking dates in Sent'**
+  String get historyIndexingSent;
+
+  /// No description provided for @historyImportingSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing sent mail'**
+  String get historyImportingSent;
+
+  /// No description provided for @historyWindowComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished this history window'**
+  String get historyWindowComplete;
+
+  /// No description provided for @historyInboxCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox checked {n} of up to {limit}'**
+  String historyInboxCount(int n, int limit);
+
+  /// No description provided for @historySentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent checked {n} of {total}'**
+  String historySentCount(int n, int total);
+
+  /// No description provided for @historySentSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent since {date}'**
+  String historySentSince(String date);
+
+  /// No description provided for @historyAddedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 message imported} other{{n} messages imported}}'**
+  String historyAddedCount(int n);
+
+  /// No description provided for @historyUnplacedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not place in a conversation: {n}'**
+  String historyUnplacedCount(int n);
 
   /// No description provided for @historyImportTitle.
   ///
@@ -10244,7 +10328,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyImportLimit.
   ///
   /// In en, this message translates to:
-  /// **'Check up to'**
+  /// **'Messages per import'**
   String get historyImportLimit;
 
   /// No description provided for @historyImportUnavailable.
@@ -15915,7 +15999,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppLoadOlderConversationsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Import the next 200 archived messages to discover older chats. Attachment files are not downloaded.'**
+  /// **'Includes older direct messages you sent and received. Attachment files are not downloaded.'**
   String get linkedXmppLoadOlderConversationsDescription;
 
   /// No description provided for @linkedXmppOlderConversationsExhausted.

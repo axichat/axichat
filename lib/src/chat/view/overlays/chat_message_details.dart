@@ -131,7 +131,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 'Message ${message.stanzaID} has no sender identity.',
               );
             }
-            final senderAddress = resolvedSenderAddress.trim();
+            final originalFrom =
+                message.pseudoMessageData?['emailOriginalFrom'];
+            final senderAddress =
+                originalFrom is String && message.isEmailBacked
+                ? originalFrom
+                : resolvedSenderAddress.trim();
             final hideSenderAddress =
                 state.chat?.isAxichatWelcomeThread == true;
             final String? rawHeaders = deltaMessageId == null

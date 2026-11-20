@@ -62,9 +62,11 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
         final toaster = ShadToaster.maybeOf(context);
         final failure = state.failure;
         if (failure != null) {
-          toaster?.show(
-            FeedbackToast.error(message: failure.label(context.l10n)),
-          );
+          if (_mode == _LinkedXmppAccountsPageMode.list) {
+            toaster?.show(
+              FeedbackToast.error(message: failure.label(context.l10n)),
+            );
+          }
           return;
         }
         final warning = state.warning;
@@ -453,6 +455,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     try {
       final success = _creatingAccount
           ? await context.read<LinkedXmppAccountsCubit>().addAccount(
+              correctingAccountJid: widget.account?.accountJid,
               accountJid: _operationAccountJid,
               password: _passwordController.text,
               rememberPassword: _rememberPassword,
@@ -745,30 +748,23 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               thickness: context.borderSide.width,
               color: context.borderSide.color,
             ),
-            Text(
-              context.l10n.linkedXmppLoadOlderConversationsDescription,
-              style: context.textTheme.muted,
-            ),
             if (widget.state.olderConversationsExhausted(account.accountJid))
               Text(
                 context.l10n.linkedXmppOlderConversationsExhausted,
-                style: context.textTheme.small,
+                style: context.textTheme.supporting,
               )
             else
-              AxiButton.outline(
-                loading: widget.state.operationIsFor(
-                  LinkedXmppAccountOperation.loadingOlderConversations,
-                  account.accountJid,
+              AxiListButton(
+                leading: Icon(
+                  LucideIcons.history,
+                  size: sizing.menuItemIconSize,
                 ),
-                widthBehavior: AxiButtonWidth.expand,
-                onPressed:
-                    widget.state.busy ||
-                        !widget.state.canLoadOlderConversations(
-                          account.accountJid,
-                        )
-                    ? null
-                    : _loadOlderConversations,
-                child: Text(context.l10n.linkedXmppLoadOlderConversations),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: sizing.menuItemIconSize,
+                ),
+                onPressed: widget.state.busy ? null : _loadOlderConversations,
+                child: Text(context.l10n.historyImportTitle),
               ),
             Wrap(
               alignment: WrapAlignment.end,

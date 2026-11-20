@@ -170,6 +170,7 @@ struct _NativeOperation {
     resource: _NativeOperationResource,
     kind: i32,
     argument: u64,
+    request: Option<String>,
     cancellation: Arc<_NativeOperationCancellation>,
 }
 
@@ -194,6 +195,7 @@ fn _prepare_native_operation(
     resource: _NativeOperationResource,
     kind: i32,
     argument: u64,
+    request: Option<String>,
 ) -> u64 {
     let id = {
         let mut operations = _NATIVE_OPERATIONS
@@ -233,6 +235,7 @@ fn _prepare_native_operation(
             resource,
             kind,
             argument,
+            request,
             cancellation,
         },
     );
@@ -267,6 +270,27 @@ pub unsafe extern "C" fn axichat_dc_context_prepare_operation(
         _NativeOperationResource::Context(context_ref.clone()),
         kind,
         argument,
+        None,
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_prepare_mailbox_history(
+    context: *mut dc_context_t,
+    request: *const c_char,
+) -> u64 {
+    let (Some(ctx), Some(request)) = (context.as_ref(), _c_string_arg(request)) else {
+        return 0;
+    };
+    if request.len() > 65536 {
+        return 0;
+    }
+    _prepare_native_operation(
+        context as usize,
+        _NativeOperationResource::Context(ctx.clone()),
+        8,
+        0,
+        Some(request),
     )
 }
 
@@ -290,6 +314,7 @@ pub unsafe extern "C" fn axichat_dc_accounts_prepare_operation(
         _NativeOperationResource::Accounts(std::ops::Deref::deref(accounts_ref).clone()),
         kind,
         argument,
+        None,
     )
 }
 
@@ -381,6 +406,18 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                     _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
                 };
                 if fetched { "1" } else { "0" }.to_string()
+            }
+            (_NativeOperationResource::Context(context), 8) => {
+                let Some(request) = operation.request.as_deref() else {
+                    return "Missing mailbox request".to_string();
+                };
+                tokio::select! {
+                    biased;
+                    _ = cancellation.signal.notified() => "Canceled".to_string(),
+                    result = deltachat_core::mailbox_history_page(context, request) =>
+                        match result { Ok(page) => page.to_string(), Err(err) => format!("Mailbox history failed: {err:#}") },
+                    _ = tokio::time::sleep(Duration::from_secs(90)) => "Mailbox history timed out".to_string(),
+                }
             }
             (_NativeOperationResource::Context(context), 7) => {
                 tokio::select! {
@@ -1761,6 +1798,19 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
         Ok((headers, _)) => headers,
         Err(_) => return ptr::null_mut(),
     };
+    let mut from_headers = parsed
+        .iter()
+        .filter(|header| header.get_key_ref().eq_ignore_ascii_case("from"));
+    let sender = match (from_headers.next(), from_headers.next()) {
+        (Some(header), None) => mailbox_addresses(header).and_then(|mut addresses| {
+            if addresses.len() == 1 {
+                addresses.pop()
+            } else {
+                None
+            }
+        }),
+        _ => None,
+    };
     let mut to = Vec::new();
     let mut cc = Vec::new();
     for header in parsed {
@@ -1774,7 +1824,7 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
             None => return ptr::null_mut(),
         }
     }
-    _string_to_c(json!({ "to": to, "cc": cc }).to_string())
+    _string_to_c(json!({ "to": to, "cc": cc, "from": sender }).to_string())
 }
 
 #[no_mangle]
@@ -2326,6 +2376,7 @@ mod tests {
             json!(["+alice+shop@axi.im", "+001234+shop@axi.im"])
         );
         assert_eq!(result["cc"], json!(["alice+shop@axi.im"]));
+        assert_eq!(result["from"], json!("sender@example.org"));
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();
     }
@@ -2461,6 +2512,13 @@ mod tests {
         .unwrap();
         let recipients = fixture_original_recipients(&context, id).unwrap();
         assert_eq!(recipients["to"], json!(["+alice+shop@axi.im"]));
+        _block_on(context.sql().execute(
+            "UPDATE msgs SET param='', mime_headers=?, mime_compressed=0 WHERE id=?",
+            (b"From: one@example.org\r\nFrom: two@example.org\r\nTo: friend@example.org\r\n\r\nBody.".as_slice(), id),
+        )).unwrap();
+        let ambiguous = fixture_original_recipients(&context, id).unwrap();
+        assert!(ambiguous["from"].is_null());
+        assert_eq!(ambiguous["to"], json!(["friend@example.org"]));
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();
     }

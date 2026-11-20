@@ -7,6 +7,7 @@ import 'package:axichat/src/common/hosted_endpoint_config.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:ui';
 
 import 'package:archive/archive_io.dart';
@@ -72,6 +73,8 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
 
 export 'package:axichat/src/email/models/email_submission_result.dart';
+
+part 'package:axichat/src/email/service/mailbox_history.dart';
 
 enum _EmailSyncSource {
   unknown,
@@ -2991,7 +2994,7 @@ class EmailService {
   ) async {
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     if (principalAddress == null) return EmailSendingAvailability.unavailable;
-    final chat = await _storedDirectChat(chatId: chatId);
+    final chat = await _storedConversationForEmail(chatId);
     if (!chat.defaultTransport.isEmail &&
         !chat.supportsEmailOutboundOverrideForDomain(
           addressDomainPart(principalAddress),
@@ -3030,6 +3033,8 @@ class EmailService {
       try {
         operation.check();
         await action(operation);
+      } on SqliteException {
+        throw ExternalEmailAccountFailure.storage;
       } on EmailDeltaWorkerRuntimeException {
         throw ExternalEmailAccountFailure.unavailable;
       } on FileSystemException {
@@ -3065,6 +3070,7 @@ class EmailService {
 
   Future<void> connectExternalAccount({
     required String address,
+    String? correctingAddress,
     required String appPassword,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
@@ -3107,8 +3113,14 @@ class EmailService {
       if (_externalAccounts.accountFor(normalizedAddress) != null) {
         throw ExternalEmailAccountFailure.duplicate;
       }
+      final original =
+          correctingAddress != null &&
+              !sameNormalizedAddressValue(correctingAddress, normalizedAddress)
+          ? await _externalAccountBinding(correctingAddress)
+          : null;
       operation.check();
       final transport = _transport;
+      var committed = false;
       try {
         final accountId = await _runAccountMutation(() async {
           operation.check();
@@ -3137,6 +3149,13 @@ class EmailService {
               accountId: createdAccountId,
               resetProjection: true,
             );
+            if (original != null) {
+              await transport.setCoreConfig(
+                key: ExternalEmailProvider.correctionSourceConfigKey,
+                value: jsonEncode([original.deltaAccountId, original.address]),
+                accountId: createdAccountId,
+              );
+            }
             await transport.setCoreConfig(
               key: ExternalEmailProvider.pendingLinkConfigKey,
               value: '',
@@ -3147,6 +3166,12 @@ class EmailService {
             await _rollbackExternalDeltaAccount(transport, createdAccountId);
             rethrow;
           } on DeltaSafeException {
+            await _rollbackExternalDeltaAccount(transport, createdAccountId);
+            rethrow;
+          } on EmailDeltaWorkerRuntimeException {
+            await _rollbackExternalDeltaAccount(transport, createdAccountId);
+            rethrow;
+          } on SqliteException {
             await _rollbackExternalDeltaAccount(transport, createdAccountId);
             rethrow;
           } on EmailProvisioningException {
@@ -3161,6 +3186,7 @@ class EmailService {
         )) {
           throw ExternalEmailAccountFailure.unavailable;
         }
+        committed = true;
         _externalAccountsRequiringAuthentication.remove(normalizedAddress);
         await _refreshStartupChatlistSnapshot(accountId: accountId);
         _scheduleExistingHistoryImportForAccount(
@@ -3177,7 +3203,27 @@ class EmailService {
           scope: scope,
           principalAddress: principalAddress,
         )) {
-          await _refreshExternalAccountsSnapshot();
+          try {
+            await _refreshExternalAccountsSnapshot();
+          } on DeltaSafeException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          } on EmailDeltaWorkerRuntimeException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          } on SqliteException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          } on PlatformException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          } on FileSystemException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          } on EmailProvisioningException catch (error) {
+            if (!committed) rethrow;
+            _log.fine('Refresh after linking', error);
+          }
         }
       }
     }, onTimeout: onTimeout);
@@ -3726,6 +3772,63 @@ class EmailService {
     _syncMsgsConfigKey: '0',
   };
 
+  Future<String?> _finishExternalAddressCorrection(
+    int accountId,
+    String address,
+    bool Function() current,
+  ) async {
+    final raw = await _transport.getCoreConfig(
+      ExternalEmailProvider.correctionSourceConfigKey,
+      accountId: accountId,
+    );
+    if (raw == null || raw.isEmpty || !current()) return null;
+    final value = jsonDecode(raw);
+    if (value case [final int oldId, final String oldAddress]) {
+      if (oldId == accountId ||
+          oldId == principalDeltaAccountId ||
+          validatedEmailAddress(oldAddress) != oldAddress ||
+          oldAddress == address) {
+        return null;
+      }
+      if (!(await _transport.accountIds()).contains(oldId) || !current()) {
+        return null;
+      }
+      if (await _validatedDeltaAccountAddress(oldId) != oldAddress ||
+          await _transport.isConfigured(accountId: oldId) ||
+          (await _transport.getCoreConfig(
+                'configured_addr',
+                accountId: oldId,
+              ))?.isNotEmpty ==
+              true ||
+          await (await _databaseBuilder()).hasAccountConversations(
+            oldAddress,
+            MessageTransport.email,
+          ) ||
+          (await _transport.messageIdsAfter(
+            afterId: 0,
+            limit: 1,
+            accountId: oldId,
+          )).isNotEmpty ||
+          !current()) {
+        return null;
+      }
+      await _transport.setCoreConfig(
+        key: ExternalEmailProvider.correctedLinkConfigKey,
+        value: address,
+        accountId: oldId,
+      );
+      if (current()) {
+        await _transport.setCoreConfig(
+          key: ExternalEmailProvider.correctionSourceConfigKey,
+          value: '',
+          accountId: accountId,
+        );
+      }
+      return oldAddress;
+    }
+    throw const FormatException('Invalid address correction reference');
+  }
+
   Future<void> _refreshExternalAccountsSnapshot() async {
     if (_databasePrefix == null || _databasePassphrase == null) {
       _externalAccountsRequiringAuthentication.clear();
@@ -3743,6 +3846,7 @@ class EmailService {
       generation: generation,
     );
     final coreAddresses = <String>{};
+    final retired = <String>{};
     final settingsByAddress = <String, ExternalEmailSettings>{};
     final statusByAddress = <String, ExternalEmailAccountStatus>{};
     final requiringAuthentication = <String>{};
@@ -3760,6 +3864,13 @@ class EmailService {
                 accountId: accountId,
               ) ==
               '1') {
+            return;
+          }
+          if ((await _transport.getCoreConfig(
+                ExternalEmailProvider.correctedLinkConfigKey,
+                accountId: accountId,
+              ))?.isNotEmpty ==
+              true) {
             return;
           }
           final address = await _validatedDeltaAccountAddress(accountId);
@@ -3780,6 +3891,24 @@ class EmailService {
             }
           }
           if (sameNormalizedAddressValue(address, principalAddress)) return;
+          if (configured) {
+            try {
+              final old = await _finishExternalAddressCorrection(
+                accountId,
+                address,
+                isCurrent,
+              );
+              if (old != null) retired.add(old);
+            } on DeltaSafeException catch (error) {
+              _log.fine('Address correction pending', error);
+            } on EmailDeltaWorkerRuntimeException catch (error) {
+              _log.fine('Address correction pending', error);
+            } on EmailProvisioningException catch (error) {
+              _log.fine('Address correction pending', error);
+            } on SqliteException catch (error) {
+              _log.fine('Address correction pending', error);
+            }
+          }
           settingsByAddress[address] = await _readExternalEmailSettings(
             accountId,
           );
@@ -3807,6 +3936,7 @@ class EmailService {
       );
     }
     if (!isCurrent()) return;
+    coreAddresses.removeAll(retired);
     _externalAccountsRequiringAuthentication
       ..addAll(requiringAuthentication)
       ..removeWhere((address) => !coreAddresses.contains(address));
@@ -4832,6 +4962,7 @@ class EmailService {
     );
     await _transport.start();
     _runtimePhase = _EmailRuntimePhase.running;
+    _scheduleSentPoll(Duration.zero);
     _startImapSyncLoop();
   }
 
@@ -5830,7 +5961,16 @@ class EmailService {
           );
         }
       } else if (stored.chatId != record.localChatId) {
-        throw const EmailServiceMissingRecipientMetadataException();
+        final group = await db.emailGroupForShareOriginator(
+          record.accountId,
+          record.messageId,
+        );
+        if (group == null ||
+            group.chatId != stored.chatId ||
+            !sameNormalizedAddressValue(group.accountJid, chat.accountJid) ||
+            stored.deltaChatId != record.chatId) {
+          throw const EmailServiceMissingRecipientMetadataException();
+        }
       }
     }
     final shareId = record.shareId;
@@ -6394,6 +6534,7 @@ class EmailService {
     await _ensureReady();
     final db = await _databaseBuilder();
     final String? accountAddress;
+    Chat? sourceGroup;
     switch (source) {
       case ChosenSendAccount(:final accountJid):
         accountAddress = normalizedAddressValue(accountJid);
@@ -6403,6 +6544,9 @@ class EmailService {
           throw const EmailProvisioningAccountUnavailableException();
         }
         accountAddress = normalizedAddressValue(chat.accountJid);
+        if (chat.type == ChatType.emailGroup) {
+          sourceGroup = _requireEmailGroup(chat);
+        }
     }
     if (accountAddress == null || !canSendFromAddress(accountAddress)) {
       throw const EmailProvisioningAccountUnavailableException();
@@ -6490,7 +6634,30 @@ class EmailService {
       chats: targetChatsByJid.values,
       existingParticipants: existingParticipants,
     );
+    final selectedAddresses = targetChatsByJid.values
+        .map((chat) => validatedEmailAddress(chat.peerJid))
+        .toSet();
+    final group = sourceGroup;
+    final String? groupChatId;
+    if (existingShare != null) {
+      groupChatId = existingShare.sourceGroupChatId;
+      if (groupChatId != null &&
+          (group == null ||
+              group.chatId != groupChatId ||
+              !selectedAddresses.every(group.emailParticipants.contains))) {
+        throw const EmailServiceMissingRecipientMetadataException();
+      }
+    } else {
+      groupChatId =
+          group != null &&
+              resolution.unresolved.isEmpty &&
+              selectedAddresses.length == group.emailParticipants.length &&
+              selectedAddresses.containsAll(group.emailParticipants)
+          ? group.chatId
+          : null;
+    }
     final shareRecord = MessageShareData(
+      sourceGroupChatId: groupChatId,
       shareId: effectiveShareId,
       originatorDcAccountId: existingShare?.originatorDcAccountId,
       originatorDcMsgId: existingShare?.originatorDcMsgId,
@@ -7379,6 +7546,7 @@ class EmailService {
     );
     final notifyWatch = Stopwatch()..start();
     await _notifyTransportNetworkAvailable();
+    _scheduleSentPoll(Duration.zero);
     _traceEmailOperation(
       'email.networkAvailable.notifyTransport',
       'end',
@@ -8233,163 +8401,64 @@ class EmailService {
     await importInboxHistory(address, HistoryImports.defaultLimit);
   }
 
-  Future<void> importInboxHistory(String address, int limit) {
-    final scope = _activeCredentialScope;
-    if (scope == null) throw const HistoryImportUnavailable();
+  Future<void> importInboxHistory(
+    String address,
+    int limit, {
+    String? sentFolder,
+    String? confirmAlias,
+    bool chooseSentFolder = false,
+  }) => _runMailboxImport(
+    address,
+    limit,
+    sentFolder: sentFolder,
+    confirmAlias: confirmAlias,
+    chooseSentFolder: chooseSentFolder,
+  );
+
+  Future<void> syncNewSentMail(String address) =>
+      _runMailboxImport(address, HistoryImports.defaultLimit, live: true);
+
+  Timer? _sentPollTimer;
+
+  void _scheduleSentPoll(Duration delay) {
+    _sentPollTimer?.cancel();
     final epoch = _existingHistoryImportSessionOperationId;
-    Future<(_EmailAccountBinding, int)> bind() async {
-      final account = await _accountBindingForAddress(address);
-      return (
-        account,
-        _existingHistoryImportAccountOperationId(account.deltaAccountId),
-      );
-    }
-
-    late final binding = bind();
-    var remaining = limit;
-    final source = HistorySource(MessageTransport.email, address);
-    return historyImports.import(
-      source: source,
-      limit: limit,
-      pageSize: 25,
-      fetch: (size, saving) async {
-        try {
-          final (account, operationId) = await binding;
-          final id = account.deltaAccountId;
-          void check() {
-            if (!_isExistingHistoryImportAccountCurrent(
-              scope: scope,
-              sessionOperationId: epoch,
+    _sentPollTimer = Timer(delay, () async {
+      bool current() =>
+          hasActiveSession &&
+          epoch == _existingHistoryImportSessionOperationId &&
+          !_blocksRuntimeReentry;
+      try {
+        if (!current()) return;
+        final ids = _usableDeltaAccountIds(await _transport.accountIds());
+        if (!current()) return;
+        await Future.wait([
+          for (final id in ids)
+            _runLinkedAccountFailureIsolated(
               accountId: id,
-              accountOperationId: operationId,
-            )) {
-              throw const HistoryImportUnavailable();
-            }
-          }
-
-          check();
-          await _requireDeltaDownloadLimit(accountIds: [id]);
-          await _transport.setCoreConfig(
-            key: _showEmailsConfigKey,
-            value: _showEmailsAllValue,
-            accountId: id,
-          );
-          check();
-          final raw = await _transport.fetchInboxHistoryPage(
-            accountId: id,
-            limit: size,
-          );
-          final page = jsonDecode(raw);
-          if (page case {
-            'messages': final List<dynamic> messages,
-            'complete': final bool complete,
-            'cursor': [String _, int _, int _],
-          } when messages.length <= size) {
-            check();
-            return await _trackAppDatabaseOperation(() async {
-              final db = await _databaseBuilder();
-              final consumer = _deltaConsumerForAccount(id);
-              final touched = <String>{};
-              var checked = 0;
-              var added = 0;
-              saving(checked, added);
-              for (final envelope in messages) {
-                check();
-                if (envelope is! List ||
-                    envelope.any((item) => item is! int || item <= 0)) {
-                  throw const FormatException(
-                    'Invalid Inbox message identifiers',
-                  );
+              operation: 'check new sent mail',
+              body: () async {
+                if (!await _transport.isConfigured(accountId: id)) return;
+                final address = await _validatedDeltaAccountAddress(id);
+                if (!current()) return;
+                try {
+                  await syncNewSentMail(address);
+                } on HistoryImportUnavailable {
+                  _log.fine('Sent folder check interrupted');
                 }
-                var inserted = false;
-                for (final nativeId in envelope.cast<int>()) {
-                  final result = await consumer.hydrateMessage(
-                    nativeId,
-                    deferRfc822BodyContent: true,
-                  );
-                  check();
-                  if (result == null) throw const HistoryImportUnavailable();
-                  final chatId = result.chatId;
-                  if (chatId != null &&
-                      result.affectsUserChat &&
-                      !touched.contains(chatId)) {
-                    if ((await db.getMessagesByDeltaIds([
-                      nativeId,
-                    ], deltaAccountId: id)).isEmpty) {
-                      continue;
-                    }
-                    touched.add(chatId);
-                    final chat = await db.getChat(chatId);
-                    if (chat == null ||
-                        chat.transport != MessageTransport.email ||
-                        !sameNormalizedAddressValue(
-                          chat.accountJid,
-                          account.address,
-                        )) {
-                      throw const HistoryImportUnavailable();
-                    }
-                    await db.updateChat(
-                      chatId: chatId,
-                      changes: const ChatsCompanion(
-                        providerInboxHistory: Value(true),
-                      ),
-                    );
-                  }
-                  if (result.saveResult?.change == MessageSaveChange.inserted) {
-                    inserted = true;
-                  }
-                }
-                if (inserted) added++;
-                checked++;
-                saving(checked, added);
-              }
-              for (final chatId in touched) {
-                check();
-                await db.repairChatSummaryFromMessages(chatId);
-              }
-              check();
-              const cursorKey = 'ui.axichat.inbox_history_cursor';
-              final cursor = jsonEncode(page['cursor']);
-              await _transport.setCoreConfig(
-                key: cursorKey,
-                value: cursor,
-                accountId: id,
-              );
-              if (await _transport.getCoreConfig(cursorKey, accountId: id) !=
-                  cursor) {
-                throw const HistoryImportUnavailable();
-              }
-              check();
-              remaining -= checked;
-              if (complete || remaining == 0) {
-                await _completeExistingHistoryImport(
-                  scope: scope,
-                  accountIds: [id],
-                  source: _EmailSyncSource.bootstrapComplete,
-                  updatePrompt: id == principalDeltaAccountId,
-                );
-              }
-              return HistoryPage(checked, added, complete);
-            });
-          }
-          throw const FormatException('Invalid Inbox history response');
-        } on EmailProvisioningException {
-          throw const HistoryImportUnavailable();
-        } on DeltaSafeException {
-          throw const HistoryImportUnavailable();
-        } on EmailServiceException {
-          throw const HistoryImportUnavailable();
-        } on EmailDeltaWorkerRuntimeException {
-          throw const HistoryImportUnavailable();
-        } on DeltaChatException {
-          throw const HistoryImportUnavailable();
-        } on FormatException {
-          throw const HistoryImportUnavailable();
-        } on SqliteException {
-          throw const HistoryImportUnavailable();
-        }
-      },
-    );
+              },
+            ),
+        ]);
+      } on DeltaSafeException catch (error) {
+        _log.fine('Checking Sent mail', error);
+      } on EmailDeltaWorkerRuntimeException catch (error) {
+        _log.fine('Checking Sent mail', error);
+      } on EmailProvisioningException catch (error) {
+        _log.fine('Checking Sent mail', error);
+      } finally {
+        if (current()) _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
+      }
+    });
   }
 
   void _scheduleExistingHistoryImportForAccount(
@@ -8440,16 +8509,6 @@ class EmailService {
       try {
         final address = await _validatedDeltaAccountAddress(accountId);
         final scope = _requireActiveScope();
-        if (!_isExistingHistoryImportSessionCurrent(
-          scope: scope,
-          sessionOperationId: sessionOperationId,
-        )) {
-          return;
-        }
-        await _deleteExistingHistoryImportJournal(
-          scope: scope,
-          accountId: accountId,
-        );
         if (!_isExistingHistoryImportSessionCurrent(
           scope: scope,
           sessionOperationId: sessionOperationId,
@@ -8508,6 +8567,7 @@ class EmailService {
   }
 
   void _cancelExistingHistoryImports() {
+    _sentPollTimer?.cancel();
     historyImports.clear();
     _initialInboxAttempts.clear();
     _existingHistoryImportSessionOperationId += 1;
@@ -10354,7 +10414,7 @@ class EmailService {
         return null;
       }
     }
-    if (chat.spam) {
+    if (chat.spam || chat.emailGroupPlacement != EmailGroupPlacement.shared) {
       return null;
     }
     final notificationBehavior = chat.effectiveNotificationBehavior;
@@ -12827,9 +12887,38 @@ class EmailService {
     return chat;
   }
 
-  Future<Chat> _storedDirectChat({required String chatId}) async {
+  Future<Chat> _storedConversationForEmail(String chatId) async {
     final db = await _databaseBuilder();
     final chat = await db.getChat(chatId);
+    if (chat != null && chat.type == ChatType.emailGroup) {
+      return _requireEmailGroup(chat);
+    }
+    return _requireDirectChat(chat);
+  }
+
+  Chat _requireEmailGroup(Chat chat) {
+    final owner = validatedEmailAddress(chat.accountJid);
+    final participants = chat.emailParticipants.toSet();
+    if (!chat.defaultTransport.isEmail ||
+        owner == null ||
+        chat.peerJid != null ||
+        participants.length < 2 ||
+        participants.length != chat.emailParticipants.length ||
+        participants.contains(owner) ||
+        participants.any(
+          (address) => validatedEmailAddress(address) != address,
+        )) {
+      throw const EmailServiceMissingRecipientMetadataException();
+    }
+    return chat;
+  }
+
+  Future<Chat> _storedDirectChat({required String chatId}) async {
+    final db = await _databaseBuilder();
+    return _requireDirectChat(await db.getChat(chatId));
+  }
+
+  Chat _requireDirectChat(Chat? chat) {
     if (chat == null) {
       throw StateError('Chat does not exist.');
     }
@@ -12866,6 +12955,13 @@ class EmailService {
         storedMessage.isEmailBacked != candidate.isEmailBacked) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
     }
+    final db = await _databaseBuilder();
+    final owner = await db.getChat(storedMessage.chatId);
+    if (owner != null &&
+        owner.type == ChatType.emailGroup &&
+        storedMessage.isEmailBacked) {
+      return (chat: _requireEmailGroup(owner), message: storedMessage);
+    }
     final chat = await _storedEmailOutboundChat(chatId: storedMessage.chatId);
     return (chat: chat, message: storedMessage);
   }
@@ -12900,9 +12996,11 @@ class EmailService {
     required Chat sourceChat,
   }) {
     if (targetChat.type == ChatType.chat &&
-        sourceChat.type == ChatType.chat &&
+        (sourceChat.type == ChatType.chat ||
+            sourceChat.type == ChatType.emailGroup) &&
         normalizedAddressValue(targetChat.peerJid) != null &&
-        normalizedAddressValue(sourceChat.peerJid) != null &&
+        (sourceChat.type == ChatType.emailGroup ||
+            normalizedAddressValue(sourceChat.peerJid) != null) &&
         sameNormalizedAddressValue(
           targetChat.accountJid,
           sourceChat.accountJid,
@@ -13114,6 +13212,13 @@ class EmailService {
       }
       final String accountAddress;
       try {
+        if ((await _transport.getCoreConfig(
+              ExternalEmailProvider.correctedLinkConfigKey,
+              accountId: accountId,
+            ))?.isNotEmpty ==
+            true) {
+          continue;
+        }
         accountAddress = await _validatedDeltaAccountAddress(accountId);
       } on EmailProvisioningException {
         continue;
@@ -13882,7 +13987,12 @@ class EmailService {
         chatId,
         accountId: deltaAccountId,
       );
-      if (_deltaDirectChatMatches(remote, chatId, resolvedChat.peerJid)) {
+      if (_deltaDirectChatMatches(remote, chatId, resolvedChat.peerJid) &&
+          !await (await _databaseBuilder()).nativeChatHasOtherConversations(
+            deltaAccountId,
+            chatId,
+            resolvedChat.chatId,
+          )) {
         directChatIds.add(chatId);
       }
     }
@@ -14108,8 +14218,9 @@ class EmailService {
           return;
         }
         final Chat resolvedChat = await _trackAppDatabaseOperation(
-          () => _storedDirectChat(chatId: chatId),
+          () => _storedConversationForEmail(chatId),
         );
+        if (resolvedChat.type == ChatType.emailGroup) return;
         final account = await _accountBindingForChat(resolvedChat);
         if (_blocksRuntimeReentry ||
             _activeCredentialScope != credentialScope) {
@@ -14247,6 +14358,7 @@ class EmailService {
                   final enabled =
                       sendReadReceipts &&
                       !chat.isMessageRequest &&
+                      chat.emailGroupPlacement == EmailGroupPlacement.shared &&
                       !chat.spam &&
                       !message.providerSpam;
                   groups
@@ -14340,7 +14452,7 @@ class EmailService {
     }
     final owningChat = chat;
     if (owningChat == null) {
-      return transportAccountJid;
+      return null;
     }
     final chatAccountJid = normalizedAddressValue(owningChat.accountJid);
     if (chatAccountJid == null ||
@@ -14361,6 +14473,9 @@ class EmailService {
         message: message,
       );
       for (final candidate in message.selectedEmailParts(messageCandidates)) {
+        if (candidate.chatId != message.chatId) {
+          continue;
+        }
         final deltaId = candidate.deltaMsgId;
         final deltaAccountId = candidate.deltaAccountId;
         if (deltaId == null || deltaAccountId == null) {
@@ -16950,6 +17065,7 @@ class EmailService {
     }
     final String? headers;
     final bool sentByAccount;
+    final int accountId;
     try {
       await _ensureReady();
       final native = await _validatedActiveDeltaMessage(
@@ -16966,6 +17082,7 @@ class EmailService {
         throw const FormatException('Reply account does not own the message.');
       }
       sentByAccount = native.message.isOutgoing;
+      accountId = native.accountId;
       headers = await _transport.getMessageReplyHeaders(
         native.message.id,
         accountId: native.accountId,
@@ -16987,6 +17104,13 @@ class EmailService {
       replyAll: replyAll,
       sentByAccount: sentByAccount,
       accountJid: accountJid,
+      copiedAliases:
+          replyAll && !sentByAccount && source.chat.type == ChatType.chat
+          ? await (await _databaseBuilder()).confirmedHistoryAliases(
+              accountId,
+              accountJid,
+            )
+          : const [],
     );
   }
 

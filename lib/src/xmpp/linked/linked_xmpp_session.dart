@@ -133,6 +133,9 @@ final class _LinkedXmppSession {
 
   bool get canQueryArchive => outboundConnection != null && _archiveAvailable;
 
+  bool get canImportHistory =>
+      canQueryArchive && _archiveStartedEpoch == _negotiatedStreamEpoch;
+
   Future<void> retireOwnEncryptionDevice() async {
     if (_phase == _LinkedXmppSessionPhase.idle) {
       await _connect();
@@ -680,7 +683,11 @@ final class _LinkedXmppSession {
     fireAndForget(
       () => _archiveOperations.run(() async {
         if (_isCurrentStream(streamEpoch)) {
-          await _syncArchive(manager, streamEpoch: streamEpoch);
+          await _syncArchive(
+            manager,
+            streamEpoch: streamEpoch,
+            seenCursors: <String>{},
+          );
         }
       }),
       operationName: 'LinkedXmppSession.archiveCatchUp',
@@ -717,9 +724,35 @@ final class _LinkedXmppSession {
     }
   }
 
+  Future<void> retryInitialArchive(int limit) =>
+      _archiveOperations.run(() async {
+        final epoch = _negotiatedStreamEpoch;
+        final manager = outboundConnection?.getManagerById<mox.MAMManager>(
+          mox.mamManager,
+        );
+        if (!canQueryArchive || manager == null) {
+          throw const HistoryImportUnavailable();
+        }
+        final saved = await database.getLinkedXmppMamSyncState(
+          principalJid: principalJid,
+          accountJid: account.accountJid,
+        );
+        if (!_isCurrentStream(epoch)) throw const HistoryImportUnavailable();
+        if (saved?.phase.needsRecentWindow == false) return;
+        await _ensureArchiveBlocklist();
+        await _syncArchive(
+          manager,
+          streamEpoch: epoch,
+          initialLimit: limit,
+          seenCursors: <String>{},
+        );
+      });
+
   Future<void> _syncArchive(
     mox.MAMManager manager, {
     required int streamEpoch,
+    required Set<String> seenCursors,
+    int initialLimit = _recentWindowPageSize,
   }) async {
     final storedState = await database.getLinkedXmppMamSyncState(
       principalJid: principalJid,
@@ -745,7 +778,7 @@ final class _LinkedXmppSession {
       _accountDiscoveryUsedCursors.clear();
       await historyImports.import(
         source: HistorySource(MessageTransport.xmpp, account.accountJid),
-        limit: _recentWindowPageSize,
+        limit: initialLimit,
         fetch: (size, saving) async {
           final recentWindow = await _queryArchivePage(
             manager: manager,
@@ -771,7 +804,7 @@ final class _LinkedXmppSession {
               (!recentWindow.hasMessages ||
                   beforeCursor == null ||
                   beforeCursor.isEmpty ||
-                  !_accountDiscoveryUsedCursors.add(beforeCursor))) {
+                  _accountDiscoveryUsedCursors.contains(beforeCursor))) {
             throw const LinkedXmppAccountException(
               LinkedXmppAccountFailure.archive,
             );
@@ -793,6 +826,9 @@ final class _LinkedXmppSession {
             updatedAt: DateTime.timestamp(),
           );
           await _saveMamSyncState(state);
+          if (!recentPage.complete) {
+            _accountDiscoveryUsedCursors.add(beforeCursor!);
+          }
           return HistoryPage(
             recentPage.checked,
             recentPage.added,
@@ -804,7 +840,6 @@ final class _LinkedXmppSession {
     }
 
     var cursor = state.catchUpCursor?.trim();
-    final seenCursors = <String>{};
     if (cursor != null && cursor.isNotEmpty) {
       seenCursors.add(cursor);
     }
@@ -873,7 +908,11 @@ final class _LinkedXmppSession {
         fireAndForget(
           () => _archiveOperations.run(() async {
             if (_isCurrentStream(streamEpoch)) {
-              await _syncArchive(manager, streamEpoch: streamEpoch);
+              await _syncArchive(
+                manager,
+                streamEpoch: streamEpoch,
+                seenCursors: seenCursors,
+              );
             }
           }),
           operationName: 'LinkedXmppSession.continueArchiveCatchUp',

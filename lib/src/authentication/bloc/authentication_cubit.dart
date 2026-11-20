@@ -685,6 +685,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<bool> connectExternalEmailAccount({
     required String address,
+    String? correctingAddress,
     required String appPassword,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
@@ -694,6 +695,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     operation: (emailService, normalizedAddress, onTimeout) =>
         emailService.connectExternalAccount(
           address: normalizedAddress,
+          correctingAddress: correctingAddress,
           appPassword: appPassword,
           settings: settings,
           outgoingPassword: outgoingPassword,

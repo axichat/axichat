@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
@@ -382,49 +381,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                     ],
                   ),
                 ),
-                Material(
-                  type: MaterialType.transparency,
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left:
-                            context.spacing.m +
-                            MediaQuery.viewPaddingOf(context).left,
-                        right:
-                            context.spacing.m +
-                            MediaQuery.viewPaddingOf(context).right,
-                        bottom:
-                            context.spacing.l +
-                            math.max(
-                              MediaQuery.viewInsetsOf(context).bottom,
-                              MediaQuery.viewPaddingOf(context).bottom,
-                            ),
-                      ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: context.sizing.menuMaxWidth,
-                        ),
-                        child: const SingleChildScrollView(
-                          primary: false,
-                          reverse: true,
-                          hitTestBehavior: HitTestBehavior.translucent,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              OperationOverlay(
-                                padding: EdgeInsets.zero,
-                                embeddedInScrollView: true,
-                              ),
-                              EmailHistoryImportOperationOverlay(inline: true),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                const MessageOperationOverlays(),
               ],
             );
           },

@@ -2562,7 +2562,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final emailService = _emailService;
     final availability =
         emailService != null &&
-            chat.type == ChatType.chat &&
+            (chat.type == ChatType.chat || chat.type == ChatType.emailGroup) &&
             (chat.supportsEmail ||
                 chat.supportsEmailOutboundOverrideForDomain(
                   addressDomainPart(state.emailSelfJid),

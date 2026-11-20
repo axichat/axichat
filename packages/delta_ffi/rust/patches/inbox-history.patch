@@ -1,195 +1,576 @@
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -292,6 +292,9 @@
+     /// True if account has subscribed to push notifications via IMAP.
+     pub(crate) push_subscribed: AtomicBool,
+
++    #[cfg(feature = "internals")]
++    pub(crate) history_session: Mutex<Option<(String, crate::imap::session::Session)>>,
++
+     /// TLS session resumption cache.
+     pub(crate) tls_session_store: TlsSessionStore,
+
+@@ -470,6 +473,8 @@
+             creation_time: tools::Time::now(),
+             last_error: parking_lot::RwLock::new("".to_string()),
+             migration_error: parking_lot::RwLock::new(None),
++            #[cfg(feature = "internals")]
++            history_session: Mutex::new(None),
+             debug_logging: std::sync::RwLock::new(None),
+             push_subscriber,
+             push_subscribed: AtomicBool::new(false),
+@@ -512,6 +517,8 @@
+     /// Stops the IO scheduler.
+     pub async fn stop_io(&self) {
+         self.scheduler.stop(self).await;
++        #[cfg(feature = "internals")]
++        self.history_session.lock().await.take();
+         if let Some(iroh) = self.iroh.write().await.take() {
+             // Close all QUIC connections.
+
 --- a/src/imap.rs
 +++ b/src/imap.rs
-@@ -860,6 +860,171 @@
+@@ -860,6 +860,466 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
 +}
 +
++#[derive(serde::Deserialize)]
++#[serde(tag = "mode", rename_all = "camelCase", deny_unknown_fields)]
++enum HistoryRead {
++    Folders,
++    Close,
++    Inbox {
++        limit: u32,
++        cursor: Option<(String, u32, u32)>,
++    },
++    Snapshot {
++        folder: String,
++    },
++    Index {
++        folder: String,
++        validity: u32,
++        before: u64,
++        after: u32,
++        upper: Option<u32>,
++    },
++    Sent {
++        folder: String,
++        validity: u32,
++        uids: Vec<u32>,
++        #[serde(default)]
++        aliases: Vec<String>,
++    },
++}
++
++
++
++async fn history_before(session: &mut Session, exists: u32, before: u64) -> Result<u32> {
++    let (mut low, mut high) = (0, exists);
++    while low < high {
++        let mid = low + (high - low).div_ceil(2);
++        let mut stream = session.fetch(mid.to_string(), "UID").await?;
++        let mut found = None;
++        while let Some(row) = stream.try_next().await? {
++            if row.message == mid {
++                found = row.uid;
++            }
++        }
++        if u64::from(found.context("mailbox changed while locating page")?) < before {
++            low = mid;
++        } else {
++            high = mid - 1;
++        }
++    }
++    Ok(low)
++}
++
++const HISTORY_HEADERS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-MICROSOFT-ORIGINAL-MESSAGE-ID FROM TO CC DATE SUBJECT)])";
++
++
++#[cfg(feature = "internals")]
++pub async fn mailbox_history_page(context: &Context, request: &str) -> Result<serde_json::Value> {
++    use serde_json::json;
++    let mut json = serde_json::from_str::<serde_json::Value>(request)?;
++    let lease = json.as_object_mut().context("invalid history request")?
++        .remove("lease").map(serde_json::from_value::<String>).transpose()?;
++    let request = serde_json::from_value::<HistoryRead>(json)?;
++    let mut cached = context.history_session.lock().await;
++    if matches!(request, HistoryRead::Close) {
++        if cached.as_ref().is_some_and(|(id, _)| Some(id) == lease.as_ref()) {
++            cached.take();
++        }
++        return Ok(json!({}));
++    }
++    let mut session = match cached.take() {
++        Some((id, session)) if Some(&id) == lease.as_ref() => session,
++        _ => {
++            let mut client = Imap::new_configured(context, async_channel::bounded(1).1).await?;
++            client.connect(context, false).await?
++        }
++    };
++    let result = read_history(context, request, &mut session).await;
++    if result.is_ok() {
++        if let Some(id) = lease {
++            *cached = Some((id, session));
++        }
++    }
++    result
++}
++
++#[cfg(feature = "internals")]
++async fn read_history(context: &Context, request: HistoryRead, session: &mut Session) -> Result<serde_json::Value> {
++    use serde_json::json;
++    let inbox = context
++        .get_config(Config::ConfiguredInboxFolder)
++        .await?
++        .context("missing Inbox")?;
++    if matches!(request, HistoryRead::Folders) {
++        let mut folders = Vec::new();
++        let mut designated = Vec::new();
++        for name in session.list_folders().await? {
++            let attrs = name.attributes();
++            if name.name().eq_ignore_ascii_case(&inbox)
++                || attrs.iter().any(|a| {
++                    matches!(
++                        a,
++                        NameAttribute::NoSelect
++                            | NameAttribute::Trash
++                            | NameAttribute::Junk
++                            | NameAttribute::All
++                            | NameAttribute::Drafts
++                            | NameAttribute::Flagged
++                    )
++                })
++            {
++                continue;
++            }
++            folders.push(name.name().to_owned());
++            if attrs.contains(&NameAttribute::Sent) {
++                designated.push(name.name().to_owned());
++            }
++        }
++        folders.sort();
++        folders.dedup();
++        designated.sort();
++        designated.dedup();
++        return Ok(json!({"folders":folders,"designated":designated}));
++    }
++    let folder = match &request {
++        HistoryRead::Inbox { .. } => &inbox,
++        HistoryRead::Snapshot { folder }
++        | HistoryRead::Index { folder, .. }
++        | HistoryRead::Sent { folder, .. } => {
++            ensure!(
++                !folder.is_empty() && !folder.eq_ignore_ascii_case(&inbox),
++                "invalid Sent folder"
++            );
++            folder
++        }
++        HistoryRead::Folders | HistoryRead::Close => unreachable!(),
++    };
++    let mailbox = match session.examine(folder).await {
++        Ok(mailbox) => mailbox,
++        Err(error) => {
++            if !matches!(request, HistoryRead::Inbox { .. })
++                && !session.list_folders().await?.iter().any(|entry| {
++                    entry.name() == folder && !entry.attributes().contains(&NameAttribute::NoSelect)
++                })
++            {
++                return Ok(json!({"missingFolder":true}));
++            }
++            return Err(error.into());
++        }
++    };
++    let validity = mailbox.uid_validity.context("missing UIDVALIDITY")?;
++    let next = mailbox.uid_next.context("missing UIDNEXT")?;
++    ensure!(validity > 0 && next > 0, "invalid mailbox generation");
++    let (before, after, limit, expected, materialize) = match &request {
++        HistoryRead::Snapshot { .. } => return Ok(json!({"validity":validity,"upper":next-1})),
++        HistoryRead::Inbox { cursor, limit } => {
++            ensure!((1..=200).contains(limit), "invalid Inbox allowance");
++            let before = match cursor {
++                Some((f, v, uid)) if f == folder && *v == validity => u64::from(*uid),
++                _ => u64::from(next),
++            };
++            (before, 0, *limit, validity, true)
++        }
++        HistoryRead::Index {
++            validity,
++            before,
++            after,
++            ..
++        } => (*before, *after, 200, *validity, false),
++        HistoryRead::Sent { validity, uids, .. } => {
++            ensure!(
++                !uids.is_empty() && uids.len() <= 25 && !uids.contains(&0),
++                "invalid Sent page"
++            );
++            (0, 0, 0, *validity, true)
++        }
++        HistoryRead::Folders | HistoryRead::Close => unreachable!(),
++    };
++    if expected != validity {
++        return Ok(json!({"changed":true}));
++    }
++
++
++    let window = if let HistoryRead::Index { upper: Some(upper), .. } = &request {
++        ensure!(after <= *upper && before <= u64::from(*upper) + 1, "invalid Sent window");
++        let top = if u64::from(*upper) + 1 >= u64::from(next) { mailbox.exists }
++            else { history_before(session, mailbox.exists, u64::from(*upper) + 1).await? };
++        let bottom = if after == 0 { 0 }
++            else { history_before(session, top, u64::from(after) + 1).await? };
++        Some((bottom, top))
++    } else { None };
++    let mut remaining = 0;
++    let mut rows = BTreeMap::new();
++    let mut complete = true;
++    if let HistoryRead::Sent { uids, .. } = &request {
++        let set = uids
++            .iter()
++            .map(u32::to_string)
++            .collect::<Vec<_>>()
++            .join(",");
++        let mut stream = session.uid_fetch(set, HISTORY_HEADERS).await?;
++        while let Some(row) = stream.try_next().await? {
++            let uid = row.uid.context("missing UID")?;
++            if uids.contains(&uid) {
++                ensure!(rows.insert(uid, row).is_none(), "duplicate UID");
++            }
++        }
++        drop(stream);
++        let missing = uids
++            .iter()
++            .filter(|uid| !rows.contains_key(uid))
++            .map(u32::to_string)
++            .collect::<Vec<_>>();
++        if !missing.is_empty() {
++            ensure!(
++                session
++                    .uid_search(format!("UID {}", missing.join(",")))
++                    .await?
++                    .is_empty(),
++                "missing FETCH response"
++            );
++        }
++    } else if before > u64::from(after) && mailbox.exists > 0 {
++        let end = if before >= u64::from(next) {
++            mailbox.exists
++        } else {
++            history_before(session, mailbox.exists, before).await?
++        };
++        let bottom = window.map_or(0, |(bottom, _)| bottom);
++        if end > bottom {
++            let start = end.saturating_sub(limit - 1).max(bottom + 1);
++            remaining = start - 1 - bottom;
++            complete = remaining == 0;
++            let mut stream = session
++                .fetch(
++                    format!("{start}:{end}"),
++                    if materialize {
++                        HISTORY_HEADERS
++                    } else {
++                        "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE)])"
++                    },
++                )
++                .await?;
++            let mut positions = BTreeSet::new();
++            while let Some(row) = stream.try_next().await? {
++                if !(start..=end).contains(&row.message) {
++                    continue;
++                }
++                let uid = row.uid.context("missing history UID")?;
++                ensure!(
++                    u64::from(uid) < before && positions.insert(row.message),
++                    "mailbox changed during history scan"
++                );
++                if uid <= after {
++                    complete = true;
++                    continue;
++                }
++                ensure!(rows.insert(uid, row).is_none(), "duplicate history UID");
++            }
++            ensure!(
++                positions.len() == (end - start + 1) as usize,
++                "incomplete history page"
++            );
++        }
++    }
++    let oldest = rows.keys().next().copied();
++    let mut messages = Vec::new();
++    let mut entries = Vec::new();
++    for (uid, row) in rows.into_iter().rev() {
++        if row.flags().any(|f| f == Flag::Deleted) {
++            if materialize {
++                messages.push(json!([]));
++            }
++            continue;
++        }
++        ensure!(row.header().is_some(), "missing history headers");
++        let headers = get_fetch_headers(&row)?;
++        let stamp = headers
++            .get_header_value(HeaderDef::Date)
++            .and_then(|s| mailparse::dateparse(&s).ok())
++            .or_else(|| row.internal_date().map(|date| date.timestamp()))
++            .context("missing stable message date")?;
++        if materialize {
++            let mut alias = None;
++            if let HistoryRead::Sent { aliases, .. } = &request {
++                let Some(sender) = mimeparser::get_from(&headers) else {
++                    messages.push(json!(null));
++                    continue;
++                };
++                if !context.is_self_addr(&sender.addr).await? {
++                    if !aliases.iter().any(|address| address.eq_ignore_ascii_case(&sender.addr)) {
++                        messages.push(json!({"uid":uid, "alias":sender.addr}));
++                        continue;
++                    }
++                    alias = Some(sender.addr);
++                }
++            }
++            messages.push(
++                import_history_uid(context, session, folder, validity, &row, stamp, alias.as_deref()).await?,
++            );
++        } else {
++            entries.push((uid, stamp));
++        }
++    }
++    let next_before = if complete {
++        0
++    } else {
++        oldest.context("no progress on history page")?
++    };
++    let mut page = json!({"messages":messages,"entries":entries,"complete":complete,"cursor":[folder,validity,next_before]});
++    if let Some((bottom, top)) = window {
++        let total = top - bottom;
++        page["indexed"] = json!(total.checked_sub(remaining).context("Sent folder changed during scan")?);
++        page["indexTotal"] = json!(total);
++    }
++    Ok(page)
++}
 +
 +
 +#[cfg(feature = "internals")]
 +pub async fn inbox_history_page(context: &Context, limit: u32) -> Result<serde_json::Value> {
-+    ensure!((1..=200).contains(&limit), "invalid history page size");
-+    let folder = context
-+        .get_config(Config::ConfiguredInboxFolder)
-+        .await?
-+        .context("Inbox is not configured")?;
-+    let mut client = Imap::new_configured(context, async_channel::bounded(1).1).await?;
-+    let mut session = client.connect(context, false).await?;
-+    let mailbox = session.examine(&folder).await?;
-+    let validity = mailbox
-+        .uid_validity
-+        .context("Inbox did not supply UIDVALIDITY")?;
 +    let cursor = context
 +        .get_ui_config("ui.axichat.inbox_history_cursor")
 +        .await?
 +        .map(|s| serde_json::from_str::<(String, u32, u32)>(&s))
 +        .transpose()?;
-+    let before = cursor
-+        .filter(|(f, v, _)| f == &folder && *v == validity)
-+        .map(|(_, _, uid)| uid);
-+    let mut end = if before == Some(0) { 0 } else { mailbox.exists };
-+    if let Some(before) = before {
++    mailbox_history_page(
++        context,
++        &serde_json::json!({"mode":"inbox","limit":limit,"cursor":cursor}).to_string(),
++    )
++    .await
++}
 +
-+
-+        let mut low = 0;
-+        while low < end {
-+            let mid = low + (end - low).div_ceil(2);
-+            let mut responses = session.fetch(mid.to_string(), "UID").await?;
-+            let mut probe = None;
-+            while let Some(row) = responses.try_next().await? {
-+                if row.message == mid {
-+                    probe = row.uid;
-+                }
-+            }
-+            if probe.is_some_and(|uid| uid < before) {
-+                low = mid;
-+            } else {
-+                end = mid - 1;
-+            }
-+        }
-+    }
-+    let mut messages: Vec<Vec<u32>> = Vec::new();
-+    let mut oldest = 0;
++async fn import_history_uid(
++    context: &Context,
++    session: &mut Session,
++    folder: &str,
++    validity: u32,
++    row: &Fetch,
++    stamp: i64,
++    alias: Option<&str>,
++) -> Result<serde_json::Value> {
++    let uid = row.uid.context("history UID missing")?;
++    let size = row.size.context("history size missing")?;
++    let headers = get_fetch_headers(row)?;
++    let header_mid = prefetch_get_message_id(&headers);
 +    let download_limit = context
 +        .download_limit()
 +        .await?
-+        .context("missing history download limit")?;
-+    if end > 0 {
-+        let first = end.saturating_sub(limit - 1).max(1);
-+        let mut headers = session
-+            .fetch(format!("{first}:{end}"), session::PREFETCH_FLAGS.replacen('(', "(FLAGS ", 1))
-+            .await?;
-+        let mut entries = BTreeMap::new();
-+        while let Some(row) = headers.try_next().await? {
-+            let Some(uid) = row.uid else { continue };
-+            if row.message < first
-+                || row.message > end
-+                || before.is_some_and(|b| uid >= b)
-+                || row.header().is_none()
-+            {
-+                continue;
-+            }
-+            entries.insert(
-+                uid,
-+                (
-+                    row.flags().any(|f| f == Flag::Deleted),
-+                    row.size.context("missing message size")?,
-+                    prefetch_get_message_id(&get_fetch_headers(&row)?),
-+                ),
-+            );
++        .context("history download limit missing")?;
++
++    let stored_mid: Option<String> = context
++        .sql
++        .query_get_value(
++            "SELECT rfc724_mid FROM imap WHERE folder=? AND uidvalidity=? AND uid=?",
++            (folder, validity, uid),
++        )
++        .await?;
++    let prior_binding = stored_mid.as_ref().map(|_| ());
++    let mid = match (stored_mid, header_mid) {
++        (Some(old), Some(header)) => {
++            ensure!(old == header, "inconsistent Inbox identity");
++            old
 +        }
-+        drop(headers);
-+        ensure!(
-+            entries.len() <= limit as usize && !entries.is_empty(),
-+            "mailbox changed during history fetch"
-+        );
-+        for (uid, (deleted, size, header_mid)) in entries.into_iter().rev() {
-+            oldest = uid;
-+            if deleted {
-+                messages.push(Vec::new());
-+                continue;
-+            }
-+
-+            let stored_mid: Option<String> = context
-+                .sql
-+                .query_get_value(
-+                    "SELECT rfc724_mid FROM imap WHERE folder=? AND uidvalidity=? AND uid=?",
-+                    (&folder, validity, uid),
-+                )
-+                .await?;
-+            let mid = match (stored_mid, header_mid) {
-+                (Some(old), Some(header)) => {
-+                    ensure!(old == header, "inconsistent Inbox identity");
-+                    old
-+                }
-+                (Some(old), None) => old,
-+                (None, Some(header)) => header,
-+                (None, None) => create_message_id(),
++        (Some(old), None) => old,
++        (None, Some(header)) => header,
++        (None, None) => create_message_id(),
++    };
++    if prior_binding.is_none() {
++        if let Some(id) = message::rfc724_mid_exists(context, &mid).await? {
++            let original = message::get_mime_headers(context, id).await?;
++            let matches_fields = |raw: &[u8], fields: &[&str]| {
++                mailparse::parse_headers(raw).ok().is_some_and(|(saved, _)| {
++                    let saved = saved.as_slice();
++                    mimeparser::get_from(saved).is_some() && fields.iter().all(|field| {
++                        mailparse::MailHeaderMap::get_all_values(saved, field)
++                            == mailparse::MailHeaderMap::get_all_values(headers.as_slice(), field)
++                    })
++                })
 +            };
-+            context.sql.execute("INSERT OR IGNORE INTO imap (rfc724_mid,folder,uidvalidity,uid,target) VALUES (?,?,?,?,?)",
-+                (&mid,&folder,validity,uid,&folder)).await?;
-+            let committed_mid: String = context.sql.query_get_value(
-+                "SELECT rfc724_mid FROM imap WHERE folder=? AND uidvalidity=? AND uid=?",
-+                (&folder, validity, uid),
-+            ).await?.context("Inbox identity missing after insert")?;
-+            ensure!(committed_mid == mid, "Inbox identity changed during import");
-+            if message::rfc724_mid_exists(context, &mid).await?.is_none() {
-+                let partial = size > download_limit;
-+                let mut bodies = session
-+                    .uid_fetch(
-+                        uid.to_string(),
-+                        if partial { BODY_PARTIAL } else { BODY_FULL },
-+                    )
-+                    .await?;
-+                let mut found = false;
-+                while let Some(row) = bodies.try_next().await? {
-+                    if row.uid != Some(uid) || row.flags().any(|f| f == Flag::Deleted) {
-+                        continue;
-+                    }
-+                    let body = if partial { row.header() } else { row.body() };
-+                    let Some(body) = body else { continue };
-+                    found = true;
-+                    crate::receive_imf::receive_history_imf(
-+                        context,
-+                        &mid,
-+                        body,
-+                        row.flags().any(|f| f == Flag::Seen),
-+                        partial.then_some((size, None)),
-+                        true,
-+                    )
-+                    .await?;
-+                }
-+                drop(bodies);
++            let matching = if original.is_empty() {
 +
-+                if !found {
-+                    let mut flags = session.uid_fetch(uid.to_string(), "FLAGS").await?;
-+                    while let Some(row) = flags.try_next().await? {
-+                        ensure!(
-+                            row.uid != Some(uid) || row.flags().any(|f| f == Flag::Deleted),
-+                            "Incomplete Inbox response"
-+                        );
++
++                match id.get_reply_headers(context).await? {
++                    Some(reply) => {
++                        let msg = Message::load_from_db(context, id).await?;
++                        let date = headers.get_header_value(HeaderDef::Date)
++                            .and_then(|date| mailparse::dateparse(&date).ok());
++                        matches_fields(reply.as_bytes(), &["From", "To", "Cc"])
++                            && date == Some(msg.timestamp_sent)
++                            && headers.get_header_value(HeaderDef::Subject).as_deref() == Some(msg.get_subject())
 +                    }
++                    None => false,
 +                }
++            } else {
++                matches_fields(&original, &["From", "To", "Cc", "Date", "Subject"])
++            };
++            if !matching {
++                return Ok(serde_json::Value::Null);
 +            }
-+            let ids = context
-+                .sql
-+                .query_map_vec(
-+                    "SELECT id FROM msgs WHERE rfc724_mid=? AND chat_id>? AND hidden=0 ORDER BY id",
-+                    (&mid, crate::constants::DC_CHAT_ID_LAST_SPECIAL),
-+                    |row| row.get(0),
-+                )
-+                .await?;
-+            messages.push(ids);
 +        }
 +    }
-+    let complete = end <= limit;
-+    let next = if complete { 0 } else { oldest };
-+    Ok(
-+        serde_json::json!({"messages":messages, "complete":complete, "cursor":[folder,validity,next]}),
-+    )
++    context.sql.execute("INSERT OR IGNORE INTO imap (rfc724_mid,folder,uidvalidity,uid,target) VALUES (?,?,?,?,?)",
++                (&mid,folder,validity,uid,folder)).await?;
++    let committed_mid: String = context
++        .sql
++        .query_get_value(
++            "SELECT rfc724_mid FROM imap WHERE folder=? AND uidvalidity=? AND uid=?",
++            (folder, validity, uid),
++        )
++        .await?
++        .context("Inbox identity missing after insert")?;
++    ensure!(committed_mid == mid, "Inbox identity changed during import");
++    if message::rfc724_mid_exists(context, &mid).await?.is_none() {
++        let partial = size > download_limit;
++        let mut bodies = session
++            .uid_fetch(
++                uid.to_string(),
++                if partial { BODY_PARTIAL } else { BODY_FULL },
++            )
++            .await?;
++        let mut found = false;
++        while let Some(row) = bodies.try_next().await? {
++            if row.uid != Some(uid) || row.flags().any(|f| f == Flag::Deleted) {
++                continue;
++            }
++            let body = if partial { row.header() } else { row.body() };
++            let Some(body) = body else { continue };
++            found = true;
++            crate::receive_imf::receive_history_imf(
++                context,
++                &mid,
++                body,
++                row.flags().any(|f| f == Flag::Seen),
++                partial.then_some((size, None)),
++                Some(stamp),
++                alias,
++            )
++            .await?;
++        }
++        drop(bodies);
++
++        if !found {
++            let mut flags = session.uid_fetch(uid.to_string(), "FLAGS").await?;
++            while let Some(row) = flags.try_next().await? {
++                ensure!(
++                    row.uid != Some(uid) || row.flags().any(|f| f == Flag::Deleted),
++                    "Incomplete Inbox response"
++                );
++            }
++        }
++    }
++    let ids: Vec<u32> = context
++        .sql
++        .query_map_vec(
++            "SELECT id FROM msgs WHERE rfc724_mid=? AND chat_id>? AND hidden=0 ORDER BY id",
++            (&mid, crate::constants::DC_CHAT_ID_LAST_SPECIAL),
++            |row| row.get(0),
++        )
++        .await?;
++    Ok(serde_json::json!(ids))
  }
- 
+
  impl Session {
---- a/src/imap/session.rs
-+++ b/src/imap/session.rs
-@@ -17,7 +17,7 @@
- /// - Chat-Version to check if a message is a chat message
- /// - Autocrypt-Setup-Message to check if a message is an autocrypt setup message,
- ///   not necessarily sent by Delta Chat.
--const PREFETCH_FLAGS: &str = "(UID INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (\
-+pub(super) const PREFETCH_FLAGS: &str = "(UID INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (\
-                               MESSAGE-ID \
-                               DATE \
-                               X-MICROSOFT-ORIGINAL-MESSAGE-ID \
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -67,6 +67,8 @@
+ mod e2ee;
+ pub mod ephemeral;
+ mod imap;
++#[cfg(feature = "internals")]
++pub use imap::{inbox_history_page, mailbox_history_page};
+ pub mod imex;
+ pub mod key;
+ pub mod location;
+--- a/src/mimeparser.rs
++++ b/src/mimeparser.rs
+@@ -247,6 +247,10 @@
+         body: &[u8],
+         partial: Option<(u32, Option<String>)>,
+     ) -> Result<Self> {
++        Self::parse_for_import(context, body, partial, false).await
++    }
++
++    pub(crate) async fn parse_for_import(context: &Context, body: &[u8], partial: Option<(u32, Option<String>)>, history: bool) -> Result<Self> {
+         let mail = mailparse::parse_mail(body)?;
+
+         let timestamp_rcvd = smeared_time(context);
+@@ -343,11 +347,11 @@
+         let mut from = from.context("No from in message")?;
+         let private_keyring = load_self_secret_keyring(context).await?;
+
+-        let dkim_results = handle_authres(context, &mail, &from.addr).await?;
++        let dkim_results = if history { None } else { Some(handle_authres(context, &mail, &from.addr).await?) };
+
+         let mut gossiped_keys = Default::default();
+         hop_info += "\n\n";
+-        hop_info += &dkim_results.to_string();
++        if let Some(results) = dkim_results { hop_info += &results.to_string(); }
+
+         let incoming = !context.is_self_addr(&from.addr).await?;
+
+@@ -424,7 +428,7 @@
+
+         let autocrypt_fingerprint = if let Some(autocrypt_header) = &autocrypt_header {
+             let fingerprint = autocrypt_header.public_key.dc_fingerprint().hex();
+-            let inserted = context
++            let inserted = if history { 0 } else { context
+                 .sql
+                 .execute(
+                     "INSERT INTO public_keys (fingerprint, public_key)
+@@ -433,7 +437,7 @@
+                                  DO NOTHING",
+                     (&fingerprint, autocrypt_header.public_key.to_bytes()),
+                 )
+-                .await?;
++                .await? };
+             if inserted > 0 {
+                 info!(
+                     context,
+@@ -538,8 +542,8 @@
+                 // but only if the mail was correctly signed. Probably it's ok to not require
+                 // encryption here, but let's follow the standard.
+                 let gossip_headers = mail.headers.get_all_values("Autocrypt-Gossip");
+-                gossiped_keys =
+-                    parse_gossip_headers(context, &from.addr, &recipients, gossip_headers).await?;
++                if !history { gossiped_keys =
++                    parse_gossip_headers(context, &from.addr, &recipients, gossip_headers).await?; }
+             }
+
+             if let Some(inner_from) = inner_from {
 --- a/src/receive_imf.rs
 +++ b/src/receive_imf.rs
-@@ -496,6 +496,17 @@
+@@ -496,6 +496,18 @@
      seen: bool,
      partial: Option<(u32, Option<String>)>,
  ) -> Result<Option<ReceivedMsg>> {
-+    receive_history_imf(context, rfc724_mid, imf_raw, seen, partial, false).await
++    receive_history_imf(context, rfc724_mid, imf_raw, seen, partial, None, None).await
 +}
 +
 +pub(crate) async fn receive_history_imf(
@@ -198,15 +579,56 @@
 +    imf_raw: &[u8],
 +    seen: bool,
 +    partial: Option<(u32, Option<String>)>,
-+    history: bool,
++    history_stamp: Option<i64>,
++    sent_alias: Option<&str>,
 +) -> Result<Option<ReceivedMsg>> {
      if std::env::var(crate::DCC_MIME_DEBUG).is_ok() {
          info!(
              context,
-@@ -599,6 +610,16 @@
+@@ -511,8 +523,14 @@
+         );
+     }
+
++    let history = history_stamp.is_some();
+     let is_partial_download = partial.as_ref().map(|(msg_size, _err)| *msg_size);
+-    let mut mime_parser = match MimeMessage::from_bytes(context, imf_raw, partial).await {
++    let parsed = if history {
++        MimeMessage::parse_for_import(context, imf_raw, partial, true).await
++    } else {
++        MimeMessage::from_bytes(context, imf_raw, partial).await
++    };
++    let mut mime_parser = match parsed {
+         Err(err) => {
+             warn!(context, "receive_imf: can't parse MIME: {err:#}.");
+             if rfc724_mid.starts_with(GENERATED_PREFIX) {
+@@ -534,6 +552,13 @@
+         Ok(mime_parser) => mime_parser,
+     };
+
++    if let Some(alias) = sent_alias {
++        ensure!(history && alias.eq_ignore_ascii_case(&mime_parser.from.addr), "Sent alias changed");
++        mime_parser.incoming = false;
++    }
++    if let Some(stamp) = history_stamp {
++        mime_parser.timestamp_sent = stamp;
++    }
+     let rfc724_mid_orig = &mime_parser
+         .get_rfc724_mid()
+         .unwrap_or(rfc724_mid.to_string());
+@@ -572,7 +597,7 @@
+         // Need to update chat id in the db.
+     } else if let Some(msg_id) = replace_msg_id {
+         info!(context, "Message is already downloaded.");
+-        if mime_parser.incoming {
++        if history || mime_parser.incoming {
+             return Ok(None);
+         }
+         // For the case if we missed a successful SMTP response. Be optimistic that the message is
+@@ -599,7 +624,17 @@
          return Ok(None);
      };
- 
+
+-    let prevent_rename = should_prevent_rename(&mime_parser);
 +
 +    if history && (mime_parser.get_header(HeaderDef::SecureJoin).is_some()
 +        || mime_parser.get_header(HeaderDef::ChatDelete).is_some()
@@ -217,22 +639,51 @@
 +        || mime_parser.is_call()) {
 +        return Ok(None);
 +    }
-     let prevent_rename = should_prevent_rename(&mime_parser);
- 
++    let prevent_rename = history || should_prevent_rename(&mime_parser);
+
      // get From: (it can be an address list!) and check if it is known (for known From:'s we add
-@@ -711,7 +732,7 @@
- 
+     // the other To:/Cc: in the 3rd pass)
+@@ -613,7 +648,9 @@
+     // but uses display name of the user whose action generated the notification
+     // as the display name.
+     let fingerprint = mime_parser.signature.as_ref();
+-    let (from_id, _from_id_blocked, incoming_origin) = match from_field_to_contact_id(
++    let (from_id, _from_id_blocked, incoming_origin) = if sent_alias.is_some() {
++        (ContactId::SELF, false, Origin::OutgoingTo)
++    } else { match from_field_to_contact_id(
+         context,
+         &mime_parser.from,
+         fingerprint,
+@@ -634,7 +671,7 @@
+             );
+             return Ok(None);
+         }
+-    };
++    }};
+
+     // Lookup parent message.
+     //
+@@ -711,7 +748,7 @@
+
      let verified_encryption = has_verified_encryption(context, &mime_parser, from_id).await?;
- 
+
 -    if verified_encryption == VerifiedEncryption::Verified {
 +    if !history && verified_encryption == VerifiedEncryption::Verified {
          mark_recipients_as_verified(context, from_id, &mime_parser).await?;
      }
- 
-@@ -789,6 +810,10 @@
+
+@@ -781,6 +818,7 @@
+             is_partial_download,
+             replace_msg_id,
+             prevent_rename,
++            history,
+             chat_id,
+             chat_id_blocked,
+             is_dc_message,
+@@ -789,6 +827,10 @@
          .context("add_parts error")?
      };
- 
+
 +
 +    if history {
 +        return Ok(Some(received_msg));
@@ -240,6 +691,41 @@
      if !from_id.is_special() {
          contact::update_last_seen(context, from_id, mime_parser.timestamp_sent).await?;
      }
+@@ -1592,6 +1634,7 @@
+     is_partial_download: Option<u32>,
+     mut replace_msg_id: Option<MsgId>,
+     prevent_rename: bool,
++    history: bool,
+     chat_id: ChatId,
+     chat_id_blocked: Blocked,
+     is_dc_message: MessengerMessage,
+@@ -1637,7 +1680,7 @@
+     let is_mdn = !mime_parser.mdn_reports.is_empty();
+
+     let mut group_changes = match chat.typ {
+-        _ if chat.id.is_special() => GroupChangesInfo::default(),
++        _ if history || chat.id.is_special() => GroupChangesInfo::default(),
+         Chattype::Single => GroupChangesInfo::default(),
+         Chattype::Mailinglist => GroupChangesInfo::default(),
+         Chattype::OutBroadcast => {
+@@ -1700,7 +1743,7 @@
+     // Only apply the timer when there are visible parts (e.g., the message does not consist only
+     // of `location.kml` attachment).  Timer changes without visible received messages may be
+     // confusing to the user.
+-    if !chat_id.is_special()
++    if !history && !chat_id.is_special()
+         && !mime_parser.parts.is_empty()
+         && chat_id.get_ephemeral_timer(context).await? != ephemeral_timer
+     {
+@@ -2150,7 +2193,7 @@
+         "Message has {icnt} parts and is assigned to chat #{chat_id}."
+     );
+
+-    if !chat_id.is_trash() && !hidden {
++    if !history && !chat_id.is_trash() && !hidden {
+         let mut chat = Chat::load_from_db(context, chat_id).await?;
+         let mut update_param = false;
+
 --- a/src/scheduler.rs
 +++ b/src/scheduler.rs
 @@ -507,7 +507,7 @@
@@ -251,14 +737,3 @@
                  // Consider it done even if we fail.
                  //
                  // This operation is not critical enough to retry,
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -67,6 +67,8 @@
- mod e2ee;
- pub mod ephemeral;
- mod imap;
-+#[cfg(feature = "internals")]
-+pub use imap::inbox_history_page;
- pub mod imex;
- pub mod key;
- pub mod location;

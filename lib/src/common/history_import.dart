@@ -18,7 +18,19 @@ final class HistorySource extends Equatable {
   List<Object?> get props => [transport, address];
 }
 
-enum HistoryStage { queued, checking, saving, more, exhausted, failed }
+enum HistoryStage {
+  queued,
+  checking,
+  saving,
+  indexingSent,
+  importingSent,
+  chooseFolder,
+  sentUnavailable,
+  paused,
+  more,
+  exhausted,
+  failed,
+}
 
 final class HistoryProgress {
   const HistoryProgress(
@@ -26,15 +38,52 @@ final class HistoryProgress {
     this.limit,
     this.stage,
     this.checked,
-    this.added,
-  );
+    this.added, {
+    this.sentChecked = 0,
+    this.sentTotal,
+    this.sentIndex,
+    this.cutoff,
+    this.unplaced = 0,
+    this.folders = const [],
+    this.aliases = const [],
+    this.live = false,
+  });
   final HistorySource source;
   final int limit;
   final HistoryStage stage;
   final int checked;
   final int added;
+  final int sentChecked;
+  final int? sentTotal;
+  final ({int checked, int total})? sentIndex;
+  final DateTime? cutoff;
+  final int unplaced;
+  final List<String> folders;
+  final List<String> aliases;
+  final bool live;
+
+  HistoryProgress atStage(HistoryStage next) => HistoryProgress(
+    source,
+    limit,
+    next,
+    checked,
+    added,
+    sentChecked: sentChecked,
+    sentTotal: sentTotal,
+    sentIndex: sentIndex,
+    cutoff: cutoff,
+    unplaced: unplaced,
+    folders: folders,
+    aliases: aliases,
+    live: live,
+  );
+
   bool get busy => switch (stage) {
-    HistoryStage.queued || HistoryStage.checking || HistoryStage.saving => true,
+    HistoryStage.queued ||
+    HistoryStage.checking ||
+    HistoryStage.saving ||
+    HistoryStage.indexingSent ||
+    HistoryStage.importingSent => true,
     _ => false,
   };
 }
@@ -64,22 +113,147 @@ final class HistoryImports {
 
   void dismiss(HistorySource source) {
     if (_progress[source]?.busy != false) return;
+    _dismissed.add(source);
     _progress.remove(source);
     _updates.add(null);
   }
 
   void forget(HistorySource source) {
+    _dismissed.remove(source);
     _owners.remove(source);
+    _liveSources.remove(source);
     _active.remove(source);
     _progress.remove(source);
     _updates.add(null);
   }
 
   void clear() {
+    _dismissed.clear();
     _owners.clear();
+    _liveSources.clear();
+    _pauseRequests.clear();
     _active.clear();
     _progress.clear();
     _updates.add(null);
+  }
+
+  final _dismissed = <HistorySource>{};
+  final _liveSources = <HistorySource>{};
+  final _pauseRequests = <HistorySource>{};
+
+  void restoreProgress(HistoryProgress progress) {
+    if (_dismissed.contains(progress.source) ||
+        _active.containsKey(progress.source) ||
+        _progress.containsKey(progress.source)) {
+      return;
+    }
+    _progress[progress.source] = progress;
+    _updates.add(null);
+  }
+
+  void pause(HistorySource source) {
+    if (_active.containsKey(source)) _pauseRequests.add(source);
+  }
+
+  Future<void> runMailbox(
+    HistorySource source,
+    int limit,
+    Future<HistoryProgress> Function() step, {
+    bool live = false,
+    bool preserveProgress = false,
+  }) {
+    final active = _active[source];
+    if (active != null) {
+      if (!live && _liveSources.contains(source)) {
+        return active.then(
+          (_) => runMailbox(source, limit, step),
+          onError: (Object error, StackTrace trace) {
+            if (error is! HistoryImportUnavailable) {
+              Error.throwWithStackTrace(error, trace);
+            }
+            return runMailbox(source, limit, step);
+          },
+        );
+      }
+      return active;
+    }
+    if (live) {
+      _liveSources.add(source);
+    } else {
+      _dismissed.remove(source);
+    }
+    final owner = Object();
+    _owners[source] = owner;
+    _pauseRequests.remove(source);
+    void publish(HistoryProgress next) {
+      if (!identical(_owners[source], owner)) {
+        throw const HistoryImportUnavailable();
+      }
+      if (preserveProgress) return;
+      if (live &&
+          _dismissed.contains(source) &&
+          !_progress.containsKey(source) &&
+          (next.stage == HistoryStage.chooseFolder ||
+              next.stage == HistoryStage.sentUnavailable)) {
+        return;
+      }
+      _progress[source] = next;
+      _updates.add(null);
+    }
+
+    final previous = _progress[source];
+    if (!live) {
+      publish(HistoryProgress(source, limit, HistoryStage.queued, 0, 0));
+    }
+    Future<void> run() async {
+      try {
+        while (identical(_owners[source], owner)) {
+          final next = await _queue.run(() async {
+            if (!identical(_owners[source], owner)) {
+              throw const HistoryImportUnavailable();
+            }
+            if (!live && _progress[source]?.stage == HistoryStage.queued) {
+              publish(_progress[source]!.atStage(HistoryStage.checking));
+            }
+            return await step();
+          });
+          if (!preserveProgress &&
+              live &&
+              next.live &&
+              next.aliases.isEmpty &&
+              next.sentChecked == 0 &&
+              next.added == 0 &&
+              next.stage == HistoryStage.more) {
+            if (previous != null) {
+              publish(previous);
+            } else {
+              _progress.remove(source);
+              _updates.add(null);
+            }
+          } else {
+            publish(next);
+          }
+          if (!next.busy) return;
+          if (_pauseRequests.remove(source)) {
+            publish(next.atStage(HistoryStage.paused));
+            return;
+          }
+        }
+      } finally {
+        if (identical(_owners[source], owner)) {
+          final last = _progress[source];
+          if (last != null && last.busy) {
+            publish(last.atStage(HistoryStage.failed));
+          }
+          _owners.remove(source);
+          _active.remove(source);
+          _liveSources.remove(source);
+          _pauseRequests.remove(source);
+        }
+      }
+    }
+
+    return _active[source] = run();
   }
 
   Future<void> import({
@@ -115,15 +289,17 @@ final class HistoryImports {
     }
 
     publish(HistoryStage.queued);
-    final task = _queue.run(() async {
+    Future<void> run() async {
       try {
         while (checked < limit) {
-          publish(HistoryStage.checking);
           final size = min(pageSize, limit - checked);
-          final page = await fetch(
-            size,
-            (c, a) => publish(HistoryStage.saving, c, a),
-          );
+          final page = await _queue.run(() async {
+            publish(HistoryStage.checking);
+            return await fetch(
+              size,
+              (c, a) => publish(HistoryStage.saving, c, a),
+            );
+          });
           if (page.checked < 0 ||
               page.checked > size ||
               (!page.complete && page.checked == 0) ||
@@ -156,7 +332,9 @@ final class HistoryImports {
           }
         }
       }
-    });
+    }
+
+    final task = run();
     _active[source] = task;
     return task;
   }

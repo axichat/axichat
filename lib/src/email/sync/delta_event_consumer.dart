@@ -9,6 +9,7 @@ import 'dart:ui';
 
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -36,6 +37,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:logging/logging.dart';
+import 'package:uuid/uuid.dart';
 
 const int _deltaChatLastSpecialId = DeltaChatId.lastSpecial;
 const int _deltaMessageIdUnset = DeltaMessageId.none;
@@ -2212,6 +2214,7 @@ class DeltaEventConsumer {
     int msgId, {
     bool deferRfc822BodyContent = false,
     Message? contentSource,
+    bool providerHistory = false,
   }) async {
     final msg = await _core.getMessage(msgId);
     if (msg == null) return null;
@@ -2219,6 +2222,7 @@ class DeltaEventConsumer {
       msg,
       deferRfc822BodyContent: deferRfc822BodyContent,
       contentSource: contentSource,
+      providerHistory: providerHistory,
     );
   }
 
@@ -2227,11 +2231,13 @@ class DeltaEventConsumer {
     bool deferRfc822BodyContent = false,
     Message? contentSource,
     EmailPartManifest? partManifest,
+    bool providerHistory = false,
   }) async {
     final outcome = await _ingestDeltaMessage(
       eventChatId: msg.chatId,
       msg: msg,
       source: 'manualHydrate',
+      providerHistory: providerHistory,
       deferRfc822BodyContent: deferRfc822BodyContent,
       contentSource: contentSource,
       partManifest: partManifest,
@@ -2581,6 +2587,18 @@ class DeltaEventConsumer {
           message.deltaAccountId != _core.accountId) {
         return;
       }
+      final originalFrom = validatedEmailAddress(recipients.from);
+      if (originalFrom != null &&
+          sameNormalizedAddressValue(message.senderJid, accountJid) &&
+          originalFrom != accountJid &&
+          message.pseudoMessageData?['emailOriginalFrom'] != originalFrom) {
+        await db.storeEmailOriginalFrom(
+          message.chatId,
+          message.stanzaID,
+          _core.accountId,
+          originalFrom,
+        );
+      }
       await db.storeEmailRecipients(
         accountJid: accountJid,
         chatId: message.chatId,
@@ -2607,6 +2625,7 @@ class DeltaEventConsumer {
     bool deferRfc822BodyContent = false,
     Message? contentSource,
     EmailPartManifest? partManifest,
+    bool providerHistory = false,
   }) async {
     final stopwatch = Stopwatch()..start();
     final timing = _DeltaIngestTiming();
@@ -2661,8 +2680,14 @@ class DeltaEventConsumer {
       final remote = chat == null
           ? await _loadDeltaCoreChat(chatId)
           : _deltaCoreChatCache[chatId];
-      if (remote?.type == DeltaChatType.group) {
-        final groupMessageChat = await _chatForNativeGroupMessage(msg);
+      if (remote?.type == DeltaChatType.group ||
+          (!msg.isEncryptionStatusSystemMessage &&
+              (providerHistory || remote?.type == DeltaChatType.single))) {
+        final groupMessageChat = await _chatForEnvelope(
+          msg,
+          remote,
+          providerHistory: providerHistory,
+        );
         if (groupMessageChat == null) {
           result = 'unavailableGroupMessageIdentity';
           return outcome(
@@ -2777,10 +2802,16 @@ class DeltaEventConsumer {
         existingByDeltaId = rehomedDeltaMessage;
       }
       if (existingByDeltaId != null) {
+        if (providerHistory &&
+            msg.isOutgoing &&
+            (!existingByDeltaId.acked ||
+                existingByDeltaId.error != MessageError.none)) {
+          return outcome(affectsUserChat: true, unreadStateResolved: true);
+        }
         existingState = 'existing';
         var existing = existingByDeltaId;
-        if (!msg.isOutgoing &&
-            remote?.type == DeltaChatType.group &&
+        if ((resolvedChat.type == ChatType.emailGroup ||
+                remote?.type == DeltaChatType.group) &&
             existing.pseudoMessageData?['emailNativeGroupId'] != chatId) {
           existing = existing.copyWith(
             pseudoMessageData: {
@@ -2841,7 +2872,7 @@ class DeltaEventConsumer {
           ),
           operationName: 'DeltaEventConsumer.scheduleOriginIdHydration',
         );
-        if (!msg.isOutgoing) {
+        if (!providerHistory && !msg.isOutgoing) {
           await _timedDeltaTraceStep(
             () => _learnAutocryptContactKeyForIncomingMessage(
               db: db,
@@ -2870,7 +2901,9 @@ class DeltaEventConsumer {
       final senderJid = isOutgoing
           ? _resolveOutgoingSenderJid(resolvedChat)
           : _resolveIncomingSenderJid(msg, resolvedChat);
-      final emailAddress = normalizedAddressValue(resolvedChat.peerJid);
+      final emailAddress = resolvedChat.type == ChatType.emailGroup
+          ? validatedEmailAddress(msg.senderAddress)
+          : normalizedAddressValue(resolvedChat.peerJid);
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
           () => _withStoredEmailChat(
@@ -2911,7 +2944,9 @@ class DeltaEventConsumer {
         acked: deliveryStatus.acked,
         displayed: deliveryStatus.displayed,
         deltaSeenSynced: msg.isIncomingSeen,
-        pseudoMessageData: !isOutgoing && remote?.type == DeltaChatType.group
+        pseudoMessageData:
+            resolvedChat.type == ChatType.emailGroup ||
+                remote?.type == DeltaChatType.group
             ? {'emailNativeGroupId': chatId}
             : null,
         deltaAccountId: deltaAccountId,
@@ -2956,7 +2991,7 @@ class DeltaEventConsumer {
         ),
         (elapsedMs) => timing.encryptionMarkerMs += elapsedMs,
       );
-      if (!isOutgoing) {
+      if (!providerHistory && !isOutgoing) {
         await _timedDeltaTraceStep(
           () => _learnAutocryptContactKeyForIncomingMessage(
             db: db,
@@ -3433,6 +3468,13 @@ class DeltaEventConsumer {
   }
 
   String _resolveIncomingSenderJid(DeltaMessage message, Chat chat) {
+    if (chat.type == ChatType.emailGroup) {
+      final sender = validatedEmailAddress(message.senderAddress);
+      if (sender == null || !chat.emailParticipants.contains(sender)) {
+        throw const FormatException('Unknown group sender');
+      }
+      return sender;
+    }
     final peerJid = normalizedAddressValue(chat.peerJid);
     if (peerJid == null || peerJid.isDeltaPlaceholderJid) {
       throw StateError('Email chat has no direct peer identity.');
@@ -5478,36 +5520,174 @@ class DeltaEventConsumer {
     return remote;
   }
 
-  Future<Chat?> _chatForNativeGroupMessage(DeltaMessage message) async {
+  Future<Chat?> _chatForEnvelope(
+    DeltaMessage message,
+    DeltaChat? native, {
+    required bool providerHistory,
+  }) async {
     if (message.isEncryptionStatusSystemMessage) return null;
     final db = await _db();
+    final owner = validatedEmailAddress(_selfJid);
+    if (owner == null) return null;
     if (message.isOutgoing) {
-      final stored = await db.getMessageByDeltaId(
+      final group = await db.emailGroupForShareOriginator(
+        _deltaAccountId,
+        message.id,
+      );
+      if (group != null) {
+        if (group.accountJid != owner) {
+          throw const FormatException('Outgoing email group account changed');
+        }
+        return group;
+      }
+      final existing = await db.getMessageByDeltaId(
         message.id,
         deltaAccountId: _deltaAccountId,
       );
-      if (stored == null || stored.deltaChatId != message.chatId) return null;
-      final chat = await db.getChat(stored.chatId);
-      if (chat == null ||
-          chat.type != ChatType.chat ||
-          !sameNormalizedAddressValue(chat.accountJid, _selfJid)) {
-        return null;
+      if (existing != null &&
+          existing.deltaChatId == message.chatId &&
+          (!providerHistory ||
+              !existing.acked ||
+              existing.error != MessageError.none)) {
+        final chat = await db.getChat(existing.chatId);
+        if (chat != null && chat.accountJid == owner && chat.supportsEmail) {
+          return chat;
+        }
       }
-      return chat;
     }
-    final sender = validatedEmailAddress(message.senderAddress);
-    if (sender == null || sender.isDeltaPlaceholderJid) {
-      _log.fine(
-        'Skipping native group message ${message.id} without a valid sender.',
-      );
+    final recipients = await _core
+        .getMessageOriginalRecipients(message.id)
+        .timeout(const Duration(seconds: 15));
+    if (recipients == null) {
+      if (native?.type == DeltaChatType.single &&
+          (!message.isOutgoing || !providerHistory)) {
+        final peer = validatedEmailAddress(native!.contactAddress);
+        final sender = validatedEmailAddress(message.senderAddress);
+        if (peer != null &&
+            (message.isOutgoing ||
+                message.senderAddress == null ||
+                sender == peer)) {
+          return (await _ensureChatWithResult(native.id)).chat;
+        }
+      }
       return null;
     }
-    return db.ensureDirectChat(
-      accountJid: _selfJid,
-      peerJid: sender,
-      transport: MessageTransport.email,
-      lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    final addresses = <String>{};
+    final originalSender = message.isOutgoing
+        ? validatedEmailAddress(recipients.from)
+        : null;
+    for (final entry in [...recipients.to, ...recipients.cc]) {
+      final address = validatedEmailAddress(entry);
+      if (address == null || address.isDeltaPlaceholderJid) return null;
+      if (address != owner && address != originalSender) addresses.add(address);
+    }
+    if (!message.isOutgoing) {
+      final sender = validatedEmailAddress(message.senderAddress);
+      if (sender == null || sender.isDeltaPlaceholderJid) return null;
+      if (sender != owner) addresses.add(sender);
+      if (addresses.length > 1 &&
+          native?.type == DeltaChatType.single &&
+          sameNormalizedAddressValue(native!.contactAddress, sender)) {
+        final aliases = await db.confirmedHistoryAliases(
+          _deltaAccountId,
+          owner,
+        );
+        if (addresses.every(
+          (address) => address == sender || aliases.contains(address),
+        )) {
+          final existing = await db.getMessageByDeltaId(
+            message.id,
+            deltaAccountId: _deltaAccountId,
+          );
+          if (existing != null && existing.deltaChatId == message.chatId) {
+            final storedChat = await db.getChat(existing.chatId);
+            if (storedChat != null &&
+                storedChat.accountJid == owner &&
+                storedChat.supportsEmail) {
+              return storedChat;
+            }
+          }
+          addresses.retainWhere((address) => address == sender);
+        }
+      }
+    }
+    if (addresses.isEmpty &&
+        message.isOutgoing &&
+        [...recipients.to, ...recipients.cc].any(
+          (email) =>
+              sameNormalizedAddressValue(email, owner) ||
+              (originalSender != null &&
+                  sameNormalizedAddressValue(email, originalSender)),
+        )) {
+      addresses.add(owner);
+    }
+    if (addresses.isEmpty) return null;
+    if (addresses.length == 1) {
+      if (native != null &&
+          native.type != DeltaChatType.group &&
+          sameNormalizedAddressValue(native.contactAddress, addresses.single)) {
+        return (await _ensureChatWithResult(native.id)).chat;
+      }
+      return db.ensureDirectChat(
+        accountJid: owner,
+        peerJid: addresses.single,
+        transport: MessageTransport.email,
+        lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    }
+    final members = addresses.toList()..sort();
+    final chatId = const Uuid().v5(
+      Namespace.url.value,
+      jsonEncode(['axichat/email-group', owner, members]),
     );
+    final stored = await db.transaction(() async {
+      final existing = await db.getChat(chatId);
+      if (existing?.emailGroupPlacement == EmailGroupPlacement.shared ||
+          existing?.emailGroupPlacement == EmailGroupPlacement.request) {
+        return existing;
+      }
+      final sender = validatedEmailAddress(message.senderAddress);
+      final rule = EmailBlockRule.forMailbox(owner, sender);
+      final blocked =
+          !message.isOutgoing &&
+          rule != null &&
+          (await db.isEmailAddressBlocked(rule.id) ||
+              await db.isEmailAddressBlocked(rule.sender));
+      if (existing != null) {
+        if (!blocked) {
+          await db.updateChat(
+            chatId: chatId,
+            changes: ChatsCompanion(
+              emailGroupPlacement: const Value(EmailGroupPlacement.request),
+            ),
+          );
+        }
+      } else {
+        final group = Chat(
+          chatId: chatId,
+          accountJid: owner,
+          type: ChatType.emailGroup,
+          emailGroupPlacement: blocked
+              ? EmailGroupPlacement.blocked
+              : EmailGroupPlacement.shared,
+          title: members.join(', '),
+          transport: MessageTransport.email,
+          emailFromAddress: owner,
+          emailParticipants: members,
+          lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+        );
+        await db.createChat(group);
+      }
+      return db.getChat(chatId);
+    });
+    if (stored == null ||
+        stored.type != ChatType.emailGroup ||
+        stored.accountJid != owner ||
+        stored.emailParticipants.length != members.length ||
+        !addresses.containsAll(stored.emailParticipants)) {
+      throw const FormatException('Inconsistent email group identity');
+    }
+    return stored;
   }
 
   bool _isDeltaCoreSystemChat({

@@ -185,6 +185,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
+    if (chat.type == ChatType.emailGroup) {
+      return chat.copyWith(
+        isMessageRequest:
+            chat.emailGroupPlacement == EmailGroupPlacement.request,
+      );
+    }
     if (chat.type != ChatType.chat ||
         chat.savedContact ||
         chat.spam ||
@@ -215,6 +221,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
       );
       _requireChatSettingsSession(operationEpoch);
+      if (chat?.type == ChatType.emailGroup &&
+          chat!.emailGroupPlacement == EmailGroupPlacement.request) {
+        await setChatRequestPlacement(
+          chatId: chat.chatId,
+          placement: ChatRequestPlacement.chats,
+        );
+        return;
+      }
       if (chat == null ||
           chat.type != ChatType.chat ||
           (chat.accountJid != null && chat.accountJid == chat.peerJid) ||
@@ -261,6 +275,24 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
     );
     _requireChatSettingsSession(operationEpoch);
+    if (chat?.type == ChatType.emailGroup &&
+        !chat!.isDetachedArchive &&
+        validatedEmailAddress(chat.accountJid) != null &&
+        chat.emailGroupPlacement != EmailGroupPlacement.blocked) {
+      await _dbOpReturning<XmppDatabase, void>((db) async {
+        await db.updateChat(
+          chatId: chatId,
+          changes: ChatsCompanion(
+            emailGroupPlacement: Value(
+              placement == ChatRequestPlacement.requests
+                  ? EmailGroupPlacement.request
+                  : EmailGroupPlacement.shared,
+            ),
+          ),
+        );
+      });
+      return;
+    }
     if (chat == null ||
         chat.type != ChatType.chat ||
         chat.isDetachedArchive ||

@@ -113,13 +113,14 @@ String _accountJidForUnreadMessage({
   throw StateError('XMPP chat ${chat.chatId} has no owning account.');
 }
 
-String _peerJidForUnreadMessage({
+String? _peerJidForUnreadMessage({
   required Message message,
   required Chat? chat,
 }) {
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
   }
+  if (chat.type == ChatType.emailGroup) return null;
   final peerJid = chat.peerJid;
   if (peerJid == null || peerJid.trim().isEmpty) {
     throw StateError('Chat ${chat.chatId} has no protocol peer.');
@@ -880,6 +881,13 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> seedSystemMessageCollections();
 
+  Future<void> storeEmailOriginalFrom(
+    String chatId,
+    String stanzaId,
+    int accountId,
+    String address,
+  );
+
   Future<void> storeEmailRecipients({
     required String accountJid,
     required String chatId,
@@ -1188,6 +1196,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<MessageShareData?> getMessageShareByToken(String token);
 
+  Future<Chat?> emailGroupForShareOriginator(int accountId, int messageId);
+  Future<bool> nativeChatHasOtherConversations(
+    int accountId,
+    int nativeChatId,
+    String localChatId,
+  );
   Future<MessageShareData?> getMessageShareById(String shareId);
 
   Future<List<MessageParticipantData>> getParticipantsForShare(String shareId);
@@ -1496,6 +1510,26 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> createChat(Chat chat);
 
+  Future<bool> hasAccountConversations(
+    String address,
+    MessageTransport transport,
+  );
+  Future<MailboxHistory?> readMailboxHistory(
+    int id,
+    String address, {
+    bool background = false,
+  });
+  Future<List<String>> confirmedHistoryAliases(int id, String address);
+  Future<List<String>> pendingHistoryAliases(MailboxHistory state);
+  Future<void> flagHistoryAlias(MailboxHistory state, int uid, String alias);
+  Future<void> confirmHistoryAlias(MailboxHistory state, String alias);
+  Future<void> writeMailboxHistory(MailboxHistory state);
+  Future<int?> oldestLoadedEmail(int id, String address);
+  Future<void> indexSentEntries(List<SentHistoryEntry> entries);
+  Future<int?> olderSentBoundary(MailboxHistory s, int n);
+  Future<List<SentHistoryEntry>> nextSentEntries(MailboxHistory s, int n);
+  Future<int> countSentEntries(MailboxHistory s);
+  Future<void> finishSentEntries(MailboxHistory s, List<int> uids);
   Future<Chat> ensureDirectChat({
     required String accountJid,
     required String peerJid,
@@ -1990,6 +2024,9 @@ extension SpamXmppDatabase on XmppDatabase {
     EmailSpamlist,
     LocalPromptStates,
     EmailHistoryImportJournalRows,
+    MailboxHistories,
+    MailboxHistoryAliases,
+    SentHistoryEntries,
     Meetings,
     MeetingParticipants,
     MeetingMessages,
@@ -2022,7 +2059,7 @@ extension SpamXmppDatabase on XmppDatabase {
   ],
 )
 class XmppDrift extends _$XmppDrift
-    with _EmailRecipientQueries, _FolderMessageQueries
+    with _EmailRecipientQueries, _FolderMessageQueries, _MailboxHistoryQueries
     implements
         XmppDatabase,
         LocalPromptStateStore,
@@ -3560,13 +3597,7 @@ ORDER BY
       WHERE m.chat_jid = ?
         AND ${_visibleMessageSqlPredicate('m')}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
-        AND (
-          CASE WHEN ? = 0 THEN
-            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
-          ELSE
-            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
-          END
-        )
+        AND ($_timelineShareFilterSql)
       ORDER BY ${_timelineOrderSql('m', newestFirst: true)}
       LIMIT ?
       OFFSET ?
@@ -3702,18 +3733,33 @@ ORDER BY
     return hiddenSyncMessage.not();
   }
 
+  static const _timelineShareFilterSql = """
+    mc.share_id IS NULL OR
+    (ms.source_group_chat_id = m.chat_jid AND
+     ms.originator_dc_account_id = m.delta_account_id AND
+     ms.originator_dc_msg_id = m.delta_msg_id) OR
+    CASE WHEN ? = 0 THEN COALESCE(ms.participant_count, 0) <= 2
+         ELSE mp.contact_jid IS NOT NULL END
+  """;
+
   Expression<bool> _timelineShareFilterExpression(
     MessageTimelineFilter filter,
   ) {
+    final visibleInConversation =
+        messageCopies.shareId.isNull() |
+        (messageShares.sourceGroupChatId.equalsExp(messages.chatId) &
+            messageShares.originatorDcAccountId.equalsExp(
+              messages.deltaAccountId,
+            ) &
+            messageShares.originatorDcMsgId.equalsExp(messages.deltaMsgId));
     if (filter.isDirect) {
-      return messageCopies.shareId.isNull() |
+      return visibleInConversation |
           coalesce<int>([
             messageShares.participantCount,
             const Constant(0),
           ]).isSmallerOrEqualValue(2);
     }
-    return messageCopies.shareId.isNull() |
-        messageParticipants.contactJid.isNotNull();
+    return visibleInConversation | messageParticipants.contactJid.isNotNull();
   }
 
   Future<int?> _chatMessageCursorRowId({
@@ -3973,7 +4019,8 @@ ORDER BY
   }
 
   ({String accountJid, String peerJid})? _messageDeletionScope(Chat chat) {
-    if (chat.isDetachedArchive ||
+    if (chat.type == ChatType.emailGroup ||
+        chat.isDetachedArchive ||
         chat.isAxichatWelcomeThread ||
         chat.type == ChatType.note) {
       return null;
@@ -4484,13 +4531,7 @@ ORDER BY
         $collectionClause
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
-        AND (
-          CASE WHEN ? = 0 THEN
-            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
-          ELSE
-            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
-          END
-        )
+        AND ($_timelineShareFilterSql)
         AND (
           CASE WHEN ? = 0 THEN 1
                WHEN ? = 1 THEN
@@ -6934,7 +6975,9 @@ ORDER BY timestamp ASC, rowid ASC
         ChatsCompanion.insert(
           chatId: message.chatId,
           title: chatTitle,
-          type: chatType,
+          type: currentChat?.type == ChatType.emailGroup
+              ? ChatType.emailGroup
+              : chatType,
           transport: Value(
             message.isEmailBacked
                 ? MessageTransport.email
@@ -6948,7 +6991,10 @@ ORDER BY timestamp ASC, rowid ASC
           ),
           favorited: Value(isAxiImServerAnnouncement),
           contactJid: Value(
-            chatType == ChatType.groupChat ? null : message.chatId,
+            chatType == ChatType.groupChat ||
+                    currentChat?.type == ChatType.emailGroup
+                ? null
+                : currentChat?.peerJid,
           ),
           accountJid: Value(currentChat?.accountJid),
           peerJid: Value(currentChat?.peerJid),
@@ -8599,15 +8645,109 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   @override
+  Future<Chat?> emailGroupForShareOriginator(
+    int accountId,
+    int messageId,
+  ) async {
+    final share =
+        await (select(messageShares)..where(
+              (s) =>
+                  s.originatorDcAccountId.equals(accountId) &
+                  s.originatorDcMsgId.equals(messageId) &
+                  s.sourceGroupChatId.isNotNull(),
+            ))
+            .getSingleOrNull();
+    final id = share?.sourceGroupChatId;
+    if (id == null) return null;
+    final chat = await getChat(id);
+    if (chat == null ||
+        chat.type != ChatType.emailGroup ||
+        validatedEmailAddress(chat.accountJid) == null) {
+      throw StateError('Invalid outgoing email group');
+    }
+    return chat;
+  }
+
+  @override
+  Future<void> storeEmailOriginalFrom(
+    String chatId,
+    String stanzaId,
+    int accountId,
+    String address,
+  ) async {
+    await customUpdate(
+      """
+      UPDATE messages SET pseudo_message_data = json_set(COALESCE(pseudo_message_data, '{}'), '\$.emailOriginalFrom', ?)
+      WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
+    """,
+      variables: [
+        Variable<String>(address),
+        Variable<String>(chatId),
+        Variable<String>(stanzaId),
+        Variable<int>(accountId),
+      ],
+      updates: {messages},
+    );
+  }
+
+  @override
+  Future<bool> nativeChatHasOtherConversations(
+    int accountId,
+    int nativeChatId,
+    String localChatId,
+  ) async =>
+      await (selectOnly(messages)
+            ..addColumns([messages.deltaMsgId])
+            ..where(
+              messages.deltaAccountId.equals(accountId) &
+                  messages.deltaChatId.equals(nativeChatId) &
+                  messages.chatId.equals(localChatId).not(),
+            )
+            ..limit(1))
+          .getSingleOrNull() !=
+      null;
+
+  @override
   Future<void> assignShareOriginator({
     required String shareId,
     required int originatorDcAccountId,
     required int originatorDcMsgId,
-  }) => messageSharesAccessor.updateOriginator(
-    shareId,
-    originatorDcAccountId: originatorDcAccountId,
-    originatorDcMsgId: originatorDcMsgId,
-  );
+  }) => transaction(() async {
+    await messageSharesAccessor.updateOriginator(
+      shareId,
+      originatorDcAccountId: originatorDcAccountId,
+      originatorDcMsgId: originatorDcMsgId,
+    );
+    final group = await emailGroupForShareOriginator(
+      originatorDcAccountId,
+      originatorDcMsgId,
+    );
+    if (group == null) return;
+    final message = await getMessageByDeltaId(
+      originatorDcMsgId,
+      deltaAccountId: originatorDcAccountId,
+    );
+    if (message == null) {
+      return;
+    }
+    final sender = validatedEmailAddress(group.accountJid);
+    final nativeChatId = message.deltaChatId;
+    if (sender == null ||
+        nativeChatId == null ||
+        !sameNormalizedAddressValue(sender, message.senderJid)) {
+      throw const FormatException(
+        'Outgoing group message has inconsistent ownership',
+      );
+    }
+    await rehomeDeltaMessage(
+      deltaMsgId: originatorDcMsgId,
+      deltaAccountId: originatorDcAccountId,
+      deltaChatId: nativeChatId,
+      chatId: group.chatId,
+      senderJid: sender,
+      emailSelfJid: sender,
+    );
+  });
 
   @override
   Future<void> saveMessageShareSubject({
@@ -12270,6 +12410,15 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Chat _canonicalChatIdentity(Chat chat) {
     final accountJid = chat.accountJid;
     final peerJid = chat.peerJid;
+    if (chat.type == ChatType.emailGroup) {
+      if (!chat.transport.isEmail ||
+          validatedEmailAddress(accountJid) == null ||
+          peerJid != null ||
+          chat.emailParticipants.length < 2) {
+        throw const FormatException('Invalid email group identity');
+      }
+      return chat;
+    }
     if (accountJid == null && peerJid == null) {
       if (chat.type == ChatType.chat &&
           (chat.transport.isXmpp || chat.transport.isEmail)) {

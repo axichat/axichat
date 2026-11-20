@@ -158,10 +158,8 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
             state is ConnectivityConnected,
       if (linked != null)
         for (final e in linked.statuses.entries)
-          HistorySource(
-            MessageTransport.xmpp,
-            e.key,
-          ): linked.archiveDiscoveryPhases[e.key]?.needsRecentWindow == false &&
+          HistorySource(MessageTransport.xmpp, e.key):
+              linked.canImportHistory(e.key) &&
               (e.value == LinkedXmppAccountStatus.connected ||
                   e.value == LinkedXmppAccountStatus.encryptionUnavailable),
       if (_emailEnabled && email != null) ...{
@@ -181,14 +179,30 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     };
   }
 
-  Future<void> importHistory(HistorySource source, int limit) async {
+  Future<void> importHistory(
+    HistorySource source,
+    int limit, {
+    String? sentFolder,
+    String? confirmAlias,
+    bool chooseSentFolder = false,
+  }) async {
     if (historySources[source] != true) throw const HistoryImportUnavailable();
     switch (source.transport) {
       case MessageTransport.xmpp:
         await _linkedXmpp!.importHistory(source.address, limit);
       case MessageTransport.email:
-        await _emailService!.importInboxHistory(source.address, limit);
+        await _emailService!.importInboxHistory(
+          source.address,
+          limit,
+          sentFolder: sentFolder,
+          confirmAlias: confirmAlias,
+          chooseSentFolder: chooseSentFolder,
+        );
     }
+  }
+
+  void pauseHistory(HistorySource source) {
+    if (source.transport.isEmail) _emailService?.historyImports.pause(source);
   }
 
   void dismissHistory(HistorySource source) {
