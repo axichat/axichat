@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1291,10 +1292,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                         ),
                         onPressed: () =>
                             showHistoryImport(context, source: progress.source),
-                        child: HistoryProgressText(
-                          progress: progress,
-                          showAccount: true,
-                        ),
+                        child: _HistoryOperationSummary(progress),
                       ),
                     ),
                     if (!progress.busy)
@@ -1334,4 +1332,56 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
       );
     },
   );
+}
+
+class _HistoryOperationSummary extends StatelessWidget {
+  const _HistoryOperationSummary(this.progress);
+
+  final HistoryProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final transport = progress.source.transport.menuLabel(l10n);
+    final phase = switch (progress.stage) {
+      HistoryStage.queued => transport,
+      HistoryStage.checking || HistoryStage.saving =>
+        progress.source.transport.isEmail ? l10n.historyInboxLabel : transport,
+      HistoryStage.indexingSent => l10n.historyIndexingSent,
+      HistoryStage.importingSent => l10n.historyImportingSent,
+      HistoryStage.chooseFolder => l10n.historySelectSentFolder,
+      HistoryStage.sentUnavailable => l10n.historyNoSentFolder,
+      HistoryStage.paused => '$transport · ${l10n.historyImportPaused}',
+      HistoryStage.failed => '$transport · ${l10n.commonRetry}',
+      HistoryStage.more || HistoryStage.exhausted =>
+        progress.aliases.isEmpty
+            ? '$transport · ${l10n.commonDone}'
+            : l10n.historyReviewAliases,
+    };
+    final counter = switch (progress.stage) {
+      HistoryStage.checking || HistoryStage.saving when progress.checked > 0 =>
+        '${progress.checked} / ${progress.limit}',
+      HistoryStage.indexingSent when (progress.sentIndex?.total ?? 0) > 0 =>
+        '${progress.sentIndex!.checked} / ${progress.sentIndex!.total}',
+      HistoryStage.importingSent
+          when progress.sentTotal != null && progress.sentTotal! > 0 =>
+        '${progress.sentChecked} / ${progress.sentTotal}',
+      HistoryStage.more ||
+      HistoryStage.exhausted => l10n.historyAddedCount(progress.added),
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$phase · ${progress.source.address}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.small.strong,
+        ),
+        if (counter != null) Text(counter, style: context.textTheme.metadata),
+      ],
+    );
+  }
 }

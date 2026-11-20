@@ -392,6 +392,9 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
         id,
         cancellation: operation.cancellation.clone(),
     };
+    if matches!(operation.kind, 7 | 8) {
+        return _string_to_c(run_history_on_worker(operation));
+    }
     let cancellation = &operation.cancellation;
     let result = _block_on(Box::pin(async {
         if cancellation.stopped.load(Ordering::Acquire) {
@@ -406,27 +409,6 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                     _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
                 };
                 if fetched { "1" } else { "0" }.to_string()
-            }
-            (_NativeOperationResource::Context(context), 8) => {
-                let Some(request) = operation.request.as_deref() else {
-                    return "Missing mailbox request".to_string();
-                };
-                tokio::select! {
-                    biased;
-                    _ = cancellation.signal.notified() => "Canceled".to_string(),
-                    result = deltachat_core::mailbox_history_page(context, request) =>
-                        match result { Ok(page) => page.to_string(), Err(err) => format!("Mailbox history failed: {err:#}") },
-                    _ = tokio::time::sleep(Duration::from_secs(90)) => "Mailbox history timed out".to_string(),
-                }
-            }
-            (_NativeOperationResource::Context(context), 7) => {
-                tokio::select! {
-                    biased;
-                    _ = cancellation.signal.notified() => "Canceled".to_string(),
-                    result = deltachat_core::inbox_history_page(context, operation.argument as u32) =>
-                        match result { Ok(page) => page.to_string(), Err(err) => format!("Inbox history fetch failed: {err:#}") },
-                    _ = tokio::time::sleep(Duration::from_secs(90)) => "Inbox history fetch timed out".to_string(),
-                }
             }
             (_NativeOperationResource::Context(context), 2) => {
                 #[allow(deprecated)]
@@ -502,6 +484,80 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
         }
     }));
     _string_to_c(result)
+}
+
+struct HistoryJob {
+    operation: _NativeOperation,
+    deadline: std::time::Instant,
+    reply: std::sync::mpsc::SyncSender<String>,
+}
+
+static HISTORY_WORKER: LazyLock<std::io::Result<tokio::sync::mpsc::Sender<HistoryJob>>> =
+    LazyLock::new(|| {
+        let (sender, mut jobs) = tokio::sync::mpsc::channel::<HistoryJob>(1);
+        std::thread::Builder::new()
+            .name("axi-mail-history".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || {
+                while let Some(job) = jobs.blocking_recv() {
+                    let result = _block_on(run_history_page(&job));
+                    let _ = job.reply.send(result);
+                }
+            })?;
+        Ok(sender)
+    });
+
+fn run_history_on_worker(operation: _NativeOperation) -> String {
+    let sender = match &*HISTORY_WORKER {
+        Ok(sender) => sender,
+        Err(error) => return format!("Cannot start mailbox history worker: {error}"),
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(90);
+    let (reply, result) = std::sync::mpsc::sync_channel(1);
+    let cancellation = operation.cancellation.clone();
+    let slot = _block_on(async {
+        tokio::select! {
+            biased;
+            _ = cancellation.signal.notified() => Err("Canceled"),
+            _ = tokio::time::sleep_until(deadline.into()) => Err("Mailbox history timed out"),
+            slot = sender.reserve() => slot.map_err(|_| "Mailbox history worker stopped"),
+        }
+    });
+    match slot {
+        Ok(slot) => slot.send(HistoryJob {
+            operation,
+            deadline,
+            reply,
+        }),
+        Err(error) => return error.to_string(),
+    }
+    result
+        .recv()
+        .unwrap_or_else(|_| "Mailbox history worker stopped".to_string())
+}
+
+async fn run_history_page(job: &HistoryJob) -> String {
+    let operation = &job.operation;
+    let _NativeOperationResource::Context(context) = &operation.resource else {
+        return "Invalid history operation".to_string();
+    };
+    if operation.cancellation.stopped.load(Ordering::Acquire) {
+        return "Canceled".to_string();
+    }
+    tokio::select! {
+        biased;
+        _ = operation.cancellation.signal.notified() => "Canceled".to_string(),
+        _ = tokio::time::sleep_until(job.deadline.into()) => "Mailbox history timed out".to_string(),
+        result = async {
+            if operation.kind == 7 {
+                deltachat_core::inbox_history_page(context, operation.argument as u32).await
+            } else if let Some(request) = operation.request.as_deref() {
+                deltachat_core::mailbox_history_page(context, request).await
+            } else {
+                return "Missing mailbox request".to_string();
+            }.map_or_else(|error| format!("Mailbox history failed: {error:#}"), |page| page.to_string())
+        } => result,
+    }
 }
 
 fn _block_on<T>(future: impl std::future::Future<Output = T>) -> T {

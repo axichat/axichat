@@ -32,6 +32,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistAddresses => '地址';
 
   @override
+  String get historyInboxLabel => '收件箱';
+
+  @override
+  String get historyNoSentFolder => '已发送文件夹不可用';
+
+  @override
+  String get historyReviewAliases => '检查别名';
+
+  @override
   String get historySelectSentFolder => '选择已发送文件夹';
 
   @override
@@ -10081,6 +10090,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get blocklistAddresses => '地址';
+
+  @override
+  String get historyInboxLabel => '收件匣';
+
+  @override
+  String get historyNoSentFolder => '寄件備份資料夾無法使用';
+
+  @override
+  String get historyReviewAliases => '檢查別名';
 
   @override
   String get historySelectSentFolder => '選擇寄件備份資料夾';

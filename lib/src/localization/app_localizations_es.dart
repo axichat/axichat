@@ -35,6 +35,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get blocklistAddresses => 'Direcciones';
 
   @override
+  String get historyInboxLabel => 'Bandeja de entrada';
+
+  @override
+  String get historyNoSentFolder => 'Carpeta de enviados no disponible';
+
+  @override
+  String get historyReviewAliases => 'Revisar alias';
+
+  @override
   String get historySelectSentFolder => 'Elegir carpeta de enviados';
 
   @override

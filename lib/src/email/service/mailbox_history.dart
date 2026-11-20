@@ -347,6 +347,7 @@ extension _MailboxImport on EmailService {
                 });
               case MailboxHistoryPhase.chooseFolder:
               case MailboxHistoryPhase.folders:
+                stage = HistoryStage.indexingSent;
                 final available = await read({'mode': 'folders'});
                 final folders = (available['folders'] as List).cast<String>();
                 final designated = (available['designated'] as List)
@@ -400,6 +401,7 @@ extension _MailboxImport on EmailService {
                   await db.writeMailboxHistory(next);
                 }
               case MailboxHistoryPhase.snapshot:
+                stage = HistoryStage.indexingSent;
                 final snapshot = await read({
                   'mode': 'snapshot',
                   'folder': state.folder!,

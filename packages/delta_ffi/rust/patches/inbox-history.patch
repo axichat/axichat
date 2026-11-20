@@ -30,7 +30,7 @@
 
 --- a/src/imap.rs
 +++ b/src/imap.rs
-@@ -860,6 +860,505 @@
+@@ -827,6 +827,513 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
@@ -501,7 +501,7 @@
 +            let body = if partial { row.header() } else { row.body() };
 +            let Some(body) = body else { continue };
 +            found = true;
-+            crate::receive_imf::receive_history_imf(
++            let received = crate::receive_imf::receive_history_imf(
 +                context,
 +                &mid,
 +                body,
@@ -510,7 +510,15 @@
 +                Some(stamp),
 +                alias,
 +            )
-+            .await?;
++            .await;
++            if let Err(err) = received {
++                if err.is::<mimeparser::HistoryMimeLimit>() {
++
++                    while bodies.try_next().await?.is_some() {}
++                    return Ok(serde_json::Value::Null);
++                }
++                return Err(err);
++            }
 +        }
 +        drop(bodies);
 +
@@ -549,18 +557,103 @@
  pub mod location;
 --- a/src/mimeparser.rs
 +++ b/src/mimeparser.rs
-@@ -247,6 +247,10 @@
+@@ -237,6 +237,82 @@
+
+ const MIME_AC_SETUP_FILE: &str = "application/autocrypt-setup";
+
++
++
++#[derive(Debug, thiserror::Error)]
++#[error("History message exceeds the MIME traversal limit")]
++pub(crate) struct HistoryMimeLimit;
++
++fn check_history_part(raw: &[u8], depth: usize, parts: &mut usize, digest: bool) -> Result<()> {
++    if depth == 0 || *parts == 0 {
++        return Err(HistoryMimeLimit.into());
++    }
++    *parts -= 1;
++    let Ok((headers, body)) = mailparse::parse_headers(raw) else {
++
++        return Ok(());
++    };
++    let content_type = headers.get_first_value("Content-Type");
++    let content_type = match content_type {
++        Some(value) => mailparse::parse_content_type(&value),
++        None if digest => mailparse::parse_content_type("message/rfc822"),
++        None => return Ok(()),
++    };
++    if content_type.mimetype == "message/rfc822" {
++        let mail = mailparse::parse_mail(raw)?;
++        if !is_attachment_disposition(&mail) {
++            let Ok(forwarded) = mail.get_body_raw() else {
++                return Ok(());
++            };
++            if !forwarded.is_empty() {
++                check_history_part(&forwarded, depth - 1, parts, false)?;
++            }
++        }
++    } else if content_type.mimetype.starts_with("multipart/") {
++        let Some(value) = content_type.params.get("boundary") else {
++            return Ok(());
++        };
++        if value.contains(['\r', '\n']) {
++            return Err(HistoryMimeLimit.into());
++        }
++        let boundary = format!("--{value}");
++        let digest = content_type.mimetype == "multipart/digest";
++        let mut start = None;
++        let mut offset = body;
++        for line in raw[body..].split_inclusive(|&b| b == b'\n') {
++            if let Some(suffix) = line.strip_prefix(boundary.as_bytes()) {
++                if let Some(begin) = start {
++                    let part: &[u8] = &raw[begin..offset];
++                    let part = part
++                        .strip_suffix(b"\r\n")
++                        .or_else(|| part.strip_suffix(b"\n"))
++                        .unwrap_or(part);
++                    check_history_part(part, depth - 1, parts, digest)?;
++                    if suffix.starts_with(b"--") {
++                        return Ok(());
++                    }
++                }
++                start = line.ends_with(b"\n").then_some(offset + line.len());
++            }
++            offset += line.len();
++        }
++        if let Some(begin) = start {
++            check_history_part(&raw[begin..], depth - 1, parts, digest)?;
++        }
++    }
++    Ok(())
++}
++
++fn parse_import_mail(raw: &[u8], history: bool) -> Result<mailparse::ParsedMail<'_>> {
++    if history {
++        const MAX_DEPTH: usize = 16;
++        const MAX_PARTS: usize = 2048;
++        let mut parts = MAX_PARTS;
++        check_history_part(raw, MAX_DEPTH, &mut parts, false)?;
++    }
++    Ok(mailparse::parse_mail(raw)?)
++}
++
+ impl MimeMessage {
+     /// Parse a mime message.
+     ///
+@@ -247,7 +323,11 @@
          body: &[u8],
          partial: Option<(u32, Option<String>)>,
      ) -> Result<Self> {
+-        let mail = mailparse::parse_mail(body)?;
 +        Self::parse_for_import(context, body, partial, false).await
 +    }
 +
 +    pub(crate) async fn parse_for_import(context: &Context, body: &[u8], partial: Option<(u32, Option<String>)>, history: bool) -> Result<Self> {
-         let mail = mailparse::parse_mail(body)?;
++        let mail = parse_import_mail(body, history)?;
 
          let timestamp_rcvd = smeared_time(context);
-@@ -343,11 +347,11 @@
+         let mut timestamp_sent =
+@@ -343,11 +423,11 @@
          let mut from = from.context("No from in message")?;
          let private_keyring = load_self_secret_keyring(context).await?;
 
@@ -574,7 +667,16 @@
 
          let incoming = !context.is_self_addr(&from.addr).await?;
 
-@@ -424,7 +428,7 @@
+@@ -361,7 +441,7 @@
+                 Ok(Some(mut msg)) => {
+                     mail_raw = msg.as_data_vec().unwrap_or_default();
+
+-                    let decrypted_mail = mailparse::parse_mail(&mail_raw)?;
++                    let decrypted_mail = parse_import_mail(&mail_raw, history)?;
+                     if std::env::var(crate::DCC_MIME_DEBUG).is_ok() {
+                         info!(
+                             context,
+@@ -424,7 +504,7 @@
 
          let autocrypt_fingerprint = if let Some(autocrypt_header) = &autocrypt_header {
              let fingerprint = autocrypt_header.public_key.dc_fingerprint().hex();
@@ -583,7 +685,7 @@
                  .sql
                  .execute(
                      "INSERT INTO public_keys (fingerprint, public_key)
-@@ -433,7 +437,7 @@
+@@ -433,7 +513,7 @@
                                   DO NOTHING",
                      (&fingerprint, autocrypt_header.public_key.to_bytes()),
                  )
@@ -592,7 +694,7 @@
              if inserted > 0 {
                  info!(
                      context,
-@@ -538,8 +542,8 @@
+@@ -538,8 +618,8 @@
                  // but only if the mail was correctly signed. Probably it's ok to not require
                  // encryption here, but let's follow the standard.
                  let gossip_headers = mail.headers.get_all_values("Autocrypt-Gossip");
@@ -624,7 +726,7 @@
      if std::env::var(crate::DCC_MIME_DEBUG).is_ok() {
          info!(
              context,
-@@ -511,8 +523,14 @@
+@@ -511,8 +523,15 @@
          );
      }
 
@@ -637,10 +739,11 @@
 +        MimeMessage::from_bytes(context, imf_raw, partial).await
 +    };
 +    let mut mime_parser = match parsed {
++        Err(err) if err.is::<crate::mimeparser::HistoryMimeLimit>() => return Err(err),
          Err(err) => {
              warn!(context, "receive_imf: can't parse MIME: {err:#}.");
              if rfc724_mid.starts_with(GENERATED_PREFIX) {
-@@ -534,6 +552,13 @@
+@@ -534,6 +553,13 @@
          Ok(mime_parser) => mime_parser,
      };
 
@@ -654,7 +757,7 @@
      let rfc724_mid_orig = &mime_parser
          .get_rfc724_mid()
          .unwrap_or(rfc724_mid.to_string());
-@@ -572,7 +597,7 @@
+@@ -572,7 +598,7 @@
          // Need to update chat id in the db.
      } else if let Some(msg_id) = replace_msg_id {
          info!(context, "Message is already downloaded.");
@@ -663,7 +766,7 @@
              return Ok(None);
          }
          // For the case if we missed a successful SMTP response. Be optimistic that the message is
-@@ -599,7 +624,17 @@
+@@ -599,7 +625,17 @@
          return Ok(None);
      };
 
@@ -682,7 +785,7 @@
 
      // get From: (it can be an address list!) and check if it is known (for known From:'s we add
      // the other To:/Cc: in the 3rd pass)
-@@ -613,7 +648,9 @@
+@@ -613,7 +649,9 @@
      // but uses display name of the user whose action generated the notification
      // as the display name.
      let fingerprint = mime_parser.signature.as_ref();
@@ -693,7 +796,7 @@
          context,
          &mime_parser.from,
          fingerprint,
-@@ -634,7 +671,7 @@
+@@ -634,7 +672,7 @@
              );
              return Ok(None);
          }
@@ -702,7 +805,7 @@
 
      // Lookup parent message.
      //
-@@ -711,7 +748,7 @@
+@@ -711,7 +749,7 @@
 
      let verified_encryption = has_verified_encryption(context, &mime_parser, from_id).await?;
 
@@ -711,7 +814,7 @@
          mark_recipients_as_verified(context, from_id, &mime_parser).await?;
      }
 
-@@ -781,6 +818,7 @@
+@@ -781,6 +819,7 @@
              is_partial_download,
              replace_msg_id,
              prevent_rename,
@@ -719,7 +822,7 @@
              chat_id,
              chat_id_blocked,
              is_dc_message,
-@@ -789,6 +827,10 @@
+@@ -789,6 +828,10 @@
          .context("add_parts error")?
      };
 
@@ -730,7 +833,7 @@
      if !from_id.is_special() {
          contact::update_last_seen(context, from_id, mime_parser.timestamp_sent).await?;
      }
-@@ -1592,6 +1634,7 @@
+@@ -1592,6 +1635,7 @@
      is_partial_download: Option<u32>,
      mut replace_msg_id: Option<MsgId>,
      prevent_rename: bool,
@@ -738,7 +841,7 @@
      chat_id: ChatId,
      chat_id_blocked: Blocked,
      is_dc_message: MessengerMessage,
-@@ -1637,7 +1680,7 @@
+@@ -1637,7 +1681,7 @@
      let is_mdn = !mime_parser.mdn_reports.is_empty();
 
      let mut group_changes = match chat.typ {
@@ -747,7 +850,7 @@
          Chattype::Single => GroupChangesInfo::default(),
          Chattype::Mailinglist => GroupChangesInfo::default(),
          Chattype::OutBroadcast => {
-@@ -1700,7 +1743,7 @@
+@@ -1700,7 +1744,7 @@
      // Only apply the timer when there are visible parts (e.g., the message does not consist only
      // of `location.kml` attachment).  Timer changes without visible received messages may be
      // confusing to the user.
@@ -756,7 +859,7 @@
          && !mime_parser.parts.is_empty()
          && chat_id.get_ephemeral_timer(context).await? != ephemeral_timer
      {
-@@ -2150,7 +2193,7 @@
+@@ -2150,7 +2194,7 @@
          "Message has {icnt} parts and is assigned to chat #{chat_id}."
      );
 

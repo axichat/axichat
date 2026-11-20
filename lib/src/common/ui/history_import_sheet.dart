@@ -105,7 +105,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
             if (sources.isEmpty)
               AxiSheetSection(child: Text(l10n.historyImportUnavailable))
             else
-              AxiSheetSection.edge(
+              AxiSheetSection(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -182,7 +182,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                   spacing: context.spacing.s,
                   children: [
                     if (progress != null)
-                      HistoryProgressText(progress: progress),
+                      _HistoryProgressText(progress: progress),
                     if (_unavailable != null &&
                         _unavailable == selected &&
                         stage != HistoryStage.failed)
@@ -269,14 +269,10 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
   }
 }
 
-class HistoryProgressText extends StatelessWidget {
-  const HistoryProgressText({
-    super.key,
-    required this.progress,
-    this.showAccount = false,
-  });
+class _HistoryProgressText extends StatelessWidget {
+  const _HistoryProgressText({required this.progress});
   final HistoryProgress progress;
-  final bool showAccount;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -302,11 +298,6 @@ class HistoryProgressText extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(stage, style: context.textTheme.small.strong),
-        if (showAccount)
-          Text(
-            '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
-            style: context.textTheme.metadata,
-          ),
         if (progress.source.transport.isEmail) ...[
           if (!progress.live)
             Text(

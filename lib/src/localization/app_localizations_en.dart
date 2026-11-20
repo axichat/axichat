@@ -35,6 +35,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blocklistAddresses => 'Addresses';
 
   @override
+  String get historyInboxLabel => 'Inbox';
+
+  @override
+  String get historyNoSentFolder => 'Sent folder unavailable';
+
+  @override
+  String get historyReviewAliases => 'Review aliases';
+
+  @override
   String get historySelectSentFolder => 'Choose Sent folder';
 
   @override

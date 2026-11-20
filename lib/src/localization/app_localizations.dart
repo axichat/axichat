@@ -147,6 +147,24 @@ abstract class AppLocalizations {
   /// **'Addresses'**
   String get blocklistAddresses;
 
+  /// No description provided for @historyInboxLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get historyInboxLabel;
+
+  /// No description provided for @historyNoSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent folder unavailable'**
+  String get historyNoSentFolder;
+
+  /// No description provided for @historyReviewAliases.
+  ///
+  /// In en, this message translates to:
+  /// **'Review aliases'**
+  String get historyReviewAliases;
+
   /// No description provided for @historySelectSentFolder.
   ///
   /// In en, this message translates to:

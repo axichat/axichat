@@ -35,6 +35,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get blocklistAddresses => 'Adressen';
 
   @override
+  String get historyInboxLabel => 'Posteingang';
+
+  @override
+  String get historyNoSentFolder => 'Gesendet-Ordner nicht verfügbar';
+
+  @override
+  String get historyReviewAliases => 'Aliasse prüfen';
+
+  @override
   String get historySelectSentFolder => 'Ordner für gesendete E-Mails wählen';
 
   @override

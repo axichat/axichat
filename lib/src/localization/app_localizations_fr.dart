@@ -35,6 +35,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get blocklistAddresses => 'Adresses';
 
   @override
+  String get historyInboxLabel => 'Boîte de réception';
+
+  @override
+  String get historyNoSentFolder => 'Dossier des envois indisponible';
+
+  @override
+  String get historyReviewAliases => 'Vérifier les alias';
+
+  @override
   String get historySelectSentFolder =>
       'Choisir le dossier des messages envoyés';
 
