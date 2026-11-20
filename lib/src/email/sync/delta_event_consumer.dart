@@ -350,6 +350,14 @@ abstract interface class DeltaEventCore {
   Future<DeltaChat?> getChat(int chatId);
 }
 
+extension EmailProjectionLimits on DeltaMessageRfc822Body {
+  bool get exceedsStoredTextLimit {
+    final quote = attachmentQuote;
+    return !isMessageTextWithinLimit(plainText) ||
+        (quote != null && boundedQuotedEmailPlainText(quote) == null);
+  }
+}
+
 extension DeltaEmailBody on DeltaContextHandle {
   Future<DeltaMessageRfc822Body?> readEmailBody(int id) async {
     final body = await getMessageRfc822Body(id);
@@ -4909,9 +4917,9 @@ class DeltaEventConsumer {
         pendingDownload: msg.downloadIncomplete,
       );
     }
-    if (!isMessageTextWithinLimit(rfc822Body.plainText)) {
+    if (rfc822Body.exceedsStoredTextLimit) {
       return message.withOversizedEmailBody(
-        rfc822Body.plainText!,
+        rfc822Body.plainText,
         rfc822Body.htmlBody,
       );
     }

@@ -5,7 +5,6 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
-import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/storage/models.dart';
 
 final class RfcEmailGroup {
@@ -406,11 +405,8 @@ final class _RfcEmailBodyCandidate {
 String forwardedEmailBodyText(Message message, String? html) {
   final quote = message.emailAttachmentQuote;
   if (quote != null) {
-    final body = quotedEmailPlainText(quote);
-    if (!isMessageTextWithinLimit(body)) {
-      throw const FormatException('Forwarded email quote is too large.');
-    }
-    return body;
+    return boundedQuotedEmailPlainText(quote) ??
+        (throw const FormatException('Forwarded email quote is too large.'));
   }
   if (message.hasGeneratedEmailAttachmentCaption) return '';
   final text = message.body?.trim() ?? '';

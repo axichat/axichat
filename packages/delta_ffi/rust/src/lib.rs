@@ -828,13 +828,12 @@ fn _read_msg_debug_info(context: &Context, msg_id: MsgId) -> String {
 }
 
 fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
-    let clean_message = if _block_on(msg_id.get_subject_body_version(context)).ok() == Some(2) {
+    let has_clean_body = _block_on(msg_id.get_subject_body_version(context)).ok() == Some(2);
+    let load_message = || {
         _block_on(deltachat_core::message::Message::load_from_db(
             context, msg_id,
         ))
         .ok()
-    } else {
-        None
     };
     let queued_mime = || {
         _block_on(context.sql().query_get_value::<String>(
@@ -860,11 +859,12 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
                                 .iter()
                                 .any(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
                         });
-                if !is_original_envelope
+                if has_clean_body
+                    && !is_original_envelope
                     && value["plainText"].is_null()
                     && value["plainSections"].is_null()
                 {
-                    if let Some(message) = &clean_message {
+                    if let Some(message) = load_message() {
                         value["plainText"] = json!(message.get_text());
                     }
                 }
@@ -872,16 +872,16 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
             }
         }
     }
-    if let Some(message) = clean_message {
-        return json!({"ok": true, "plainText": message.get_text(),
-            "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
-        .to_string();
-    }
-    if let Ok(message) = _block_on(deltachat_core::message::Message::load_from_db(
-        context, msg_id,
-    )) {
-        if message.get_viewtype().has_file()
-            && message.get_text().is_empty()
+    if let Some(message) = load_message() {
+        let text = message.get_text();
+        let file_only = message.get_viewtype().has_file() && text.is_empty();
+        if has_clean_body && !file_only {
+            return json!({"ok": true, "plainText": text,
+                "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
+            .to_string();
+        }
+        if file_only
+            && !message.get_filemime().is_some_and(|mime| mime.trim().eq_ignore_ascii_case("message/rfc822"))
             && !message.has_html()
             && message.get_file(context).is_some_and(|path| path.is_file())
             && matches!(
@@ -909,7 +909,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
-    4
+    5
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {

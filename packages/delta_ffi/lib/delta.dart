@@ -14,6 +14,7 @@ const _libDirectoryName = 'lib';
 const _dataDirectoryName = 'data';
 const _flutterAssetsDirectoryName = 'flutter_assets';
 const _nativeAssetsFileName = 'native_assets.yaml';
+const _flutterNativeAssetsManifest = 'NativeAssetsManifest.json';
 const _nativeAssetsKey = 'native-assets';
 const _appDirEnvName = 'APPDIR';
 const _snapDirEnvName = 'SNAP';
@@ -90,7 +91,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       final subjectBodyVersion =
           library.lookupFunction<ffi.Uint32 Function(), int Function()>(
               'axichat_dc_subject_body_version');
-      if (subjectBodyVersion() != 4) {
+      if (subjectBodyVersion() != 5) {
         throw UnsupportedError('Unsupported email subject/body contract');
       }
       recordTrace('loaded: $label');
@@ -110,8 +111,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
     return assetLibrary;
   }
 
-  final configPath = _pathFromNativeAssetsConfig();
-  if (configPath != null) {
+  for (final configPath in _pathsFromNativeAssetsConfig()) {
     final configLibrary = tryLoad(
       () => ffi.DynamicLibrary.open(configPath),
       label: configPath,
@@ -436,7 +436,7 @@ List<String> _platformLibraryNames() {
   return const ['libdeltachat_wrap.so'];
 }
 
-String? _pathFromNativeAssetsConfig() {
+Iterable<String> _pathsFromNativeAssetsConfig() sync* {
   final configPaths = <String>[];
   final seen = <String>{};
 
@@ -450,18 +450,15 @@ String? _pathFromNativeAssetsConfig() {
     }
   }
 
+  final flutterAssets = Platform.environment[_flutterAssetsEnvName];
+  addConfigPath(
+      Platform.environment['UNIT_TEST_ASSETS'], [_flutterNativeAssetsManifest]);
+  addConfigPath(flutterAssets, [_flutterNativeAssetsManifest]);
   addConfigPath(Directory.current.path, [
     _dartToolDirectoryName,
     _nativeAssetsFileName,
   ]);
-
-  final String? flutterAssets = Platform.environment[_flutterAssetsEnvName];
-  if (flutterAssets != null && flutterAssets.isNotEmpty) {
-    addConfigPath(flutterAssets, [
-      _dartToolDirectoryName,
-      _nativeAssetsFileName,
-    ]);
-  }
+  addConfigPath(flutterAssets, [_dartToolDirectoryName, _nativeAssetsFileName]);
 
   for (final directory in _bundleSearchDirectories()) {
     addConfigPath(directory.path, [
@@ -511,14 +508,12 @@ String? _pathFromNativeAssetsConfig() {
         basePath: configFile.parent.path,
       );
       if (resolved != null) {
-        return resolved;
+        yield resolved;
       }
     } catch (_) {
       continue;
     }
   }
-
-  return null;
 }
 
 String? _resolveAssetPathFromConfig({

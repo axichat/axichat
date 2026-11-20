@@ -22,7 +22,6 @@ import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
@@ -17962,10 +17961,10 @@ class EmailService {
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
     }
-    if (!isMessageTextWithinLimit(rfc822Body.plainText)) {
+    if (rfc822Body.exceedsStoredTextLimit) {
       return (
         message: message.withOversizedEmailBody(
-          rfc822Body.plainText!,
+          rfc822Body.plainText,
           rfc822Body.htmlBody,
         ),
         timedOut: false,
