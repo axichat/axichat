@@ -979,12 +979,25 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                       ),
                     ),
                   );
-            final vignette = _AttachmentMetadataVignette(
+            final imageBox = SizedBox(
+              width: targetWidth,
+              height: widget.galleryTapMode
+                  ? targetWidth / aspectRatio
+                  : math.min(
+                      targetWidth / aspectRatio,
+                      context.sizing.attachmentImageMaxHeight,
+                    ),
+              child: image,
+            );
+            return _CaptionedAttachmentMedia(
               metadata: metadata,
               hasLocalFile: hasLocalFile,
               details: widget.messageDetails,
               detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-              positioned: !context.designMode.isRefined,
+              media: imageBox,
+              stackFit: widget.galleryTapMode
+                  ? StackFit.expand
+                  : StackFit.loose,
               trailing: widget.galleryTapMode
                   ? null
                   : AxiIconButton.ghost(
@@ -1014,26 +1027,6 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                           ? openPreview
                           : null,
                     ),
-            );
-            final imageBox = SizedBox(
-              width: targetWidth,
-              height: widget.galleryTapMode
-                  ? targetWidth / aspectRatio
-                  : math.min(
-                      targetWidth / aspectRatio,
-                      context.sizing.attachmentImageMaxHeight,
-                    ),
-              child: image,
-            );
-            if (context.designMode.isRefined) {
-              return _AttachmentImageLayers(
-                image: imageBox,
-                vignette: vignette,
-              );
-            }
-            return Stack(
-              fit: widget.galleryTapMode ? StackFit.expand : StackFit.loose,
-              children: [imageBox, vignette],
             );
           },
         );
@@ -1390,16 +1383,15 @@ class _AttachmentMediaFrame extends StatelessWidget {
   }
 }
 
-class _AttachmentImageLayers extends MultiChildRenderObjectWidget {
-  _AttachmentImageLayers({required Widget image, required Widget vignette})
-    : super(children: [image, vignette]);
+class _AttachmentMediaLayers extends MultiChildRenderObjectWidget {
+  _AttachmentMediaLayers({required Widget media, required Widget vignette})
+    : super(children: [media, vignette]);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _AttachmentImageLayersRenderObject(
+      _AttachmentMediaLayersRenderObject(
         painter: _AttachmentVignettePainter.themed(context),
-        vignetteTopInset:
-            context.spacing.l + context.spacing.m - context.spacing.s,
+        vignetteFadeFactor: context.sizing.attachmentVignetteFadeFactor,
         captionColor: context.chatTheme.mediaOverlay,
         maxVignetteHeightFraction:
             context.sizing.attachmentVignetteMaxHeightFraction,
@@ -1408,36 +1400,35 @@ class _AttachmentImageLayers extends MultiChildRenderObjectWidget {
   @override
   void updateRenderObject(
     BuildContext context,
-    _AttachmentImageLayersRenderObject renderObject,
+    _AttachmentMediaLayersRenderObject renderObject,
   ) {
     renderObject
       ..painter = _AttachmentVignettePainter.themed(context)
-      ..vignetteTopInset =
-          context.spacing.l + context.spacing.m - context.spacing.s
+      ..vignetteFadeFactor = context.sizing.attachmentVignetteFadeFactor
       ..captionColor = context.chatTheme.mediaOverlay
       ..maxVignetteHeightFraction =
           context.sizing.attachmentVignetteMaxHeightFraction;
   }
 }
 
-class _AttachmentImageParentData extends ContainerBoxParentData<RenderBox> {}
+class _AttachmentMediaParentData extends ContainerBoxParentData<RenderBox> {}
 
-class _AttachmentImageLayersRenderObject extends RenderBox
+class _AttachmentMediaLayersRenderObject extends RenderBox
     with
-        ContainerRenderObjectMixin<RenderBox, _AttachmentImageParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _AttachmentImageParentData> {
-  _AttachmentImageLayersRenderObject({
+        ContainerRenderObjectMixin<RenderBox, _AttachmentMediaParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _AttachmentMediaParentData> {
+  _AttachmentMediaLayersRenderObject({
     required _AttachmentVignettePainter painter,
-    required double vignetteTopInset,
+    required double vignetteFadeFactor,
     required Color captionColor,
     required double maxVignetteHeightFraction,
   }) : _painter = painter,
-       _vignetteTopInset = vignetteTopInset,
+       _vignetteFadeFactor = vignetteFadeFactor,
        _captionColor = captionColor,
        _maxVignetteHeightFraction = maxVignetteHeightFraction;
 
   _AttachmentVignettePainter _painter;
-  double _vignetteTopInset;
+  double _vignetteFadeFactor;
   Color _captionColor;
   double _maxVignetteHeightFraction;
 
@@ -1449,10 +1440,10 @@ class _AttachmentImageLayersRenderObject extends RenderBox
     markNeedsPaint();
   }
 
-  set vignetteTopInset(double value) {
-    if (_vignetteTopInset == value) return;
-    _vignetteTopInset = value;
-    markNeedsLayout();
+  set vignetteFadeFactor(double value) {
+    if (_vignetteFadeFactor == value) return;
+    _vignetteFadeFactor = value;
+    markNeedsPaint();
   }
 
   set captionColor(Color value) {
@@ -1469,16 +1460,15 @@ class _AttachmentImageLayersRenderObject extends RenderBox
 
   @override
   void setupParentData(RenderBox child) {
-    if (child.parentData is! _AttachmentImageParentData) {
-      child.parentData = _AttachmentImageParentData();
+    if (child.parentData is! _AttachmentMediaParentData) {
+      child.parentData = _AttachmentMediaParentData();
     }
   }
 
-  double _vignetteTop(double imageHeight, double vignetteHeight) =>
-      vignetteHeight + _vignetteTopInset >
-          imageHeight * _maxVignetteHeightFraction
-      ? imageHeight
-      : imageHeight - vignetteHeight;
+  double _vignetteTop(double mediaHeight, double captionHeight) =>
+      captionHeight > mediaHeight * _maxVignetteHeightFraction
+      ? mediaHeight
+      : mediaHeight - captionHeight;
 
   @override
   double computeMinIntrinsicWidth(double height) => math.max(
@@ -1498,9 +1488,9 @@ class _AttachmentImageLayersRenderObject extends RenderBox
 
   @override
   double computeMaxIntrinsicHeight(double width) {
-    final imageHeight = firstChild!.getMaxIntrinsicHeight(width);
+    final mediaHeight = firstChild!.getMaxIntrinsicHeight(width);
     final vignetteHeight = lastChild!.getMaxIntrinsicHeight(width);
-    return _vignetteTop(imageHeight, vignetteHeight) + vignetteHeight;
+    return _vignetteTop(mediaHeight, vignetteHeight) + vignetteHeight;
   }
 
   @override
@@ -1513,7 +1503,7 @@ class _AttachmentImageLayersRenderObject extends RenderBox
 
   @override
   void performLayout() {
-    final image = firstChild!;
+    final media = firstChild!;
     final vignette = lastChild!;
     final width = constraints.hasBoundedWidth
         ? constraints.maxWidth
@@ -1522,27 +1512,27 @@ class _AttachmentImageLayersRenderObject extends RenderBox
       BoxConstraints.tightFor(width: width),
       parentUsesSize: true,
     );
-    image.layout(
+    media.layout(
       BoxConstraints.tightFor(
         width: width,
       ).copyWith(maxHeight: constraints.maxHeight),
       parentUsesSize: true,
     );
-    var vignetteTop = _vignetteTop(image.size.height, vignette.size.height);
-    if (vignetteTop == image.size.height && constraints.hasBoundedHeight) {
-      image.layout(
+    var vignetteTop = _vignetteTop(media.size.height, vignette.size.height);
+    if (vignetteTop == media.size.height && constraints.hasBoundedHeight) {
+      media.layout(
         BoxConstraints.tightFor(width: width).copyWith(
           maxHeight: math.max(0, constraints.maxHeight - vignette.size.height),
         ),
         parentUsesSize: true,
       );
-      vignetteTop = image.size.height;
+      vignetteTop = media.size.height;
     }
     size = constraints.constrain(
       Size(width, vignetteTop + vignette.size.height),
     );
-    (image.parentData! as _AttachmentImageParentData).offset = Offset.zero;
-    (vignette.parentData! as _AttachmentImageParentData).offset = Offset(
+    (media.parentData! as _AttachmentMediaParentData).offset = Offset.zero;
+    (vignette.parentData! as _AttachmentMediaParentData).offset = Offset(
       0,
       vignetteTop,
     );
@@ -1550,30 +1540,36 @@ class _AttachmentImageLayersRenderObject extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final image = firstChild!;
+    final media = firstChild!;
     final vignette = lastChild!;
-    final imageOffset =
-        (image.parentData! as _AttachmentImageParentData).offset;
+    final mediaOffset =
+        (media.parentData! as _AttachmentMediaParentData).offset;
     final vignetteOffset =
-        (vignette.parentData! as _AttachmentImageParentData).offset;
-    context.paintChild(image, offset + imageOffset);
-    if (vignetteOffset.dy < image.size.height) {
+        (vignette.parentData! as _AttachmentMediaParentData).offset;
+    context.paintChild(media, offset + mediaOffset);
+    if (vignetteOffset.dy < media.size.height) {
+      final baseline = vignette.getDistanceToBaseline(
+        TextBaseline.alphabetic,
+        onlyReal: true,
+      );
+      final heightBelowBaseline = vignette.size.height - (baseline ?? 0.0);
+      final fadeHeight = math.min(
+        media.size.height,
+        math.max(
+          vignette.size.height,
+          _painter.curveDepth + heightBelowBaseline * _vignetteFadeFactor,
+        ),
+      );
       context.canvas
         ..save()
-        ..translate(
-          offset.dx,
-          offset.dy + vignetteOffset.dy - _vignetteTopInset,
-        );
-      _painter.paint(
-        context.canvas,
-        Size(vignette.size.width, vignette.size.height + _vignetteTopInset),
-      );
+        ..translate(offset.dx, offset.dy + media.size.height - fadeHeight);
+      _painter.paint(context.canvas, Size(vignette.size.width, fadeHeight));
       context.canvas.restore();
     } else {
       context.canvas.drawRect(
         Rect.fromLTWH(
           offset.dx,
-          offset.dy + image.size.height,
+          offset.dy + media.size.height,
           vignette.size.width,
           vignette.size.height,
         ),
@@ -1831,77 +1827,79 @@ class _VideoAttachmentState extends State<_VideoAttachment>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: AspectRatio(
-                      aspectRatio: aspectRatio,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: colors.card,
-                              shape: const RoundedRectangleBorder(),
-                            ),
-                          ),
-                          if (controller == null)
-                            Center(
-                              child: AxiProgressIndicator(
-                                color: colors.primary,
+                    child: _CaptionedAttachmentMedia(
+                      metadata: metadata,
+                      hasLocalFile: hasLocalFile,
+                      details: widget.messageDetails,
+                      detailOpticalOffsetFactors:
+                          widget.detailOpticalOffsetFactors,
+                      media: AspectRatio(
+                        aspectRatio: aspectRatio,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: colors.card,
+                                shape: const RoundedRectangleBorder(),
                               ),
-                            )
-                          else
-                            ValueListenableBuilder<VideoPlayerValue>(
-                              valueListenable: controller,
-                              builder: (context, value, child) {
-                                return Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    if (value.isInitialized)
-                                      VideoPlayer(controller)
-                                    else
-                                      Center(
-                                        child: AxiProgressIndicator(
-                                          color: colors.primary,
-                                        ),
-                                      ),
-                                    if (value.isInitialized)
-                                      Center(
-                                        child: widget.galleryTapMode
-                                            ? Icon(
-                                                value.isPlaying
-                                                    ? LucideIcons.pause
-                                                    : LucideIcons.play,
-                                                size: sizing.iconButtonIconSize,
-                                              )
-                                            : AxiIconButton.ghost(
-                                                semanticLabel: value.isPlaying
-                                                    ? context.l10n.commonPause
-                                                    : context.l10n.commonPlay,
-                                                iconData: value.isPlaying
-                                                    ? LucideIcons.pause
-                                                    : LucideIcons.play,
-                                                loading:
-                                                    _playbackOperation != null,
-                                                onPressed:
-                                                    _playbackOperation == null
-                                                    ? _togglePlayback
-                                                    : null,
-                                              ),
-                                      ),
-                                    if (value.isInitialized &&
-                                        actionButtons != null)
-                                      actionButtons,
-                                  ],
-                                );
-                              },
                             ),
-                          _AttachmentMetadataVignette(
-                            metadata: metadata,
-                            hasLocalFile: hasLocalFile,
-                            details: widget.messageDetails,
-                            detailOpticalOffsetFactors:
-                                widget.detailOpticalOffsetFactors,
-                          ),
-                        ],
+                            if (controller == null)
+                              Center(
+                                child: AxiProgressIndicator(
+                                  color: colors.primary,
+                                ),
+                              )
+                            else
+                              ValueListenableBuilder<VideoPlayerValue>(
+                                valueListenable: controller,
+                                builder: (context, value, child) {
+                                  return Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (value.isInitialized)
+                                        VideoPlayer(controller)
+                                      else
+                                        Center(
+                                          child: AxiProgressIndicator(
+                                            color: colors.primary,
+                                          ),
+                                        ),
+                                      if (value.isInitialized)
+                                        Center(
+                                          child: widget.galleryTapMode
+                                              ? Icon(
+                                                  value.isPlaying
+                                                      ? LucideIcons.pause
+                                                      : LucideIcons.play,
+                                                  size:
+                                                      sizing.iconButtonIconSize,
+                                                )
+                                              : AxiIconButton.ghost(
+                                                  semanticLabel: value.isPlaying
+                                                      ? context.l10n.commonPause
+                                                      : context.l10n.commonPlay,
+                                                  iconData: value.isPlaying
+                                                      ? LucideIcons.pause
+                                                      : LucideIcons.play,
+                                                  loading:
+                                                      _playbackOperation !=
+                                                      null,
+                                                  onPressed:
+                                                      _playbackOperation == null
+                                                      ? _togglePlayback
+                                                      : null,
+                                                ),
+                                        ),
+                                      if (value.isInitialized &&
+                                          actionButtons != null)
+                                        actionButtons,
+                                    ],
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -3964,13 +3962,14 @@ class _AttachmentTimelineDetails extends StatelessWidget {
   }
 }
 
-class _AttachmentMetadataVignette extends StatelessWidget {
-  const _AttachmentMetadataVignette({
+class _CaptionedAttachmentMedia extends StatelessWidget {
+  const _CaptionedAttachmentMedia({
     required this.metadata,
     required this.hasLocalFile,
     required this.details,
     required this.detailOpticalOffsetFactors,
-    this.positioned = true,
+    required this.media,
+    this.stackFit = StackFit.loose,
     this.trailing,
   });
 
@@ -3978,7 +3977,8 @@ class _AttachmentMetadataVignette extends StatelessWidget {
   final bool hasLocalFile;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
-  final bool positioned;
+  final Widget media;
+  final StackFit stackFit;
   final Widget? trailing;
 
   @override
@@ -4014,7 +4014,7 @@ class _AttachmentMetadataVignette extends StatelessWidget {
     final content = Padding(
       padding: EdgeInsets.fromLTRB(
         spacing.s,
-        positioned ? spacing.l + curveDepth : spacing.s,
+        context.designMode.isRefined ? spacing.s : spacing.l + curveDepth,
         spacing.s,
         spacing.s,
       ),
@@ -4029,15 +4029,24 @@ class _AttachmentMetadataVignette extends StatelessWidget {
               ],
             ),
     );
-    if (!positioned) return content;
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: CustomPaint(
-        painter: _AttachmentVignettePainter.themed(context),
-        child: trailing == null ? IgnorePointer(child: content) : content,
-      ),
+    final caption = trailing == null ? IgnorePointer(child: content) : content;
+    if (context.designMode.isRefined) {
+      return _AttachmentMediaLayers(media: media, vignette: caption);
+    }
+    return Stack(
+      fit: stackFit,
+      children: [
+        media,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: CustomPaint(
+            painter: _AttachmentVignettePainter.themed(context),
+            child: caption,
+          ),
+        ),
+      ],
     );
   }
 }
