@@ -233,6 +233,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   JoinedSelectStatement<HasResultSet, dynamic> _recipientMessages({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -294,6 +295,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       chatsAccessor
               ._requestExpression(
                 unknownSenderPolicy: unknownSenderPolicy,
+                ownedSenderAddresses: ownedSenderAddresses,
                 requestPlacements: requestPlacements,
               )
               .not() &
@@ -336,6 +338,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   Stream<List<EmailRecipientSuggestion>> watchEmailRecipientSuggestions({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -350,6 +353,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
             accountJid: accountJid,
             bySender: bySender,
             unknownSenderPolicy: unknownSenderPolicy,
+            ownedSenderAddresses: ownedSenderAddresses,
             requestPlacements: requestPlacements,
             includeMessageData: false,
           )
@@ -375,6 +379,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -395,6 +400,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
       sender: sender,
       bySender: address == null,
       unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
       requestPlacements: requestPlacements,
       accountJid: accountJid,
       chatId: chatId,
@@ -573,6 +579,7 @@ LIMIT ?
     required String chatId,
     required String messageId,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -581,6 +588,7 @@ LIMIT ?
         _recipientMessages(
           chatId: chatId,
           unknownSenderPolicy: unknownSenderPolicy,
+          ownedSenderAddresses: ownedSenderAddresses,
           requestPlacements: requestPlacements,
           additionalJoins: [
             innerJoin(
@@ -606,6 +614,7 @@ LIMIT ?
 
   Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -613,6 +622,7 @@ LIMIT ?
     final selection =
         _recipientMessages(
             unknownSenderPolicy: unknownSenderPolicy,
+            ownedSenderAddresses: ownedSenderAddresses,
             requestPlacements: requestPlacements,
             includeMessageData: false,
             additionalJoins: [

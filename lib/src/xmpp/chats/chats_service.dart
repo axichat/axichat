@@ -106,6 +106,34 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   StreamController<UnknownSenderPolicy> _messageRequestPolicyChanges =
       StreamController<UnknownSenderPolicy>.broadcast();
 
+  String? _ownedAddressesPrincipal;
+  final _linkedSenderAddresses = <MessageTransport, Set<String>>{};
+
+  Set<String> get _ownedSenderAddresses {
+    final principal = validatedBareAddress(myJid);
+    if (principal == null) return const {};
+    return {
+      principal,
+      if (principal == _ownedAddressesPrincipal)
+        for (final addresses in _linkedSenderAddresses.values) ...addresses,
+    };
+  }
+
+  void updateLinkedSenderAddresses(
+    String principal,
+    MessageTransport transport,
+    Set<String> addresses,
+  ) {
+    if (validatedBareAddress(myJid) != principal) return;
+    if (_ownedAddressesPrincipal != principal) {
+      _linkedSenderAddresses.clear();
+      _ownedAddressesPrincipal = principal;
+    }
+    if (setEquals(_linkedSenderAddresses[transport], addresses)) return;
+    _linkedSenderAddresses[transport] = Set.unmodifiable(addresses);
+    _messageRequestPolicyChanges.add(_unknownSenderPolicy);
+  }
+
   void updateMessageRequestSettings({
     required UnknownSenderPolicy unknownSenderPolicy,
   }) {
@@ -185,6 +213,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
+    chat = chat.copyWith(
+      ownedSender: _ownedSenderAddresses.contains(chat.peerJid),
+    );
     if (chat.type == ChatType.archive) {
       return chat.copyWith(
         isMessageRequest:
@@ -203,7 +234,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         ChatRequestPlacement.requests => true,
         ChatRequestPlacement.chats => false,
         null =>
-          !chat.providerInboxHistory &&
+          !chat.ownedSender &&
+              !chat.providerInboxHistory &&
               !chat.knownSender &&
               policy == UnknownSenderPolicy.requests,
       },
@@ -1642,6 +1674,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Stream<
     ({
       UnknownSenderPolicy policy,
+      Set<String> ownedSenderAddresses,
       Map<({String accountJid, String peerJid}), ChatRequestPlacement>
       placements,
       Map<String, ChatSettingsSyncState> states,
@@ -1667,7 +1700,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         placements[(accountJid: accountJid, peerJid: state.addressKey)] =
             placement;
       }
-      return (policy: policy, placements: placements, states: states);
+      return (
+        policy: policy,
+        ownedSenderAddresses: _ownedSenderAddresses,
+        placements: placements,
+        states: states,
+      );
     },
   );
 
@@ -1679,11 +1717,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           watchFunction: (db) async => db.watchHomeChats(
             recentLimit: recentLimit,
             unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
             requestPlacements: input.placements,
           ),
           getFunction: (db) => db.getHomeChats(
             recentLimit: recentLimit,
             unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
             requestPlacements: input.placements,
           ),
         ).map((items) {
@@ -1706,6 +1746,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             createSingleItemStream<List<Chat>, XmppDatabase>(
               watchFunction: (db) async => db.watchMessageRequests(
                 unknownSenderPolicy: input.policy,
+                ownedSenderAddresses: input.ownedSenderAddresses,
                 requestPlacements: input.placements,
               ),
             ).map(
@@ -1725,6 +1766,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         (input) => createSingleItemStream<ChatUnreadCounts, XmppDatabase>(
           watchFunction: (db) async => db.watchChatUnreadCounts(
             unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
             requestPlacements: input.placements,
           ),
         ),
@@ -1841,6 +1883,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   @override
   Future<void> _reset() async {
+    _ownedAddressesPrincipal = null;
+    _linkedSenderAddresses.clear();
     await _conversationMetadataSubscription?.cancel();
     _conversationMetadataSubscription = null;
     _conversationMetadataOperations = AsyncQueue();
@@ -1964,9 +2008,19 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Future<void> openChat(String jid) async {
-    final existingBeforeOpen = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(jid),
-    );
+    final existingBeforeOpen = await _dbOpReturning<XmppDatabase, Chat?>((
+      db,
+    ) async {
+      final chat = await db.getChat(jid);
+      if (chat == null ||
+          !chat.defaultTransport.isEmail ||
+          chat.unreadCount > 0) {
+        return chat;
+      }
+      return chat.copyWith(
+        unreadCount: await db.countUnreadMessagesForChat(jid),
+      );
+    });
     stageOpenChatUnreadBoundarySeed(
       chatId: jid,
       unreadCount: existingBeforeOpen?.unreadCount ?? 0,

@@ -1237,6 +1237,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         principalJid == null) {
       return;
     }
+    _principalService
+        .updateLinkedSenderAddresses(principalJid, MessageTransport.xmpp, {
+          for (final account in accounts)
+            if (account.authenticatedAt != null) account.accountJid,
+        });
     await _primeCredentialStatesLocked(
       principalJid: principalJid,
       accounts: accounts,

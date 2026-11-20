@@ -116,6 +116,7 @@ class _SenderLabelBlock extends StatelessWidget {
 
 class _ChatTimelineMessageRowView extends StatelessWidget {
   const _ChatTimelineMessageRowView({
+    required this.hasBubbleText,
     required this.messageId,
     required this.rowKey,
     required this.readOnly,
@@ -143,6 +144,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     this.onTapOutside,
   });
 
+  final bool hasBubbleText;
   final String messageId;
   final Key? rowKey;
   final bool readOnly;
@@ -211,11 +213,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       forwardedPreview: forwardedPreview,
       quotedPreview: quotedPreview,
       senderLabel: senderLabel,
-      bubble: _MessageBubbleRegion(
-        messageId: messageId,
-        registry: bubbleRegionRegistry,
-        child: bubbleWithSlack,
-      ),
+      bubble: hasBubbleText
+          ? _MessageBubbleRegion(
+              messageId: messageId,
+              registry: bubbleRegionRegistry,
+              child: bubbleWithSlack,
+            )
+          : bubbleWithSlack,
       previewMaxWidth: replyPreviewMaxWidth,
       spacing: spacing.s,
       previewSpacing: spacing.xxs,
@@ -253,7 +257,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       key: ValueKey<String>('arrival-$messageId'),
       animate: animate,
       alignRight: alignRight,
-      child: messageBody,
+      child: hasBubbleText
+          ? messageBody
+          : _MessageBubbleRegion(
+              messageId: messageId,
+              registry: bubbleRegionRegistry,
+              child: messageBody,
+            ),
     );
     final selectionRegion = TapRegion(
       groupId: selectionTapRegionGroup,

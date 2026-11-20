@@ -14,6 +14,7 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
   Future<List<FolderMessageItem>> _folderMessageItemsSnapshot(
     String collectionId, {
     required UnknownSenderPolicy unknownSenderPolicy,
+    Set<String> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
     String? chatId,
@@ -39,6 +40,7 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
         _recipientMessages(
           chatId: chatId,
           unknownSenderPolicy: unknownSenderPolicy,
+          ownedSenderAddresses: ownedSenderAddresses,
           requestPlacements: requestPlacements,
         )..where(
           _recipientRuleMembership(Variable(collectionId)) & collectionActive,

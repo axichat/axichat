@@ -324,6 +324,7 @@ abstract interface class DeltaEventCore {
   Future<DeltaMessageStatus?> getMessageStatus(int messageId);
   Future<List<DeltaMessage>> getMessages(List<int> messageIds);
   Future<List<DeltaMessageStatus>> getMessageStatuses(List<int> messageIds);
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat();
   Future<List<int>> getFreshMessageIds();
   Future<DeltaFreshMessageCount> getFreshMessageCountSafe(int chatId);
   Future<bool> downloadFullMessage(int messageId);
@@ -479,6 +480,10 @@ final class DeltaContextEventCore implements DeltaEventCore {
     }
     return statuses;
   }
+
+  @override
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat() =>
+      _context.getUnreadMessageIdsByChat();
 
   @override
   Future<List<int>> getFreshMessageIds() => _context.getFreshMessageIds();
@@ -966,7 +971,7 @@ class DeltaEventConsumer {
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
   final Logger _log;
-  Future<void>? _chatlistRefreshInFlight;
+  Future<bool>? _chatlistRefreshInFlight;
   ({Future<void> future, bool retryUnavailable, bool Function() isCurrent})?
   _recipientMetadataHydration;
   final AsyncQueue _eventQueue = AsyncQueue();
@@ -998,120 +1003,14 @@ class DeltaEventConsumer {
 
   int get _deltaAccountId => _core.accountId;
 
-  Future<bool> bootstrapFromCore({bool includeMessages = false}) async {
-    final int deltaAccountId = _deltaAccountId;
-    final chatlist = await _core.getChatlist();
-    final archivedChatlist = await _core.getChatlist(
-      flags: _deltaChatlistArchivedOnlyFlag,
-    );
-    if (chatlist.isEmpty && archivedChatlist.isEmpty) {
-      return false;
-    }
-
-    final entriesByChatId = <int, DeltaChatlistEntry>{};
-    void register(Iterable<DeltaChatlistEntry> entries) {
-      for (final entry in entries) {
-        if (entry.chatId <= _deltaChatLastSpecialId) continue;
-        final existing = entriesByChatId[entry.chatId];
-        if (existing == null ||
-            (existing.msgId <= 0 && entry.msgId > existing.msgId)) {
-          entriesByChatId[entry.chatId] = entry;
-        }
-      }
-    }
-
-    register(chatlist);
-    register(archivedChatlist);
-
-    final db = await _db();
-    var didBootstrap = false;
-
-    for (final entry in entriesByChatId.values) {
-      final chatId = entry.chatId;
-      if (await _isDeltaSystemChat(chatId)) {
-        continue;
-      }
-      didBootstrap = true;
-      if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
-        continue;
-      }
-      await _bootstrapChatSummary(entry: entry, db: db);
-    }
-
-    if (!includeMessages) {
-      return didBootstrap;
-    }
-
-    for (final chatId in entriesByChatId.keys) {
-      if (await _isDeltaSystemChat(chatId)) {
-        continue;
-      }
-      await _bootstrapChatMessages(
-        chatId: chatId,
-        deltaAccountId: deltaAccountId,
-        db: db,
-      );
-    }
-
-    return didBootstrap;
-  }
-
-  Future<void> _bootstrapChatSummary({
-    required DeltaChatlistEntry entry,
-    required XmppDatabase db,
-  }) async {
-    final chatId = entry.chatId;
-    final chat = await _ensureChat(chatId);
-    var updated = chat;
-    var changed = false;
-    DateTime? lastTimestamp;
-    String? lastPreview;
-    if (entry.msgId > 0 && !_isDeltaMessageMarkerId(entry.msgId)) {
-      final messageId = _DeltaChatMessageId(
-        accountId: _deltaAccountId,
-        deltaChatId: chatId,
-        chatId: updated.chatId,
-        msgId: entry.msgId,
-      );
-      final stored = await _lookupStoredDeltaMessage(db, messageId);
-      final existing = stored?.chatId == updated.chatId ? stored : null;
-      if (existing != null) {
-        if ((!existing.providerSpam || updated.spam) &&
-            !_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
-          lastTimestamp = existing.timestamp;
-          lastPreview = await _previewTextForStoredMessage(
-            db: db,
-            message: existing,
-          );
-        }
-      }
-    }
-    if (lastTimestamp != null &&
-        !lastTimestamp.isBefore(updated.lastChangeTimestamp)) {
-      changed = true;
-      updated = updated.copyWith(
-        lastChangeTimestamp: lastTimestamp,
-        lastMessage: lastPreview,
-      );
-    }
-    if (changed) {
-      await db.updateChat(
-        chatId: chat.chatId,
-        changes: ChatsCompanion(
-          lastChangeTimestamp:
-              lastTimestamp != null &&
-                  !lastTimestamp.isBefore(chat.lastChangeTimestamp)
-              ? Value(lastTimestamp)
-              : const Value.absent(),
-          lastMessage:
-              lastTimestamp != null &&
-                  !lastTimestamp.isBefore(chat.lastChangeTimestamp)
-              ? Value(lastPreview)
-              : const Value.absent(),
-        ),
-      );
-    }
-  }
+  Future<bool> bootstrapFromCore({
+    bool includeMessages = false,
+    bool Function()? isCurrent,
+  }) => _refreshChatlistSnapshotInternal(
+    isCurrent: isCurrent,
+    bootstrap: true,
+    includeMessages: includeMessages,
+  );
 
   Future<void> _bootstrapChatMessages({
     required int chatId,
@@ -1178,19 +1077,21 @@ class DeltaEventConsumer {
     }
   }
 
-  Future<void> _refreshChatlistSnapshotInternal({
+  Future<bool> _refreshChatlistSnapshotInternal({
     bool Function()? isCurrent,
+    bool bootstrap = false,
+    bool includeMessages = false,
   }) async {
     bool cancelled() => isCurrent?.call() == false;
     final int deltaAccountId = _deltaAccountId;
     final chatlist = await _core.getChatlist();
-    if (cancelled()) return;
+    if (cancelled()) return false;
     final archivedChatlist = await _core.getChatlist(
       flags: _deltaChatlistArchivedOnlyFlag,
     );
-    if (cancelled()) return;
+    if (cancelled()) return false;
     if (chatlist.isEmpty && archivedChatlist.isEmpty) {
-      return;
+      return false;
     }
 
     final entriesByChatId = <int, DeltaChatlistEntry>{};
@@ -1207,19 +1108,17 @@ class DeltaEventConsumer {
 
     register(chatlist);
     register(archivedChatlist);
-    final freshIdsByChatId = await _freshMessageIdsByChatIds(
-      entriesByChatId.keys,
-      isCurrent: isCurrent,
-    );
-    if (cancelled()) return;
+    final unreadIdsByChatId = await _core.getUnreadMessageIdsByChat();
+    if (cancelled()) return false;
 
+    var hasUserChats = false;
     await _trackDatabaseOperation(() async {
       final db = await _db();
       if (cancelled()) return;
       final knownChatIds = entriesByChatId.keys.toSet();
-      final emailChatAccounts = await db.getEmailChatAccountsForAccount(
-        deltaAccountId,
-      );
+      final emailChatAccounts = bootstrap
+          ? const <EmailChatAccountData>[]
+          : await db.getEmailChatAccountsForAccount(deltaAccountId);
       if (cancelled()) return;
       for (final emailChatAccount in emailChatAccounts) {
         if (cancelled()) return;
@@ -1264,6 +1163,7 @@ class DeltaEventConsumer {
           continue;
         }
         if (cancelled()) return;
+        hasUserChats = true;
         if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
           if (entry.msgId > _deltaMessageIdUnset &&
               !_isDeltaMessageMarkerId(entry.msgId)) {
@@ -1276,9 +1176,9 @@ class DeltaEventConsumer {
             );
           }
           if (cancelled()) return;
-          final freshIds = freshIdsByChatId[chatId];
-          if (freshIds != null && freshIds.isNotEmpty) {
-            await syncFreshMessages(freshIds, isCurrent: isCurrent);
+          final unreadIds = unreadIdsByChatId[chatId];
+          if (unreadIds != null && unreadIds.isNotEmpty) {
+            await syncFreshMessages(unreadIds, isCurrent: isCurrent);
           }
           continue;
         }
@@ -1291,9 +1191,9 @@ class DeltaEventConsumer {
           if (last == null ||
               last.chatId != chatId ||
               last.isEncryptionStatusSystemMessage) {
-            final freshIds = freshIdsByChatId[chatId];
-            if (freshIds != null && freshIds.isNotEmpty) {
-              await syncFreshMessages(freshIds, isCurrent: isCurrent);
+            final unreadIds = unreadIdsByChatId[chatId];
+            if (unreadIds != null && unreadIds.isNotEmpty) {
+              await syncFreshMessages(unreadIds, isCurrent: isCurrent);
             }
             continue;
           }
@@ -1372,10 +1272,10 @@ class DeltaEventConsumer {
         var storedUnreadCount = await db.countUnreadMessagesForChat(
           updated.chatId,
         );
-        final freshIds = freshIdsByChatId[chatId] ?? const <int>[];
-        if (freshIds.isNotEmpty) {
+        final unreadIds = unreadIdsByChatId[chatId] ?? const <int>[];
+        if (unreadIds.isNotEmpty) {
           final freshSync = await syncFreshMessages(
-            freshIds,
+            unreadIds,
             isCurrent: isCurrent,
           );
           if (cancelled()) return;
@@ -1444,7 +1344,20 @@ class DeltaEventConsumer {
           }
         }
       }
+      if (includeMessages) {
+        for (final chatId in entriesByChatId.keys) {
+          if (cancelled()) return;
+          if (!await _isDeltaSystemChat(chatId)) {
+            await _bootstrapChatMessages(
+              chatId: chatId,
+              deltaAccountId: deltaAccountId,
+              db: db,
+            );
+          }
+        }
+      }
     });
+    return hasUserChats && !cancelled();
   }
 
   Future<Map<int, List<int>>> _freshMessageIdsByChatIds(
@@ -2361,6 +2274,7 @@ class DeltaEventConsumer {
         break;
       }
       for (final msg in messages) {
+        if (cancelled()) break;
         if (msg.id <= _deltaMessageIdUnset || _isDeltaMessageMarkerId(msg.id)) {
           continue;
         }

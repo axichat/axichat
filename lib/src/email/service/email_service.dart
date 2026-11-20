@@ -718,6 +718,10 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getMessageStatuses(messageIds, accountId: _accountId);
 
   @override
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat() =>
+      _transport.getUnreadMessageIdsByChat(accountId: _accountId);
+
+  @override
   Future<List<int>> getFreshMessageIds() =>
       _transport.getFreshMessageIds(accountId: _accountId);
 
@@ -1177,6 +1181,7 @@ class EmailService {
     bool emailReadReceiptsEnabled = false,
     Map<String, bool> emailEncryptionBetaEnabledByAddress =
         const <String, bool>{},
+    this.onLinkedSenderAddressesChanged,
     String? Function()? xmppSelfJidProvider,
     Future<Chat?> Function(Chat?)? applyStoredChatSettings,
     Future<void> Function(String chatId, int operationEpoch)?
@@ -1269,6 +1274,12 @@ class EmailService {
   EndpointConfig _endpointConfig;
   bool _emailReadReceiptsEnabled;
   Map<String, bool> _emailEncryptionBetaEnabledByAddress;
+  final void Function(
+    String principal,
+    MessageTransport transport,
+    Set<String> addresses,
+  )?
+  onLinkedSenderAddressesChanged;
   final String? Function()? _xmppSelfJidProvider;
   final Future<Chat?> Function(Chat?)? _applyStoredChatSettings;
   final Future<void> Function(String chatId, int operationEpoch)?
@@ -1840,12 +1851,18 @@ class EmailService {
           _shouldProjectDeltaMessageCursorForCatchUp(reason)
           ? await _syncIncrementalFromCore(
               isStillRelevant: isStillRelevant,
+              includeNoticedUnread:
+                  reason == _EmailCatchUpReason.homeUnreadRefresh ||
+                  reason == _EmailCatchUpReason.foregroundResume,
               reconcileProviderSpam:
                   reason == _EmailCatchUpReason.foregroundResume ||
                   reason == _EmailCatchUpReason.periodicIdleTick,
             )
           : await _syncFreshFromCore(
               isStillRelevant: isStillRelevant,
+              includeNoticedUnread:
+                  reason == _EmailCatchUpReason.homeUnreadRefresh ||
+                  reason == _EmailCatchUpReason.foregroundResume,
               reconcileProviderSpam:
                   reason == _EmailCatchUpReason.foregroundResume ||
                   reason == _EmailCatchUpReason.periodicIdleTick,
@@ -1967,7 +1984,7 @@ class EmailService {
       case _EmailCatchUpReason.homeHistoryRefresh:
         return 'incrementalThenImport';
       case _EmailCatchUpReason.foregroundResume:
-        return 'freshOnlyAfterFetchOrResume';
+        return 'unreadAfterFetchOrResume';
       case _EmailCatchUpReason.syncInboxAndSent:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.channelOverflow:
@@ -3837,6 +3854,8 @@ class EmailService {
       principalAddress: principalAddress,
       generation: generation,
     );
+    final principalJid = validatedBareAddress(_xmppSelfJidProvider?.call());
+    final verifiedAddresses = <String>{};
     final coreAddresses = <String>{};
     final retired = <String>{};
     final settingsByAddress = <String, ExternalEmailSettings>{};
@@ -3872,6 +3891,7 @@ class EmailService {
           );
           if (!isCurrent()) return;
           if (configured) {
+            verifiedAddresses.add(address);
             if (!_initialInboxAttempts.contains(accountId) &&
                 !_pendingExistingHistoryImportAccountIds.contains(accountId) &&
                 await _readExistingHistoryImportJournal(
@@ -3929,6 +3949,14 @@ class EmailService {
     }
     if (!isCurrent()) return;
     coreAddresses.removeAll(retired);
+    if (principalJid != null &&
+        principalJid == validatedBareAddress(_xmppSelfJidProvider?.call())) {
+      onLinkedSenderAddressesChanged?.call(
+        principalJid,
+        MessageTransport.email,
+        verifiedAddresses..removeAll(retired),
+      );
+    }
     _externalAccountsRequiringAuthentication
       ..addAll(requiringAuthentication)
       ..removeWhere((address) => !coreAddresses.contains(address));
@@ -8996,6 +9024,39 @@ class EmailService {
     );
   }
 
+  Future<({int accountId, Set<int> ids})?> openingUnreadEmailIds(
+    Chat chat,
+  ) async {
+    if (!_canProcessDeltaWork || chat.type != ChatType.chat) return null;
+    final epoch = _deltaOperationQueueEpoch;
+    try {
+      final account = await _accountBindingForChat(chat);
+      if (epoch != _deltaOperationQueueEpoch) return null;
+      final db = await _databaseBuilder();
+      final chats = await db.getDeltaChatIdsForAccount(
+        chatId: chat.chatId,
+        deltaAccountId: account.deltaAccountId,
+      );
+      final ids = <int>{};
+      for (final chatId in chats) {
+        if (epoch != _deltaOperationQueueEpoch) return null;
+        final unread = await _transport.getUnreadMessageIdsByChat(
+          accountId: account.deltaAccountId,
+          chatId: chatId,
+        );
+        ids.addAll(unread[chatId] ?? const <int>[]);
+      }
+      if (epoch != _deltaOperationQueueEpoch) return null;
+      return (accountId: account.deltaAccountId, ids: ids);
+    } on EmailProvisioningException {
+      return null;
+    } on EmailDeltaWorkerRuntimeException {
+      return null;
+    } on DeltaSafeException {
+      return null;
+    }
+  }
+
   Future<Message?> loadOldestUnreadEmailBackedMessageForChat(
     Chat chat, {
     int? unreadCount,
@@ -9013,6 +9074,7 @@ class EmailService {
   loadOldestUnreadEmailBackedBoundaryForChat(
     Chat chat, {
     int? unreadCount,
+    ({int accountId, Set<int> ids})? openingUnread,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     if ((unreadCount ?? chat.unreadCount) <= _emptyUnreadCount) {
@@ -9021,6 +9083,7 @@ class EmailService {
     final db = await _databaseBuilder();
     return db.getOldestUnreadEmailBackedBoundaryForChat(
       chat.chatId,
+      openingUnread: openingUnread,
       filter: filter,
     );
   }
@@ -9098,6 +9161,9 @@ class EmailService {
   }
 
   Future<bool> _bootstrapFromCoreOnMain({bool includeMessages = false}) async {
+    final epoch = _deltaOperationQueueEpoch;
+    bool isCurrent() =>
+        epoch == _deltaOperationQueueEpoch && _acceptsRuntimeWork;
     final traceId = _nextTraceId('email.bootstrapFromCoreOnMain');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -9118,6 +9184,7 @@ class EmailService {
     );
     var didBootstrap = false;
     for (final accountId in accountIds) {
+      if (!isCurrent()) return false;
       await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'bootstrap email from core',
@@ -9125,7 +9192,9 @@ class EmailService {
           final accountWatch = Stopwatch()..start();
           await _transport.ensureAccountSession(accountId);
           final consumer = _deltaConsumerForAccount(accountId);
+          if (!isCurrent()) return;
           if (await consumer.bootstrapFromCore(
+            isCurrent: isCurrent,
             includeMessages: includeMessages,
           )) {
             didBootstrap = true;
@@ -9487,6 +9556,7 @@ class EmailService {
   }
 
   Future<_EmailFreshProjectionResult> _syncIncrementalFromCore({
+    bool includeNoticedUnread = false,
     int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
@@ -9500,6 +9570,7 @@ class EmailService {
     );
     final freshProjection = await _syncFreshFromCore(
       accountId: accountId,
+      includeNoticedUnread: includeNoticedUnread,
       isStillRelevant: isStillRelevant,
       reconcileProviderSpam: reconcileProviderSpam,
       allowExistingHistoryImportProjection:
@@ -9631,6 +9702,7 @@ class EmailService {
   }
 
   Future<_EmailFreshProjectionResult> _syncFreshFromCore({
+    bool includeNoticedUnread = false,
     int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
@@ -9675,6 +9747,7 @@ class EmailService {
         operation: 'synchronize fresh email messages',
         body: () async {
           accountResult = await _syncFreshFromCoreForAccount(
+            includeNoticedUnread: includeNoticedUnread,
             accountId: accountId,
             isStillRelevant: isStillRelevant,
             traceId: traceId,
@@ -9707,6 +9780,7 @@ class EmailService {
   }
 
   Future<_EmailFreshProjectionResult> _syncFreshFromCoreForAccount({
+    required bool includeNoticedUnread,
     required int accountId,
     required bool Function()? isStillRelevant,
     required String traceId,
@@ -9726,7 +9800,11 @@ class EmailService {
       ).reconcileProviderSpamStates(isCurrent: isCurrent);
     }
     if (!isCurrent()) return const _EmailFreshProjectionResult();
-    final freshIds = await _transport.getFreshMessageIds(accountId: accountId);
+    final freshIds = includeNoticedUnread
+        ? (await _transport.getUnreadMessageIdsByChat(
+            accountId: accountId,
+          )).values.expand((ids) => ids).toList()
+        : await _transport.getFreshMessageIds(accountId: accountId);
     var syncedMessageCount = 0;
     var affectedChatCount = 0;
     if (freshIds.isNotEmpty && isCurrent()) {

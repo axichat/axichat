@@ -272,6 +272,8 @@ class _AxichatState extends State<Axichat> {
                       settingsState.emailEncryptionBetaEnabledByAddress,
                   xmppSelfJidProvider: () => _xmppService.myJid,
                   applyStoredChatSettings: _xmppService.applyStoredChatSettings,
+                  onLinkedSenderAddressesChanged:
+                      _xmppService.updateLinkedSenderAddresses,
                   xmppSessionEpochProvider: () => _xmppService.lifecycleEpoch,
                   saveManualContact:
                       ({required String address, String? displayName}) async {

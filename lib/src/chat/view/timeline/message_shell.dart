@@ -591,6 +591,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       onBubbleTap: onBubbleTap,
     );
     return _ChatTimelineMessageRowView(
+      hasBubbleText: bubbleContentData.bubbleTextChildren.isNotEmpty,
       messageId: messageModel.stanzaID,
       rowKey: rowKey,
       readOnly: readOnly,

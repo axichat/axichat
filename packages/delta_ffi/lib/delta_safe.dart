@@ -2380,6 +2380,32 @@ class DeltaContextHandle implements ffi.Finalizable {
     );
   }
 
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat({int? chatId}) async {
+    _ensureState(_opened, 'get unread messages');
+    final read = loadDeltaLibrary().lookupFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32),
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>(
+      'axichat_dc_get_unread_messages',
+    );
+    if (chatId != null && chatId <= 0) throw ArgumentError.value(chatId);
+    final raw = _takeString(read(_context, chatId ?? 0), bindings: _bindings);
+    final result =
+        _parseAxichatJsonResult(raw, operation: 'get unread messages');
+    final byChat = <int, List<int>>{};
+    if (result['rows'] case final List rows) {
+      for (final row in rows) {
+        if (row case [final int chatId, final int messageId]
+            when chatId > 0 && messageId > 0) {
+          (byChat[chatId] ??= []).add(messageId);
+        } else {
+          throw DeltaOperationException('Invalid unread message identity');
+        }
+      }
+      return byChat;
+    }
+    throw DeltaOperationException('Invalid unread messages result');
+  }
+
   Future<List<int>> getFreshMessageIds() async {
     if (_supportsFreshMsgs == false) return const [];
     try {

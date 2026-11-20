@@ -1935,6 +1935,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Stream<
     ({
       UnknownSenderPolicy policy,
+      Set<String> ownedSenderAddresses,
       Map<({String accountJid, String peerJid}), ChatRequestPlacement>
       placements,
       Map<String, ChatSettingsSyncState> states,
@@ -7928,6 +7929,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         recipient: recipient,
         sender: sender,
         unknownSenderPolicy: input.policy,
+        ownedSenderAddresses: input.ownedSenderAddresses,
         requestPlacements: input.placements,
         limit: limit,
         ascending: sortOrder == SearchSortOrder.oldestFirst,
@@ -7989,6 +7991,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ascending: ascending,
         limit: limit,
         unknownSenderPolicy: input.policy,
+        ownedSenderAddresses: input.ownedSenderAddresses,
         requestPlacements: input.placements,
       ),
     ),
@@ -8004,6 +8007,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             accountJid: accountJid,
             bySender: bySender,
             unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
             requestPlacements: input.placements,
           ),
         ),
@@ -8031,6 +8035,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         createSingleItemStream<List<EmailRecipientSearchResult>, XmppDatabase>(
           watchFunction: (db) async => db.watchEmailRecipientSearch(
             unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
             requestPlacements: input.placements,
             address: address,
             sender: sender,
@@ -8058,6 +8063,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: chatId,
         messageId: messageId,
         unknownSenderPolicy: input.policy,
+        ownedSenderAddresses: input.ownedSenderAddresses,
         requestPlacements: input.placements,
       ),
     ),
@@ -8069,6 +8075,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             createSingleItemStream<Map<String, Set<String>>, XmppDatabase>(
               watchFunction: (db) async => db.watchRecipientRuleFolderChats(
                 unknownSenderPolicy: input.policy,
+                ownedSenderAddresses: input.ownedSenderAddresses,
                 requestPlacements: input.placements,
               ),
             ),

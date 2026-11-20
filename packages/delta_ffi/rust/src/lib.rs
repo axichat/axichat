@@ -2035,6 +2035,41 @@ pub unsafe extern "C" fn axichat_dc_get_max_msg_id(context: *mut dc_context_t) -
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_unread_messages(
+    context: *mut dc_context_t,
+    chat_id: u32,
+) -> *mut c_char {
+    use deltachat_core::message::MessageState;
+    if context.is_null() {
+        return _string_to_c(json!({"ok": false, "reason": "missing context"}).to_string());
+    }
+    let ctx = &*context;
+    let query = "SELECT m.chat_id, m.id FROM msgs m
+         JOIN chats c ON c.id=m.chat_id JOIN contacts a ON a.id=m.from_id
+         WHERE m.state IN (?1,?2) AND m.hidden=0 AND m.chat_id>?3
+         AND c.blocked!=?4 AND a.blocked=0 AND m.chat_id BETWEEN ?5 AND ?6
+         ORDER BY m.timestamp, m.id";
+    let last_chat_id = if chat_id == 0 { u32::MAX } else { chat_id };
+    let rows = _block_on(ctx.sql().query_map_vec(
+        query,
+        (
+            MessageState::InFresh,
+            MessageState::InNoticed,
+            DC_CHAT_ID_LAST_SPECIAL.to_u32(),
+            Blocked::Yes,
+            chat_id,
+            last_chat_id,
+        ),
+        |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)),
+    ));
+    let result = match rows {
+        Ok(rows) => json!({"ok": true, "rows": rows}),
+        Err(error) => json!({"ok": false, "reason": error.to_string()}),
+    };
+    _string_to_c(result.to_string())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_get_msg_ids_after(
     context: *mut dc_context_t,
     after_id: u32,
@@ -2433,6 +2468,57 @@ mod tests {
             (context, received.msg_ids)
         });
         (context, msg_ids, db_dir)
+    }
+
+    #[test]
+    fn unread_snapshot_includes_noticed_mail_and_respects_chat_scope() {
+        use deltachat_core::message::MessageState;
+        let (context, ids, dir) = receive_reply_fixture(
+            "noticed-unread", "owner@example.org",
+            b"From: sender@example.org\r\nTo: owner@example.org\r\nMessage-ID: <noticed@example.org>\r\nSubject: Test\r\n\r\nTest",
+        );
+        let id = ids[0].to_u32();
+        let chat: u32 = _block_on(
+            context
+                .sql()
+                .query_get_value("SELECT chat_id FROM msgs WHERE id=?1", (id,)),
+        )
+        .unwrap()
+        .unwrap();
+        let read = |scope| {
+            let raw = unsafe {
+                axichat_dc_get_unread_messages((&context as *const Context).cast_mut(), scope)
+            };
+            let result: Value =
+                serde_json::from_str(unsafe { CStr::from_ptr(raw) }.to_str().unwrap()).unwrap();
+            unsafe {
+                dc_str_unref(raw);
+            }
+            assert_eq!(result["ok"], true);
+            result["rows"].clone()
+        };
+        for state in [
+            MessageState::InFresh,
+            MessageState::InNoticed,
+            MessageState::InSeen,
+        ] {
+            _block_on(
+                context
+                    .sql()
+                    .execute("UPDATE msgs SET state=? WHERE id=?", (state, id)),
+            )
+            .unwrap();
+            let expected = if state == MessageState::InSeen {
+                json!([])
+            } else {
+                json!([[chat, id]])
+            };
+            assert_eq!(read(0), expected);
+            assert_eq!(read(chat), expected);
+            assert_eq!(read(chat + 1), json!([]));
+        }
+        drop(context);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn fixture_mime_headers(context: &Context, msg_id: MsgId) -> Option<String> {

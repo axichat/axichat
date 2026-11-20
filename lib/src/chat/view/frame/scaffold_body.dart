@@ -129,7 +129,9 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
       ),
       builder: (context, state) {
         final chat = state.chat;
-        if (chat == null || state.contactBannerVisible != true) {
+        if (chat == null ||
+            (chat.ownedSender && !chat.isMessageRequest) ||
+            state.contactBannerVisible != true) {
           return const SizedBox.shrink();
         }
         final spacing = context.spacing;

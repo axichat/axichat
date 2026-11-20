@@ -163,29 +163,34 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Stream<List<Chat>> watchHome({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
   }) => _homeQuery(
     recentLimit: recentLimit,
     unknownSenderPolicy: unknownSenderPolicy,
+    ownedSenderAddresses: ownedSenderAddresses,
     requestPlacements: requestPlacements,
   ).watch();
 
   Future<List<Chat>> selectHome({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Set<String> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
   }) => _homeQuery(
     recentLimit: recentLimit,
     unknownSenderPolicy: unknownSenderPolicy,
+    ownedSenderAddresses: ownedSenderAddresses,
     requestPlacements: requestPlacements,
   ).get();
 
   Expression<bool> _requestExpression({
     required UnknownSenderPolicy unknownSenderPolicy,
+    Set<String> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
@@ -221,6 +226,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 ]) |
                 (placement.isNull() &
                     table.providerInboxHistory.not() &
+                    table.peerJid.isIn(ownedSenderAddresses).not() &
                     _knownSender.not() &
                     Constant(
                       unknownSenderPolicy == UnknownSenderPolicy.requests,
@@ -239,6 +245,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Stream<List<Chat>> watchMessageRequests({
     required UnknownSenderPolicy unknownSenderPolicy,
+    Set<String> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => _orderedQuery(
@@ -246,17 +253,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         _visibleNonSpam &
         _requestExpression(
           unknownSenderPolicy: unknownSenderPolicy,
+          ownedSenderAddresses: ownedSenderAddresses,
           requestPlacements: requestPlacements,
         ),
   ).watch();
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
+    Set<String> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
     final request = _requestExpression(
       unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
       requestPlacements: requestPlacements,
     );
     final chats = table.unreadCount.sum(filter: request.not());
@@ -302,12 +312,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Selectable<Chat> _homeQuery({
     required int recentLimit,
     required UnknownSenderPolicy unknownSenderPolicy,
+    Set<String> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
     final eligible =
         _requestExpression(
           unknownSenderPolicy: unknownSenderPolicy,
+          ownedSenderAddresses: ownedSenderAddresses,
           requestPlacements: requestPlacements,
         ).not() &
         _hasNonSpamMessages;

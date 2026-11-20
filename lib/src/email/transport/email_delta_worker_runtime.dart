@@ -2079,6 +2079,21 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat({
+    required int accountId,
+    int? chatId,
+  }) async {
+    final result = await _invoke<Map<String, Object?>>(
+      'getUnreadMessageIdsByChat',
+      {'accountId': accountId, 'chatId': chatId},
+    );
+    return {
+      for (final entry in result.entries)
+        int.parse(entry.key): (entry.value as List).cast<int>(),
+    };
+  }
+
+  @override
   Future<List<int>> getFreshMessageIds({int? accountId}) =>
       _invoke<List<int>>('getFreshMessageIds', {'accountId': accountId});
 
@@ -2987,6 +3002,11 @@ final class _EmailDeltaWorkerServer {
         return _transport.getChat(
           payload['chatId'] as int,
           accountId: payload['accountId'] as int?,
+        );
+      case 'getUnreadMessageIdsByChat':
+        return _transport.getUnreadMessageIdsByChat(
+          accountId: payload['accountId'] as int,
+          chatId: payload['chatId'] as int?,
         );
       case 'getFreshMessageIds':
         return _transport.getFreshMessageIds(

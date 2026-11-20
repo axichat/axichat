@@ -797,6 +797,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Map<String, String>? _roomChatsAvatarSnapshot;
   String? _roomSelfAvatarPath;
   String? _unreadBoundaryMessageId;
+  Future<({int accountId, Set<int> ids})?>? _openingUnreadEmailSnapshot;
+  ({int accountId, Set<int> ids})? _openingUnreadEmailIds;
   bool _needsUnreadBootstrap = false;
   int? _pendingUnreadBoundaryCount;
   int? _unreadBootstrapRefreshLimit;
@@ -2311,6 +2313,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _assertOwnsChat(chat);
+    if (state.chat == null &&
+        chat.defaultTransport.isEmail &&
+        sessionMode.allowsRemoteActivity &&
+        chat.unreadCount == 0 &&
+        (_chatsService.peekOpenChatUnreadBoundarySeed(chat.chatId) ?? 0) == 0) {
+      _openingUnreadEmailSnapshot ??= _emailService?.openingUnreadEmailIds(
+        chat,
+      );
+    }
     if (_encryptionDevicesSubscription == null &&
         _omemoService != null &&
         sessionMode.allowsRemoteActivity &&
@@ -2399,13 +2410,31 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               ? _chatsService.consumeOpenChatUnreadBoundarySeed(chat.chatId)
               : _chatsService.peekOpenChatUnreadBoundarySeed(chat.chatId)
         : null;
+    if (chatWasUninitialized && _openingUnreadEmailSnapshot != null) {
+      final openingUnread = await _openingUnreadEmailSnapshot;
+      if (_isClosing || emit.isDone) return;
+      _openingUnreadEmailIds = openingUnread;
+    }
     final seededUnreadCount =
         _pendingUnreadBoundaryCount ??
         (stagedUnreadCount != null && stagedUnreadCount > _emptyMessageCount
             ? stagedUnreadCount
-            : chatWasUninitialized && unreadCount > _emptyMessageCount
+            : chatWasUninitialized &&
+                  _openingUnreadEmailIds == null &&
+                  unreadCount > _emptyMessageCount
             ? unreadCount
             : null);
+    if (chatWasUninitialized) {
+      _needsUnreadBootstrap =
+          seededUnreadCount != null && seededUnreadCount > _emptyMessageCount;
+      _pendingUnreadBoundaryCount = seededUnreadCount;
+    } else if (!_sessionUnreadBoundaryResolved &&
+        _pendingUnreadBoundaryCount == null &&
+        stagedUnreadCount != null &&
+        stagedUnreadCount > _emptyMessageCount) {
+      _pendingUnreadBoundaryCount = stagedUnreadCount;
+      _needsUnreadBootstrap = true;
+    }
     if (resetPinnedMessages) {
       _clearLastSeenPinnedMessageCache();
     }
@@ -2466,18 +2495,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (_isClosing || emit.isDone) return;
     await _syncLinkedXmppAccountStatusSubscription(chat, emit);
     if (_isClosing || emit.isDone) return;
-    if (chatWasUninitialized) {
-      _needsUnreadBootstrap =
-          seededUnreadCount != null && seededUnreadCount > _emptyMessageCount;
-      _pendingUnreadBoundaryCount = seededUnreadCount;
-    } else {
-      if (_pendingUnreadBoundaryCount == null &&
-          stagedUnreadCount != null &&
-          stagedUnreadCount > _emptyMessageCount) {
-        _pendingUnreadBoundaryCount = stagedUnreadCount;
-        _needsUnreadBootstrap = true;
-      }
-    }
     if (!_chatStarted) {
       return;
     }
@@ -3228,6 +3245,30 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       filteredItems,
     ).where((id) => !updatedQuotedMessages.containsKey(id)).toSet();
     missingQuoteCount = missingQuoteIds.length;
+    final openingUnread = _openingUnreadEmailIds;
+    if (chat != null &&
+        openingUnread != null &&
+        openingUnread.ids.isNotEmpty &&
+        !_sessionUnreadBoundaryResolved &&
+        _unreadBoundaryMessageId == null) {
+      final boundary = await _emailService
+          ?.loadOldestUnreadEmailBackedBoundaryForChat(
+            chat,
+            unreadCount: openingUnread.ids.length,
+            openingUnread: openingUnread,
+            filter: state.viewFilter,
+          );
+      if (_isClosing ||
+          emit.isDone ||
+          event.generation != _messageSubscriptionGeneration) {
+        return;
+      }
+      if (boundary != null && !_sessionUnreadBoundaryResolved) {
+        _unreadBoundaryMessageId = boundary.boundaryMessage.stanzaID;
+        _pendingUnreadBoundaryCount = openingUnread.ids.length;
+        _needsUnreadBootstrap = true;
+      }
+    }
     final storedBoundaryMessageId = _unreadBoundaryMessageId;
     final rawUnreadBoundary = _resolveStickyUnreadBoundaryMessageId(
       chat: state.chat,
@@ -4511,6 +4552,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (storedBoundary != null && storedBoundary.isNotEmpty) {
       return storedBoundary;
     }
+    if (_openingUnreadEmailIds != null) return null;
     final countBoundary = _resolveUnreadBoundaryFromCount(
       messages: messages,
       unreadCount: pendingCount,
@@ -4636,6 +4678,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ?.loadOldestUnreadEmailBackedBoundaryForChat(
             chat,
             unreadCount: targetUnreadCount,
+            openingUnread: _openingUnreadEmailIds,
             filter: state.viewFilter,
           );
       final oldestEmailUnread = boundaryResolution?.boundaryMessage;
@@ -4703,6 +4746,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ?.loadOldestUnreadEmailBackedBoundaryForChat(
             chat,
             unreadCount: unreadTargetCount,
+            openingUnread: _openingUnreadEmailIds,
             filter: state.viewFilter,
           );
       final boundary = boundaryResolution?.boundaryMessage;
